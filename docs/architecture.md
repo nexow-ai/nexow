@@ -576,6 +576,7 @@ flowchart TB
         Contract["bots/contract.ts<br/>Tier-1 processors"]
         Run["runAndPersistBot()"]
         Signals["bot_signals table"]
+        Sink["botSink.ts<br/>INSERT into user's DB"]
     end
 
     subgraph Client["Browser"]
@@ -589,14 +590,27 @@ flowchart TB
     end
 
     Tick --> Run --> Contract
-    Run --> Signals
+    Run -->|"notify · bus"| Signals
+    Run -->|"db"| Sink
     Signals -->|"Supabase Realtime"| Plugin --> Widgets
     Privacy -.-> Stash
     Privacy -.-> Paused
 ```
 
-**Processor types:** threshold, crossover, digest, new-trade. Bots use encrypted broker
-credentials (`bot_connections`) separate from widget connector vault.
+**Processor types:** threshold, crossover, digest, new-trade. Bots use encrypted
+credentials (`bot_connections`) separate from the widget connector vault — brokers to
+read an account, databases to write to.
+
+**Delivery targets** (`bots.delivery`, a set): `notify` → alert inbox, `bus` → widget
+bus, `db` → rows appended to the user's own PostgreSQL/ClickHouse table named by
+`bots.db_sink`. Only the first two produce `bot_signals` rows; `db` is delivered inline
+during the run, so a sink failure lands in the run log instead of failing the run.
+
+The `db` sink is the only path where a stored credential WRITES. It stays separate from
+the widget query proxies (`/api/connections/{postgres,clickhouse}`), which remain the
+authoritative read-only boundary for AI-generated widget SQL. `botSink.ts` accepts no
+caller SQL: it builds one fixed INSERT, binds every value, and admits a table name only
+through a strict identifier allow-list (`parseSinkTable`).
 
 ---
 

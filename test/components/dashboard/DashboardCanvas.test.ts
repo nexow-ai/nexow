@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
-import type { Dashboard } from '~/composables/widgets/useDashboards'
+// Imported explicitly: auto-imported components can't be looked up by name here.
+import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
+import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
 
 // DashboardCanvas takes a `dashboard` prop and renders a WidgetBox per widget,
 // or an empty state when there are none. WidgetBox is stubbed so the canvas can
@@ -78,6 +80,64 @@ describe('DashboardCanvas', () => {
       .findAll('button')
       .find((b) => b.text().includes('Add a widget'))
     expect(addBtn).toBeFalsy()
+  })
+
+  // Removing a widget is one click away from three places (header close button,
+  // widget context menu, the backspace shortcut), so the canvas gates every
+  // `remove` emit behind a confirmation instead of acting on it directly.
+  it('asks for confirmation before removing a widget, and only removes it on confirm', async () => {
+    // A real store screen (not just a prop object) so removeWidget has something
+    // to mutate once the dialog is confirmed.
+    const { addDashboard } = useDashboards()
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    // The widget-removal dialog is the second confirm modal on the canvas (the
+    // first is "Clean dashboard"). It starts closed.
+    const removeModal = () => wrapper.findAllComponents(UiConfirmModal)[1]!
+    expect(removeModal().props('open')).toBe(false)
+
+    const box = wrapper.findComponent({ name: 'DashboardWidgetBox' })
+    box.vm.$emit('remove')
+    await wrapper.vm.$nextTick()
+
+    // Dialog is up, names the widget, and nothing has been removed yet.
+    expect(removeModal().props('open')).toBe(true)
+    expect(removeModal().props('description')).toContain('Prices')
+    expect(dashboard.widgets.map((w) => w.id)).toEqual(['w1'])
+
+    removeModal().vm.$emit('confirm')
+    await wrapper.vm.$nextTick()
+
+    expect(dashboard.widgets).toEqual([])
+    expect(removeModal().props('open')).toBe(false)
+  })
+
+  it('keeps the widget when the removal dialog is dismissed', async () => {
+    const { addDashboard } = useDashboards()
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    const removeModal = () => wrapper.findAllComponents(UiConfirmModal)[1]!
+    wrapper.findComponent({ name: 'DashboardWidgetBox' }).vm.$emit('remove')
+    await wrapper.vm.$nextTick()
+    expect(removeModal().props('open')).toBe(true)
+
+    removeModal().vm.$emit('update:open', false)
+    await wrapper.vm.$nextTick()
+
+    expect(removeModal().props('open')).toBe(false)
+    expect(dashboard.widgets.map((w) => w.id)).toEqual(['w1'])
   })
 
   it('handles a drop with a malformed payload without throwing', async () => {

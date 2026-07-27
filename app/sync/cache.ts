@@ -72,8 +72,38 @@ export function watermark(): string {
   return _watermark
 }
 
+/**
+ * Normalize a server timestamp to ISO-8601 before it is compared or stored.
+ *
+ * The watermark is fed from TWO sources with different serializations, and compared as a
+ * plain string:
+ *   * PostgREST rows          → `2026-07-26T14:00:00.123+00:00`  (ISO, 'T' separator)
+ *   * raw postgres_changes    → `2026-07-26 14:00:00.123+00`     (WAL text, SPACE separator)
+ *
+ * `' '` (0x20) sorts BELOW `'T'` (0x54), so a realtime-sourced stamp could never advance the
+ * watermark above a PostgREST-sourced one for the same instant. That made the replicator's
+ * own-origin echo-suppression fast path effectively inert: this tab's own writes never moved
+ * the watermark, so every subsequent foreign event re-pulled all of them — full payloads —
+ * only to discard them as no-ops. It also meant `skewedSince` was doing `Date.parse` on a
+ * non-ISO string and relying on lenient V8 parsing.
+ *
+ * Unparseable input is passed through unchanged rather than dropped: a watermark we cannot
+ * interpret is still better than losing our place in the feed.
+ *
+ * Precision note: Postgres keeps microseconds and toISOString() keeps milliseconds, so a
+ * normalized stamp can be marginally BEHIND the row it came from. That errs in the safe
+ * direction — the next delta pull re-reads that row and applyRemoteRows no-ops it — whereas
+ * rounding up could skip a row entirely.
+ */
+function normalizeStamp(updatedAt: string): string {
+  const t = Date.parse(updatedAt)
+  return Number.isFinite(t) ? new Date(t).toISOString() : updatedAt
+}
+
 export function advanceWatermark(updatedAt: string): void {
-  if (updatedAt && updatedAt > _watermark) _watermark = updatedAt
+  if (!updatedAt) return
+  const next = normalizeStamp(updatedAt)
+  if (next > _watermark) _watermark = next
 }
 
 /** Test hook: reset module state between cases. */

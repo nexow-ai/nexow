@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
   ASSET_CLASS_BY_ID,
   ASSET_CLASS_ICONS,
@@ -19,6 +19,13 @@ import {
 import type { ConnectionEnv, ConnectionScope } from '~/connections/connectionTypes'
 import { PROVIDERS } from '~/connections'
 import { loadDoc } from '~/connections/connectionDocs'
+import {
+  WalletNotDetectedError,
+  WalletPageReloadError,
+  consumeWalletPairRetry,
+  watchWalletAccount
+} from '~/connections/providers/lib/injectedWallets'
+import { shortAddress } from '~/connections/providers/lib/wallet'
 import { isAddConnectionError, useConnections } from '~/composables/connections/useConnections'
 import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
 
@@ -92,6 +99,83 @@ function connectionErrorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+// Wallet venues pair with the INSTALLED wallet (extension popup / wallet app's
+// in-app browser): the wallet itself approves sharing the address, then the
+// normal add-connection flow runs with it. The manual field below stays as the
+// watch-any-address fallback.
+const canPairWallet = !!provider?.pairWallet
+const toast = useToast()
+
+async function onPairWallet() {
+  if (!provider?.pairWallet) return
+  busy.value = true
+  error.value = ''
+  try {
+    const pairing = await provider.pairWallet()
+    credentials.apiKey = pairing.address
+    for (const [k, v] of Object.entries(pairing.meta ?? {})) credentials[k] = v
+  } catch (e) {
+    // Missing wallet → an install tab just opened in the background; say so,
+    // or the click reads as "nothing happened".
+    if (e instanceof WalletNotDetectedError) {
+      toast.add({
+        title: t('connections.detail.walletToastNotDetected', { name: props.venue.name }),
+        description: t('connections.detail.walletToastNotDetectedBody'),
+        icon: 'i-lucide-download',
+        color: 'warning'
+      })
+      busy.value = false
+      return
+    }
+    // Page is about to reload to pick the extension up — stay quiet (a toast
+    // wouldn't survive the reload; the auto-retry announces itself instead).
+    if (e instanceof WalletPageReloadError) {
+      busy.value = false
+      return
+    }
+    error.value = e instanceof Error ? e.message : String(e)
+    busy.value = false
+    return
+  }
+  busy.value = false
+  walletSwitched.value = null
+  await onAdd()
+}
+
+// Pairing snapshots ONE address — if the user then switches accounts inside the
+// wallet, the stored connection no longer follows. Watch the active account
+// (passively, no popup) and offer to track the new address when it isn't
+// covered by an existing connection.
+const walletSwitched = ref<string | null>(null)
+let stopWalletWatch: (() => void) | null = null
+
+function addressTracked(address: string): boolean {
+  const a = address.toLowerCase()
+  return venueConnections.value.some((c) => (c.credentials.apiKey || '').toLowerCase() === a)
+}
+
+// After a post-install reload, the wallet is injected — resume Connect
+// automatically (the retry flag is keyed by wallet/venue id). The toast is what
+// explains the reload the user just watched happen.
+onMounted(() => {
+  if (!canPairWallet) return
+  if (consumeWalletPairRetry(props.venue.id)) {
+    toast.add({
+      title: t('connections.detail.walletToastRetrying', { name: props.venue.name }),
+      icon: 'i-lucide-refresh-cw',
+      color: 'neutral'
+    })
+    void onPairWallet()
+  }
+  void watchWalletAccount(props.venue.id, (address) => {
+    walletSwitched.value = address && !addressTracked(address) ? address : null
+  }).then((stop) => {
+    stopWalletWatch = stop
+  })
+})
+
+onUnmounted(() => stopWalletWatch?.())
+
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
     error.value = t('connections.apiKeyRequired')
@@ -99,6 +183,8 @@ async function onAdd() {
   }
   busy.value = true
   error.value = ''
+  // Captured before the post-save reset — the success toast names the address.
+  const walletAddress = props.venue.kind === 'wallet' ? (credentials.apiKey ?? '').trim() : ''
   try {
     await addConnection(props.venue.id, {
       credentials: { ...credentials },
@@ -108,6 +194,17 @@ async function onAdd() {
     })
     for (const f of fields) credentials[f.key] = f.value ?? ''
     label.value = ''
+    // Wallet connects (paired or pasted) confirm with a toast: the new row lands
+    // mid-panel and pairing's wallet popup steals focus, so success needs a
+    // signal of its own.
+    if (walletAddress) {
+      toast.add({
+        title: t('connections.detail.walletToastConnected'),
+        description: `${props.venue.name} · ${shortAddress(walletAddress)}`,
+        icon: 'i-lucide-wallet',
+        color: 'primary'
+      })
+    }
   } catch (e) {
     error.value = connectionErrorMessage(e)
   } finally {
@@ -315,7 +412,20 @@ async function onAdd() {
               <span v-if="i === 0" class="rounded bg-primary/15 px-1 py-0.5 text-[9px] text-primary">
                 {{ $t('connections.detail.default') }}
               </span>
+              <!-- The record survived but its secrets didn't: say so HERE, where the
+                   fix (re-enter the key) is, instead of letting every widget on this
+                   venue fail with a message that blames the venue. -->
+              <span
+                v-if="c.credentialsUnavailable"
+                class="flex items-center gap-1 rounded bg-error/15 px-1 py-0.5 text-[9px] font-medium text-error"
+              >
+                <UIcon name="i-lucide-key-round" class="size-2.5 shrink-0" />
+                {{ t('connections.detail.keyUnreadable') }}
+              </span>
             </div>
+            <p v-if="c.credentialsUnavailable" class="mt-1 text-[10px] leading-snug text-error">
+              {{ t('connections.detail.keyUnreadableHint') }}
+            </p>
             <!-- Accounts this credential reaches. >1 -> click to set the default. -->
             <div v-if="c.accounts?.length" class="mt-1 flex flex-col gap-0.5">
               <button
@@ -354,6 +464,37 @@ async function onAdd() {
       <!-- Add connection form -->
       <div class="flex flex-col gap-1.5 rounded-lg border border-default p-2">
         <span class="text-[11px] font-medium text-muted">{{ $t('connections.detail.addConnection') }}</span>
+        <template v-if="canPairWallet">
+          <UButton
+            icon="i-lucide-wallet"
+            color="primary"
+            size="xs"
+            block
+            :loading="busy"
+            @click="onPairWallet"
+          >
+            {{ t('connections.detail.connectWallet', { name: venue.name }) }}
+          </UButton>
+          <p class="text-[10px] leading-4 text-dimmed">
+            {{ t('connections.detail.connectWalletHint') }}
+          </p>
+          <div
+            v-if="walletSwitched"
+            class="flex items-center justify-between gap-2 rounded-md border border-warning/30 bg-warning/10 px-2 py-1"
+          >
+            <span class="text-[10px] leading-4 text-toned">
+              {{ t('connections.detail.walletSwitched', { address: shortAddress(walletSwitched) }) }}
+            </span>
+            <UButton size="3xs" color="warning" variant="soft" :loading="busy" @click="onPairWallet">
+              {{ t('connections.detail.walletSwitchedConnect') }}
+            </UButton>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="h-px flex-1 bg-default" />
+            <span class="text-[10px] text-dimmed">{{ t('connections.detail.connectWalletOr') }}</span>
+            <div class="h-px flex-1 bg-default" />
+          </div>
+        </template>
         <template v-for="f in fields" :key="f.key">
           <USelect
             v-if="f.type === 'select'"
@@ -410,6 +551,7 @@ async function onAdd() {
           :label="$t('connections.detail.addConnection')"
           icon="i-lucide-plus"
           color="primary"
+          variant="soft"
           size="xs"
           class="self-start"
           :loading="busy"

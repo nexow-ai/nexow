@@ -6,7 +6,7 @@
 // state/last_run/next_run — those are advanced by the executor.
 
 import type { Database, Json } from '~/types/database.types'
-import type { BotSpec, Delivery } from '~/bots/contract'
+import type { BotDbSink, BotSpec, BotWebhookSink, Delivery } from '~/bots/contract'
 
 export type BotRow = Database['public']['Tables']['bots']['Row']
 
@@ -24,6 +24,10 @@ export interface RunResult {
 export function useBots() {
   const supabase = useSupabaseClient<Database>()
   const user = useSupabaseUser()
+  // useSupabaseUser() holds the JWT CLAIMS, not a User row — the id is `sub`, and
+  // `.id` is undefined. Reading `.id` here dropped user_id from the insert payload
+  // entirely, so the row landed with a NULL owner and RLS rejected it (42501).
+  const { userId } = useAuth()
 
   const bots = useState<BotRow[]>('bots', () => [])
   const loading = useState<boolean>('bots-loading', () => false)
@@ -48,18 +52,29 @@ export function useBots() {
     }
   }
 
-  async function create(input: { title: string; spec: BotSpec; schedule: string; delivery: Delivery[] }): Promise<BotRow> {
-    if (!user.value) throw new Error('Sign in to create bots')
+  async function create(input: {
+    title: string
+    spec: BotSpec
+    schedule: string
+    delivery: Delivery[]
+    dbSink?: BotDbSink | null
+    webhookSink?: BotWebhookSink | null
+    /** Deploy running immediately (default: saved paused). */
+    enabled?: boolean
+  }): Promise<BotRow> {
+    if (!userId.value) throw new Error('Sign in to create bots')
     const { data, error } = await supabase
       .from('bots')
       .insert({
-        user_id: user.value.id,
+        user_id: userId.value,
         title: input.title || 'Untitled bot',
         kind: 'processor',
         spec: input.spec as unknown as Json,
         schedule: input.schedule,
         delivery: input.delivery,
-        enabled: false
+        db_sink: (input.dbSink ?? null) as unknown as Json,
+        webhook_sink: (input.webhookSink ?? null) as unknown as Json,
+        enabled: input.enabled ?? false
       })
       .select('*')
       .single()
@@ -70,13 +85,23 @@ export function useBots() {
 
   async function update(
     id: string,
-    patch: Partial<{ title: string; schedule: string; enabled: boolean; spec: BotSpec; delivery: Delivery[] }>
+    patch: Partial<{
+      title: string
+      schedule: string
+      enabled: boolean
+      spec: BotSpec
+      delivery: Delivery[]
+      dbSink: BotDbSink | null
+      webhookSink: BotWebhookSink | null
+    }>
   ): Promise<BotRow> {
     const row: Database['public']['Tables']['bots']['Update'] = { updated_at: new Date().toISOString() }
     if (patch.title !== undefined) row.title = patch.title
     if (patch.schedule !== undefined) row.schedule = patch.schedule
     if (patch.enabled !== undefined) row.enabled = patch.enabled
     if (patch.delivery !== undefined) row.delivery = patch.delivery
+    if (patch.dbSink !== undefined) row.db_sink = patch.dbSink as unknown as Json
+    if (patch.webhookSink !== undefined) row.webhook_sink = patch.webhookSink as unknown as Json
     if (patch.spec !== undefined) row.spec = patch.spec as unknown as Json
     const { data, error } = await supabase
       .from('bots')

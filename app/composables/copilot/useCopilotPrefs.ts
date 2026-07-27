@@ -76,3 +76,19 @@ export function useCopilotPrefs() {
 
   return { prefs, toggle, setReasoning, toggleControlsOpen }
 }
+
+/** Re-read the prefs blob from localStorage — account switch, or another device
+ *  changing them (the settings applier). Goes through hydratePrefs so a remote
+ *  legacy blob upgrades exactly as a locally-saved one would. */
+export function reloadCopilotPrefs(): void {
+  if (!import.meta.client) return
+  const prefs = useState<CopilotPrefs>(STORAGE_KEY, () => ({ ...DEFAULTS }))
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    prefs.value = saved
+      ? hydratePrefs(JSON.parse(saved) as Partial<CopilotPrefs>)
+      : { ...DEFAULTS }
+  } catch {
+    prefs.value = { ...DEFAULTS }
+  }
+}

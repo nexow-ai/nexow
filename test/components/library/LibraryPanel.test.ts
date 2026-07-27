@@ -4,24 +4,28 @@ import LibraryPanel from '~/components/library/LibraryPanel.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
-// LibraryPanel has four icon tabs (On canvas / Library / Groups / Links). The On
-// canvas tab lists open widgets; the Library tab lists persisted ones. With a fresh
-// store both widget tabs show welcome panels with create actions.
+// LibraryPanel has six icon tabs (On canvas / Library / Groups / Screens /
+// Workspaces / Links). The On canvas tab lists open widgets; the Library tab lists
+// persisted ones; Screens and Workspaces hold saved dashboard configurations — the
+// larger units the marketplace publishes. With a fresh store every tab shows a
+// welcome panel with a create action.
 describe('LibraryPanel', () => {
   const tabButton = (wrapper: Awaited<ReturnType<typeof mountSuspended>>, label: string) =>
     wrapper.find(`button[aria-label="${label}"]`)
 
-  it('renders the four tabs and the On canvas welcome panel by default', async () => {
+  it('renders the six tabs and the On canvas welcome panel by default', async () => {
     const wrapper = await mountSuspended(LibraryPanel)
     expect(tabButton(wrapper, 'On canvas').exists()).toBe(true)
     expect(tabButton(wrapper, 'Library').exists()).toBe(true)
     expect(tabButton(wrapper, 'Groups').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Screens').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Workspaces').exists()).toBe(true)
     expect(tabButton(wrapper, 'Links').exists()).toBe(true)
     expect(wrapper.text()).toContain('Widgets on your canvas')
     expect(wrapper.text()).toContain('Add widget')
   })
 
-  it('switches to the Library, Groups and Links welcome panels', async () => {
+  it('switches to the Library, Groups, Screens, Workspaces and Links welcome panels', async () => {
     const wrapper = await mountSuspended(LibraryPanel)
 
     await tabButton(wrapper, 'Library').trigger('click')
@@ -29,6 +33,12 @@ describe('LibraryPanel', () => {
 
     await tabButton(wrapper, 'Groups').trigger('click')
     expect(wrapper.text()).toContain('Widget groups')
+
+    await tabButton(wrapper, 'Screens').trigger('click')
+    expect(wrapper.text()).toContain('Screens of this workspace')
+
+    await tabButton(wrapper, 'Workspaces').trigger('click')
+    expect(wrapper.text()).toContain('Your workspaces')
 
     await tabButton(wrapper, 'Links').trigger('click')
     expect(wrapper.text()).toContain('Widget links')

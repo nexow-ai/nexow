@@ -321,7 +321,16 @@ export interface SocialFeedParams {
 /** The data surface handed to a widget; all calls are mediated by the host. */
 export interface WidgetDataApi {
   history(params: DataParams): Promise<Candle[]>
-  subscribe(params: DataParams, cb: (candle: Candle) => void): () => void
+  /**
+   * Live candles. The callback receives each tick — and, if the stream dies terminally,
+   * ONE final call with `(null, error)`.
+   *
+   * That error argument exists because a subscribe-only widget previously had no way to know
+   * its stream had failed: the host already detected it, but the sandbox only wrote to
+   * console.error, so the widget rendered blank forever with no user-visible cause. It is
+   * additive — a one-argument callback keeps working and simply ignores it.
+   */
+  subscribe(params: DataParams, cb: (candle: Candle | null, error?: { message: string }) => void): () => void
   /** Account summary (balance, NAV, margin, P/L) for a connected broker. */
   account(params?: { provider?: string; connectionId?: string; account?: string }): Promise<AccountSummary>
   /** Open positions for a connected broker. */
@@ -352,6 +361,58 @@ export interface WidgetDataApi {
    *  Telegram, X, YouTube, Discord). Pass `channel` for a channel/handle feed or
    *  `query` for a keyword search (venues whose card lists `social search`). */
   feed(params: SocialFeedParams): Promise<SocialPost[]>
+  /** GET a public, keyless HTTP API and return the parsed body. See HttpParams. */
+  http(params: HttpParams): Promise<HttpResult>
+}
+
+/**
+ * A request to a public, keyless HTTP API.
+ *
+ * WHY THIS EXISTS. Widget code has no network of its own: the sandbox sets
+ * `connect-src 'none'`, so fetch / XHR / WebSocket / EventSource / sendBeacon all fail
+ * inside the iframe. That is deliberate (an AI-authored module must not be able to phone
+ * home), but it left a real gap: the only way to get data was a venue with a hand-written
+ * adapter, so any request for public data the connector registry does not cover — a
+ * government statistics endpoint, a public JSON feed, an open weather or FX API — was
+ * simply impossible. The codegen prompt did not say so, the linter did not catch it, and
+ * the UI cheerfully showed a "Custom source — this widget fetches its own data" row for
+ * code that could never run. Widgets asked for open APIs and silently produced nothing.
+ *
+ * So the request goes the same way every other datum does: the widget asks the HOST, and
+ * the host performs it through the Nitro proxy. The sandbox stays fully closed.
+ *
+ * Constrained on purpose (enforced server-side, never here):
+ *  * GET only — no state-changing verbs from generated code.
+ *  * https only, public hosts only: no localhost/loopback, no private or link-local
+ *    ranges, no cloud metadata endpoints. That is an SSRF boundary, not a style rule.
+ *  * No credentials of any kind are attached. This is for KEYLESS data; anything needing
+ *    auth belongs in a Connection, where the secret stays in the vault.
+ *  * Response size and time are capped, and responses are briefly cached + coalesced so
+ *    ten widgets polling one endpoint make one request.
+ */
+export interface HttpParams {
+  /** Absolute https URL. */
+  url: string
+  /** Expected body shape. 'json' parses and returns an object; 'text' returns a string.
+   *  Defaults to 'json', falling back to text when the body is not valid JSON. */
+  as?: 'json' | 'text'
+  /** Request headers, restricted to a safe read-only subset (e.g. Accept). Anything
+   *  resembling a credential is dropped server-side. */
+  headers?: Record<string, string>
+  /** Cache TTL hint in seconds. The proxy clamps it; passing 0 asks for no caching. */
+  cacheSeconds?: number
+}
+
+export interface HttpResult {
+  /** Upstream HTTP status. Non-2xx is RETURNED, not thrown, so a widget can render a
+   *  meaningful "the API said 404" state instead of dying. */
+  status: number
+  /** Parsed JSON (when `as: 'json'` and the body parsed) — otherwise null. */
+  data: unknown
+  /** Raw body text, always present (capped). */
+  text: string
+  /** True when this response came from the proxy's short-lived cache. */
+  cached?: boolean
 }
 
 /** Declarative, model-facing addressing spec for a venue: how its instruments and

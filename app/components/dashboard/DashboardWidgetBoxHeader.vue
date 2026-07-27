@@ -56,14 +56,14 @@ const { kbdsFor } = useShortcutConfig()
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-      <UTooltip :text="$t('widget.shareToMarketplace')">
+      <UTooltip :text="$t('widget.shareToCommunity')">
         <UButton
-          icon="i-lucide-store"
+          icon="i-lucide-share-2"
           color="neutral"
           variant="ghost"
           size="xs"
           square
-          :aria-label="$t('widget.shareToMarketplace')"
+          :aria-label="$t('widget.shareToCommunity')"
           @pointerdown.stop
           @click="emit('share')"
         />

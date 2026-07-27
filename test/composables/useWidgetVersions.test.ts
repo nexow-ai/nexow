@@ -213,15 +213,52 @@ describe('useWidgetVersions', () => {
     expect(await v.generate('try')).toBeNull()
   })
 
-  it('updateCurrent overwrites the active version in place when changed', async () => {
+  // updateCurrent used to call updateVersionCode, rewriting the active version's `code` IN
+  // PLACE while keeping its id, its createdAt and its token count — so one version id could
+  // stand for code that never came from that generation, and if it had already been published
+  // the public copy still held the OLD code under the same id. An immutable, attributable
+  // history cannot allow that, so the edit is APPENDED as a superseding version instead.
+  it('updateCurrent appends a superseding version instead of rewriting one in place', async () => {
     const v = useWidgetVersions(() => 'w-1')
     await v.refresh()
 
     expect(await v.updateCurrent('B')).toBeNull() // unchanged
-    expect(mockUpdateCode).not.toHaveBeenCalled()
+    expect(mockAddVersion).not.toHaveBeenCalled()
 
     const res = await v.updateCurrent('B-edited')
     expect(res).toEqual({ savedVersion: true })
-    expect(mockUpdateCode).toHaveBeenCalledWith('w-1', 'v-1', 'B-edited')
+    // Nothing is mutated…
+    expect(mockUpdateCode).not.toHaveBeenCalled()
+    // …a new version is added, parented to the one it supersedes and marked as an amend.
+    expect(mockAddVersion).toHaveBeenCalledWith('w-1', expect.objectContaining({
+      code: 'B-edited',
+      parentId: 'v-1',
+      provenance: expect.objectContaining({ origin: 'amend' })
+    }))
+  })
+
+  it('saveCode labels a hand-written version as manual rather than reusing the AI prompt', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    await v.saveCode('hand written')
+    // The prompt used to be inherited from the PREVIOUS version "for display continuity",
+    // which showed an AI prompt above code the model never wrote — and with `usage` absent it
+    // was indistinguishable from an AI version predating token accounting.
+    expect(mockAddVersion).toHaveBeenCalledWith('w-1', expect.objectContaining({
+      prompt: '(manual edit)',
+      code: 'hand written',
+      provenance: expect.objectContaining({ origin: 'manual' })
+    }))
+  })
+
+  it('stamps AI builds with the model and mode that produced them', async () => {
+    const v = useWidgetVersions(() => 'w-1')
+    await v.refresh()
+
+    await v.commitGeneratedCode({ prompt: 'a chart', code: 'CODE' })
+    expect(mockAddVersion).toHaveBeenCalledWith('w-1', expect.objectContaining({
+      provenance: expect.objectContaining({ origin: 'ai' })
+    }))
   })
 })

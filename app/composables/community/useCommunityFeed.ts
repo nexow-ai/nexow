@@ -14,8 +14,12 @@ import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedi
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 
 // 'marketplace' is Discover restricted to widget/artifact posts (the shared-widget
-// gallery) — no following filter, kind = 'widget'.
-export type FeedMode = 'discover' | 'following' | 'marketplace'
+// gallery) — no following filter, kind = 'widget'. 'contacts' narrows the feed to
+// mutual follows (profile_contacts on the server).
+export type FeedMode = 'discover' | 'contacts' | 'following' | 'marketplace'
+
+/** The user-facing scope pill on the Discover feed (marketplace is not a scope). */
+export type FeedScope = Exclude<FeedMode, 'marketplace'>
 
 /** Post-type filter for Discover / Following (Marketplace is widget-only). */
 export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
@@ -35,13 +39,22 @@ function parseMedia(value: CommunityFeedRow['media']): ProfileFeedMedia[] {
   return Array.isArray(value) ? (value as unknown as ProfileFeedMedia[]) : []
 }
 
-function parseArtifact(value: CommunityFeedRow['artifact']): PostArtifact | null {
-  return parseWidgetArtifact(value)
+/**
+ * Widget artifacts are narrowed here (the preview sandbox and ExploreGrid consume
+ * them as WidgetArtifact). Screen/workspace posts carry a marketplace PREVIEW
+ * instead — a different shape, parsed by the card that renders it
+ * (MarketplaceAssetPostAttachment) — so it travels through untouched. The cast is
+ * the seam: consumers that read `.artifact` as a widget all guard on `kind` first.
+ */
+function parseArtifact(row: CommunityFeedRow): PostArtifact | null {
+  if (row.kind === 'widget') return parseWidgetArtifact(row.artifact)
+  if (row.kind === 'screen' || row.kind === 'workspace') return row.artifact as unknown as PostArtifact
+  return null
 }
 
 function toItem(row: CommunityFeedRow): CommunityFeedItem {
-  const { media, artifact, ...rest } = row
-  return { ...rest, media: parseMedia(media), artifact: parseArtifact(artifact) }
+  const { media, artifact: _artifact, ...rest } = row
+  return { ...rest, media: parseMedia(media), artifact: parseArtifact(row) }
 }
 
 function sortDesc(items: CommunityFeedItem[]): CommunityFeedItem[] {
@@ -231,6 +244,13 @@ export function useCommunityFeed() {
       .channel(`community-feed-${++channelSeq}`)
       .on(
         'postgres_changes',
+        // This subscription exists ONLY to trigger a refetch (onPostChange ignores the
+        // payload entirely and calls refreshNewest). Supabase sends the whole new row by
+        // default, so before artifacts were sanitized at rest this pushed every author's raw
+        // artifact — full version history, private prompt text and per-version token costs —
+        // to every client with the Community panel open, the instant anyone published.
+        // Migration 0065 removed those fields from the table, so the payload is no longer
+        // sensitive; the filter below keeps it from being wasteful too.
         { event: 'INSERT', schema: 'public', table: 'profile_posts' },
         onPostChange
       )

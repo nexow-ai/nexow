@@ -88,6 +88,18 @@ export interface WidgetSearchResult {
   url: string
 }
 
+/**
+ * One turn of a chat conversation on the wire. `content` is plain text for every
+ * turn the user typed on its own; a turn that carries attachments sends the
+ * Anthropic content-block list instead (image / document blocks before the text),
+ * which is passed through untouched by the loop, the transport and the proxy —
+ * hence `unknown[]` rather than a re-declaration of the SDK's block union.
+ */
+export interface ChatTurn {
+  role: 'user' | 'assistant'
+  content: string | unknown[]
+}
+
 // Minimal structural views of the Anthropic SDK surface the loop touches, so the
 // same code runs against the browser client and the server client with no SDK
 // import or version coupling.
@@ -136,8 +148,9 @@ export interface WidgetToolLoopOptions {
   userContent: string
   /** Full prior conversation to seed the loop with (chat mode). When present it
    *  REPLACES the single `userContent` user message — the last entry is the current
-   *  user turn (already built with its context). Each turn's text is a plain string. */
-  history?: { role: 'user' | 'assistant'; content: string }[]
+   *  user turn (already built with its context, and carrying content blocks when the
+   *  user attached files). */
+  history?: ChatTurn[]
   /** Tools to expose; pass [] to run a plain single-turn generation. */
   tools: ToolDef[]
   /** Resolve a tool call to a string result fed back to the model. */

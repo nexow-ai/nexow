@@ -1,5 +1,6 @@
-/** Tabs of the account side panel (AccountPanel). */
-export type AccountPanelTab = 'profile' | 'plans'
+/** Tabs of the account side panel (AccountPanel). The editable profile moved
+ *  to Community → You; its slot became Reputation. */
+export type AccountPanelTab = 'reputation' | 'usage' | 'plans'
 
 export function useAccount() {
   const accountOpen = usePersistedBooleanState('nexow-account-open')

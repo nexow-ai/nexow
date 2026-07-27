@@ -1,0 +1,196 @@
+// @vitest-environment node
+//
+// The open-API fetch behind ctx.data.http(). This is an SSRF boundary: the URL comes from
+// model-written widget code, so the rules here are the only thing standing between generated
+// code and our own internal network. They are enforced server-side and are not overridable
+// by the caller.
+//
+// The capability exists because widget code has NO network of its own — the sandbox sets
+// `connect-src 'none'`, so fetch/XHR/WebSocket/EventSource/sendBeacon all fail inside the
+// iframe. Before this, any request for public data the connector registry didn't cover was
+// impossible, the prompt never said so, the linter didn't catch it, and the UI showed a
+// reassuring "Custom source" row for code that could never run.
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { OpenHttpError, openHttpFetch, parseOpenHttpUrl, __resetOpenHttpCache } from '~/../server/utils/openHttp'
+
+const realFetch = globalThis.fetch
+
+function mockFetch(impl: (url: string, init?: RequestInit) => Response | Promise<Response>) {
+  const spy = vi.fn(async (input: unknown, init?: RequestInit) => impl(String(input), init))
+  globalThis.fetch = spy as unknown as typeof fetch
+  return spy
+}
+
+function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers }
+  })
+}
+
+beforeEach(() => {
+  __resetOpenHttpCache()
+})
+
+afterEach(() => {
+  globalThis.fetch = realFetch
+  vi.restoreAllMocks()
+})
+
+describe('parseOpenHttpUrl — the SSRF boundary', () => {
+  it('accepts a public https URL', () => {
+    expect(parseOpenHttpUrl('https://api.example.com/v1/rates?base=USD').hostname).toBe('api.example.com')
+  })
+
+  it('rejects anything that is not https', () => {
+    // Plaintext http would let a network observer both read AND REWRITE the data a widget
+    // renders; non-http schemes are pure attack surface.
+    for (const url of ['http://api.example.com', 'file:///etc/passwd', 'data:text/plain,hi', 'ftp://x.example.com']) {
+      expect(() => parseOpenHttpUrl(url)).toThrow(OpenHttpError)
+    }
+  })
+
+  it('rejects loopback, private, link-local and metadata hosts', () => {
+    // 169.254.169.254 is the AWS/GCP metadata endpoint — the classic SSRF pivot.
+    for (const host of [
+      'localhost',
+      '127.0.0.1',
+      '10.0.0.5',
+      '172.16.4.1',
+      '172.31.255.254',
+      '192.168.1.1',
+      '169.254.169.254',
+      'metadata.google.internal',
+      'anything.internal',
+      'foo.localhost',
+      '0.0.0.0',
+      '100.64.0.1',
+      '[::1]',
+      '[fd00::1]',
+      '[fe80::1]'
+    ]) {
+      expect(() => parseOpenHttpUrl(`https://${host}/x`), host).toThrow(OpenHttpError)
+    }
+  })
+
+  it('allows public IPs that merely look adjacent to private ranges', () => {
+    expect(() => parseOpenHttpUrl('https://172.32.0.1/x')).not.toThrow()
+    expect(() => parseOpenHttpUrl('https://192.169.1.1/x')).not.toThrow()
+    expect(() => parseOpenHttpUrl('https://11.0.0.1/x')).not.toThrow()
+  })
+
+  it('refuses credentials in the URL rather than silently stripping them', () => {
+    // Stripping would hand back an unauthenticated response the author didn't expect;
+    // forwarding would leak a credential through a keyless capability.
+    expect(() => parseOpenHttpUrl('https://user:pw@api.example.com/x')).toThrow(/keyless/i)
+  })
+
+  it('rejects a malformed URL', () => {
+    expect(() => parseOpenHttpUrl('not a url')).toThrow(OpenHttpError)
+  })
+})
+
+describe('openHttpFetch', () => {
+  it('returns parsed JSON plus the raw text', async () => {
+    mockFetch(() => json({ rate: 1.09 }))
+    const res = await openHttpFetch({ url: 'https://api.example.com/fx' })
+    expect(res.status).toBe(200)
+    expect(res.data).toEqual({ rate: 1.09 })
+    expect(res.text).toBe('{"rate":1.09}')
+  })
+
+  it('RETURNS a non-2xx instead of throwing, so a widget can render the real state', async () => {
+    mockFetch(() => json({ error: 'nope' }, 404))
+    const res = await openHttpFetch({ url: 'https://api.example.com/missing' })
+    expect(res.status).toBe(404)
+    expect(res.data).toEqual({ error: 'nope' })
+  })
+
+  it('falls back to text when the body is not JSON', async () => {
+    mockFetch(() => new Response('plain words', { status: 200 }))
+    const res = await openHttpFetch({ url: 'https://api.example.com/txt' })
+    expect(res.data).toBeNull()
+    expect(res.text).toBe('plain words')
+  })
+
+  it('never forwards a credential-ish header', async () => {
+    const spy = mockFetch(() => json({}))
+    await openHttpFetch({
+      url: 'https://api.example.com/x',
+      headers: {
+        authorization: 'Bearer super-secret',
+        cookie: 'session=abc',
+        'x-api-key': 'k',
+        accept: 'application/json'
+      }
+    })
+    const sent = (spy.mock.calls[0]![1] as RequestInit).headers as Record<string, string>
+    expect(sent.accept).toBe('application/json')
+    expect(Object.keys(sent).map((k) => k.toLowerCase())).not.toContain('authorization')
+    expect(Object.keys(sent).map((k) => k.toLowerCase())).not.toContain('cookie')
+    expect(Object.keys(sent).map((k) => k.toLowerCase())).not.toContain('x-api-key')
+  })
+
+  it('caches and coalesces, so many widgets polling one endpoint make one request', async () => {
+    // Without this, a dashboard of widgets polling the same public endpoint would hammer
+    // someone else's API from our shared egress IP — which is how an app gets IP-banned.
+    const spy = mockFetch(() => json({ n: 1 }))
+    const [a, b, c] = await Promise.all([
+      openHttpFetch({ url: 'https://api.example.com/hot' }),
+      openHttpFetch({ url: 'https://api.example.com/hot' }),
+      openHttpFetch({ url: 'https://api.example.com/hot' })
+    ])
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(a.data).toEqual({ n: 1 })
+    expect(b.cached).toBe(true)
+    expect(c.cached).toBe(true)
+
+    // A later call inside the TTL is served from cache too.
+    const d = await openHttpFetch({ url: 'https://api.example.com/hot' })
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(d.cached).toBe(true)
+  })
+
+  it('does not cache when the caller asks for none', async () => {
+    const spy = mockFetch(() => json({ n: 1 }))
+    await openHttpFetch({ url: 'https://api.example.com/live', cacheSeconds: 0 })
+    await openHttpFetch({ url: 'https://api.example.com/live', cacheSeconds: 0 })
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-validates a redirect against the SAME rules before following it', async () => {
+    // A 302 to http://169.254.169.254 would otherwise walk straight past every URL check.
+    mockFetch(() => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest/meta-data' } }))
+    await expect(openHttpFetch({ url: 'https://api.example.com/redir' })).rejects.toThrow(OpenHttpError)
+  })
+
+  it('follows a redirect to another public https URL', async () => {
+    const spy = mockFetch((url) =>
+      url.includes('/redir')
+        ? new Response(null, { status: 301, headers: { location: 'https://api.example.com/final' } })
+        : json({ ok: true })
+    )
+    const res = await openHttpFetch({ url: 'https://api.example.com/redir', cacheSeconds: 0 })
+    expect(res.data).toEqual({ ok: true })
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses a response that declares itself too large', async () => {
+    mockFetch(() => new Response('x', { status: 200, headers: { 'content-length': String(10 * 1024 * 1024) } }))
+    await expect(openHttpFetch({ url: 'https://api.example.com/big' })).rejects.toThrow(/too large/i)
+  })
+
+  it('caps a body that lies about its size (chunked responses omit content-length)', async () => {
+    const huge = 'y'.repeat(600 * 1024)
+    mockFetch(() => new Response(huge, { status: 200 }))
+    const res = await openHttpFetch({ url: 'https://api.example.com/chunked', cacheSeconds: 0 })
+    expect(res.text.length).toBe(512 * 1024)
+  })
+
+  it('surfaces a blocked URL as a refusal before any request is made', async () => {
+    const spy = mockFetch(() => json({}))
+    await expect(openHttpFetch({ url: 'https://127.0.0.1/x' })).rejects.toThrow(OpenHttpError)
+    expect(spy).not.toHaveBeenCalled()
+  })
+})

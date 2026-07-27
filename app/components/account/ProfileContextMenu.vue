@@ -13,6 +13,9 @@ const props = defineProps<{
   x: number
   y: number
   viewerCount?: number
+  /** Public profile URL — when present, a share-to-platforms flyout joins copy link. */
+  shareUrl?: string
+  shareText?: string
 }>()
 
 const emit = defineEmits<{
@@ -23,6 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { shareMenuItems } = useShareMenu()
 
 const items = computed<ContextMenuItem[][]>(() => [
   [
@@ -30,7 +34,17 @@ const items = computed<ContextMenuItem[][]>(() => [
       label: t('account.profile.contextMenu.copyLink'),
       icon: 'i-lucide-link',
       onSelect: () => emit('copyLink')
-    }
+    },
+    ...(props.shareUrl
+      ? [{
+          label: t('community.share.share'),
+          icon: 'i-lucide-share-2',
+          children: shareMenuItems(
+            () => ({ url: props.shareUrl!, text: props.shareText, title: props.shareText }),
+            { copyLink: false }
+          )
+        }]
+      : [])
   ]
 ])
 

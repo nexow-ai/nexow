@@ -162,10 +162,10 @@ describe('WidgetBox', () => {
     expect(patch).toEqual({ fw: 0.15, fh: 0.15 })
   })
 
-  it('stages the current widget for marketplace sharing from the header', async () => {
+  it('stages the current widget for a community post from the header', async () => {
     const wrapper = await mount()
 
-    await wrapper.find('[aria-label="Share to marketplace"]').trigger('click')
+    await wrapper.find('[aria-label="Share to community"]').trigger('click')
 
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
@@ -179,7 +179,7 @@ describe('WidgetBox', () => {
     saveWidgetToLibrary.mockResolvedValueOnce({ ...libraryEntry, title: 'Old name' })
     const wrapper = await mount({ widget: { title: 'Renamed widget' } })
 
-    await wrapper.find('[aria-label="Share to marketplace"]').trigger('click')
+    await wrapper.find('[aria-label="Share to community"]').trigger('click')
 
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'Renamed widget')
@@ -190,11 +190,11 @@ describe('WidgetBox', () => {
     })
   })
 
-  it('opens auth before marketplace sharing when signed out', async () => {
+  it('opens auth before community sharing when signed out', async () => {
     authUserId.value = null
     const wrapper = await mount()
 
-    await wrapper.find('[aria-label="Share to marketplace"]').trigger('click')
+    await wrapper.find('[aria-label="Share to community"]').trigger('click')
 
     expect(openAuth).toHaveBeenCalledWith('email')
     expect(saveWidgetToLibrary).not.toHaveBeenCalled()

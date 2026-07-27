@@ -39,9 +39,18 @@ export interface PublicProfileCounts {
   following: number
 }
 
+/** A public moodboard riding in the profile snapshot. Item artifacts stay raw
+ *  jsonb here (parsed client-side, like post artifacts). */
+export interface PublicBoardSnapshot {
+  board: Database['public']['Tables']['profile_boards']['Row']
+  items: Array<Omit<Database['public']['Tables']['profile_board_items']['Row'], 'artifact'> & { artifact: unknown }>
+}
+
 export interface PublicProfileSnapshot {
   profile: PublicProfile | null
   posts: ProfileFeedPost[]
+  /** Public moodboards; optional so cached pre-boards payloads stay valid. */
+  boards?: PublicBoardSnapshot[]
   counts: PublicProfileCounts
 }
 

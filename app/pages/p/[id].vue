@@ -3,6 +3,7 @@
 // the card reuses the public-profile post renderer in read-only mode and links
 // back to the author's profile for the interactive surface.
 import type { PublicPostSnapshot } from '~/types/profileFeed'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicPostUrl } from '~/utils/community/postUrl'
 
 const route = useRoute()
@@ -85,7 +86,7 @@ useHead(() => ({
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <UButton
           to="/community"
-          icon="i-lucide-users"
+          :icon="COMMUNITY_ICON"
           color="neutral"
           variant="soft"
           size="xs"
@@ -124,7 +125,17 @@ useHead(() => ({
           :author-accent-color="author?.show_accent_on_posts ? author?.accent_color : null"
           :author-profile-theme="author?.profile_theme"
         />
-        <div class="mt-4 flex items-center justify-center gap-2">
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <CommunityShareMenu
+            :url="shareUrl"
+            :text="description"
+            :title="title"
+            :copied-title="t('community.post.linkCopied')"
+            :label="t('community.share.share')"
+            color="neutral"
+            variant="subtle"
+            size="sm"
+          />
           <UButton
             v-if="authorPath"
             :to="authorPath"

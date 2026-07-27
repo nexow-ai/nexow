@@ -9,7 +9,10 @@ import type { Database } from '~/types/database.types'
 
 export interface InboxSignal {
   id: string
+  /** The emitting bot's id — or the agent's id when source is 'agent'. */
   botId: string
+  /** Who emitted it. Absent on legacy entries → 'bot'. */
+  source?: 'bot' | 'agent'
   topic: string
   payload: Record<string, unknown>
   /** unix ms */
@@ -41,20 +44,39 @@ export function useBotInbox() {
       loaded.value = true
       return
     }
-    const { data } = await supabase
-      .from('bot_signals')
-      .select('id, bot_id, topic, payload, created_at')
-      .eq('delivery', 'notify')
-      .order('created_at', { ascending: false })
-      .limit(100)
-    if (data) {
-      signals.value = data.map((r) => ({
+    const [bots, agents] = await Promise.all([
+      supabase
+        .from('bot_signals')
+        .select('id, bot_id, topic, payload, created_at')
+        .eq('delivery', 'notify')
+        .order('created_at', { ascending: false })
+        .limit(100),
+      supabase
+        .from('agent_signals')
+        .select('id, agent_id, topic, payload, created_at')
+        .eq('delivery', 'notify')
+        .order('created_at', { ascending: false })
+        .limit(100)
+    ])
+    if (bots.data || agents.data) {
+      const fromBots: InboxSignal[] = (bots.data ?? []).map((r) => ({
         id: r.id,
         botId: r.bot_id,
         topic: r.topic,
         payload: (r.payload ?? {}) as Record<string, unknown>,
         createdAt: new Date(r.created_at).getTime()
       }))
+      const fromAgents: InboxSignal[] = (agents.data ?? []).map((r) => ({
+        id: r.id,
+        botId: r.agent_id,
+        source: 'agent' as const,
+        topic: r.topic,
+        payload: (r.payload ?? {}) as Record<string, unknown>,
+        createdAt: new Date(r.created_at).getTime()
+      }))
+      signals.value = [...fromBots, ...fromAgents]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, MAX_INBOX)
     }
     loaded.value = true
   }

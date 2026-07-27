@@ -13,7 +13,10 @@ supabase db push        # applies supabase/migrations/*.sql in order
 ```
 
 Highlights (the files are self-documenting; numbering is strictly ordered, `0031` is a
-deliberate gap — never reuse a version key):
+deliberate gap — never reuse a version key). Every migration uses the four-digit
+sequence: a stretch of them briefly carried CLI-style `<timestamp>_` names and was
+renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers (next is `0068` after `0067`),
+never `supabase migration new`** (which would mint a timestamp again):
 
 | File | Creates |
 | --- | --- |
@@ -22,9 +25,19 @@ deliberate gap — never reuse a version key):
 | `0003_email_lookup.sql` | `email_lookup()` — service-role-only email existence check |
 | `0004`–`0005`, `0011`, `0032`, `0035` | LEGACY snapshot sync (`user_sync`, `sync_push()` CAS, `sync_credentials` vault, realtime nudge). Retired from the app 2026-07 but KEPT read-only: first cloud-mode login migrates the old snapshot into `user_docs` (`app/sync/migrateLegacy.ts`). Drop only after all users have migrated. |
 | `0007_username_claim.sql` | `username` format + uniqueness, `handle_new_user` seeds the handle, `username_available()` |
-| `0008`–`0010`, `0016`, `0019` | Bots: specs, runs (+realtime), signals, encrypted broker connections |
-| `0012`–`0030`, `0033`–`0038` | Community/profiles/billing/themes features |
+| `0008`–`0010`, `0016`, `0019` | Bots: specs, runs (+realtime), signals, encrypted cloud connections (brokers to read, databases to write) |
+| `0012`–`0030`, `0033`–`0038`, `0050`–`0052` | Community/profiles/billing/themes features (`0050`–`0052` refine profile search, notification dedupe and mention/reply handling) |
 | `0039_user_docs.sql` | **The cloud-default workspace store**: `user_docs` (per-entity rows, tombstones, server-clock LWW, owner-only RLS, realtime), `user_secrets` (encrypted per-secret vault with `key_version`), `profiles.storage_mode` ('cloud'/'local'), `user_docs_wipe()` RPC for privacy-mode activation. See `docs/cloud-sync.md`. |
+| `0053_workspace_layouts.sql` + `0062_workspace_layouts_cas.sql` | **The layout store**: `workspace_layouts` — one jsonb row per user written DIRECTLY by the client and streamed back over Realtime, replacing the layout's ride on the generic `user_docs` channel (whose silent death could strand a workspace in memory only). `0062` adds the compare-and-set writer + a distinct echo-suppression key, closing the two-device divergence where `rev` doubled as both the precondition and the echo filter. |
+| `0054`–`0058` | Widget discovery + marketplace catalogue v1: artifact metadata (description/category/tags) in the sanitizer, `search_widget_posts` / `browse_widget_posts` / `browse_widget_connectors`, plus the two backfills that gave already-published widget posts their metadata and connector lists. |
+| `0059_vault_key_fingerprint.sql` | `user_secrets.key_fingerprint` — records WHICH `NUXT_SECRETS_KEY` sealed each row, so a deployment configured with different key material diagnoses itself (`GET /api/vault/health`) instead of surfacing as a venue rejecting an API call. Additive and nullable; the routes tolerate its absence, so applying it is not deploy-order sensitive. |
+| `0060_bot_db_sink.sql` | Bots' DATABASE delivery: `'db'` joins the `bots.delivery` allow-list and `bots.db_sink` (`{connectionId, table}`) names where those rows go. `bots_db_sink_chk` makes "delivers to a database, target unknown" unrepresentable. Deploy-order sensitive in one direction: apply BEFORE shipping the code, or saving a bot with the database output wired fails the old check constraint. |
+| `0061_marketplace_assets.sql` | **The marketplace's version history.** `marketplace_assets` is an append-only row per PUBLICATION of a widget, screen or workspace, carrying `root_id`/`parent_id`/`version` (a git-style DAG: an author's own follow-up continues their line, somebody else's remake branches) plus denormalized `author_username` / `origin_author_username` stamps so credit outlives renames and deleted accounts. A trigger freezes every column except `install_count`, `unlisted` and `post_id` — history cannot be rewritten, only added to. `publish_marketplace_asset()` is the sole writer (stamps identity from `auth.uid()`, resolves the lineage, optionally writes the announcement post); `browse_marketplace_assets()` returns one card per creator per lineage; `marketplace_asset_history()` returns the whole chain; `marketplace_asset_install()` hands out the runnable payload and counts the download. `sanitize_asset_payload()` is the publish boundary (code only — prompts and private build history never leave the author), and `asset_preview()` is what catalogue cards and feed posts get instead of code. Also extends `profile_posts.kind` to `screen`/`workspace` and backfills every already-published widget post as v1 of its own lineage. |
+| `0063_widget_build_jobs_cancel.sql` | Cancellable, idempotent widget builds: `turn_id` + `cancelled_at` on `widget_build_jobs`, terminal `'cancelled'` status, and security-definer `cancel_widget_build` / `ack_widget_build` RPCs. Stop no longer requeues/recharges a turn, and a lease-expiry rescue cannot append a duplicate version after the client already persisted the result. |
+| `0064_widget_build_jobs_byok.sql` | BYOK/private-mode build presence: `widget_build_jobs.byok` plus `start_byok_widget_build` / `reap_expired_byok_builds`. Browser-run turns never hit the server proxy, so without a marker peers show a false "interrupted" card and can start a second paid turn; the sweep must never claim these rows (no key to re-run them). |
+| `0065_artifact_sanitize_at_rest.sql` | Close the raw-artifact leak: sanitize widget `profile_posts.artifact` on write (trigger + backfill) so private prompts/usage never sit in an anon-readable table; freeze published artifacts and narrow the UPDATE grant so PostgREST cannot rewrite code or forge `install_count`. |
+| `0066_reap_byok_builds_grant.sql` | Grant `service_role` execute on `reap_expired_byok_builds()` (0064 revoked PUBLIC but omitted the grant, so the widgets:build sweep logged permission denied every minute). |
+| `0067_marketplace_install_dedupe.sql` | Count marketplace installs from unique `(asset_id, installer_id)` rows so `install_count` cannot be inflated by anon spam or reinstalls; anonymous callers still receive the payload but do not move ranking. |
 
 After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
 match its style).

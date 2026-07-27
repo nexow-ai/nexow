@@ -63,6 +63,7 @@ export function useRecycleBin() {
     // Forget the removed widget's ephemeral view + generation state.
     widgetView.clear(widget.id)
     clearWidgetGeneration(widget.id)
+    clearWidgetDraft(widget.id)
     await archiveWidget(widget)
   }
 

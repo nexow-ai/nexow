@@ -2,17 +2,24 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
+import type { CommunityNotification } from '~/types/profileFeed'
+import { notify } from '~/utils/notify'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
 // Notifications and Messages. Geometry + configuration live in useDock (travel
 // range, panel rules, item visibility); this renders the pill, forwards the
 // drag pointer events and hosts the right-click customize menu. It sits UNDER
-// the side panels: the overlay stack (z-40) floats above its z-[35], and in
+// the side panels: the panel stack (z-[70]) floats above its z-[35], and in
 // push mode useDock stops the travel at the open panel strip's left edge.
 //
 // Messages are decoupled from the Community panel — the bubble toggles the
 // floating popup and shows on every page for signed-in users, so a DM is never
 // more than one click away (profile pages included).
+//
+// Idle, the pill folds into a single round puck (useDock's auto-hide); this
+// component feeds that countdown the reasons to stay open — pointer inside,
+// keyboard focus, a drag, an anchored popup or the customize menu — and
+// hovering / tapping the puck unfolds it again.
 const route = useRoute()
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
@@ -22,7 +29,9 @@ const { notificationsOpen, toggleNotifications } = useNotificationsPopup()
 const contacts = useCommunityContacts()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
+const reputation = useReputation()
 const dock = useDock()
+const { dockVisible } = useDockVisibility()
 const { edge: toolbarEdge } = useToolbarPosition()
 const { trayVisible: toolbarTrayVisible } = useToolbar()
 const { setPanelOpen, isPanelOpen } = usePanelBehavior()
@@ -38,9 +47,37 @@ const dockBottom = computed(() =>
     : DOCK_BOTTOM_GAP
 )
 
-const visible = computed(() => auth.isAuthenticated.value)
+// Signed-in workspace only — and not switched off from the header's right-click
+// menu. Hidden while boot is still pending/hydrating so a splash that fades a
+// frame early never reveals a lone dock on a black stage. Popups stay mounted
+// either way — they anchor to the pill's spot but don't need it on screen.
+const { bootState } = useAppBoot()
+const visible = computed(() =>
+  auth.isAuthenticated.value && dockVisible.value && bootState.value === 'ready'
+)
 const onDashboard = computed(() => route.path === '/')
 const messagesUnread = computed(() => contacts.totalUnread.value + dmGroups.unreadGroupCount.value)
+
+// Likes, comments and follows land while the app just sits open, and each
+// moves a badge stat. Re-snapshot shortly after an arrival — one pending
+// check at a time, spaced by a cooldown so a like burst costs one snapshot.
+const REPUTATION_RECHECK_DELAY = 4_000
+const REPUTATION_RECHECK_COOLDOWN = 60_000
+let reputationTimer: ReturnType<typeof setTimeout> | null = null
+let lastReputationCheck = 0
+
+function scheduleReputationCheck() {
+  if (reputationTimer) return
+  const wait = Math.max(
+    REPUTATION_RECHECK_DELAY,
+    lastReputationCheck + REPUTATION_RECHECK_COOLDOWN - Date.now()
+  )
+  reputationTimer = setTimeout(() => {
+    reputationTimer = null
+    lastReputationCheck = Date.now()
+    void reputation.load()
+  }, wait)
+}
 
 // Badge-backing singletons (DM unread + notification inbox) follow auth, not
 // any panel: both bubbles show their unread chips on every page, so their
@@ -56,12 +93,20 @@ watch(
       dmGroups.startRealtime()
       void notifications.load()
       notifications.startRealtime()
+      // Badge unlocks earned since the last session announce at boot, not
+      // only when a reputation surface happens to load (see useReputation).
+      lastReputationCheck = Date.now()
+      void reputation.load()
     } else {
       contacts.stopRealtime()
       dmGroups.stopRealtime()
       notifications.stopRealtime()
       messagesOpen.value = false
       notificationsOpen.value = false
+      if (reputationTimer) {
+        clearTimeout(reputationTimer)
+        reputationTimer = null
+      }
     }
   },
   { immediate: true }
@@ -71,6 +116,15 @@ watch(
 // inbox item. Bulk (re)loads are skipped so a boot with existing unread doesn't
 // replay stale items.
 const osNotify = useOsNotifications()
+
+// Inbox types that earn an in-app toast; a reply is a comment to the reader.
+const ENGAGEMENT_TOAST_TITLES: Partial<Record<CommunityNotification['type'], string>> = {
+  follow: 'community.notifications.newFollowerTitle',
+  like: 'community.notifications.newLikeTitle',
+  comment: 'community.notifications.newCommentTitle',
+  reply: 'community.notifications.newCommentTitle',
+  install: 'community.notifications.newInstallTitle'
+}
 watch(messagesUnread, (next, prev) => {
   if (typeof prev !== 'number' || next <= prev) return
   osNotify.notifyOs(t('community.title'), t('community.messages.osNew'))
@@ -83,6 +137,19 @@ watch(notifications.items, (list, prev) => {
   if (prev.some((n) => n.id === head.id)) return
   const actor = head.actor?.display_name || head.actor?.username || t('community.post.unnamed')
   osNotify.notifyOs(t('community.title'), `${actor} ${t(`community.notifications.actions.${head.type}`)}`)
+  // In-app counterpart for the visible tab: engagement on your work gets a
+  // real toast (mentions stay inbox-only). Likes skip `force` so a like burst
+  // collapses into one toast via notify's identical-title throttle.
+  const titleKey = ENGAGEMENT_TOAST_TITLES[head.type]
+  if (titleKey) {
+    notify({
+      level: 'success',
+      title: t(titleKey),
+      description: `${actor} ${t(`community.notifications.actions.${head.type}`)}`,
+      force: head.type !== 'like'
+    })
+  }
+  scheduleReputationCheck()
 })
 
 function openCopilot() {
@@ -94,16 +161,32 @@ function openCopilot() {
   copilotOpen.value = true
 }
 
-// Keep the measured pill width current as items toggle / compact flips (the
-// travel math depends on it). Plain ref — useTemplateRef breaks mountSuspended.
+// The pill is width-driven so folding can animate: the container gets an
+// explicit width (the row's natural size, or the puck's) and the row inside
+// keeps its own, so it clips away instead of reflowing. Measuring the ROW —
+// not the container, whose width we now dictate — is what keeps that honest,
+// and it stays correct while folded, so an item toggled from the menu still
+// lands the right unfolded width. Plain refs — useTemplateRef breaks
+// mountSuspended.
 const dockEl = ref<HTMLElement | null>(null)
+const rowEl = ref<HTMLElement | null>(null)
+// The pill's own chrome around the row: p-1.5 both sides plus the 1px border
+// (border-box, so it counts).
+const PILL_CHROME = 14
+// The explicit size only goes on once the row has been measured, so the first
+// paint can't clip itself against the pre-measure guess.
+const measured = ref(false)
+const rowHeight = ref(0)
 let widthObserver: ResizeObserver | null = null
-watch(dockEl, (el) => {
+watch(rowEl, (el) => {
   widthObserver?.disconnect()
   widthObserver = null
   if (!el) return
   const measure = () => {
-    if (el.offsetWidth) dock.dockWidth.value = el.offsetWidth
+    if (!el.offsetWidth) return
+    dock.dockWidth.value = el.offsetWidth + PILL_CHROME
+    rowHeight.value = el.offsetHeight
+    measured.value = true
   }
   measure()
   if (typeof ResizeObserver !== 'undefined') {
@@ -112,6 +195,59 @@ watch(dockEl, (el) => {
   }
 })
 onBeforeUnmount(() => widthObserver?.disconnect())
+
+// ---- auto-hide ------------------------------------------------------------
+
+const hovering = ref(false)
+const focusWithin = ref(false)
+const collapsed = computed(() => dock.collapsed.value)
+// Height is explicit for the same reason width is — and folded it equals the
+// width, which is what makes the puck a true circle at every size (at xs the
+// drag grip is taller than the buttons, so a content-driven height would fold
+// into an oval).
+const renderedHeight = computed(() =>
+  collapsed.value ? dock.renderedWidth.value : rowHeight.value + PILL_CHROME
+)
+const keepOpen = computed(() =>
+  hovering.value || focusWithin.value || dock.dragging.value
+  || messagesOpen.value || notificationsOpen.value || menu.open.value
+)
+watch(keepOpen, (on) => dock.hold(on), { immediate: true })
+// Anything that unfolds the pill from outside (account switch, the pref flip)
+// still owes it a countdown, so it doesn't stay open forever.
+watch(collapsed, (folded) => {
+  if (!folded && !keepOpen.value) dock.armIdle()
+})
+onBeforeUnmount(() => dock.cancelIdle())
+
+// Fold / unfold animation. `left` is a linear function of the width (the pill
+// hangs off its travel fraction), so transitioning both with the same curve
+// holds the anchored edge — and the puck pinned to it — perfectly still while
+// the glass closes onto it. The row and the puck cross-fade: whichever is
+// arriving waits out the leaver's fade before it starts.
+// Opening decelerates — the pill rushes out and settles; closing runs the
+// standard ease-in-out so the glass eases shut instead of snapping.
+const morph = computed(() => collapsed.value
+  ? 'transition-[left,bottom,width,height] duration-[280ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none'
+  : 'transition-[left,bottom,width,height] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none')
+
+// Arriving unfolds it; the hold only keeps the countdown at bay. Touch has no
+// hover to leave, so a tap wakes it without ever holding.
+function onPointerEnter(e: PointerEvent) {
+  if (e.pointerType !== 'touch') hovering.value = true
+  dock.wake()
+}
+
+function onFocusIn() {
+  focusWithin.value = true
+  dock.wake()
+}
+
+function onFocusOut(e: FocusEvent) {
+  const next = e.relatedTarget
+  if (next instanceof Node && dockEl.value?.contains(next)) return
+  focusWithin.value = false
+}
 
 function onGripKey(e: KeyboardEvent) {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -127,8 +263,17 @@ const BUTTON_CLASSES: Record<DockSize, string> = {
 const ICON_CLASSES: Record<DockSize, string> = {
   xs: 'size-3', sm: 'size-3.5', md: 'size-4', lg: 'size-4.5', xl: 'size-5'
 }
+// The folded puck wears the Nexow mark (favicon, light/dark), sized to fill it:
+// the mark is a thin diagonal needle in a portrait canvas, so its tips reach
+// ~1.175× the box's half-width — these land them at ~80% of the puck's radius,
+// a tight ring rather than a logo adrift in glass. (A lucide-sized box also
+// renders the needle as a faint smudge.)
+const MARK_CLASSES: Record<DockSize, string> = {
+  xs: 'size-6', sm: 'size-7.5', md: 'size-9', lg: 'size-9.5', xl: 'size-11'
+}
 const buttonSize = computed(() => BUTTON_CLASSES[dock.size.value])
 const iconSize = computed(() => ICON_CLASSES[dock.size.value])
+const markSize = computed(() => MARK_CLASSES[dock.size.value])
 
 // UChip size variants tie height == font-size (fine for a bare dot, useless for
 // "9+"). Override the badge so the count stays small and padded inside the pill.
@@ -193,6 +338,20 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       }))
     },
     {
+      type: 'checkbox' as const,
+      label: t('dock.minimize'),
+      icon: 'i-lucide-minimize-2',
+      checked: collapsed.value,
+      onSelect: () => dock.toggleMinimized()
+    },
+    {
+      type: 'checkbox' as const,
+      label: t('dock.autoHide'),
+      icon: 'i-lucide-eye-off',
+      checked: dock.autoHide.value,
+      onSelect: () => dock.toggleAutoHide()
+    },
+    {
       label: t('dock.resetPosition'),
       icon: 'i-lucide-undo-2',
       onSelect: () => dock.resetPosition()
@@ -206,98 +365,137 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     v-if="visible"
     ref="dockEl"
     data-testid="dock"
-    class="dock-glass fixed z-[35] flex touch-none select-none items-center gap-1 p-1.5"
-    :class="dock.dragging.value ? 'cursor-grabbing' : 'transition-[left,bottom] duration-200 ease-out'"
-    :style="{ left: `${dock.dockLeft.value}px`, bottom: `${dockBottom}px` }"
+    :data-collapsed="collapsed ? '' : undefined"
+    class="dock-glass fixed z-[35] flex touch-none select-none items-center justify-end overflow-hidden p-1.5"
+    :class="dock.dragging.value ? 'cursor-grabbing' : morph"
+    :style="{
+      left: `${dock.dockLeft.value}px`,
+      bottom: `${dockBottom}px`,
+      width: measured ? `${dock.renderedWidth.value}px` : undefined,
+      height: measured ? `${renderedHeight}px` : undefined
+    }"
+    @pointerenter="onPointerEnter"
+    @pointerleave="hovering = false"
+    @focusin="onFocusIn"
+    @focusout="onFocusOut"
     @pointerdown="dock.onPointerDown"
     @pointermove="dock.onPointerMove"
     @pointerup="dock.onPointerUp"
     @pointercancel="dock.onPointerUp"
     @contextmenu.prevent="menu.show($event.clientX, $event.clientY)"
   >
+    <!-- Folded: just the puck, pinned to the anchored edge so it stays put while
+         the glass closes onto it, and out of the flow so it never widens the
+         pill. Deliberately badge-free — the whole point of the fold is a quiet
+         corner, so unread counts wait until it unfolds. -->
     <button
-      v-if="!dock.isSmallScreen.value"
       type="button"
-      data-dock-grip
-      class="grid h-8 w-4 shrink-0 place-items-center rounded-full text-dimmed transition-colors hover:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-      :class="dock.dragging.value ? 'cursor-grabbing' : 'cursor-grab'"
-      :aria-label="t('dock.drag')"
-      @keydown="onGripKey"
+      data-dock-puck
+      class="absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
+      :class="[buttonSize, collapsed
+        ? 'opacity-100 delay-150 duration-200'
+        : 'pointer-events-none opacity-0 duration-100']"
+      :inert="!collapsed || undefined"
+      :aria-label="t('dock.expand')"
+      @click="dock.wake()"
     >
-      <UIcon name="i-lucide-grip-vertical" class="size-3.5" />
+      <UiNexowMarkIcon :size-class="markSize" />
     </button>
 
-    <UTooltip v-if="onDashboard && dock.isItemVisible('copilot')" :text="t('header.copilot')">
+    <!-- The row keeps its natural width (shrink-0) and hangs off the pill's
+         right edge, so folding clips it away instead of squashing it. -->
+    <div
+      ref="rowEl"
+      class="flex shrink-0 items-center gap-1 transition-opacity motion-reduce:transition-none"
+      :class="collapsed
+        ? 'pointer-events-none opacity-0 duration-100'
+        : 'opacity-100 delay-100 duration-200'"
+      :inert="collapsed || undefined"
+    >
       <button
+        v-if="!dock.isSmallScreen.value"
         type="button"
-        class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        :class="[buttonSize, copilotOpen
-          ? 'bg-primary text-inverted hover:bg-primary/90'
-          : 'text-highlighted hover:bg-elevated/70']"
-        :aria-label="t('header.copilot')"
-        @click="openCopilot"
+        data-dock-grip
+        class="grid h-8 w-4 shrink-0 place-items-center rounded-full text-dimmed transition-colors hover:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        :class="dock.dragging.value ? 'cursor-grabbing' : 'cursor-grab'"
+        :aria-label="t('dock.drag')"
+        @keydown="onGripKey"
       >
-        <UIcon name="i-lucide-sparkles" :class="iconSize" />
+        <UIcon name="i-lucide-grip-vertical" class="size-3.5" />
       </button>
-    </UTooltip>
 
-    <UTooltip v-for="id in panelShortcuts" :key="id" :text="panelLabel(id)">
-      <button
-        type="button"
-        class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        :class="[buttonSize, isPanelOpen(id)
-          ? 'bg-primary text-inverted hover:bg-primary/90'
-          : 'text-highlighted hover:bg-elevated/70']"
-        :aria-label="panelLabel(id)"
-        @click="setPanelOpen(id, !isPanelOpen(id))"
-      >
-        <UIcon :name="PANEL_DEFS.get(id)!.icon" :class="iconSize" />
-      </button>
-    </UTooltip>
-
-    <UTooltip v-if="dock.isItemVisible('notifications')" :text="t('community.notifications.title')">
-      <UChip
-        :show="notifications.unreadCount.value > 0"
-        color="primary"
-        inset
-        :text="notifications.unreadCount.value > 9 ? '9+' : String(notifications.unreadCount.value)"
-        :ui="dockChipUi"
-      >
+      <UTooltip v-if="onDashboard && dock.isItemVisible('copilot')" :text="t('header.copilot')">
         <button
           type="button"
           class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :class="[buttonSize, notificationsOpen
+          :class="[buttonSize, copilotOpen
             ? 'bg-primary text-inverted hover:bg-primary/90'
             : 'text-highlighted hover:bg-elevated/70']"
-          :aria-label="t('community.notifications.title')"
-          @click="toggleNotifications"
+          :aria-label="t('header.copilot')"
+          @click="openCopilot"
         >
-          <UIcon name="i-lucide-bell" :class="iconSize" />
+          <UIcon name="i-lucide-sparkles" :class="iconSize" />
         </button>
-      </UChip>
-    </UTooltip>
+      </UTooltip>
 
-    <UTooltip v-if="dock.isItemVisible('messages')" :text="t('account.messages.title')">
-      <UChip
-        :show="messagesUnread > 0"
-        color="primary"
-        inset
-        :text="messagesUnread > 9 ? '9+' : String(messagesUnread)"
-        :ui="dockChipUi"
-      >
+      <UTooltip v-for="id in panelShortcuts" :key="id" :text="panelLabel(id)">
         <button
           type="button"
           class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :class="[buttonSize, messagesOpen
+          :class="[buttonSize, isPanelOpen(id)
             ? 'bg-primary text-inverted hover:bg-primary/90'
             : 'text-highlighted hover:bg-elevated/70']"
-          :aria-label="t('account.messages.title')"
-          @click="toggleMessages"
+          :aria-label="panelLabel(id)"
+          @click="setPanelOpen(id, !isPanelOpen(id))"
         >
-          <UIcon name="i-lucide-message-circle" :class="iconSize" />
+          <UIcon :name="PANEL_DEFS.get(id)!.icon" :class="iconSize" />
         </button>
-      </UChip>
-    </UTooltip>
+      </UTooltip>
+
+      <UTooltip v-if="dock.isItemVisible('notifications')" :text="t('community.notifications.title')">
+        <UChip
+          :show="notifications.unreadCount.value > 0"
+          color="primary"
+          inset
+          :text="notifications.unreadCount.value > 9 ? '9+' : String(notifications.unreadCount.value)"
+          :ui="dockChipUi"
+        >
+          <button
+            type="button"
+            class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            :class="[buttonSize, notificationsOpen
+              ? 'bg-primary text-inverted hover:bg-primary/90'
+              : 'text-highlighted hover:bg-elevated/70']"
+            :aria-label="t('community.notifications.title')"
+            @click="toggleNotifications"
+          >
+            <UIcon name="i-lucide-bell" :class="iconSize" />
+          </button>
+        </UChip>
+      </UTooltip>
+
+      <UTooltip v-if="dock.isItemVisible('messages')" :text="t('account.messages.title')">
+        <UChip
+          :show="messagesUnread > 0"
+          color="primary"
+          inset
+          :text="messagesUnread > 9 ? '9+' : String(messagesUnread)"
+          :ui="dockChipUi"
+        >
+          <button
+            type="button"
+            class="grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            :class="[buttonSize, messagesOpen
+              ? 'bg-primary text-inverted hover:bg-primary/90'
+              : 'text-highlighted hover:bg-elevated/70']"
+            :aria-label="t('account.messages.title')"
+            @click="toggleMessages"
+          >
+            <UIcon name="i-lucide-message-circle" :class="iconSize" />
+          </button>
+        </UChip>
+      </UTooltip>
+    </div>
   </div>
 
   <UiContextMenu

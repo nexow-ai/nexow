@@ -1,6 +1,7 @@
 {
   "common": {
     "close": "Cerrar",
+    "cancel": "Cancelar",
     "reportBug": "Reportar un error"
   }
 }

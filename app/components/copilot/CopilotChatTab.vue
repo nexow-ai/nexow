@@ -37,10 +37,23 @@ function onSubmit() {
 
 // The send button goes through the composer so a click dissolves the text the same way
 // Ctrl+Enter does. With no text (attachments only) there is nothing to dissolve.
+//
+// 'error' is a SETTLED state — the previous turn failed and nothing is in flight — so a
+// fresh prompt has to go through it. Gating on `=== 'ready'` made the button inert for
+// the rest of the conversation after any failed turn: the text stayed in the composer
+// and the click did nothing at all. Only an in-flight turn blocks a new send.
 function onSubmitClick() {
-  if (status.value !== 'ready') return
+  if (status.value === 'submitted' || status.value === 'streaming') return
   if (input.value.trim()) composer.value?.vanishAndSubmit()
   else if (pending.value.length) onSubmit()
+}
+
+// In 'error' the submit button is a Retry that re-runs the last turn — right only while
+// the composer is empty. With something typed the click is a SEND, and regenerating
+// would silently discard what the user just wrote to repeat the previous prompt.
+function onReload() {
+  if (input.value.trim() || pending.value.length) return
+  void copilot.regenerate()
 }
 
 const models = computed(() => COPILOT_MODELS.map((m) => ({ label: m.label, value: m.id })))
@@ -57,8 +70,12 @@ async function onFilesPicked(e: Event) {
 }
 
 const examples = computed(() => [t('copilot.example1'), t('copilot.example2'), t('copilot.example3'), t('copilot.example4')])
-function useExample(text: string) {
+// Starting a chat from an example chip sends it directly: the chip keeps focus, so
+// leaving the text in the composer strands it behind a Ctrl+Enter nobody can press.
+async function useExample(text: string) {
   input.value = text
+  await nextTick()
+  composer.value?.vanishAndSubmit()
 }
 
 // The streaming tail's text event (gets the blinking caret).
@@ -248,6 +265,8 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 
 <template>
   <div class="copilot-chat flex h-full flex-col" :class="{ 'copilot-crt': copilotCrt }">
+    <CopilotThreadTabs />
+
     <div ref="scrollEl" class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto px-3 py-3" @scroll="onScroll">
       <!-- Empty state -->
       <div v-if="isEmpty" class="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
@@ -387,7 +406,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
               :ui="{ base: 'py-0.5 px-1.5 min-h-0' }"
               @click="onSubmitClick"
               @stop="copilot.stop()"
-              @reload="copilot.regenerate()"
+              @reload="onReload"
             >
               <template v-if="status === 'ready'" #leading />
               <span v-if="status === 'ready'" class="flex items-center gap-0.5">

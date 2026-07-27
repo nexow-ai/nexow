@@ -52,7 +52,8 @@ const center = posById.processor
 function nodeActive(id: BotNodeId): boolean {
   if (id === 'out-notify') return props.builder.delivery.includes('notify')
   if (id === 'out-bus') return props.builder.delivery.includes('bus')
-  if (id === 'out-db') return false
+  if (id === 'out-webhook') return props.builder.delivery.includes('webhook')
+  if (id === 'out-db') return props.builder.delivery.includes('db')
   return true
 }
 
@@ -62,6 +63,7 @@ const nodeLabel: Record<BotNodeId, () => string> = {
   'processor': () => t('bots.proc.' + props.builder.processor),
   'out-notify': () => t('bots.node.outNotify'),
   'out-bus': () => t('bots.node.outBus'),
+  'out-webhook': () => t('bots.node.outWebhook'),
   'out-db': () => t('bots.node.outDb')
 }
 
@@ -76,6 +78,12 @@ function nodeSub(id: BotNodeId): string {
     return isAccountProcessor(props.builder.processor)
       ? t('bots.eventDriven')
       : `${t('bots.every')} ${props.builder.schedule}`
+  }
+  // The database + webhook outputs carry a destination worth showing.
+  if (id === 'out-db') return props.builder.dbSink?.table ?? ''
+  if (id === 'out-webhook') {
+    const url = props.builder.webhookSink?.url
+    try { return url ? new URL(url).hostname : '' } catch { return '' }
   }
   return ''
 }

@@ -12,7 +12,7 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL } from '~/codegen/widgetToolLoop'
+import { WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { venueFromDocPath } from '~/codegen/activity'
 import { addUsage, type TokenUsage } from '~/codegen/usage'
@@ -69,8 +69,39 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
 export { sanitizeCode } from '~/codegen/sanitize'
 import { sanitizeCode } from '~/codegen/sanitize'
 
+/**
+ * Announce a browser-run (BYOK) build so the account's OTHER devices can see it.
+ *
+ * Durability and cross-device awareness were built entirely into the server proxy, which a
+ * private-mode turn never reaches — so `useWidgetBuildState()` stayed empty everywhere and a
+ * peer showed a FALSE "interrupted — Retry" card while the build was healthily running
+ * (tapping it started a second, separately-paid turn). This marker is presence only: the
+ * server has no key to re-run the turn, so the sweep never claims it and only reaps it if
+ * the browser goes away (see migration 0064).
+ *
+ * Best-effort throughout — losing visibility must never break the build the user is watching.
+ */
+async function announceByokBuild(widgetId: string, turnId: string): Promise<void> {
+  try {
+    const supabase = useSupabaseClient<import('~/types/database.types').Database>()
+    await supabase.rpc('start_byok_widget_build', { p_widget_id: widgetId, p_turn_id: turnId })
+  } catch {
+    /* presence is a nicety; the local build proceeds regardless */
+  }
+}
+
+/** Settle a BYOK marker once the turn finishes here (ack) or is cancelled. */
+async function settleByokBuild(turnId: string, cancelled: boolean): Promise<void> {
+  try {
+    const supabase = useSupabaseClient<import('~/types/database.types').Database>()
+    await supabase.rpc(cancelled ? 'cancel_widget_build' : 'ack_widget_build', { p_turn_id: turnId })
+  } catch {
+    /* an unsettled marker expires on its lease and is reaped */
+  }
+}
+
 export function useWidgetAI(widgetId: string) {
-  const { model } = useApiKey()
+  const { model, mode } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
   const { generating, streamedCode, error, phase, thinking, docReads, searches } = useWidgetGeneration(widgetId)
@@ -193,13 +224,18 @@ export function useWidgetAI(widgetId: string) {
    *  server and streams the code back as a `widget` activity record (onWidgetCode).
    *  A build turn returns `code`; a pure question/answer turn returns code: null. */
   async function chat(input: {
-    /** Prior turns as plain text + the current user turn already built with context. */
-    apiMessages: { role: 'user' | 'assistant'; content: string }[]
+    /** Prior turns as plain text + the current user turn already built with context
+     *  (a content-block list when the user attached images / PDFs / notes). */
+    apiMessages: ChatTurn[]
     docIndex?: GenerateInput['docIndex']
     /** The raw user message of this turn — platform mode sends it with the widget id
      *  so the server can record a durable build job (a disconnect mid-build then
      *  finishes in the background instead of losing the turn). */
     userText?: string
+    /** This turn's idempotency key. Sent to the server so the turn can be cancelled by
+     *  key (the client never learns the job id) and so a rescue can recognize a turn it
+     *  has already persisted instead of appending a duplicate version and charging twice. */
+    turnId?: string
     onText?: (full: string) => void
     /** Composer toggles (see useWidgetChatPrefs). */
     fast?: boolean
@@ -250,6 +286,17 @@ export function useWidgetAI(widgetId: string) {
     let usage: TokenUsage | null = null
     const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
 
+    // BYOK/private mode talks to Anthropic straight from the browser, so no server route
+    // ever sees this turn and no build job is created. Announce it ourselves: without a job
+    // row, `useWidgetBuildState()` stays empty on every device, so a peer not only fails to
+    // see the build — it synthesizes a FALSE "interrupted — Retry" card (the stored thread
+    // ends on a user message with nothing to explain it), and tapping Retry starts a second
+    // separately-paid turn. The marker is presence only; the sweep never claims it.
+    const byokTurn = mode.value === 'private' && !!input.turnId
+    if (byokTurn && input.turnId) {
+      void announceByokBuild(widgetId, input.turnId)
+    }
+
     try {
       const text = await streamCompletion({
         model: model.value,
@@ -271,6 +318,7 @@ export function useWidgetAI(widgetId: string) {
           // Durable-build job fields (platform mode): bind the turn to this widget so
           // a disconnect requeues it for the server-side sweep instead of losing it.
           widgetId,
+          turnId: input.turnId,
           label: input.userText?.slice(0, 200),
           userText: input.userText?.slice(0, 8000)
         },
@@ -342,11 +390,39 @@ export function useWidgetAI(widgetId: string) {
     } finally {
       generating.value = false
       endWidgetAbort(widgetId, controller)
+      // Clear the BYOK presence marker. A marker left 'running' would keep every device
+      // showing "building…" and keep send()'s one-turn-at-a-time lock engaged, locking the
+      // user out of their own widget until the lease expired. Cancelled turns are settled by
+      // abort() instead, so this only handles the completed/failed cases.
+      if (byokTurn && input.turnId && !controller.signal.aborted) {
+        void settleByokBuild(input.turnId, false)
+      }
     }
   }
 
-  /** Cancel the in-flight generation for this widget (Stop button). */
-  function abort(): void {
+  /**
+   * Cancel the in-flight generation for this widget (Stop button).
+   *
+   * `turnId` MUST be passed for a platform-mode chat turn. Aborting the fetch cancels the
+   * response body, which fires the server route's stream-cancel handler — and that handler
+   * cannot distinguish Stop from a tab close or a dead network, so it used to requeue the
+   * turn: the sweep re-ran it, re-charged the credit gate, and resurrected a turn the client
+   * had already retracted from the thread. Telling the server FIRST that this was deliberate
+   * is what makes Stop actually stop. Fire-and-forget and ordered before the abort so the
+   * request leaves before the connection is torn down.
+   */
+  function abort(turnId?: string): void {
+    if (turnId) {
+      // BYOK has no server route to notify, so it clears its own presence marker directly;
+      // platform mode goes through the route, which also stops the sweep re-running the turn.
+      if (mode.value === 'private') void settleByokBuild(turnId, true)
+      else {
+        void $fetch('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
+          // Best-effort. Worst case the sweep re-runs the turn (the old behaviour), and
+          // persistBuildResult's turn-id idempotency stops it duplicating anything.
+        })
+      }
+    }
     abortWidgetGeneration(widgetId)
   }
 

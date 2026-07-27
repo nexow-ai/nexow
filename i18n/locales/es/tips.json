@@ -1,0 +1,411 @@
+{
+  "tips": {
+    "badge": "TIP",
+    "items": {
+      "rightClick": {
+        "title": "Clic derecho para más",
+        "description": "No olvides el botón derecho del ratón: widgets, paneles y la cabecera tienen menús contextuales útiles."
+      },
+      "shortcuts": {
+        "title": "Atajos de teclado",
+        "description": "Acelera tu flujo en Ajustes → Atajos. Casi cada acción tiene una combinación que puedes personalizar."
+      },
+      "groupWidgets": {
+        "title": "Agrupa widgets relacionados",
+        "description": "Haz Shift-clic en varios widgets y elige Agrupar en el menú contextual para mantenerlos juntos."
+      },
+      "linkWidgets": {
+        "title": "Enlaza widgets",
+        "description": "Arrastra desde el puerto inferior de un widget a otro, o clic derecho → Enlazar con… para compartir datos."
+      },
+      "lockDashboard": {
+        "title": "Bloquea el dashboard",
+        "description": "Cuando el diseño esté listo, bloquea el lienzo desde la barra de herramientas para que nada se mueva."
+      },
+      "undoRedo": {
+        "title": "Deshacer y rehacer",
+        "description": "Los cambios de diseño se pueden revertir: usa Deshacer y Rehacer en la barra de herramientas."
+      },
+      "library": {
+        "title": "Biblioteca de widgets",
+        "description": "Al cerrar un widget va a la Biblioteca. Arrastra cualquiera de vuelta a una pantalla cuando lo necesites."
+      },
+      "marketplace": {
+        "title": "Explora el Marketplace",
+        "description": "Previsualiza widgets de la comunidad en vivo, filtra por categoría o conector y añádelos al lienzo."
+      },
+      "copilot": {
+        "title": "Pregunta a Copilot",
+        "description": "Copilot puede buscar en la web, inspeccionar tus conexiones y crear widgets — en privado en tu navegador."
+      },
+      "bots": {
+        "title": "Automatiza con bots",
+        "description": "Los bots en la nube vigilan tus datos con un horario y envían señales a los widgets cuando se cumplen condiciones."
+      },
+      "connectors": {
+        "title": "Conecta una vez, reutiliza siempre",
+        "description": "Vincula exchanges y brokers en Conectores — widgets, bots y Copilot reutilizan esas cuentas."
+      },
+      "themes": {
+        "title": "Hazlo a tu estilo",
+        "description": "Crea temas de apariencia para colores, tipografías, radio y densidad — y compártelos con otros."
+      },
+      "autohide": {
+        "title": "Limpia la interfaz",
+        "description": "Clic derecho en la cabecera para ocultarla automáticamente o la barra de espacios de trabajo."
+      },
+      "fullscreen": {
+        "title": "Pantalla completa",
+        "description": "Usa pantalla completa desde la cabecera para una vista de trading limpia de borde a borde."
+      },
+      "panelButtons": {
+        "title": "Personaliza la barra de paneles",
+        "description": "Clic derecho en la franja de paneles para mostrar u ocultar botones que usas poco."
+      },
+      "screenshot": {
+        "title": "Captura tu diseño",
+        "description": "Haz una captura del dashboard desde la barra de herramientas para compartir o documentar un setup."
+      },
+      "community": {
+        "title": "Explora la comunidad",
+        "description": "Descubre dashboards y widgets de otros traders — sigue a personas y encuentra nuevas ideas."
+      },
+      "agents": {
+        "title": "Agentes de IA en la nube",
+        "description": "Los agentes corren en la nube con memoria, skills y herramientas — despliega uno cuando necesites trabajo mientras no estás."
+      },
+      "multiSelect": {
+        "title": "Selecciona varios widgets",
+        "description": "Mantén Shift y haz clic en widgets para seleccionar varios antes de agruparlos, moverlos o actuar juntos."
+      },
+      "saveScreen": {
+        "title": "Guarda pantallas para después",
+        "description": "Guarda una pantalla activa en la biblioteca para reabrir ese diseño exacto otro día."
+      },
+      "joinWidgets": {
+        "title": "Une widgets en pestañas",
+        "description": "Clic derecho → Unir con… para apilar widgets en pestañas o mosaico — distinto de un Grupo fijo."
+      },
+      "mosaicTabs": {
+        "title": "Cambia pestañas ↔ mosaico",
+        "description": "En un conjunto unido, alterna entre Pestañas y Mosaico desde la cabecera del grupo."
+      },
+      "autoLayoutPresets": {
+        "title": "Auto-organiza la pantalla",
+        "description": "Barra de herramientas → Organizar diseño aplica Auto, Cuadrícula, Foco, Columnas o Filas en un solo paso reversible."
+      },
+      "hideWidgetOnCanvas": {
+        "title": "Oculta sin borrar",
+        "description": "Clic derecho en un widget → Ocultar del lienzo, y recupéralo cuando quieras en Widgets → En el lienzo."
+      },
+      "locateWidget": {
+        "title": "Encuentra un widget al instante",
+        "description": "En Widgets → En el lienzo, usa la mira en una fila para saltar a su espacio de trabajo y pantalla."
+      },
+      "lockSingleWidget": {
+        "title": "Bloquea un solo widget",
+        "description": "Bloquea un widget desde su menú para que se quede fijo mientras reorganizas el resto."
+      },
+      "hideWidgetHeader": {
+        "title": "Quita el chrome del widget",
+        "description": "Oculta la cabecera de un widget o grupo para una vista más limpia — restáurala desde el mismo menú."
+      },
+      "canvasPanScroll": {
+        "title": "Desplaza un lienzo grande",
+        "description": "Clic derecho en el lienzo vacío y permite scroll horizontal o vertical cuando los widgets se salen de la vista."
+      },
+      "resizeNeighbors": {
+        "title": "Empuja vecinos al redimensionar",
+        "description": "Activa Redimensionar widgets vecinos en Ajustes para que al arrastrar un borde se muevan los adyacentes."
+      },
+      "widgetContentZoom": {
+        "title": "Zoom del contenido",
+        "description": "Clic derecho en un widget para acercar o alejar su contenido en vivo — aparte de maximizar la caja."
+      },
+      "dropImagesOnCanvas": {
+        "title": "Suelta imágenes en el dashboard",
+        "description": "Arrastra archivos de imagen al lienzo para convertirlos en widgets sin abrir el constructor."
+      },
+      "saveWorkspace": {
+        "title": "Guarda un workspace entero",
+        "description": "Widgets → Espacios de trabajo guarda todas las pantallas bajo un nombre para reabrir el setup completo."
+      },
+      "archiveGroupOnClose": {
+        "title": "Archiva grupos al cerrar",
+        "description": "Al cerrar un grupo va a Grupos en la biblioteca — arrastra el paquete entero de vuelta a cualquier pantalla."
+      },
+      "pauseWidgetLinks": {
+        "title": "Pausa un enlace",
+        "description": "En Widgets → Enlaces, desactiva un enlace temporalmente sin borrar el cableado entre widgets."
+      },
+      "resumeDraft": {
+        "title": "Retoma un borrador",
+        "description": "Los widgets en borrador de la biblioteca te dejan retomar la conversación en el lienzo donde se quedó."
+      },
+      "jumpToScreenNumber": {
+        "title": "Salta a la pantalla 1–9",
+        "description": "Pulsa 1–9 para cambiar a esa pestaña de pantalla al instante, sin buscar en la barra."
+      },
+      "screenTabMenu": {
+        "title": "Gestiona pantallas desde las pestañas",
+        "description": "Clic derecho en una pestaña de pantalla para renombrarla, bloquearla o eliminarla sin abrir un panel."
+      },
+      "panelOverlayMode": {
+        "title": "Paneles flotantes sobre el lienzo",
+        "description": "Clic derecho en un panel lateral → Ajustes del panel para superponerlo al dashboard o abrir solo uno a la vez."
+      },
+      "moveToolbarEdge": {
+        "title": "Ancla la barra donde quieras",
+        "description": "Arrastra la barra flotante por sus asas, o clic derecho para fijarla arriba, abajo, izquierda o derecha."
+      },
+      "dockCustomize": {
+        "title": "Personaliza el dock inferior",
+        "description": "Clic derecho en el dock para fijar Copilot, Mensajes, Notificaciones, cambiar el tamaño o reducirlo al estar inactivo."
+      },
+      "sendWidgetToCopilot": {
+        "title": "Envía contexto a Copilot",
+        "description": "Clic derecho en un widget → Enviar imagen o datos a Copilot cuando quieras ayuda con lo que hay en pantalla."
+      },
+      "missionControl": {
+        "title": "Mission Control de bots",
+        "description": "Abre Mission Control desde Bots (Shift+O por defecto) para ver la flota y las ejecuciones a pantalla completa."
+      },
+      "privacyMode": {
+        "title": "Modo privacidad (solo dispositivo)",
+        "description": "Cuenta → Privacidad deja workspaces y claves solo en este navegador — sin sync en la nube y bots en pausa."
+      },
+      "backupRestore": {
+        "title": "Haz una copia de este navegador",
+        "description": "Ajustes → General → Copia y restauración exporta un archivo para mover o recuperar tus datos locales."
+      },
+      "libraryBulkSelect": {
+        "title": "Gestiona widgets en lote",
+        "description": "En la pestaña Biblioteca, activa Seleccionar widgets para borrar o gestionar muchas plantillas a la vez."
+      },
+      "reuseMatchingWidgets": {
+        "title": "Reutiliza widgets similares",
+        "description": "Al describir un widget nuevo, elige una sugerencia de la biblioteca o el Marketplace en lugar de generarlo desde cero."
+      },
+      "editWidgetCode": {
+        "title": "Edita el código directamente",
+        "description": "Abre la pestaña Código de un widget para ajustar el módulo, actualizar la versión actual o guardarla como nueva."
+      },
+      "widgetLogsTab": {
+        "title": "Depura con los logs del widget",
+        "description": "Usa la pestaña Logs de un widget para filtrar errores y avisos en tiempo de ejecución sin salir del lienzo."
+      },
+      "publishSavedLayout": {
+        "title": "Publica diseños guardados",
+        "description": "Los widgets, pantallas y workspaces guardados en la biblioteca se pueden publicar en el Marketplace para que otros los instalen."
+      },
+      "panelRightClickInfo": {
+        "title": "Descubre qué hace un panel",
+        "description": "Clic derecho dentro de un panel lateral para ver una descripción breve, ocultarlo y cambiar el diseño."
+      },
+      "panelButtonLabels": {
+        "title": "Etiqueta los botones de panel",
+        "description": "Clic derecho en la cabecera y activa Mostrar etiquetas de botones cuando los iconos solos cuesten distinguir."
+      },
+      "copilotQuickToggles": {
+        "title": "Atajos de control de Copilot",
+        "description": "Con Copilot abierto, usa Ajustes → Atajos para alternar búsqueda web, conectores, widgets o razonamiento desde el teclado."
+      },
+      "installApp": {
+        "title": "Instala Nexow",
+        "description": "Ajustes → General → Instalar app añade un acceso en la pantalla de inicio o la barra de tareas si el navegador lo permite."
+      },
+      "screenshotCropPublish": {
+        "title": "Recorta y comparte capturas",
+        "description": "Tras Capturar dashboard, recorta una región y luego Guarda o Publica desde el toast que aparece."
+      },
+      "manualCloudSync": {
+        "title": "Revisa antes de sincronizar",
+        "description": "El chip de sync en la nube puede usar Revisar y confirmar en lugar de tiempo real — útil si editas en varios dispositivos."
+      },
+      "ungroupWidgets": {
+        "title": "Desagrupa cuando necesites espacio",
+        "description": "Clic derecho en la cabecera de un grupo para desagrupar y volver a separar los widgets en el lienzo."
+      },
+      "rightClickMaximize": {
+        "title": "Maximiza desde el menú",
+        "description": "Clic derecho en un widget → Maximizar para llenar el lienzo, y Restaurar desde el mismo menú cuando termines."
+      },
+      "rightClickDownloadImage": {
+        "title": "Descarga una captura del widget",
+        "description": "Clic derecho en un widget → Descargar imagen para guardar lo que hay en pantalla sin capturar todo el dashboard."
+      },
+      "rightClickShareToPost": {
+        "title": "Comparte un widget en Community",
+        "description": "Clic derecho en un widget → Enviar imagen o datos a nueva publicación para empezar un borrador de Community."
+      },
+      "rightClickReportBug": {
+        "title": "Reporta un error desde cualquier sitio",
+        "description": "Casi todos los menús de clic derecho terminan con Reportar un error — úsalo cuando algo falle en esa superficie."
+      },
+      "rightClickToolbarActions": {
+        "title": "Recorta la barra flotante",
+        "description": "Clic derecho en la barra de herramientas para mostrar u ocultar acciones — deja Deshacer, Captura y compañía solo si las usas."
+      },
+      "ctxMenuHeaderShowDock": {
+        "title": "Recupera el dock",
+        "description": "¿Ocultaste el dock inferior? Clic derecho en la cabecera → Mostrar dock para devolver los atajos flotantes."
+      },
+      "ctxMenuHeaderShowToolbar": {
+        "title": "Recupera la barra de herramientas",
+        "description": "¿Faltan Deshacer o Captura? Clic derecho en la cabecera → Mostrar barra de herramientas para restaurar la bandeja flotante."
+      },
+      "ctxMenuWorkspaceIcon": {
+        "title": "Gestiona un workspace desde el rail",
+        "description": "Clic derecho en un cuadrado de workspace en la barra lateral para renombrarlo o eliminarlo — sin abrir un panel."
+      },
+      "ctxMenuWorkspaceRail": {
+        "title": "Menú de la barra de workspaces",
+        "description": "Clic derecho en el espacio vacío de la barra lateral de workspaces para ocultarla automáticamente o pasar a pantalla completa."
+      },
+      "ctxMenuPanelHideFromBar": {
+        "title": "Oculta un botón de panel",
+        "description": "Clic derecho dentro de un panel lateral abierto → Ocultar de la barra de paneles para quitar ese atajo de la cabecera."
+      },
+      "ctxMenuPanelOneAtATime": {
+        "title": "Un panel a la vez",
+        "description": "Clic derecho en la franja de botones de panel o en la superficie de un panel y activa Un panel a la vez para que al abrir uno se cierren los demás."
+      },
+      "ctxMenuPanelResizable": {
+        "title": "Redimensiona los paneles laterales",
+        "description": "Clic derecho en un panel lateral y activa Paneles redimensionables; luego arrastra el borde para elegir el ancho."
+      },
+      "ctxMenuPanelSettingsJump": {
+        "title": "Ajustes de panel desde el menú",
+        "description": "Clic derecho en cualquier panel lateral → Ajustes de paneles… para ir directo a Apariencia → Paneles."
+      },
+      "ctxMenuDockMinimizeReset": {
+        "title": "Domina un dock rebelde",
+        "description": "Clic derecho en el dock → Minimizar dock para plegarlo, o Restablecer posición si lo arrastraste a un sitio raro."
+      },
+      "ctxMenuEmptyChrome": {
+        "title": "Las barras vacías siguen teniendo menú",
+        "description": "Si la franja de paneles o la barra de herramientas parece vacía, haz clic derecho ahí — el menú sigue dejando restaurar botones y acciones."
+      },
+      "rightClickAgain": {
+        "title": "¿Sigues olvidando el clic derecho?",
+        "description": "Metimos cosas útiles detrás del botón derecho a propósito. No porque seamos malvados. Casi."
+      },
+      "coffeeBeforeCharts": {
+        "title": "Primero el café, luego los charts",
+        "description": "Un dashboard bloqueado no te salva de operar sin cafeína. La ciencia sigue recogiendo datos."
+      },
+      "ghostWidgets": {
+        "title": "Cuidado con el widget fantasma",
+        "description": "Si un widget desapareció, probablemente está Oculto — no embrujado. Mira Widgets → En el lienzo antes de llamar al exorcista."
+      },
+      "catOnKeyboard": {
+        "title": "A los gatos les encanta el 1–9",
+        "description": "Esas teclas cambian de pantalla al instante. Tu gato ya lo sabe. Tú ibas primero, en teoría."
+      },
+      "toTheMoonLayout": {
+        "title": "A la luna… con cuidado",
+        "description": "Organizar diseño arregla un lienzo caótico en un clic. Tu P&L es otra feature request."
+      },
+      "bananaPeelUndo": {
+        "title": "Deshacer no es un estilo de vida",
+        "description": "Sí, existe Deshacer. No, no revertirá esa operación que «seguro» querías hacer. Solo el diseño."
+      },
+      "rocketBeforeReady": {
+        "title": "Despliega bots, no vibes",
+        "description": "Mission Control queda más cool cuando el bot tiene una condición de verdad. Las vibes aún no son un trigger… de momento."
+      },
+      "dramaFreePanels": {
+        "title": "Menos drama, más paneles",
+        "description": "Si tienes todos los paneles abiertos a la vez, eso no es una estrategia — es un musical. Prueba Un panel a la vez."
+      },
+      "wifiBlamesNobody": {
+        "title": "Fue el Wi‑Fi",
+        "description": "¿El sync se enfadó? Culpa primero a la red. Luego revisa el modo privacidad. Luego vuelve a culpar a la red."
+      },
+      "partyWhenItWorks": {
+        "title": "Celebra el toast verde",
+        "description": "Cuando un widget se construye a la primera, haz una captura. El tú del futuro necesitará pruebas de que existen milagros."
+      },
+      "sandboxNoNetwork": {
+        "title": "El sandbox bloquea la red directa",
+        "description": "El código del widget corre en un iframe cerrado — sin fetch. Datos y trading pasan por ctx y el bridge del host."
+      },
+      "ctxDataHttp": {
+        "title": "HTTP público con ctx.data.http()",
+        "description": "Llama endpoints públicos (con o sin API key) vía el proxy del host. El iframe no puede abrir sus propias conexiones de red."
+      },
+      "directFetchBlocked": {
+        "title": "fetch() en el widget falla",
+        "description": "fetch, WebSocket y XMLHttpRequest están bloqueados por CSP y el linter — usa Conexiones o ctx.data.http()."
+      },
+      "botWidgetBus": {
+        "title": "Suscríbete a señales de bot en ctx",
+        "description": "Los bots en la nube publican en el bus de widgets. En el código: ctx.on('bot:' + botId, handler)."
+      },
+      "agentSignalBus": {
+        "title": "Las alertas de agente usan agent:id",
+        "description": "Los agentes desplegados entregan como los bots — escucha con ctx.on('agent:' + agentId, handler)."
+      },
+      "botWebhookJson": {
+        "title": "Forma del webhook",
+        "description": "Cada señal del bot hace POST JSON con botId, bot, topic, firedAt y payload a tu URL HTTPS (sin IPs privadas)."
+      },
+      "botDatabaseSink": {
+        "title": "Registra señales en una base de datos",
+        "description": "Activa entrega DB con una conexión cloud a Postgres o ClickHouse para que los bots escriban filas aunque cierres la pestaña."
+      },
+      "botDryRunPreview": {
+        "title": "Dry-run antes de guardar un bot",
+        "description": "Usa Probar en el editor de bots para ejecutar un spec sin guardar e inspeccionar señales y logs sin persistir nada."
+      },
+      "cloudConnectionTier2": {
+        "title": "Conexiones cloud para bots con claves",
+        "description": "Guarda credenciales de broker o DB cifradas en el servidor para que los bots Tier-2 vigilen cuentas o escriban sinks sin navegador."
+      },
+      "linkTopicVocabulary": {
+        "title": "Topics estándar de enlaces",
+        "description": "Los enlaces traducen symbol, timeframe, selection y click:* entre widgets — mapea formatos de símbolo por venue en el glue."
+      },
+      "linkJsonSafe": {
+        "title": "Payloads de enlace JSON-safe",
+        "description": "Los eventos de enlace cruzan un boundary de structured clone. Solo strings, números y objetos planos — sin funciones ni DOM."
+      },
+      "widgetStatePersist": {
+        "title": "ctx.setState sobrevive al reload",
+        "description": "Fusiona en shallow picks de runtime (symbol, timeframe, vista) en el estado del widget — el host lo persiste para la próxima carga."
+      },
+      "widgetOnResume": {
+        "title": "Refetch tras pausa off-screen",
+        "description": "Las suscripciones en vivo se pausan si la pantalla está oculta. Usa ctx.onResume para rellenar el historial al volver a mostrarla."
+      },
+      "orderConfirmGate": {
+        "title": "El trading siempre confirma",
+        "description": "El bridge de widgets y las tools de Copilot pasan por una confirmación antes de abrir o cerrar órdenes — nada silencioso."
+      },
+      "databaseUseQuery": {
+        "title": "Venues SQL usan ctx.data.query",
+        "description": "Postgres y ClickHouse no son feeds de velas — léelos con SQL de solo lectura vía ctx.data.query({'{'} sql, provider {'}'})."
+      },
+      "getVenueDocTool": {
+        "title": "El codegen lee docs de venues",
+        "description": "La generación de widgets puede tirar de docs de conectores empaquetados para símbolos, auth y rarezas de la API."
+      },
+      "codegenPrivateKey": {
+        "title": "El modo IA privado se queda local",
+        "description": "Con Privado — tu API key, el codegen corre en el navegador. La clave vive en IndexedDB y no se envía a los servidores de Nexow."
+      },
+      "backgroundWidgetBuild": {
+        "title": "Los builds cloud terminan en segundo plano",
+        "description": "Si estás autenticado, el build sigue en el servidor al salir del chat — la app recoge la versión terminada cuando llega."
+      },
+      "widgetVersionHistory": {
+        "title": "Restaura versiones de codegen",
+        "description": "Cada generación exitosa añade una versión. Cambia la activa desde el editor del widget sin perder el historial."
+      },
+      "agentDeploySnapshot": {
+        "title": "Deploy vs ediciones en vivo",
+        "description": "Deploy congela un snapshot en la nube. Los cambios del harness aparecen como no desplegados hasta que hagas push update."
+      }
+    }
+  }
+}

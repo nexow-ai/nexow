@@ -5,7 +5,7 @@
 // comment, follow, report — stays auth-gated and opens the signup modal.
 import { notify } from '~/utils/notify'
 import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
-import type { FeedView } from '~/composables/community/useCommunityFeed'
+import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
@@ -29,8 +29,14 @@ provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
 
 const searchActive = computed(() => search.active.value)
 
+// Everyone / contacts / following for signed-in visitors (the same pill as the
+// panel); anonymous browsing is Discover-only.
+const scope = ref<FeedScope>('discover')
+
 const emptyText = computed(() => {
   if (searchActive.value) return t('community.search.empty')
+  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
+  if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
   if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
   if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
@@ -40,8 +46,7 @@ const emptyText = computed(() => {
 // Explore is a client-side view (mosaic over the unfiltered feed), not a
 // server filter — selecting it resets the RPC filter to 'all'.
 const view = ref<FeedView>('explore')
-// Post the Explore sub-feed is anchored on (null = mosaic). While it's open
-// the sticky search/filter chrome hides so the back bar owns the top edge.
+// Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
 function onFilterChange(next: FeedView) {
@@ -78,13 +83,26 @@ async function onFollowPerson(person: CommunityPerson) {
 }
 
 onMounted(() => {
-  void feed.loadInitial('discover')
+  void feed.loadInitial(scope.value)
   feed.startRealtime()
 })
 
-// Signing in (or out) changes the per-viewer flags baked into the feed rows.
-watch(() => auth.userId.value, () => {
-  if (import.meta.client) void feed.loadInitial('discover', feed.filter.value)
+// Scope switches reload the feed; signing in (or out) changes the per-viewer
+// flags baked into the rows — and signing out drops the scope back to everyone
+// (the pill is auth-only).
+watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => {
+  if (!import.meta.client) return
+  if (!uid && currentScope !== 'discover') {
+    scope.value = 'discover'
+    return
+  }
+  void feed.loadInitial(currentScope, feed.filter.value)
+})
+
+// Switching scope reloads the feed — close an open Explore post modal so it
+// can't anchor on a post outside the new window.
+watch(scope, () => {
+  exploreFocus.value = null
 })
 
 useHead(() => ({
@@ -147,7 +165,7 @@ useHead(() => ({
          from the side margins too, with the column centered inside it. -->
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto w-full max-w-2xl pb-16">
-        <div v-if="!exploreFocus" class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
+        <div class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
           <div class="flex items-center gap-1.5 px-3 py-2 md:hidden">
             <CommunityPublicSearchInput
               v-model="search.query.value"
@@ -157,6 +175,11 @@ useHead(() => ({
               @clear="search.clear()"
             />
           </div>
+          <CommunityFeedScope
+            v-if="auth.isAuthenticated.value && !searchActive"
+            v-model="scope"
+            class="pb-1"
+          />
           <CommunityFeedFilters
             v-if="!searchActive"
             :model-value="view"
@@ -197,6 +220,8 @@ useHead(() => ({
       </div>
     </div>
 
+    <!-- "Save to board" flow for the post cards' overflow menus. -->
+    <CommunityBoardPickerModal />
     <AccountAuthModal />
   </main>
 </template>

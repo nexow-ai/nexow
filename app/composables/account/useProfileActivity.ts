@@ -206,6 +206,7 @@ export function useProfileActivity() {
     live,
     loadInitial,
     loadMore,
+    refreshNewest,
     setFilter,
     stopRealtime
   }

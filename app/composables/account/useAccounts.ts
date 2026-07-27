@@ -57,6 +57,7 @@ import {
   setActiveUserId,
   type StoredAccount
 } from '~/accounts/db'
+import { fetchAccountCardStats } from '~/accounts/cardStats'
 
 /** A minimal view of the Supabase user (JWT claims) the registry needs. */
 interface AuthClaims {
@@ -323,13 +324,26 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
   if (!id) return
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
+  const existing = _accounts.value.find((a) => a.userId === id)
+  // Contacts are only readable for the live session — cache them here so parked
+  // accounts still show a contacts count on the switcher card.
+  let stats = existing?.stats
+  if (_client) {
+    try {
+      const createdAt = (useSupabaseUser().value as { created_at?: string } | null)?.created_at
+      stats = await fetchAccountCardStats(_client, id, { owner: true, createdAt })
+    } catch (e) {
+      console.warn('[nexow] could not refresh account card stats', e)
+    }
+  }
   await putAccount({
     userId: id,
     email: user?.email ?? null,
     username: profile?.username ?? null,
     displayName: profile?.display_name ?? null,
     avatarUrl: profile?.avatar_url ?? null,
-    lastActiveAt: Date.now()
+    lastActiveAt: Date.now(),
+    stats
   })
   await setActiveUserId(id)
   await refresh()
@@ -638,13 +652,15 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
   if (!id) return
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
+  const existing = _accounts.value.find((a) => a.userId === id)
   await putAccount({
     userId: id,
     email: user?.email ?? null,
-    username: null,
-    displayName: null,
-    avatarUrl: null,
-    lastActiveAt: Date.now()
+    username: existing?.username ?? null,
+    displayName: existing?.displayName ?? null,
+    avatarUrl: existing?.avatarUrl ?? null,
+    lastActiveAt: Date.now(),
+    stats: existing?.stats
   })
   await setActiveUserId(id)
   const label = labelFor(user ? { username: null, displayName: null, email: user.email ?? null } : null)

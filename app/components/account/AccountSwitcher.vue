@@ -1,8 +1,13 @@
 <script setup lang="ts">
-// On-device account switcher: list stored accounts, switch silently, add another,
-// or remove one from this device. Shown in AccountPanel and optionally in the
-// header quick-switch popover.
+// On-device account switcher: card grid of stored accounts, switch silently,
+// add another, or remove one from this device. Shown in AccountPanel and
+// optionally in the header quick-switch popover.
 import { notify } from '~/utils/notify'
+import type { StoredAccount, StoredAccountStats } from '~/accounts/db'
+import { putAccount } from '~/accounts/db'
+import { fetchAccountCardStats } from '~/accounts/cardStats'
+import { REPUTATION_LEVELS } from '~/utils/reputation'
+import type { Database } from '~/types/database.types'
 
 withDefaults(
   defineProps<{
@@ -14,6 +19,8 @@ withDefaults(
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
+const supabase = useSupabaseClient<Database>()
+const supabaseUser = useSupabaseUser()
 const {
   accounts,
   activeId,
@@ -27,17 +34,133 @@ const {
 const removeOpen = ref(false)
 const removeTarget = ref<string | null>(null)
 const expanded = ref(true)
+/** Live/cached social counts keyed by userId — seeded from StoredAccount.stats. */
+const statsById = ref<Record<string, StoredAccountStats>>({})
+let statsRequestSeq = 0
 
 const currentId = computed(() => auth.userId.value ?? activeId.value)
 
-function accountLabel(a: (typeof accounts.value)[number]): string {
+const EMPTY_STATS: StoredAccountStats = {
+  posts: 0,
+  followers: 0,
+  likes: 0,
+  contacts: 0,
+  reputation: 0
+}
+
+const STAT_ITEMS = [
+  { key: 'contacts' as const, icon: 'i-lucide-contact', labelKey: 'account.switcher.stats.contacts' },
+  { key: 'followers' as const, icon: 'i-lucide-user-check', labelKey: 'account.switcher.stats.followers' },
+  { key: 'likes' as const, icon: 'i-lucide-heart', labelKey: 'account.switcher.stats.likes' },
+  { key: 'posts' as const, icon: 'i-lucide-file-text', labelKey: 'account.switcher.stats.posts' }
+]
+
+function accountLabel(a: StoredAccount): string {
   if (a.username) return `@${a.username}`
   return a.displayName || a.email || t('account.switcher.unnamed')
+}
+
+/** Primary title on the card — prefer a human name over the @handle. */
+function accountTitle(a: StoredAccount): string {
+  return a.displayName || (a.username ? `@${a.username}` : a.email) || t('account.switcher.unnamed')
+}
+
+/** Secondary line under the title — @handle when the title is a display name. */
+function accountSubtitle(a: StoredAccount): string | null {
+  if (a.displayName && a.username) return `@${a.username}`
+  if (a.displayName && a.email) return a.email
+  if (a.username && a.email) return a.email
+  return null
 }
 
 function isActive(userId: string): boolean {
   return userId === currentId.value
 }
+
+function statsFor(userId: string): StoredAccountStats {
+  const raw = statsById.value[userId]
+    ?? accounts.value.find((a) => a.userId === userId)?.stats
+  if (!raw) return EMPTY_STATS
+  // Older cached rows predate `reputation` — fill the gap without wiping others.
+  return {
+    posts: raw.posts ?? 0,
+    followers: raw.followers ?? 0,
+    likes: raw.likes ?? 0,
+    contacts: raw.contacts ?? 0,
+    reputation: raw.reputation ?? 0
+  }
+}
+
+function reputationLevel(points: number): (typeof REPUTATION_LEVELS)[number]['id'] {
+  let level = REPUTATION_LEVELS[0]!
+  for (const candidate of REPUTATION_LEVELS) {
+    if (points >= candidate.min) level = candidate
+  }
+  return level.id
+}
+
+function fmtCount(n: number): string {
+  if (n < 1000) return String(n)
+  if (n < 10_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
+  if (n < 1_000_000) return `${Math.round(n / 1000)}k`
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+}
+
+async function refreshCardStats() {
+  if (!import.meta.client || !expanded.value) return
+  const seq = ++statsRequestSeq
+  const rows = accounts.value
+  // Seed from the registry so cards aren't empty while the network round-trips.
+  const seeded: Record<string, StoredAccountStats> = { ...statsById.value }
+  for (const a of rows) {
+    if (a.stats) seeded[a.userId] = { ...EMPTY_STATS, ...a.stats }
+  }
+  statsById.value = seeded
+
+  await Promise.all(rows.map(async (a) => {
+    const active = a.userId === currentId.value
+    try {
+      const live = await fetchAccountCardStats(supabase, a.userId, {
+        owner: active,
+        createdAt: active
+          ? (supabaseUser.value as { created_at?: string } | null)?.created_at
+          : null
+      })
+      if (seq !== statsRequestSeq) return
+      const cached = seeded[a.userId] ?? a.stats
+      const next: StoredAccountStats = {
+        posts: live.posts,
+        followers: live.followers,
+        likes: live.likes,
+        // Contacts + reputation are owner-only — keep the cached value for
+        // parked accounts instead of writing a false 0.
+        contacts: active ? live.contacts : (cached?.contacts ?? 0),
+        reputation: active ? live.reputation : (cached?.reputation ?? 0)
+      }
+      statsById.value = { ...statsById.value, [a.userId]: next }
+      const prev = a.stats
+      const changed = !prev
+        || prev.posts !== next.posts
+        || prev.followers !== next.followers
+        || prev.likes !== next.likes
+        || prev.contacts !== next.contacts
+        || (prev.reputation ?? 0) !== next.reputation
+      if (changed) {
+        await putAccount({ ...a, stats: next })
+      }
+    } catch {
+      // Keep whatever was seeded; a transient error shouldn't blank the card.
+    }
+  }))
+}
+
+// Watch identity keys (not the full account rows) so persisting stats can't loop.
+const accountIds = computed(() => accounts.value.map((a) => a.userId).join(','))
+watch(
+  [accountIds, expanded, currentId],
+  () => { void refreshCardStats() },
+  { immediate: true }
+)
 
 async function onSwitch(userId: string) {
   if (isActive(userId) || busy.value) return
@@ -94,8 +217,9 @@ const removeLabel = computed(() => {
       >
         <span class="flex min-w-0 items-center gap-1 px-2">
           <UIcon
-            :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-            class="size-3 shrink-0 text-dimmed"
+            name="i-lucide-chevron-down"
+            class="size-3 shrink-0 text-dimmed transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            :class="expanded ? 'rotate-0' : '-rotate-90'"
           />
           <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('account.switcher.title') }}
@@ -116,8 +240,9 @@ const removeLabel = computed(() => {
     >
       <span class="flex min-w-0 items-center gap-1">
         <UIcon
-          :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-          class="size-3 shrink-0 text-dimmed"
+          name="i-lucide-chevron-down"
+          class="size-3 shrink-0 text-dimmed transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          :class="expanded ? 'rotate-0' : '-rotate-90'"
         />
         <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('account.switcher.title') }}
@@ -129,59 +254,118 @@ const removeLabel = computed(() => {
     </button>
 
     <div
-      v-show="expanded"
-      class="flex flex-col gap-0.5"
-      :class="embedded ? 'border-b border-default px-2 py-1' : ''"
+      class="accounts-slot"
+      :class="{ 'accounts-slot--open': expanded }"
+      :aria-hidden="!expanded"
     >
-      <div
-        v-for="a in accounts"
-        :key="a.userId"
-        class="group flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-elevated"
-        :class="isActive(a.userId) ? 'bg-elevated/60' : ''"
-      >
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 items-center gap-2 text-left"
-          :disabled="busy"
-          @click="onSwitch(a.userId)"
+      <div class="accounts-slot-inner">
+        <div
+          class="accounts-body grid grid-cols-2 gap-1.5"
+          :class="embedded ? 'border-b border-default px-2 py-1.5' : ''"
         >
-          <UAvatar
-            :src="a.avatarUrl ?? undefined"
-            :alt="accountLabel(a)"
-            size="2xs"
-          />
-          <span class="min-w-0 flex-1 truncate text-sm text-highlighted">
-            {{ accountLabel(a) }}
-          </span>
-          <UIcon
-            v-if="isActive(a.userId)"
-            name="i-lucide-check"
-            class="size-3.5 shrink-0 text-primary"
-          />
-        </button>
-        <UButton
-          v-if="accounts.length > 1"
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          class="opacity-0 transition-opacity group-hover:opacity-100"
-          :aria-label="t('account.switcher.removeFromDevice', { account: accountLabel(a) })"
-          :disabled="busy"
-          @click="requestRemove(a.userId)"
-        />
-      </div>
+          <div
+            v-for="(a, i) in accounts"
+            :key="a.userId"
+            class="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border transition-colors"
+            :class="isActive(a.userId)
+              ? 'border-primary/35 bg-primary/[0.06]'
+              : 'border-default bg-elevated/25 hover:border-primary/30 hover:bg-elevated/50'"
+            :style="{ '--stagger': `${i * 40}ms` }"
+          >
+            <button
+              type="button"
+              class="flex min-h-full w-full flex-col items-center gap-1.5 px-2 py-2.5 text-center disabled:opacity-60"
+              :disabled="busy || !expanded"
+              :tabindex="expanded ? undefined : -1"
+              :aria-current="isActive(a.userId) ? 'true' : undefined"
+              @click="onSwitch(a.userId)"
+            >
+              <UAvatar
+                :src="a.avatarUrl ?? undefined"
+                :alt="accountLabel(a)"
+                size="md"
+                class="shrink-0"
+              />
+              <span class="flex w-full min-w-0 flex-col items-center gap-0.5">
+                <span class="w-full truncate text-xs font-semibold text-highlighted">
+                  {{ accountTitle(a) }}
+                </span>
+                <span
+                  v-if="accountSubtitle(a)"
+                  class="w-full truncate text-[10px] text-muted"
+                >
+                  {{ accountSubtitle(a) }}
+                </span>
+                <span
+                  v-else-if="a.email && accountTitle(a) !== a.email"
+                  class="w-full truncate text-[10px] text-muted"
+                >
+                  {{ a.email }}
+                </span>
+              </span>
+              <span
+                v-if="isActive(a.userId)"
+                class="inline-flex items-center gap-0.5 rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
+              >
+                <UIcon name="i-lucide-check" class="size-3" />
+                {{ t('account.switcher.active') }}
+              </span>
+              <UTooltip :text="t('account.switcher.stats.reputation')">
+                <span class="inline-flex items-center gap-1 text-[10px] text-dimmed">
+                  <AccountReputationHex
+                    icon="i-lucide-award"
+                    :variant="reputationLevel(statsFor(a.userId).reputation)"
+                    size="sm"
+                  />
+                  <span class="font-semibold tabular-nums text-highlighted">
+                    {{ fmtCount(statsFor(a.userId).reputation) }}
+                  </span>
+                  <span>{{ t('account.reputation.pts') }}</span>
+                </span>
+              </UTooltip>
+              <span class="mt-0.5 grid w-full grid-cols-2 gap-x-1 gap-y-1">
+                <UTooltip
+                  v-for="item in STAT_ITEMS"
+                  :key="item.key"
+                  :text="t(item.labelKey)"
+                >
+                  <span class="inline-flex min-w-0 items-center justify-center gap-0.5 text-[10px] text-dimmed">
+                    <UIcon :name="item.icon" class="size-3 shrink-0" />
+                    <span class="truncate font-medium tabular-nums text-muted">
+                      {{ fmtCount(statsFor(a.userId)[item.key]) }}
+                    </span>
+                  </span>
+                </UTooltip>
+              </span>
+            </button>
+            <UButton
+              v-if="accounts.length > 1"
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              class="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              :aria-label="t('account.switcher.removeFromDevice', { account: accountLabel(a) })"
+              :disabled="busy || !expanded"
+              :tabindex="expanded ? undefined : -1"
+              @click="requestRemove(a.userId)"
+            />
+          </div>
 
-      <button
-        type="button"
-        class="flex items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated disabled:opacity-60"
-        :disabled="busy"
-        @click="onAdd"
-      >
-        <UIcon name="i-lucide-plus" class="size-4 shrink-0 text-muted" />
-        <span>{{ t('account.switcher.addAccount') }}</span>
-      </button>
+          <button
+            type="button"
+            class="flex min-h-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-default px-2 py-2.5 text-muted transition-colors hover:border-primary/35 hover:bg-elevated/40 hover:text-highlighted disabled:opacity-60"
+            :style="{ '--stagger': `${accounts.length * 40}ms` }"
+            :disabled="busy || !expanded"
+            :tabindex="expanded ? undefined : -1"
+            @click="onAdd"
+          >
+            <UIcon name="i-lucide-plus" class="size-5 shrink-0" />
+            <span class="text-center text-xs">{{ t('account.switcher.addAccount') }}</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <UiModal
@@ -213,3 +397,58 @@ const removeLabel = computed(() => {
     </UiModal>
   </div>
 </template>
+
+<style scoped>
+/* Jump-free disclosure: 0fr → 1fr animates row height (same recipe as PlansTab / AgentsHarnessDrawer). */
+.accounts-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
+}
+.accounts-slot--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.accounts-slot-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.accounts-body {
+  transform: translateY(-6px);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.accounts-slot--open .accounts-body {
+  transform: translateY(0);
+}
+.accounts-slot--open .accounts-body > * {
+  animation: accounts-card-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--stagger, 0ms);
+}
+@keyframes accounts-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .accounts-slot,
+  .accounts-body {
+    transition: none;
+  }
+  .accounts-body {
+    transform: none;
+  }
+  .accounts-slot--open .accounts-body > * {
+    animation: none;
+  }
+}
+</style>

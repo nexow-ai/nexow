@@ -28,7 +28,7 @@ import { ref, type Ref } from 'vue'
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import type { DocCollection, DocRow } from '~/sync/docTypes'
-import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord } from '~/sync/docTypes'
+import { TREE_DOC_ID, isSettingsDocKey, rowFromRecord, widgetIdOfChild } from '~/sync/docTypes'
 import {
   cacheApplyRow,
   cacheEntries,
@@ -39,7 +39,15 @@ import {
   watermark,
   advanceWatermark
 } from '~/sync/cache'
-import { flushOutbox, clearOutbox, hasPendingWrite, originId, outboxStatus } from '~/sync/outbox'
+import {
+  flushOutbox,
+  clearOutbox,
+  hasPendingWrite,
+  onOutboxFlushed,
+  originId,
+  outboxStatus,
+  replayJournal
+} from '~/sync/outbox'
 import { syncClient, liveUid } from '~/sync/session'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
@@ -72,6 +80,23 @@ let _pullTimer: ReturnType<typeof setTimeout> | null = null
 let _pulling: Promise<void> | null = null
 let _pullAgain = false
 let _exitFlushBound = false
+/**
+ * Docs whose remote row we declined to apply because a local write was still queued for
+ * them (the pending-writes shadow), keyed `collection\0docId`.
+ *
+ * The shadow itself is right — a local edit should beat a realtime echo — but "skip" was
+ * implemented as "forget", while the watermark advanced past the row regardless (it is a
+ * single high-water mark, so other rows in the same batch push it forward anyway). Once
+ * the skipped row fell outside the 30s skew window it could never be re-fetched. If the
+ * local write then failed to flush — an offline device retries with capped backoff
+ * forever — the doc was stuck: the remote content discarded, the local content never
+ * landing, and no path back to convergence short of a full reload.
+ *
+ * Parking the key means we can go and re-read the authoritative row the moment our own
+ * write clears. Bounded, because it only ever holds docs this tab wrote concurrently.
+ */
+const _deferred = new Set<string>()
+let _unbindFlushListener: (() => void) | null = null
 
 /** Live feed status, for the header indicator (combined with outboxStatus()). */
 export function feedStatus(): Ref<FeedStatus> {
@@ -132,8 +157,19 @@ function writeWorkspacesMirror(): WorkspacesBlob | null {
   // outbox through the localStorage replication patch.
   withMirrorSuppressed(() => {
     try {
+      // Write only. The `else` branch here used to `removeItem` this key — and since the
+      // workspace_layouts cutover NOTHING writes the legacy 'workspaces'/'screen'
+      // collections any more, so `blob` is null for every post-cutover account and this
+      // ran on EVERY cloud boot. The key it deleted is the same one useDashboards reads
+      // at boot and layoutSync seeds a missing cloud row from
+      // (WORKSPACES_MIRROR_KEY === WORKSPACES_KEY). On the happy path adoptRemote wrote
+      // it back a moment later and hid the damage; when the workspace_layouts fetch
+      // failed, the device was left with no layout anywhere and booted an empty canvas.
+      //
+      // A null blob means "the legacy collections have nothing to say", which is not the
+      // same as "this user has no layout" — so it must be a no-op, never a delete. The
+      // authoritative home owns this key's lifecycle now (layoutSync.cacheLocally).
       if (blob) safeLocalSet(WORKSPACES_MIRROR_KEY, JSON.stringify(blob))
-      else localStorage.removeItem(WORKSPACES_MIRROR_KEY)
     } catch {
       /* mirror write best-effort — the cache is authoritative in cloud mode */
     }
@@ -218,6 +254,52 @@ async function fetchRowsSince(
 }
 
 /**
+ * Re-read the docs whose remote rows we deferred behind a local write (see `_deferred`),
+ * now that the write has flushed. Targeted by (collection, doc_id) rather than by
+ * watermark, because the watermark has long since moved past them.
+ *
+ * Anything still shadowed by a NEWER local write stays parked for the next round.
+ */
+async function rereadDeferred(): Promise<void> {
+  if (!_deferred.size) return
+  const client = syncClient()
+  if (!client) return
+  const uid = await liveUid()
+  if (!uid) return
+
+  const keys = [..._deferred]
+  const rows: DocRow[] = []
+  for (const key of keys) {
+    const sep = key.indexOf('\0')
+    if (sep < 0) {
+      _deferred.delete(key)
+      continue
+    }
+    const collection = key.slice(0, sep) as DocCollection
+    const docId = key.slice(sep + 1)
+    // Still being written locally — leave it parked; the next flush retries.
+    if (hasPendingWrite(collection, docId)) continue
+    _deferred.delete(key)
+    const { data, error } = await client
+      .from('user_docs')
+      .select('collection, doc_id, data, deleted, origin, updated_at')
+      .eq('user_id', uid)
+      .eq('collection', collection)
+      .eq('doc_id', docId)
+      .maybeSingle()
+    if (error) {
+      // Re-park and try again after the next flush rather than losing the deferral.
+      _deferred.add(key)
+      continue
+    }
+    if (data) rows.push(rowFromRecord(data as Parameters<typeof rowFromRecord>[0]))
+  }
+  // applyRemoteRows no-ops rows identical to the cache, so a doc our own write already
+  // won costs nothing here.
+  if (rows.length) applyRemoteRows(rows)
+}
+
+/**
  * Full hydration: pull every doc of the account, clean-replace the cache, rewrite
  * the localStorage mirrors. Called on boot and on account switch, BEFORE the
  * workspace mounts / rehydrates. Throws on failure — the caller decides whether to
@@ -238,6 +320,13 @@ export async function hydrateFromCloud(): Promise<void> {
   writeWorkspacesMirror()
   writeSettingsMirror()
   _hydrated.value = true
+
+  // Recover writes a previous tab queued but never flushed (it was closed or killed
+  // inside its debounce window). Done AFTER cacheReplaceAll, so the replayed writes are
+  // re-applied on top of the freshly hydrated cloud state rather than being wiped by it,
+  // and the docs they touch are shadowed until they land.
+  const replayed = replayJournal(uid)
+  if (replayed) console.info(`[nexow] recovered ${replayed} unflushed write(s) from the previous session`)
 }
 
 // ---------------------------------------------------------------------------------
@@ -248,7 +337,9 @@ const PING_BY_COLLECTION: Partial<Record<DocCollection, CrossTabStore>> = {
   widget: 'widgets',
   library: 'library',
   group: 'groups',
-  link: 'links'
+  link: 'links',
+  'screen-lib': 'screen-lib',
+  'workspace-lib': 'workspace-lib'
 }
 
 /** Apply pulled rows: cache, mirrors, and the same-tab invalidation pings the
@@ -260,6 +351,15 @@ export function applyRemoteRows(rows: DocRow[]): void {
   let layoutTouched = false
   for (const row of rows) {
     if (hasPendingWrite(row.collection, row.docId)) {
+      // The local write wins for now — but REMEMBER this doc. The watermark still has to
+      // advance (it is a single high-water mark; later rows in this very batch would push
+      // it past this row anyway), so "skip" used to mean "never seen again": once the row
+      // aged past the 30s skew window it was never re-fetched, and if the local write then
+      // failed to flush — an offline device retries with capped backoff indefinitely — the
+      // doc was permanently divergent on this device, with the remote content discarded
+      // and the stale local content never landing. Parking it means we re-read the
+      // authoritative row as soon as our own write clears.
+      _deferred.add(`${row.collection}\0${row.docId}`)
       advanceWatermark(row.updatedAt)
       continue
     }
@@ -284,16 +384,42 @@ export function applyRemoteRows(rows: DocRow[]): void {
   }
 
   if (layoutTouched) {
-    const blob = writeWorkspacesMirror()
-    // In-place adoption in THIS tab; sibling tabs converge through their own feed
-    // (each tab holds its own channel), so nothing is posted cross-tab here.
-    if (blob && _workspacesAdopter) _workspacesAdopter(blob)
+    // Refresh the warm-boot mirror from the legacy collections, but DO NOT adopt them
+    // into the live canvas.
+    //
+    // `workspaces`/`screen` are pre-cutover rows: the authoritative layout home is
+    // public.workspace_layouts (see layoutSync). They are still WRITTEN today — by the
+    // first-boot legacy migration (shred.bundleToDocs) and by privacy-mode deactivation
+    // — so adopting them fed a stale, pre-cutover tree into useDashboards, which then
+    // pushed it straight into the authoritative row and clobbered the real layout
+    // ACCOUNT-WIDE. One device finishing a privacy→cloud move was enough to reset
+    // everyone's canvas. Two writers for one reactive tree is the bug; the dedicated
+    // table wins, and these rows are now inert legacy data.
+    writeWorkspacesMirror()
   }
 
   const settingsKeys = touched.get('settings')
   if (settingsKeys?.length) {
     writeSettingsMirror()
     _settingsApplier?.(settingsKeys)
+  }
+
+  // A widget is replicated as a head + per-version + per-message docs, but every consumer
+  // thinks in whole widgets. Fold the child collections onto their owning widget id so a
+  // remote version or chat message invalidates that widget exactly as a head change does —
+  // otherwise the collections that actually carry the conversation would fan out to
+  // nothing, and cross-device visibility (the thing the split exists to make work) would
+  // silently depend on the head happening to change too.
+  for (const child of ['widget-version', 'widget-chat'] as const) {
+    const childIds = touched.get(child)
+    if (!childIds?.length) continue
+    const owners = touched.get('widget') ?? []
+    for (const docId of childIds) {
+      const owner = widgetIdOfChild(docId)
+      if (owner && !owners.includes(owner)) owners.push(owner)
+    }
+    if (owners.length) touched.set('widget', owners)
+    touched.delete(child)
   }
 
   for (const [collection, ids] of touched) {
@@ -372,6 +498,12 @@ export function startDocFeed(userId: string): void {
   _channelUserId = userId
   subscribeChannel(userId)
   bindExitFlush()
+  // Every successful drain is an opportunity to re-read the rows we deferred behind
+  // those writes (see `_deferred`). Cheap: a no-op unless something was actually parked.
+  _unbindFlushListener?.()
+  _unbindFlushListener = onOutboxFlushed(() => {
+    void rereadDeferred()
+  })
 }
 
 function subscribeChannel(userId: string): void {
@@ -455,6 +587,10 @@ export function stopDocFeed(): void {
   _channelUserId = null
   _resubscribeAttempt = 0
   _feedStatus.value = 'off'
+  _unbindFlushListener?.()
+  _unbindFlushListener = null
+  // Deferrals belong to the account whose feed just stopped.
+  _deferred.clear()
 }
 
 // ---------------------------------------------------------------------------------
@@ -464,9 +600,12 @@ export function stopDocFeed(): void {
 function bindExitFlush(): void {
   if (_exitFlushBound || typeof window === 'undefined') return
   _exitFlushBound = true
-  // Best-effort: flush the debounce window when the tab hides/closes. (An upsert in
-  // a closing tab can still be cut off — the debounce tiers are short enough that
-  // this loses at most a few seconds of telemetry-grade churn.)
+  // Best-effort: flush the debounce window when the tab hides/closes. An upsert issued
+  // from a closing tab can still be cut off — that is unavoidable here, because the
+  // Supabase client's request is a plain fetch that a discarding document may drop. The
+  // durability guarantee therefore does NOT rest on this: authored writes are journalled
+  // to localStorage synchronously at enqueue time (see outbox JOURNAL_KEY) and replayed
+  // by the next boot's hydrate. This hook just makes the common case land sooner.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void flushOutbox()
   })

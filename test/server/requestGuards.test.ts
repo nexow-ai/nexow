@@ -5,6 +5,7 @@ import {
   RATE_RULES,
   MAX_BODY_BYTES,
   guardScope,
+  chatInputChars,
   validateWidgetGenerateBody,
   validateWidgetChatBody,
   validateLinkGenerateBody,
@@ -121,6 +122,76 @@ describe('validateWidgetChatBody', () => {
     expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'ok' }], docIndex })).toMatchObject({
       statusCode: 413
     })
+  })
+
+  // A turn carrying attachments sends content BLOCKS instead of a string.
+  it('passes a turn with an image block and a text block', () => {
+    const messages = [
+      {
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(1000) } },
+          { type: 'text', text: 'copy this layout' }
+        ]
+      }
+    ]
+    expect(validateWidgetChatBody({ messages })).toBeNull()
+  })
+  it('rejects one oversized attachment', () => {
+    const messages = [
+      {
+        role: 'user',
+        content: [
+          { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'A'.repeat(FIELD_CAPS.attachmentBase64 + 1) } }
+        ]
+      }
+    ]
+    const v = validateWidgetChatBody({ messages })
+    expect(v).toMatchObject({ statusCode: 413 })
+    expect(v!.message).toContain('messages.content.source.data')
+  })
+  it('rejects attachments that are only oversized in aggregate', () => {
+    // Each is under the per-file cap; together they are one character over.
+    const each = Math.ceil(FIELD_CAPS.attachmentsBase64Total / 2) + 1
+    const block = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(each) } }
+    const v = validateWidgetChatBody({ messages: [{ role: 'user', content: [block, block] }] })
+    expect(v).toMatchObject({ statusCode: 413 })
+    expect(v!.message).toContain('attachments')
+  })
+  it('rejects too many blocks in one turn', () => {
+    const content = Array.from({ length: FIELD_CAPS.messageBlocks + 1 }, () => ({ type: 'text', text: 'x' }))
+    expect(validateWidgetChatBody({ messages: [{ role: 'user', content }] })).toMatchObject({ statusCode: 413 })
+  })
+})
+
+// The credit gate sizes its reserve from this. Base64 is ~50x denser per token
+// than prose, so counting it verbatim would reserve a fortune for one screenshot.
+describe('chatInputChars', () => {
+  it('counts plain turns by their length', () => {
+    expect(chatInputChars([{ role: 'user', content: 'abcde' }, { role: 'assistant', content: 'xy' }])).toBe(7)
+  })
+  it('counts a block turn as its text plus a discounted media weight', () => {
+    const chars = chatInputChars([
+      {
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', data: 'A'.repeat(5200) } },
+          { type: 'text', text: 'hello' }
+        ]
+      }
+    ])
+    // 5200 / 52 (image) + 5 (text)
+    expect(chars).toBe(105)
+  })
+  it('weighs a PDF heavier than an image of the same encoded size', () => {
+    const media = (type: string) => chatInputChars([
+      { role: 'user', content: [{ type, source: { type: 'base64', data: 'A'.repeat(8000) } }] }
+    ])
+    expect(media('document')).toBeGreaterThan(media('image'))
+  })
+  it('shrugs off a malformed body', () => {
+    expect(chatInputChars(undefined)).toBe(0)
+    expect(chatInputChars([{ role: 'user' }, { role: 'user', content: 42 }])).toBe(0)
   })
 })
 

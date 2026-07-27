@@ -101,7 +101,7 @@ describe('deliveryForNode', () => {
   it('maps output nodes to delivery targets', () => {
     expect(deliveryForNode('out-notify')).toBe('notify')
     expect(deliveryForNode('out-bus')).toBe('bus')
-    expect(deliveryForNode('out-db')).toBeNull()
+    expect(deliveryForNode('out-db')).toBe('db')
     expect(deliveryForNode('source')).toBeNull()
   })
 })
@@ -153,10 +153,12 @@ describe('rowToBuilder', () => {
 })
 
 describe('layout + schemas', () => {
-  it('has 6 unique hub nodes with exactly one coming-soon output', () => {
-    expect(HUB_LAYOUT).toHaveLength(6)
-    expect(new Set(HUB_LAYOUT.map((n) => n.id)).size).toBe(6)
-    expect(HUB_LAYOUT.filter((n) => n.comingSoon)).toHaveLength(1)
+  it('has 7 unique hub nodes, all of them selectable', () => {
+    expect(HUB_LAYOUT).toHaveLength(7)
+    expect(new Set(HUB_LAYOUT.map((n) => n.id)).size).toBe(7)
+    // `comingSoon` is still the mechanism for future outputs (e.g. Telegram),
+    // but nothing on the hub is gated by it — database and webhook both ship.
+    expect(HUB_LAYOUT.filter((n) => n.comingSoon)).toHaveLength(0)
   })
 
   it('defines param editors only for the parameterized processors', () => {

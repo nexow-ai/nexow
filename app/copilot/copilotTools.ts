@@ -12,6 +12,7 @@
 // `meta` is structured data the timeline card can render.
 
 import type { MarketProvider, ProviderConnection } from '~/connections'
+import { assertCredentialsAvailable } from '~/connections/credentials'
 import type {
   ClosePositionParams,
   DataParams,
@@ -97,8 +98,14 @@ export interface CopilotToolDeps {
   defaultProviderFor: (symbol: string) => string
   listWidgets: () => CopilotWidgetInfo[]
   getWidgetState: (id: string) => Promise<unknown>
-  /** Generate a widget from a prompt and add it to the dashboard. */
-  createWidget: (prompt: string, title?: string, size?: CopilotSizePreset) => Promise<{ id: string, title: string }>
+  /** Generate a widget from a prompt and add it to the dashboard. `question` is set
+   *  when the widget agent asked for clarification instead of building: the widget
+   *  and its live conversation exist and must be kept — relay the question. */
+  createWidget: (
+    prompt: string,
+    title?: string,
+    size?: CopilotSizePreset
+  ) => Promise<{ id: string, title: string, question?: string }>
   /** Regenerate an existing widget from a refine prompt (previous code is kept as context). */
   refineWidget: (widgetId: string, prompt: string) => Promise<{ id: string, title: string }>
   /** Apply a declarative fractional layout to free widgets; returns how many moved. */
@@ -395,11 +402,20 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
       const provider = deps.providers[explicit]
       if (!provider) throw new Error(`Unknown venue: ${explicit}`)
       if (!provider[capability]) throw new Error(`${provider.name} does not support this operation`)
-      return { venueId: explicit, provider, conn: deps.runtimeConnFor(explicit) }
+      const conn = deps.runtimeConnFor(explicit)
+      // Same gate as the widget bridge: a connection whose secrets this device
+      // couldn't read must not be called — the model would otherwise be handed a
+      // venue-shaped 400 and reason about the wrong failure.
+      assertCredentialsAvailable(provider.name, conn)
+      return { venueId: explicit, provider, conn }
     }
     for (const id of deps.connectedVenueIds()) {
       const provider = deps.providers[id]
-      if (provider && provider[capability]) return { venueId: id, provider, conn: deps.runtimeConnFor(id) }
+      if (provider && provider[capability]) {
+        const conn = deps.runtimeConnFor(id)
+        assertCredentialsAvailable(provider.name, conn)
+        return { venueId: id, provider, conn }
+      }
     }
     const hint =
       capability === 'query' ? 'a database (e.g. ClickHouse)'
@@ -436,6 +452,7 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
           const provider = deps.providers[venueId]
           if (!provider) throw new Error(`Unknown market venue: ${venueId}`)
           const conn = deps.runtimeConnFor(venueId)
+          assertCredentialsAvailable(provider.name, conn)
           const params: DataParams = { symbol, interval: input.interval as string | undefined, limit: (input.limit as number | undefined) ?? 200, provider: venueId }
           const candles = await provider.fetchHistory(params, conn)
           const first = candles[0]
@@ -502,6 +519,15 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
           const title = typeof input.title === 'string' ? input.title.trim() || undefined : undefined
           const size = WIDGET_SIZE_PRESETS.includes(input.size as CopilotSizePreset) ? (input.size as CopilotSizePreset) : undefined
           const created = await deps.createWidget(prompt, title, size)
+          // The widget agent asked a clarifying question rather than building. The
+          // widget shell and its thread are live on the canvas — say so, so the model
+          // relays the question instead of reporting a finished widget.
+          if (created.question) {
+            return {
+              content: `Added the widget "${created.title}" (id ${created.id}) on the active screen, but it needs more detail before it can build. It asked: ${created.question}`,
+              meta: created
+            }
+          }
           return { content: `Created the widget "${created.title}" (id ${created.id}) on the active screen.`, meta: created }
         }
 

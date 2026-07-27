@@ -4,7 +4,7 @@ import type { FeedView } from '~/composables/community/useCommunityFeed'
 const props = defineProps<{
   modelValue: FeedView
   /** In-app panel context: the Widgets chip stops filtering the feed and instead
-   *  links out to the Widgets panel's Marketplace tab (emits `open-widgets`). */
+   *  links out to the Marketplace panel (emits `open-widgets`). */
   widgetsLinkOut?: boolean
 }>()
 

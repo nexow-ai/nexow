@@ -96,6 +96,8 @@ ${BASE_HELPERS}
     if (proc === 'change') return { label: p.symbol || CFG.symbol, primary: pct(p.changePct), secondary: num(p.from) + ' → ' + num(p.to) + ' · ' + (p.lookback || '') + ' candles', tone: Number(p.changePct) >= 0 ? COL.up : COL.down };
     if (proc === 'crossover') return { label: p.symbol || CFG.symbol, primary: (p.cross === 'bullish' ? 'Bullish' : 'Bearish') + ' cross', secondary: 'MA' + p.fast + ' × MA' + p.slow, tone: p.cross === 'bullish' ? COL.up : COL.down };
     if (proc === 'new-trade') return { label: 'New trade', primary: p.instrument || '—', secondary: (Number(p.units) >= 0 ? 'Long ' : 'Short ') + Math.abs(Number(p.units)) + ' @ ' + num(p.price), tone: Number(p.units) >= 0 ? COL.up : COL.down };
+    if (proc === 'wallet-activity') return { label: 'Wallet activity', primary: p.text || 'New transaction', secondary: p.address ? String(p.address).slice(0, 6) + '…' + String(p.address).slice(-4) : '', tone: COL.accent };
+    if (proc === 'wallet-balance') return { label: 'Wallet balance', primary: '$' + num(p.nav), secondary: pct(p.changePct) + ' vs $' + num(p.baseline), tone: Number(p.changePct) >= 0 ? COL.up : COL.down };
     return { label: p.topic || CFG.processor, primary: p.symbol || 'Signal', secondary: '', tone: COL.accent };
   }
   function paint(p, at){

@@ -1,0 +1,218 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import { addVersion, createWidgetRecord, getWidgetRecord, newId } from '~/widgets/db'
+import { addLink, addLinkVersion, getAllLinks } from '~/widgets/db/linkDb'
+import {
+  activeWidgetCode,
+  captureScreenPayload,
+  captureWorkspacePayload,
+  countWidgets,
+  linksWithin,
+  payloadConnectors
+} from '~/marketplace/capture'
+import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
+
+// Capturing joins the two halves of a screen: geometry from the workspace tree and
+// CODE from IndexedDB. A widget that never generated code isn't worth shipping, and
+// anything left dangling by dropping it (groups, links) has to go too — a captured
+// payload is always internally consistent.
+
+function box(id: string, over: Partial<Dashboard['widgets'][number]> = {}) {
+  return { id, title: `W ${id}`, fx: 0, fy: 0, fw: 0.5, fh: 0.5, ...over }
+}
+
+function dashboard(over: Partial<Dashboard> = {}): Dashboard {
+  return { id: newId(), name: 'Desk', widgets: [], ...over }
+}
+
+/** A widget record with real code, as a live canvas widget would have. */
+async function withCode(code: string): Promise<string> {
+  const id = newId()
+  await addVersion(id, { prompt: 'p', code })
+  return id
+}
+
+describe('activeWidgetCode', () => {
+  it('returns the active version, falling back to the newest', async () => {
+    const id = newId()
+    await addVersion(id, { prompt: 'p', code: 'first' })
+    const second = await addVersion(id, { prompt: 'p', code: 'second' })
+    const record = await getWidgetRecord(id)
+    expect(activeWidgetCode(record)).toBe('second')
+    expect(record!.activeVersionId).toBe(second.id)
+
+    await createWidgetRecord('orphan', [], null)
+    expect(activeWidgetCode(await getWidgetRecord('orphan'))).toBe('')
+    expect(activeWidgetCode(undefined)).toBe('')
+  })
+})
+
+describe('captureScreenPayload', () => {
+  it('captures each widget with its published code and geometry', async () => {
+    const a = await withCode('export function render(){/*a*/}')
+    const b = await withCode('export function render(){/*b*/}')
+    const screen = dashboard({
+      name: 'BTC desk',
+      widgets: [box(a, { fx: 0.1, fw: 0.4 }), box(b, { locked: true, hidden: true })],
+      allowXScroll: true
+    })
+
+    const payload = await captureScreenPayload(screen, [])
+    expect(payload!.title).toBe('BTC desk')
+    expect(payload!.allowXScroll).toBe(true)
+    expect(payload!.widgets).toHaveLength(2)
+    expect(payload!.widgets[0]).toMatchObject({ ref: a, fx: 0.1, fw: 0.4, code: 'export function render(){/*a*/}' })
+    expect(payload!.widgets[1]).toMatchObject({ locked: true, hidden: true })
+  })
+
+  it('skips widgets that never generated code', async () => {
+    const real = await withCode('code')
+    const empty = newId()
+    const payload = await captureScreenPayload(dashboard({ widgets: [box(real), box(empty)] }), [])
+    expect(payload!.widgets.map((w) => w.ref)).toEqual([real])
+  })
+
+  it('returns null for a screen with nothing runnable on it', async () => {
+    expect(await captureScreenPayload(dashboard({ widgets: [box(newId())] }), [])).toBeNull()
+    expect(await captureScreenPayload(dashboard(), [])).toBeNull()
+  })
+
+  it('captures a group and prunes members that were skipped', async () => {
+    const kept = await withCode('code')
+    const dropped = newId()
+    const groupId = newId()
+    const screen = dashboard({
+      widgets: [box(kept, { groupId }), box(dropped, { groupId })],
+      groups: [
+        {
+          id: groupId,
+          fx: 0,
+          fy: 0,
+          fw: 1,
+          fh: 1,
+          title: 'Book',
+          layout: 'tabs',
+          memberIds: [kept, dropped],
+          activeWidgetId: dropped
+        }
+      ]
+    })
+
+    const payload = await captureScreenPayload(screen, [])
+    expect(payload!.groups).toHaveLength(1)
+    expect(payload!.groups[0]!.memberRefs).toEqual([kept])
+    // The active member didn't survive, so the pointer moves to one that did.
+    expect(payload!.groups[0]!.activeMemberRef).toBe(kept)
+  })
+
+  it('frees a widget whose whole group was pruned', async () => {
+    const orphan = await withCode('code')
+    const screen = dashboard({
+      widgets: [orphan].map((id) => box(id, { groupId: 'ghost-group' })),
+      groups: []
+    })
+    const payload = await captureScreenPayload(screen, [])
+    expect(payload!.widgets[0]!.groupRef).toBeUndefined()
+  })
+
+  it('keeps only the links whose two endpoints travel with the screen', async () => {
+    const a = await withCode('code a')
+    const b = await withCode('code b')
+    const elsewhere = await withCode('code c')
+
+    const inside = await addLink({ sourceWidgetId: a, targetWidgetId: b, title: 'a→b', bidirectional: true })
+    await addLinkVersion(inside.id, { prompt: 'p', code: 'connect(()=>{})' })
+    const crossing = await addLink({ sourceWidgetId: a, targetWidgetId: elsewhere, title: 'a→c' })
+    await addLinkVersion(crossing.id, { prompt: 'p', code: 'connect(()=>{})' })
+    // A link that never generated code has nothing to publish.
+    await addLink({ sourceWidgetId: b, targetWidgetId: a, title: 'codeless' })
+
+    const payload = await captureScreenPayload(
+      dashboard({ widgets: [box(a), box(b)] }),
+      await getAllLinks()
+    )
+
+    expect(payload!.links).toHaveLength(1)
+    expect(payload!.links[0]).toMatchObject({
+      sourceRef: a,
+      targetRef: b,
+      title: 'a→b',
+      code: 'connect(()=>{})',
+      enabled: true,
+      bidirectional: true
+    })
+  })
+})
+
+describe('linksWithin', () => {
+  it('is a pure endpoint filter over the passed link list', () => {
+    const links = [
+      {
+        id: 'l1',
+        sourceWidgetId: 'a',
+        targetWidgetId: 'b',
+        title: 'keep',
+        enabled: false,
+        bidirectional: false,
+        versions: [{ id: 'v1', prompt: '', code: 'c', createdAt: 1 }],
+        activeVersionId: 'v1',
+        createdAt: 1,
+        updatedAt: 1
+      }
+    ]
+    expect(linksWithin(links, new Set(['a', 'b']))).toHaveLength(1)
+    expect(linksWithin(links, new Set(['a']))).toHaveLength(0)
+    expect(linksWithin(links, new Set(['a', 'b']))[0]!.enabled).toBe(false)
+  })
+})
+
+describe('captureWorkspacePayload', () => {
+  it('captures every screen that has something on it, and nothing else', async () => {
+    const a = await withCode('code a')
+    const b = await withCode('code b')
+    const workspace: Workspace = {
+      id: newId(),
+      name: 'Trading',
+      icon: 'TR',
+      activeDashboardId: 'x',
+      dashboards: [
+        dashboard({ name: 'One', widgets: [box(a)] }),
+        dashboard({ name: 'Blank', widgets: [] }),
+        dashboard({ name: 'Two', widgets: [box(b)] })
+      ]
+    }
+
+    const payload = await captureWorkspacePayload(workspace)
+    expect(payload).toMatchObject({ title: 'Trading', icon: 'TR' })
+    expect(payload!.screens.map((s) => s.title)).toEqual(['One', 'Two'])
+    expect(countWidgets(payload!.screens)).toBe(2)
+  })
+
+  it('returns null when no screen has anything runnable', async () => {
+    const workspace: Workspace = {
+      id: newId(),
+      name: 'Empty',
+      activeDashboardId: 'x',
+      dashboards: [dashboard({ widgets: [] })]
+    }
+    expect(await captureWorkspacePayload(workspace)).toBeNull()
+  })
+})
+
+describe('payloadConnectors', () => {
+  it('collects the venues every widget in the payload references, deduplicated', () => {
+    const screens = [
+      {
+        title: 'One',
+        widgets: [
+          { ref: 'a', title: 'A', fx: 0, fy: 0, fw: 1, fh: 1, code: 'binance' },
+          { ref: 'b', title: 'B', fx: 0, fy: 0, fw: 1, fh: 1, code: 'binance kraken' }
+        ],
+        groups: [],
+        links: []
+      }
+    ]
+    const scan = (code: string) => code.split(' ').filter(Boolean)
+    expect(payloadConnectors(screens, scan).sort()).toEqual(['binance', 'kraken'])
+  })
+})

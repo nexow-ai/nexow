@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The header's sidebar panel toggles (Account / Community / Copilot / Widgets / …),
+// The header's sidebar panel toggles (Account / Community / Marketplace / Copilot / …),
 // moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
 // the visible buttons merge into a single trigger + popover; the trigger carries an
 // active dot when any panel is open. Each button can be hidden/shown from the strip's
@@ -8,6 +8,7 @@
 // unless overlay mode floats the panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
@@ -23,6 +24,7 @@ const { accountOpen } = useAccount()
 const auth = useAuth()
 const accounts = useAccounts()
 const { communityOpen } = useCommunity()
+const { marketplaceOpen } = useMarketplacePanel()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
@@ -109,11 +111,20 @@ function panelButton(id: string): PanelDesc | null {
     case 'community':
       return {
         id,
-        icon: 'i-lucide-users',
+        icon: COMMUNITY_ICON,
         label: t('header.community'),
         kbds: kbdsFor('toggle-community'),
         isOpen: () => communityOpen.value,
         toggle: () => { communityOpen.value = !communityOpen.value }
+      }
+    case 'marketplace':
+      return {
+        id,
+        icon: 'i-lucide-store',
+        label: t('header.marketplace'),
+        kbds: kbdsFor('toggle-marketplace'),
+        isOpen: () => marketplaceOpen.value,
+        toggle: () => { marketplaceOpen.value = !marketplaceOpen.value }
       }
     case 'settings':
       return {

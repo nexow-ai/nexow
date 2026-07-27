@@ -1,13 +1,19 @@
 <script setup lang="ts">
-// Instagram-Explore-style mosaic over the Discover feed: a dense square grid
-// mixing photos, videos, widgets and text posts, with a large feature tile
-// woven in every few rows. Clicking a tile opens an endless vertical sub-feed
-// inside Explore, starting at that post (cmd/middle-click still opens the
-// permalink); a back bar returns to the grid. Both views page through the same
-// feed instance via a bottom sentinel.
-// Layout note: every tile is aspect-square, so a 2×2 feature tile's height
-// (2 columns + gap) exactly equals two rows + gap — no explicit row sizing.
+// Instagram-Explore-style mosaic over the Discover feed: a dense grid mixing
+// photos, videos, widgets and text posts, with a large feature tile woven in
+// every few rows. Tiles are user-resizable: a corner grip drags a tile between
+// 1×1 / 2×1 / 1×2 / 2×2 spans (live reflow while dragging, committed to a
+// local per-post store on release). The hover overlay carries live quick
+// actions — like, react, comment. Clicking a tile opens the FULL POST in a
+// big modal over the grid (media carousel, live widget, reactions, comments);
+// cmd/middle-click still opens the permalink. The grid pages through the feed
+// via a bottom sentinel.
+// Layout note: rows come from grid-auto-rows in container-query units (one row
+// = one column track), so any span combination keeps tile edges aligned.
+import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
+import type { TileSpan } from '~/utils/community/tileSpan'
+import { PROFILE_POST_INTERACTIONS_KEY, PROFILE_REACTION_EMOJIS } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 
 const props = defineProps<{
@@ -23,11 +29,13 @@ const emit = defineEmits<{
   (e: 'follow', post: CommunityFeedItem): void
 }>()
 
-/** Id of the post the sub-feed is anchored on; null shows the grid. Exposed as
- *  a model so the parent can hide its own sticky chrome while it's open. */
+/** Id of the post open in the big modal; null = closed. Exposed as a model so
+ *  the parent can mirror it into the URL (?post=<id> deep links). */
 const focused = defineModel<string | null>('focused', { default: null })
 
 const { t } = useI18n({ useScope: 'global' })
+const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
+const { spanFor, setSpan } = useExploreTileSpans()
 
 const sentinel = useTemplateRef<HTMLElement>('sentinel')
 let observer: IntersectionObserver | null = null
@@ -45,7 +53,11 @@ onMounted(() => {
   }, { immediate: true })
 })
 
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  if (likePopTimer) clearTimeout(likePopTimer)
+  resize.dispose()
+  observer?.disconnect()
+})
 
 // Plain <a> + manual guard instead of NuxtLink: RouterLink's own click handler
 // runs before fallthrough listeners, so `@click.prevent` can't stop its SPA
@@ -57,48 +69,82 @@ function onTileClick(event: MouseEvent, item: CommunityFeedItem) {
   openPost(item)
 }
 
-function scrollToPost(postId: string) {
-  // Wait for the sub-feed to render, then jump to the anchored post.
-  void nextTick(() => {
-    setTimeout(() => {
-      document.querySelector(`a[href="${publicPostPath(postId)}"]`)
-        ?.closest('article')
-        ?.scrollIntoView({ block: 'start' })
-    }, 60)
-  })
-}
-
 function openPost(item: CommunityFeedItem) {
   focused.value = item.id
-  scrollToPost(item.id)
 }
 
-// Restored anchor (deep link / coming back from a full page): the sub-feed
-// mounts with `focused` already set, before the feed has loaded — scroll once
-// the anchored post is actually in the window.
-let restoredAnchor: string | null = null
-watch(
-  () => [focused.value, props.items] as const,
-  ([id, items]) => {
-    if (!id || restoredAnchor === id) return
-    if (!items.some((item) => item.id === id)) return
-    restoredAnchor = id
-    scrollToPost(id)
-  },
-  { immediate: true }
+// The post open in the modal. A deep-linked `focused` id simply waits until
+// the feed window contains it (the modal opens once it loads).
+const focusedItem = computed(() =>
+  focused.value ? props.items.find((item) => item.id === focused.value) ?? null : null
 )
-
-function backToGrid() {
-  focused.value = null
-}
 
 function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
   return item.media[0] ?? null
 }
 
-/** A 2×2 feature tile every 8 tiles, offset so the grid doesn't open on one. */
-function isFeature(index: number): boolean {
-  return index % 8 === 4
+// --- Tile resize: live span preview while dragging (the dense grid reflows in
+// place), committed to the local per-post span store on release. Indexes feed
+// the feature-tile default, so the shared drag state is wired per render pass
+// through `indexOf`. -----------------------------------------------------------
+
+const indexById = computed(() => new Map(props.items.map((item, index) => [item.id, index])))
+
+const resize = useTileResize({
+  spanOf: (id) => spanFor(id, indexById.value.get(id) ?? 0),
+  commit: (id, span) => setSpan(id, span),
+  tileSelector: 'a'
+})
+const { resizing, justResized } = resize
+
+function tileSpan(item: CommunityFeedItem): TileSpan {
+  return resize.spanFor(item.id)
+}
+
+function isLarge(item: CommunityFeedItem): boolean {
+  const span = tileSpan(item)
+  return span.x === 2 && span.y === 2
+}
+
+function tileClass(item: CommunityFeedItem): string[] {
+  const span = tileSpan(item)
+  return [
+    span.x === 2 ? 'col-span-2' : '',
+    span.y === 2 ? 'row-span-2' : '',
+    resizing.value?.id === item.id ? 'tile-resizing' : '',
+    justResized.value === item.id ? 'tile-settle' : ''
+  ]
+}
+
+// --- Overlay quick actions ---------------------------------------------------
+
+const likePop = ref<string | null>(null)
+let likePopTimer: ReturnType<typeof setTimeout> | null = null
+const reactionPickerFor = ref<string | null>(null)
+
+async function onTileLike(item: CommunityFeedItem) {
+  if (!interactions) return
+  const willLike = !interactions.isLiked(item.id)
+  const { error } = await interactions.toggleLike(item)
+  if (error && error !== 'notSignedIn') {
+    notify({ level: 'error', title: t('community.actions.likeFailed') })
+    return
+  }
+  if (!willLike || error) return
+  likePop.value = item.id
+  if (likePopTimer) clearTimeout(likePopTimer)
+  likePopTimer = setTimeout(() => {
+    likePop.value = null
+    likePopTimer = null
+  }, 450)
+}
+
+async function onTileReaction(item: CommunityFeedItem, emoji: string) {
+  if (!interactions) return
+  const { error } = await interactions.toggleReaction(item.id, emoji)
+  if (error && error !== 'notSignedIn') {
+    notify({ level: 'error', title: t('account.profile.reactFailed') })
+  }
 }
 
 function authorName(item: CommunityFeedItem): string {
@@ -111,34 +157,8 @@ function excerpt(body: string | null): string {
 </script>
 
 <template>
-  <!-- Sub-feed: the clicked post first, endless scroll through the rest -->
-  <div v-if="focused" class="flex h-full min-h-0 flex-col">
-    <div class="sticky top-0 z-20 shrink-0 border-b border-default bg-default/90 px-2 py-1.5 backdrop-blur">
-      <UButton
-        icon="i-lucide-arrow-left"
-        :label="t('community.filters.discover')"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        @click="backToGrid"
-      />
-    </div>
-    <div class="min-h-0 flex-1">
-      <CommunityFeed
-        :items="items"
-        :loading="loading"
-        :loading-more="loadingMore"
-        :done="done"
-        :error="null"
-        :empty-text="emptyText"
-        @load-more="emit('load-more')"
-        @follow="emit('follow', $event)"
-      />
-    </div>
-  </div>
-
   <!-- Mosaic -->
-  <div v-else class="h-full overflow-y-auto">
+  <div class="explore-scroller h-full overflow-y-auto">
     <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
       <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
     </div>
@@ -149,13 +169,13 @@ function excerpt(body: string | null): string {
     </div>
 
     <template v-else>
-      <div class="grid grid-cols-3 gap-0.5 p-0.5 [grid-auto-flow:dense]">
+      <div class="explore-grid grid grid-cols-3 gap-0.5 p-0.5 [grid-auto-flow:dense]">
         <a
           v-for="(item, index) in items"
           :key="item.id"
           :href="publicPostPath(item.id)"
-          class="group relative block aspect-square overflow-hidden rounded-sm bg-elevated/40"
-          :class="isFeature(index) ? 'col-span-2 row-span-2' : ''"
+          class="group relative block overflow-hidden rounded-sm bg-elevated/40"
+          :class="tileClass(item)"
           @click="onTileClick($event, item)"
         >
           <!-- Photo / video cover -->
@@ -210,16 +230,16 @@ function excerpt(body: string | null): string {
           <div
             v-else
             class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
-            :class="isFeature(index) ? 'p-5' : 'p-3'"
+            :class="isLarge(item) ? 'p-5' : 'p-3'"
           >
             <UIcon
               name="i-lucide-quote"
               class="mb-1.5 shrink-0 text-primary/60"
-              :class="isFeature(index) ? 'size-5' : 'size-3.5'"
+              :class="isLarge(item) ? 'size-5' : 'size-3.5'"
             />
             <p
               class="min-h-0 flex-1 overflow-hidden font-medium text-highlighted"
-              :class="isFeature(index) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
+              :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
             >{{ excerpt(item.body) }}</p>
             <div class="mt-2 flex min-w-0 items-center gap-1.5">
               <UAvatar
@@ -231,17 +251,80 @@ function excerpt(body: string | null): string {
             </div>
           </div>
 
-          <!-- Hover overlay: counts -->
-          <div class="absolute inset-0 flex items-center justify-center gap-3 bg-black/45 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-            <span class="flex items-center gap-1 text-xs font-semibold text-white">
-              <UIcon name="i-lucide-heart" class="size-3.5" />
-              <span class="tabular-nums">{{ item.like_count }}</span>
-            </span>
-            <span class="flex items-center gap-1 text-xs font-semibold text-white">
-              <UIcon name="i-lucide-message-circle" class="size-3.5" />
-              <span class="tabular-nums">{{ item.comment_count }}</span>
-            </span>
+          <!-- Hover/focus overlay: live quick actions (like / comment / react) -->
+          <div
+            class="absolute inset-0 flex items-center justify-center gap-1 bg-black/45 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+            :class="resizing?.id === item.id ? '!opacity-0' : ''"
+          >
+            <template v-if="interactions">
+              <button
+                type="button"
+                class="tile-action tile-like flex items-center gap-1 rounded-full px-2 py-1.5 text-xs font-semibold text-white"
+                :class="{ 'is-liked': interactions.isLiked(item.id), 'tile-like--pop': likePop === item.id }"
+                :aria-label="interactions.isLiked(item.id) ? t('community.actions.unlike') : t('community.actions.like')"
+                @click.stop.prevent="onTileLike(item)"
+              >
+                <UIcon name="i-lucide-heart" class="tile-like-heart size-3.5" />
+                <span class="tabular-nums">{{ item.like_count }}</span>
+              </button>
+              <button
+                type="button"
+                class="tile-action flex items-center gap-1 rounded-full px-2 py-1.5 text-xs font-semibold text-white"
+                :aria-label="t('account.profile.comment')"
+                @click.stop.prevent="openPost(item)"
+              >
+                <UIcon name="i-lucide-message-circle" class="size-3.5" />
+                <span class="tabular-nums">{{ item.comment_count }}</span>
+              </button>
+              <UPopover
+                :open="reactionPickerFor === item.id"
+                :content="{ side: 'top', align: 'center' }"
+                @update:open="reactionPickerFor = $event ? item.id : null"
+              >
+                <button
+                  type="button"
+                  class="tile-action flex items-center rounded-full px-2 py-1.5 text-xs font-semibold text-white"
+                  :aria-label="t('account.profile.react')"
+                  @click.stop.prevent
+                >
+                  <UIcon name="i-lucide-smile-plus" class="size-3.5" />
+                </button>
+                <template #content>
+                  <div class="flex gap-0.5 p-1">
+                    <button
+                      v-for="emoji in PROFILE_REACTION_EMOJIS"
+                      :key="emoji"
+                      type="button"
+                      class="flex size-8 items-center justify-center rounded-md text-lg transition-colors hover:bg-elevated"
+                      :class="interactions.hasViewerReaction(item.id, emoji) ? 'bg-primary/15 ring-1 ring-primary/30' : ''"
+                      :aria-label="t('account.profile.reactWith', { emoji })"
+                      @click="onTileReaction(item, emoji); reactionPickerFor = null"
+                    >
+                      {{ emoji }}
+                    </button>
+                  </div>
+                </template>
+              </UPopover>
+            </template>
+            <template v-else>
+              <span class="flex items-center gap-1 text-xs font-semibold text-white">
+                <UIcon name="i-lucide-heart" class="size-3.5" />
+                <span class="tabular-nums">{{ item.like_count }}</span>
+              </span>
+              <span class="flex items-center gap-1 text-xs font-semibold text-white">
+                <UIcon name="i-lucide-message-circle" class="size-3.5" />
+                <span class="tabular-nums">{{ item.comment_count }}</span>
+              </span>
+            </template>
           </div>
+
+          <!-- Resize grip: drag to snap the tile between 1×1 / 2×1 / 1×2 / 2×2 -->
+          <CommunityTileResizeGrip
+            class="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            @resize-start="resize.start(item.id, $event)"
+            @resize="resize.move($event)"
+            @resize-end="resize.end(item.id, $event)"
+          />
         </a>
       </div>
 
@@ -252,4 +335,118 @@ function excerpt(body: string | null): string {
       <p v-else-if="done" class="py-4 text-center text-[11px] text-dimmed">{{ $t('community.feed.end') }}</p>
     </template>
   </div>
+
+  <!-- The clicked post, big: full interactive card (media carousel, live
+       widget, reactions, comments) in a wide modal over the grid. -->
+  <UiModal
+    :open="!!focusedItem"
+    :ui="{ content: 'sm:max-w-3xl' }"
+    @update:open="(value: boolean) => { if (!value) focused = null }"
+  >
+    <template #body>
+      <CommunityPostCard
+        v-if="focusedItem"
+        :key="focusedItem.id"
+        :post="focusedItem"
+        :author-name="authorName(focusedItem)"
+        :author-username="focusedItem.author_username"
+        :author-avatar="focusedItem.author_avatar_url"
+        :author-country-code="focusedItem.author_country_code"
+        :author-accent-color="focusedItem.author_accent_color"
+        :author-profile-theme="focusedItem.author_profile_theme"
+        variant="card"
+        time-format="relative"
+        interactive
+        show-follow
+        :following="focusedItem.following_author"
+        @follow="emit('follow', focusedItem)"
+      />
+    </template>
+  </UiModal>
 </template>
+
+<style scoped>
+.explore-scroller {
+  container-type: inline-size;
+}
+
+/* One row = one column track: 3 columns inside 2px padding + 2 × 2px gaps
+   (0.5rem total), so every span combination keeps tile edges aligned and a
+   1×1 tile stays square. */
+.explore-grid {
+  grid-auto-rows: calc((100cqw - 0.5rem) / 3);
+}
+
+.tile-resizing {
+  z-index: 10;
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+.tile-settle {
+  animation: tile-settle 420ms cubic-bezier(0.2, 1.7, 0.36, 1);
+}
+
+.tile-action {
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.tile-action:hover {
+  transform: scale(1.12);
+  background-color: rgb(255 255 255 / 0.14);
+}
+
+.tile-action:active {
+  transform: scale(0.94);
+}
+
+.tile-like.is-liked .tile-like-heart {
+  color: var(--ui-error);
+  fill: currentColor;
+}
+
+.tile-like--pop .tile-like-heart {
+  animation: tile-heart-pop 420ms cubic-bezier(0.2, 1.7, 0.36, 1);
+}
+
+@keyframes tile-settle {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes tile-heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.5) rotate(-8deg);
+  }
+  68% {
+    transform: scale(0.85) rotate(5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile-settle,
+  .tile-like--pop .tile-like-heart {
+    animation: none;
+  }
+
+  .tile-action,
+  .tile-action:hover,
+  .tile-action:active {
+    transition: none;
+    transform: none;
+  }
+}
+</style>

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AccountPanel from '~/components/account/AccountPanel.vue'
 import { useAccount } from '~/composables/ui-chrome/useAccount'
@@ -17,17 +17,27 @@ function tabButton(wrapper: Awaited<ReturnType<typeof openPanel>>, label: string
 }
 
 describe('AccountPanel', () => {
-  it('opens on the Profile tab with the signed-out upsell', async () => {
+  it('opens on the Reputation tab with the signed-out upsell', async () => {
     const wrapper = await openPanel()
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Unlock the full Nexow')
+    // Profile moved to Community → You; its slot became Reputation.
+    expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Profile"]').exists()).toBe(false)
   })
 
   it('switches to the Plans tab and shows the pricing cards', async () => {
     const wrapper = await openPanel()
     await tabButton(wrapper, 'Plans').trigger('click')
     expect(wrapper.text()).toContain('Choose your plan')
+  })
+
+  it('switches to the Usage tab and shows the empty usage history', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Usage').trigger('click')
+    // Fresh DB -> no events; the IndexedDB load is async, so poll for the result.
+    await vi.waitFor(() => expect(wrapper.text()).toContain('No AI usage yet'))
   })
 
   it('has no Messages tab — DMs moved to Community → Messages', async () => {

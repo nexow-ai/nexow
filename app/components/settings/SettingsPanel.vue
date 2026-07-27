@@ -10,7 +10,6 @@ const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } =
 const tabItems = computed(() => [
   { value: 'general', label: t('settings.tabs.general'), icon: 'i-lucide-sliders-horizontal' },
   { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' },
-  { value: 'usage', label: t('settings.tabs.usage'), icon: 'i-lucide-coins' },
   { value: 'security', label: t('settings.tabs.security'), icon: 'i-lucide-shield' }
 ])
 
@@ -117,11 +116,6 @@ watch(tab, () => { recording.value = null })
              mounted also preserves scroll position. -->
         <!-- General -->
         <SettingsGeneral v-show="tab === 'general'" />
-
-        <!-- Usage -->
-        <div v-show="tab === 'usage'" class="p-2">
-          <AccountUsageTab />
-        </div>
 
         <!-- Security -->
         <div v-show="tab === 'security'" class="p-2">

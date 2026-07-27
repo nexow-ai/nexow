@@ -13,13 +13,25 @@ import {
   type CatalogFacetGroup,
   type CatalogVenue
 } from '~/connections/connectionCatalog'
+import { PROVIDERS } from '~/connections'
 
-const props = defineProps<{ venue: CatalogVenue; connectionCount: number }>()
+const props = defineProps<{
+  venue: CatalogVenue
+  connectionCount: number
+  /** Same definition as useConnections().isVenueConnected (stored account OR keyless). */
+  connected: boolean
+}>()
 defineEmits<{ select: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
-const isConnected = computed(() => props.connectionCount > 0)
+/** Keyless/public data — provider serves data without a saved API key. */
+const isPublic = computed(() => {
+  const provider = PROVIDERS[props.venue.id]
+  return !!provider && !provider.requiresKey
+})
+/** Real saved connection(s) with credentials stored. */
+const hasAccount = computed(() => props.connectionCount > 0)
 
 const tooltipUi = {
   content:
@@ -88,7 +100,7 @@ const traitIcons = computed(() => {
     class="venue-card flex w-full items-center gap-2.5 rounded-lg border p-2 text-left transition"
     :class="[
       venue.available ? '' : 'opacity-70',
-      isConnected ? 'venue-card--connected' : ''
+      connected ? 'venue-card--connected' : ''
     ]"
     @click="$emit('select')"
   >
@@ -120,12 +132,34 @@ const traitIcons = computed(() => {
           class="mb-0.5 shrink-0 rounded bg-elevated px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-dimmed"
         >{{ $t('connections.catalog.comingSoon') }}</span>
         <UTooltip
-          v-if="connectionCount > 0"
+          v-if="isPublic"
           :content="{ side: 'top' }"
           :ui="tooltipUi"
           class="mb-0.5 inline-flex shrink-0"
         >
-          <span class="inline-flex size-4 shrink-0 items-center justify-center rounded bg-primary/15 text-primary">
+          <span
+            class="inline-flex size-4 shrink-0 items-center justify-center rounded bg-success/15 text-success"
+            :aria-label="$t('connections.catalog.publicData')"
+          >
+            <UIcon name="i-lucide-globe" class="size-2.5" />
+          </span>
+          <template #content>
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <UIcon name="i-lucide-globe" class="size-3.5 shrink-0" />
+              <span>{{ $t('connections.catalog.publicData') }}</span>
+            </span>
+          </template>
+        </UTooltip>
+        <UTooltip
+          v-if="hasAccount"
+          :content="{ side: 'top' }"
+          :ui="tooltipUi"
+          class="mb-0.5 inline-flex shrink-0"
+        >
+          <span
+            class="inline-flex size-4 shrink-0 items-center justify-center rounded bg-primary/15 text-primary"
+            :aria-label="$t('connections.catalog.connectedAccount')"
+          >
             <UIcon name="i-lucide-plug" class="size-2.5" />
           </span>
           <template #content>
@@ -196,15 +230,17 @@ const traitIcons = computed(() => {
     transparent 360deg
   );
 
-  background-color: var(--venue-connected-card-bg);
+  border-color: transparent;
+  background:
+    linear-gradient(var(--venue-connected-card-bg), var(--venue-connected-card-bg)) padding-box,
+    var(--venue-connected-border) border-box;
+  animation: venue-connected-border-spin 2.8s linear infinite;
 }
 
 .venue-card--connected:hover {
-  border-color: transparent;
   background:
     linear-gradient(var(--venue-connected-card-bg-hover), var(--venue-connected-card-bg-hover)) padding-box,
     var(--venue-connected-border) border-box;
-  animation: venue-connected-border-spin 2.8s linear infinite;
 }
 
 @keyframes venue-connected-border-spin {
@@ -214,7 +250,7 @@ const traitIcons = computed(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .venue-card--connected:hover {
+  .venue-card--connected {
     animation: none;
   }
 }

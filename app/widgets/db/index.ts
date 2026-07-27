@@ -24,8 +24,11 @@ import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
-import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
+import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_DRAFT_CHARS, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
+import { plainWidgetChat } from './plainChat'
+import { hashWidgetCode } from './codeHash'
 import type { TokenUsage } from '~/codegen/usage'
+import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 
 export { newId, pruneVersions } from './prune'
 
@@ -38,6 +41,59 @@ export interface WidgetVersion {
   /** Tokens spent generating this version — absent on manual saves and on
    *  versions that predate usage accounting. */
   usage?: TokenUsage
+  /**
+   * ATTRIBUTION. Who/what produced this version, stamped at commit time and never
+   * rewritten. Absent on versions committed before provenance existed.
+   *
+   * Requirement: a widget's code history must be immutable and attributable — with a
+   * timestamp, a user, the tokens it cost, and a stable identity that survives being
+   * copied, installed, modified and republished by someone else. `createdAt` + `usage`
+   * covered two of those; everything else lives here.
+   *
+   * Note what this is NOT: it is not a security claim. It is written by the client, so it
+   * says "this client asserts X" — the authoritative, non-forgeable record of a PUBLISHED
+   * version is the marketplace_assets row, which the database stamps server-side.
+   */
+  provenance?: WidgetVersionProvenance
+}
+
+/** How a version came to exist. */
+export type WidgetVersionOrigin =
+  /** An AI build turn (chat or one-shot generation). */
+  | 'ai'
+  /** Hand-written in the code editor. */
+  | 'manual'
+  /** Materialised by copying/deploying/installing an existing widget. */
+  | 'import'
+  /** Written in place over a previously committed version (legacy; see updateVersionCode). */
+  | 'amend'
+
+export interface WidgetVersionProvenance {
+  /** Where this version came from. Distinguishes a hand-written version from an AI build —
+   *  previously indistinguishable, because saveCode reused the PREVIOUS version's prompt and
+   *  left `usage` absent, so the history showed an AI prompt above hand-written code. */
+  origin: WidgetVersionOrigin
+  /** The account that committed it (profiles.id). Absent in privacy mode / signed out. */
+  authorId?: string
+  /** Username AS IT WAS at commit time. Denormalized on purpose: usernames are
+   *  user-settable, so a live join would silently rewrite the history of who wrote what. */
+  authorUsername?: string
+  /** Model + AI mode that produced it, for `origin: 'ai'`. */
+  model?: string
+  mode?: 'platform' | 'private'
+  /** Content hash of `code` (see hashWidgetCode). Detects tampering and lets two copies of
+   *  the same code be recognized as the same code even though their ids differ — version ids
+   *  are re-minted on every copy, so they cannot serve as a cross-user identity. */
+  codeHash?: string
+  /** The published marketplace version this one descends from, when the widget was
+   *  installed from the marketplace. Carries the lineage across USERS, which nothing else
+   *  in the record can express. */
+  upstream?: {
+    assetId: string
+    version: number
+    authorId?: string
+    authorUsername?: string
+  }
 }
 
 /** One recorded step the widget agent took during a turn (recognizing/reading a
@@ -57,6 +113,22 @@ export interface WidgetChatAction {
   done?: boolean
 }
 
+/** A file the user staged onto a chat turn (a screenshot to copy, a PDF spec, a
+ *  markdown brief). ONLY the metadata is persisted: the bytes ride the one request
+ *  that sends them and are deliberately never written into the widget record — a
+ *  base64 screenshot would bloat every cloud replication of that widget forever.
+ *  The staged bytes live in useWidgetChatAttachments for the life of the turn. */
+export interface WidgetChatAttachment {
+  id: string
+  /** Drives the chip icon and how the block is built ('text' covers md/txt/csv). */
+  kind: 'image' | 'pdf' | 'text'
+  /** Filename as the user picked it, e.g. "dashboard-mock.png". */
+  name: string
+  mediaType: string
+  /** Byte size of the original file, for the "· 240 KB" hint. */
+  size?: number
+}
+
 /** One turn in the widget creator's chat thread. Persisted on the WidgetRecord so
  *  the thread — with each turn's recorded actions and reasoning — survives the
  *  prompt panel unmounting AND page reloads, and rides the cloud snapshot. */
@@ -67,6 +139,10 @@ export interface WidgetChatMessage {
   content: string
   /** Quick-reply suggestions parsed from a trailing "Options:" line. */
   options?: string[]
+  /** Files sent with this user turn — metadata only (see WidgetChatAttachment),
+   *  rendered as chips under the bubble so the transcript stays honest about what
+   *  the model was shown. */
+  attachments?: WidgetChatAttachment[]
   /** This assistant turn called write_widget and produced a new saved version. */
   builtVersion?: boolean
   /** The version this build turn produced — links the "Widget updated" button to
@@ -77,13 +153,34 @@ export interface WidgetChatMessage {
   builtAt?: number
   /** The recorded actions the agent took on this turn (connectors, searches, …). */
   actions?: WidgetChatAction[]
+  /**
+   * Concrete problems found in the code this turn produced (lintWidgetCode).
+   *
+   * These were previously computed and THROWN AWAY: the message was flagged `error: true`
+   * and nothing else, so a widget with no render() export, a syntax error or a blocked
+   * `fetch()` shipped as a red bubble reading "I built your BTC chart!" with no diagnosis
+   * anywhere — not for the user, and not for the next turn. Persisting them means the user
+   * can see what is wrong and the agent is told on the following turn.
+   */
+  issues?: string[]
   /** The summarized reasoning for this turn (thinking history, stored). */
   thinking?: string
   /** True while the assistant reply is still streaming. */
   pending?: boolean
+  /** When this turn claimed the thread (epoch ms). Transient, never persisted — it
+   *  exists so a reconcile can tell a live turn from a placeholder abandoned by a
+   *  turn that died, instead of honouring `pending` forever. */
+  pendingSince?: number
+  /** Idempotency key of the build turn that produced this message. Durable, and the
+   *  thing that lets a server-side rescue recognize a turn it has already recorded:
+   *  without it, a rescue of a run that actually succeeded appended a duplicate version
+   *  and a duplicate reply, and charged the user twice. */
+  turnId?: string
   /** True when this turn ended in an error (shown in an error style). */
   error?: boolean
-  /** A transient/transport failure (network, timeout) — show a Retry affordance. */
+  /** A transient/transport failure (network, timeout) — show a Retry affordance.
+   *  Persisted: the failure outlives the session that hit it, so the recovery
+   *  affordance has to as well. */
   retryable?: boolean
   /** The turn never settled — the page/device closed mid-build. Synthesized on
    *  hydrate when the stored thread ends on a user message; shown as a retryable
@@ -112,6 +209,27 @@ export interface WidgetRecord {
   /** AI-completed discovery metadata (search-before-create, marketplace cards).
    *  Absent on records that predate it; backfilled at publication time. */
   meta?: WidgetMeta
+  /**
+   * The composer text the user has typed but not yet sent.
+   *
+   * Persisted because it was the last thing in the widget creator that lived purely in
+   * component memory: the draft was a local `ref('')` in PromptChat, so toggling to the
+   * running-widget view (which unmounts the panel) or reloading threw away whatever the user
+   * had written. "Persistence begins at the first chat input" has to include the input itself,
+   * not just the turns that were sent.
+   *
+   * Lives on the HEAD, which is small and cheap to rewrite, and is cleared when the turn sends.
+   */
+  draft?: string
+  /**
+   * Venue ids this widget's runtime has actually requested data from.
+   *
+   * Persisted so the connections popover can name them before the widget re-issues a request,
+   * and on a device that has never run it. It also records venues the widget needs but is NOT
+   * connected to — which is what lets the popover's existing "Not connected → Connect" row fire
+   * for an installed widget whose author had a connection the installer does not.
+   */
+  venues?: string[]
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -137,6 +255,56 @@ export interface LibraryEntry {
   /** Discovery metadata carried over from the source widget (or an installed
    *  marketplace artifact); powers the search-before-create flow. */
   meta?: WidgetMeta
+  /** Set when this entry was installed from the marketplace: the published version
+   *  it came from. Publishing an edited copy passes it as the parent, which is what
+   *  keeps the marketplace history a chain (see app/marketplace/assetTypes.ts). */
+  origin?: AssetOrigin
+  /**
+   * The build conversation, carried over when a widget is archived on close.
+   * Closing a widget deletes its WidgetRecord, so without this the thread of a
+   * widget closed BEFORE its first build was destroyed outright — the archive
+   * only ever kept `versions`. An entry with a chat and no versions is a DRAFT
+   * (see isDraftEntry): resumable, not deployable.
+   *
+   * Never published: the marketplace payload is built from `versions` alone, and
+   * publishing paths take an explicit field list (see app/marketplace/capture.ts).
+   */
+  chat?: WidgetChatMessage[]
+}
+
+/** A library entry that holds a conversation but no built version yet — archived
+ *  from a widget closed mid-chat. Resuming it restores the thread; deploying it as
+ *  a copy would produce a codeless widget, so the UI offers Resume instead. */
+export function isDraftEntry(entry: Pick<LibraryEntry, 'versions' | 'chat'>): boolean {
+  return !entry.versions.length && !!entry.chat?.length
+}
+
+/**
+ * A saved SCREEN: one complete dashboard configuration — every widget's published
+ * code, the groups, the links between them and the layout — stored as a publishable
+ * payload rather than as live canvas objects, so it can be deployed onto any screen
+ * (or shipped to the marketplace) without touching the current canvas.
+ */
+export interface ScreenLibraryEntry {
+  id: string
+  title: string
+  screen: ScreenPayload
+  createdAt: number
+  updatedAt: number
+  meta?: WidgetMeta
+  origin?: AssetOrigin
+}
+
+/** A saved WORKSPACE: several saved screens under one name (and rail icon). */
+export interface WorkspaceLibraryEntry {
+  id: string
+  title: string
+  icon?: string
+  screens: ScreenPayload[]
+  createdAt: number
+  updatedAt: number
+  meta?: WidgetMeta
+  origin?: AssetOrigin
 }
 
 /** A single console line / runtime error captured from a widget's sandbox. */
@@ -171,7 +339,10 @@ const DB_NAME = 'nexow-widgets'
 //          events for the Account → Usage history (see app/account/usageDb.ts).
 //   v8     added the thumbnails store: rendered widget previews captured after
 //          each codegen, keyed by widget id or library-entry id.
-const DB_VERSION = 8
+//   v9     added the screenLibrary + workspaceLibrary stores: saved SCREENS (a whole
+//          dashboard configuration) and WORKSPACES (several screens), the units the
+//          marketplace publishes alongside single widgets.
+const DB_VERSION = 9
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -196,91 +367,15 @@ const USAGE_STORE = 'usage'
 // entry id. Kept in its own store so writing a fresh preview never rewrites the
 // (much heavier) code/version record.
 const THUMBNAIL_STORE = 'thumbnails'
+// Saved SCREENS — a complete dashboard configuration (widgets + their code, groups,
+// links and layout), keyed by entry id. The screen equivalent of LIBRARY_STORE.
+const SCREEN_LIBRARY_STORE = 'screenLibrary'
+// Saved WORKSPACES — several saved screens under one name, keyed by entry id.
+const WORKSPACE_LIBRARY_STORE = 'workspaceLibrary'
 // The retention caps (MAX_VERSIONS / chat / logs) and the pruneVersions helper live
 // in ./prune — pure code shared with the cloud driver — and are re-exported above.
-
-function finiteNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-}
-
-function plainStrings(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined
-  const strings = value.filter((item): item is string => typeof item === 'string')
-  return strings.length ? strings : undefined
-}
-
-function plainUsage(value: unknown): TokenUsage | undefined {
-  if (!value || typeof value !== 'object') return undefined
-  const raw = value as Partial<Record<keyof TokenUsage, unknown>>
-  const usage: TokenUsage = {
-    inputTokens: Math.max(0, finiteNumber(raw.inputTokens) ?? 0),
-    outputTokens: Math.max(0, finiteNumber(raw.outputTokens) ?? 0),
-    cacheReadTokens: Math.max(0, finiteNumber(raw.cacheReadTokens) ?? 0),
-    cacheWriteTokens: Math.max(0, finiteNumber(raw.cacheWriteTokens) ?? 0)
-  }
-  return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens > 0 ? usage : undefined
-}
-
-function plainChatAction(value: unknown): WidgetChatAction | null {
-  if (!value || typeof value !== 'object') return null
-  const raw = value as Partial<WidgetChatAction>
-  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
-  const action: WidgetChatAction = { kind: raw.kind }
-  if (typeof raw.detail === 'string') action.detail = raw.detail
-  if (typeof raw.done === 'boolean') action.done = raw.done
-  if (Array.isArray(raw.results)) {
-    const results = raw.results
-      .map((result) => {
-        if (!result || typeof result !== 'object') return null
-        const r = result as { title?: unknown; url?: unknown }
-        return typeof r.title === 'string' && typeof r.url === 'string'
-          ? { title: r.title, url: r.url }
-          : null
-      })
-      .filter((result): result is { title: string; url: string } => !!result)
-    if (results.length) action.results = results
-  }
-  return action
-}
-
-function plainChatMessage(value: unknown): WidgetChatMessage | null {
-  if (!value || typeof value !== 'object') return null
-  const raw = value as Partial<WidgetChatMessage>
-  if (typeof raw.id !== 'string') return null
-  if (raw.role !== 'user' && raw.role !== 'assistant') return null
-  if (typeof raw.content !== 'string') return null
-
-  const message: WidgetChatMessage = {
-    id: raw.id,
-    role: raw.role,
-    content: raw.content
-  }
-
-  const options = plainStrings(raw.options)
-  if (options) message.options = options
-  if (typeof raw.builtVersion === 'boolean') message.builtVersion = raw.builtVersion
-  if (typeof raw.versionId === 'string') message.versionId = raw.versionId
-  const builtAt = finiteNumber(raw.builtAt)
-  if (builtAt !== undefined) message.builtAt = builtAt
-  if (Array.isArray(raw.actions)) {
-    const actions = raw.actions.map(plainChatAction).filter((a): a is WidgetChatAction => !!a)
-    if (actions.length) message.actions = actions
-  }
-  if (typeof raw.thinking === 'string') message.thinking = raw.thinking
-  if (typeof raw.error === 'boolean') message.error = raw.error
-  if (typeof raw.authRequired === 'boolean') message.authRequired = raw.authRequired
-  if (typeof raw.aiUnavailable === 'boolean') message.aiUnavailable = raw.aiUnavailable
-  const usage = plainUsage(raw.usage)
-  if (usage) message.usage = usage
-  const durationMs = finiteNumber(raw.durationMs)
-  if (durationMs !== undefined) message.durationMs = durationMs
-
-  return message
-}
-
-function plainWidgetChat(chat: WidgetChatMessage[]): WidgetChatMessage[] {
-  return chat.map(plainChatMessage).filter((message): message is WidgetChatMessage => !!message)
-}
+// The chat plain-data sanitizers live in ./plainChat for the same reason, and are now
+// applied by BOTH drivers (they used to guard local writes only).
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
@@ -336,6 +431,13 @@ export function getDb(): Promise<IDBPDatabase> {
         if (!database.objectStoreNames.contains(THUMBNAIL_STORE)) {
           database.createObjectStore(THUMBNAIL_STORE, { keyPath: 'id' })
         }
+        // v9: saved screens + workspaces (the marketplace's larger units).
+        if (!database.objectStoreNames.contains(SCREEN_LIBRARY_STORE)) {
+          database.createObjectStore(SCREEN_LIBRARY_STORE, { keyPath: 'id' })
+        }
+        if (!database.objectStoreNames.contains(WORKSPACE_LIBRARY_STORE)) {
+          database.createObjectStore(WORKSPACE_LIBRARY_STORE, { keyPath: 'id' })
+        }
       },
       // A future DB_VERSION bump can't proceed while an older tab holds the DB
       // open; without these handlers the new tab's open() hangs forever.
@@ -373,6 +475,22 @@ export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | 
   return (await db()).get(STORE, widgetId)
 }
 
+/**
+ * Every widget id this account has a record for.
+ *
+ * Needed because a widget's EXISTENCE on the canvas lives in the layout blob, one-directional:
+ * a screen names its widget ids, but a record carries no screen. So if the layout push is lost
+ * — a tab closed inside its debounce, a failed upsert, a lost concurrent write — while the
+ * widget's own record DID land (and the server's build sweep can even create one), the record
+ * becomes permanently unreachable: nothing renders it and no UI can surface it. Enumerating
+ * records is what lets the app notice and recover them (see useWidgetLibrary.recoverOrphans).
+ */
+export async function getAllWidgetIds(): Promise<string[]> {
+  if (isCloudMode()) return cloud.getAllWidgetIds()
+  const keys = await (await db()).getAllKeys(STORE)
+  return keys.map((k) => String(k))
+}
+
 /** The currently active version of a widget, or null if none generated yet. */
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
   if (isCloudMode()) return cloud.getActiveVersion(widgetId)
@@ -381,10 +499,14 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
   return rec.versions.find((v) => v.id === rec.activeVersionId) ?? null
 }
 
+/** What a caller may assert about a version it is committing. `codeHash` is always
+ *  derived here, never taken from the caller. */
+export type AddVersionProvenance = Omit<WidgetVersionProvenance, 'codeHash'>
+
 /** Append a new version and make it active. Returns the created version. */
 export async function addVersion(
   widgetId: string,
-  input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage }
+  input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage; provenance?: AddVersionProvenance }
 ): Promise<WidgetVersion> {
   if (isCloudMode()) return cloud.addVersion(widgetId, input)
   const database = await db()
@@ -394,21 +516,33 @@ export async function addVersion(
     code: input.code,
     createdAt: Date.now(),
     parentId: input.parentId,
-    usage: input.usage
+    usage: input.usage,
+    // Stamped at commit time and never rewritten. The hash is computed HERE rather than
+    // trusted from the caller, so it always describes the code actually stored.
+    provenance: {
+      origin: 'ai',
+      ...input.provenance,
+      codeHash: hashWidgetCode(input.code)
+    }
   }
   // Single transaction: read the current record and write the appended one
   // atomically so a concurrent writer can't clobber the result.
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
   const versions = existing ? [...existing.versions, version] : [version]
-  const record: WidgetRecord = {
-    widgetId,
-    versions: pruneVersions(versions, version.id),
-    activeVersionId: version.id,
-    // Preserve the chat thread across a new version write (the record is rebuilt
-    // from scratch here, so it must be carried forward explicitly).
-    chat: existing?.chat
-  }
+  // SPREAD the existing record rather than re-listing its fields. Enumerating them
+  // by hand meant every field not on the list was silently dropped on each build —
+  // `chat` was carried forward explicitly, but `meta` was not (and neither would any
+  // provenance/attribution field added later). Spreading makes "keep what you don't
+  // touch" the default instead of something each new field must opt into.
+  const record: WidgetRecord = existing
+    ? {
+        ...existing,
+        widgetId,
+        versions: pruneVersions(versions, version.id),
+        activeVersionId: version.id
+      }
+    : { widgetId, versions: [version], activeVersionId: version.id }
   try {
     await tx.store.put(record)
     await tx.done
@@ -464,6 +598,34 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
   const record: WidgetRecord = existing
     ? { ...existing, meta }
     : { widgetId, versions: [], activeVersionId: null, meta }
+  await tx.store.put(record)
+  await tx.done
+}
+
+/** Replace the venue ids this widget's runtime has requested (see WidgetRecord.venues). */
+export async function setWidgetVenues(widgetId: string, venues: string[]): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetVenues(widgetId, venues)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const list = [...new Set(venues)].slice(0, 24)
+  const record: WidgetRecord = existing
+    ? { ...existing, venues: list.length ? list : undefined }
+    : { widgetId, versions: [], activeVersionId: null, ...(list.length ? { venues: list } : {}) }
+  await tx.store.put(record)
+  await tx.done
+}
+
+/** Store (or clear) the unsent composer text. Debounced by the caller — see useWidgetDraft. */
+export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetDraft(widgetId, draft)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const text = draft.slice(0, MAX_DRAFT_CHARS)
+  const record: WidgetRecord = existing
+    ? { ...existing, draft: text || undefined }
+    : { widgetId, versions: [], activeVersionId: null, ...(text ? { draft: text } : {}) }
   await tx.store.put(record)
   await tx.done
 }
@@ -560,9 +722,16 @@ export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<vo
  * Persisted logs for a single version (oldest first), or [] if none. Pass `limit`
  * to load only the most recent N entries (e.g. on widget load, to avoid hydrating
  * a huge backlog).
+ *
+ * DEVICE-LOCAL IN BOTH MODES. Logs are per-device observability, not account content, so
+ * they are deliberately never replicated. But the cloud driver backed them with a plain
+ * in-process Map, which meant that in cloud mode — the signed-in DEFAULT — the whole log
+ * trail vanished on every reload, directly contradicting this module's own promise of
+ * persistence. A runtime error a user wants to paste into the chat was gone the moment they
+ * refreshed. So the log functions do NOT dispatch on storage mode: they always use
+ * IndexedDB, which gives durability without adding replication churn.
  */
 export async function getVersionLogs(versionId: string, limit?: number): Promise<WidgetLogEntry[]> {
-  if (isCloudMode()) return cloud.getVersionLogs(versionId, limit)
   const rec: LogRecord | undefined = await (await db()).get(LOG_STORE, versionId)
   const entries = rec?.entries ?? []
   return limit && entries.length > limit ? entries.slice(entries.length - limit) : entries
@@ -570,7 +739,7 @@ export async function getVersionLogs(versionId: string, limit?: number): Promise
 
 /** Replace a version's persisted logs, keeping only the most recent MAX_LOGS. */
 export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry[]): Promise<void> {
-  if (isCloudMode()) return cloud.saveVersionLogs(versionId, entries)
+  // Device-local in both modes — see getVersionLogs.
   const trimmed = entries.length > _MAX_LOGS ? entries.slice(entries.length - _MAX_LOGS) : entries
   const persisted = trimmed.map((entry) => ({
     level: entry.level,
@@ -582,7 +751,7 @@ export async function saveVersionLogs(versionId: string, entries: WidgetLogEntry
 
 /** Forget a version's logs (used by the Logs tab's clear button). */
 export async function clearVersionLogs(versionId: string): Promise<void> {
-  if (isCloudMode()) return cloud.clearVersionLogs(versionId)
+  // Device-local in both modes — see getVersionLogs.
   await (await db()).delete(LOG_STORE, versionId)
 }
 
@@ -623,12 +792,18 @@ export async function deleteWidgetState(widgetId: string): Promise<void> {
 // Widget library — saved, reusable widgets
 // ---------------------------------------------------------------------------
 
-/** Archive a snapshot of a widget's version history into the library. */
+/** Archive a snapshot of a widget's version history into the library. Pass `chat`
+ *  to preserve the build conversation — required when archiving a widget that has
+ *  no versions yet, whose thread would otherwise die with its record. */
 export async function saveToLibrary(input: {
   title: string
   versions: WidgetVersion[]
   activeVersionId: string | null
   meta?: WidgetMeta
+  /** Set when the entry is a marketplace install — see LibraryEntry.origin. */
+  origin?: AssetOrigin
+  /** The build conversation — see LibraryEntry.chat. */
+  chat?: WidgetChatMessage[]
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -641,10 +816,26 @@ export async function saveToLibrary(input: {
     activeVersionId: input.activeVersionId,
     createdAt: now,
     updatedAt: now,
-    ...(input.meta ? { meta: input.meta } : {})
+    ...(input.meta ? { meta: input.meta } : {}),
+    ...(input.origin ? { origin: input.origin } : {}),
+    ...(input.chat?.length ? { chat: plainWidgetChat(input.chat) } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry
+}
+
+/** Record the published version a library entry now corresponds to, so a later
+ *  publish of it descends from that version instead of starting a new lineage. */
+export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): Promise<void> {
+  if (isCloudMode()) return cloud.stampLibraryEntryOrigin(id, origin)
+  const database = await db()
+  const tx = database.transaction(LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as LibraryEntry | undefined
+  if (!entry) return
+  entry.origin = origin
+  entry.updatedAt = Date.now()
+  await tx.store.put(entry)
+  await tx.done
 }
 
 /** Every saved widget, most recently updated first. */
@@ -779,6 +970,120 @@ export async function deleteGroupLibraryEntry(id: string): Promise<void> {
   await (await db()).delete(GROUP_LIBRARY_STORE, id)
 }
 
+// ---------------------------------------------------------------------------
+// Screen library — saved dashboard configurations (see ScreenLibraryEntry).
+// ---------------------------------------------------------------------------
+
+export async function saveScreenToLibrary(input: {
+  title: string
+  screen: ScreenPayload
+  meta?: WidgetMeta
+  origin?: AssetOrigin
+}): Promise<ScreenLibraryEntry> {
+  if (isCloudMode()) return cloud.saveScreenToLibrary(input)
+  const now = Date.now()
+  const entry: ScreenLibraryEntry = {
+    id: uid(),
+    title: input.title,
+    screen: input.screen,
+    createdAt: now,
+    updatedAt: now,
+    ...(input.meta ? { meta: input.meta } : {}),
+    ...(input.origin ? { origin: input.origin } : {})
+  }
+  await (await db()).put(SCREEN_LIBRARY_STORE, entry)
+  return entry
+}
+
+/** Every saved screen, most recently updated first. */
+export async function getScreenLibrary(): Promise<ScreenLibraryEntry[]> {
+  if (isCloudMode()) return cloud.getScreenLibrary()
+  const entries: ScreenLibraryEntry[] = await (await db()).getAll(SCREEN_LIBRARY_STORE)
+  return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** Patch a saved screen's editable fields (rename, discovery metadata, and the
+ *  provenance stamp a publish writes back). Atomic read-modify-write, like the
+ *  other mutators, so a concurrent writer can't clobber it. */
+export async function updateScreenLibraryEntry(
+  id: string,
+  patch: { title?: string; meta?: WidgetMeta; origin?: AssetOrigin }
+): Promise<void> {
+  if (isCloudMode()) return cloud.updateScreenLibraryEntry(id, patch)
+  const database = await db()
+  const tx = database.transaction(SCREEN_LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as ScreenLibraryEntry | undefined
+  if (!entry) return
+  if (patch.title !== undefined) entry.title = patch.title
+  if (patch.meta !== undefined) entry.meta = patch.meta
+  if (patch.origin !== undefined) entry.origin = patch.origin
+  entry.updatedAt = Date.now()
+  await tx.store.put(entry)
+  await tx.done
+}
+
+export async function deleteScreenLibraryEntry(id: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteScreenLibraryEntry(id)
+  await (await db()).delete(SCREEN_LIBRARY_STORE, id)
+}
+
+// ---------------------------------------------------------------------------
+// Workspace library — saved multi-screen workspaces.
+// ---------------------------------------------------------------------------
+
+export async function saveWorkspaceToLibrary(input: {
+  title: string
+  icon?: string
+  screens: ScreenPayload[]
+  meta?: WidgetMeta
+  origin?: AssetOrigin
+}): Promise<WorkspaceLibraryEntry> {
+  if (isCloudMode()) return cloud.saveWorkspaceToLibrary(input)
+  const now = Date.now()
+  const entry: WorkspaceLibraryEntry = {
+    id: uid(),
+    title: input.title,
+    screens: input.screens,
+    createdAt: now,
+    updatedAt: now,
+    ...(input.icon ? { icon: input.icon } : {}),
+    ...(input.meta ? { meta: input.meta } : {}),
+    ...(input.origin ? { origin: input.origin } : {})
+  }
+  await (await db()).put(WORKSPACE_LIBRARY_STORE, entry)
+  return entry
+}
+
+/** Every saved workspace, most recently updated first. */
+export async function getWorkspaceLibrary(): Promise<WorkspaceLibraryEntry[]> {
+  if (isCloudMode()) return cloud.getWorkspaceLibrary()
+  const entries: WorkspaceLibraryEntry[] = await (await db()).getAll(WORKSPACE_LIBRARY_STORE)
+  return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function updateWorkspaceLibraryEntry(
+  id: string,
+  patch: { title?: string; icon?: string; meta?: WidgetMeta; origin?: AssetOrigin }
+): Promise<void> {
+  if (isCloudMode()) return cloud.updateWorkspaceLibraryEntry(id, patch)
+  const database = await db()
+  const tx = database.transaction(WORKSPACE_LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as WorkspaceLibraryEntry | undefined
+  if (!entry) return
+  if (patch.title !== undefined) entry.title = patch.title
+  if (patch.icon !== undefined) entry.icon = patch.icon
+  if (patch.meta !== undefined) entry.meta = patch.meta
+  if (patch.origin !== undefined) entry.origin = patch.origin
+  entry.updatedAt = Date.now()
+  await tx.store.put(entry)
+  await tx.done
+}
+
+export async function deleteWorkspaceLibraryEntry(id: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteWorkspaceLibraryEntry(id)
+  await (await db()).delete(WORKSPACE_LIBRARY_STORE, id)
+}
+
 /**
  * Materialise a fresh widget record for `newWidgetId` by cloning a version
  * history (from a library entry or another widget's live record), giving every
@@ -788,9 +1093,13 @@ export async function deleteGroupLibraryEntry(id: string): Promise<void> {
 export async function createWidgetRecord(
   newWidgetId: string,
   versions: WidgetVersion[],
-  activeVersionId: string | null
+  activeVersionId: string | null,
+  /** Discovery metadata to carry onto the copy. Without it a deployed library or
+   *  marketplace widget arrives with no description/category/tags, and re-publishing
+   *  it pays for a fresh AI meta generation that may describe it differently. */
+  meta?: WidgetMeta
 ): Promise<void> {
-  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId)
+  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta)
   // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain.
   versions = pruneVersions(versions, activeVersionId)
   const idMap = new Map<string, string>()
@@ -800,10 +1109,14 @@ export async function createWidgetRecord(
     id: idMap.get(v.id)!,
     parentId: v.parentId ? idMap.get(v.parentId) : undefined
   }))
+  // Built field-by-field ON PURPOSE (unlike addVersion, which spreads): a copy must
+  // NOT inherit the source's conversation — the thread belongs to the widget it was
+  // typed into. `meta` is carried because it describes the code, which IS copied.
   const record: WidgetRecord = {
     widgetId: newWidgetId,
     versions: cloned,
-    activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null
+    activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null,
+    ...(meta ? { meta } : {})
   }
   await (await db()).put(STORE, record)
 }
@@ -815,7 +1128,7 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
-const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE] as const
+const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE] as const
 
 export interface WidgetDbDump {
   widgets: WidgetRecord[]
@@ -829,12 +1142,17 @@ export interface WidgetDbDump {
   usage?: unknown[]
   /** Rendered widget previews. Optional so bundles exported before v8 import cleanly. */
   thumbnails?: WidgetThumbnail[]
+  /** Saved screens / workspaces. Optional so bundles exported before v9 import cleanly.
+   *  Named for their stores, not for the live workspace tree — that lives in the
+   *  localStorage blob (`local`), and these are saved COPIES of dashboard setups. */
+  screenLibrary?: ScreenLibraryEntry[]
+  workspaceLibrary?: WorkspaceLibraryEntry[]
 }
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
   if (isCloudMode()) return cloud.exportWidgetDb()
   const database = await db()
-  const [widgets, logs, library, links, state, groups, usage, thumbnails] = await Promise.all([
+  const [widgets, logs, library, links, state, groups, usage, thumbnails, screenLibrary, workspaceLibrary] = await Promise.all([
     database.getAll(STORE),
     database.getAll(LOG_STORE),
     database.getAll(LIBRARY_STORE),
@@ -842,9 +1160,11 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     database.getAll(STATE_STORE),
     database.getAll(GROUP_LIBRARY_STORE),
     database.getAll(USAGE_STORE),
-    database.getAll(THUMBNAIL_STORE)
+    database.getAll(THUMBNAIL_STORE),
+    database.getAll(SCREEN_LIBRARY_STORE),
+    database.getAll(WORKSPACE_LIBRARY_STORE)
   ])
-  return { widgets, logs, library, links, state, groups, usage, thumbnails }
+  return { widgets, logs, library, links, state, groups, usage, thumbnails, screenLibrary, workspaceLibrary }
 }
 
 /** Replace every store with the dump's records, in one transaction. */
@@ -863,7 +1183,9 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     ...put(STATE_STORE, dump.state),
     ...put(GROUP_LIBRARY_STORE, dump.groups),
     ...put(USAGE_STORE, dump.usage),
-    ...put(THUMBNAIL_STORE, dump.thumbnails)
+    ...put(THUMBNAIL_STORE, dump.thumbnails),
+    ...put(SCREEN_LIBRARY_STORE, dump.screenLibrary),
+    ...put(WORKSPACE_LIBRARY_STORE, dump.workspaceLibrary)
   ])
   await tx.done
 }

@@ -113,6 +113,87 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_boards: {
+        Row: {
+          id: string
+          profile_id: string
+          title: string
+          description: string | null
+          visibility: string
+          position: number
+          cover_url: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          title: string
+          description?: string | null
+          visibility?: string
+          position?: number
+          cover_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          title?: string
+          description?: string | null
+          visibility?: string
+          position?: number
+          cover_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profile_board_items: {
+        Row: {
+          id: string
+          board_id: string
+          profile_id: string
+          kind: string
+          url: string | null
+          storage_path: string | null
+          artifact: Json | null
+          post_id: string | null
+          position: number
+          span_x: number
+          span_y: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          board_id: string
+          profile_id: string
+          kind: string
+          url?: string | null
+          storage_path?: string | null
+          artifact?: Json | null
+          post_id?: string | null
+          position?: number
+          span_x?: number
+          span_y?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          board_id?: string
+          profile_id?: string
+          kind?: string
+          url?: string | null
+          storage_path?: string | null
+          artifact?: Json | null
+          post_id?: string | null
+          position?: number
+          span_x?: number
+          span_y?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_follows: {
         Row: {
           follower_id: string
@@ -244,18 +325,21 @@ export interface Database {
           user_id: string
           layout: Json
           rev: number
+          origin: string | null
           updated_at: string
         }
         Insert: {
           user_id: string
           layout: Json
           rev?: number
+          origin?: string | null
           updated_at?: string
         }
         Update: {
           user_id?: string
           layout?: Json
           rev?: number
+          origin?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -265,7 +349,7 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id: string | null
           comment_id: string | null
           read: boolean
@@ -275,7 +359,7 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -285,7 +369,7 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -420,6 +504,7 @@ export interface Database {
           ciphertext: string
           iv: string
           key_version: number
+          key_fingerprint: string | null
           updated_at: string
         }
         Insert: {
@@ -428,6 +513,7 @@ export interface Database {
           ciphertext: string
           iv: string
           key_version?: number
+          key_fingerprint?: string | null
           updated_at?: string
         }
         Update: {
@@ -436,6 +522,7 @@ export interface Database {
           ciphertext?: string
           iv?: string
           key_version?: number
+          key_fingerprint?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -452,6 +539,9 @@ export interface Database {
           attempts: number
           lease_until: string | null
           version_id: string | null
+          turn_id: string | null
+          byok: boolean
+          cancelled_at: string | null
           created_at: string
           updated_at: string
         }
@@ -466,6 +556,9 @@ export interface Database {
           attempts?: number
           lease_until?: string | null
           version_id?: string | null
+          turn_id?: string | null
+          byok?: boolean
+          cancelled_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -480,6 +573,9 @@ export interface Database {
           attempts?: number
           lease_until?: string | null
           version_id?: string | null
+          turn_id?: string | null
+          byok?: boolean
+          cancelled_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -499,6 +595,8 @@ export interface Database {
           schedule: string
           enabled: boolean
           delivery: string[]
+          db_sink: Json | null
+          webhook_sink: Json | null
           state: Json
           last_run_at: string | null
           last_status: string | null
@@ -520,6 +618,8 @@ export interface Database {
           schedule?: string
           enabled?: boolean
           delivery?: string[]
+          db_sink?: Json | null
+          webhook_sink?: Json | null
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -541,6 +641,8 @@ export interface Database {
           schedule?: string
           enabled?: boolean
           delivery?: string[]
+          db_sink?: Json | null
+          webhook_sink?: Json | null
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -548,6 +650,138 @@ export interface Database {
           next_run_at?: string
           created_at?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_deployments: {
+        Row: {
+          id: string
+          user_id: string
+          snapshot: Json
+          enabled: boolean
+          pause_reason: string | null
+          next_run_at: string | null
+          lease_until: string | null
+          attempts: number
+          manual_requested: boolean
+          last_run_at: string | null
+          last_status: string | null
+          last_error: string | null
+          deployed_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          user_id: string
+          snapshot: Json
+          enabled?: boolean
+          pause_reason?: string | null
+          next_run_at?: string | null
+          lease_until?: string | null
+          attempts?: number
+          manual_requested?: boolean
+          last_run_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          deployed_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          snapshot?: Json
+          enabled?: boolean
+          pause_reason?: string | null
+          next_run_at?: string | null
+          lease_until?: string | null
+          attempts?: number
+          manual_requested?: boolean
+          last_run_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          deployed_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_runs: {
+        Row: {
+          id: string
+          agent_id: string
+          user_id: string
+          kind: string
+          status: string
+          started_at: string
+          finished_at: string | null
+          duration_ms: number | null
+          model: string | null
+          summary: string | null
+          events: Json
+          usage: Json | null
+          error: string | null
+        }
+        Insert: {
+          id?: string
+          agent_id: string
+          user_id: string
+          kind?: string
+          status?: string
+          started_at?: string
+          finished_at?: string | null
+          duration_ms?: number | null
+          model?: string | null
+          summary?: string | null
+          events?: Json
+          usage?: Json | null
+          error?: string | null
+        }
+        Update: {
+          id?: string
+          agent_id?: string
+          user_id?: string
+          kind?: string
+          status?: string
+          started_at?: string
+          finished_at?: string | null
+          duration_ms?: number | null
+          model?: string | null
+          summary?: string | null
+          events?: Json
+          usage?: Json | null
+          error?: string | null
+        }
+        Relationships: []
+      }
+      agent_signals: {
+        Row: {
+          id: string
+          agent_id: string
+          user_id: string
+          topic: string
+          payload: Json
+          delivery: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          agent_id: string
+          user_id: string
+          topic: string
+          payload?: Json
+          delivery?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          agent_id?: string
+          user_id?: string
+          topic?: string
+          payload?: Json
+          delivery?: string
+          created_at?: string
         }
         Relationships: []
       }
@@ -1184,6 +1418,57 @@ export interface Database {
         }
         Relationships: []
       }
+      // Append-only publication history for shareable assets (widget / screen /
+      // workspace). Rows are immutable apart from install_count, unlisted and the
+      // announcement-post pointer — hence the narrow Update shape.
+      marketplace_assets: {
+        Row: {
+          id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          author_id: string | null
+          author_username: string
+          origin_author_id: string | null
+          origin_author_username: string
+          title: string
+          description: string
+          category: string
+          tags: Json
+          connectors: Json
+          payload: Json
+          install_count: number
+          unlisted: boolean
+          post_id: string | null
+          published_at: string
+        }
+        Insert: {
+          id?: string
+          kind: string
+          root_id: string
+          parent_id?: string | null
+          version?: number
+          author_id?: string | null
+          author_username?: string
+          origin_author_id?: string | null
+          origin_author_username?: string
+          title?: string
+          description?: string
+          category?: string
+          tags?: Json
+          connectors?: Json
+          payload: Json
+          install_count?: number
+          unlisted?: boolean
+          post_id?: string | null
+          published_at?: string
+        }
+        Update: {
+          unlisted?: boolean
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1332,6 +1617,128 @@ export interface Database {
           author_avatar_url: string | null
           artifact: Json
         }[]
+      }
+      // ---- Marketplace assets (widget / screen / workspace lineage) ----
+      start_byok_widget_build: {
+        Args: {
+          p_widget_id: string
+          p_turn_id: string
+          p_lease_seconds?: number
+        }
+        Returns: boolean
+      }
+      reap_expired_byok_builds: {
+        Args: Record<string, never>
+        Returns: number
+      }
+      cancel_widget_build: {
+        Args: {
+          p_turn_id: string
+        }
+        Returns: boolean
+      }
+      ack_widget_build: {
+        Args: {
+          p_turn_id: string
+          p_version_id?: string | null
+        }
+        Returns: boolean
+      }
+      push_workspace_layout: {
+        Args: {
+          p_layout: Json
+          p_expected_rev: number
+          p_origin?: string | null
+        }
+        Returns: {
+          layout: Json
+          rev: number
+          origin: string | null
+          won: boolean
+        }[]
+      }
+      publish_marketplace_asset: {
+        Args: {
+          p_kind: string
+          p_payload: Json
+          p_description?: string
+          p_category?: string
+          p_tags?: Json
+          p_connectors?: Json
+          p_parent_id?: string | null
+          p_body?: string | null
+          p_share_to_feed?: boolean
+        }
+        Returns: {
+          asset_id: string
+          post_id: string | null
+          version: number
+          root_id: string
+          published_at: string
+        }[]
+      }
+      browse_marketplace_assets: {
+        Args: {
+          p_kind?: string | null
+          p_query?: string | null
+          p_category?: string | null
+          p_connector?: string | null
+          p_sort?: string
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          title: string
+          description: string
+          category: string
+          tags: Json
+          connectors: Json
+          install_count: number
+          published_at: string
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          origin_author_username: string
+          is_remake: boolean
+          lineage_size: number
+          preview: Json
+          post_id: string | null
+        }[]
+      }
+      browse_marketplace_connectors: {
+        Args: { p_kind?: string | null }
+        Returns: {
+          connector: string
+          n: number
+        }[]
+      }
+      marketplace_asset_history: {
+        Args: { p_asset_id: string }
+        Returns: {
+          asset_id: string
+          parent_id: string | null
+          root_id: string
+          kind: string
+          version: number
+          title: string
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          install_count: number
+          unlisted: boolean
+          published_at: string
+        }[]
+      }
+      marketplace_asset_install: {
+        Args: { p_asset_id: string }
+        Returns: Json
       }
       profile_activity: {
         Args: {

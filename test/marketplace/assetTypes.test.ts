@@ -1,0 +1,279 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import {
+  originFromInstall,
+  parseAssetPreview,
+  parseBotArtifact,
+  parseInstallResult,
+  parseScreenArtifact,
+  parseScreenPayload,
+  parseWorkspaceArtifact,
+  screenBoxes,
+  screenPreviewOf
+} from '~/marketplace/assetTypes'
+
+// Everything the server hands back is `Json`. These parsers are the narrowing seam:
+// a malformed or hostile payload must come back null (or sanitized), never crash a
+// card mid-render.
+
+const widget = (over: Record<string, unknown> = {}) => ({
+  ref: 'w1',
+  title: 'Price',
+  fx: 0,
+  fy: 0,
+  fw: 0.5,
+  fh: 0.5,
+  code: 'export function render(){}',
+  ...over
+})
+
+const bot = (over: Record<string, unknown> = {}) => ({
+  kind: 'bot',
+  title: 'BTC alert',
+  processor: 'threshold',
+  source: { provider: 'binance', symbol: 'BTCUSDT', interval: '1h' },
+  params: { op: 'gt', value: 100000 },
+  signal: { topic: 'alert' },
+  schedule: '15m',
+  delivery: ['notify'],
+  ...over
+})
+
+describe('parseScreenPayload', () => {
+  it('parses a well-formed screen', () => {
+    const parsed = parseScreenPayload({
+      title: 'Desk',
+      widgets: [widget()],
+      groups: [],
+      links: [],
+      allowYScroll: true
+    })
+    expect(parsed).toMatchObject({ title: 'Desk', allowYScroll: true })
+    expect(parsed!.widgets).toHaveLength(1)
+  })
+
+  it('rejects a payload with no widgets and no groups', () => {
+    expect(parseScreenPayload({ title: 'Empty', widgets: [], groups: [] })).toBeNull()
+    expect(parseScreenPayload(null)).toBeNull()
+    expect(parseScreenPayload('nope')).toBeNull()
+    expect(parseScreenPayload([])).toBeNull()
+  })
+
+  it('drops widgets without a ref and coerces junk geometry to defaults', () => {
+    const parsed = parseScreenPayload({
+      title: 7,
+      widgets: [widget(), { title: 'no ref' }, widget({ ref: 'w2', fx: 'left', fw: null })],
+      groups: 'junk',
+      links: null
+    })
+    expect(parsed!.title).toBe('')
+    expect(parsed!.widgets.map((w) => w.ref)).toEqual(['w1', 'w2'])
+    expect(parsed!.widgets[1]).toMatchObject({ fx: 0, fw: 0.25 })
+    expect(parsed!.groups).toEqual([])
+    expect(parsed!.links).toEqual([])
+  })
+
+  it('normalizes an unknown group layout to the frozen one', () => {
+    const parsed = parseScreenPayload({
+      widgets: [widget()],
+      groups: [{ ref: 'g1', title: 'G', memberRefs: ['w1', 5], layout: 'carousel' }]
+    })
+    expect(parsed!.groups[0]).toMatchObject({ layout: 'group', memberRefs: ['w1'] })
+  })
+
+  it('keeps a link enabled unless it says otherwise, and needs both endpoints', () => {
+    const parsed = parseScreenPayload({
+      widgets: [widget()],
+      links: [
+        { sourceRef: 'a', targetRef: 'b', code: 'c' },
+        { sourceRef: 'a', code: 'c' },
+        { sourceRef: 'a', targetRef: 'b', code: 'c', enabled: false }
+      ]
+    })
+    expect(parsed!.links).toHaveLength(2)
+    expect(parsed!.links[0]!.enabled).toBe(true)
+    expect(parsed!.links[1]!.enabled).toBe(false)
+  })
+})
+
+describe('parseScreenArtifact / parseWorkspaceArtifact', () => {
+  it('requires the matching kind marker', () => {
+    expect(parseScreenArtifact({ kind: 'widget', widgets: [widget()] })).toBeNull()
+    expect(parseWorkspaceArtifact({ kind: 'screen', screens: [] })).toBeNull()
+  })
+
+  it('parses a workspace and drops empty screens', () => {
+    const parsed = parseWorkspaceArtifact({
+      kind: 'workspace',
+      title: 'Trading',
+      icon: 'TR',
+      screens: [
+        { title: 'One', widgets: [widget()] },
+        { title: 'Empty', widgets: [] }
+      ]
+    })
+    expect(parsed).toMatchObject({ kind: 'workspace', title: 'Trading', icon: 'TR' })
+    expect(parsed!.screens).toHaveLength(1)
+  })
+
+  it('rejects a workspace with no usable screens', () => {
+    expect(parseWorkspaceArtifact({ kind: 'workspace', title: 'X', screens: [] })).toBeNull()
+  })
+})
+
+describe('screenBoxes', () => {
+  it('draws free widgets and group boxes, but never group MEMBERS', () => {
+    // A member's geometry is relative to its group's content area, so painting it on
+    // the canvas frame would scatter it across the wireframe.
+    const payload = parseScreenPayload({
+      title: 'Desk',
+      widgets: [widget(), widget({ ref: 'w2', groupRef: 'g1' })],
+      groups: [{ ref: 'g1', title: 'Book', fx: 0.5, fy: 0.5, fw: 0.5, fh: 0.5, memberRefs: ['w2'] }]
+    })!
+
+    const boxes = screenBoxes(payload)
+    expect(boxes).toHaveLength(2)
+    expect(boxes.find((b) => b.title === 'Price')?.group).toBeUndefined()
+    expect(boxes.find((b) => b.title === 'Book')?.group).toBe(true)
+  })
+
+  it('counts what a saved screen contains', () => {
+    const payload = parseScreenPayload({
+      title: 'Desk',
+      widgets: [widget(), widget({ ref: 'w2' })],
+      groups: [{ ref: 'g1', title: 'G', memberRefs: ['w2'] }],
+      links: [{ sourceRef: 'w1', targetRef: 'w2', code: 'c' }]
+    })!
+    expect(screenPreviewOf(payload)).toMatchObject({
+      title: 'Desk',
+      widgetCount: 2,
+      groupCount: 1,
+      linkCount: 1
+    })
+  })
+})
+
+describe('parseAssetPreview', () => {
+  it('passes a widget artifact through as-is (its card runs a live sandbox)', () => {
+    const artifact = { kind: 'widget', title: 'W', versions: [], activeVersionId: null }
+    expect(parseAssetPreview('widget', artifact)).toBe(artifact)
+    expect(parseAssetPreview('widget', { kind: 'screen' })).toBeNull()
+  })
+
+  it('parses a screen wireframe and carries the asset id from a feed post', () => {
+    const preview = parseAssetPreview('screen', {
+      kind: 'screen',
+      title: 'Desk',
+      widgetCount: 3,
+      groupCount: 1,
+      linkCount: 0,
+      boxes: [{ title: 'A', fx: 0, fy: 0, fw: 0.5, fh: 0.5, group: false }],
+      assetId: 'asset-1'
+    })
+    expect(preview).toMatchObject({ kind: 'screen', widgetCount: 3, assetId: 'asset-1' })
+  })
+
+  it('parses a workspace wireframe, defaulting the screen count to what it got', () => {
+    const preview = parseAssetPreview('workspace', {
+      kind: 'workspace',
+      title: 'Trading',
+      screens: [{ title: 'One', widgetCount: 2, boxes: [] }]
+    })
+    expect(preview).toMatchObject({ kind: 'workspace', screenCount: 1 })
+  })
+
+  it('parses a bot preview (its full payload) and carries the asset id', () => {
+    const preview = parseAssetPreview('bot', { ...bot(), assetId: 'asset-9' })
+    expect(preview).toMatchObject({ kind: 'bot', processor: 'threshold', assetId: 'asset-9' })
+  })
+})
+
+describe('parseBotArtifact', () => {
+  it('parses a well-formed bot payload', () => {
+    const parsed = parseBotArtifact(bot())!
+    expect(parsed).toMatchObject({
+      kind: 'bot',
+      title: 'BTC alert',
+      processor: 'threshold',
+      schedule: '15m',
+      delivery: ['notify']
+    })
+    expect(parsed.source).toEqual({ provider: 'binance', symbol: 'BTCUSDT', interval: '1h' })
+  })
+
+  it('rejects a payload without a processor or a provider', () => {
+    expect(parseBotArtifact(bot({ processor: '' }))).toBeNull()
+    expect(parseBotArtifact(bot({ source: {} }))).toBeNull()
+    expect(parseBotArtifact({ kind: 'widget' })).toBeNull()
+    expect(parseBotArtifact(null)).toBeNull()
+  })
+
+  it('never reads private source fields, even from a hostile payload', () => {
+    const parsed = parseBotArtifact(
+      bot({
+        source: {
+          provider: 'oanda',
+          connectionId: 'conn-1',
+          account: 'acc-1',
+          address: '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef'
+        }
+      })
+    )!
+    expect(parsed.source).toEqual({ provider: 'oanda' })
+  })
+
+  it('defaults junk topic / schedule and coerces delivery to strings', () => {
+    const parsed = parseBotArtifact(bot({ signal: {}, schedule: 7, delivery: ['bus', 42, null] }))!
+    expect(parsed.signal.topic).toBe('alert')
+    expect(parsed.schedule).toBe('15m')
+    expect(parsed.delivery).toEqual(['bus'])
+  })
+})
+
+describe('parseInstallResult + originFromInstall', () => {
+  const raw = {
+    assetId: 'a2',
+    kind: 'screen',
+    rootId: 'a1',
+    parentId: 'a1',
+    version: 2,
+    authorId: 'u2',
+    authorUsername: 'bob',
+    originAuthorUsername: 'alice',
+    title: 'Desk',
+    description: 'A desk',
+    category: 'markets',
+    tags: ['btc', 5],
+    connectors: ['binance'],
+    publishedAt: '2026-07-20T10:00:00Z',
+    payload: { kind: 'screen', title: 'Desk', widgets: [widget()], groups: [], links: [] }
+  }
+
+  it('narrows a well-formed install response', () => {
+    const result = parseInstallResult(raw)!
+    expect(result).toMatchObject({ assetId: 'a2', kind: 'screen', version: 2, authorUsername: 'bob' })
+    expect(result.tags).toEqual(['btc'])
+  })
+
+  it('rejects responses missing the essentials', () => {
+    expect(parseInstallResult(null)).toBeNull()
+    expect(parseInstallResult({ ...raw, kind: 'theme' })).toBeNull()
+    expect(parseInstallResult({ ...raw, assetId: 42 })).toBeNull()
+    expect(parseInstallResult({ ...raw, payload: null })).toBeNull()
+  })
+
+  it('stamps the copy with the version it came from and who started the lineage', () => {
+    const origin = originFromInstall(parseInstallResult(raw)!, 1_700_000_000_000)
+    expect(origin).toEqual({
+      kind: 'screen',
+      assetId: 'a2',
+      rootId: 'a1',
+      version: 2,
+      authorId: 'u2',
+      authorUsername: 'bob',
+      originAuthorUsername: 'alice',
+      publishedAt: '2026-07-20T10:00:00Z',
+      installedAt: 1_700_000_000_000
+    })
+  })
+})

@@ -20,6 +20,17 @@ import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 import type { SealedValue } from '~/utils/security/deviceVault'
 import type { BackupBundle } from '~/backup'
 
+/** Social + reputation counts cached on the switcher card.
+ *  Contacts and reputation need a live session to refresh; parked accounts
+ *  keep the last value written while that account was active on this device. */
+export interface StoredAccountStats {
+  posts: number
+  followers: number
+  likes: number
+  contacts: number
+  reputation: number
+}
+
 /** Public identity + presence metadata shown in the account switcher. */
 export interface StoredAccount {
   userId: string
@@ -28,6 +39,8 @@ export interface StoredAccount {
   displayName: string | null
   avatarUrl: string | null
   lastActiveAt: number
+  /** Last-known social counts for the card grid. Optional — older rows omit it. */
+  stats?: StoredAccountStats
 }
 
 /** A per-account snapshot of this device's local workspace. `bundle` is the same

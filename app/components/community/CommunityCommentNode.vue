@@ -79,7 +79,7 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
 <template>
   <li class="comment-node">
     <div
-      class="comment-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-xl border border-default p-2.5"
+      class="comment-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-xl border border-[color-mix(in_oklch,gray_40%,transparent)] p-2.5"
       :class="depth ? 'bg-default/70' : 'bg-elevated/35'"
     >
       <a

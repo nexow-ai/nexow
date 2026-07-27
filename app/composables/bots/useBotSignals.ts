@@ -1,16 +1,19 @@
-// Realtime bridge: bot signals → the widget event bus. A bot's
-// emit() inserts a row into public.bot_signals; Supabase Realtime pushes that
-// INSERT to the owner's browser (RLS + the user_id filter keep it private), and we
-// fan it out on the bus under `bot:<id>`. Any widget that did
-// ctx.on('bot:<id>', …) then reacts — the server → client half of Links.
+// Realtime bridge: bot AND agent signals → the widget event bus. A bot's emit()
+// inserts a row into public.bot_signals (an agent's emit_signal into
+// public.agent_signals); Supabase Realtime pushes that INSERT to the owner's
+// browser (RLS + the user_id filter keep it private), and we fan it out on the bus
+// under `bot:<id>` / `agent:<id>`. Any widget that did ctx.on('bot:<id>', …) or
+// ctx.on('agent:<id>', …) then reacts — the server → client half of Links.
 //
 // The channel is a module-level singleton (one per tab), started/stopped from the
-// auth lifecycle in plugins/bot-signals.client.ts.
+// auth lifecycle in plugins/bot-signals.client.ts. Both tables ride ONE channel —
+// a second channel would double the socket bookkeeping for the same lifecycle.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 
 type SignalRow = Database['public']['Tables']['bot_signals']['Row']
+type AgentSignalRow = Database['public']['Tables']['agent_signals']['Row']
 
 let channel: RealtimeChannel | null = null
 // Which user the live channel is FILTERED on. An account switch moves the user straight
@@ -45,6 +48,26 @@ export function useBotSignals() {
             inbox.add({
               id: row.id,
               botId: row.bot_id,
+              topic: row.topic,
+              payload: data,
+              createdAt: new Date(row.created_at).getTime()
+            })
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'agent_signals', filter: `user_id=eq.${userId}` },
+        (payload) => {
+          const row = payload.new as AgentSignalRow
+          const data = (row.payload ?? {}) as Record<string, unknown>
+          if (row.delivery === 'bus') {
+            bus.broadcast(`agent:${row.agent_id}`, { topic: row.topic, ...data })
+          } else {
+            inbox.add({
+              id: row.id,
+              botId: row.agent_id,
+              source: 'agent',
               topic: row.topic,
               payload: data,
               createdAt: new Date(row.created_at).getTime()

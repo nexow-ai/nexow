@@ -4,13 +4,18 @@
 // three server-authoritative effects with the service-role client: the bot's
 // advanced state + schedule pointer, an append-only run record, and any emitted
 // signals (which Realtime pushes to the user's widgets).
+//
+// Delivery to the user's OWN database ('db') is handled here too, and unlike the
+// other two targets it leaves no bot_signals row: the row in their table IS the
+// delivery. See server/utils/botSink.ts.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
-import { executeBot, type AccountFetcher, type RunOutcome } from './botRuntime'
-import { normalizeDeliveries } from '~/bots/contract'
-import { decryptSecret } from './secretBox'
+import { executeBot, type AccountFetcher, type RunLog, type RunOutcome } from './botRuntime'
+import { normalizeDbSink, normalizeDeliveries, normalizeWebhookSink } from '~/bots/contract'
+import { openCloudConnection } from './cloudConnections'
 import { fetchOpenTrades } from './venueAccount'
+import { toSinkRows, writeSinkRows } from './botSink'
 
 type BotRow = Database['public']['Tables']['bots']['Row']
 
@@ -21,21 +26,96 @@ export function makeAccountFetcher(supabase: SupabaseClient<Database>, userId: s
   return async (spec) => {
     const connectionId = spec.source.connectionId
     if (!connectionId) throw new Error('No cloud connection set for this bot')
-    const { data: conn, error } = await supabase
-      .from('bot_connections')
-      .select('provider_id, environment, account_id, secret_ciphertext, secret_iv')
-      .eq('id', connectionId)
-      .eq('user_id', userId)
-      .single()
-    if (error || !conn) throw new Error('Cloud connection not found — reconnect the broker')
-    const credentials = JSON.parse(await decryptSecret(conn.secret_ciphertext, conn.secret_iv)) as Record<string, string>
+    const conn = await openCloudConnection(supabase, userId, connectionId)
     return fetchOpenTrades({
-      providerId: conn.provider_id,
+      providerId: conn.providerId,
       environment: conn.environment,
-      accountId: spec.source.account ?? conn.account_id,
-      credentials
+      accountId: spec.source.account ?? conn.accountId,
+      credentials: conn.credentials
     })
   }
+}
+
+/** Deliver this run's signals to the bot's database sink, returning log lines for
+ *  the run record. Never throws: a sink that is unreachable, misconfigured or
+ *  rejecting rows must not cost the user the inbox/widget deliveries that already
+ *  succeeded, nor mark an otherwise-healthy run as failed. The failure is loud in
+ *  the run log instead — where Mission Control and the run timeline surface it. */
+async function deliverToDbSink(
+  supabase: SupabaseClient<Database>,
+  row: BotRow,
+  outcome: RunOutcome,
+  now: number
+): Promise<RunLog[]> {
+  const sink = normalizeDbSink(row.db_sink)
+  if (!sink) {
+    return [{ level: 'error', message: 'db delivery is wired but no valid destination table is set', time: now }]
+  }
+  const rows = toSinkRows(row.id, outcome.signals, new Date(now).toISOString())
+  if (!rows.length) return []
+  try {
+    const conn = await openCloudConnection(supabase, row.user_id, sink.connectionId)
+    const written = await writeSinkRows({
+      providerId: conn.providerId,
+      credentials: conn.credentials,
+      table: sink.table,
+      rows
+    })
+    return [{ level: 'log', message: `db: wrote ${written} row(s) to ${sink.table}`, time: now }]
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'database write failed'
+    return [{ level: 'error', message: `db sink (${sink.table}): ${message}`, time: now }]
+  }
+}
+
+/** One POST must not stall the whole sweep behind a slow endpoint. */
+const WEBHOOK_TIMEOUT_MS = 5_000
+
+/** Injectable for tests; defaults to global fetch. */
+export type WebhookPoster = typeof fetch
+
+/** POST this run's signals to the bot's webhook sink, one request per signal,
+ *  returning log lines for the run record. Same contract as the db sink: never
+ *  throws — an unreachable or rejecting endpoint is loud in the run log but must
+ *  not cost the user the deliveries that already succeeded. The stored URL is
+ *  untrusted, so it's re-validated (https-only, no private hosts) on every run. */
+export async function deliverToWebhook(
+  row: Pick<BotRow, 'id' | 'title' | 'webhook_sink'>,
+  outcome: Pick<RunOutcome, 'signals'>,
+  now: number,
+  post: WebhookPoster = fetch
+): Promise<RunLog[]> {
+  const sink = normalizeWebhookSink(row.webhook_sink)
+  if (!sink) {
+    return [{ level: 'error', message: 'webhook delivery is wired but no valid HTTPS URL is set', time: now }]
+  }
+  if (!outcome.signals.length) return []
+  const logs: RunLog[] = []
+  let sent = 0
+  for (const s of outcome.signals) {
+    try {
+      const res = await post(sink.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          botId: row.id,
+          bot: row.title,
+          topic: s.topic,
+          firedAt: new Date(now).toISOString(),
+          payload: s.payload
+        }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS)
+      })
+      if (res.ok) sent++
+      else logs.push({ level: 'error', message: `webhook: endpoint answered ${res.status}`, time: now })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'request failed'
+      logs.push({ level: 'error', message: `webhook: ${message}`, time: now })
+    }
+  }
+  if (sent) logs.push({ level: 'log', message: `webhook: posted ${sent} signal(s)`, time: now })
+  return logs
 }
 
 /** A malformed schedule shouldn't hot-loop the sweep; back off an hour instead. */
@@ -45,6 +125,10 @@ export interface PersistedRun {
   outcome: RunOutcome
   runId: string | null
   durationMs: number
+  /** The executor's logs PLUS whatever delivery added (the db sink writes here).
+   *  Callers should surface this rather than `outcome.logs`, which stops at the
+   *  processor and so would hide a failing sink from a manual "Run now". */
+  logs: RunLog[]
 }
 
 /** Run `row` and persist its effects. `now` is the run's logical timestamp (unix
@@ -61,6 +145,18 @@ export async function runAndPersistBot(
     { spec: row.spec, state: (row.state ?? {}) as Record<string, unknown>, schedule: row.schedule },
     { now, fetchAccount: makeAccountFetcher(supabase, row.user_id) }
   )
+
+  const deliveries = normalizeDeliveries(row.delivery)
+  // Server-side deliveries (db sink, webhook) happen inline — before the run is
+  // recorded — so their outcome lands in this run's logs; a silently failing sink
+  // would otherwise be invisible. The run isn't finished until delivery is, so
+  // they count toward the duration.
+  const logs: RunLog[] = [
+    ...outcome.logs,
+    ...(deliveries.includes('db') ? await deliverToDbSink(supabase, row, outcome, now) : []),
+    ...(deliveries.includes('webhook') ? await deliverToWebhook(row, outcome, now) : [])
+  ]
+
   const durationMs = Date.now() - t0
   const finishedAt = new Date().toISOString()
   const nextRunAt = new Date(now + (outcome.nextRunMs ?? BAD_SCHEDULE_BACKOFF_MS)).toISOString()
@@ -88,7 +184,7 @@ export async function runAndPersistBot(
       finished_at: finishedAt,
       status: outcome.status,
       duration_ms: durationMs,
-      logs: outcome.logs as unknown as Json,
+      logs: logs as unknown as Json,
       error: outcome.error ?? null
     })
     .select('id')
@@ -98,11 +194,16 @@ export async function runAndPersistBot(
   // widgets). A bot fans to a SET of targets, so fan OUT here: one signal row per
   // (signal × target), each stamped with a single delivery so the client bridge
   // can route it without joining back to the bot.
-  const deliveries = normalizeDeliveries(row.delivery)
-  if (outcome.signals.length && deliveries.length) {
+  //
+  // 'db' and 'webhook' are excluded: they were already delivered above (into the
+  // user's own table / to their endpoint). Writing a bot_signals row for them
+  // would put a signal the inbox must ignore in front of the Realtime bridge,
+  // for no reader.
+  const signalTargets = deliveries.filter((d) => d !== 'db' && d !== 'webhook')
+  if (outcome.signals.length && signalTargets.length) {
     await supabase.from('bot_signals').insert(
       outcome.signals.flatMap((s) =>
-        deliveries.map((delivery) => ({
+        signalTargets.map((delivery) => ({
           bot_id: row.id,
           user_id: row.user_id,
           topic: s.topic,
@@ -113,5 +214,5 @@ export async function runAndPersistBot(
     )
   }
 
-  return { outcome, runId: runRow?.id ?? null, durationMs }
+  return { outcome, runId: runRow?.id ?? null, durationMs, logs }
 }

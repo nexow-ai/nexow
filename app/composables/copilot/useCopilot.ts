@@ -15,15 +15,8 @@
 
 import { getCurrentInstance } from 'vue'
 import { getWidgetState } from '~/widgets/db'
-import { PROVIDERS, defaultProviderFor } from '~/connections'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
-import { useConnections } from '~/composables/connections/useConnections'
-import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
-import { useWidgetView } from '~/composables/widgets/useWidgetView'
-import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
-import { useLinks } from '~/composables/links/useLinks'
-import { activeLinkCode } from '~/widgets/db/linkDb'
+import { useCopilotToolDeps } from '~/composables/copilot/useCopilotToolDeps'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
@@ -48,9 +41,7 @@ import {
   copilotClientTools,
   copilotToolKind,
   copilotToolTitle,
-  makeCopilotExecutor,
-  type CopilotProviderCard,
-  type CopilotToolDeps
+  makeCopilotExecutor
 } from '~/copilot/copilotTools'
 import {
   assistantText,
@@ -63,6 +54,7 @@ import {
   type CopilotStatus
 } from '~/copilot/copilotTypes'
 import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
+import { closeTab, isTabIdList, sanitizeTabIds, withTab } from '~/copilot/copilotTabs'
 import {
   ensureSession,
   getSession,
@@ -116,11 +108,7 @@ export function useCopilot() {
   const auth = useAuth()
   const credits = useCredits()
   const capture = useWidgetCapture()
-  const dashboards = useDashboards()
-  const widgetView = useWidgetView()
-  const orderConfirm = useOrderConfirm()
-  const linksStore = useLinks()
-  const conns = useConnections()
+  const toolDeps = useCopilotToolDeps()
   const { prefs: copilotPrefs, setReasoning } = useCopilotPrefs()
 
   // The Copilot's own model preference (independent of the codegen model).
@@ -137,6 +125,25 @@ export function useCopilot() {
   // opening another thread never interrupts it. The composable exposes the ACTIVE
   // session's refs as the view below, so consumers see the same shape as before.
 
+  // The open-thread TAB STRIP. `activeId` is which thread is on screen; this is which
+  // ones are reachable in one click above it. Persisted so the strip survives a reload,
+  // and deliberately separate from `conversations` (History): a tab is a view, closing
+  // one never deletes the conversation.
+  const openTabIdsRaw = usePersistedJsonState<string[]>('nexow-copilot-tabs', () => [], isTabIdList)
+  const openTabIds = computed<string[]>(() => sanitizeTabIds(openTabIdsRaw.value))
+
+  function setTabs(ids: string[]): void {
+    // Replace, never mutate — usePersistedJsonState's write watch is shallow.
+    openTabIdsRaw.value = ids
+  }
+
+  /** Make `id` a tab if it isn't one already. Every entry point onto a thread goes
+   *  through here, so whatever is on screen is always represented in the strip. */
+  function openTab(id: string): void {
+    const next = withTab(openTabIds.value, id)
+    if (next.length !== openTabIds.value.length) setTabs(next)
+  }
+
   /** The session for the current view, minting an id + empty session on first use. */
   function activeSession(): CopilotSession {
     let id = activeId.value
@@ -144,6 +151,7 @@ export function useCopilot() {
       id = copilotUid()
       activeId.value = id
     }
+    openTab(id)
     return ensureSession(id)
   }
 
@@ -164,6 +172,25 @@ export function useCopilot() {
   const anyStreaming = computed(() => runningIds.size > 0)
   const isRunning = (id: string) => runningIds.has(id)
 
+  /** A tab's label. The saved conversation carries the title persistSession derived
+   *  from the first user turn; a thread that hasn't been sent yet has no saved row, so
+   *  fall back to its live transcript and finally to "New chat". */
+  function tabTitle(id: string): string {
+    const saved = conversations.value.find((c) => c.id === id)
+    if (saved?.title.trim()) return saved.title
+    const firstUser = getSession(id)?.messages.value.find((m) => m.role === 'user')
+    const typed = firstUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text?.trim()
+    return typed ? typed.slice(0, 60) : t('copilot.newChat')
+  }
+
+  /** The open threads, in the order they were opened — what the tab strip renders. */
+  const tabs = computed(() => openTabIds.value.map((id) => ({
+    id,
+    title: tabTitle(id),
+    running: runningIds.has(id),
+    active: id === activeId.value
+  })))
+
   // ── Hydration + persistence ──────────────────────────────────────────────
 
   async function hydrate() {
@@ -171,6 +198,9 @@ export function useCopilot() {
     hydrated = true
     try {
       conversations.value = await listConversations()
+      // Upgrade path: a thread left active by a build that predates the tab strip has
+      // no tab, which would render an empty strip over a full transcript.
+      if (activeId.value) openTab(activeId.value)
       if (activeId.value && !getSession(activeId.value)) {
         const c = await getConversation(activeId.value)
         if (c) {
@@ -350,160 +380,6 @@ export function useCopilot() {
     return out
   }
 
-  function toCopilotProviderCards(): CopilotProviderCard[] {
-    return conns.providerInfo().map((c) => ({
-      id: c.id,
-      name: c.name,
-      connected: c.connected,
-      description: c.description,
-      capabilities: {
-        data: c.capabilities?.data ?? false,
-        account: c.capabilities?.account ?? false,
-        trading: c.capabilities?.trading ?? false,
-        query: c.capabilities?.query ?? false,
-        vector: c.capabilities?.vector ?? false,
-        social: c.capabilities?.social ?? false
-      },
-      spec: c.spec
-    }))
-  }
-
-  function connectionsSummary(): string {
-    const cards = toCopilotProviderCards().filter((c) => c.connected)
-    if (!cards.length) return ''
-    return cards.map((c) => `- ${c.id} (${c.name}): ${Object.entries(c.capabilities).filter(([, v]) => v).map(([k]) => k).join(', ')}`).join('\n')
-  }
-  function widgetsSummary(): string {
-    const widgets = dashboards.activeDashboard.value?.widgets ?? []
-    if (!widgets.length) return ''
-    return widgets.map((w) => `- ${w.id}: ${w.title}`).join('\n')
-  }
-
-  function buildDeps(): CopilotToolDeps {
-    return {
-      providerInfo: toCopilotProviderCards,
-      runtimeConnFor: (venueId, opts) => conns.runtimeConnFor(venueId, opts),
-      providers: PROVIDERS,
-      connectedVenueIds: () => Array.from(new Set(Object.values(conns.connections.value).map((c) => c.venueId))),
-      defaultProviderFor,
-      listWidgets: () => (dashboards.activeDashboard.value?.widgets ?? []).map((w) => ({
-        id: w.id,
-        title: w.title,
-        geom: w.groupId ? undefined : { fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh }
-      })),
-      getWidgetState,
-      arrangeWidgets: (items) => dashboards.arrangeWidgets(items, dashboards.activeDashboard.value?.id),
-      listLinks: async () => {
-        await linksStore.load()
-        return linksStore.links.value.map((l) => ({
-          id: l.id,
-          title: l.title,
-          sourceWidgetId: l.sourceWidgetId,
-          targetWidgetId: l.targetWidgetId,
-          bidirectional: l.bidirectional,
-          enabled: l.enabled,
-          hasCode: !!activeLinkCode(l)
-        }))
-      },
-      linkWidgets: async (sourceWidgetId, targetWidgetId, opts) => {
-        // Links may span screens: validate against every screen's widgets.
-        const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
-        for (const id of [sourceWidgetId, targetWidgetId]) {
-          if (!all.some((w) => w.id === id)) throw new Error(`No widget with id ${id} — check the ids with list_widgets.`)
-        }
-        const link = await linksStore.create({
-          sourceWidgetId,
-          targetWidgetId,
-          bidirectional: opts.bidirectional,
-          title: opts.title
-        })
-        // A link without generated code routes nothing — generation is the point.
-        const generated = await linksStore.generate(link.id, opts.prompt)
-        if (!generated?.savedVersion) {
-          const reason = linksStore.error.value?.trim()
-          await linksStore.remove(link.id).catch(() => {})
-          throw new Error(reason ? `Link generation failed: ${reason}` : 'Link generation did not produce code')
-        }
-        if (!opts.title) {
-          const auto = await linksStore.generateTitle(opts.prompt).catch(() => '')
-          if (auto) await linksStore.rename(link.id, auto)
-        }
-        return { id: link.id, title: linksStore.get(link.id)?.title ?? link.title }
-      },
-      listScreens: () => {
-        const activeId = dashboards.activeDashboard.value?.id
-        return dashboards.dashboards.value.map((d) => ({
-          id: d.id,
-          name: d.name,
-          active: d.id === activeId,
-          widgetCount: d.widgets.length
-        }))
-      },
-      createScreen: (name) => {
-        const d = dashboards.addDashboard()
-        if (name) dashboards.renameDashboard(d.id, name)
-        return { id: d.id, name: name || d.name }
-      },
-      switchScreen: (idOrName) => {
-        const list = dashboards.dashboards.value
-        const needle = idOrName.trim().toLowerCase()
-        const d = list.find((d) => d.id === idOrName) ?? list.find((d) => d.name.trim().toLowerCase() === needle)
-        if (!d) throw new Error(`No screen "${idOrName}". Screens: ${list.map((s) => `"${s.name}"`).join(', ')}.`)
-        dashboards.setActive(d.id)
-        return { id: d.id, name: d.name }
-      },
-      // Build through a widget-CHAT turn bound to the REAL new id. In platform mode
-      // that records a durable widget_build_jobs row: if the browser closes mid-build
-      // the widgets:build sweep finishes it server-side and it lands on the canvas on
-      // reload. Each build is id-isolated (its own useWidgetChat/useWidgetGeneration
-      // state), so parallel conversations build without racing — no shared lock needed.
-      createWidget: async (prompt, title, size) => {
-        const text = prompt.trim()
-        if (!text) throw new Error('A widget prompt is required')
-        const d = dashboards.activeDashboard.value
-        if (!d) throw new Error('No active dashboard to add a widget to')
-        const before = new Set(d.widgets.map((w) => w.id))
-        const added = dashboards.addWidget(d.id, { size })
-        if (!added) throw new Error('Could not add a widget to the current dashboard')
-        const created = [...d.widgets].reverse().find((w) => !before.has(w.id))
-        if (!created) throw new Error('Could not create the widget')
-        const chat = useWidgetChat(() => created.id)
-        // Name the box up front so it doesn't read "Untitled" while it builds.
-        if (title) dashboards.updateWidget(d.id, created.id, { title })
-        else {
-          const auto = await chat.generateTitle(text).catch(() => '')
-          if (auto) dashboards.updateWidget(d.id, created.id, { title: auto })
-        }
-        const built = await chat.send(text)
-        if (!built?.builtVersion) {
-          // No code (connected-mode error, or the model asked instead of building):
-          // don't strand an empty shell on the canvas. On a disconnect this line never
-          // runs — the reload path leaves the shell for the sweep to fill.
-          const reason = chat.error.value?.trim()
-          dashboards.removeWidget(d.id, created.id)
-          throw new Error(reason ? `Widget generation failed: ${reason}` : 'Widget generation did not produce code')
-        }
-        widgetView.set(created.id, 'ui')
-        return { id: created.id, title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title }
-      },
-      refineWidget: async (widgetId, prompt) => {
-        const text = prompt.trim()
-        if (!text) throw new Error('A refine prompt is required')
-        const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
-        const target = all.find((w) => w.id === widgetId)
-        if (!target) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
-        const chat = useWidgetChat(() => widgetId)
-        const built = await chat.send(text)
-        if (!built?.builtVersion) {
-          const reason = chat.error.value?.trim()
-          throw new Error(reason ? `Widget refine failed: ${reason}` : 'Widget refine did not produce code')
-        }
-        widgetView.set(widgetId, 'ui')
-        return { id: widgetId, title: target.title }
-      },
-      requestOrderConfirm: (req) => orderConfirm.requestOrderConfirm(req)
-    }
-  }
 
   // ── The send / stream / tool loop ────────────────────────────────────────
 
@@ -672,7 +548,7 @@ export function useCopilot() {
     // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
     // actually waits, shown next to the tokens it spent.
     const startedAt = Date.now()
-    await conns.ensureLoaded().catch(() => {})
+    await toolDeps.ensureConnectionsLoaded().catch(() => {})
 
     try {
       // Private mode → browser-direct with the user's key; platform mode → the
@@ -681,8 +557,8 @@ export function useCopilot() {
         ? createPlatformAnthropic()
         : await createBrowserAnthropic(apiKey.value)
       const system = cachedSystem(buildCopilotSystemPrompt({
-        connectionsSummary: connectionsSummary(),
-        widgetsSummary: widgetsSummary(),
+        connectionsSummary: toolDeps.connectionsSummary(),
+        widgetsSummary: toolDeps.widgetsSummary(),
         tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
       }))
       // Model-aware: Haiku 4.5 rejects `effort` and adaptive thinking outright.
@@ -703,7 +579,7 @@ export function useCopilot() {
         messages: history,
         serverTools,
         clientTools: clientTools,
-        executeTool: makeCopilotExecutor(buildDeps()),
+        executeTool: makeCopilotExecutor(toolDeps.buildDeps()),
         onEvent,
         onUsage: (u) => { usage = addUsage(usage, u) },
         maxRounds: COPILOT_MAX_ROUNDS,
@@ -798,6 +674,7 @@ export function useCopilot() {
     const id = copilotUid()
     ensureSession(id)
     activeId.value = id
+    openTab(id)
     pending.value = []
     copilotTab.value = 'chat'
   }
@@ -823,9 +700,27 @@ export function useCopilot() {
       } else ensureSession(id)
     }
     activeId.value = id
+    openTab(id)
     if (prev && prev !== id) dropSessionIfIdle(prev)
     const s = getSession(id)
     if (s?.reasoningLevel) setReasoning(s.reasoningLevel)
+  }
+
+  /**
+   * Close a tab. The conversation is NOT deleted — it stays in History and reopens
+   * with its transcript — and a turn still in flight keeps running in the background
+   * (the header pulse and the History badge report it). Closing the last tab opens a
+   * fresh thread so the panel always has somewhere to type.
+   */
+  function closeThreadTab(id: string): void {
+    const wasActive = activeId.value === id
+    const next = closeTab(openTabIds.value, id, activeId.value)
+    setTabs(next.ids)
+    // A never-sent scratch thread has nothing to reopen — drop its empty session too.
+    dropSessionIfIdle(id)
+    if (!wasActive) return
+    if (next.activeId) void openConversation(next.activeId)
+    else newChat()
   }
 
   async function deleteConversationById(id: string) {
@@ -836,10 +731,15 @@ export function useCopilot() {
       s.discarded = true
       s.controller?.abort()
     }
+    const wasActive = activeId.value === id
+    const next = closeTab(openTabIds.value, id, activeId.value)
+    setTabs(next.ids)
     await deleteConversation(id)
     conversations.value = conversations.value.filter((c) => c.id !== id)
     markStopped(id)
-    if (activeId.value === id) newChat()
+    if (!wasActive) return
+    if (next.activeId) await openConversation(next.activeId)
+    else newChat()
   }
 
   // ── Widget context-menu entry points (unchanged) ─────────────────────────
@@ -883,6 +783,13 @@ export function useCopilot() {
     conversations.value = []
     const savedActive = localStorage.getItem('nexow-copilot-active')
     activeId.value = savedActive || null
+    // Tabs are per-account too: the incoming account must not inherit the previous
+    // one's strip (its ids would resolve to conversations this account can't read).
+    try {
+      setTabs(sanitizeTabIds(JSON.parse(localStorage.getItem('nexow-copilot-tabs') ?? '[]')))
+    } catch {
+      setTabs([])
+    }
     hydrated = false
     await hydrate()
   }
@@ -899,6 +806,7 @@ export function useCopilot() {
     copilotPrefs,
     conversations,
     activeId,
+    tabs,
     sessionUsage,
     open,
     addAttachment,
@@ -912,6 +820,7 @@ export function useCopilot() {
     newChat,
     loadConversations,
     openConversation,
+    closeThreadTab,
     deleteConversationById,
     stageImage,
     sendWidgetImage,

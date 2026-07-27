@@ -27,9 +27,17 @@ function bindPersistence<T>(
     }
     catch {}
 
-    watch(state, (v) => {
-      try { store?.setItem(key, serialize(v)) }
-      catch {}
+    // Detached scope: the first caller may be a REMOUNTING component (e.g. the
+    // Explore grid behind a keyed tab transition). Without this, that
+    // component's unmount disposes the watcher while initializedKeys still
+    // marks the key as bound — and no write ever persists again for the rest
+    // of the app's life (found by the headless verify run: tile spans stopped
+    // persisting after one tab switch).
+    effectScope(true).run(() => {
+      watch(state, (v) => {
+        try { store?.setItem(key, serialize(v)) }
+        catch {}
+      })
     })
   }
 }
@@ -68,6 +76,29 @@ export function usePersistedStringState<T extends string>(
   return state
 }
 
+/** JSON-serialized prefs (objects / arrays). Corrupted or invalid saved values
+ *  fall back to the default. Note: the persistence watch is shallow — setters
+ *  must replace the value, not mutate it in place. */
+export function usePersistedJsonState<T>(
+  key: string,
+  defaultValue: () => T,
+  valid?: (v: unknown) => v is T
+) {
+  const state = useState<T>(key, defaultValue)
+  bindPersistence(key, state, {
+    serialize: (v) => JSON.stringify(v),
+    deserialize: (s) => {
+      try {
+        const parsed = JSON.parse(s) as unknown
+        return !valid || valid(parsed) ? parsed as T : defaultValue()
+      } catch {
+        return defaultValue()
+      }
+    }
+  })
+  return state
+}
+
 /** Re-read a boolean pref from its backing store (after importBundle on account switch). */
 export function reloadPersistedBooleanState(key: string, defaultValue = false) {
   const state = useState<boolean>(key, () => defaultValue)
@@ -75,6 +106,23 @@ export function reloadPersistedBooleanState(key: string, defaultValue = false) {
   try {
     const saved = backingStore(key)?.getItem(key)
     state.value = saved != null ? saved === 'true' : defaultValue
+  } catch {
+    state.value = defaultValue
+  }
+}
+
+/** Re-read a string pref from its backing store, applying the same validator
+ *  usePersistedStringState uses (after importBundle, or a remote settings change). */
+export function reloadPersistedStringState<T extends string>(
+  key: string,
+  defaultValue: T,
+  valid?: (s: string) => s is T
+) {
+  const state = useState<T>(key, () => defaultValue)
+  if (!import.meta.client) return
+  try {
+    const saved = backingStore(key)?.getItem(key)
+    state.value = saved != null && (!valid || valid(saved)) ? (saved as T) : defaultValue
   } catch {
     state.value = defaultValue
   }

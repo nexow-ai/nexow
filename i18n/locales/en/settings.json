@@ -5,7 +5,6 @@
     "tabs": {
       "general": "General",
       "shortcuts": "Shortcuts",
-      "usage": "Usage",
       "security": "Security"
     },
     "reset": {
@@ -83,6 +82,7 @@
         "toggle-copilot": "Copilot",
         "toggle-account": "Account",
         "toggle-community": "Community",
+        "toggle-marketplace": "Marketplace",
         "toggle-themes": "Themes",
         "toggle-settings": "Settings",
         "copilot-new-chat": "New Copilot chat",

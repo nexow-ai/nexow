@@ -10,17 +10,22 @@
 // running-widget view and the user later toggles back to keep iterating.
 
 import { computed } from 'vue'
-import type { WidgetChatMessage } from '~/widgets/db'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useConnections } from '~/composables/connections/useConnections'
+import {
+  attachmentBlocks,
+  toChatAttachment,
+  useWidgetChatAttachments
+} from '~/composables/widgets/useWidgetChatAttachments'
 import { AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
-import { getWidgetRecord, setWidgetChat } from '~/widgets/db'
+import { getVenue } from '~/connections/connectionCatalog'
+import { getVersionLogs, setWidgetChat } from '~/widgets/db'
 
 let _uidCounter = 0
 function uid(): string {
@@ -28,9 +33,21 @@ function uid(): string {
   return c?.randomUUID ? c.randomUUID() : `m-${Date.now()}-${++_uidCounter}`
 }
 
-/** The synthetic in-memory bubble shown while a DETACHED build (background job) is
- *  running for the widget. Pending, so persist() never stores it. */
-export const BACKGROUND_BUILD_MSG_ID = 'background-build'
+type DocIndex = { id: string; name: string; paths: string[] }[]
+
+/** Union two doc indexes by venue id — the automatic (relevance-matched) set and
+ *  the pinned one overlap whenever the message names a pinned venue, and a
+ *  duplicated entry would list the same paths to the model twice. */
+function mergeDocIndex(a: DocIndex, b: DocIndex): DocIndex {
+  const byId = new Map(a.map((d) => [d.id, d]))
+  for (const d of b) if (!byId.has(d.id)) byId.set(d.id, d)
+  return [...byId.values()]
+}
+
+// The thread's shared-state reconcile lives in ~/composables/widgets/useWidgetThread so
+// the replication layer can drive it without instantiating this composable (which also
+// pulls in the AI client, connections and prefs).
+import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 
 export function useWidgetChat(widgetId: () => string) {
   const { chatMessages, generating } = useWidgetGeneration(widgetId())
@@ -38,10 +55,38 @@ export function useWidgetChat(widgetId: () => string) {
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
   const builds = useWidgetBuildState()
-  const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
+  const { providerInfo, connectedVenueBriefs, connectedVenueDocs, venueBriefs, venueDocs } = useConnections()
+  const attachments = useWidgetChatAttachments(widgetId)
 
   const messages = chatMessages
   const sending = computed(() => generating.value)
+  /** The turn currently in flight, so Stop can name it when telling the server the
+   *  cancel was intentional (see useWidgetAI.abort). */
+  let _activeTurnId: string | null = null
+
+  /**
+   * Tell the server this turn's result is durably persisted on the client, so its build job
+   * can settle. Fire-and-forget: if it never lands, the job's lease simply expires and the
+   * sweep re-runs the turn — which is safe, because the server's persist is idempotent on
+   * turnId and will append nothing.
+   */
+  function ackTurn(turnId: string, versionId?: string): void {
+    _activeTurnId = null
+    void $fetch('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } }).catch(() => {
+      // Never surface: the user has their widget, and the fallback is a no-op re-run.
+    })
+  }
+
+  /** Drop this widget from the local active-jobs mirror immediately. Realtime refresh
+   *  will converge; without this, a Failed-to-fetch that left the job "running" keeps
+   *  `backgroundBuilding` true and both disables Retry and makes send() a no-op. */
+  function clearBuildMirror(): void {
+    if (!builds.value[widgetId()]) return
+    const next = { ...builds.value }
+    delete next[widgetId()]
+    builds.value = next
+  }
+
   /** A detached (server-side) build is running for this widget — started here before
    *  a disconnect, or on another device entirely. */
   const backgroundBuilding = computed(() => !!builds.value[widgetId()] && !generating.value)
@@ -50,16 +95,56 @@ export function useWidgetChat(widgetId: () => string) {
     chatMessages.value = chatMessages.value.map((m) => (m.id === id ? { ...m, ...changes } : m))
   }
 
+  /**
+   * What is currently WRONG with this widget, for the next turn's context: the lint findings
+   * from the most recent build, plus the runtime errors its sandbox has reported since.
+   *
+   * Both halves were dead ends. Lint issues were computed in send() and discarded (the
+   * message got `error: true` and nothing else). Runtime errors reached the Logs tab and
+   * stopped there — nothing ever read them back, and in cloud mode they didn't even survive a
+   * reload. So the agent could not see its own broken output: the user had to notice the red
+   * chip, open the tab, and retype the error into chat from memory. buildRepairPrompt existed
+   * but was wired only to the deprecated one-shot path, never to chat — the path everyone uses.
+   */
+  async function recentIssues(activeVersionId: string | null): Promise<string[]> {
+    const out: string[] = []
+    // The newest build turn's lint findings.
+    for (let i = chatMessages.value.length - 1; i >= 0; i--) {
+      const m = chatMessages.value[i]!
+      if (m.builtVersion) {
+        if (m.issues?.length) out.push(...m.issues)
+        break
+      }
+    }
+    // Runtime errors the sandbox reported while running the CURRENT version. Readable here
+    // only because logs are now durable in cloud mode too — they used to live in a
+    // tab-memory Map, so this would have been empty after any reload.
+    if (activeVersionId) {
+      try {
+        const lines = await getVersionLogs(activeVersionId, 50)
+        for (const l of lines) {
+          if (l.level !== 'error') continue
+          const text = l.message.trim()
+          if (text && !out.includes(text)) out.push(text)
+        }
+      } catch {
+        // Diagnostics are a bonus; never block a build on reading them.
+      }
+    }
+    return out.slice(0, 8)
+  }
+
   /** Persist the settled thread (recorded actions + reasoning + version links) onto
-   *  the widget record so it survives reloads and rides the cloud snapshot. The
-   *  `pending`/`retryable` transients are dropped — only durable turns are stored. */
+   *  the widget record so it survives reloads and rides the cloud snapshot. Only the
+   *  in-flight transients (`pending`/`pendingSince`) are dropped; `retryable` is kept,
+   *  because it is what lets the UI still offer Retry on a failed turn after a reload. */
   function persist(): void {
     const durable = chatMessages.value
       .filter((m) => !m.pending)
       .map((m) => {
         const copy = { ...m }
         delete copy.pending
-        delete copy.retryable
+        delete copy.pendingSince
         return copy
       })
     void setWidgetChat(widgetId(), durable).catch(() => {
@@ -68,65 +153,18 @@ export function useWidgetChat(widgetId: () => string) {
     })
   }
 
-  /** Decorate a persisted thread for display: settle flags, then synthesize the
-   *  tail. A thread ending on a user turn either has a DETACHED build still running
-   *  (→ a pending "building in the background" bubble) or was cut off before the
-   *  turn settled (→ a retryable "interrupted" card — never a silently unanswered
-   *  question). */
-  function decorate(stored: WidgetChatMessage[]): WidgetChatMessage[] {
-    const thread = stored.map((m) => ({ ...m, pending: false }))
-    const last = thread[thread.length - 1]
-    if (last?.role !== 'user' || generating.value) return thread
-    if (builds.value[widgetId()]) {
-      thread.push({ id: BACKGROUND_BUILD_MSG_ID, role: 'assistant', content: '', pending: true })
-    } else {
-      thread.push({ id: uid(), role: 'assistant', content: '', pending: false, error: true, retryable: true, interrupted: true })
-    }
-    return thread
-  }
-
-  /** Identity of the settled conversation, ignoring transients (pending bubbles,
-   *  synthesized interrupted cards) — the signal for "did someone else settle a
-   *  turn we haven't seen?". */
-  function settledIds(msgs: WidgetChatMessage[]): string {
-    return msgs
-      .filter((m) => !m.pending && !m.interrupted)
-      .map((m) => m.id)
-      .join('|')
-  }
-
   /**
    * Hydrate the thread from the store — and RECONCILE when it's already in memory.
    * A background build finishing (or another device settling a turn) rewrites the
    * persisted record while this tab holds a stale copy; adopting the stored thread
-   * whenever its settled turns differ keeps every device converged. Skipped while a
-   * LOCAL turn is live (it owns the thread and persists on settle). Idempotent and
+   * whenever its settled turns differ keeps every device converged. Idempotent and
    * cheap — callers ping it freely (mount, job transitions, store-change pings).
+   *
+   * The reconcile itself lives in useWidgetThread, because the replication layer has
+   * to be able to run it for a widget whose chat panel is not mounted.
    */
   async function hydrate(): Promise<void> {
-    if (generating.value) return
-    const rec = await getWidgetRecord(widgetId())
-    const stored = rec?.chat ?? []
-    if (!chatMessages.value.length) {
-      if (stored.length) chatMessages.value = decorate(stored)
-      return
-    }
-    // A real local pending turn (not our synthetic background bubble) owns the thread.
-    if (chatMessages.value.some((m) => m.pending && m.id !== BACKGROUND_BUILD_MSG_ID)) return
-    if (stored.length && settledIds(stored) !== settledIds(chatMessages.value)) {
-      chatMessages.value = decorate(stored)
-      return
-    }
-    // Same settled turns — but the TAIL may need to flip (job appeared → pending
-    // bubble; job settled with no result → interrupted card; and vice versa).
-    const decorated = decorate(stored.length ? stored : chatMessages.value.filter((m) => !m.pending && !m.interrupted))
-    if (settledIds(decorated) === settledIds(chatMessages.value)) {
-      const lastNow = chatMessages.value[chatMessages.value.length - 1]
-      const lastNext = decorated[decorated.length - 1]
-      const nowTail = lastNow?.id === BACKGROUND_BUILD_MSG_ID ? 'building' : lastNow?.interrupted ? 'interrupted' : 'settled'
-      const nextTail = lastNext?.id === BACKGROUND_BUILD_MSG_ID ? 'building' : lastNext?.interrupted ? 'interrupted' : 'settled'
-      if (nowTail !== nextTail) chatMessages.value = decorated
-    }
+    await hydrateWidgetThread(widgetId())
   }
 
   /** Send one user message: append the turn, stream the assistant reply, and — if the
@@ -137,13 +175,33 @@ export function useWidgetChat(widgetId: () => string) {
     // One turn at a time — including a detached background build for this widget.
     if (!t || generating.value || builds.value[widgetId()]) return null
 
-    const userMsg = { id: uid(), role: 'user' as const, content: t }
+    // The files staged on the composer ride THIS turn. They stay staged until the
+    // turn settles cleanly, so a failed/interrupted build can be retried with the
+    // same screenshot instead of silently losing it (the bytes only live here).
+    const staged = attachments.staged.value.slice()
+    // This turn's IDEMPOTENCY KEY. Stamped on both messages and sent to the server so:
+    //  * Stop can cancel the turn by key (the client never learns the job id), instead of
+    //    the server guessing from a stream cancel that it shares with tab-close;
+    //  * a server-side rescue can recognize a turn it already persisted, instead of
+    //    appending a duplicate version and a duplicate reply and charging twice.
+    const turnId = uid()
+    const userMsg = {
+      id: uid(),
+      role: 'user' as const,
+      content: t,
+      turnId,
+      ...(staged.length ? { attachments: staged.map(toChatAttachment) } : {})
+    }
     const asstId = uid()
     chatMessages.value = [
       ...chatMessages.value,
       userMsg,
-      { id: asstId, role: 'assistant', content: '', pending: true }
+      // pendingSince stamps when this turn took ownership of the thread, so hydrate()
+      // can tell a live turn from a bubble abandoned by a crashed/unmounted one.
+      { id: asstId, role: 'assistant', content: '', turnId, pending: true, pendingSince: Date.now() }
     ]
+    // The live turn, so stop() can tell the server this Stop was deliberate.
+    _activeTurnId = turnId
     // Persist the user turn NOW (persist drops the pending placeholder): if the
     // tab/device dies mid-build, the conversation survives the reload — hydrate()
     // then offers an "interrupted, retry" card instead of a blank widget.
@@ -153,23 +211,73 @@ export function useWidgetChat(widgetId: () => string) {
     // every venue + authoritative briefs and reference-doc index for the venues this
     // message (and the current code) plausibly targets. Only the CURRENT user turn
     // carries this heavy context; earlier turns replay as plain text.
-    await versions.refresh()
-    const currentCode = versions.activeVersion.value?.code ?? ''
-    const relevantTo = `${t}\n${currentCode}`
-    const providers = providerInfo()
-    const briefs = await connectedVenueBriefs(relevantTo)
-    const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
-    const providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
-    const docIndex = connectedVenueDocs(relevantTo)
+    //
+    // This whole block used to run OUTSIDE the try below, so a failure here escaped
+    // send() and left the `pending: true` placeholder appended above stranded
+    // forever: the composer looked idle (`sending` is false), and hydrate() then
+    // refused to touch the thread for the rest of the session ("a real local pending
+    // turn owns the thread"), so no ping or remote update could repair the panel.
+    // connectedVenueBriefs reaches a lazy import.meta.glob chunk, which rejects when
+    // offline or after a redeploy (stale chunk hash) — i.e. this is routine.
+    // Context is an OPTIMIZATION, never a precondition: degrade to none and build.
+    //
+    // On top of the automatic match, the venues the user PINNED from the composer's
+    // connections picker are always included — that pick is an explicit instruction,
+    // and it is the only way a keyless venue (no stored credential, so invisible to
+    // the connected-venue scan) can contribute its docs at all.
+    const pinnedIds = prefs.value.venueIds
+    const pinned = pinnedIds.map((id) => ({ id, name: getVenue(id)?.name ?? id }))
+    let currentCode = ''
+    let providersWithBriefs: ReturnType<typeof providerInfo> = []
+    let docIndex: ReturnType<typeof connectedVenueDocs> = []
+    try {
+      await versions.refresh()
+      currentCode = versions.activeVersion.value?.code ?? ''
+      const relevantTo = `${t}\n${currentCode}`
+      const providers = providerInfo()
+      const briefs = [...(await connectedVenueBriefs(relevantTo)), ...(await venueBriefs(pinnedIds))]
+      const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
+      providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
+      docIndex = mergeDocIndex(connectedVenueDocs(relevantTo), venueDocs(pinnedIds))
+    } catch (err) {
+      // Keep whatever we did get. providerInfo() is synchronous and cheap, so retry
+      // it alone — losing the capability cards would make the model forget every
+      // connection the user has.
+      console.warn('[nexow] widget chat context assembly failed — building without venue docs', err)
+      try {
+        providersWithBriefs = providerInfo()
+      } catch {
+        providersWithBriefs = []
+      }
+    }
 
     // Prior turns (plain text) + the current user turn (built with context). Skip the
     // still-streaming placeholder and the current user turn (it becomes `latest`).
     const priorTurns = chatMessages.value
       .filter((m) => m.id !== userMsg.id && m.id !== asstId && !m.pending && m.content)
       .map((m) => ({ role: m.role, content: m.content }))
+    // SELF-REPAIR CONTEXT. What went wrong with the code currently running: the lint
+    // findings from the last build plus any runtime errors the sandbox reported. Both were
+    // previously dead ends — lint issues were computed and discarded, and console/runtime
+    // errors went only to the Logs tab, which nothing ever read back. So a broken widget
+    // stayed broken unless the user noticed the red chip, opened the tab, and RETYPED the
+    // error into chat from memory. Handing it to the model is the difference between an
+    // agent that can fix its own output and one that cannot see it.
+    const turnText = buildChatTurn({
+      text: t,
+      previousCode: currentCode,
+      providers: providersWithBriefs,
+      docIndex,
+      pinned,
+      knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null)
+    })
+    // Attachments turn the current turn into a content-block list (media first, then
+    // the built text). Earlier turns replay as plain text — their bytes are gone by
+    // design, and the model already answered with them in view.
+    const blocks = attachmentBlocks(staged)
     const latest = {
       role: 'user' as const,
-      content: buildChatTurn({ text: t, previousCode: currentCode, providers: providersWithBriefs, docIndex })
+      content: blocks.length ? [...blocks, { type: 'text', text: turnText }] : turnText
     }
     const apiMessages = [...priorTurns, latest]
 
@@ -184,6 +292,7 @@ export function useWidgetChat(widgetId: () => string) {
         // Platform mode records a durable build job under this widget: a disconnect
         // mid-build requeues the turn server-side instead of losing it.
         userText: t,
+        turnId,
         // The dial maps onto the AI layer's two flags: fast skips extended thinking,
         // deep raises the output effort, balanced is thinking at the model's default.
         fast: prefs.value.reasoningLevel === 'fast',
@@ -191,6 +300,9 @@ export function useWidgetChat(widgetId: () => string) {
         webSearch: prefs.value.webSearch,
         onText: (full) => patch(asstId, { content: full })
       })
+      // The model has seen the staged files — release them so the next turn starts
+      // clean. A failed turn deliberately skips this (see `staged` above).
+      if (staged.length) attachments.clear()
       const { content, options } = parseAssistantOptions(reply)
       // Store the recorded actions + reasoning on the message so the transcript of
       // what the agent DID (recognized connectors, web searches) survives — not just
@@ -220,12 +332,25 @@ export function useWidgetChat(widgetId: () => string) {
           builtVersion: true,
           versionId: built?.id,
           builtAt: built?.createdAt,
-          error: issues.length > 0
+          error: issues.length > 0,
+          // Carry the actual findings, not just a red flag. They were computed and discarded
+          // before, so a widget with no render() export or a blocked fetch() shipped as a red
+          // bubble saying "I built your chart!" with the diagnosis nowhere — the user could not
+          // see it and the next turn was never told.
+          issues: issues.length ? issues : undefined
         })
         persist()
+        // Second phase of the durable handoff: the result is now committed HERE, so the
+        // job may finally be called done. The server deliberately no longer marks it done
+        // when the stream closes — at that moment the only copy was still in this browser,
+        // and a 'done' job is one the sweep will never rescue.
+        ackTurn(turnId, built?.id)
         return { builtVersion: true }
       }
       persist()
+      // An ASK turn (a clarifying question, no code) is a completed turn too: it is
+      // persisted, so nothing needs rescuing.
+      ackTurn(turnId)
       return { builtVersion: false }
     } catch (e) {
       // A user cancel (Stop) is not an error: drop the empty placeholder and the user
@@ -249,28 +374,58 @@ export function useWidgetChat(widgetId: () => string) {
         persist()
         return null
       }
-      // A transport/network failure is transient — flag it retryable so the UI can
-      // offer a Retry button instead of a dead end.
+      // Disconnect while a durable job is still active: the turn is NOT dead — drop the
+      // pending assistant so the background-build bubble can own the tail. Painting a
+      // "Failed to fetch" card here used to disable Retry for as long as the job mirror
+      // stayed set (send/retry both no-op while `builds[widgetId]` is truthy).
+      if (builds.value[widgetId()]) {
+        chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId)
+        persist()
+        return null
+      }
+      // A transport/network failure with nothing running server-side is transient —
+      // flag it retryable so the UI can offer a Retry button instead of a dead end.
       patch(asstId, { content: e instanceof Error ? e.message : String(e), pending: false, error: true, retryable: true })
       persist()
       return null
+    } finally {
+      // Last-resort settle. Every branch above already resolves this turn's bubble,
+      // but a throw from anywhere unforeseen (or a future edit) must not be able to
+      // leave `pending: true` behind: a stranded placeholder makes hydrate() treat
+      // the thread as locally owned forever, so the panel can never be repaired by a
+      // reload-free path. Keyed on the message still being pending right now, so it
+      // cannot clobber the success or error patches.
+      // This turn is no longer in flight, whatever happened to it. Cleared here (not just
+      // in ackTurn) so a Stop pressed AFTER a failed turn can't cancel an unrelated job.
+      if (_activeTurnId === turnId) _activeTurnId = null
+      if (chatMessages.value.some((m) => m.id === asstId && m.pending)) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: true })
+        persist()
+      }
     }
   }
 
   /** Retry the last turn (after a transient failure): drop the failed assistant
    *  reply and its user message, then resend that message so a fresh turn runs. */
   async function retry(): Promise<{ builtVersion: boolean } | null> {
-    if (generating.value || builds.value[widgetId()]) return null
+    if (generating.value) return null
     // Walk back to the most recent user message (the turn that failed is last).
     let idx = -1
     for (let i = chatMessages.value.length - 1; i >= 0; i--) {
       if (chatMessages.value[i]!.role === 'user') { idx = i; break }
     }
     if (idx < 0) return null
-    const text = chatMessages.value[idx]!.content
+    const userMsg = chatMessages.value[idx]!
+    const text = userMsg.content
+    // A Failed-to-fetch (or interrupted) turn can leave the durable job "running".
+    // Cancel it and clear the local mirror BEFORE send(), which otherwise no-ops
+    // while `builds[widgetId]` is set — that was the "Retry does nothing" bug.
+    if (userMsg.turnId) ai.abort(userMsg.turnId)
+    clearBuildMirror()
     // Remove that user message and everything after it (the failed assistant bubble);
     // send() re-appends a clean pair.
     chatMessages.value = chatMessages.value.slice(0, idx)
+    persist()
     return send(text)
   }
 
@@ -303,7 +458,11 @@ export function useWidgetChat(widgetId: () => string) {
     hydrate,
     sending,
     backgroundBuilding,
-    stop: ai.abort,
+    // Stop names the live turn so the server knows the cancel was DELIBERATE. Without
+    // that, the stream cancel is indistinguishable from a tab close, and the turn was
+    // requeued — re-running the build, re-charging the gate, and resurrecting a turn this
+    // client had already retracted from the thread.
+    stop: () => ai.abort(_activeTurnId ?? undefined),
     reset,
     // Version read/actions the chat panel surfaces (compact history + restore), plus
     // the first-prompt/auto-title hooks — all from the one shared versions instance.
