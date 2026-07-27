@@ -1,5 +1,4 @@
 import { useAuth } from '~/composables/account/useAuth'
-import { useAccount } from '~/composables/ui-chrome/useAccount'
 
 export const COMMUNITY_ICON = 'i-lucide-users'
 // Real tabs are 'discover' | 'you' | 'dao'. The rest are accepted for backward
@@ -12,7 +11,6 @@ let profileNavigationTimer: number | null = null
 
 export function useCommunity() {
   const auth = useAuth()
-  const { openAccountTab } = useAccount()
   const communityOpen = usePersistedBooleanState('nexow-community-open')
   // Username whose profile is peeked inside the Community panel (null = none).
   // Set by openCommunityProfile when clicking someone else's profile from the
@@ -65,10 +63,10 @@ export function useCommunity() {
   }
 
   /** Route a profile click by context. On the dashboard: your own profile opens
-   *  the Account panel (Profile tab, which carries "View public profile"), any
-   *  other profile opens the in-panel peek — the feed stays where it was. Off
-   *  the dashboard (public /community, /p/<id>, profile pages) it navigates to
-   *  the full profile page as before. */
+   *  Community → You (your profile + editor live there now), any other profile
+   *  opens the in-panel peek — the feed stays where it was. Off the dashboard
+   *  (public /community, /p/<id>, profile pages) it navigates to the full
+   *  profile page as before. */
   function openCommunityProfile(username: string | null | undefined) {
     const handle = username?.trim().replace(/^@/, '')
     if (!handle) return
@@ -78,7 +76,7 @@ export function useCommunity() {
     if (window.location.pathname === '/') {
       const own = auth.profile.value?.username?.toLowerCase()
       if (own && own === handle.toLowerCase()) {
-        openAccountTab('profile')
+        openCommunityTab('you')
         return
       }
       communityOpen.value = true

@@ -31,7 +31,8 @@
       "feedTab": "Actividad",
       "feedEmpty": "Aquí aparecerán tus publicaciones e interacciones.",
       "editProfile": "Editar perfil",
-      "viewPublic": "Ver perfil público"
+      "viewPublic": "Ver perfil público",
+      "editBack": "Volver"
     },
     "boards": {
       "newBoard": "Nuevo tablero",

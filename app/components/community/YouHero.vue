@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// Compact own-profile hero for the You tab: identity at a glance plus jumps to
-// the full profile editor (Account → Profile) and the public page. Deliberately
+// Compact own-profile hero for the You tab: identity at a glance, the jump to
+// the public page, and the switch into the in-tab profile editor (the editable
+// profile lives HERE now — Account → Profile became Reputation). Deliberately
 // NOT the 700-line AccountPublicProfile — this is a header, not an editor.
+const emit = defineEmits<{ edit: [] }>()
+
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
-const { openAccountTab } = useAccount()
 
 const profile = computed(() => auth.profile.value)
 const name = computed(() => profile.value?.display_name || profile.value?.username || t('community.post.unnamed'))
@@ -35,7 +37,7 @@ const name = computed(() => profile.value?.display_name || profile.value?.userna
           color="neutral"
           variant="soft"
           :label="t('community.you.editProfile')"
-          @click="openAccountTab('profile')"
+          @click="emit('edit')"
         />
         <UTooltip v-if="profile?.username" :text="t('community.you.viewPublic')">
           <UButton
