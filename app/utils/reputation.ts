@@ -108,8 +108,10 @@ export function computeReputation(stats: ReputationStats): ReputationSummary {
   const achievements: AchievementState[] = ACHIEVEMENTS.map((def) => {
     const value = Math.max(0, stats[def.stat] ?? 0)
     const tier = tierFor(value, def.tiers)
-    const nextThreshold = tier >= 3 ? null : def.tiers[tier]
-    const prevThreshold = tier === 0 ? 0 : def.tiers[tier - 1]
+    // Band floors per tier: locked starts at 0, each earned tier at its threshold.
+    const floors = [0, def.tiers[0], def.tiers[1], def.tiers[2]] as const
+    const nextThreshold = tier === 3 ? null : def.tiers[tier]
+    const prevThreshold = floors[tier]
     const progress = nextThreshold === null
       ? 1
       : Math.min(1, Math.max(0, (value - prevThreshold) / (nextThreshold - prevThreshold)))
