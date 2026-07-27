@@ -195,6 +195,15 @@
         "failed": "No se pudo actualizar la publicación."
       }
     },
+    "share": {
+      "share": "Compartir",
+      "native": "Compartir vía…",
+      "email": "Correo",
+      "copyLink": "Copiar enlace",
+      "linkCopied": "Enlace copiado.",
+      "postTitle": "Publicación de {name} en Nexow",
+      "profileTitle": "Echa un vistazo a {name} en Nexow"
+    },
     "compose": {
       "placeholder": "Comparte algo con la comunidad…",
       "addMedia": "Añadir medios",
@@ -353,15 +362,6 @@
       "dashboard": "Dashboard",
       "title": "Comunidad",
       "description": "Descubre lo que la comunidad de Nexow está creando y compartiendo."
-    },
-    "share": {
-      "share": "Compartir",
-      "native": "Compartir…",
-      "email": "Correo",
-      "copyLink": "Copiar enlace",
-      "linkCopied": "Enlace copiado.",
-      "postTitle": "Publicación de {name}",
-      "profileTitle": "{name} en Nexow"
     }
   }
 }

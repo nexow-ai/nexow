@@ -195,6 +195,15 @@
         "failed": "Could not update post."
       }
     },
+    "share": {
+      "share": "Share",
+      "native": "Share via…",
+      "email": "Email",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied.",
+      "postTitle": "Post by {name} on Nexow",
+      "profileTitle": "Check out {name} on Nexow"
+    },
     "compose": {
       "placeholder": "Share something with the community…",
       "addMedia": "Add media",
@@ -353,15 +362,6 @@
       "dashboard": "Dashboard",
       "title": "Community",
       "description": "Discover what the Nexow community is building and sharing."
-    },
-    "share": {
-      "share": "Share",
-      "native": "Share…",
-      "email": "Email",
-      "copyLink": "Copy link",
-      "linkCopied": "Link copied.",
-      "postTitle": "Post by {name}",
-      "profileTitle": "{name} on Nexow"
     }
   }
 }
