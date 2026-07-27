@@ -323,7 +323,7 @@
       },
       "databaseUseQuery": {
         "title": "SQL venues use ctx.data.query",
-        "description": "Postgres and ClickHouse are not candle feeds — read them with read-only SQL via ctx.data.query({ sql, provider })."
+        "description": "Postgres and ClickHouse are not candle feeds — read them with read-only SQL via ctx.data.query({'{'} sql, provider {'}'})."
       },
       "getVenueDocTool": {
         "title": "Codegen reads venue docs",

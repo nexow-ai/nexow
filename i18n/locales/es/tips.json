@@ -323,7 +323,7 @@
       },
       "databaseUseQuery": {
         "title": "Venues SQL usan ctx.data.query",
-        "description": "Postgres y ClickHouse no son feeds de velas — léelos con SQL de solo lectura vía ctx.data.query({ sql, provider })."
+        "description": "Postgres y ClickHouse no son feeds de velas — léelos con SQL de solo lectura vía ctx.data.query({'{'} sql, provider {'}'})."
       },
       "getVenueDocTool": {
         "title": "El codegen lee docs de venues",
