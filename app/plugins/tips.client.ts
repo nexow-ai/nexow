@@ -1,7 +1,9 @@
 // Periodic product tips as toasts. Starts once the workspace is ready, fires
 // every 5 minutes, skips when the tab is hidden, and avoids repeating the
 // last tip. Titles/descriptions come from the `tips` i18n namespace.
+import { h } from 'vue'
 import type { Composer } from 'vue-i18n'
+import UBadge from '@nuxt/ui/components/Badge.vue'
 import { TIP_CATALOG, TIP_INTERVAL_MS, TIP_TOAST_DURATION_MS } from '~/tips/catalog'
 import { bootState } from '~/composables/account/useAppBoot'
 
@@ -33,7 +35,16 @@ export default defineNuxtPlugin((nuxtApp) => {
     lastTipId = tip.id
 
     toast.add({
-      title: t(`tips.items.${tip.id}.title`),
+      title: h('div', { class: 'flex items-center justify-between gap-2' }, [
+        h('span', { class: 'min-w-0' }, t(`tips.items.${tip.id}.title`)),
+        h(UBadge, {
+          label: t('tips.badge'),
+          color: 'primary',
+          variant: 'soft',
+          size: 'xs',
+          class: 'shrink-0 uppercase tracking-wider'
+        })
+      ]),
       description: t(`tips.items.${tip.id}.description`),
       icon: tip.icon,
       color: 'neutral',
