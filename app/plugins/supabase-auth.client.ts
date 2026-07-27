@@ -85,18 +85,21 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   /** Re-populate useSupabaseUser when a live session briefly lost its claims ref. */
   function recoverClaimsFromSession(): void {
-    void client.auth.getClaims().then(({ data }) => {
+    void client.auth.getClaims().then(async ({ data }) => {
       if (data?.claims && !user.value) {
         user.value = data.claims
         return
       }
-      // getClaims can lag; seed a minimal identity from the session user so boot
+      // getClaims can lag; seed a minimal identity from the auth user so boot
       // can proceed instead of bouncing wall→hydrate (splash restart).
-      const s = session.value
-      if (s?.user?.id && !user.value) {
+      // useSupabaseSession is typed as Omit<Session, 'user'> (claims-first API).
+      if (user.value) return
+      const { data: sessionData } = await client.auth.getSession()
+      const authUser = sessionData.session?.user
+      if (authUser?.id && !user.value) {
         user.value = {
-          sub: s.user.id,
-          email: s.user.email
+          sub: authUser.id,
+          email: authUser.email
         } as NonNullable<typeof user.value>
       }
     })
