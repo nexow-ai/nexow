@@ -84,7 +84,7 @@ describe('AccountReputationTab', () => {
     expect(text).toContain('0/1')
     // Pioneer (40-day-old account) is earned at silver.
     expect(text).toContain('Pioneer')
-    // 11 achievements total, some earned.
-    expect(text).toMatch(/\d+\/11 earned/)
+    // 18 achievements total, some earned.
+    expect(text).toMatch(/\d+\/18 earned/)
   })
 })

@@ -38,9 +38,17 @@
           "title": "Conversador",
           "desc": "Escribe comentarios por toda la comunidad."
         },
+        "hypeTrain": {
+          "title": "Tren del hype",
+          "desc": "Haz que la gente discuta (con educación) bajo tus posts."
+        },
         "magnet": {
           "title": "Imán",
           "desc": "Haz crecer tus seguidores."
+        },
+        "socialButterfly": {
+          "title": "Mariposa social",
+          "desc": "Sigue a media internet. Sin remordimientos."
         },
         "innerCircle": {
           "title": "Círculo íntimo",
@@ -65,6 +73,26 @@
         "automator": {
           "title": "Automatizador",
           "desc": "Despliega bots que trabajen por ti."
+        },
+        "bugHunter": {
+          "title": "Cazabichos",
+          "desc": "Envía reportes a la comunidad. Aplasta lo raro."
+        },
+        "cheerleader": {
+          "title": "Animador/a",
+          "desc": "Lanza me gusta como confeti. Alguien tiene que hacerlo."
+        },
+        "emojiSommelier": {
+          "title": "Sumiller de emojis",
+          "desc": "Reacciona con estilo. Empareja 🔥 con el post correcto."
+        },
+        "nightOwl": {
+          "title": "Búho nocturno",
+          "desc": "Publica mientras los gráficos duermen (00:00–05:00 UTC)."
+        },
+        "penPal": {
+          "title": "Amigo por carta",
+          "desc": "Abre DMs. Sé la energía del grupo de todos."
         }
       },
       "maxTier": "Al máximo",

@@ -11,12 +11,19 @@ export interface ReputationStats {
   commentsReceived: number
   commentsWritten: number
   followers: number
+  following: number
   contacts: number
   widgetsBuilt: number
   assetsPublished: number
   installsReceived: number
   boards: number
   bots: number
+  likesGiven: number
+  reactionsGiven: number
+  reportsFiled: number
+  /** Posts created between 00:00–04:59 UTC. */
+  nightPosts: number
+  dmThreads: number
   accountAgeDays: number
 }
 
@@ -37,28 +44,40 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'storyteller', icon: 'i-lucide-square-pen', stat: 'posts', tiers: [1, 10, 50] },
   { id: 'crowdPleaser', icon: 'i-lucide-heart', stat: 'likesReceived', tiers: [10, 100, 1000] },
   { id: 'conversationalist', icon: 'i-lucide-message-circle', stat: 'commentsWritten', tiers: [10, 100, 500] },
+  { id: 'hypeTrain', icon: 'i-lucide-megaphone', stat: 'commentsReceived', tiers: [10, 100, 500] },
   { id: 'magnet', icon: 'i-lucide-users', stat: 'followers', tiers: [5, 25, 100] },
+  { id: 'socialButterfly', icon: 'i-lucide-sparkles', stat: 'following', tiers: [10, 50, 200] },
   { id: 'innerCircle', icon: 'i-lucide-handshake', stat: 'contacts', tiers: [3, 10, 25] },
   { id: 'architect', icon: 'i-lucide-blocks', stat: 'widgetsBuilt', tiers: [1, 10, 50] },
   { id: 'shipwright', icon: 'i-lucide-package', stat: 'assetsPublished', tiers: [1, 5, 20] },
   { id: 'sensation', icon: 'i-lucide-flame', stat: 'installsReceived', tiers: [10, 100, 1000] },
   { id: 'curator', icon: 'i-lucide-layout-dashboard', stat: 'boards', tiers: [1, 5, 15] },
-  { id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10] }
+  { id: 'automator', icon: 'i-lucide-bot', stat: 'bots', tiers: [1, 3, 10] },
+  { id: 'bugHunter', icon: 'i-lucide-bug', stat: 'reportsFiled', tiers: [1, 5, 25] },
+  { id: 'cheerleader', icon: 'i-lucide-party-popper', stat: 'likesGiven', tiers: [25, 250, 1000] },
+  { id: 'emojiSommelier', icon: 'i-lucide-smile-plus', stat: 'reactionsGiven', tiers: [10, 100, 500] },
+  { id: 'nightOwl', icon: 'i-lucide-moon', stat: 'nightPosts', tiers: [1, 15, 75] },
+  { id: 'penPal', icon: 'i-lucide-mail', stat: 'dmThreads', tiers: [1, 10, 40] }
 ] as const
 
-/** Raw-activity weights (points per unit). */
+/** Raw-activity weights (points per unit). nightPosts is badge-only (subset of posts). */
 const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   posts: 5,
   likesReceived: 2,
   commentsReceived: 1,
   commentsWritten: 1,
   followers: 3,
+  following: 1,
   contacts: 2,
   widgetsBuilt: 5,
   assetsPublished: 25,
   installsReceived: 10,
   boards: 10,
-  bots: 15
+  bots: 15,
+  likesGiven: 1,
+  reactionsGiven: 1,
+  reportsFiled: 10,
+  dmThreads: 5
 }
 
 /** Flat bonus per achievement tier earned. */

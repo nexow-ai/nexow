@@ -12,12 +12,18 @@ function stats(over: Partial<ReputationStats> = {}): ReputationStats {
     commentsReceived: 0,
     commentsWritten: 0,
     followers: 0,
+    following: 0,
     contacts: 0,
     widgetsBuilt: 0,
     assetsPublished: 0,
     installsReceived: 0,
     boards: 0,
     bots: 0,
+    likesGiven: 0,
+    reactionsGiven: 0,
+    reportsFiled: 0,
+    nightPosts: 0,
+    dmThreads: 0,
     accountAgeDays: 0,
     ...over
   }
@@ -90,5 +96,18 @@ describe('computeReputation', () => {
   it('account age drives the pioneer badge', () => {
     const summary = computeReputation(stats({ accountAgeDays: 30 }))
     expect(achievement(summary, 'pioneer').tier).toBe(2)
+  })
+
+  it('bug hunter tiers off filed community reports', () => {
+    const bronze = computeReputation(stats({ reportsFiled: 1 }))
+    expect(achievement(bronze, 'bugHunter').tier).toBe(1)
+    const gold = computeReputation(stats({ reportsFiled: 25 }))
+    expect(achievement(gold, 'bugHunter').tier).toBe(3)
+  })
+
+  it('night owl ignores daytime posts', () => {
+    const summary = computeReputation(stats({ posts: 50, nightPosts: 1 }))
+    expect(achievement(summary, 'nightOwl').tier).toBe(1)
+    expect(achievement(summary, 'storyteller').tier).toBe(3)
   })
 })
