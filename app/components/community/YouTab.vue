@@ -27,8 +27,46 @@ const profile = computed(() => auth.profile.value)
 // compact hero sits, collapsing back when the form saves or cancels.
 const editingProfile = ref(false)
 
+// Scroll-linked hero collapse (0 = full profile header, 1 = single-row chrome).
+// Driven by the feed/board scroller — the hero sits outside that scroller so
+// shrinking it can't feedback into scrollTop.
+const heroCollapse = ref(0)
+const HERO_COLLAPSE_DISTANCE = 120
+const feedScroller = ref<HTMLElement | null>(null)
+const boardView = ref<{ $el?: HTMLElement } | null>(null)
+
+function collapseFromScrollTop(scrollTop: number) {
+  heroCollapse.value = Math.min(1, Math.max(0, scrollTop / HERO_COLLAPSE_DISTANCE))
+}
+
+function onContentScroll(event: Event) {
+  const el = event.target
+  if (!(el instanceof HTMLElement)) return
+  collapseFromScrollTop(el.scrollTop)
+}
+
+function syncHeroCollapse() {
+  if (editingProfile.value) {
+    heroCollapse.value = 0
+    return
+  }
+  if (innerTab.value === 'feed') {
+    collapseFromScrollTop(feedScroller.value?.scrollTop ?? 0)
+    return
+  }
+  const scroller = boardView.value?.$el?.querySelector?.('.board-scroller')
+  collapseFromScrollTop(scroller instanceof HTMLElement ? scroller.scrollTop : 0)
+}
+
 // 'feed' or a board id.
 const innerTab = ref<string>('feed')
+
+// Re-read the active scroller after tab/editor swaps (scroll position may be
+// preserved on the feed while the board mounts fresh at 0).
+watch([innerTab, editingProfile], async () => {
+  await nextTick()
+  syncHeroCollapse()
+})
 
 const activeBoard = computed(() =>
   boardsStore.boards.value.find((board) => board.id === innerTab.value) ?? null
@@ -158,10 +196,24 @@ onBeforeUnmount(() => observer?.disconnect())
         @editing-change="(editing: boolean) => { if (!editing) editingProfile = false }"
       />
     </div>
-    <CommunityYouHero v-else @edit="editingProfile = true" />
+    <CommunityYouHero
+      v-else
+      :collapse="heroCollapse"
+      @edit="editingProfile = true"
+    />
 
-    <!-- Reputation at a glance: level + points + earned badges → full wall -->
-    <AccountReputationStrip />
+    <!-- Reputation at a glance: level + points + earned badges → full wall.
+         Compresses with the hero so the collapsed chrome is a single header. -->
+    <div
+      class="shrink-0 overflow-hidden"
+      :style="{
+        maxHeight: editingProfile ? undefined : `${3 * (1 - heroCollapse)}rem`,
+        opacity: editingProfile ? 1 : String(1 - heroCollapse),
+        pointerEvents: !editingProfile && heroCollapse > 0.85 ? 'none' : undefined
+      }"
+    >
+      <AccountReputationStrip />
+    </div>
 
     <!-- Feed + one tab per board + inline create -->
     <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
@@ -210,16 +262,23 @@ onBeforeUnmount(() => observer?.disconnect())
     <!-- Active board -->
     <CommunityBoardView
       v-if="activeBoard"
+      ref="boardView"
       :key="activeBoard.id"
       :board="activeBoard"
       :items="boardsStore.itemsFor(activeBoard.id)"
       owner
       class="min-h-0 flex-1"
       @deleted="innerTab = 'feed'"
+      @scroll="onContentScroll"
     />
 
     <!-- Merged activity feed -->
-    <div v-else class="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+    <div
+      v-else
+      ref="feedScroller"
+      class="min-h-0 flex-1 overflow-y-auto px-3 py-3"
+      @scroll="onContentScroll"
+    >
       <div
         v-if="activity.loading.value && !activity.items.value.length"
         class="flex justify-center py-8"

@@ -15,7 +15,11 @@ const props = withDefaults(defineProps<{
   owner?: boolean
 }>(), { owner: false })
 
-const emit = defineEmits<{ deleted: [] }>()
+const emit = defineEmits<{
+  deleted: []
+  /** Bubbles the board scroller's scroll so hosts (You tab) can collapse chrome. */
+  scroll: [event: Event]
+}>()
 
 const { t } = useI18n({ useScope: 'global' })
 const boardsStore = useProfileBoards()
@@ -230,7 +234,7 @@ const boardMenu = computed(() => [[
       </template>
     </div>
 
-    <div class="board-scroller min-h-0 flex-1 overflow-y-auto">
+    <div class="board-scroller min-h-0 flex-1 overflow-y-auto" @scroll="emit('scroll', $event)">
       <div
         v-if="!items.length"
         class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center"
