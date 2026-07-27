@@ -13,7 +13,7 @@
 // cloud data is in memory, 'ready' mounts the workspace.
 
 import { ACCOUNT_SWITCH_TOAST_ID, isAccountSwitchInProgress } from '~/composables/account/useAccounts'
-import { setBootState, setBootRetry } from '~/composables/account/useAppBoot'
+import { bootState, setBootState, setBootRetry } from '~/composables/account/useAppBoot'
 import { setSyncSession } from '~/sync/session'
 import { setStorageMode, type StorageMode } from '~/sync/mode'
 import { installLocalMirrorReplication } from '~/sync/localMirror'
@@ -54,6 +54,7 @@ const PANEL_SETTING_KEYS = ['nexow-panels-hidden', 'nexow-panel-button-labels'] 
 export default defineNuxtPlugin((nuxtApp) => {
   const client = useSupabaseClient()
   const user = useSupabaseUser()
+  const session = useSupabaseSession()
   const { loadProfile, profile } = useAuth()
   const { open, openAuth } = useAuthModal()
   const aiProvider = useAiProviderPrompt()
@@ -77,8 +78,42 @@ export default defineNuxtPlugin((nuxtApp) => {
   if (pendingExchange) {
     exchangeTimer = setTimeout(() => {
       pendingExchange = false
-      if (!user.value) setBootState('wall')
+      // Session cookie can exist before claims populate — don't wall on a live session.
+      if (!user.value && !session.value) setBootState('wall')
     }, PKCE_SETTLE_TIMEOUT_MS)
+  }
+
+  /** Re-populate useSupabaseUser when a live session briefly lost its claims ref. */
+  function recoverClaimsFromSession(): void {
+    void client.auth.getClaims().then(({ data }) => {
+      if (data?.claims && !user.value) {
+        user.value = data.claims
+        return
+      }
+      // getClaims can lag; seed a minimal identity from the session user so boot
+      // can proceed instead of bouncing wall→hydrate (splash restart).
+      const s = session.value
+      if (s?.user?.id && !user.value) {
+        user.value = {
+          sub: s.user.id,
+          email: s.user.email
+        } as NonNullable<typeof user.value>
+      }
+    })
+  }
+
+  /** Show the auth wall only when there is truly no session (not a claims flicker). */
+  function wallIfSignedOut(): void {
+    if (user.value || session.value || pendingExchange) return
+    void client.auth.getSession().then(({ data }) => {
+      if (user.value || pendingExchange) return
+      if (data.session) {
+        session.value = data.session
+        recoverClaimsFromSession()
+        return
+      }
+      setBootState('wall')
+    })
   }
 
   function reloadJsonLocalState(key: string, fallback: Record<string, boolean> = {}) {
@@ -209,70 +244,93 @@ export default defineNuxtPlugin((nuxtApp) => {
   // hydration — retry after a failed switch, or a re-sign-in as a different user
   // via the sanctioned re-auth modal. Those boots must tear down and rehydrate.
   let bootedOnce = false
+  /** Account id of the in-flight or last-finished boot — coalesces claims refreshes. */
+  let bootedUid: string | null = null
+  let bootInFlight: Promise<void> | null = null
 
   /** The cloud boot: resolve mode → migrate legacy copies → hydrate → go live. */
   async function bootForUser(u: { sub?: string; id?: string }): Promise<void> {
+    const uid = userId(u)
+    if (!uid) return
+
+    // Same account already live or hydrating — a JWT/claims refresh is not a new
+    // sign-in. Re-running hydrate here unmounts the workspace and restarts the
+    // splash (wall→hydrating restore), which reads as the page loading twice.
+    if (bootedUid === uid && bootInFlight) return bootInFlight
+    if (bootedUid === uid && ['ready', 'hydrating'].includes(bootState())) return
+
+    const rebooting = bootedOnce
+    bootedOnce = true
+    bootedUid = uid
     setBootState('hydrating')
-    try {
-      const prof = profile.value as { storage_mode?: string } | null
-      if (!prof) {
-        // FAIL CLOSED: a failed/empty profile read must never default to 'cloud' —
-        // that would run the legacy migration and upload a privacy-mode account's
-        // device-only workspace (credentials included) to Supabase. Error + retry
-        // (which re-reads the profile) instead of guessing.
-        throw new Error('Your account profile could not be loaded — check your connection and retry')
-      }
-      const mode = (prof.storage_mode ?? 'cloud') as StorageMode
-      const rebooting = bootedOnce
-      bootedOnce = true
-      if (rebooting) {
-        // Drop every trace of the previously-hydrated account before hydrating this
-        // one: late persist debounces, replication state (queued writes were flushed
-        // by whoever tore the old session down), and the plaintext vault cache.
-        const { cancelWorkspacesPersist } = await import('~/composables/widgets/useDashboards')
-        cancelWorkspacesPersist()
-        teardownCloudReplication()
-        resetVaultSecretsCache()
-      }
-      // Singletons still hold the previous account's workspace on a re-boot — they
-      // are re-read from the fresh mirrors/cache BEFORE mounting, or the first
-      // persist would push the old account's blob into this account's rows.
-      const rehydrate = async () => {
-        const { rehydrateWorkspace } = await import('~/composables/account/rehydrateWorkspace')
-        await rehydrateWorkspace()
-      }
-      if (mode === 'local') {
-        // Privacy mode: the device IS the store — boot exactly like the old
-        // local-first app. (The privacy flows manage banking/restores.)
+
+    const run = (async () => {
+      try {
+        const prof = profile.value as { storage_mode?: string } | null
+        if (!prof) {
+          // FAIL CLOSED: a failed/empty profile read must never default to 'cloud' —
+          // that would run the legacy migration and upload a privacy-mode account's
+          // device-only workspace (credentials included) to Supabase. Error + retry
+          // (which re-reads the profile) instead of guessing.
+          throw new Error('Your account profile could not be loaded — check your connection and retry')
+        }
+        const mode = (prof.storage_mode ?? 'cloud') as StorageMode
+        if (rebooting) {
+          // Drop every trace of the previously-hydrated account before hydrating this
+          // one: late persist debounces, replication state (queued writes were flushed
+          // by whoever tore the old session down), and the plaintext vault cache.
+          const { cancelWorkspacesPersist } = await import('~/composables/widgets/useDashboards')
+          cancelWorkspacesPersist()
+          teardownCloudReplication()
+          resetVaultSecretsCache()
+        }
+        // Singletons still hold the previous account's workspace on a re-boot — they
+        // are re-read from the fresh mirrors/cache BEFORE mounting, or the first
+        // persist would push the old account's blob into this account's rows.
+        const rehydrate = async () => {
+          const { rehydrateWorkspace } = await import('~/composables/account/rehydrateWorkspace')
+          await rehydrateWorkspace()
+        }
+        if (mode === 'local') {
+          // Privacy mode: the device IS the store — boot exactly like the old
+          // local-first app. (The privacy flows manage banking/restores.)
+          setStorageMode('local')
+          if (rebooting) await rehydrate()
+          setBootState('ready')
+          return
+        }
+        // Legacy copies migrate while the store seams still read IndexedDB.
         setStorageMode('local')
+        await migrateLegacyIfNeeded()
+        setStorageMode('cloud')
+        const panelSettings = !rebooting ? capturePanelSettings() : []
+        installLocalMirrorReplication()
+        await hydrateFromCloud()
+        if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
         if (rebooting) await rehydrate()
+        startDocFeed(uid)
+        // Layout: the dedicated workspace_layouts row is the source of truth for
+        // signed-in cloud users — reconcile (remote wins, absent row seeded from
+        // the device cache) and go live BEFORE the app is declared ready.
+        {
+          const { startLayoutSync } = await import('~/sync/layoutSync')
+          const { adoptWorkspacesBlob } = await import('~/sync/replicator')
+          await startLayoutSync(uid, adoptWorkspacesBlob)
+        }
         setBootState('ready')
-        return
+      } catch (err) {
+        // An involuntary sign-out mid-hydration must land on the wall (a retry with
+        // no user is inert); everything else surfaces the retryable error screen.
+        if (!user.value && !session.value) setBootState('wall')
+        else setBootState('error', err instanceof Error ? err.message : String(err))
       }
-      // Legacy copies migrate while the store seams still read IndexedDB.
-      setStorageMode('local')
-      await migrateLegacyIfNeeded()
-      setStorageMode('cloud')
-      const panelSettings = !rebooting ? capturePanelSettings() : []
-      installLocalMirrorReplication()
-      await hydrateFromCloud()
-      if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
-      if (rebooting) await rehydrate()
-      startDocFeed(userId(u) ?? '')
-      // Layout: the dedicated workspace_layouts row is the source of truth for
-      // signed-in cloud users — reconcile (remote wins, absent row seeded from
-      // the device cache) and go live BEFORE the app is declared ready.
-      {
-        const { startLayoutSync } = await import('~/sync/layoutSync')
-        const { adoptWorkspacesBlob } = await import('~/sync/replicator')
-        await startLayoutSync(userId(u) ?? '', adoptWorkspacesBlob)
-      }
-      setBootState('ready')
-    } catch (err) {
-      // An involuntary sign-out mid-hydration must land on the wall (a retry with
-      // no user is inert); everything else surfaces the retryable error screen.
-      if (!user.value) setBootState('wall')
-      else setBootState('error', err instanceof Error ? err.message : String(err))
+    })()
+
+    bootInFlight = run
+    try {
+      await run
+    } finally {
+      if (bootInFlight === run) bootInFlight = null
     }
   }
   /** bootForUser runs in promise continuations (loadProfile().then, retry) where
@@ -339,8 +397,11 @@ export default defineNuxtPlugin((nuxtApp) => {
             // swap; double-hydrating here would race it. The RESET path boots too:
             // the set-password modal overlays the hydrating/ready app — without a
             // boot the splash never settles and the modal has no mounted host.
+            const alreadyLive = !!uid && bootedUid === uid && bootState() === 'ready'
             await bootWithContext(u)
-            aiProvider.queueOnSignIn()
+            // Claims flickers re-enter this branch; don't re-queue the AI-provider
+            // prompt for an account that is already up.
+            if (!alreadyLive) aiProvider.queueOnSignIn()
           }
         })
         if (isReset) {
@@ -349,14 +410,35 @@ export default defineNuxtPlugin((nuxtApp) => {
         }
       } else if (!u && prev) {
         if (accounts.isAdding()) accounts.cancelAddIfAborted()
-        // Involuntary session loss (expiry/revocation) — NOT the user's logout flow
-        // (which wipes and reloads itself). Stop replicating and show the wall;
-        // local data is left alone so a flaky refresh can't destroy anything.
-        stopDocFeed()
-        setBootState('wall')
+        // Claims can clear briefly during token refresh / getClaims races while the
+        // session cookie is still valid. Confirm before tearing the workspace down —
+        // a false wall→hydrate bounce restarts the splash and looks like a double load.
+        if (session.value) {
+          recoverClaimsFromSession()
+          return
+        }
+        void client.auth.getSession().then(({ data }) => {
+          if (user.value) return
+          if (data.session) {
+            session.value = data.session
+            recoverClaimsFromSession()
+            return
+          }
+          // Involuntary session loss (expiry/revocation) — NOT the user's logout flow
+          // (which wipes and reloads itself). Stop replicating and show the wall;
+          // local data is left alone so a flaky refresh can't destroy anything.
+          stopDocFeed()
+          bootedUid = null
+          setBootState('wall')
+        })
       } else if (!u && !pendingExchange) {
-        // First boot, signed out: the wall.
-        setBootState('wall')
+        // First boot with no claims yet: stay pending while a session may still be
+        // attaching claims. Only wall once we're sure there is no session.
+        if (session.value) {
+          recoverClaimsFromSession()
+          return
+        }
+        wallIfSignedOut()
       }
     },
     { immediate: true }

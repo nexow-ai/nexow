@@ -91,9 +91,12 @@ export default defineNuxtPlugin((nuxtApp) => {
     })
   }
 
-  watch(bootState, (state, prev) => {
-    if (state === 'hydrating' && (wallDismissed || prev === 'wall')) {
-      // Cancel any in-flight wall dismiss paint; splash is coming back.
+  watch(bootState, (state) => {
+    // Only restore when the splash was actually soft-dismissed for the wall.
+    // A brief pending→wall→hydrating race (session present, claims lagging) used
+    // to call restore whenever prev==='wall', which RESET the progress bar to 0%
+    // and read as a second full load even though the overlay never left.
+    if (state === 'hydrating' && wallDismissed) {
       paintToken++
       surfaceReady = false
       wallDismissed = false
