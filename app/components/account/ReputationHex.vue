@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // The hexagon medallion shared by every reputation surface: tier-colored for
-// badges (bronze/silver/gold, gray when locked) and level-colored for the
-// score header (platinum/legend included). Earned variants carry the periodic
-// shine sweep; `--d` on the host staggers it.
+// badges (bronze/silver/gold, gray when locked), rare/legend for prestige
+// medals, and level-colored for the score header (platinum/legend included).
+// Earned variants carry the periodic shine sweep; `--d` on the host staggers it.
 const props = withDefaults(defineProps<{
   icon: string
-  variant?: 'locked' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'legend'
+  variant?: 'locked' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'rare' | 'legend'
   size?: 'sm' | 'md' | 'lg'
 }>(), {
   variant: 'locked',
@@ -57,6 +57,11 @@ const iconClass = computed(() => SIZE_CLASSES[props.size][1])
 .hex--platinum {
   background: linear-gradient(140deg, #9be3e0, #4d9aa8);
   color: #0d2b30;
+}
+
+.hex--rare {
+  background: linear-gradient(140deg, #6eb6f5, #2f6fd6);
+  color: #eff6ff;
 }
 
 .hex--legend {

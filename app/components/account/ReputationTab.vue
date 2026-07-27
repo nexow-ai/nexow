@@ -137,6 +137,49 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
         </UTooltip>
       </div>
 
+      <!-- Rare medals: hard single-threshold badges past gold -->
+      <div class="flex items-center justify-between px-0.5 pt-1">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">
+          {{ t('account.reputation.rare') }}
+        </p>
+        <span class="text-[11px] tabular-nums text-dimmed">
+          {{ t('account.reputation.earnedCount', { earned: summary.rareEarned, total: summary.rare.length }) }}
+        </span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <UTooltip
+          v-for="(medal, index) in summary.rare"
+          :key="medal.id"
+          :text="t(`account.reputation.achievements.${medal.id}.desc`)"
+        >
+          <div
+            class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center"
+            :class="medal.earned ? 'badge--rare' : 'badge--locked'"
+            :style="{ '--d': `${(summary.achievements.length + index) * 45}ms` }"
+          >
+            <AccountReputationHex :icon="medal.icon" :variant="medal.earned ? 'rare' : 'locked'" />
+            <p class="text-[12px] font-semibold leading-tight" :class="medal.earned ? 'text-highlighted' : 'text-muted'">
+              {{ t(`account.reputation.achievements.${medal.id}.title`) }}
+            </p>
+            <template v-if="!medal.earned">
+              <span class="h-1 w-full max-w-24 overflow-hidden rounded-full bg-elevated">
+                <span
+                  class="block h-full rounded-full bg-primary/35"
+                  :style="{ width: `${Math.round(medal.progress * 100)}%` }"
+                />
+              </span>
+              <span class="text-[10px] tabular-nums text-dimmed">
+                {{ t('account.reputation.progressOf', { value: medal.value.toLocaleString(), next: medal.threshold.toLocaleString() }) }}
+              </span>
+            </template>
+            <span v-else class="rare-earned text-[10px] font-medium">
+              {{ t('account.reputation.rareUnlocked') }}
+            </span>
+          </div>
+        </UTooltip>
+      </div>
+
       <!-- Legendary medals: single ultra-threshold prestige badges -->
       <div class="flex items-center justify-between px-0.5 pt-1">
         <p class="text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">
@@ -156,7 +199,7 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
           <div
             class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center"
             :class="medal.earned ? 'badge--legendary' : 'badge--locked'"
-            :style="{ '--d': `${(summary.achievements.length + index) * 45}ms` }"
+            :style="{ '--d': `${(summary.achievements.length + summary.rare.length + index) * 45}ms` }"
           >
             <AccountReputationHex :icon="medal.icon" :variant="medal.earned ? 'legend' : 'locked'" />
             <p class="text-[12px] font-semibold leading-tight" :class="medal.earned ? 'text-highlighted' : 'text-muted'">
@@ -204,6 +247,16 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
 
 .badge--locked {
   opacity: 0.85;
+}
+
+/* Earned rare medal: sapphire wash matching the hex--rare gradient. */
+.badge--rare {
+  border-color: color-mix(in oklch, #2f6fd6 45%, var(--ui-border));
+  background: linear-gradient(180deg, color-mix(in oklch, #2f6fd6 14%, transparent), transparent 70%);
+}
+
+.rare-earned {
+  color: color-mix(in oklch, #6eb6f5 70%, var(--ui-text));
 }
 
 /* Earned legendary medal: purple wash matching the hex--legend gradient. */

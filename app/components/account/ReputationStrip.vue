@@ -20,6 +20,10 @@ const earned = computed(() =>
   summary.value?.achievements.filter((achievement) => achievement.tier > 0) ?? []
 )
 
+const earnedRare = computed(() =>
+  summary.value?.rare.filter((medal) => medal.earned) ?? []
+)
+
 const earnedLegendary = computed(() =>
   summary.value?.legendary.filter((medal) => medal.earned) ?? []
 )
@@ -46,13 +50,20 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
     </span>
 
     <span class="flex min-w-0 flex-1 items-center justify-end gap-1 overflow-x-auto">
-      <template v-if="earned.length || earnedLegendary.length">
+      <template v-if="earned.length || earnedRare.length || earnedLegendary.length">
         <UTooltip
           v-for="medal in earnedLegendary"
           :key="medal.id"
           :text="t(`account.reputation.achievements.${medal.id}.title`)"
         >
           <AccountReputationHex :icon="medal.icon" variant="legend" size="sm" />
+        </UTooltip>
+        <UTooltip
+          v-for="medal in earnedRare"
+          :key="medal.id"
+          :text="t(`account.reputation.achievements.${medal.id}.title`)"
+        >
+          <AccountReputationHex :icon="medal.icon" variant="rare" size="sm" />
         </UTooltip>
         <UTooltip
           v-for="badge in earned"

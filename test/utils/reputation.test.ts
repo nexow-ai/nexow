@@ -3,7 +3,7 @@
 // points with progress toward the next.
 
 import { describe, it, expect } from 'vitest'
-import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, REPUTATION_LEVELS, computeReputation, diffTierUnlocks, seenTiersFrom, type ReputationStats } from '~/utils/reputation'
+import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS, REPUTATION_LEVELS, computeReputation, diffTierUnlocks, seenTiersFrom, type ReputationStats } from '~/utils/reputation'
 
 function stats(over: Partial<ReputationStats> = {}): ReputationStats {
   return {
@@ -32,6 +32,12 @@ function stats(over: Partial<ReputationStats> = {}): ReputationStats {
 function achievement(summary: ReturnType<typeof computeReputation>, id: string) {
   const found = summary.achievements.find((a) => a.id === id)
   if (!found) throw new Error(`achievement ${id} missing`)
+  return found
+}
+
+function rare(summary: ReturnType<typeof computeReputation>, id: string) {
+  const found = summary.rare.find((medal) => medal.id === id)
+  if (!found) throw new Error(`rare ${id} missing`)
   return found
 }
 
@@ -148,6 +154,41 @@ describe('legendary medals', () => {
     const summary = computeReputation(stats({ widgetsBuilt: 50 }))
     expect(achievement(summary, 'architect').tier).toBe(3)
     expect(legendary(summary, 'grandArchitect').earned).toBe(false)
+  })
+
+})
+
+describe('rare medals', () => {
+  it('are all locked on a blank account', () => {
+    const summary = computeReputation(stats())
+    expect(summary.rare).toHaveLength(RARE_ACHIEVEMENTS.length)
+    expect(summary.rareEarned).toBe(0)
+    expect(summary.rare.every((medal) => !medal.earned && medal.progress === 0)).toBe(true)
+  })
+
+  it('sit far past their gold tiers and award the rare bonus', () => {
+    // Gold storyteller is 50 posts; oracle needs 500.
+    const atGold = computeReputation(stats({ posts: 50 }))
+    expect(achievement(atGold, 'storyteller').tier).toBe(3)
+    expect(rare(atGold, 'oracle').earned).toBe(false)
+
+    // 500 posts: activity + storyteller gold + rare bonus (not legendary).
+    const atRare = computeReputation(stats({ posts: 500 }))
+    expect(rare(atRare, 'oracle').earned).toBe(true)
+    expect(rare(atRare, 'oracle').progress).toBe(1)
+    expect(atRare.rareEarned).toBe(1)
+    expect(atRare.legendaryEarned).toBe(0)
+    expect(atRare.points).toBe(500 * 5 + 3 * 20 + 100)
+  })
+
+  it('rare crossings announce once, flagged rare', () => {
+    const before = computeReputation(stats({ posts: 100 }))
+    const seen = seenTiersFrom(before)
+    const after = computeReputation(stats({ posts: 500 }))
+    const unlocks = diffTierUnlocks(seen, after)
+    expect(unlocks).toHaveLength(1)
+    expect(unlocks[0]).toMatchObject({ id: 'oracle', rare: true })
+    expect(seenTiersFrom(after)).toMatchObject({ storyteller: 3, oracle: 3 })
   })
 })
 

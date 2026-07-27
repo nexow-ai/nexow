@@ -1,10 +1,10 @@
 // Reputation scoring: pure math over a snapshot of the user's Nexow activity.
 // GitHub-achievements-style: each achievement has three tiers (bronze → silver
-// → gold thresholds on one stat), plus one-shot legendary medals with a single
-// ultra threshold; points are a weighted sum of raw activity plus a bonus per
-// earned tier or medal; levels bucket total points. Client-computed from data
-// the user can already read — private to the owner (a server-side public
-// version can layer on later without changing these shapes).
+// → gold thresholds on one stat), plus one-shot rare and legendary medals with
+// a single hard threshold; points are a weighted sum of raw activity plus a
+// bonus per earned tier or medal; levels bucket total points. Client-computed
+// from data the user can already read — private to the owner (a server-side
+// public version can layer on later without changing these shapes).
 
 export interface ReputationStats {
   posts: number
@@ -61,17 +61,35 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'penPal', icon: 'i-lucide-mail', stat: 'dmThreads', tiers: [1, 10, 40] }
 ] as const
 
-export interface LegendaryDef {
+/** Single-threshold prestige medal (rare or legendary). */
+export interface PrestigeDef {
   id: string
   icon: string
   stat: keyof ReputationStats
-  /** Single ultra threshold, far beyond the gold tier on the same stat. */
+  /** Single hard threshold, past the gold tier on the same stat. */
   threshold: number
 }
 
-// One-shot prestige medals: no tiers, just an outrageous bar. Ids share the
+/** @deprecated Prefer PrestigeDef — kept as an alias for call sites. */
+export type LegendaryDef = PrestigeDef
+
+// Rare medals: hard one-shots past gold, below legendary. Ids share the
 // achievements i18n namespace: account.reputation.achievements.<id>.{title,desc}.
-export const LEGENDARY_ACHIEVEMENTS: readonly LegendaryDef[] = [
+export const RARE_ACHIEVEMENTS: readonly PrestigeDef[] = [
+  { id: 'oracle', icon: 'i-lucide-scroll-text', stat: 'posts', threshold: 500 },
+  { id: 'agora', icon: 'i-lucide-messages-square', stat: 'commentsWritten', threshold: 5000 },
+  { id: 'catalyst', icon: 'i-lucide-zap', stat: 'commentsReceived', threshold: 5000 },
+  { id: 'foundry', icon: 'i-lucide-factory', stat: 'assetsPublished', threshold: 100 },
+  { id: 'pantheon', icon: 'i-lucide-landmark', stat: 'boards', threshold: 75 },
+  { id: 'dynasty', icon: 'i-lucide-gem', stat: 'contacts', threshold: 100 },
+  { id: 'warden', icon: 'i-lucide-shield-check', stat: 'reportsFiled', threshold: 100 },
+  { id: 'benefactor', icon: 'i-lucide-hand-heart', stat: 'likesGiven', threshold: 10000 },
+  { id: 'midnightSun', icon: 'i-lucide-moon-star', stat: 'nightPosts', threshold: 500 },
+  { id: 'nexus', icon: 'i-lucide-radio-tower', stat: 'dmThreads', threshold: 200 }
+] as const
+
+// One-shot ultra prestige medals: no tiers, just an outrageous bar.
+export const LEGENDARY_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'immortal', icon: 'i-lucide-hourglass', stat: 'accountAgeDays', threshold: 1000 },
   { id: 'folkHero', icon: 'i-lucide-crown', stat: 'likesReceived', threshold: 10000 },
   { id: 'luminary', icon: 'i-lucide-sun', stat: 'followers', threshold: 1000 },
@@ -103,6 +121,9 @@ const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
 /** Flat bonus per achievement tier earned. */
 const TIER_BONUS = 20
 
+/** Flat bonus per rare medal earned. */
+const RARE_BONUS = 100
+
 /** Flat bonus per legendary medal earned. */
 const LEGENDARY_BONUS = 250
 
@@ -128,12 +149,15 @@ export interface AchievementState extends AchievementDef {
   progress: number
 }
 
-export interface LegendaryState extends LegendaryDef {
+export interface PrestigeState extends PrestigeDef {
   value: number
   earned: boolean
   /** 0..1 toward the threshold (1 once earned). */
   progress: number
 }
+
+/** @deprecated Prefer PrestigeState. */
+export type LegendaryState = PrestigeState
 
 export interface ReputationSummary {
   points: number
@@ -144,7 +168,9 @@ export interface ReputationSummary {
   achievements: AchievementState[]
   earnedTiers: number
   earnedCount: number
-  legendary: LegendaryState[]
+  rare: PrestigeState[]
+  rareEarned: number
+  legendary: PrestigeState[]
   legendaryEarned: number
 }
 
@@ -155,6 +181,14 @@ function tierFor(value: number, tiers: readonly [number, number, number]): Achie
   return 0
 }
 
+function prestigeStates(defs: readonly PrestigeDef[], stats: ReputationStats): PrestigeState[] {
+  return defs.map((def) => {
+    const value = Math.max(0, stats[def.stat] ?? 0)
+    const earned = value >= def.threshold
+    return { ...def, value, earned, progress: earned ? 1 : Math.min(1, value / def.threshold) }
+  })
+}
+
 /** Last-seen earned tiers, keyed by achievement id (persisted per account). */
 export type SeenTiers = Record<string, AchievementTier>
 
@@ -162,7 +196,9 @@ export interface TierUnlock {
   id: string
   icon: string
   tier: Exclude<AchievementTier, 0>
-  /** True for a legendary medal (single-threshold; announce as "Legend"). */
+  /** Rare medal (single-threshold; announce as "Rare"). */
+  rare?: boolean
+  /** Legendary medal (single-threshold; announce as "Legend"). */
   legendary?: boolean
 }
 
@@ -170,7 +206,7 @@ export interface TierUnlock {
  * Tiers newly crossed since `seen`. A null snapshot is a BASELINE (first run
  * on this device/account): nothing announces and the caller just stores the
  * current tiers — otherwise a fresh device would toast the whole history.
- * Legendary medals share the same map, stored at the max tier once earned.
+ * Rare/legendary medals share the same map, stored at the max tier once earned.
  */
 export function diffTierUnlocks(seen: SeenTiers | null, summary: ReputationSummary): TierUnlock[] {
   if (!seen) return []
@@ -181,10 +217,13 @@ export function diffTierUnlocks(seen: SeenTiers | null, summary: ReputationSumma
       icon: achievement.icon,
       tier: achievement.tier as Exclude<AchievementTier, 0>
     }))
+  const rare: TierUnlock[] = summary.rare
+    .filter((medal) => medal.earned && !(seen[medal.id] ?? 0))
+    .map((medal) => ({ id: medal.id, icon: medal.icon, tier: 3, rare: true }))
   const legendary: TierUnlock[] = summary.legendary
     .filter((medal) => medal.earned && !(seen[medal.id] ?? 0))
     .map((medal) => ({ id: medal.id, icon: medal.icon, tier: 3, legendary: true }))
-  return [...tiers, ...legendary]
+  return [...tiers, ...rare, ...legendary]
 }
 
 /** The snapshot to persist after announcing (earned tiers only). */
@@ -192,6 +231,9 @@ export function seenTiersFrom(summary: ReputationSummary): SeenTiers {
   const seen: SeenTiers = {}
   for (const achievement of summary.achievements) {
     if (achievement.tier > 0) seen[achievement.id] = achievement.tier
+  }
+  for (const medal of summary.rare) {
+    if (medal.earned) seen[medal.id] = 3
   }
   for (const medal of summary.legendary) {
     if (medal.earned) seen[medal.id] = 3
@@ -213,17 +255,15 @@ export function computeReputation(stats: ReputationStats): ReputationSummary {
     return { ...def, value, tier, nextThreshold, progress }
   })
 
-  const legendary: LegendaryState[] = LEGENDARY_ACHIEVEMENTS.map((def) => {
-    const value = Math.max(0, stats[def.stat] ?? 0)
-    const earned = value >= def.threshold
-    return { ...def, value, earned, progress: earned ? 1 : Math.min(1, value / def.threshold) }
-  })
+  const rare = prestigeStates(RARE_ACHIEVEMENTS, stats)
+  const legendary = prestigeStates(LEGENDARY_ACHIEVEMENTS, stats)
 
   const earnedTiers = achievements.reduce((sum, a) => sum + a.tier, 0)
   const earnedCount = achievements.filter((a) => a.tier > 0).length
+  const rareEarned = rare.filter((medal) => medal.earned).length
   const legendaryEarned = legendary.filter((medal) => medal.earned).length
 
-  let points = earnedTiers * TIER_BONUS + legendaryEarned * LEGENDARY_BONUS
+  let points = earnedTiers * TIER_BONUS + rareEarned * RARE_BONUS + legendaryEarned * LEGENDARY_BONUS
   for (const [stat, weight] of Object.entries(POINT_WEIGHTS) as Array<[keyof ReputationStats, number]>) {
     points += Math.max(0, stats[stat] ?? 0) * weight
   }
@@ -239,5 +279,17 @@ export function computeReputation(stats: ReputationStats): ReputationSummary {
     ? Math.min(1, Math.max(0, (points - level.min) / (nextLevel.min - level.min)))
     : 1
 
-  return { points, level, nextLevel, levelProgress, achievements, earnedTiers, earnedCount, legendary, legendaryEarned }
+  return {
+    points,
+    level,
+    nextLevel,
+    levelProgress,
+    achievements,
+    earnedTiers,
+    earnedCount,
+    rare,
+    rareEarned,
+    legendary,
+    legendaryEarned
+  }
 }
