@@ -244,8 +244,10 @@ async function generate(fromVanish?: string) {
       schedule: '15m',
       delivery: defaultDeliveriesFor(spec.processor),
       // Codegen picks the processor + source; a database destination needs a
-      // connection and table only the user can name, so it starts unwired.
-      dbSink: null
+      // connection and table (and a webhook its URL) only the user can name,
+      // so both sinks start unwired.
+      dbSink: null,
+      webhookSink: null
     })
     activeStarterId.value = null
     manualBuild.value = true
