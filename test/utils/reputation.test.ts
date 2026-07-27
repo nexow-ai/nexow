@@ -3,7 +3,7 @@
 // points with progress toward the next.
 
 import { describe, it, expect } from 'vitest'
-import { ACHIEVEMENTS, REPUTATION_LEVELS, computeReputation, type ReputationStats } from '~/utils/reputation'
+import { ACHIEVEMENTS, REPUTATION_LEVELS, computeReputation, diffTierUnlocks, seenTiersFrom, type ReputationStats } from '~/utils/reputation'
 
 function stats(over: Partial<ReputationStats> = {}): ReputationStats {
   return {
@@ -109,5 +109,30 @@ describe('computeReputation', () => {
     const summary = computeReputation(stats({ posts: 50, nightPosts: 1 }))
     expect(achievement(summary, 'nightOwl').tier).toBe(1)
     expect(achievement(summary, 'storyteller').tier).toBe(3)
+  })
+})
+
+describe('tier unlock announcements', () => {
+  it('a null snapshot baselines silently — no unlocks announced', () => {
+    const summary = computeReputation(stats({ posts: 50, followers: 30 }))
+    expect(diffTierUnlocks(null, summary)).toEqual([])
+    // …but the snapshot to store carries every earned tier.
+    expect(seenTiersFrom(summary)).toMatchObject({ storyteller: 3, magnet: 2 })
+  })
+
+  it('announces only tiers crossed since the snapshot', () => {
+    const before = computeReputation(stats({ posts: 9 }))
+    const seen = seenTiersFrom(before) // storyteller bronze
+    const after = computeReputation(stats({ posts: 10, followers: 5 }))
+    const unlocks = diffTierUnlocks(seen, after)
+    expect(unlocks.map((u) => `${u.id}:${u.tier}`).sort()).toEqual(['magnet:1', 'storyteller:2'])
+  })
+
+  it('never announces already-seen or regressed tiers', () => {
+    const high = computeReputation(stats({ posts: 50 }))
+    const seen = seenTiersFrom(high) // storyteller gold
+    const lower = computeReputation(stats({ posts: 10 }))
+    expect(diffTierUnlocks(seen, lower)).toEqual([])
+    expect(diffTierUnlocks(seen, high)).toEqual([])
   })
 })
