@@ -1,6 +1,8 @@
 // Forward notify() notices to Nuxt UI's toaster (provided by <UApp>). Plain util
 // modules call notify() (see app/utils/notify.ts); this is the one place that
-// knows about the UI so those modules stay Vue-free.
+// knows about the UI so those modules stay Vue-free. Every notice that reaches
+// the sink (i.e. was actually shown) is also recorded into the device-local
+// history surfaced in Account → Notices.
 import { registerNotifySink, type NotifyLevel } from '~/utils/notify'
 
 const COLOR: Record<NotifyLevel, 'error' | 'warning' | 'success' | 'info'> = {
@@ -12,7 +14,9 @@ const COLOR: Record<NotifyLevel, 'error' | 'warning' | 'success' | 'info'> = {
 
 export default defineNuxtPlugin(() => {
   const toast = useToast()
+  const history = useNoticeHistory()
   registerNotifySink((n) => {
+    history.record(n)
     toast.add({
       title: n.title,
       description: n.description,

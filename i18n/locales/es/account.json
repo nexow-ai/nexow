@@ -169,8 +169,16 @@
       "unlockedBody": "{tier} · {title}"
     },
     "tabUsage": "Uso",
+    "tabNotices": "Avisos",
     "tabPlans": "Planes",
     "tabSecurity": "Seguridad",
+    "notices": {
+      "hint": "Todas las notificaciones que la app ha mostrado en este dispositivo, las más recientes primero.",
+      "empty": "Aún no hay avisos",
+      "clear": "Borrar historial",
+      "clearConfirm": "¿Seguro?",
+      "now": "ahora"
+    },
     "messages": {
       "title": "Mensajes",
       "close": "Cerrar mensajes",
