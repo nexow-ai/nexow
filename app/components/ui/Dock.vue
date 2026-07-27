@@ -44,10 +44,14 @@ const dockBottom = computed(() =>
     : DOCK_BOTTOM_GAP
 )
 
-// Signed-in, and not switched off from the header's right-click menu. The
-// popups it hosts stay mounted either way — they anchor to the pill's spot but
-// don't need it on screen.
-const visible = computed(() => auth.isAuthenticated.value && dockVisible.value)
+// Signed-in workspace only — and not switched off from the header's right-click
+// menu. Hidden while boot is still pending/hydrating so a splash that fades a
+// frame early never reveals a lone dock on a black stage. Popups stay mounted
+// either way — they anchor to the pill's spot but don't need it on screen.
+const { bootState } = useAppBoot()
+const visible = computed(() =>
+  auth.isAuthenticated.value && dockVisible.value && bootState.value === 'ready'
+)
 const onDashboard = computed(() => route.path === '/')
 const messagesUnread = computed(() => contacts.totalUnread.value + dmGroups.unreadGroupCount.value)
 

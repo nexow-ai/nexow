@@ -10,10 +10,10 @@
 //
 // Account switches skip the splash entirely (see spa-loading-template.html) and show
 // a toast instead (01.accounts-switch-toast.client.ts).
-import { watch } from 'vue'
+import { nextTick, watch } from 'vue'
 import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
 import { ACCOUNT_SWITCH_NOTICE_KEY } from '~/composables/account/useAccounts'
-import { useAppBoot } from '~/composables/account/useAppBoot'
+import { isSettledBoot, useAppBoot } from '~/composables/account/useAppBoot'
 
 export default defineNuxtPlugin((nuxtApp) => {
   // Account switch reload — no boot splash; workspace restores under a toast.
@@ -33,10 +33,17 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Move it out of #__nuxt now (pre-mount) so the mount doesn't destroy it.
   document.body.appendChild(splash)
 
-  let ready = false
+  // shellReady: Vue has mounted (suspense resolved) and painted at least once.
+  // surfaceReady: the settled boot surface (workspace / auth wall / error) has
+  // mounted and painted. Suspense alone is NOT enough — it resolves while the
+  // page still shows the empty pending/hydrating placeholder, long before
+  // AppWorkspace mounts. Fading then leaves a black stage with only the dock.
+  let shellReady = false
+  let surfaceReady = false
   let consented = hasCookieConsent()
   let done = false
   let wallDismissed = false
+  let paintToken = 0
 
   // Cloud-default boot: the splash must also outlast auth resolution + cloud
   // hydration — Vue's suspense resolves long before the account's data is in
@@ -46,7 +53,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const { bootState } = useAppBoot()
 
   const finish = () => {
-    if (!ready || !consented) return
+    if (!shellReady || !surfaceReady || !consented) return
     const state = bootState.value
 
     if (state === 'wall') {
@@ -57,23 +64,54 @@ export default defineNuxtPlugin((nuxtApp) => {
       return
     }
 
-    if (state === 'hydrating') return
+    if (state === 'hydrating' || state === 'pending') return
 
     if (!['ready', 'error'].includes(state) || done) return
     done = true
     win.nexowSplashFinish?.()
   }
 
+  /** After a settled boot state, wait for that surface to mount + paint. */
+  const scheduleSurfacePaint = () => {
+    if (!isSettledBoot(bootState.value)) {
+      surfaceReady = false
+      return
+    }
+    const token = ++paintToken
+    surfaceReady = false
+    void nextTick(() => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (token !== paintToken) return
+          if (!isSettledBoot(bootState.value)) return
+          surfaceReady = true
+          finish()
+        })
+      })
+    })
+  }
+
   watch(bootState, (state, prev) => {
     if (state === 'hydrating' && (wallDismissed || prev === 'wall')) {
+      // Cancel any in-flight wall dismiss paint; splash is coming back.
+      paintToken++
+      surfaceReady = false
       wallDismissed = false
       win.nexowSplashRestore?.()
+      return
     }
-    finish()
+    if (isSettledBoot(state)) {
+      scheduleSurfacePaint()
+    } else {
+      paintToken++
+      surfaceReady = false
+    }
   })
 
-  const markReady = () => {
-    ready = true
+  const markShellReady = () => {
+    shellReady = true
+    // Boot may already be settled (e.g. signed-out → wall during plugin setup).
+    if (isSettledBoot(bootState.value)) scheduleSurfacePaint()
     finish()
   }
 
@@ -86,16 +124,16 @@ export default defineNuxtPlugin((nuxtApp) => {
     window.addEventListener(COOKIE_CONSENT_EVENT, onConsent, { once: true })
   }
 
-  // Finish once the initial render has resolved and the browser has had two frames
-  // to paint the real UI underneath, so the crossfade is seamless rather than a
-  // fade-to-blank-then-content.
+  // Shell gate: Vue has mounted. The settled-surface paint is scheduled separately
+  // when bootState lands on ready/wall/error — suspense often fires against the
+  // empty pending placeholder, which is not a surface we can fade into.
   nuxtApp.hook('app:suspense:resolve', () => {
-    requestAnimationFrame(() => requestAnimationFrame(markReady))
+    requestAnimationFrame(() => requestAnimationFrame(markShellReady))
   })
 
   // Safety net: never let the splash get stuck if the resolve hook never fires.
   // Still blocked on first-run cookie consent.
-  setTimeout(markReady, 10000)
+  setTimeout(markShellReady, 10000)
 
   // Hard fallback for a hung boot (hydration request that never settles): surface
   // the error stage rather than an eternal splash. Normal errors settle to 'error'
@@ -104,9 +142,9 @@ export default defineNuxtPlugin((nuxtApp) => {
   // offline-error screen just for taking longer than the timer.
   setTimeout(() => {
     const state = bootState.value
-    if (!done && !['wall', 'ready', 'error'].includes(state)) {
+    if (!done && !isSettledBoot(state)) {
       bootState.value = 'error'
-      finish()
+      scheduleSurfacePaint()
     }
   }, 30000)
 })
