@@ -243,7 +243,7 @@ const rootClass = computed(() => {
   }
   return [
     'rounded-lg border bg-elevated/25 p-3',
-    isPinned.value ? 'border-primary/40 bg-primary/5' : 'border-default'
+    isPinned.value ? 'border-primary/40 bg-primary/5' : 'border-default/40'
   ]
 })
 

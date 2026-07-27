@@ -100,7 +100,7 @@ const compactLabelOpacity = computed(() => Math.min(1, Math.max(0, (c.value - 0.
     <div
       class="origin-top overflow-hidden bg-gradient-to-r from-primary/25 via-primary/10 to-elevated/60 bg-cover bg-center"
       :style="{
-        height: `${5.5 * expand}rem`,
+        height: `${9 * expand}rem`,
         opacity: String(expand),
         backgroundImage: profile?.banner_url ? `url(${profile.banner_url})` : undefined
       }"
@@ -117,7 +117,7 @@ const compactLabelOpacity = computed(() => Math.min(1, Math.max(0, (c.value - 0.
           class="relative z-10 inline-block shrink-0 rounded-full ring-2 ring-default"
           :style="{
             ...accentStyle,
-            marginTop: `${-2.5 * expand}rem`,
+            marginTop: `${-3 * expand}rem`,
             transform: `scale(${1 - 0.45 * c})`,
             transformOrigin: c < 0.5 ? 'bottom left' : 'left center'
           }"
