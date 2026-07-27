@@ -6,6 +6,7 @@ import { notify } from '~/utils/notify'
 import type { StoredAccount, StoredAccountStats } from '~/accounts/db'
 import { putAccount } from '~/accounts/db'
 import { fetchAccountCardStats } from '~/accounts/cardStats'
+import { REPUTATION_LEVELS } from '~/utils/reputation'
 import type { Database } from '~/types/database.types'
 
 withDefaults(
@@ -19,6 +20,7 @@ withDefaults(
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const supabase = useSupabaseClient<Database>()
+const supabaseUser = useSupabaseUser()
 const {
   accounts,
   activeId,
@@ -37,6 +39,14 @@ const statsById = ref<Record<string, StoredAccountStats>>({})
 let statsRequestSeq = 0
 
 const currentId = computed(() => auth.userId.value ?? activeId.value)
+
+const EMPTY_STATS: StoredAccountStats = {
+  posts: 0,
+  followers: 0,
+  likes: 0,
+  contacts: 0,
+  reputation: 0
+}
 
 const STAT_ITEMS = [
   { key: 'contacts' as const, icon: 'i-lucide-contact', labelKey: 'account.switcher.stats.contacts' },
@@ -68,9 +78,25 @@ function isActive(userId: string): boolean {
 }
 
 function statsFor(userId: string): StoredAccountStats {
-  return statsById.value[userId]
+  const raw = statsById.value[userId]
     ?? accounts.value.find((a) => a.userId === userId)?.stats
-    ?? { posts: 0, followers: 0, likes: 0, contacts: 0 }
+  if (!raw) return EMPTY_STATS
+  // Older cached rows predate `reputation` — fill the gap without wiping others.
+  return {
+    posts: raw.posts ?? 0,
+    followers: raw.followers ?? 0,
+    likes: raw.likes ?? 0,
+    contacts: raw.contacts ?? 0,
+    reputation: raw.reputation ?? 0
+  }
+}
+
+function reputationLevel(points: number): (typeof REPUTATION_LEVELS)[number]['id'] {
+  let level = REPUTATION_LEVELS[0]!
+  for (const candidate of REPUTATION_LEVELS) {
+    if (points >= candidate.min) level = candidate
+  }
+  return level.id
 }
 
 function fmtCount(n: number): string {
@@ -87,29 +113,38 @@ async function refreshCardStats() {
   // Seed from the registry so cards aren't empty while the network round-trips.
   const seeded: Record<string, StoredAccountStats> = { ...statsById.value }
   for (const a of rows) {
-    if (a.stats) seeded[a.userId] = a.stats
+    if (a.stats) seeded[a.userId] = { ...EMPTY_STATS, ...a.stats }
   }
   statsById.value = seeded
 
   await Promise.all(rows.map(async (a) => {
     const active = a.userId === currentId.value
     try {
-      const live = await fetchAccountCardStats(supabase, a.userId, { contacts: active })
+      const live = await fetchAccountCardStats(supabase, a.userId, {
+        owner: active,
+        createdAt: active
+          ? (supabaseUser.value as { created_at?: string } | null)?.created_at
+          : null
+      })
       if (seq !== statsRequestSeq) return
+      const cached = seeded[a.userId] ?? a.stats
       const next: StoredAccountStats = {
         posts: live.posts,
         followers: live.followers,
         likes: live.likes,
-        // Contacts are only readable for the live session — keep the cached
-        // value for parked accounts instead of writing a false 0.
-        contacts: active ? live.contacts : (seeded[a.userId]?.contacts ?? a.stats?.contacts ?? 0)
+        // Contacts + reputation are owner-only — keep the cached value for
+        // parked accounts instead of writing a false 0.
+        contacts: active ? live.contacts : (cached?.contacts ?? 0),
+        reputation: active ? live.reputation : (cached?.reputation ?? 0)
       }
       statsById.value = { ...statsById.value, [a.userId]: next }
-      const changed = !a.stats
-        || a.stats.posts !== next.posts
-        || a.stats.followers !== next.followers
-        || a.stats.likes !== next.likes
-        || a.stats.contacts !== next.contacts
+      const prev = a.stats
+      const changed = !prev
+        || prev.posts !== next.posts
+        || prev.followers !== next.followers
+        || prev.likes !== next.likes
+        || prev.contacts !== next.contacts
+        || (prev.reputation ?? 0) !== next.reputation
       if (changed) {
         await putAccount({ ...a, stats: next })
       }
@@ -266,6 +301,19 @@ const removeLabel = computed(() => {
             <UIcon name="i-lucide-check" class="size-3" />
             {{ t('account.switcher.active') }}
           </span>
+          <UTooltip :text="t('account.switcher.stats.reputation')">
+            <span class="inline-flex items-center gap-1 text-[10px] text-dimmed">
+              <AccountReputationHex
+                icon="i-lucide-award"
+                :variant="reputationLevel(statsFor(a.userId).reputation)"
+                size="sm"
+              />
+              <span class="font-semibold tabular-nums text-highlighted">
+                {{ fmtCount(statsFor(a.userId).reputation) }}
+              </span>
+              <span>{{ t('account.reputation.pts') }}</span>
+            </span>
+          </UTooltip>
           <span class="mt-0.5 grid w-full grid-cols-2 gap-x-1 gap-y-1">
             <UTooltip
               v-for="item in STAT_ITEMS"

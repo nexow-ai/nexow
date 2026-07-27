@@ -143,7 +143,8 @@
         "contacts": "Contacts",
         "followers": "Followers",
         "likes": "Likes",
-        "posts": "Posts"
+        "posts": "Posts",
+        "reputation": "Reputation"
       },
       "switchingTo": "Switching to {account}…",
       "removeFromDevice": "Remove {account} from this device",

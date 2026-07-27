@@ -330,7 +330,8 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
   let stats = existing?.stats
   if (_client) {
     try {
-      stats = await fetchAccountCardStats(_client, id, { contacts: true })
+      const createdAt = (useSupabaseUser().value as { created_at?: string } | null)?.created_at
+      stats = await fetchAccountCardStats(_client, id, { owner: true, createdAt })
     } catch (e) {
       console.warn('[nexow] could not refresh account card stats', e)
     }
