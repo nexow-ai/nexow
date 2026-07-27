@@ -312,6 +312,26 @@ onBeforeUnmount(() => {
           @click="emit('update:modelValue', item.value)"
         />
       </UiTabSubShell>
+      <UChip
+        v-else-if="item.chip"
+        :show="!!item.chip.show"
+        :color="item.chip.color ?? 'error'"
+        size="sm"
+        :inset="true"
+        :class="fill ? 'min-w-0 flex-1 basis-0' : ''"
+      >
+        <UButton
+          :size="size"
+          variant="ghost"
+          color="neutral"
+          :icon="item.icon"
+          :label="item.label"
+          :class="[fill ? 'w-full min-w-0 justify-center overflow-hidden' : '', selectedClass(item)]"
+          :ui="fill ? { label: 'truncate' } : undefined"
+          :aria-label="item.label"
+          @click="emit('update:modelValue', item.value)"
+        />
+      </UChip>
       <UButton
         v-else
         :size="size"

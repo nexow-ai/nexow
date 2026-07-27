@@ -29,7 +29,15 @@
       "signedOutBody": "Sign in to see your profile, posts and interactions here.",
       "signIn": "Sign in",
       "feedTab": "Feed",
+      "inboxTab": "Inbox",
       "feedEmpty": "Your posts and interactions will show up here.",
+      "inbox": {
+        "empty": "Comments, replies and mentions land here so you can answer them on the spot.",
+        "deleted": "This comment is no longer available.",
+        "replied": "Answered",
+        "openPost": "Open post",
+        "markRead": "Mark as read"
+      },
       "editProfile": "Edit profile",
       "viewPublic": "View public profile"
     },

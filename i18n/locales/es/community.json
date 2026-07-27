@@ -29,7 +29,15 @@
       "signedOutBody": "Inicia sesión para ver aquí tu perfil, publicaciones e interacciones.",
       "signIn": "Iniciar sesión",
       "feedTab": "Actividad",
+      "inboxTab": "Buzón",
       "feedEmpty": "Aquí aparecerán tus publicaciones e interacciones.",
+      "inbox": {
+        "empty": "Los comentarios, respuestas y menciones llegan aquí para que los respondas al momento.",
+        "deleted": "Este comentario ya no está disponible.",
+        "replied": "Respondido",
+        "openPost": "Abrir publicación",
+        "markRead": "Marcar como leído"
+      },
       "editProfile": "Editar perfil",
       "viewPublic": "Ver perfil público"
     },

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // The viewer's own corner of the Community panel: compact profile hero, then
 // inner tabs — the merged activity feed (posts + comments + likes via the
-// profile_activity RPC) and one tab per moodboard, with inline board creation.
+// profile_activity RPC), the answer inbox (comments/replies/mentions with
+// inline reply), and one tab per moodboard, with inline board creation. The
+// feed tab carries the shared post composer, so publishing happens here too.
 // The hero's Edit expands the owner profile editor IN PLACE at the top of the
 // tab (the editable profile lives here — Account → Profile became Reputation);
 // the feed/boards stay visible below, no separate view. Signed out it's a
 // sign-in prompt (this tab is inherently yours).
 import { notify } from '~/utils/notify'
+import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -20,6 +23,14 @@ const { openAuth } = useAuthModal()
 const supabase = useSupabaseClient<Database>()
 const boardsStore = useProfileBoards()
 const activity = useProfileActivity()
+// Shared notifications store (the dock loads it): the inbox tab's unread chip
+// counts only the answerable subset it surfaces.
+const notifications = useCommunityNotifications()
+const inboxUnread = computed(() =>
+  notifications.items.value.filter(
+    (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
+  ).length
+)
 
 const profile = computed(() => auth.profile.value)
 
@@ -34,6 +45,7 @@ const heroCollapse = ref(0)
 const HERO_COLLAPSE_DISTANCE = 120
 const feedScroller = ref<HTMLElement | null>(null)
 const boardView = ref<{ $el?: HTMLElement } | null>(null)
+const inboxView = ref<{ $el?: HTMLElement } | null>(null)
 
 function collapseFromScrollTop(scrollTop: number) {
   heroCollapse.value = Math.min(1, Math.max(0, scrollTop / HERO_COLLAPSE_DISTANCE))
@@ -54,11 +66,15 @@ function syncHeroCollapse() {
     collapseFromScrollTop(feedScroller.value?.scrollTop ?? 0)
     return
   }
+  if (innerTab.value === 'inbox') {
+    collapseFromScrollTop(inboxView.value?.$el?.scrollTop ?? 0)
+    return
+  }
   const scroller = boardView.value?.$el?.querySelector?.('.board-scroller')
   collapseFromScrollTop(scroller instanceof HTMLElement ? scroller.scrollTop : 0)
 }
 
-// 'feed' or a board id.
+// 'feed', 'inbox' or a board id.
 const innerTab = ref<string>('feed')
 
 // Re-read the active scroller after tab/editor swaps (scroll position may be
@@ -89,7 +105,7 @@ watch(
 
 // Opening a board tab loads its items; a deleted board falls back to the feed.
 watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {
-  if (current === 'feed') return
+  if (current === 'feed' || current === 'inbox') return
   if (!boards.some((board) => board.id === current)) {
     innerTab.value = 'feed'
     return
@@ -99,6 +115,12 @@ watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {
 
 const tabItems = computed(() => [
   { value: 'feed', label: t('community.you.feedTab'), icon: 'i-lucide-activity' },
+  {
+    value: 'inbox',
+    label: t('community.you.inboxTab'),
+    icon: 'i-lucide-at-sign',
+    chip: { show: inboxUnread.value > 0 }
+  },
   ...boardsStore.boards.value.map((board) => ({
     value: board.id,
     label: board.title,
@@ -272,9 +294,18 @@ onBeforeUnmount(() => observer?.disconnect())
       @scroll="onContentScroll"
     />
 
-    <!-- Merged activity feed -->
+    <!-- Answer inbox: comments/replies/mentions with inline reply -->
+    <CommunityYouInbox
+      v-else-if="innerTab === 'inbox'"
+      ref="inboxView"
+      class="min-h-0 flex-1"
+      @scroll="onContentScroll"
+    />
+
+    <!-- Composer + merged activity feed -->
+    <template v-else>
+    <CommunityComposer @posted="activity.refreshNewest()" />
     <div
-      v-else
       ref="feedScroller"
       class="min-h-0 flex-1 overflow-y-auto px-3 py-3"
       @scroll="onContentScroll"
@@ -311,6 +342,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </div>
       </template>
     </div>
+    </template>
 
     <UiConfirmModal
       :open="!!pendingDelete"
