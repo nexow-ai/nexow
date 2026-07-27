@@ -355,7 +355,7 @@ const removeLabel = computed(() => {
 
           <button
             type="button"
-            class="accounts-add flex min-h-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-default px-2 py-2.5 text-muted transition-colors hover:border-primary/35 hover:bg-elevated/40 hover:text-highlighted disabled:opacity-60"
+            class="flex min-h-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-default px-2 py-2.5 text-muted transition-colors hover:border-primary/35 hover:bg-elevated/40 hover:text-highlighted disabled:opacity-60"
             :style="{ '--stagger': `${accounts.length * 40}ms` }"
             :disabled="busy || !expanded"
             :tabindex="expanded ? undefined : -1"
@@ -419,34 +419,36 @@ const removeLabel = computed(() => {
   overflow: hidden;
 }
 .accounts-body {
-  transform: translateY(-8px);
+  transform: translateY(-6px);
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .accounts-slot--open .accounts-body {
   transform: translateY(0);
 }
-.accounts-body > * {
-  opacity: 0;
-  transform: translateY(6px) scale(0.98);
-  transition:
-    opacity 0.28s ease,
-    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-  transition-delay: 0ms;
-}
 .accounts-slot--open .accounts-body > * {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  transition-delay: var(--stagger, 0ms);
+  animation: accounts-card-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--stagger, 0ms);
+}
+@keyframes accounts-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .accounts-slot,
-  .accounts-body,
-  .accounts-body > * {
+  .accounts-body {
     transition: none;
   }
-  .accounts-body,
-  .accounts-body > * {
+  .accounts-body {
     transform: none;
+  }
+  .accounts-slot--open .accounts-body > * {
+    animation: none;
   }
 }
 </style>
