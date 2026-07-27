@@ -2,6 +2,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
+import type { CommunityNotification } from '~/types/profileFeed'
 import { notify } from '~/utils/notify'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
@@ -115,6 +116,15 @@ watch(
 // inbox item. Bulk (re)loads are skipped so a boot with existing unread doesn't
 // replay stale items.
 const osNotify = useOsNotifications()
+
+// Inbox types that earn an in-app toast; a reply is a comment to the reader.
+const ENGAGEMENT_TOAST_TITLES: Partial<Record<CommunityNotification['type'], string>> = {
+  follow: 'community.notifications.newFollowerTitle',
+  like: 'community.notifications.newLikeTitle',
+  comment: 'community.notifications.newCommentTitle',
+  reply: 'community.notifications.newCommentTitle',
+  install: 'community.notifications.newInstallTitle'
+}
 watch(messagesUnread, (next, prev) => {
   if (typeof prev !== 'number' || next <= prev) return
   osNotify.notifyOs(t('community.title'), t('community.messages.osNew'))
@@ -127,13 +137,16 @@ watch(notifications.items, (list, prev) => {
   if (prev.some((n) => n.id === head.id)) return
   const actor = head.actor?.display_name || head.actor?.username || t('community.post.unnamed')
   osNotify.notifyOs(t('community.title'), `${actor} ${t(`community.notifications.actions.${head.type}`)}`)
-  // In-app counterpart for the visible tab: a new follower gets a real toast.
-  if (head.type === 'follow') {
+  // In-app counterpart for the visible tab: engagement on your work gets a
+  // real toast (mentions stay inbox-only). Likes skip `force` so a like burst
+  // collapses into one toast via notify's identical-title throttle.
+  const titleKey = ENGAGEMENT_TOAST_TITLES[head.type]
+  if (titleKey) {
     notify({
       level: 'success',
-      title: t('community.notifications.newFollowerTitle'),
-      description: `${actor} ${t('community.notifications.actions.follow')}`,
-      force: true
+      title: t(titleKey),
+      description: `${actor} ${t(`community.notifications.actions.${head.type}`)}`,
+      force: head.type !== 'like'
     })
   }
   scheduleReputationCheck()

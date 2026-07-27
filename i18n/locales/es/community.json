@@ -346,17 +346,21 @@
       "osOn": "Notificaciones de escritorio activadas",
       "osOff": "Activar notificaciones de escritorio",
       "newFollowerTitle": "Nuevo seguidor 🎉",
+      "newLikeTitle": "Nuevo me gusta ❤️",
+      "newCommentTitle": "Nuevo comentario 💬",
       "actions": {
         "like": "le dio me gusta a tu publicación",
         "comment": "comentó tu publicación",
         "follow": "te siguió",
         "mention": "te mencionó",
-        "reply": "respondió a tu comentario"
+        "reply": "respondió a tu comentario",
+        "install": "instaló tu recurso"
       },
       "clearAll": "Borrar todo",
       "clearAllConfirm": "¿Seguro?",
       "delete": "Eliminar notificación",
-      "close": "Cerrar notificaciones"
+      "close": "Cerrar notificaciones",
+      "newInstallTitle": "Nueva instalación 📦"
     },
     "publicPage": {
       "dashboard": "Dashboard",

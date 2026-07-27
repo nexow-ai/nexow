@@ -346,17 +346,21 @@
       "osOn": "Desktop notifications on",
       "osOff": "Enable desktop notifications",
       "newFollowerTitle": "New follower 🎉",
+      "newLikeTitle": "New like ❤️",
+      "newCommentTitle": "New comment 💬",
       "actions": {
         "like": "liked your post",
         "comment": "commented on your post",
         "follow": "followed you",
         "mention": "mentioned you",
-        "reply": "replied to your comment"
+        "reply": "replied to your comment",
+        "install": "installed your asset"
       },
       "clearAll": "Clear all",
       "clearAllConfirm": "Sure?",
       "delete": "Delete notification",
-      "close": "Close notifications"
+      "close": "Close notifications",
+      "newInstallTitle": "New install 📦"
     },
     "publicPage": {
       "dashboard": "Dashboard",
