@@ -243,7 +243,7 @@ const rootClass = computed(() => {
   }
   return [
     'rounded-lg border bg-elevated/25 p-3',
-    isPinned.value ? 'border-primary/40 bg-primary/5' : 'border-default/40'
+    isPinned.value ? 'border-primary/40 bg-primary/5' : 'post-card-border'
   ]
 })
 
@@ -760,6 +760,11 @@ function commentsLeave(el: Element) {
 </template>
 
 <style scoped>
+/* Soften the card stroke — token opacity utilities fall back to currentColor. */
+.post-card-border {
+  border-color: color-mix(in oklch, var(--ui-border) 45%, transparent);
+}
+
 .comments-panel {
   overflow: hidden;
 }
