@@ -394,7 +394,6 @@ async function onAdd() {
           <UButton
             icon="i-lucide-wallet"
             color="primary"
-            variant="soft"
             size="xs"
             block
             :loading="busy"
@@ -467,6 +466,7 @@ async function onAdd() {
           :label="$t('connections.detail.addConnection')"
           icon="i-lucide-plus"
           color="primary"
+          variant="soft"
           size="xs"
           class="self-start"
           :loading="busy"

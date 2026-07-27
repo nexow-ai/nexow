@@ -3397,7 +3397,8 @@
       "instrument_types": [],
       "notes": "Remote browser sessions for sites that block normal embeds. Add your own Browserbase API key so Remote Browser embeds use your provider instead of a Nexow-managed key.",
       "status": "available",
-      "logo": null,
+      "logo": "browserbase/browserbase-icon.svg",
+      "logoFit": "cover",
       "docs": [],
       "links": {
         "apiKey": {
@@ -3496,7 +3497,8 @@
       "instrument_types": [],
       "notes": "Connect the MetaMask extension (or the MetaMask app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, and USD value via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
-      "logo": null,
+      "logo": "metamask/metamask-icon.svg",
+      "logoFit": "cover",
       "docs": [],
       "links": {
         "officialDocs": {
@@ -3562,7 +3564,8 @@
       "instrument_types": [],
       "notes": "Connect the Phantom extension (or the Phantom app’s browser on mobile) — the wallet approves sharing its public key, and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
-      "logo": null,
+      "logo": "phantom/phantom-icon.svg",
+      "logoFit": "cover",
       "docs": [],
       "links": {
         "officialDocs": {
@@ -3600,7 +3603,8 @@
       "instrument_types": [],
       "notes": "Watch-only tracking of accounts held on a Ledger hardware wallet by their public addresses. No signing or transfers.",
       "status": "coming_soon",
-      "logo": null,
+      "logo": "ledger/ledger-icon.svg",
+      "logoFit": "cover",
       "docs": [],
       "links": {
         "officialDocs": {
@@ -3639,7 +3643,8 @@
       "instrument_types": [],
       "notes": "Watch-only tracking of a Trust Wallet multi-chain wallet by public address. No signing or transfers.",
       "status": "coming_soon",
-      "logo": null,
+      "logo": "trust_wallet/trust_wallet-icon.svg",
+      "logoFit": "cover",
       "docs": [],
       "links": {
         "officialDocs": {
@@ -3678,7 +3683,8 @@
       "instrument_types": [],
       "notes": "Watch-only tracking of a self-custody Coinbase Wallet by public address (separate from the Coinbase exchange). No signing or transfers.",
       "status": "coming_soon",
-      "logo": null,
+      "logo": "coinbase_wallet/coinbase_wallet-icon.png",
+      "logoFit": "cover",
       "docs": [],
       "links": {
         "officialDocs": {
