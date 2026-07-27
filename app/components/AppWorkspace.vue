@@ -96,8 +96,9 @@ watch(
          panels. Fixed-positioned off the viewport, so it lives here at the root. -->
     <HeaderToolbarDock />
 
-    <!-- The chrome's accent rule: rail + header (panels stack above it and keep
-         their own title-bar border) — one path so the comet never hand-offs. -->
+    <!-- The chrome's accent rule: rail + header — one path so the comet never
+         hand-offs. Panels keep their own borders; the static rule stops at the
+         app column but the comet carries on across the stack's borders. -->
     <UiChromeAccent />
 
     <!-- First-sign-in AI provider choice when a local key already exists. -->

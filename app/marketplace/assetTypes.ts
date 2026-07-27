@@ -1,25 +1,28 @@
-// The shareable-asset model: what a published widget / screen / workspace looks
-// like on the wire, and the provenance stamp an installed copy carries.
+// The shareable-asset model: what a published widget / screen / workspace / bot
+// looks like on the wire, and the provenance stamp an installed copy carries.
 //
-// Three kinds share one lineage (see supabase/migrations/*_marketplace_assets.sql):
+// Four kinds share one lineage (see supabase/migrations/*_marketplace_assets.sql):
 //
 //   widget     one widget's active code            (the original marketplace unit)
 //   screen     a complete dashboard configuration  — widgets, groups, links, layout
 //   workspace  several screens under one name
+//   bot        a cloud automation's declarative spec (processor + public source)
 //
 // A payload carries only what is needed to RUN the thing: geometry and code. Prompts,
 // chat threads and private version history never leave the author's device — the
 // server sanitizer enforces that independently, this module just never collects them.
+// For bots that boundary also strips the private source (connection ids, wallet
+// addresses) and the author's webhook/db sinks — see app/marketplace/botAssets.ts.
 //
 // `ref` fields are payload-local handles, not real ids: groups and links point at
 // widgets by ref, and installing remaps every ref to a fresh local id (see install.ts).
 
 import type { WidgetArtifact } from '~/types/profileFeed'
 
-export type AssetKind = 'widget' | 'screen' | 'workspace'
+export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot'
 
 /** Every asset kind, for tab bars and filter chips (display order). */
-export const ASSET_KINDS: readonly AssetKind[] = ['widget', 'screen', 'workspace'] as const
+export const ASSET_KINDS: readonly AssetKind[] = ['widget', 'screen', 'workspace', 'bot'] as const
 
 /** One widget inside a published screen. */
 export interface AssetWidget {
@@ -85,8 +88,34 @@ export interface WorkspaceArtifact {
   screens: ScreenPayload[]
 }
 
+/** The public slice of a bot's data source. The private fields a live bot may
+ *  hold (connectionId, account, wallet address) never appear here — the server
+ *  sanitizer drops them and the capture side never collects them. */
+export interface BotAssetSource {
+  provider: string
+  symbol?: string
+  interval?: string
+  limit?: number
+  chain?: string
+}
+
+/** A published bot: the declarative spec plus its bot-level config. Untrusted —
+ *  installing runs it through validateSpec before the recreated bot may run. */
+export interface BotAssetArtifact {
+  kind: 'bot'
+  title: string
+  processor: string
+  source: BotAssetSource
+  params: Record<string, unknown>
+  signal: { topic: string; payload?: Record<string, unknown> }
+  /** Heartbeat cadence ('5m' '15m' '1h' '4h' '1d'). */
+  schedule: string
+  /** Only 'notify' / 'bus' travel — webhook/db targets need the author's sinks. */
+  delivery: string[]
+}
+
 /** Anything publishable. */
-export type AssetPayload = WidgetArtifact | ScreenArtifact | WorkspaceArtifact
+export type AssetPayload = WidgetArtifact | ScreenArtifact | WorkspaceArtifact | BotAssetArtifact
 
 // ---------------------------------------------------------------------------------
 // Previews — what the catalogue and feed render WITHOUT downloading any code.
@@ -152,7 +181,12 @@ export interface WorkspaceAssetPreview {
   assetId?: string
 }
 
-export type AssetPreview = WidgetArtifact | ScreenAssetPreview | WorkspaceAssetPreview
+/** A bot card's preview is its full payload — tiny and code-free by construction. */
+export interface BotAssetPreview extends BotAssetArtifact {
+  assetId?: string
+}
+
+export type AssetPreview = WidgetArtifact | ScreenAssetPreview | WorkspaceAssetPreview | BotAssetPreview
 
 // ---------------------------------------------------------------------------------
 // Provenance
@@ -341,6 +375,39 @@ export function parseWorkspaceArtifact(value: unknown): WorkspaceArtifact | null
   }
 }
 
+/** Narrow a published bot payload. Only the public source fields are read, so a
+ *  malformed (or pre-sanitizer) payload can never smuggle a connection id or a
+ *  wallet address into the installed copy. */
+export function parseBotArtifact(value: unknown): BotAssetArtifact | null {
+  if (!isObject(value) || value.kind !== 'bot') return null
+  const processor = str(value.processor)
+  if (!processor) return null
+  const source = isObject(value.source) ? value.source : {}
+  const provider = str(source.provider)
+  if (!provider) return null
+  const signal = isObject(value.signal) ? value.signal : {}
+  const limit = source.limit
+  return {
+    kind: 'bot',
+    title: str(value.title),
+    processor,
+    source: {
+      provider,
+      ...(str(source.symbol) ? { symbol: str(source.symbol) } : {}),
+      ...(str(source.interval) ? { interval: str(source.interval) } : {}),
+      ...(typeof limit === 'number' && Number.isFinite(limit) ? { limit } : {}),
+      ...(str(source.chain) ? { chain: str(source.chain) } : {})
+    },
+    params: isObject(value.params) ? value.params : {},
+    signal: {
+      topic: str(signal.topic) || 'alert',
+      ...(isObject(signal.payload) ? { payload: signal.payload } : {})
+    },
+    schedule: str(value.schedule) || '15m',
+    delivery: strings(value.delivery)
+  }
+}
+
 function parseScreenPreview(value: unknown): ScreenPreview | null {
   if (!isObject(value)) return null
   const boxes: AssetBox[] = Array.isArray(value.boxes)
@@ -368,6 +435,12 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
   if (kind === 'widget') {
     return isObject(value) && value.kind === 'widget' ? (value as unknown as WidgetArtifact) : null
   }
+  if (kind === 'bot') {
+    const bot = parseBotArtifact(value)
+    return bot
+      ? { ...bot, ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}) }
+      : null
+  }
   if (!isObject(value)) return null
   if (kind === 'screen') {
     const preview = parseScreenPreview(value)
@@ -392,7 +465,7 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
 export function parseInstallResult(value: unknown): AssetInstallResult | null {
   if (!isObject(value)) return null
   const kind = value.kind
-  if (kind !== 'widget' && kind !== 'screen' && kind !== 'workspace') return null
+  if (kind !== 'widget' && kind !== 'screen' && kind !== 'workspace' && kind !== 'bot') return null
   if (typeof value.assetId !== 'string') return null
   const payload = value.payload
   if (!isObject(payload)) return null

@@ -23,15 +23,17 @@ interface FinalFrame {
   usage?: unknown
 }
 
-/** Build an AnthropicLike whose stream() proxies through the Nexow platform route. */
-export function createPlatformAnthropic(): AnthropicLike {
+/** Build an AnthropicLike whose stream() proxies through the Nexow platform route.
+ *  `endpoint` lets other loop-driven features (Agents) reuse the adapter against
+ *  their own credit-gated route so spend books under their own usage kind. */
+export function createPlatformAnthropic(endpoint: string = ENDPOINT): AnthropicLike {
   return {
     messages: {
       stream(args: Record<string, unknown>, options?: { signal?: AbortSignal }) {
         let finalMsg: FinalFrame | null = null
 
         async function* iterate(): AsyncGenerator<Record<string, unknown>> {
-          const res = await fetch(ENDPOINT, {
+          const res = await fetch(endpoint, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(args),

@@ -153,4 +153,17 @@ describe('useConnections', () => {
     // Key-required providers (oanda) are only connected once an account exists.
     expect(info.find((p) => p.id === 'oanda')?.connected).toBe(false)
   })
+
+  it('isVenueConnected treats keyless/public venues as connected without a stored account', () => {
+    const { isVenueConnected, connectionsForVenue } = useConnections()
+    // Market keyless (public charts) and open-data services (no credential).
+    expect(isVenueConnected('binance')).toBe(true)
+    expect(isVenueConnected('open_meteo')).toBe(true)
+    expect(isVenueConnected('frankfurter')).toBe(true)
+    expect(isVenueConnected('world_bank')).toBe(true)
+    expect(connectionsForVenue('open_meteo')).toHaveLength(0)
+    // Key-required venues stay disconnected until an account is stored.
+    expect(isVenueConnected('oanda')).toBe(false)
+    expect(isVenueConnected('postgres')).toBe(false)
+  })
 })

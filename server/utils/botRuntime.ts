@@ -19,9 +19,12 @@ import {
   type BotSpec,
   type BotSource,
   type EmittedSignal,
-  type OpenTrade
+  type OpenTrade,
+  type WalletSnapshot
 } from '~/bots/contract'
 import { KEYLESS_PROVIDERS } from '~/bots/keylessProviders'
+import { fetchEvmWalletSnapshot } from '~/connections/providers/lib/evmWallet'
+import { fetchPhantomWalletSnapshot } from '~/connections/providers/phantom'
 import type { Candle } from '~/connections/contract'
 
 /** A captured log line, shaped like the widget log store for a shared UI. */
@@ -55,6 +58,9 @@ export type HistoryFetcher = (source: BotSource) => Promise<Candle[]>
  *  caller (it needs DB access to load + decrypt the connection), so the pure
  *  executor stays testable and never touches the vault directly. */
 export type AccountFetcher = (spec: BotSpec) => Promise<OpenTrade[]>
+/** Fetches the keyless snapshot for a wallet bot (public address — no
+ *  credential, no vault). Injectable for tests; defaults to the live fetch. */
+export type WalletFetcher = (source: BotSource) => Promise<WalletSnapshot>
 
 // Bound how much a single run can buffer, so a pathological processor/spec can't
 // write an unbounded row.
@@ -76,11 +82,20 @@ export const fetchKeylessHistory: HistoryFetcher = async (source) => {
   )
 }
 
+/** Default keyless wallet snapshot: EVM venues read through Blockscout, phantom
+ *  through Jupiter — both public, no credential (validateSpec has already
+ *  guaranteed the provider is a watchable wallet venue and the address is
+ *  well-formed). */
+export const fetchKeylessWallet: WalletFetcher = async (source) => {
+  if (source.provider === 'phantom') return fetchPhantomWalletSnapshot(source.address ?? '')
+  return fetchEvmWalletSnapshot(source.chain, source.address ?? '', source.provider)
+}
+
 /** Execute one bot. Never throws — every failure is captured into an
  *  'error' outcome so the scheduler can record it and move on to the next one. */
 export async function executeBot(
   bot: RunnableBot,
-  opts: { now: number; fetchHistory?: HistoryFetcher; fetchAccount?: AccountFetcher }
+  opts: { now: number; fetchHistory?: HistoryFetcher; fetchAccount?: AccountFetcher; fetchWallet?: WalletFetcher }
 ): Promise<RunOutcome> {
   const { now } = opts
   const state = bot.state ?? {}
@@ -91,14 +106,19 @@ export async function executeBot(
   const spec = parsed.spec
   const dataKind = PROCESSORS[spec.processor].dataKind
 
-  // Fetch the data the processor needs: an account snapshot (Tier 2, keyed) or
-  // keyless candles (Tier 1). Any fetch failure becomes an 'error' outcome.
+  // Fetch the data the processor needs: an account snapshot (Tier 2, keyed),
+  // a keyless wallet snapshot (public address), or keyless candles (Tier 1).
+  // Any fetch failure becomes an 'error' outcome.
   let candles: Candle[] = []
   let trades: OpenTrade[] | undefined
+  let wallet: WalletSnapshot | undefined
   try {
     if (dataKind === 'account') {
       if (!opts.fetchAccount) throw new Error('Account watching needs a connected cloud broker')
       trades = await opts.fetchAccount(spec)
+    } else if (dataKind === 'wallet') {
+      const fetchWallet = opts.fetchWallet ?? fetchKeylessWallet
+      wallet = await fetchWallet(spec.source)
     } else {
       const fetchHistory = opts.fetchHistory ?? fetchKeylessHistory
       candles = await fetchHistory(spec.source)
@@ -108,7 +128,7 @@ export async function executeBot(
   }
 
   try {
-    const out = runProcessor(spec, candles, state, now, trades)
+    const out = runProcessor(spec, candles, state, now, trades, wallet)
     const logs = out.logs.slice(0, MAX_LOGS).map((message): RunLog => ({ level: 'log', message, time: now }))
     return {
       status: 'ok',

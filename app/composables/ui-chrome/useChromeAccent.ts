@@ -3,8 +3,9 @@
 // It starts at the bottom of the rail's right edge, climbs, breaks to dodge around
 // the active workspace square, carries on to the header, turns along the header's
 // bottom, dodges up over the active screen tab / open panel toggle and runs out to
-// the app column's trailing edge — one stroke, one comet. Side panels stack above
-// this overlay and keep their own title-bar border; the rule does not cross them.
+// the app column's trailing edge — one stroke, one comet. Side panels keep their
+// own borders and the rule stops at the app column; only the comet carries on —
+// chromeAccentBeamPath extends the line with the open panel stack's borders.
 // The tabs draw no border of their own: the rule *is* their border on the sides that
 // face the chrome, and the side facing the canvas is left open, so an active tab
 // reads as a notch cut into the line rather than a box parked beside it.
@@ -41,8 +42,9 @@ export interface ChromeGeo {
   /** Everything on the header's rule, left to right: the active screen tab, then a
    *  tab per open panel at the trailing edge. */
   tabs: HeaderTab[]
-  /** Unused: panels stack above the accent and keep their own border. */
-  panelRun: { left: number, right: number } | null
+  /** The open side-panel stack, plus where its title-bar rule sits; null when every
+   *  panel is closed. Only the beam travels it — the panels stroke their own borders. */
+  panel: { left: number, right: number, top: number, bottom: number, headerBottom: number } | null
   radius: number
 }
 
@@ -138,7 +140,7 @@ function mergeTabs(tabs: HeaderTab[], radius: number): HeaderTab[] {
  * half a pixel adrift.
  */
 export function chromeAccentPath(geo: ChromeGeo): string {
-  const { rail, railDocked, headerBottom, square, tabs, panelRun, radius, appColumnWidth } = geo
+  const { rail, railDocked, headerBottom, square, tabs, radius, appColumnWidth } = geo
   const colW = appColumnWidth
 
   const ax = rail ? rail.right - 0.5 : null // the rail's rule: a vertical axis
@@ -176,13 +178,6 @@ export function chromeAccentPath(geo: ChromeGeo): string {
     }
 
     headPts.push({ x: colW, y: ay })
-
-    // Legacy: an older push-mode path continued across panel title bars. Panels
-    // now stack above the accent, so panelRun is always null.
-    if (panelRun && panelRun.right > colW + EPS) {
-      if (panelRun.left > colW + EPS) headPts.push({ x: panelRun.left - 0.5, y: ay })
-      headPts.push({ x: panelRun.right - 0.5, y: ay })
-    }
   }
 
   // Docked, it is all one stroke; otherwise the two rules are separate subpaths (the
@@ -196,6 +191,40 @@ export function chromeAccentPath(geo: ChromeGeo): string {
     .join(' ')
 }
 
+/**
+ * The three legs that carry the light through an open panel stack's borders. The
+ * panels stroke those borders themselves (plain --ui-border, not the accent), so
+ * the static rule stops at the app column and only the beam travels on. All
+ * three fan out from the junction where the header's rule meets the stack: up
+ * the title bar's left edge to the top, down the body's left edge to the bottom,
+ * and out along the title bar's rule to the trailing edge. Each leg is its own
+ * path rather than a subpath of the rule — a dash walks subpaths one after
+ * another, which would run the borders in sequence; separate paths phased a
+ * rule-length late (see useChromeAccentBeam) light up all three at once.
+ *
+ * `len` rides along because the legs are straight lines — no arcs, so no DOM
+ * getTotalLength round-trip needed.
+ */
+export interface AccentLeg { d: string, len: number }
+
+export function chromeAccentLegs(geo: ChromeGeo): AccentLeg[] {
+  const { panel } = geo
+  if (!panel) return []
+
+  const px = panel.left + 0.5 // the stack's left border: the panels' first pixel column
+  const py = panel.headerBottom - 0.5 // the title-bar rule, seated like the header's
+
+  const runs: [Pt, Pt][] = [
+    [{ x: px, y: py }, { x: px, y: panel.top }],
+    [{ x: px, y: py }, { x: px, y: panel.bottom }],
+    [{ x: px, y: py }, { x: panel.right, y: py }]
+  ]
+  return runs.map(([a, b]) => ({
+    d: roundedPolyline([a, b], geo.radius),
+    len: Math.hypot(b.x - a.x, b.y - a.y)
+  }))
+}
+
 // ---- The comet ------------------------------------------------------------
 // A light sweeps the line bottom-left to top-right, then it rests dark.
 //
@@ -204,25 +233,39 @@ export function chromeAccentPath(geo: ChromeGeo): string {
 // path's length — the overshoot is the head running off the end, which is the rest
 // between passes. The gap outruns a whole cycle, so only ever one comet is on the
 // line.
+//
+// The panel legs run the same animation, just phased a rule-length late
+// (`--beam-from: length` instead of 0): a leg's dash head reaches its position 0
+// at the exact moment the main head's leading edge runs off the rule, so the
+// light crosses the junction and splits into the three borders simultaneously —
+// same speed, same clock, no per-leg timers to keep in step. The one thing that
+// must line up is the animations' start times, which is why ChromeAccent keys
+// the beam group on the leg count: legs appearing mid-cycle remount the whole
+// group, restarting every dash on the same frame.
 
 const HEAD_PX = 14 // the bright leading dash
 const TAIL_PX = 78 // the glow trailing behind it
 const SPEED_PX_S = 320
 const REST_MS = 2600
 
-export function useChromeAccentBeam(length: Ref<number>) {
-  const sweep = computed(() => length.value + (SPEED_PX_S * REST_MS) / 1000)
-  const cycleMs = computed(() => (length.value / SPEED_PX_S) * 1000 + REST_MS)
+export function useChromeAccentBeam(length: Ref<number>, legs: Ref<AccentLeg[]>) {
+  // The legs run concurrently, so the cycle only has to outlast the longest one.
+  const maxLeg = computed(() => legs.value.reduce((m, l) => Math.max(m, l.len), 0))
+  const sweep = computed(() => length.value + maxLeg.value + (SPEED_PX_S * REST_MS) / 1000)
+  const cycleMs = computed(() => (sweep.value / SPEED_PX_S) * 1000)
   const enabled = computed(() => length.value > 0)
 
-  const vars = computed(() => ({
-    '--beam-from': '0px',
-    '--beam-to': `${-sweep.value}px`,
+  const varsFrom = (from: number) => ({
+    '--beam-from': `${from}px`,
+    '--beam-to': `${from - sweep.value}px`,
     '--beam-head': `${HEAD_PX}px`,
     '--beam-tail': `${TAIL_PX}px`,
     '--beam-gap': `${sweep.value + HEAD_PX + TAIL_PX}px`,
     '--beam-cycle': `${cycleMs.value}ms`
-  }))
+  })
 
-  return { enabled, vars }
+  const vars = computed(() => varsFrom(0))
+  const legVars = computed(() => varsFrom(length.value))
+
+  return { enabled, vars, legVars }
 }

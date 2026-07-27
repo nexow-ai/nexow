@@ -43,7 +43,7 @@ import { liveUid, syncClient } from '~/sync/session'
 import { exportBundle, importBundle, wipeLocalData, type BackupBundle } from '~/backup'
 import { saveRecoverySnapshot } from '~/backup/recovery'
 import { exportWidgetDb } from '~/widgets/db'
-import { deleteAgent, listAgents, putAgent } from '~/agents/agentDb'
+import { deleteAgent, listAgentMemories, listAgents, putAgent, putAgentMemory, type AgentMemoryRecord } from '~/agents/agentDb'
 import type { Agent } from '~/agents/contract'
 import { deleteConversation, listConversations, saveConversation } from '~/copilot/copilotDb'
 import type { CopilotConversation } from '~/copilot/copilotTypes'
@@ -51,6 +51,7 @@ import type { CopilotConversation } from '~/copilot/copilotTypes'
 /** Owned (nexow-) prefix ON PURPOSE: the stash must ride privacy-mode backup files,
  *  unlike `nexow-sync-*` bookkeeping which bundles exclude. */
 export const BOTS_STASH_KEY = 'nexow-bots-stash'
+export const AGENTS_DEPLOY_STASH_KEY = 'nexow-agents-deploy-stash'
 
 const CONNECTION_SECRET_PREFIX = connectionSecretName('')
 
@@ -217,6 +218,61 @@ export async function restoreStashedBots(client: SupabaseClient, userId: string)
 }
 
 /**
+ * Snapshot the account's agent deployments into a localStorage stash. The rows
+ * themselves are deleted by user_docs_wipe() (0069 extends it) at the end of
+ * activation — the client can't delete them directly (owner-read-only table).
+ * Same only-overwrite-when-read guard as the bots stash.
+ */
+export async function stashAgentDeployments(client: SupabaseClient): Promise<number> {
+  const { data, error } = await client.from('agent_deployments').select('snapshot')
+  if (error) throw new Error(`Could not read your agent deployments: ${error.message}`)
+  const rows = (data ?? []).map((r) => (r as { snapshot: unknown }).snapshot).filter(Boolean)
+  if (rows.length) {
+    try {
+      localStorage.setItem(AGENTS_DEPLOY_STASH_KEY, JSON.stringify(rows))
+    } catch {
+      throw new Error('Could not stash your agent deployments on this device — nothing was moved')
+    }
+  }
+  return rows.length
+}
+
+/**
+ * Re-deploy the stashed agent snapshots, PAUSED (like bots: nothing runs — or
+ * spends — until the user explicitly resumes). Goes through the deploy route
+ * because agent_deployments is owner-read-only. Clears the stash only after every
+ * snapshot landed; throws otherwise so the caller keeps it for a retry.
+ */
+export async function restoreStashedAgentDeployments(): Promise<number> {
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(AGENTS_DEPLOY_STASH_KEY)
+  } catch {
+    return 0
+  }
+  if (!raw) return 0
+  let specs: unknown[]
+  try {
+    const parsed = JSON.parse(raw)
+    specs = Array.isArray(parsed) ? parsed : []
+  } catch {
+    specs = []
+  }
+  let restored = 0
+  for (const spec of specs) {
+    if (!spec || typeof spec !== 'object') continue
+    await $fetch('/api/agents/deploy', { method: 'POST', body: { spec, paused: true } })
+    restored++
+  }
+  try {
+    localStorage.removeItem(AGENTS_DEPLOY_STASH_KEY)
+  } catch {
+    /* stale stash is harmless — deploys are idempotent upserts by agent id */
+  }
+  return restored
+}
+
+/**
  * Remote-apply hook for the `meta` collection (registered by the auth plugin):
  * when another device activates privacy mode, it wipes user_docs and leaves a
  * {mode:'local'} sentinel behind. A device still running cloud replication MUST
@@ -308,6 +364,10 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
     for (const agent of cacheGetAll<Agent>('agent')) {
       if (!(await putAgent(agent))) throw new Error('Could not store your agents on this device')
     }
+    // Their persistent memory rides the same hand-carry (doc → IDB memory store).
+    for (const mem of cacheGetAll<AgentMemoryRecord>('agent-memory')) {
+      if (!(await putAgentMemory(mem))) throw new Error('Could not store your agent memory on this device')
+    }
     for (const c of await listConversations()) await deleteConversation(c.id)
     for (const conv of cacheGetAll<CopilotConversation>('copilot')) {
       if (!(await saveConversation(conv))) {
@@ -327,9 +387,11 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
     }
 
     // 7. Bots: stash specs on the device, delete the cloud rows. Broker
-    //    credentials cannot be recovered — stated in the UX.
+    //    credentials cannot be recovered — stated in the UX. Agent deployments are
+    //    stashed the same way; their rows fall with user_docs_wipe() in step 9.
     onProgress?.('bots')
     botsStashed = await stashAndDeleteBots(client, userId)
+    await stashAgentDeployments(client)
 
     // 8. The profile now says this account boots local everywhere.
     onProgress?.('profile')
@@ -437,6 +499,7 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   const docWrites: DocWrite[] = [
     ...writes,
     ...agents.map((a): DocWrite => ({ collection: 'agent', docId: a.id, data: a })),
+    ...(await listAgentMemories()).map((m): DocWrite => ({ collection: 'agent-memory', docId: m.id, data: m })),
     ...conversations.map((c): DocWrite => ({ collection: 'copilot', docId: c.id, data: c })),
     // The account is cloud again. Re-establish the migration marker (the activation
     // wipe deleted it; without it the next boot would re-union the legacy snapshot
@@ -463,13 +526,14 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     ...byokSecrets
   ])
 
-  // 5. Bots come back paused. Best-effort: a failed insert must not strand the
-  //    user in privacy mode — the stash is kept (and re-written after the wipe
-  //    below) so a later retry can still restore them.
+  // 5. Bots and agent deployments come back paused. Best-effort: a failed insert
+  //    must not strand the user in privacy mode — the stashes are kept (and
+  //    re-written after the wipe below) so a later retry can still restore them.
   onProgress?.('restore-bots')
   let botsRestored = 0
   let botsRestoreFailed = false
   let stashCarry: string | null = null
+  let agentStashCarry: string | null = null
   try {
     botsRestored = await restoreStashedBots(client, userId)
   } catch (e) {
@@ -479,6 +543,16 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
       stashCarry = localStorage.getItem(BOTS_STASH_KEY)
     } catch {
       stashCarry = null
+    }
+  }
+  try {
+    await restoreStashedAgentDeployments()
+  } catch (e) {
+    console.warn('[nexow] could not restore stashed agent deployments', e)
+    try {
+      agentStashCarry = localStorage.getItem(AGENTS_DEPLOY_STASH_KEY)
+    } catch {
+      agentStashCarry = null
     }
   }
 
@@ -502,6 +576,13 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
       localStorage.setItem(BOTS_STASH_KEY, stashCarry)
     } catch {
       /* the bots are gone with the stash — already flagged in the summary */
+    }
+  }
+  if (agentStashCarry != null) {
+    try {
+      localStorage.setItem(AGENTS_DEPLOY_STASH_KEY, agentStashCarry)
+    } catch {
+      /* the deployments are gone with the stash — the agents themselves survive */
     }
   }
   setStorageMode('cloud')

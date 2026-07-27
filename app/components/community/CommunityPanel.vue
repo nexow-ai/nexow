@@ -1,21 +1,19 @@
 <script setup lang="ts">
 // The Community side panel: a tabbed social surface.
-//  - Discover:    global latest feed (public, browsable signed-out)
-//  - Following:   posts from people the viewer follows (signed-in only)
-//  - People:      user discovery / search + follow
-//  - Messages:    opened from the floating dock, private DMs + social relations
-// Discover/Following share one useCommunityFeed instance; switching reloads with
-// the matching mode. Per-action auth: reads are public, actions call openAuth.
-// (Your own profile lives in Account → Profile.)
+//  - Discover:  global latest feed (public, browsable signed-out); a scope pill
+//               narrows it to followed authors for signed-in viewers
+//  - You:       the viewer's own profile (sign-in prompt when anonymous)
+//  - DAO:       Nexow DAO placeholder
+// People/post search lives in a popover off the tab row (was the People tab);
+// Messages and notifications live in the floating dock popups. Per-action auth:
+// reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
-import type { FeedMode, FeedView } from '~/composables/community/useCommunityFeed'
-import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
+import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-type CommunityTab = 'discover' | 'people'
-/** Feed scope inside the Discover tab: everyone vs followed authors only. */
-type FeedScope = 'discover' | 'following'
+type CommunityTab = 'discover' | 'you' | 'dao'
 
 const { communityOpen, communityActiveTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
 // The Widgets filter chip links out to the Marketplace panel (the browsable
@@ -31,46 +29,29 @@ const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
-const search = useCommunitySearch()
 const { t } = useI18n({ useScope: 'global' })
 
 // Likes/reactions/comments run through the shared interactions store the post
 // cards inject — writes are auth-gated there (signed-out taps open the modal).
-const panelPostIds = computed(() => {
-  const ids = feed.items.value.map((item) => item.id)
-  const seen = new Set(ids)
-  for (const item of search.results.value) {
-    if (!seen.has(item.id)) ids.push(item.id)
-  }
-  return ids
-})
+const panelPostIds = computed(() => feed.items.value.map(item => item.id))
 provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(panelPostIds))
 
 // Follow stays feed-level: it fans out across every post by the author.
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
   if (!uid) return openAuth('email')
-  const next = !post.following_author
   const { error } = await feed.toggleFollow(post.profile_id, uid, post.following_author)
   if (error) {
     notify({ level: 'error', title: t('community.actions.followFailed') })
-    return
   }
-  // Mirror onto search results — the feed's toggle only flips its own window.
-  for (const it of search.results.value) {
-    if (it.profile_id === post.profile_id) it.following_author = next
-  }
-}
-
-async function onFollowPerson(person: CommunityPerson) {
-  if (!auth.userId.value) return openAuth('email')
-  const { error } = await search.togglePersonFollow(person)
-  if (error && error !== 'notSignedIn') notify({ level: 'error', title: t('community.people.followFailed') })
 }
 
 const tab = ref<CommunityTab>('discover')
-// Everyone vs following-only, a toggle inside the feed (used to be a separate
-// tab). Sticky while the panel lives; signed-out users only get 'discover'.
+// People/post search popover anchored to the tab row (used to be a tab).
+const searchOpen = ref(false)
+// Everyone / contacts / following, a toggle inside the feed (following used to
+// be a separate tab). Sticky while the panel lives; signed-out users only get
+// 'discover'.
 const scope = ref<FeedScope>('discover')
 watch(tab, (next) => {
   communityActiveTab.value = next
@@ -107,7 +88,7 @@ onBeforeUnmount(() => {
 // server filter — selecting it resets the RPC filter to 'all'. Declared before
 // the deep-link reader below so a shared/returned URL can restore them.
 const view = ref<FeedView>('explore')
-// Post the Explore sub-feed is anchored on (null = mosaic).
+// Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
 // Deep-link: /?panel=community&tab=<tab>[&view=<filter>][&post=<id>] mirrors
@@ -119,18 +100,23 @@ const exploreFocus = ref<string | null>(null)
 // truth.
 const route = useRoute()
 const router = useRouter()
-const URL_TABS: readonly CommunityTab[] = ['discover', 'people']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'you', 'dao']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'all', 'image', 'video', 'widget']
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
-// the following scope of the Discover feed under the same `tab` param.
+// the following scope of the Discover feed under the same `tab` param. 'people'
+// stopped being a tab too: those links land on Discover with the search popover
+// open.
 function applyRequestedTab(requested: string) {
   closeProfilePeek()
   if ((URL_TABS as readonly string[]).includes(requested)) {
     tab.value = requested as CommunityTab
-  } else if (requested === 'following') {
+  } else if (requested === 'following' || requested === 'contacts') {
     tab.value = 'discover'
-    scope.value = 'following'
+    scope.value = requested
+  } else if (requested === 'people') {
+    tab.value = 'discover'
+    searchOpen.value = true
   } else if (requested === 'marketplace') {
     tab.value = 'discover'
   } else if (requested === 'messages') {
@@ -154,9 +140,10 @@ watch(targetTabRequest, (request) => {
 })
 
 // What the `tab` query param encodes: the active tab, except the Discover feed
-// in following scope keeps its old 'following' deep-link value.
+// in a narrowed scope keeps the scope as its deep-link value ('following' is
+// also the old Following-tab link format).
 const urlTab = computed(() =>
-  tab.value === 'discover' && scope.value === 'following' ? 'following' : tab.value
+  tab.value === 'discover' && scope.value !== 'discover' ? scope.value : tab.value
 )
 
 watch(
@@ -229,18 +216,14 @@ function onClearTag() {
 }
 
 const tabItems = computed(() => [
-  { value: 'people' as const, label: t('community.tabs.people'), icon: 'i-lucide-user-search' }
+  { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
+  { value: 'you' as const, label: t('community.tabs.you'), icon: 'i-lucide-circle-user' },
+  { value: 'dao' as const, label: t('community.tabs.dao'), icon: 'i-lucide-landmark' }
 ])
 
-const isFeedTab = computed(() => tab.value === 'discover')
-
-// Feed search is global across posts and people; it replaces the current feed tab
-// while the query is active.
-const searchActive = computed(() => isFeedTab.value && search.active.value)
-
 const emptyText = computed(() => {
-  if (searchActive.value) return t('community.search.empty')
   if (feed.tag.value) return t('community.feed.emptyTag')
+  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
   if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
@@ -258,10 +241,10 @@ function onFilterChange(next: FeedView) {
   void feed.setFilter(next)
 }
 
-const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
+const exploreActive = computed(() => view.value === 'explore')
 
-// Switching scope reloads the feed — drop an open Explore sub-feed so the
-// mosaic reflects the new window instead of anchoring on a stale post.
+// Switching scope reloads the feed — close an open Explore post modal so it
+// can't anchor on a post outside the new window.
 watch(scope, () => {
   exploreFocus.value = null
 })
@@ -274,7 +257,7 @@ watch(
   () => [communityOpen.value, tab.value, scope.value, auth.isAuthenticated.value] as const,
   ([open, currentTab, currentScope, authed]) => {
     if (!import.meta.client) return
-    if (!authed && currentScope === 'following') {
+    if (!authed && currentScope !== 'discover') {
       scope.value = 'discover'
       return
     }
@@ -319,11 +302,8 @@ watch(
           :aria-label="t('community.tabs.discover')"
           @click="tab = 'discover'"
         >
-          <UIcon name="i-lucide-users" class="size-4 text-muted" />
+          <UIcon :name="COMMUNITY_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
-          <UBadge v-if="feed.live.value" color="success" variant="subtle" size="sm">
-            {{ $t('community.live') }}
-          </UBadge>
         </button>
         <div class="flex items-center gap-1">
           <UButton
@@ -365,7 +345,11 @@ watch(
         class="flex min-h-0 w-full flex-1 flex-col"
         :class="expanded ? 'mx-auto max-w-2xl border-x border-default' : ''"
       >
-      <UiPanelTabs v-model="tab" :items="tabItems" :fill="false" />
+      <UiPanelTabs v-model="tab" :items="tabItems">
+        <template #trailing>
+          <CommunitySearchPopover v-model:open="searchOpen" />
+        </template>
+      </UiPanelTabs>
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
         <!-- Profile peek: someone else's profile slid over the active tab, with
@@ -396,25 +380,18 @@ watch(
           </div>
         </div>
 
+        <Transition v-else name="community-tab" mode="out-in">
+        <div :key="tab" class="h-full overflow-hidden">
         <div
-          v-else-if="tab === 'discover'"
+          v-if="tab === 'discover'"
           class="flex h-full flex-col"
         >
-          <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2.5 py-1.5">
-            <CommunityPublicSearchInput
-              v-model="search.query.value"
-              input-class="flex-1"
-              :placeholder="t('community.search.placeholder')"
-              :clear-label="t('community.search.clear')"
-              @clear="search.clear()"
-            />
-          </div>
           <CommunityComposer
-            v-if="auth.isAuthenticated.value && scope === 'discover' && !searchActive"
+            v-if="auth.isAuthenticated.value && scope === 'discover'"
             @posted="feed.refreshNewest()"
           />
           <div
-            v-if="feed.tag.value && !searchActive"
+            v-if="feed.tag.value"
             class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-1.5"
           >
             <UIcon name="i-lucide-hash" class="size-3.5 shrink-0 text-primary" />
@@ -431,33 +408,10 @@ watch(
               @click="onClearTag"
             />
           </div>
-          <!-- Feed scope: everyone vs followed authors (signed-in only), on top
-               of whatever content view is selected below. -->
-          <div
-            v-if="auth.isAuthenticated.value && !searchActive"
-            class="flex shrink-0 justify-center px-3 pt-2"
-            role="group"
-            :aria-label="t('community.feed.scopeLabel')"
-          >
-            <div class="flex items-center gap-0.5 rounded-full bg-elevated/50 p-0.5 ring-1 ring-inset ring-default">
-              <button
-                v-for="s in (['discover', 'following'] as const)"
-                :key="s"
-                type="button"
-                class="flex h-6 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-                :class="scope === s
-                  ? 'bg-default text-highlighted shadow-xs'
-                  : 'text-muted hover:text-highlighted'"
-                :aria-pressed="scope === s"
-                @click="scope = s"
-              >
-                <UIcon :name="s === 'discover' ? 'i-lucide-globe' : 'i-lucide-orbit'" class="size-3.5 shrink-0" />
-                <span>{{ s === 'discover' ? t('community.feed.scopeEveryone') : t('community.tabs.following') }}</span>
-              </button>
-            </div>
-          </div>
+          <!-- Feed scope: everyone / contacts / following (signed-in only), on
+               top of whatever content view is selected below. -->
+          <CommunityFeedScope v-if="auth.isAuthenticated.value" v-model="scope" />
           <CommunityFeedFilters
-            v-if="!searchActive"
             :model-value="view"
             widgets-link-out
             @update:model-value="onFilterChange"
@@ -474,15 +428,6 @@ watch(
               :empty-text="emptyText"
               @load-more="feed.loadMore()"
               @follow="onFollow"
-            />
-            <CommunitySearchResults
-              v-else-if="searchActive"
-              :people="search.peopleResults.value"
-              :posts="search.results.value"
-              :loading="search.loading.value"
-              :empty-text="emptyText"
-              @follow-post="onFollow"
-              @follow-person="onFollowPerson"
             />
             <CommunityFeed
               v-else
@@ -506,7 +451,7 @@ watch(
               leave-to-class="opacity-0"
             >
               <div
-                v-if="openingVisible && communityOpen && !searchActive"
+                v-if="openingVisible && communityOpen"
                 class="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-default/70 backdrop-blur-[2px]"
                 role="status"
                 aria-live="polite"
@@ -525,14 +470,49 @@ watch(
           </div>
         </div>
 
-        <CommunityPeople v-else-if="tab === 'people'" />
+        <CommunityYouTab v-else-if="tab === 'you'" />
+        <CommunityDaoTab v-else />
+        </div>
+        </Transition>
       </div>
       </div>
     </div>
+
+    <!-- "Save to board" flow for the post cards' overflow menus. -->
+    <CommunityBoardPickerModal />
   </aside>
 </template>
 
 <style scoped>
+.community-tab-enter-active,
+.community-tab-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.community-tab-enter-from {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.community-tab-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .community-tab-enter-active,
+  .community-tab-leave-active {
+    transition: opacity 0.01s linear;
+  }
+
+  .community-tab-enter-from,
+  .community-tab-leave-to {
+    transform: none;
+  }
+}
+
 .community-opening-bar {
   animation: community-opening-progress 0.9s ease-in-out infinite;
 }

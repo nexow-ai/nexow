@@ -3204,6 +3204,7 @@
       "notes": "Read messages from chats and channels your bot can see via the Telegram Bot API. Add a bot token from @BotFather, then read a feed from a widget with ctx.data.feed({ provider: 'telegram' }).",
       "status": "available",
       "logo": "telegram/telegram-icon.svg",
+      "bannerLogo": "telegram/telegram-banner.png",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3258,6 +3259,7 @@
       "notes": "Read posts from a handle's timeline or search recent posts via the X API v2. Add an app Bearer token, then read from a widget with ctx.data.feed({ provider: 'twitter', query }) or ({ channel: 'handle' }).",
       "status": "available",
       "logo": "x/x-icon.svg",
+      "bannerLogo": "x/x-banner.png",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3302,6 +3304,7 @@
       "notes": "Read a channel's uploads or search videos via the YouTube Data API v3. Add an API key, then read from a widget with ctx.data.feed({ provider: 'youtube', query }) or ({ channel: 'UC...' }).",
       "status": "available",
       "logo": "youtube/youtube-icon.svg",
+      "bannerLogo": "youtube/youtube-banner.jpg",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3348,6 +3351,7 @@
       "notes": "Read messages from server channels your bot can access via the Discord API. Add a bot token and invite it to your server, then read from a widget with ctx.data.feed({ provider: 'discord', channel: '<channelId>' }).",
       "status": "available",
       "logo": "discord/discord-icon.svg",
+      "bannerLogo": "discord/discord-banner.jpg",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3397,7 +3401,9 @@
       "instrument_types": [],
       "notes": "Remote browser sessions for sites that block normal embeds. Add your own Browserbase API key so Remote Browser embeds use your provider instead of a Nexow-managed key.",
       "status": "available",
-      "logo": null,
+      "logo": "browserbase/browserbase-icon.svg",
+      "bannerLogo": "browserbase/browserbase-banner.png",
+      "logoFit": "cover",
       "docs": [],
       "links": {
         "apiKey": {
@@ -3432,6 +3438,338 @@
       }
     },
     {
+      "id": "browser_use",
+      "name": "Browser Use",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "AI browser agent that can navigate sites, fill forms, and complete multi-step web tasks. Coming soon as an alternate remote-browser / agent runtime alongside Browserbase.",
+      "status": "coming_soon",
+      "logo": "browser_use/browser_use-icon.png",
+      "bannerLogo": "browser_use/browser_use-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.browser-use.com/",
+          "label": "Browser Use documentation"
+        },
+        "website": {
+          "url": "https://browser-use.com/",
+          "label": "Browser Use"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Browser Use API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "steel",
+      "name": "Steel",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open-source browser API for hosting and controlling remote Chromium sessions. Coming soon as another remote-browser provider for embeds and agent automation.",
+      "status": "coming_soon",
+      "logo": "steel/steel-icon.png",
+      "bannerLogo": "steel/steel-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.steel.dev/",
+          "label": "Steel documentation"
+        },
+        "website": {
+          "url": "https://www.steel.dev/",
+          "label": "Steel"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Steel API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "browserless",
+      "name": "Browserless",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Headless Chrome as a service (Puppeteer/Playwright compatible). Coming soon for remote browser sessions and web automation.",
+      "status": "coming_soon",
+      "logo": "browserless/browserless-icon.png",
+      "bannerLogo": "browserless/browserless-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.browserless.io/",
+          "label": "Browserless documentation"
+        },
+        "website": {
+          "url": "https://www.browserless.io/",
+          "label": "Browserless"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Browserless API token"
+          }
+        ]
+      }
+    },
+    {
+      "id": "anchor_browser",
+      "name": "Anchor Browser",
+      "kind": "service",
+      "venue_type": "browser_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Cloud browser infrastructure for AI agents — persistent sessions, stealth, and automation APIs. Coming soon as a remote-browser provider.",
+      "status": "coming_soon",
+      "logo": "anchor_browser/anchor_browser-icon.png",
+      "bannerLogo": "anchor_browser/anchor_browser-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.anchorbrowser.io/",
+          "label": "Anchor Browser documentation"
+        },
+        "website": {
+          "url": "https://www.anchorbrowser.io/",
+          "label": "Anchor Browser"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Anchor Browser API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "firecrawl",
+      "name": "Firecrawl",
+      "kind": "service",
+      "venue_type": "scraping_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Web crawling API that turns sites into clean markdown/JSON for LLM agents. Coming soon for research widgets and agent data ingestion.",
+      "status": "coming_soon",
+      "logo": "firecrawl/firecrawl-icon.png",
+      "bannerLogo": "firecrawl/firecrawl-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.firecrawl.dev/app",
+          "label": "Create a Firecrawl API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.firecrawl.dev/",
+          "label": "Firecrawl documentation"
+        },
+        "website": {
+          "url": "https://www.firecrawl.dev/",
+          "label": "Firecrawl"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Firecrawl API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "apify",
+      "name": "Apify",
+      "kind": "service",
+      "venue_type": "scraping_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Actor platform for web scraping and automation — run store actors or your own crawlers via API. Coming soon for scheduled scrapes and agent tool calls.",
+      "status": "coming_soon",
+      "logo": "apify/apify-icon.svg",
+      "bannerLogo": "apify/apify-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://console.apify.com/account/integrations",
+          "label": "Create an Apify API token"
+        },
+        "officialDocs": {
+          "url": "https://docs.apify.com/api/v2",
+          "label": "Apify API documentation"
+        },
+        "website": {
+          "url": "https://apify.com/",
+          "label": "Apify"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Apify API token"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bright_data",
+      "name": "Bright Data",
+      "kind": "service",
+      "venue_type": "scraping_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Web data platform (proxies, unlocker, scraping browser, datasets). Coming soon for hard-to-reach sites and large-scale collection.",
+      "status": "coming_soon",
+      "logo": "bright_data/bright_data-icon.png",
+      "bannerLogo": "bright_data/bright_data-banner.jpg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.brightdata.com/",
+          "label": "Bright Data documentation"
+        },
+        "website": {
+          "url": "https://brightdata.com/",
+          "label": "Bright Data"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Bright Data API token"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tavily",
+      "name": "Tavily",
+      "kind": "service",
+      "venue_type": "search_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "AI-native web search API built for agents — ranked results, snippets, and research answers. Coming soon for grounded research in widgets and copilots.",
+      "status": "coming_soon",
+      "logo": "tavily/tavily-icon.png",
+      "bannerLogo": "tavily/tavily-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://app.tavily.com/home",
+          "label": "Create a Tavily API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.tavily.com/",
+          "label": "Tavily documentation"
+        },
+        "website": {
+          "url": "https://tavily.com/",
+          "label": "Tavily"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Tavily API key"
+          }
+        ]
+      }
+    },
+    {
       "id": "spotify",
       "name": "Spotify",
       "kind": "social",
@@ -3448,6 +3786,7 @@
       "notes": "Music streaming catalog via the Spotify Web API. Search tracks or read new releases from a widget with ctx.data.feed({ provider: 'spotify', query }). Add a Client ID + Client Secret from the Spotify developer dashboard.",
       "status": "available",
       "logo": "spotify/spotify-icon.svg",
+      "bannerLogo": "spotify/spotify-banner.jpg",
       "logoFit": "cover",
       "docs": [],
       "links": {
@@ -3477,6 +3816,874 @@
             "label": "Client Secret",
             "type": "password",
             "placeholder": "Your Spotify app Client Secret"
+          }
+        ]
+      }
+    },
+    {
+      "id": "metamask",
+      "name": "MetaMask",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Connect the MetaMask extension (or the MetaMask app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon, Gnosis, zkSync Era). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "status": "available",
+      "logo": "metamask/metamask-icon.svg",
+      "bannerLogo": "metamask/metamask-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "metamask/METAMASK.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.metamask.io/",
+          "label": "MetaMask documentation"
+        },
+        "website": {
+          "url": "https://metamask.io/",
+          "label": "MetaMask"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "ethereum",
+            "options": [
+              {
+                "label": "All networks",
+                "value": "all"
+              },
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              },
+              {
+                "label": "Gnosis",
+                "value": "gnosis"
+              },
+              {
+                "label": "zkSync Era",
+                "value": "zksync"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "phantom",
+      "name": "Phantom",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Connect the Phantom extension (or the Phantom app’s browser on mobile) — the wallet approves sharing its public key, and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "status": "available",
+      "logo": "phantom/phantom-icon.svg",
+      "bannerLogo": "phantom/phantom-banner.jpg",
+      "logoFit": "cover",
+      "docs": [
+        "phantom/PHANTOM.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.phantom.app/",
+          "label": "Phantom documentation"
+        },
+        "website": {
+          "url": "https://phantom.app/",
+          "label": "Phantom"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Base58 public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ledger",
+      "name": "Ledger",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Watch a Ledger hardware wallet’s EVM accounts by pasting their public addresses — native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). No device pairing, no keys, no signing; the Ledger itself never connects to Nexow.",
+      "status": "available",
+      "logo": "ledger/ledger-icon.svg",
+      "bannerLogo": "ledger/ledger-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "ledger/LEDGER.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.ledger.com/",
+          "label": "Ledger developer portal"
+        },
+        "website": {
+          "url": "https://www.ledger.com/",
+          "label": "Ledger"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address of a Ledger EVM account"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "ethereum",
+            "options": [
+              {
+                "label": "All networks",
+                "value": "all"
+              },
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              },
+              {
+                "label": "Gnosis",
+                "value": "gnosis"
+              },
+              {
+                "label": "zkSync Era",
+                "value": "zksync"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "trust_wallet",
+      "name": "Trust Wallet",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Connect the Trust Wallet extension (or the app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only on EVM chains: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. For Solana holdings use the Phantom connector. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "status": "available",
+      "logo": "trust_wallet/trust_wallet-icon.svg",
+      "bannerLogo": "trust_wallet/trust_wallet-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "trust_wallet/TRUST_WALLET.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developer.trustwallet.com/",
+          "label": "Trust Wallet developer docs"
+        },
+        "website": {
+          "url": "https://trustwallet.com/",
+          "label": "Trust Wallet"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "ethereum",
+            "options": [
+              {
+                "label": "All networks",
+                "value": "all"
+              },
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              },
+              {
+                "label": "Gnosis",
+                "value": "gnosis"
+              },
+              {
+                "label": "zkSync Era",
+                "value": "zksync"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "coinbase_wallet",
+      "name": "Coinbase Wallet",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Connect the Coinbase Wallet extension (or the app’s browser on mobile) — the self-custody wallet, separate from the Coinbase exchange. It approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "status": "available",
+      "logo": "coinbase_wallet/coinbase_wallet-icon.png",
+      "bannerLogo": "coinbase_wallet/coinbase_wallet-banner.png",
+      "logoFit": "cover",
+      "docs": [
+        "coinbase_wallet/COINBASE_WALLET.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.cdp.coinbase.com/",
+          "label": "Coinbase developer docs"
+        },
+        "website": {
+          "url": "https://wallet.coinbase.com/",
+          "label": "Coinbase Wallet"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "ethereum",
+            "options": [
+              {
+                "label": "All networks",
+                "value": "all"
+              },
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              },
+              {
+                "label": "Gnosis",
+                "value": "gnosis"
+              },
+              {
+                "label": "zkSync Era",
+                "value": "zksync"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "open_meteo",
+      "name": "Open-Meteo",
+      "kind": "service",
+      "venue_type": "weather_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Free open-source weather API — forecasts, historical weather, and marine data. Fully keyless; no signup required. Ideal for dry-run widgets that need weather context.",
+      "status": "available",
+      "logo": "open_meteo/open_meteo-icon.png",
+      "bannerLogo": "open_meteo/open_meteo-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://open-meteo.com/en/docs",
+          "label": "Open-Meteo API documentation"
+        },
+        "website": {
+          "url": "https://open-meteo.com/",
+          "label": "Open-Meteo"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "frankfurter",
+      "name": "Frankfurter",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "EU",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Free ECB foreign-exchange rates API (powered by the European Central Bank reference rates). Keyless — latest and historical FX pairs with no signup.",
+      "status": "available",
+      "logo": "frankfurter/frankfurter-icon.png",
+      "bannerLogo": "frankfurter/frankfurter-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.frankfurter.app/docs/",
+          "label": "Frankfurter API documentation"
+        },
+        "website": {
+          "url": "https://www.frankfurter.app/",
+          "label": "Frankfurter"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "world_bank",
+      "name": "World Bank Indicators",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "World Bank Open Data indicators API — GDP, population, poverty, and thousands of development statistics by country. Keyless public REST endpoints.",
+      "status": "available",
+      "logo": "world_bank/world_bank-icon.png",
+      "bannerLogo": "world_bank/world_bank-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation",
+          "label": "World Bank Indicators API documentation"
+        },
+        "website": {
+          "url": "https://data.worldbank.org/",
+          "label": "World Bank Open Data"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "usgs_earthquake",
+      "name": "USGS Earthquake",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "USGS Earthquake Hazards Program GeoJSON feeds — recent and significant earthquakes worldwide. Fully keyless public data.",
+      "status": "available",
+      "logo": "usgs_earthquake/usgs_earthquake-icon.png",
+      "bannerLogo": "usgs_earthquake/usgs_earthquake-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://earthquake.usgs.gov/fdsnws/event/1/",
+          "label": "USGS Earthquake API documentation"
+        },
+        "website": {
+          "url": "https://earthquake.usgs.gov/",
+          "label": "USGS Earthquake Hazards"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "wikipedia",
+      "name": "Wikipedia",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Wikimedia REST API for Wikipedia page summaries, related articles, and media. Keyless with polite User-Agent; great for knowledge lookups in dry-run widgets.",
+      "status": "available",
+      "logo": "wikipedia/wikipedia-icon.png",
+      "bannerLogo": "wikipedia/wikipedia-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.mediawiki.org/wiki/Wikimedia_REST_API",
+          "label": "Wikimedia REST API documentation"
+        },
+        "website": {
+          "url": "https://www.wikipedia.org/",
+          "label": "Wikipedia"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "nager_date",
+      "name": "Nager.Date",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Public holidays API covering 100+ countries. Keyless REST endpoints for holiday calendars — useful for market-hours and calendar widgets.",
+      "status": "available",
+      "logo": "nager_date/nager_date-icon.png",
+      "bannerLogo": "nager_date/nager_date-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://date.nager.at/swagger/index.html",
+          "label": "Nager.Date API documentation"
+        },
+        "website": {
+          "url": "https://date.nager.at/",
+          "label": "Nager.Date"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "fred",
+      "name": "FRED",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Federal Reserve Economic Data (St. Louis Fed) — thousands of macro series (GDP, CPI, unemployment, rates). Free API key from the FRED site.",
+      "status": "available",
+      "logo": "fred/fred-icon.png",
+      "bannerLogo": "fred/fred-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://fred.stlouisfed.org/docs/api/api_key.html",
+          "label": "Request a free FRED API key"
+        },
+        "officialDocs": {
+          "url": "https://fred.stlouisfed.org/docs/api/fred/",
+          "label": "FRED API documentation"
+        },
+        "website": {
+          "url": "https://fred.stlouisfed.org/",
+          "label": "FRED"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your FRED API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nasa",
+      "name": "NASA Open APIs",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "NASA Open APIs — Astronomy Picture of the Day, NEO, Earth imagery, and more. Free key; DEMO_KEY works for light testing.",
+      "status": "available",
+      "logo": "nasa/nasa-icon.png",
+      "bannerLogo": "nasa/nasa-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://api.nasa.gov/",
+          "label": "Generate a free NASA API key"
+        },
+        "officialDocs": {
+          "url": "https://api.nasa.gov/",
+          "label": "NASA Open APIs documentation"
+        },
+        "website": {
+          "url": "https://www.nasa.gov/",
+          "label": "NASA"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "DEMO_KEY or your NASA API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "openaq",
+      "name": "OpenAQ",
+      "kind": "service",
+      "venue_type": "weather_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open air-quality data from government and research monitors worldwide. Free API key from the OpenAQ Explorer.",
+      "status": "available",
+      "logo": "openaq/openaq-icon.png",
+      "bannerLogo": "openaq/openaq-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://explore.openaq.org/",
+          "label": "Create a free OpenAQ API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.openaq.org/",
+          "label": "OpenAQ API documentation"
+        },
+        "website": {
+          "url": "https://openaq.org/",
+          "label": "OpenAQ"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your OpenAQ API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "guardian",
+      "name": "The Guardian",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "UK",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "The Guardian Open Platform — search articles and headlines across sections. Free developer key from the Open Platform site.",
+      "status": "available",
+      "logo": "guardian/guardian-icon.png",
+      "bannerLogo": "guardian/guardian-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://open-platform.theguardian.com/access/",
+          "label": "Register for a free Guardian API key"
+        },
+        "officialDocs": {
+          "url": "https://open-platform.theguardian.com/documentation/",
+          "label": "Guardian Open Platform documentation"
+        },
+        "website": {
+          "url": "https://www.theguardian.com/",
+          "label": "The Guardian"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Guardian API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "data_gov",
+      "name": "Data.gov",
+      "kind": "service",
+      "venue_type": "open_data",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "US federal open-data catalog (CKAN) — search datasets across agencies. Free API key from api.data.gov.",
+      "status": "available",
+      "logo": "data_gov/data_gov-icon.png",
+      "bannerLogo": "data_gov/data_gov-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://api.data.gov/signup/",
+          "label": "Sign up for a free api.data.gov key"
+        },
+        "officialDocs": {
+          "url": "https://catalog.data.gov/dataset",
+          "label": "Data.gov catalog API documentation"
+        },
+        "website": {
+          "url": "https://data.gov/",
+          "label": "Data.gov"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your api.data.gov key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nominatim",
+      "name": "Nominatim",
+      "kind": "service",
+      "venue_type": "geo_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "OpenStreetMap Nominatim geocoding — forward and reverse lookup of places and addresses. Coming soon (usage policy requires a valid User-Agent and rate limits).",
+      "status": "coming_soon",
+      "logo": "nominatim/nominatim-icon.png",
+      "bannerLogo": "nominatim/nominatim-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://nominatim.org/release-docs/latest/api/Overview/",
+          "label": "Nominatim API documentation"
+        },
+        "website": {
+          "url": "https://nominatim.org/",
+          "label": "Nominatim"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "opensky",
+      "name": "OpenSky Network",
+      "kind": "service",
+      "venue_type": "geo_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Live and historical ADS-B flight tracking from the OpenSky Network. Coming soon — anonymous access is rate-limited; authenticated access needs an OpenSky account.",
+      "status": "coming_soon",
+      "logo": "opensky/opensky-icon.png",
+      "bannerLogo": "opensky/opensky-banner.png",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "officialDocs": {
+          "url": "https://openskynetwork.github.io/opensky-api/",
+          "label": "OpenSky Network API documentation"
+        },
+        "website": {
+          "url": "https://opensky-network.org/",
+          "label": "OpenSky Network"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Username (optional)",
+            "type": "text",
+            "optional": true,
+            "placeholder": "OpenSky account username"
           }
         ]
       }

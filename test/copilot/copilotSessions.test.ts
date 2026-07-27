@@ -74,6 +74,33 @@ describe('copilotSessions registry', () => {
     scope.stop()
   })
 
+  // The panel's `messages`/`status` computeds resolve through getSession(). On a
+  // reload that restores an activeId they evaluate BEFORE hydrate()/the first send has
+  // registered the session, so they touch no session ref — without reactive membership
+  // they cache that empty answer forever and the panel stays frozen on the empty state
+  // while sends run underneath it.
+  it('re-evaluates readers that resolved before the session existed', () => {
+    const scope = effectScope()
+    const view = scope.run(() => computed(() => getSession('c1')?.messages.value ?? []))!
+
+    // Reader latches on while the registry has no such session.
+    expect(view.value).toEqual([])
+
+    const s = ensureSession('c1', { messages: [msg('m1')] })
+    expect(view.value).toHaveLength(1)
+
+    // Once resolved it tracks the session's own ref as before.
+    s.messages.value = [msg('m1'), msg('m2')]
+    expect(view.value).toHaveLength(2)
+
+    // …and a removal is seen too, rather than serving the dropped session.
+    s.messages.value = []
+    dropSessionIfIdle('c1')
+    expect(getSession('c1')).toBeUndefined()
+    expect(view.value).toEqual([])
+    scope.stop()
+  })
+
   it('resetSessions aborts every in-flight run and clears the registry', () => {
     const s1 = ensureSession('c1')
     s1.controller = new AbortController()

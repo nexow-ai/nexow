@@ -18,14 +18,23 @@ const props = withDefaults(defineProps<{
   username?: string
   editable?: boolean
   panel?: boolean
+  /** Render only the hero/editor section (no pinned posts) — the You tab
+   *  embeds this inline above its own feed. */
+  heroOnly?: boolean
+  /** Open straight into the edit form once the profile is available. */
+  autoEdit?: boolean
   initialProfile?: PublicProfile | null
   initialPosts?: ProfileFeedPost[]
 }>(), {
   editable: false,
   panel: false,
+  heroOnly: false,
+  autoEdit: false,
   initialProfile: null,
   initialPosts: () => []
 })
+
+const emit = defineEmits<{ editingChange: [editing: boolean] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -43,6 +52,22 @@ const avatarInput = useTemplateRef<HTMLInputElement>('avatarInput')
 const bannerInput = useTemplateRef<HTMLInputElement>('bannerInput')
 
 const editingProfile = ref(false)
+// Hosts embedding the hero inline (the You tab) collapse it when the form
+// closes — surface every open/close, whatever path flipped it.
+watch(editingProfile, (editing) => emit('editingChange', editing))
+
+// You-tab entry: open straight into the edit form once the profile is in.
+// Runs from onMounted (never during setup — startEditing touches the form refs
+// declared below) and again if the profile arrives later.
+let autoEdited = false
+function maybeAutoEdit() {
+  if (autoEdited || !props.autoEdit || !props.editable || !auth.profile.value) return
+  autoEdited = true
+  if (!editingProfile.value) startEditing()
+}
+onMounted(maybeAutoEdit)
+watch(() => auth.profile.value, maybeAutoEdit)
+
 const savingProfile = ref(false)
 const pendingAvatarFile = ref<File | null>(null)
 const pendingBannerFile = ref<File | null>(null)
@@ -162,6 +187,9 @@ const displayBannerUrl = computed(() => pendingBannerPreview.value ?? profile.va
 const displayName = computed(() => profile.value?.display_name || profile.value?.username || t('account.profile.unnamed'))
 const publicPath = computed(() => profile.value?.username ? publicProfilePath(profile.value.username) : '')
 const publicUrl = computed(() => profile.value?.username ? publicProfileUrl(profile.value.username) : '')
+const shareText = computed(() => t('community.share.profileTitle', {
+  name: profile.value?.username ? `${displayName.value} (@${profile.value.username})` : displayName.value
+}))
 const profileStats = computed(() => profileCounts.value ?? {
   posts: feed.posts.value.length,
   followers: 0,
@@ -381,12 +409,6 @@ async function setPinned(post: ProfileFeedPost, pinned: boolean) {
   if (error) notify({ level: 'error', title: t('account.profile.feed.pinFailed'), description: error })
 }
 
-async function copyProfileLink() {
-  if (!publicUrl.value || !navigator?.clipboard) return
-  await navigator.clipboard.writeText(publicUrl.value)
-  notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
-}
-
 </script>
 
 <template>
@@ -455,15 +477,14 @@ async function copyProfileLink() {
               <UBadge v-if="feed.live.value" color="success" variant="subtle" size="sm">
                 {{ $t('account.profile.feed.live') }}
               </UBadge>
-              <UButton
+              <CommunityShareMenu
                 v-if="publicPath"
-                icon="i-lucide-copy"
-                color="neutral"
-                variant="subtle"
+                :url="publicUrl"
+                :text="shareText"
+                :title="shareText"
+                :copied-title="t('account.profile.publicLinkCopied')"
                 size="xs"
-                square
-                :aria-label="$t('account.profile.copyPublicLink')"
-                @click="copyProfileLink"
+                variant="subtle"
               />
             </div>
           </div>
@@ -633,7 +654,7 @@ async function copyProfileLink() {
         </div>
       </section>
 
-      <section v-if="pinnedPosts.length" class="flex flex-col gap-2">
+      <section v-if="!heroOnly && pinnedPosts.length" class="flex flex-col gap-2">
         <div class="flex items-center gap-1.5">
           <UIcon name="i-lucide-pin" class="size-3.5 text-primary" />
           <h2 class="text-sm font-semibold text-highlighted">{{ $t('account.profile.feed.pinnedTitle') }}</h2>

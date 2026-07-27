@@ -5,12 +5,14 @@
 // a persisted grid ⇄ list toggle, and a selection mode for bulk deletion.
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
-import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
+import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
 import { usePersistedBooleanState, usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
+import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
+import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
-const { library, renameLibrary, removeFromLibrary } = useWidgetLibrary()
+const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
 const { thumbnailFor, isFresh } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 
@@ -118,6 +120,76 @@ async function confirmBulkDelete() {
 const pendingDelete = ref<LibraryEntry | null>(null)
 async function confirmDelete() {
   if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id)
+}
+
+// --- Publish to marketplace --------------------------------------------------
+// Listing a widget in the marketplace catalogue is a separate act from sharing
+// it on the community feed (the composer): this publishes the asset; the feed
+// post is the modal's opt-in switch. Drafts have no code, so no publish button.
+const { publish, publishing, originFromPublish } = useAssetPublish()
+const { userId, profile } = useAuth()
+const { openAuth } = useAuthModal()
+
+const publishTarget = ref<LibraryEntry | null>(null)
+const publishOpen = ref(false)
+
+function openPublish(entry: LibraryEntry) {
+  if (!userId.value) return openAuth('email')
+  publishTarget.value = entry
+  publishOpen.value = true
+}
+
+/** True when the parent version is the viewer's own — an update, not a remake. */
+const originIsMine = computed(() => {
+  const origin = publishTarget.value?.origin
+  return !!origin && !!userId.value && origin.authorId === userId.value
+})
+
+async function onPublish(meta: {
+  description: string
+  category: string
+  tags: string[]
+  body: string
+  shareToFeed: boolean
+}) {
+  const entry = publishTarget.value
+  if (!entry) return
+  const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
+  const connectors = detectWidgetConnectors(code)
+  const { result, error } = await publish({
+    kind: 'widget',
+    payload: {
+      kind: 'widget',
+      title: entry.title,
+      versions: entry.versions,
+      activeVersionId: entry.activeVersionId,
+      connectors,
+      description: meta.description,
+      category: meta.category,
+      tags: meta.tags
+    },
+    description: meta.description,
+    category: meta.category,
+    tags: meta.tags,
+    connectors,
+    parentAssetId: entry.origin?.assetId ?? null,
+    body: meta.body,
+    shareToFeed: meta.shareToFeed
+  })
+  if (error || !result) {
+    if (error === 'notSignedIn') openAuth('email')
+    else notify({ level: 'error', title: t('marketplace.publish.failed') })
+    return
+  }
+  // Stamp what we just published so the NEXT publish of this entry continues the
+  // chain instead of starting a second lineage, then refresh the reactive list.
+  await stampLibraryEntryOrigin(
+    entry.id,
+    originFromPublish('widget', result, profile.value?.username ?? '', entry.origin)
+  ).catch(() => {})
+  await loadLibrary()
+  publishOpen.value = false
+  notify({ level: 'success', title: t('marketplace.publish.published', { version: result.version }) })
 }
 
 function createWidget() {
@@ -295,6 +367,16 @@ function createWidget() {
                 @click.stop="pendingDelete = entry"
               />
               <UButton
+                v-if="!isDraft(entry)"
+                icon="i-lucide-upload"
+                color="neutral"
+                variant="ghost"
+                size="3xs"
+                square
+                :aria-label="t('library.publish')"
+                @click.stop="openPublish(entry)"
+              />
+              <UButton
                 :icon="isDraft(entry) ? 'i-lucide-play' : 'i-lucide-plus'"
                 color="neutral"
                 variant="ghost"
@@ -353,6 +435,17 @@ function createWidget() {
                 :aria-label="$t('library.deleteSavedWidget')"
                 @click="pendingDelete = entry"
               />
+              <UTooltip v-if="!isDraft(entry)" :text="t('library.publish')">
+                <UButton
+                  icon="i-lucide-upload"
+                  color="neutral"
+                  variant="soft"
+                  size="xs"
+                  square
+                  :aria-label="t('library.publish')"
+                  @click="openPublish(entry)"
+                />
+              </UTooltip>
               <UButton
                 icon="i-lucide-plus"
                 color="neutral"
@@ -387,6 +480,21 @@ function createWidget() {
     :confirm-label="$t('library.delete')"
     @update:open="(v) => { if (!v) bulkDeleteOpen = false }"
     @confirm="confirmBulkDelete"
+  />
+
+  <MarketplacePublishAssetModal
+    v-model:open="publishOpen"
+    kind="widget"
+    :title="publishTarget?.title ?? ''"
+    :widget-count="1"
+    :summary="t('marketplace.publish.summaryWidget')"
+    :description="publishTarget?.meta?.description"
+    :category="publishTarget?.meta?.category"
+    :tags="publishTarget?.meta?.tags"
+    :origin="publishTarget?.origin ?? null"
+    :origin-is-mine="originIsMine"
+    :publishing="publishing"
+    @publish="onPublish"
   />
 </template>
 

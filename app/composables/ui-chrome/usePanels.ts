@@ -8,6 +8,7 @@
 // load on the client + a deep watch that writes back.
 
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 export interface PanelActionDef {
@@ -21,7 +22,7 @@ export interface PanelActionDef {
 // the side-panel stack (left → right when several are open).
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
-  { id: 'community', labelKey: 'community', icon: 'i-lucide-users' },
+  { id: 'community', labelKey: 'community', icon: COMMUNITY_ICON },
   // Marketplace: the browsable catalogue of community-published widgets (used to
   // be a tab of the widgets panel). Sits next to Community — one panel for the
   // social feed, one for the things people share.

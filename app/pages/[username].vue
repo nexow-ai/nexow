@@ -3,14 +3,18 @@
 // social stats, Follow/Message/report actions), then tabs:
 //   Posts   — the profile's feed, pinned first (live via useProfileFeed)
 //   Widgets — the marketplace portfolio (kind='widget' posts, live preview)
+//   Boards  — public moodboards (SSR'd; shown only when the profile has any)
 //   Replies — comments written by the profile (profile_activity)
 //   Likes   — posts the profile liked (profile_activity)
 // The live room (floating reactions, cursors, presence) overlays the page.
 import { notify } from '~/utils/notify'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
+import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { Database } from '~/types/database.types'
+import type { BoardWithItems } from '~/types/boards'
 import type { ProfileFeedPost, PublicProfileSnapshot } from '~/types/profileFeed'
 
 const route = useRoute()
@@ -243,11 +247,37 @@ const authorProps = computed(() => ({
 }))
 
 // --- tabs ------------------------------------------------------------------
-type ProfileTab = 'posts' | 'widgets' | 'replies' | 'likes'
+type ProfileTab = 'posts' | 'widgets' | 'boards' | 'replies' | 'likes'
 const tab = ref<ProfileTab>('posts')
+
+// Public moodboards from the SSR snapshot; widget artifacts parse client-side
+// (the raw jsonb travels like post artifacts). The tab only exists when the
+// profile has at least one public board.
+const publicBoards = computed<BoardWithItems[]>(() =>
+  (data.value?.boards ?? []).map((entry) => ({
+    board: entry.board,
+    items: entry.items.map((item) => ({
+      ...item,
+      artifact: item.kind === 'widget' ? parseWidgetArtifact(item.artifact) : null
+    }))
+  }))
+)
+const activeBoardId = ref<string | null>(null)
+const activeBoard = computed(() =>
+  publicBoards.value.find((entry) => entry.board.id === activeBoardId.value)
+  ?? publicBoards.value[0]
+  ?? null
+)
+watch(publicBoards, (boards) => {
+  if (tab.value === 'boards' && !boards.length) tab.value = 'posts'
+})
+
 const tabItems = computed(() => [
   { value: 'posts' as const, label: t('account.profile.hero.tabs.posts'), icon: 'i-lucide-square-pen' },
   { value: 'widgets' as const, label: t('account.profile.hero.tabs.widgets'), icon: 'i-lucide-box' },
+  ...(publicBoards.value.length
+    ? [{ value: 'boards' as const, label: t('account.profile.hero.tabs.boards'), icon: 'i-lucide-layout-dashboard' }]
+    : []),
   { value: 'replies' as const, label: t('account.profile.hero.tabs.replies'), icon: 'i-lucide-message-circle' },
   { value: 'likes' as const, label: t('account.profile.hero.tabs.likes'), icon: 'i-lucide-heart' }
 ])
@@ -345,6 +375,15 @@ async function copyProfileLink() {
   notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
 }
 
+// Message accompanying the link when sharing to WhatsApp/Telegram/… (context
+// menu + hero share; the hero builds its own identical copy).
+const shareText = computed(() => {
+  const p = profile.value
+  if (!p) return ''
+  const name = p.display_name || p.username || ''
+  return t('community.share.profileTitle', { name: p.username ? `${name} (@${p.username})` : name })
+})
+
 const title = computed(() => {
   if (!profile.value) return username.value ? `@${username.value}` : 'Profile'
   const name = profile.value.display_name || profile.value.username
@@ -406,7 +445,7 @@ useHead(() => ({
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <UButton
           to="/community"
-          icon="i-lucide-users"
+          :icon="COMMUNITY_ICON"
           color="neutral"
           variant="soft"
           size="xs"
@@ -450,7 +489,6 @@ useHead(() => ({
           :banner-uploading="bannerUploading"
           @follow="onFollow"
           @message="onMessage"
-          @copy-link="copyProfileLink"
           @report="onReport"
           @block="blockConfirmOpen = true"
           @edit-avatar="avatarInput?.click()"
@@ -538,6 +576,28 @@ useHead(() => ({
           </p>
         </div>
 
+        <!-- Public moodboards -->
+        <div v-else-if="tab === 'boards'" class="flex flex-col gap-3 px-4 py-4 sm:px-6">
+          <div v-if="publicBoards.length > 1" class="flex flex-wrap items-center gap-1.5">
+            <UButton
+              v-for="entry in publicBoards"
+              :key="entry.board.id"
+              size="xs"
+              :color="activeBoard?.board.id === entry.board.id ? 'primary' : 'neutral'"
+              :variant="activeBoard?.board.id === entry.board.id ? 'soft' : 'ghost'"
+              :label="entry.board.title"
+              @click="activeBoardId = entry.board.id"
+            />
+          </div>
+          <CommunityBoardView
+            v-if="activeBoard"
+            :key="activeBoard.board.id"
+            :board="activeBoard.board"
+            :items="activeBoard.items"
+            class="overflow-hidden rounded-lg border border-default"
+          />
+        </div>
+
         <!-- Replies / Likes (profile activity) -->
         <div v-else class="flex flex-col gap-3 px-4 py-4 sm:px-6">
           <div v-if="activity.loading.value && !activity.items.value.length" class="flex justify-center py-10">
@@ -583,6 +643,8 @@ useHead(() => ({
       :x="menuX"
       :y="menuY"
       :viewer-count="viewerCount"
+      :share-url="publicUrl"
+      :share-text="shareText"
       @close="menuOpen = false"
       @reaction="onMenuReaction"
       @sticker="onMenuSticker"

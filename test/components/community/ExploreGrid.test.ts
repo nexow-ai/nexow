@@ -1,10 +1,14 @@
-// Smoke tests for the Explore mosaic: tile kinds render from feed items and
-// each tile links to its post permalink.
+// Smoke tests for the Explore mosaic: tile kinds render from feed items, each
+// tile links to its post permalink, and tiles carry the resizable span-grid
+// wiring (stored spans → col/row-span classes, grip present, click-safe).
 
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ExploreGrid from '~/components/community/ExploreGrid.vue'
+import { useExploreTileSpans } from '~/composables/community/useExploreTileSpans'
+import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 // The anchored-post jump runs on a 60ms timer that touches `document`. The component
@@ -51,6 +55,12 @@ const media = (postId: string) => [{
 }]
 
 describe('CommunityExploreGrid', () => {
+  beforeEach(() => {
+    // Spans persist in a shared useState + localStorage — reset between tests.
+    const { spans } = useExploreTileSpans()
+    spans.value = {}
+  })
+
   it('renders one permalink tile per item, typed by content', async () => {
     const items = [
       item('a', { media: media('a') }),
@@ -71,21 +81,20 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.text()).toContain('user_c')
   })
 
-  it('opens the endless sub-feed on tile click and returns via the back bar', async () => {
+  it('opens the clicked post in a big modal over the grid', async () => {
     const items = [item('a'), item('b')]
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
     })
     await wrapper.find('a[href="/p/a"]').trigger('click')
+    await nextTick()
     expect(wrapper.emitted('update:focused')?.[0]).toEqual(['a'])
-    // Sub-feed renders full post cards instead of mosaic tiles.
-    expect(wrapper.findAll('article')).toHaveLength(2)
-
-    const back = wrapper.findAll('button').find((b) => b.text().includes('Discover'))
-    expect(back).toBeTruthy()
-    await back!.trigger('click')
-    expect(wrapper.findAll('article')).toHaveLength(0)
-    expect(wrapper.findAll('a[href^="/p/"]').length).toBeGreaterThan(0)
+    // The grid stays mounted behind the modal…
+    expect(wrapper.findAll('a[href^="/p/"]')).toHaveLength(2)
+    // …and the full post card renders in the modal (teleported to body).
+    const modalArticle = document.body.querySelector('article')
+    expect(modalArticle).toBeTruthy()
+    expect(modalArticle!.textContent).toContain('post a')
   })
 
   it('shows the empty state when there is nothing to explore', async () => {
@@ -94,5 +103,54 @@ describe('CommunityExploreGrid', () => {
     })
     expect(wrapper.text()).toContain('nothing here')
     expect(wrapper.findAll('a[href^="/p/"]')).toHaveLength(0)
+  })
+
+  it('applies stored spans and the woven-in 2×2 feature default', async () => {
+    useExploreTileSpans().setSpan('a', { x: 2, y: 1 })
+    const items = Array.from({ length: 6 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    const tiles = wrapper.findAll('a[href^="/p/"]')
+    // Stored span wins for post 'a'.
+    expect(tiles[0]!.classes()).toContain('col-span-2')
+    expect(tiles[0]!.classes()).not.toContain('row-span-2')
+    // Unsized tile at index 4 keeps the feature-tile default (index % 8 === 4).
+    expect(tiles[4]!.classes()).toContain('col-span-2')
+    expect(tiles[4]!.classes()).toContain('row-span-2')
+    // Plain tiles span a single cell.
+    expect(tiles[1]!.classes()).not.toContain('col-span-2')
+  })
+
+  it('renders a resize grip per tile that never triggers the tile link', async () => {
+    const items = [item('a')]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    const grip = wrapper.find('button[aria-label="Resize tile"]')
+    expect(grip.exists()).toBe(true)
+    await grip.trigger('click')
+    expect(wrapper.emitted('update:focused')).toBeUndefined()
+  })
+
+  it('overlay like button hits the interactions store, not the tile link', async () => {
+    const toggleLike = vi.fn(async () => ({}))
+    const store = {
+      isLiked: () => false,
+      hasViewerReaction: () => false,
+      topReactions: () => [],
+      toggleLike,
+      toggleReaction: vi.fn(async () => ({}))
+    }
+    const items = [item('a')]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' },
+      global: { provide: { [PROFILE_POST_INTERACTIONS_KEY as symbol]: store } }
+    })
+    const like = wrapper.find('button[aria-label="Like"]')
+    expect(like.exists()).toBe(true)
+    await like.trigger('click')
+    expect(toggleLike).toHaveBeenCalledTimes(1)
+    expect(wrapper.emitted('update:focused')).toBeUndefined()
   })
 })

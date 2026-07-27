@@ -8,6 +8,7 @@
 // unless overlay mode floats the panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
@@ -110,7 +111,7 @@ function panelButton(id: string): PanelDesc | null {
     case 'community':
       return {
         id,
-        icon: 'i-lucide-users',
+        icon: COMMUNITY_ICON,
         label: t('header.community'),
         kbds: kbdsFor('toggle-community'),
         isOpen: () => communityOpen.value,

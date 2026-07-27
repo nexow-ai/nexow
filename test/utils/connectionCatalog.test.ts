@@ -20,7 +20,11 @@ describe('connectionCatalog', () => {
       'db_vector',
       'social_feed',
       'social_search',
-      'web_browser'
+      'web_browser',
+      'web_scraping',
+      'web_search',
+      'open_data',
+      'wallet_tracking'
     ])
   })
 
@@ -113,12 +117,100 @@ describe('connectionCatalog', () => {
       expect(socials.every((v) => v.kind === 'social')).toBe(true)
     })
 
+    it('the Wallets tab includes wallet venues only', () => {
+      const wallets = filterCatalog({ tab: 'wallets' })
+      for (const id of ['metamask', 'phantom', 'ledger', 'trust_wallet', 'coinbase_wallet']) {
+        expect(wallets.some((v) => v.id === id), id).toBe(true)
+      }
+      expect(wallets.some((v) => v.id === 'oanda')).toBe(false)
+      expect(wallets.every((v) => v.kind === 'wallet')).toBe(true)
+      expect(getVenue('metamask')?.capabilities).toEqual(['wallet_tracking'])
+    })
+
+    it('marks the wired wallet venues available', () => {
+      expect(getVenue('metamask')?.available).toBe(true)
+      expect(getVenue('phantom')?.available).toBe(true)
+      expect(getVenue('coinbase_wallet')?.available).toBe(true)
+      expect(getVenue('trust_wallet')?.available).toBe(true)
+      expect(getVenue('ledger')?.available).toBe(true)
+    })
+
     it('the Services tab includes service venues only', () => {
       const services = filterCatalog({ tab: 'services' })
       expect(services.some((v) => v.id === 'browserbase')).toBe(true)
       expect(services.some((v) => v.id === 'oanda')).toBe(false)
       expect(services.every((v) => v.kind === 'service')).toBe(true)
       expect(getVenue('browserbase')?.capabilities).toEqual(['web_browser'])
+    })
+
+    it('lists coming-soon browser, scraping, and search services with logos and banners', () => {
+      const expected: Array<{ id: string; capability: string }> = [
+        { id: 'browser_use', capability: 'web_browser' },
+        { id: 'steel', capability: 'web_browser' },
+        { id: 'browserless', capability: 'web_browser' },
+        { id: 'anchor_browser', capability: 'web_browser' },
+        { id: 'firecrawl', capability: 'web_scraping' },
+        { id: 'apify', capability: 'web_scraping' },
+        { id: 'bright_data', capability: 'web_scraping' },
+        { id: 'tavily', capability: 'web_search' }
+      ]
+      const services = filterCatalog({ tab: 'services' })
+      for (const { id, capability } of expected) {
+        const v = getVenue(id)
+        expect(v, id).toBeTruthy()
+        expect(v?.status, id).toBe('coming_soon')
+        expect(v?.available, id).toBe(false)
+        expect(v?.capabilities, id).toEqual([capability])
+        expect(v?.logoUrl, id).toBeTruthy()
+        expect(v?.bannerLogoUrl, id).toBeTruthy()
+        expect(services.some((s) => s.id === id), id).toBe(true)
+      }
+      expect(getVenue('browserbase')?.bannerLogoUrl).toBeTruthy()
+    })
+
+    it('lists open/public data services with logos, banners, and availability', () => {
+      const keylessAvailable = [
+        'open_meteo',
+        'frankfurter',
+        'world_bank',
+        'usgs_earthquake',
+        'wikipedia',
+        'nager_date'
+      ]
+      const keyedAvailable = ['fred', 'nasa', 'openaq', 'guardian', 'data_gov']
+      const comingSoon = ['nominatim', 'opensky']
+      const services = filterCatalog({ tab: 'services' })
+
+      for (const id of [...keylessAvailable, ...keyedAvailable]) {
+        const v = getVenue(id)
+        expect(v, id).toBeTruthy()
+        expect(v?.kind, id).toBe('service')
+        expect(v?.status, id).toBe('available')
+        expect(v?.available, id).toBe(true)
+        expect(v?.logoUrl, id).toBeTruthy()
+        expect(v?.bannerLogoUrl, id).toBeTruthy()
+        expect(services.some((s) => s.id === id), id).toBe(true)
+      }
+      for (const id of comingSoon) {
+        const v = getVenue(id)
+        expect(v, id).toBeTruthy()
+        expect(v?.status, id).toBe('coming_soon')
+        expect(v?.available, id).toBe(false)
+        expect(v?.logoUrl, id).toBeTruthy()
+        expect(v?.bannerLogoUrl, id).toBeTruthy()
+        expect(services.some((s) => s.id === id), id).toBe(true)
+      }
+
+      expect(getVenue('open_meteo')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('frankfurter')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('wikipedia')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('guardian')?.capabilities).toEqual(['news'])
+      expect(getVenue('openaq')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('nominatim')?.capabilities).toEqual(['open_data'])
+      expect(filterCatalog({ capabilities: ['open_data'], tab: 'services' }).length).toBeGreaterThan(0)
+      expect(filterCatalog({ capabilities: ['news'], tab: 'services' }).some((v) => v.id === 'guardian')).toBe(
+        true
+      )
     })
 
     it('derives social capabilities: feed always, search only when flagged', () => {
@@ -129,11 +221,18 @@ describe('connectionCatalog', () => {
       expect(getVenue('spotify')?.capabilities).toEqual(['social_feed', 'social_search'])
     })
 
-    it('marks the social venues available with a resolved logo', () => {
+    it('marks the social venues available with a resolved logo and banner', () => {
       for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
         const v = getVenue(id)
         expect(v?.available, id).toBe(true)
         expect(v?.logoUrl, id).toBeTruthy()
+        expect(v?.bannerLogoUrl, id).toBeTruthy()
+      }
+    })
+
+    it('resolves banner logos for wallet venues', () => {
+      for (const id of ['metamask', 'phantom', 'ledger', 'trust_wallet', 'coinbase_wallet']) {
+        expect(getVenue(id)?.bannerLogoUrl, id).toBeTruthy()
       }
     })
 

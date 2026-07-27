@@ -10,19 +10,23 @@ import {
   PROCESSORS,
   DELIVERIES,
   defaultDeliveriesFor,
+  isWalletBotProvider,
   normalizeDbSink,
   normalizeDeliveries,
+  normalizeWebhookSink,
   parseSinkTable,
+  parseWebhookUrl,
   type ProcessorKind,
   type BotSpec,
   type BotSource,
   type BotDbSink,
+  type BotWebhookSink,
   type Delivery
 } from '~/bots/contract'
 
 // ── hub layout (0–100 space; x/y are percentages of the hub box) ────────────────
 
-export type BotNodeId = 'source' | 'trigger' | 'processor' | 'out-notify' | 'out-bus' | 'out-db'
+export type BotNodeId = 'source' | 'trigger' | 'processor' | 'out-notify' | 'out-bus' | 'out-webhook' | 'out-db'
 export type BotNodeGroup = 'input' | 'processor' | 'output'
 
 export interface HubNodeDef {
@@ -42,9 +46,10 @@ export const HUB_LAYOUT: HubNodeDef[] = [
   { id: 'source', group: 'input', icon: 'i-lucide-chart-candlestick', x: 24, y: 20 },
   { id: 'trigger', group: 'input', icon: 'i-lucide-timer', x: 24, y: 80 },
   { id: 'processor', group: 'processor', icon: 'i-lucide-bot', x: 50, y: 50 },
-  { id: 'out-notify', group: 'output', icon: 'i-lucide-bell', x: 76, y: 20 },
-  { id: 'out-bus', group: 'output', icon: 'i-lucide-layout-dashboard', x: 88, y: 50 },
-  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 76, y: 80 }
+  { id: 'out-notify', group: 'output', icon: 'i-lucide-bell', x: 73.5, y: 17.6 },
+  { id: 'out-bus', group: 'output', icon: 'i-lucide-layout-dashboard', x: 88, y: 37.6 },
+  { id: 'out-webhook', group: 'output', icon: 'i-lucide-webhook', x: 88, y: 62.4 },
+  { id: 'out-db', group: 'output', icon: 'i-lucide-database', x: 73.5, y: 82.4 }
 ]
 
 /** Radius of the dashed orbit guide ring (0–100 space) the orbit nodes sit on. */
@@ -65,6 +70,7 @@ export function hubEdges(deliveries: Delivery[]): HubEdge[] {
     { id: 'e-trigger', from: 'trigger', to: 'processor', active: true },
     { id: 'e-notify', from: 'processor', to: 'out-notify', active: deliveries.includes('notify') },
     { id: 'e-bus', from: 'processor', to: 'out-bus', active: deliveries.includes('bus') },
+    { id: 'e-webhook', from: 'processor', to: 'out-webhook', active: deliveries.includes('webhook') },
     { id: 'e-db', from: 'processor', to: 'out-db', active: deliveries.includes('db') }
   ]
 }
@@ -73,6 +79,7 @@ export function hubEdges(deliveries: Delivery[]): HubEdge[] {
 export function deliveryForNode(id: BotNodeId): Delivery | null {
   if (id === 'out-notify') return 'notify'
   if (id === 'out-bus') return 'bus'
+  if (id === 'out-webhook') return 'webhook'
   if (id === 'out-db') return 'db'
   return null
 }
@@ -91,12 +98,16 @@ export const PROCESSOR_ICON: Record<ProcessorKind, string> = {
   threshold: 'i-lucide-gauge',
   change: 'i-lucide-percent',
   crossover: 'i-lucide-git-fork',
+  rsi: 'i-lucide-activity',
+  'volume-spike': 'i-lucide-bar-chart-3',
   digest: 'i-lucide-newspaper',
-  'new-trade': 'i-lucide-briefcase'
+  'new-trade': 'i-lucide-briefcase',
+  'wallet-activity': 'i-lucide-wallet',
+  'wallet-balance': 'i-lucide-wallet-cards'
 }
 
 /** Processors in menu order. */
-export const PROCESSOR_KINDS: ProcessorKind[] = ['threshold', 'change', 'crossover', 'digest', 'new-trade']
+export const PROCESSOR_KINDS: ProcessorKind[] = ['threshold', 'change', 'crossover', 'rsi', 'volume-spike', 'digest', 'new-trade', 'wallet-activity', 'wallet-balance']
 
 export interface ParamField {
   key: string
@@ -123,8 +134,21 @@ export const PROCESSOR_PARAMS: Record<ProcessorKind, ParamField[]> = {
     { key: 'fast', type: 'number', default: 9, min: 1 },
     { key: 'slow', type: 'number', default: 21, min: 1 }
   ],
+  rsi: [
+    { key: 'period', type: 'number', default: 14, min: 2 },
+    { key: 'level', type: 'number', default: 30, min: 0 },
+    { key: 'direction', type: 'select', options: ['below', 'above'], default: 'below' }
+  ],
+  'volume-spike': [
+    { key: 'lookback', type: 'number', default: 24, min: 1 },
+    { key: 'factor', type: 'number', default: 3, min: 1 }
+  ],
   digest: [],
-  'new-trade': []
+  'new-trade': [],
+  'wallet-activity': [],
+  'wallet-balance': [
+    { key: 'pct', type: 'number', default: 5, min: 0 }
+  ]
 }
 
 /** Human-friendly symbols for threshold operators (avoids i18n for terse tokens). */
@@ -132,6 +156,10 @@ export const OP_SYMBOL: Record<string, string> = { gt: '>', lt: '<', gte: '≥',
 
 export function isAccountProcessor(kind: ProcessorKind): boolean {
   return PROCESSORS[kind].dataKind === 'account'
+}
+
+export function isWalletProcessor(kind: ProcessorKind): boolean {
+  return PROCESSORS[kind].dataKind === 'wallet'
 }
 
 /** Default param values for a processor kind. */
@@ -156,20 +184,27 @@ export interface BotBuilder {
   topic: string
   /** Heartbeat cadence ('5m' '15m' '1h' '4h' '1d'). */
   schedule: string
-  /** Where the bot fans its signals — one or more outputs (inbox / widgets / database). */
+  /** Where the bot fans its signals — one or more outputs (inbox / widgets / webhook / database). */
   delivery: Delivery[]
   /** Destination for `db` delivery. Null until the user picks one; required before
    *  a bot with `db` wired can be saved (the column has the matching constraint). */
   dbSink: BotDbSink | null
+  /** Destination for `webhook` delivery. Null until the user names a URL; required
+   *  before a bot with `webhook` wired can be saved (matching column constraint). */
+  webhookSink: BotWebhookSink | null
 }
 
 /** Why a draft can't be saved yet, as a `bots.*` i18n leaf — or null when it can.
  *  Only covers what validateSpec can't see: the spec knows nothing about delivery,
- *  so the sink invariant ('db' wired ⇒ a complete destination) is checked here. */
+ *  so the sink invariants (wired output ⇒ a complete destination) are checked here. */
 export function deliveryConfigError(b: BotBuilder): string | null {
-  if (!b.delivery.includes('db')) return null
-  if (!b.dbSink?.connectionId) return 'dbSinkNoConnection'
-  if (!parseSinkTable(b.dbSink.table)) return 'dbSinkBadTable'
+  if (b.delivery.includes('db')) {
+    if (!b.dbSink?.connectionId) return 'dbSinkNoConnection'
+    if (!parseSinkTable(b.dbSink.table)) return 'dbSinkBadTable'
+  }
+  if (b.delivery.includes('webhook') && !parseWebhookUrl(b.webhookSink?.url)) {
+    return 'webhookSinkBadUrl'
+  }
   return null
 }
 
@@ -188,17 +223,21 @@ export function emptyBuilder(): BotBuilder {
     topic: 'alert',
     schedule: '15m',
     delivery: defaultDeliveriesFor('threshold'),
-    dbSink: null
+    dbSink: null,
+    webhookSink: null
   }
 }
 
 /** Switch the processor kind, resetting params to defaults and adjusting the source
- *  shape when crossing the candles↔account boundary. Returns a new builder. */
+ *  shape when crossing the candles↔account↔wallet boundaries. Returns a new builder. */
 export function withProcessor(b: BotBuilder, kind: ProcessorKind): BotBuilder {
   const account = isAccountProcessor(kind)
-  const source: BotSource = account
-    ? { provider: 'oanda', connectionId: b.source.connectionId ?? '', account: b.source.account }
-    : { provider: 'binance', symbol: b.source.symbol ?? 'BTCUSDT', interval: b.source.interval ?? '1h' }
+  const wallet = isWalletProcessor(kind)
+  const source: BotSource = wallet
+    ? { provider: isWalletBotProvider(b.source.provider) ? b.source.provider : 'metamask', address: b.source.address ?? '', chain: b.source.chain ?? 'ethereum' }
+    : account
+      ? { provider: 'oanda', connectionId: b.source.connectionId ?? '', account: b.source.account }
+      : { provider: 'binance', symbol: b.source.symbol ?? 'BTCUSDT', interval: b.source.interval ?? '1h' }
   return { ...b, processor: kind, params: defaultParams(kind), source, delivery: defaultDeliveriesFor(kind) }
 }
 
@@ -223,6 +262,7 @@ export function rowToBuilder(row: {
   delivery: string | string[]
   spec: unknown
   db_sink?: unknown
+  webhook_sink?: unknown
 }): BotBuilder {
   const spec = row.spec as BotSpec
   return {
@@ -234,12 +274,19 @@ export function rowToBuilder(row: {
     topic: spec.signal?.topic ?? 'alert',
     schedule: row.schedule || '15m',
     delivery: normalizeDeliveries(row.delivery),
-    dbSink: normalizeDbSink(row.db_sink)
+    dbSink: normalizeDbSink(row.db_sink),
+    webhookSink: normalizeWebhookSink(row.webhook_sink)
   }
 }
 
 /** One-line summary of the source (for the node badge + list rows). */
 export function sourceSummary(source: BotSource): string {
+  if (source.address) return `${source.provider} · ${shortWalletAddress(source.address)}`
   if (source.connectionId) return `${source.provider} · account`
   return `${source.provider} · ${source.symbol ?? '—'} · ${source.interval ?? '—'}`
+}
+
+/** 0x1234…abcd — local (this module stays a dependency-light leaf). */
+export function shortWalletAddress(a: string): string {
+  return a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a
 }

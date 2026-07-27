@@ -221,7 +221,7 @@ function sendDataToCopilot() {
 const compose = useCommunityCompose()
 const widgetLibrary = useWidgetLibrary()
 
-async function shareToMarketplace() {
+async function shareToCommunity() {
   if (!auth.userId.value) {
     openAuth('email')
     return
@@ -230,7 +230,7 @@ async function shareToMarketplace() {
   try {
     const entry = await widgetLibrary.saveWidgetToLibrary(props.widget.id, props.widget.title)
     if (!entry) {
-      notify({ level: 'error', title: t('widget.shareToMarketplaceNoCode') })
+      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
       return
     }
 
@@ -239,11 +239,11 @@ async function shareToMarketplace() {
     compose.open()
     notify({
       level: 'success',
-      title: t('widget.shareToMarketplaceStaged', { name: props.widget.title || t('community.compose.widget') }),
+      title: t('widget.shareToCommunityStaged', { name: props.widget.title || t('community.compose.widget') }),
       force: true
     })
   } catch {
-    notify({ level: 'error', title: t('widget.shareToMarketplaceError') })
+    notify({ level: 'error', title: t('widget.shareToCommunityError') })
   }
 }
 
@@ -508,7 +508,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-view="view.toggle(widget.id)"
       @minimize="minimize"
       @toggle-maximize="toggleMaximize"
-      @share="shareToMarketplace"
+      @share="shareToCommunity"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
     />

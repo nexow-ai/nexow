@@ -8,7 +8,7 @@
 // them wrong. Live rects also mean a sliding bar drags its part of the line along
 // with it, since getBoundingClientRect already has the transform folded in.
 
-import { chromeAccentPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
+import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 
 const { railOpen, railAutoHide } = useWorkspaceRail()
 const { openPanelsWidth } = usePanelBehavior()
@@ -23,7 +23,10 @@ const geo = ref<ChromeGeo | null>(null)
 const length = ref(0)
 
 const d = computed(() => (geo.value ? chromeAccentPath(geo.value) : ''))
-const { enabled: beamOn, vars: beamVars } = useChromeAccentBeam(length)
+// The open panel stack's borders — extra runs for the beam only, phased so the
+// light splits into them the moment it comes off the rule.
+const legs = computed(() => (geo.value ? chromeAccentLegs(geo.value) : []))
+const { enabled: beamOn, vars: beamVars, legVars } = useChromeAccentBeam(length, legs)
 
 // ---- Measurement ----------------------------------------------------------
 // The chrome animates (200ms bar slides, tab-width transitions), and observers only
@@ -62,8 +65,18 @@ function read(): boolean {
       return { left: r.left, right: r.right, top: r.top }
     })
 
-  // Panels stack above this accent (z-[70] > z-60) and keep their own title-bar
-  // border — the rule stays on the app chrome (rail + header + open toggles).
+  // The open panel stack, as one box plus its title-bar rule. The panels keep
+  // their own borders and the static rule stops at the app column — only the
+  // beam continues across them, so this feeds chromeAccentLegs alone.
+  // Any .chrome-panel-header works for the rule's y: closed panels clip their
+  // fixed-width inner column but the title bar still lays out at full height.
+  const stackEl = host.querySelector('.chrome-panel-stack')
+  const stackRect = stackEl?.getBoundingClientRect()
+  const panelHeadRect = stackEl?.querySelector('.chrome-panel-header')?.getBoundingClientRect()
+  const panel = stackRect && stackRect.width > 0 && panelHeadRect
+    ? { ...rel(stackRect), headerBottom: rel(panelHeadRect).bottom }
+    : null
+
   const next: ChromeGeo = {
     width: box.width,
     height: box.height,
@@ -77,7 +90,7 @@ function read(): boolean {
       ? { top: rel(squareRect).top, bottom: rel(squareRect).bottom, left: rel(squareRect).left }
       : null,
     tabs,
-    panelRun: null,
+    panel,
     // The probe carries `width: var(--nexow-chrome-radius)`, so the theme's radius
     // arrives resolved to px whatever unit it was authored in.
     radius: radiusEl.value?.getBoundingClientRect().width ?? 0
@@ -166,10 +179,17 @@ watch([railDocked, openPanelsWidth], scheduleMeasure)
     <svg ref="svgEl" class="chrome-accent__svg" focusable="false">
       <path ref="ruleEl" class="chrome-accent__rule" :d="d" />
 
-      <template v-if="beamOn">
+      <!-- Keyed on the leg count: the junction handoff relies on every dash
+           sharing one animation start frame, so legs appearing or vanishing
+           mid-cycle remount the whole group rather than joining out of phase. -->
+      <g v-if="beamOn" :key="legs.length">
         <path class="chrome-accent__beam chrome-accent__beam--tail" :d="d" :style="beamVars" />
         <path class="chrome-accent__beam chrome-accent__beam--core" :d="d" :style="beamVars" />
-      </template>
+        <template v-for="(leg, i) in legs" :key="i">
+          <path class="chrome-accent__beam chrome-accent__beam--tail" :d="leg.d" :style="legVars" />
+          <path class="chrome-accent__beam chrome-accent__beam--core" :d="leg.d" :style="legVars" />
+        </template>
+      </g>
     </svg>
   </div>
 </template>

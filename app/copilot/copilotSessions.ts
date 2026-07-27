@@ -47,7 +47,21 @@ const registry = new Map<string, CopilotSession>()
  *  the History running-badge read `.has(id)` / `.size`. */
 export const runningIds = reactive(new Set<string>())
 
+// MEMBERSHIP of the plain Map has to be reactive too, or a reader that resolved to
+// "no session yet" is stuck with that answer forever. The panel hits this on every
+// reload that restores an activeId: `messages`/`status` evaluate during the first
+// render, before hydrate() (async) or the first send has put the session in the
+// registry, so they touch NO session ref — their only dependency is `activeId`, which
+// doesn't change when the session later appears. The transcript then grows into a ref
+// nothing is watching and the panel stays frozen on the empty state while every send
+// runs underneath it. Bumping this on add/remove — and reading it in getSession — is
+// what re-runs those computeds once the session exists.
+const rev = ref(0)
+
 export function getSession(id: string): CopilotSession | undefined {
+  // Read (don't write) the revision so callers inside an effect re-run when the
+  // registry's membership changes.
+  void rev.value
   return registry.get(id)
 }
 
@@ -70,6 +84,7 @@ export function ensureSession(
       controller: null
     }
     registry.set(id, s)
+    rev.value++
   } else if (seed && !s.controller) {
     if (seed.messages) s.messages.value = seed.messages
     if (seed.usage) s.usage.value = seed.usage
@@ -82,7 +97,10 @@ export function ensureSession(
  *  sent). No-op if the session is running or holds any messages. */
 export function dropSessionIfIdle(id: string): void {
   const s = registry.get(id)
-  if (s && !s.controller && s.messages.value.length === 0) registry.delete(id)
+  if (s && !s.controller && s.messages.value.length === 0) {
+    registry.delete(id)
+    rev.value++
+  }
 }
 
 export function isSessionRunning(id: string): boolean {
@@ -102,4 +120,5 @@ export function resetSessions(): void {
   for (const s of registry.values()) s.controller?.abort()
   registry.clear()
   runningIds.clear()
+  rev.value++
 }

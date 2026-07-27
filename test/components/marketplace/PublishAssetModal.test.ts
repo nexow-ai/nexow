@@ -88,7 +88,9 @@ describe('MarketplacePublishAssetModal', () => {
       category: 'markets',
       // deduped, lowercased, '#' stripped
       tags: ['btc', 'desk', 'eth'],
-      shareToFeed: true
+      // The feed announcement is a deliberate opt-in — publishing lists the
+      // asset in the marketplace only.
+      shareToFeed: false
     })
   })
 })

@@ -284,12 +284,29 @@ function toggleThinking(id: string) {
   openThinking.value = next
 }
 
-// Widget chat prompt placeholders
+// Rotating prompt placeholders — mix of markets, open public data, embeds, and tools
+// so the empty composer doesn't read as trading-only.
 const widgetChatPlaceholders = computed(() => [
-  'Create a real-time price ticker for AAPL',
-  'Build a portfolio tracker with multiple assets',
-  'Design a trend analysis dashboard',
-  'Make a candlestick chart widget'
+  t('widget.chat.placeholders.weather'),
+  t('widget.chat.placeholders.earthquakes'),
+  t('widget.chat.placeholders.news'),
+  t('widget.chat.placeholders.worldClock'),
+  t('widget.chat.placeholders.transit'),
+  t('widget.chat.placeholders.airQuality'),
+  t('widget.chat.placeholders.sports'),
+  t('widget.chat.placeholders.github'),
+  t('widget.chat.placeholders.space'),
+  t('widget.chat.placeholders.fx'),
+  t('widget.chat.placeholders.candles'),
+  t('widget.chat.placeholders.portfolio'),
+  t('widget.chat.placeholders.social'),
+  t('widget.chat.placeholders.sql'),
+  t('widget.chat.placeholders.calendar'),
+  t('widget.chat.placeholders.webEmbed'),
+  t('widget.chat.placeholders.video'),
+  t('widget.chat.placeholders.countdown'),
+  t('widget.chat.placeholders.cryptoFear'),
+  t('widget.chat.placeholders.flights')
 ])
 
 // Composer height — drag the top edge up/down to give the prompt more room.

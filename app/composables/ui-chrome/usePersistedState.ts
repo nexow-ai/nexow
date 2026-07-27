@@ -27,9 +27,17 @@ function bindPersistence<T>(
     }
     catch {}
 
-    watch(state, (v) => {
-      try { store?.setItem(key, serialize(v)) }
-      catch {}
+    // Detached scope: the first caller may be a REMOUNTING component (e.g. the
+    // Explore grid behind a keyed tab transition). Without this, that
+    // component's unmount disposes the watcher while initializedKeys still
+    // marks the key as bound — and no write ever persists again for the rest
+    // of the app's life (found by the headless verify run: tile spans stopped
+    // persisting after one tab switch).
+    effectScope(true).run(() => {
+      watch(state, (v) => {
+        try { store?.setItem(key, serialize(v)) }
+        catch {}
+      })
     })
   }
 }
@@ -64,6 +72,29 @@ export function usePersistedStringState<T extends string>(
   bindPersistence(key, state, {
     serialize: (v) => v,
     deserialize: (s) => (valid ? (valid(s) ? s : defaultValue) : s as T)
+  })
+  return state
+}
+
+/** JSON-serialized prefs (objects / arrays). Corrupted or invalid saved values
+ *  fall back to the default. Note: the persistence watch is shallow — setters
+ *  must replace the value, not mutate it in place. */
+export function usePersistedJsonState<T>(
+  key: string,
+  defaultValue: () => T,
+  valid?: (v: unknown) => v is T
+) {
+  const state = useState<T>(key, defaultValue)
+  bindPersistence(key, state, {
+    serialize: (v) => JSON.stringify(v),
+    deserialize: (s) => {
+      try {
+        const parsed = JSON.parse(s) as unknown
+        return !valid || valid(parsed) ? parsed as T : defaultValue()
+      } catch {
+        return defaultValue()
+      }
+    }
   })
   return state
 }

@@ -113,6 +113,87 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_boards: {
+        Row: {
+          id: string
+          profile_id: string
+          title: string
+          description: string | null
+          visibility: string
+          position: number
+          cover_url: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          title: string
+          description?: string | null
+          visibility?: string
+          position?: number
+          cover_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          title?: string
+          description?: string | null
+          visibility?: string
+          position?: number
+          cover_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profile_board_items: {
+        Row: {
+          id: string
+          board_id: string
+          profile_id: string
+          kind: string
+          url: string | null
+          storage_path: string | null
+          artifact: Json | null
+          post_id: string | null
+          position: number
+          span_x: number
+          span_y: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          board_id: string
+          profile_id: string
+          kind: string
+          url?: string | null
+          storage_path?: string | null
+          artifact?: Json | null
+          post_id?: string | null
+          position?: number
+          span_x?: number
+          span_y?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          board_id?: string
+          profile_id?: string
+          kind?: string
+          url?: string | null
+          storage_path?: string | null
+          artifact?: Json | null
+          post_id?: string | null
+          position?: number
+          span_x?: number
+          span_y?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_follows: {
         Row: {
           follower_id: string
@@ -268,7 +349,7 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id: string | null
           comment_id: string | null
           read: boolean
@@ -278,7 +359,7 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -288,7 +369,7 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
           post_id?: string | null
           comment_id?: string | null
           read?: boolean
@@ -515,6 +596,7 @@ export interface Database {
           enabled: boolean
           delivery: string[]
           db_sink: Json | null
+          webhook_sink: Json | null
           state: Json
           last_run_at: string | null
           last_status: string | null
@@ -537,6 +619,7 @@ export interface Database {
           enabled?: boolean
           delivery?: string[]
           db_sink?: Json | null
+          webhook_sink?: Json | null
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -559,6 +642,7 @@ export interface Database {
           enabled?: boolean
           delivery?: string[]
           db_sink?: Json | null
+          webhook_sink?: Json | null
           state?: Json
           last_run_at?: string | null
           last_status?: string | null
@@ -566,6 +650,138 @@ export interface Database {
           next_run_at?: string
           created_at?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_deployments: {
+        Row: {
+          id: string
+          user_id: string
+          snapshot: Json
+          enabled: boolean
+          pause_reason: string | null
+          next_run_at: string | null
+          lease_until: string | null
+          attempts: number
+          manual_requested: boolean
+          last_run_at: string | null
+          last_status: string | null
+          last_error: string | null
+          deployed_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          user_id: string
+          snapshot: Json
+          enabled?: boolean
+          pause_reason?: string | null
+          next_run_at?: string | null
+          lease_until?: string | null
+          attempts?: number
+          manual_requested?: boolean
+          last_run_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          deployed_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          snapshot?: Json
+          enabled?: boolean
+          pause_reason?: string | null
+          next_run_at?: string | null
+          lease_until?: string | null
+          attempts?: number
+          manual_requested?: boolean
+          last_run_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          deployed_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      agent_runs: {
+        Row: {
+          id: string
+          agent_id: string
+          user_id: string
+          kind: string
+          status: string
+          started_at: string
+          finished_at: string | null
+          duration_ms: number | null
+          model: string | null
+          summary: string | null
+          events: Json
+          usage: Json | null
+          error: string | null
+        }
+        Insert: {
+          id?: string
+          agent_id: string
+          user_id: string
+          kind?: string
+          status?: string
+          started_at?: string
+          finished_at?: string | null
+          duration_ms?: number | null
+          model?: string | null
+          summary?: string | null
+          events?: Json
+          usage?: Json | null
+          error?: string | null
+        }
+        Update: {
+          id?: string
+          agent_id?: string
+          user_id?: string
+          kind?: string
+          status?: string
+          started_at?: string
+          finished_at?: string | null
+          duration_ms?: number | null
+          model?: string | null
+          summary?: string | null
+          events?: Json
+          usage?: Json | null
+          error?: string | null
+        }
+        Relationships: []
+      }
+      agent_signals: {
+        Row: {
+          id: string
+          agent_id: string
+          user_id: string
+          topic: string
+          payload: Json
+          delivery: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          agent_id: string
+          user_id: string
+          topic: string
+          payload?: Json
+          delivery?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          agent_id?: string
+          user_id?: string
+          topic?: string
+          payload?: Json
+          delivery?: string
+          created_at?: string
         }
         Relationships: []
       }

@@ -58,7 +58,8 @@
     },
     "tabs": {
       "build": "Build",
-      "test": "Test"
+      "test": "Test",
+      "runs": "Runs"
     },
     "appearance": {
       "label": "Appearance",
@@ -86,7 +87,90 @@
       "stopped": "Stopped.",
       "empty": "(no response)",
       "refused": "This request was declined by the model's safety system. Try rephrasing.",
-      "error": "Run failed: {msg}"
+      "error": "Run failed: {msg}",
+      "needAuthInline": "Sign in to run agents on platform credits — or add your own Anthropic key in Settings → General.",
+      "stepSearch": "web.search",
+      "stepResults": "{n} results"
+    },
+    "deployCtl": {
+      "live": "Live",
+      "paused": "Paused",
+      "pausedCredits": "Paused — out of credits",
+      "stale": "edits not deployed",
+      "manage": "Manage deployment",
+      "runNow": "Run now",
+      "pause": "Pause",
+      "resume": "Resume",
+      "update": "Push update",
+      "undeploy": "Undeploy",
+      "needsAuth": "Sign in to deploy agents to the cloud.",
+      "needsCloud": "Deploy needs cloud storage — privacy mode keeps everything on this device.",
+      "confirmTitle": "Deploy {name}",
+      "confirmBody": "The current configuration becomes the live snapshot. Editing later won't change the deployed agent until you push an update.",
+      "cadence": "Trigger",
+      "model": "Model",
+      "tools": "Tools",
+      "noTools": "none",
+      "creditsNote": "Scheduled runs execute in the cloud and always use platform credits — even if you test with your own API key.",
+      "tradingWarning": "Unattended trading is ON: this agent may place real orders with no one watching, up to its per-run cap.",
+      "cancel": "Cancel",
+      "deployedTitle": "Agent deployed",
+      "deployedBody": "{name} is live — scheduled runs appear in the Runs tab.",
+      "quotaTitle": "Deployment limit reached",
+      "quotaBody": "Your plan allows {limit} deployed agents. Undeploy one or upgrade in Account → Plans.",
+      "failedTitle": "Deploy failed"
+    },
+    "runs": {
+      "needAuth": "Sign in to see this agent's cloud runs.",
+      "needsCloud": "Run history lives in the cloud — privacy mode keeps agent activity on this device only.",
+      "empty": "No runs yet. Deploy the agent (or use Run now) and its runs will land here.",
+      "kind": {
+        "scheduled": "Scheduled",
+        "manual": "Run now",
+        "test": "Test chat"
+      },
+      "tokens": "{n} tokens",
+      "errorCredits": "Out of AI credits — the agent paused itself. Top up and resume.",
+      "errorProvider": "The platform AI provider was unavailable — none of your credits were spent. We've been notified.",
+      "errorRateLimited": "The platform AI was briefly rate-limited — the next scheduled run will retry."
+    },
+    "toolsCfg": {
+      "testOnly": "Test tab only",
+      "noConnection": "No connection",
+      "dbConnection": "Cloud database connection",
+      "brokerConnection": "Cloud broker connection",
+      "connectionHint": "Used by scheduled runs. Connect one in the Bots panel — credentials are encrypted server-side.",
+      "unattended": "Unattended trading",
+      "unattendedHint": "Allow deployed runs to place real market orders with nobody watching.",
+      "maxOrders": "Max orders per run",
+      "grant": {
+        "web": "Web search",
+        "market": "Market data",
+        "account": "Broker account",
+        "db": "Database",
+        "vector": "Vector search",
+        "social": "Social feeds",
+        "widgets": "Widgets & screens",
+        "signals": "Signals & alerts",
+        "trading": "Trading"
+      },
+      "grantHint": {
+        "web": "Search the live web with Anthropic's web_search.",
+        "market": "Historical candles from market venues.",
+        "account": "Read-only balance and open positions.",
+        "db": "Read-only SQL against a connected database.",
+        "vector": "Search a connected vector database.",
+        "social": "Read or search connected social feeds.",
+        "widgets": "List, create, refine and link dashboard widgets.",
+        "signals": "Send signals to your alert inbox and to widgets listening on the agent's channel.",
+        "trading": "Place or close orders. Test runs always ask you to confirm."
+      }
+    },
+    "memoryView": {
+      "label": "Stored memory",
+      "empty": "Nothing stored yet — the agent writes here with memory_write.",
+      "clear": "Clear",
+      "save": "Save"
     }
   }
 }

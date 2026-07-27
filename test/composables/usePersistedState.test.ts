@@ -65,6 +65,82 @@ describe('usePersistedBooleanState', () => {
   })
 })
 
+describe('usePersistedJsonState', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('restores a saved JSON value and round-trips writes', async () => {
+    localStorage.setItem('nexow-test-json-a', JSON.stringify({ a: { x: 2, y: 1 } }))
+
+    const Probe = defineComponent({
+      setup() {
+        const spans = usePersistedJsonState<Record<string, { x: number, y: number }>>(
+          'nexow-test-json-a',
+          () => ({})
+        )
+        function grow() {
+          spans.value = { ...spans.value, b: { x: 1, y: 2 } }
+        }
+        return { spans, grow }
+      },
+      template: '<button @click="grow">{{ Object.keys(spans).join(",") }}</button>'
+    })
+
+    const wrapper = await mountSuspended(Probe)
+    expect(wrapper.text()).toBe('a')
+    await wrapper.find('button').trigger('click')
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem('nexow-test-json-a')!)).toEqual({
+      a: { x: 2, y: 1 },
+      b: { x: 1, y: 2 }
+    })
+  })
+
+  it('keeps persisting after the first binder component unmounts (keyed-tab remount)', async () => {
+    const Probe = defineComponent({
+      setup() {
+        const spans = usePersistedJsonState<Record<string, number>>('nexow-test-json-remount', () => ({}))
+        function bump() {
+          spans.value = { ...spans.value, n: (spans.value.n ?? 0) + 1 }
+        }
+        return { spans, bump }
+      },
+      template: '<button @click="bump">{{ spans.n ?? 0 }}</button>'
+    })
+
+    // First binder mounts and DIES (the Explore grid behind a keyed transition).
+    const first = await mountSuspended(Probe)
+    first.unmount()
+
+    // A remounted consumer must still reach storage.
+    const second = await mountSuspended(Probe)
+    await second.find('button').trigger('click')
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem('nexow-test-json-remount')!)).toEqual({ n: 1 })
+  })
+
+  it('falls back to the default on corrupted or invalid saved values', async () => {
+    localStorage.setItem('nexow-test-json-b', '{not json')
+    localStorage.setItem('nexow-test-json-c', JSON.stringify({ bad: true }))
+
+    const isSpanMap = (v: unknown): v is Record<string, never> =>
+      typeof v === 'object' && v !== null && Object.keys(v).length === 0
+
+    const Probe = defineComponent({
+      setup() {
+        const corrupted = usePersistedJsonState<Record<string, never>>('nexow-test-json-b', () => ({}))
+        const invalid = usePersistedJsonState<Record<string, never>>('nexow-test-json-c', () => ({}), isSpanMap)
+        return { corrupted, invalid }
+      },
+      template: '<span>{{ Object.keys(corrupted).length }}-{{ Object.keys(invalid).length }}</span>'
+    })
+
+    const wrapper = await mountSuspended(Probe)
+    expect(wrapper.text()).toBe('0-0')
+  })
+})
+
 describe('usePersistedNullableStringState', () => {
   beforeEach(() => {
     localStorage.clear()

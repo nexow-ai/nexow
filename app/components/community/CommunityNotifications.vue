@@ -29,6 +29,7 @@ function iconFor(type: CommunityNotification['type']): string {
   if (type === 'comment') return 'i-lucide-message-circle'
   if (type === 'reply') return 'i-lucide-reply'
   if (type === 'mention') return 'i-lucide-at-sign'
+  if (type === 'install') return 'i-lucide-package-plus'
   return 'i-lucide-user-plus'
 }
 

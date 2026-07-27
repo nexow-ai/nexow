@@ -3,8 +3,14 @@
     "title": "Bots",
     "close": "Close",
     "signInNudge": "Sign in to run alerts and processors in the cloud.",
+    "tabBots": "My bots",
     "tabInbox": "Inbox",
-    "tabBuild": "Build",
+    "tabBuild": "Create",
+    "myBots": {
+      "new": "New bot",
+      "empty": "No bots yet — create one and it will live here, ready to run, pause or edit.",
+      "cta": "Create your first bot"
+    },
     "inboxEmpty": "No alerts yet. Create a bot and enable it to start receiving them.",
     "inboxWelcome": {
       "title": "Your alert inbox",
@@ -72,12 +78,18 @@
     "promptExamples": {
       "btc": "tell me when BTC drops 5% in an hour",
       "eth": "alert me when ETH closes above 4000",
+      "sol": "ping me when SOL pumps 8% in two hours",
       "digest": "send me a BTC price digest every 15 minutes",
-      "trade": "alert me when a new trade opens on my OANDA account"
+      "trade": "alert me when a new trade opens on my OANDA account",
+      "archive": "log a BTC snapshot to my database every hour"
     },
     "starters": {
-      "title": "Try a ready recipe",
-      "subtitle": "One tap fills a working bot — no AI needed. Tweak it, then Create.",
+      "title": "Start from a template",
+      "subtitle": "One tap fills a working bot — no AI needed. Tweak anything, then Create.",
+      "readyGroup": "Ready to run — no keys needed",
+      "connectedGroup": "With your connections",
+      "lockedAccount": "Connect a broker to unlock",
+      "lockedDb": "Connect a database to unlock",
       "btcDrop": {
         "title": "BTC drop alert",
         "body": "Inbox ping when BTCUSDT falls 5% over ~1 hour."
@@ -86,36 +98,66 @@
         "title": "ETH level watch",
         "body": "Fire when ETHUSDT closes above 4000."
       },
-      "btcDigest": {
-        "title": "BTC digest",
-        "body": "Heartbeat snapshot every 15m for widgets + inbox."
+      "btc100k": {
+        "title": "BTC breaks 100k",
+        "body": "One celebratory ping the moment BTC closes above 100,000."
+      },
+      "solPump": {
+        "title": "SOL pump alert",
+        "body": "Catch SOLUSDT ripping 8% up within ~2 hours."
       },
       "maCross": {
         "title": "MA crossover",
         "body": "Alert when BTC’s fast MA crosses the slow one."
       },
+      "rsiOversold": {
+        "title": "RSI oversold",
+        "body": "Fire when BTC's hourly RSI(14) sinks below 30."
+      },
+      "volSpike": {
+        "title": "Volume spike",
+        "body": "Catch SOLUSDT trading 3× its average volume."
+      },
+      "btcDigest": {
+        "title": "BTC digest",
+        "body": "Heartbeat snapshot every 15m for widgets + inbox."
+      },
+      "dailyClose": {
+        "title": "Daily close report",
+        "body": "One BTC summary after each daily close — high, low, and change."
+      },
       "newTrade": {
-        "title": "New OANDA trade",
-        "body": "Watch your cloud OANDA account for newly opened trades."
+        "title": "New trade alert",
+        "body": "Watch a connected broker account and ping you when a trade opens."
+      },
+      "dbLogger": {
+        "title": "Archive to your database",
+        "body": "Append an hourly BTC snapshot as rows in your own database."
       }
     },
-    "buildManually": "Or wire the workflow by hand",
-    "hideManual": "Hide manual builder",
-    "recipeApplied": "Recipe loaded — tweak any node, then Create bot.",
+    "buildManually": "Or start from scratch",
+    "recipeApplied": "Template loaded — everything below is filled in. Tweak anything, then Create.",
     "nextSteps": {
-      "title": "Next: create & enable",
-      "body": "Create saves the bot paused. Flip the switch on the card below to start the heartbeat."
+      "title": "Next: deploy",
+      "body": "Deploy confirms your bot with a live test and can start it immediately — pause it any time from its card."
     },
     "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep building bots — or add your own Anthropic key in Settings → General.",
-    "generate": "Generate bot",
+    "generate": "Generate",
     "generating": "Generating…",
-    "titlePlaceholder": "Bot name",
+    "deploy": "Deploy bot",
+    "deployTitle": "Deploy this bot?",
+    "deployStartNow": "Start immediately",
+    "deployStartNowHint": "Begin the heartbeat as soon as it's deployed — turn off to save it paused.",
+    "deployConfirm": "Deploy",
+    "titlePlaceholder": "Bot name (optional)",
+    "untitled": "Untitled bot",
     "schedule": "Every",
     "every": "every",
     "discard": "Discard",
     "create": "Create bot",
     "createdToast": "Bot created",
     "createdToastBody": "“{title}” is saved and paused. Enable it to start the heartbeat.",
+    "createdToastBodyLive": "“{title}” is live — its first heartbeat is on the way.",
     "createdToastEnable": "Enable",
     "createFailed": "Couldn't create the bot",
     "savedToast": "Changes saved",
@@ -123,6 +165,7 @@
     "empty": "No bots yet. Build one above to get started.",
     "runNow": "Run now",
     "delete": "Delete",
+    "publish": "Publish to marketplace",
     "createMonitor": "Monitor",
     "createMonitorHint": "Create a dashboard of widgets that track this bot live",
     "monitorScreenName": "{title} · Monitor",
@@ -133,44 +176,81 @@
     "signalsEmitted": "{n} signal(s) emitted",
     "buildHint": "Describe it, or build it below.",
     "describeTitle": "Describe it with AI",
-    "selectNode": "Tap a node to configure it.",
-    "workflow": "Workflow",
-    "seq": {
-      "ariaLabel": "Bot creation workflow sequence diagram",
-      "hint": "Tap a node below to configure each step.",
-      "user": "User",
-      "source": "Source",
-      "trigger": "Trigger",
-      "processor": "Bot",
-      "delivery": "Delivery",
-      "ai": "AI",
-      "cloud": "Cloud",
-      "configureSource": "Configure data source",
-      "wireSource": "Wire data feed",
-      "configureTrigger": "Set heartbeat",
-      "wireTrigger": "Schedule every {schedule}",
-      "configureProcessor": "Define alert logic",
-      "wireDelivery": "Wire outputs",
-      "readyToSave": "Ready to deploy",
-      "persistCreate": "Create bot",
-      "persistUpdate": "Save changes",
-      "savedCreate": "Bot deployed",
-      "savedUpdate": "Changes saved",
-      "aiPrompt": "Describe alert",
-      "aiThinking": "Analyzing prompt",
-      "aiWriting": "Generating spec",
-      "validate": "Validate spec",
-      "specReady": "Spec ready — {processor}",
-      "progress": "{done} / {total} steps",
-      "phase": {
-        "idle": "Start building",
-        "configuring": "Configuring",
-        "generating": "Generating with AI",
-        "validating": "Validating spec",
-        "saving": "Deploying",
-        "done": "Complete",
-        "error": "Error"
+    "formTitle": "Your bot",
+    "editingTitle": "Editing · {title}",
+    "form": {
+      "optionalHint": "Every setting below already has a working default — tweak what you like, then deploy.",
+      "auto": "Automatic",
+      "identity": "What kind of bot",
+      "watch": "What to watch",
+      "condition": "When to fire",
+      "cadence": "How often to check",
+      "sendTo": "Where alerts go",
+      "advanced": "Advanced",
+      "notifyDesc": "Alerts land in your Bots inbox.",
+      "busDesc": "Pushes live data into dashboard widgets.",
+      "dbDesc": "Appends each signal as a row in your database.",
+      "dbSetupCta": "Set up the database destination…",
+      "webhookDesc": "POSTs each signal to a URL — Discord, Slack, your own server.",
+      "webhookSetupCta": "Set up the webhook URL…",
+      "webhookHint": "Each signal is POSTed as JSON with botId, bot, topic, firedAt and payload fields.",
+      "connectBroker": "Connect a broker",
+      "noConditionDigest": "No condition — this bot sends a snapshot on every check, a steady feed for widgets.",
+      "noConditionTrade": "No condition to tune — it fires whenever a new trade opens in the watched account.",
+      "topicHint": "The event name widgets subscribe to. The default is fine unless you're wiring custom widgets.",
+      "now": "{symbol} is now at",
+      "useCurrent": "Use current",
+      "noiseHint": "This will ping your inbox on every single check. For fast schedules, Widgets-only keeps the feed without the noise.",
+      "noConditionWalletActivity": "No condition to tune — it fires whenever a new transaction lands on the watched address.",
+      "walletWatchOnly": "Watch-only: a public address, no keys, no signing."
+    },
+    "preview": {
+      "test": "Test with live data",
+      "testing": "Testing against live data…",
+      "matched": "Condition is met right now — this move would have alerted you.",
+      "notMatched": "Watching — the condition isn't met right now. You'll be alerted when it crosses.",
+      "feedOk": "Feed OK — here's the latest snapshot.",
+      "serverOk": "Account reachable — watching for new trades.",
+      "serverFired": "Fired {n} signal(s) on a live test run.",
+      "serverError": "The test run failed.",
+      "badProvider": "This venue can't be tested from the browser.",
+      "metric": {
+        "lastClose": "last close",
+        "observed": "observed",
+        "changePct": "change",
+        "rsi": "RSI",
+        "ratio": "vol × avg",
+        "fastMa": "fast MA",
+        "slowMa": "slow MA",
+        "trend": "trend",
+        "high": "high",
+        "low": "low"
       }
+    },
+    "summary": {
+      "frame": "Every {schedule}: {action} → {targets}",
+      "threshold": "alert when {symbol} {field} is {op} {value}",
+      "change": "alert when {symbol} moves {direction} by {pct}% within {lookback} candles",
+      "crossover": "alert when {symbol}'s {fast}-MA crosses the {slow}-MA",
+      "rsi": "alert when {symbol}'s RSI({period}) is {direction} {level}",
+      "volumeSpike": "alert when {symbol} trades {factor}× its average volume",
+      "digest": "send a {symbol} snapshot",
+      "newTrade": "alert when a new trade opens on {name}",
+      "walletActivity": "alert when {name} has a new transaction",
+      "walletBalance": "alert when {name}'s portfolio moves by {pct}%"
+    },
+    "op": {
+      "gt": "above",
+      "lt": "below",
+      "gte": "at or above",
+      "lte": "at or below"
+    },
+    "dir": {
+      "up": "up",
+      "down": "down",
+      "both": "up or down",
+      "below": "below",
+      "above": "above"
     },
     "expand": "Expand",
     "builderTitle": "Build bot",
@@ -193,6 +273,8 @@
     "dbSinkBadTable": "That table name isn't valid — use letters, digits and underscores, optionally schema.table.",
     "dbDdlHint": "Create this table first",
     "dbCopyDdl": "Copy CREATE TABLE",
+    "webhookBadUrl": "Use a public https:// URL.",
+    "webhookSinkBadUrl": "Add a valid https:// webhook URL, or unwire the Webhook output.",
     "heartbeatHint": "Runs on a heartbeat at this cadence.",
     "eventHint": "Checks the account each run and fires on new trades.",
     "accountSource": "account",
@@ -203,21 +285,30 @@
       "processor": "Processor",
       "outNotify": "Inbox",
       "outBus": "Widgets",
+      "outWebhook": "Webhook",
       "outDb": "Database"
     },
     "proc": {
       "threshold": "Threshold",
       "change": "% Change",
       "crossover": "MA Crossover",
+      "rsi": "RSI level",
+      "volume-spike": "Volume spike",
       "digest": "Digest",
-      "new-trade": "New trade"
+      "new-trade": "New trade",
+      "wallet-activity": "Wallet activity",
+      "wallet-balance": "Wallet balance"
     },
     "procDesc": {
       "threshold": "Fires when a price field crosses a fixed level.",
       "change": "Fires when price moves by at least N% over a lookback window.",
       "crossover": "Fires when a fast moving average crosses a slow one.",
+      "rsi": "Fires when the RSI enters an oversold or overbought zone.",
+      "volume-spike": "Fires when a candle trades several times its average volume.",
       "digest": "Emits a snapshot every run — a heartbeat feed for widgets.",
-      "new-trade": "Fires when a new trade opens in a connected account."
+      "new-trade": "Fires when a new trade opens in a connected account.",
+      "wallet-activity": "Fires when a new transaction appears on a watched wallet address.",
+      "wallet-balance": "Fires when a watched wallet's portfolio value moves by at least N%."
     },
     "field": {
       "provider": "Provider",
@@ -226,10 +317,15 @@
       "connection": "Account",
       "database": "Database",
       "table": "Table",
+      "webhookUrl": "Webhook URL",
       "schedule": "Every",
       "processor": "Type",
       "topic": "Signal topic",
-      "title": "Name"
+      "title": "Name",
+      "wallet": "Wallet",
+      "network": "Network",
+      "address": "Address",
+      "addressSolana": "Solana address"
     },
     "param": {
       "field": "Field",
@@ -239,7 +335,10 @@
       "pct": "Percent %",
       "direction": "Direction",
       "fast": "Fast period",
-      "slow": "Slow period"
+      "slow": "Slow period",
+      "period": "RSI period",
+      "level": "Level (0–100)",
+      "factor": "Spike factor (× avg)"
     },
     "mc": {
       "launch": "Mission Control",

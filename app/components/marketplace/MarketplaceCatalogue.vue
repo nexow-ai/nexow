@@ -1,8 +1,12 @@
 <script setup lang="ts">
 // The body of the Marketplace panel: a browsable catalogue of everything the
-// community publishes — WIDGETS, SCREENS (a complete dashboard configuration) and
-// WORKSPACES (several screens) — with category chips, text search, connector filter
-// and install/recency sort.
+// community publishes — WIDGETS, SCREENS (a complete dashboard configuration),
+// WORKSPACES (several screens) and BOTS (cloud automations, installed paused into
+// the viewer's fleet) — with category chips, text search, connector filter and
+// install/recency sort. Two more tabs sit outside the asset lineage: AGENTS is a
+// coming-soon placeholder until agents become publishable, and THEMES browses the
+// community appearance themes (the older shared_themes registry, the same cards
+// as the Themes panel's Discover tab).
 //
 // Cards act directly (add to the canvas / save to the library) and every card carries
 // its provenance: the version number, whether it is a remake, and a History button
@@ -20,9 +24,13 @@ import {
   ASSET_KINDS,
   parseAssetPreview,
   type AssetKind,
+  type BotAssetPreview,
   type ScreenAssetPreview,
   type WorkspaceAssetPreview
 } from '~/marketplace/assetTypes'
+import { PROCESSOR_ICON, sourceSummary } from '~/bots/builder'
+import { botNeedsSetup } from '~/marketplace/botAssets'
+import type { ProcessorKind } from '~/bots/contract'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
 
@@ -30,9 +38,21 @@ const { t } = useI18n({ useScope: 'global' })
 const { browse, connectors: browseConnectors } = useMarketplaceAssets()
 const { installFromMarketplace } = useAssetInstall()
 
+// The Themes tab rides the shared_themes registry (not the asset lineage): same
+// store and install interaction as the Themes panel's Discover tab.
+const themesStore = useThemes()
+const { sharedThemes, sharedLoaded } = themesStore
+const { installing: themeInstalling, install: installTheme, uninstall: uninstallTheme } = useSharedThemeInstall()
+
 const PAGE = 24
 
-const kind = ref<AssetKind>('widget')
+// The tab strip carries two non-asset entries: 'agent' renders a coming-soon
+// state and never queries; 'theme' browses the shared_themes registry through
+// useThemes instead of the asset catalogue.
+type CatalogueTab = AssetKind | 'agent' | 'theme'
+
+const kind = ref<CatalogueTab>('widget')
+const isAssetTab = computed(() => kind.value !== 'agent' && kind.value !== 'theme')
 const query = ref('')
 const category = ref<string | null>(null)
 // 'all' sentinel: Reka UI select items reject an empty-string value.
@@ -49,6 +69,7 @@ const busy = ref<string | null>(null)
 let seq = 0
 
 async function fetchPage(reset: boolean) {
+  if (kind.value === 'agent' || kind.value === 'theme') return
   const ticket = ++seq
   loading.value = true
   try {
@@ -75,6 +96,7 @@ async function fetchPage(reset: boolean) {
 
 const connectorItems = ref<{ value: string; label: string }[]>([])
 async function loadConnectors() {
+  if (kind.value === 'agent' || kind.value === 'theme') return
   const found = await browseConnectors(kind.value)
   connectorItems.value = [
     { value: 'all', label: t('marketplace.allConnectors') },
@@ -93,9 +115,17 @@ watch(query, () => {
 watch([category, sort, connector], () => fetchPage(true))
 // Switching kind resets the facets: a connector that exists for widgets may not for
 // workspaces, and a stale filter would show an empty catalogue for no visible reason.
+// The non-asset tabs clear the rows so returning to a real kind starts from a clean
+// fetch: agents is a static placeholder, themes lazily loads its own registry.
 watch(kind, () => {
   connector.value = 'all'
   category.value = null
+  if (kind.value === 'agent' || kind.value === 'theme') {
+    rows.value = []
+    connectorItems.value = []
+    if (kind.value === 'theme' && !themesStore.sharedLoaded.value) void themesStore.loadSharedThemes()
+    return
+  }
   void fetchPage(true)
   void loadConnectors()
 })
@@ -107,11 +137,20 @@ onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
 })
 
+const TAB_ICON: Record<CatalogueTab, string> = {
+  widget: 'i-lucide-box',
+  screen: 'i-lucide-layout-dashboard',
+  workspace: 'i-lucide-layers',
+  bot: 'i-lucide-bot',
+  agent: 'i-lucide-brain-circuit',
+  theme: 'i-lucide-swatch-book'
+}
+
 const kindItems = computed(() =>
-  ASSET_KINDS.map((k) => ({
+  ([...ASSET_KINDS, 'agent', 'theme'] as CatalogueTab[]).map((k) => ({
     value: k,
     label: t(`marketplace.kinds.${k}`),
-    icon: k === 'widget' ? 'i-lucide-box' : k === 'screen' ? 'i-lucide-layout-dashboard' : 'i-lucide-layers'
+    icon: TAB_ICON[k]
   }))
 )
 
@@ -138,10 +177,48 @@ function screenPreview(row: CatalogueAsset): ScreenAssetPreview | null {
 function workspacePreview(row: CatalogueAsset): WorkspaceAssetPreview | null {
   return row.kind === 'workspace' ? ((previewOf(row) as WorkspaceAssetPreview | null) ?? null) : null
 }
+function botPreview(row: CatalogueAsset): BotAssetPreview | null {
+  return row.kind === 'bot' ? ((previewOf(row) as BotAssetPreview | null) ?? null) : null
+}
+
+/** Bot card lines: processor label + icon (falling back for a processor this
+ *  build doesn't know) and the keyless source summary. */
+function botProcessorLabel(bot: BotAssetPreview): string {
+  return t(`bots.proc.${bot.processor}`, bot.processor)
+}
+function botIcon(bot: BotAssetPreview): string {
+  return PROCESSOR_ICON[bot.processor as ProcessorKind] ?? 'i-lucide-bot'
+}
+function botSourceLine(bot: BotAssetPreview): string {
+  return sourceSummary(bot.source)
+}
 
 function categoryLabel(slug: string): string {
   return t(`widget.categories.${slug}`, slug)
 }
+
+const CATEGORY_ICONS: Record<string, string> = {
+  trading: 'i-lucide-candlestick-chart',
+  markets: 'i-lucide-chart-line',
+  news: 'i-lucide-newspaper',
+  analytics: 'i-lucide-chart-column',
+  monitoring: 'i-lucide-activity',
+  productivity: 'i-lucide-list-todo',
+  data: 'i-lucide-database',
+  social: 'i-lucide-users',
+  utilities: 'i-lucide-wrench',
+  fun: 'i-lucide-sparkles',
+  other: 'i-lucide-circle-ellipsis'
+}
+
+function categoryIcon(slug: string): string {
+  return CATEGORY_ICONS[slug] ?? 'i-lucide-tag'
+}
+
+const categoryChipClass = (active: boolean) =>
+  active
+    ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
+    : 'bg-elevated/50 text-muted ring-1 ring-inset ring-default hover:bg-elevated hover:text-highlighted'
 
 function authorName(row: CatalogueAsset): string {
   return row.authorDisplayName || row.authorUsername || t('community.post.unnamed')
@@ -155,6 +232,12 @@ function rowTags(row: CatalogueAsset): string[] {
 
 /** What a card says it contains, under its title. */
 function contents(row: CatalogueAsset): string {
+  if (row.kind === 'bot') {
+    const preview = botPreview(row)
+    return preview
+      ? `${t('marketplace.botContents')} · ${t('bots.every')} ${preview.schedule}`
+      : t('marketplace.botContents')
+  }
   if (row.kind === 'screen') {
     const preview = screenPreview(row)
     return t('library.screens.widgetCount', { n: preview?.widgetCount ?? 0 }, preview?.widgetCount ?? 0)
@@ -179,12 +262,16 @@ async function install(row: CatalogueAsset, target: 'canvas' | 'library') {
     row.installCount += 1
     notify({
       level: 'success',
-      title: target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
+      title: kind === 'bot'
+        ? t('marketplace.botAdded')
+        : target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
     })
   } catch {
     notify({
       level: 'error',
-      title: target === 'canvas' ? t('community.artifact.deployFailed') : t('community.artifact.addFailed')
+      title: row.kind === 'bot'
+        ? t('marketplace.botAddFailed')
+        : target === 'canvas' ? t('community.artifact.deployFailed') : t('community.artifact.addFailed')
     })
   } finally {
     busy.value = null
@@ -227,7 +314,8 @@ onBeforeUnmount(() => {
 const addLabel = computed(() => ({
   widget: t('community.artifact.addToCanvas'),
   screen: t('marketplace.addScreen'),
-  workspace: t('marketplace.addWorkspace')
+  workspace: t('marketplace.addWorkspace'),
+  bot: t('marketplace.addBot')
 }))
 </script>
 
@@ -242,8 +330,46 @@ const addLabel = computed(() => ({
       class="mb-2 shrink-0"
     />
 
+    <!-- Agents: not publishable yet — this tab only announces they will be. No
+         queries fire while it is selected. -->
+    <div
+      v-if="kind === 'agent'"
+      class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center"
+    >
+      <span class="flex size-14 items-center justify-center rounded-2xl border border-dashed border-accented bg-elevated/50">
+        <UIcon name="i-lucide-brain-circuit" class="size-7 text-muted" />
+      </span>
+      <span class="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+        {{ t('marketplace.agentsSoon.badge') }}
+      </span>
+      <p class="text-sm font-semibold text-highlighted">{{ t('marketplace.agentsSoon.title') }}</p>
+      <p class="max-w-[26rem] text-[12px] leading-snug text-muted">{{ t('marketplace.agentsSoon.body') }}</p>
+    </div>
+
+    <!-- Themes: the community appearance themes, straight from shared_themes —
+         the same cards as the Themes panel's Discover tab. -->
+    <div v-else-if="kind === 'theme'" class="min-h-0 flex-1 overflow-y-auto">
+      <div v-if="!sharedLoaded" class="flex justify-center py-8">
+        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+      </div>
+      <div v-else-if="!sharedThemes.length" class="flex flex-col items-center gap-2 p-8 text-center">
+        <UIcon name="i-lucide-swatch-book" class="size-8 text-dimmed" />
+        <p class="text-sm text-muted">{{ t('themes.discoverEmpty') }}</p>
+      </div>
+      <div v-else class="flex flex-col gap-1.5 pb-2">
+        <ThemesSharedThemeCard
+          v-for="shared in sharedThemes"
+          :key="shared.id"
+          :shared="shared"
+          :installing="themeInstalling === shared.id"
+          @install="installTheme(shared.id)"
+          @uninstall="uninstallTheme(shared.id)"
+        />
+      </div>
+    </div>
+
     <!-- Search + sort -->
-    <div class="flex shrink-0 items-center gap-1 pb-1.5">
+    <div v-if="isAssetTab" class="flex shrink-0 items-center gap-1 pb-1.5">
       <UInput
         v-model="query"
         icon="i-lucide-search"
@@ -270,34 +396,32 @@ const addLabel = computed(() => ({
       />
     </div>
 
-    <!-- Category chips -->
-    <div class="flex shrink-0 items-center gap-1 overflow-x-auto pb-2">
+    <!-- Category chips — wrap so every filter stays visible (no horizontal scroll). -->
+    <div v-if="isAssetTab" class="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
       <button
         type="button"
-        class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-        :class="category === null
-          ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
-          : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
+        class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+        :class="categoryChipClass(category === null)"
         @click="category = null"
       >
+        <UIcon name="i-lucide-layout-grid" class="size-3 shrink-0" />
         {{ t('marketplace.allCategories') }}
       </button>
       <button
         v-for="c in WIDGET_CATEGORIES"
         :key="c"
         type="button"
-        class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
-        :class="category === c
-          ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
-          : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
+        class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
+        :class="categoryChipClass(category === c)"
         @click="category = category === c ? null : c"
       >
+        <UIcon :name="categoryIcon(c)" class="size-3 shrink-0" />
         {{ categoryLabel(c) }}
       </button>
     </div>
 
     <!-- Catalogue -->
-    <div class="min-h-0 flex-1 overflow-y-auto">
+    <div v-if="isAssetTab" class="min-h-0 flex-1 overflow-y-auto">
       <div v-if="loading && !rows.length" class="flex justify-center py-8">
         <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
       </div>
@@ -356,6 +480,25 @@ const addLabel = computed(() => ({
             </div>
           </div>
 
+          <!-- Bots: the spec read back — processor, keyless source, cadence. -->
+          <div v-else-if="botPreview(row)" class="flex items-center gap-2 border-b border-default p-2">
+            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
+              <UIcon :name="botIcon(botPreview(row)!)" class="size-4 text-primary" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[11px] font-medium text-highlighted">{{ botProcessorLabel(botPreview(row)!) }}</p>
+              <p class="truncate font-mono text-[10px] text-muted">{{ botSourceLine(botPreview(row)!) }}</p>
+              <!-- Account/wallet bots travel without the author's private source —
+                   the installer plugs in their own connection or address. -->
+              <p v-if="botNeedsSetup(botPreview(row)!)" class="truncate text-[10px] text-warning">
+                {{ t('marketplace.botNeedsSetup') }}
+              </p>
+            </div>
+            <span class="shrink-0 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted">
+              {{ t('bots.every') }} {{ botPreview(row)!.schedule }}
+            </span>
+          </div>
+
           <div class="p-2">
             <div class="flex items-start gap-2">
               <div class="min-w-0 flex-1">
@@ -407,7 +550,9 @@ const addLabel = computed(() => ({
               <span v-if="row.installCount" class="shrink-0 text-[10px] tabular-nums text-dimmed">
                 {{ t('community.artifact.installs', { n: row.installCount }) }}
               </span>
-              <UTooltip :text="t('community.artifact.add')">
+              <!-- A bot has no canvas/library split — a single Add recreates it
+                   (paused) in the viewer's fleet. -->
+              <UTooltip v-if="row.kind !== 'bot'" :text="t('community.artifact.add')">
                 <UButton
                   icon="i-lucide-library"
                   color="neutral"

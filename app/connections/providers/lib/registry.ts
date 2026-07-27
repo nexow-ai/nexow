@@ -36,9 +36,117 @@ import { youtube } from '../youtube'
 import { discord } from '../discord'
 import { spotify } from '../spotify'
 import { browserbase } from '../browserbase'
+import { metamask } from '../metamask'
+import { phantom } from '../phantom'
+import { coinbaseWallet } from '../coinbase-wallet'
+import { trustWallet } from '../trust-wallet'
+import { ledger } from '../ledger'
+import { openMeteo } from '../open-meteo'
+import { frankfurter } from '../frankfurter'
+import { worldBank } from '../world-bank'
+import { usgsEarthquake } from '../usgs-earthquake'
+import { wikipedia } from '../wikipedia'
+import { nagerDate } from '../nager-date'
+import { fred } from '../fred'
+import { nasa } from '../nasa'
+import { openaq } from '../openaq'
+import { guardian } from '../guardian'
+import { dataGov } from '../data-gov'
 
-export const PROVIDERS: Record<string, MarketProvider> = { oanda, fxcm, lmax, lmax_digital: lmaxDigital, alpaca, alpha_vantage: alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactive_brokers: interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon_io: polygon, kalshi, polymarket, trading_economics: tradingEconomics, clickhouse, postgres, qdrant, telegram, twitter: x, youtube, discord, spotify, browserbase }
-export const PROVIDER_LIST: MarketProvider[] = [oanda, fxcm, lmax, lmaxDigital, alpaca, alphaVantage, binance, coinbase, kraken, bitmex, deribit, interactiveBrokers, intrinio, iqfeed, tradestation, rithmic, polygon, kalshi, polymarket, tradingEconomics, clickhouse, postgres, qdrant, telegram, x, youtube, discord, spotify, browserbase]
+export const PROVIDERS: Record<string, MarketProvider> = {
+  oanda,
+  fxcm,
+  lmax,
+  lmax_digital: lmaxDigital,
+  alpaca,
+  alpha_vantage: alphaVantage,
+  binance,
+  coinbase,
+  kraken,
+  bitmex,
+  deribit,
+  interactive_brokers: interactiveBrokers,
+  intrinio,
+  iqfeed,
+  tradestation,
+  rithmic,
+  polygon_io: polygon,
+  kalshi,
+  polymarket,
+  trading_economics: tradingEconomics,
+  clickhouse,
+  postgres,
+  qdrant,
+  telegram,
+  twitter: x,
+  youtube,
+  discord,
+  spotify,
+  browserbase,
+  metamask,
+  phantom,
+  coinbase_wallet: coinbaseWallet,
+  trust_wallet: trustWallet,
+  ledger,
+  open_meteo: openMeteo,
+  frankfurter,
+  world_bank: worldBank,
+  usgs_earthquake: usgsEarthquake,
+  wikipedia,
+  nager_date: nagerDate,
+  fred,
+  nasa,
+  openaq,
+  guardian,
+  data_gov: dataGov
+}
+export const PROVIDER_LIST: MarketProvider[] = [
+  oanda,
+  fxcm,
+  lmax,
+  lmaxDigital,
+  alpaca,
+  alphaVantage,
+  binance,
+  coinbase,
+  kraken,
+  bitmex,
+  deribit,
+  interactiveBrokers,
+  intrinio,
+  iqfeed,
+  tradestation,
+  rithmic,
+  polygon,
+  kalshi,
+  polymarket,
+  tradingEconomics,
+  clickhouse,
+  postgres,
+  qdrant,
+  telegram,
+  x,
+  youtube,
+  discord,
+  spotify,
+  browserbase,
+  metamask,
+  phantom,
+  coinbaseWallet,
+  trustWallet,
+  ledger,
+  openMeteo,
+  frankfurter,
+  worldBank,
+  usgsEarthquake,
+  wikipedia,
+  nagerDate,
+  fred,
+  nasa,
+  openaq,
+  guardian,
+  dataGov
+]
 
 /**
  * Resolve which provider a data request targets when none is specified.

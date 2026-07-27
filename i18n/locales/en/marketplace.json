@@ -14,13 +14,15 @@
     "empty": {
       "widget": "No widgets match — try another category or search.",
       "screen": "No screens match — try another category or search.",
-      "workspace": "No workspaces match — try another category or search."
+      "workspace": "No workspaces match — try another category or search.",
+      "bot": "No bots match — try another category or search."
     },
     "loadMore": "Show more widgets",
     "publish": {
       "title": "Publish {name}",
       "summaryScreen": "{widgets} widgets on this screen",
       "summaryWorkspace": "{screens} screens · {widgets} widgets",
+      "summaryWidget": "Publishes this widget's active version",
       "updateOf": "Update of your v{version}",
       "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",
       "remakeOf": "Remake of {'@'}{name}'s v{version}",
@@ -34,6 +36,7 @@
       "shareToFeedHint": "The asset is always listed in the marketplace; this adds a feed post announcing it.",
       "bodyPlaceholder": "Optional note for the feed post…",
       "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
+      "botPrivacyNote": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
       "publish": "Publish",
       "publishUpdate": "Publish update",
       "failed": "Couldn’t publish that asset",
@@ -57,10 +60,23 @@
     "kinds": {
       "widget": "Widgets",
       "screen": "Screens",
-      "workspace": "Workspaces"
+      "workspace": "Workspaces",
+      "bot": "Bots",
+      "agent": "Agents",
+      "theme": "Themes"
     },
     "addScreen": "Add screen",
     "addWorkspace": "Add workspace",
+    "addBot": "Add bot",
+    "botContents": "Cloud automation",
+    "botNeedsSetup": "Installs paused — add your own connection to run it",
+    "botAdded": "Bot added to your fleet, paused — review it in the Bots panel",
+    "botAddFailed": "Couldn't add that bot — sign in and try again",
+    "agentsSoon": {
+      "badge": "Coming soon",
+      "title": "The agent marketplace is on its way",
+      "body": "Soon you'll be able to publish your autonomous agents here and install ones the community shares — with the same lineage and credit trail as widgets and bots."
+    },
     "remakeOf": "Remake of {'@'}{name}",
     "emptyLegacy": "No widgets match — try another category or search."
   }

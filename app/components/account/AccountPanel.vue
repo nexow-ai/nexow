@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// The account side panel shell: header + the Profile / Usage / Plans tab bar and
-// the active tab body (mirrors LibraryPanel). Security lives in Settings.
+// The account side panel shell: header + the Reputation / Usage / Plans tab bar
+// and the active tab body (mirrors LibraryPanel). Security lives in Settings;
+// the editable profile lives in Community → You.
 import type { AccountPanelTab } from '~/composables/ui-chrome/useAccount'
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
@@ -15,7 +16,7 @@ const auth = useAuth()
 
 // Messages (DMs + relations) moved to Community → Messages; its singletons are
 // wired by CommunityPanel now.
-const tab = ref<AccountPanelTab>('profile')
+const tab = ref<AccountPanelTab>('reputation')
 
 // Outside surfaces can request a specific tab while opening the panel.
 watch(accountTabRequest, (req) => {
@@ -58,7 +59,7 @@ async function signOutBanked() {
   }
 }
 const tabItems = computed(() => [
-  { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-user' },
+  { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
@@ -122,7 +123,7 @@ const tabItems = computed(() => [
 
       <!-- Active tab body. -->
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
-        <AccountProfileTab v-if="tab === 'profile'" />
+        <AccountReputationTab v-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <AccountPlansTab v-else />
       </div>

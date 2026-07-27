@@ -3,8 +3,14 @@
     "title": "Bots",
     "close": "Cerrar",
     "signInNudge": "Inicia sesión para ejecutar alertas y procesadores en la nube.",
+    "tabBots": "Mis bots",
     "tabInbox": "Bandeja",
     "tabBuild": "Crear",
+    "myBots": {
+      "new": "Nuevo bot",
+      "empty": "Aún no hay bots: crea uno y vivirá aquí, listo para ejecutar, pausar o editar.",
+      "cta": "Crea tu primer bot"
+    },
     "inboxEmpty": "Aún no hay alertas. Crea un bot y actívalo para empezar a recibirlas.",
     "inboxWelcome": {
       "title": "Tu bandeja de alertas",
@@ -72,12 +78,18 @@
     "promptExamples": {
       "btc": "avísame cuando BTC caiga un 5% en una hora",
       "eth": "avísame cuando ETH cierre por encima de 4000",
+      "sol": "avísame cuando SOL suba un 8% en dos horas",
       "digest": "envíame un resumen del precio de BTC cada 15 minutos",
-      "trade": "avísame cuando se abra una operación nueva en mi cuenta OANDA"
+      "trade": "avísame cuando se abra una operación nueva en mi cuenta OANDA",
+      "archive": "guarda una instantánea de BTC en mi base de datos cada hora"
     },
     "starters": {
-      "title": "Prueba una receta lista",
-      "subtitle": "Un toque rellena un bot que funciona — sin IA. Ajústalo y pulsa Crear.",
+      "title": "Empieza con una plantilla",
+      "subtitle": "Un toque rellena un bot que funciona — sin IA. Ajusta lo que quieras y pulsa Crear.",
+      "readyGroup": "Listas para usar — sin claves",
+      "connectedGroup": "Con tus conexiones",
+      "lockedAccount": "Conecta un bróker para desbloquear",
+      "lockedDb": "Conecta una base de datos para desbloquear",
       "btcDrop": {
         "title": "Alerta de caída BTC",
         "body": "Aviso en bandeja si BTCUSDT cae un 5% en ~1 hora."
@@ -86,36 +98,66 @@
         "title": "Nivel de ETH",
         "body": "Dispara cuando ETHUSDT cierre por encima de 4000."
       },
-      "btcDigest": {
-        "title": "Resumen BTC",
-        "body": "Instantánea cada 15 min para widgets + bandeja."
+      "btc100k": {
+        "title": "BTC rompe los 100k",
+        "body": "Un aviso de celebración cuando BTC cierre por encima de 100.000."
+      },
+      "solPump": {
+        "title": "Subidón de SOL",
+        "body": "Detecta a SOLUSDT subiendo un 8% en ~2 horas."
       },
       "maCross": {
         "title": "Cruce de medias",
         "body": "Alerta cuando la media rápida de BTC cruza la lenta."
       },
+      "rsiOversold": {
+        "title": "BTC RSI sobrevendido",
+        "body": "Alerta cuando el RSI de Bitcoin cae por debajo de 30 en el gráfico de 1h."
+      },
+      "volSpike": {
+        "title": "Pico de volumen SOL",
+        "body": "Alerta cuando el volumen de la última vela de Solana es 3× el promedio reciente."
+      },
+      "btcDigest": {
+        "title": "Resumen BTC",
+        "body": "Instantánea cada 15 min para widgets + bandeja."
+      },
+      "dailyClose": {
+        "title": "Informe de cierre diario",
+        "body": "Un resumen de BTC tras cada cierre diario — máximo, mínimo y variación."
+      },
       "newTrade": {
-        "title": "Nueva operación OANDA",
-        "body": "Vigila tu cuenta OANDA en la nube por operaciones nuevas."
+        "title": "Alerta de operación nueva",
+        "body": "Vigila una cuenta de bróker conectada y avisa cuando se abre una operación."
+      },
+      "dbLogger": {
+        "title": "Archivo en tu base de datos",
+        "body": "Añade una instantánea horaria de BTC como filas en tu propia base de datos."
       }
     },
-    "buildManually": "O monta el flujo a mano",
-    "hideManual": "Ocultar constructor manual",
-    "recipeApplied": "Receta cargada — ajusta cualquier nodo y pulsa Crear bot.",
+    "buildManually": "O empieza desde cero",
+    "recipeApplied": "Plantilla cargada — todo lo de abajo está relleno. Ajusta lo que quieras y pulsa Crear.",
     "nextSteps": {
-      "title": "Siguiente: crear y activar",
-      "body": "Crear guarda el bot en pausa. Activa el interruptor de la tarjeta para arrancar el latido."
+      "title": "Siguiente: desplegar",
+      "body": "Desplegar confirma tu bot con una prueba en vivo y puede arrancarlo de inmediato — páusalo cuando quieras desde su tarjeta."
     },
     "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir creando bots, o añade tu propia clave de Anthropic en Ajustes → General.",
-    "generate": "Generar bot",
+    "generate": "Generar",
     "generating": "Generando…",
-    "titlePlaceholder": "Nombre del bot",
+    "deploy": "Desplegar bot",
+    "deployTitle": "¿Desplegar este bot?",
+    "deployStartNow": "Empezar de inmediato",
+    "deployStartNowHint": "Arranca el latido en cuanto se despliegue — desactívalo para guardarlo en pausa.",
+    "deployConfirm": "Desplegar",
+    "titlePlaceholder": "Nombre del bot (opcional)",
+    "untitled": "Bot sin título",
     "schedule": "Cada",
     "every": "cada",
     "discard": "Descartar",
     "create": "Crear bot",
     "createdToast": "Bot creado",
     "createdToastBody": "«{title}» está guardado y en pausa. Actívalo para arrancar el latido.",
+    "createdToastBodyLive": "«{title}» está en marcha — su primer latido ya está en camino.",
     "createdToastEnable": "Activar",
     "createFailed": "No se pudo crear el bot",
     "savedToast": "Cambios guardados",
@@ -123,6 +165,7 @@
     "empty": "Aún no hay bots. Crea uno arriba para empezar.",
     "runNow": "Ejecutar ahora",
     "delete": "Eliminar",
+    "publish": "Publicar en el mercado",
     "createMonitor": "Monitor",
     "createMonitorHint": "Crea un panel de widgets que siguen a este bot en vivo",
     "monitorScreenName": "{title} · Monitor",
@@ -133,44 +176,81 @@
     "signalsEmitted": "{n} señal(es) emitidas",
     "buildHint": "Descríbelo o constrúyelo abajo.",
     "describeTitle": "Descríbelo con IA",
-    "selectNode": "Toca un nodo para configurarlo.",
-    "workflow": "Flujo",
-    "seq": {
-      "ariaLabel": "Diagrama de secuencia del flujo de creación del bot",
-      "hint": "Toca un nodo abajo para configurar cada paso.",
-      "user": "Usuario",
-      "source": "Fuente",
-      "trigger": "Disparador",
-      "processor": "Bot",
-      "delivery": "Entrega",
-      "ai": "IA",
-      "cloud": "Nube",
-      "configureSource": "Configurar fuente de datos",
-      "wireSource": "Conectar feed de datos",
-      "configureTrigger": "Definir latido",
-      "wireTrigger": "Programar cada {schedule}",
-      "configureProcessor": "Definir lógica de alerta",
-      "wireDelivery": "Conectar salidas",
-      "readyToSave": "Listo para desplegar",
-      "persistCreate": "Crear bot",
-      "persistUpdate": "Guardar cambios",
-      "savedCreate": "Bot desplegado",
-      "savedUpdate": "Cambios guardados",
-      "aiPrompt": "Describir alerta",
-      "aiThinking": "Analizando descripción",
-      "aiWriting": "Generando especificación",
-      "validate": "Validar especificación",
-      "specReady": "Especificación lista — {processor}",
-      "progress": "{done} / {total} pasos",
-      "phase": {
-        "idle": "Empezar a crear",
-        "configuring": "Configurando",
-        "generating": "Generando con IA",
-        "validating": "Validando especificación",
-        "saving": "Desplegando",
-        "done": "Completado",
-        "error": "Error"
+    "formTitle": "Tu bot",
+    "editingTitle": "Editando · {title}",
+    "form": {
+      "optionalHint": "Todo lo de abajo ya viene con un valor que funciona: ajusta lo que quieras y despliega.",
+      "auto": "Automático",
+      "identity": "Qué tipo de bot",
+      "watch": "Qué vigilar",
+      "condition": "Cuándo disparar",
+      "cadence": "Cada cuánto comprobar",
+      "sendTo": "A dónde van las alertas",
+      "advanced": "Avanzado",
+      "notifyDesc": "Las alertas llegan a tu bandeja de Bots.",
+      "busDesc": "Envía datos en vivo a los widgets del panel.",
+      "dbDesc": "Añade cada señal como una fila en tu base de datos.",
+      "dbSetupCta": "Configurar el destino de la base de datos…",
+      "webhookDesc": "Envía cada señal por POST a una URL — Discord, Slack, tu propio servidor.",
+      "webhookSetupCta": "Configurar la URL del webhook…",
+      "webhookHint": "Cada señal se envía como JSON con los campos botId, bot, topic, firedAt y payload.",
+      "connectBroker": "Conectar un bróker",
+      "noConditionDigest": "Sin condición — este bot envía una instantánea en cada comprobación, un feed constante para widgets.",
+      "noConditionTrade": "Sin condición que ajustar — dispara cuando se abre una operación nueva en la cuenta vigilada.",
+      "topicHint": "El nombre del evento al que se suscriben los widgets. El valor por defecto vale salvo que conectes widgets personalizados.",
+      "now": "{symbol} está ahora en",
+      "useCurrent": "Usar el actual",
+      "noiseHint": "Esto avisará a tu bandeja en cada comprobación. Con frecuencias rápidas, solo Widgets mantiene el feed sin el ruido.",
+      "noConditionWalletActivity": "Sin condición que ajustar — se dispara cuando llega una nueva transacción a la dirección observada.",
+      "walletWatchOnly": "Solo lectura: una dirección pública, sin claves ni firmas."
+    },
+    "preview": {
+      "test": "Probar con datos en vivo",
+      "testing": "Probando con datos en vivo…",
+      "matched": "La condición se cumple ahora mismo — este movimiento te habría avisado.",
+      "notMatched": "Vigilando — la condición no se cumple ahora mismo. Te avisará cuando cruce.",
+      "feedOk": "Feed OK — aquí va la última instantánea.",
+      "serverOk": "Cuenta accesible — vigilando operaciones nuevas.",
+      "serverFired": "Emitió {n} señal(es) en una ejecución de prueba.",
+      "serverError": "La ejecución de prueba falló.",
+      "badProvider": "Este proveedor no se puede probar desde el navegador.",
+      "metric": {
+        "lastClose": "último cierre",
+        "observed": "observado",
+        "changePct": "cambio",
+        "rsi": "RSI",
+        "ratio": "vol × prom",
+        "fastMa": "MA rápida",
+        "slowMa": "MA lenta",
+        "trend": "tendencia",
+        "high": "máximo",
+        "low": "mínimo"
       }
+    },
+    "summary": {
+      "frame": "Cada {schedule}: {action} → {targets}",
+      "threshold": "avisar cuando el {field} de {symbol} esté {op} {value}",
+      "change": "avisar cuando {symbol} se mueva {direction} un {pct}% en {lookback} velas",
+      "crossover": "avisar cuando la MA{fast} de {symbol} cruce la MA{slow}",
+      "rsi": "avisar cuando el RSI({period}) de {symbol} esté {direction} {level}",
+      "volumeSpike": "avisar cuando {symbol} negocie {factor}× su volumen promedio",
+      "digest": "enviar una instantánea de {symbol}",
+      "newTrade": "avisar cuando se abra una operación nueva en {name}",
+      "walletActivity": "avisar cuando {name} tenga una transacción nueva",
+      "walletBalance": "avisar cuando la cartera de {name} se mueva un {pct}%"
+    },
+    "op": {
+      "gt": "por encima de",
+      "lt": "por debajo de",
+      "gte": "en o por encima de",
+      "lte": "en o por debajo de"
+    },
+    "dir": {
+      "up": "al alza",
+      "down": "a la baja",
+      "both": "en cualquier dirección",
+      "below": "por debajo de",
+      "above": "por encima de"
     },
     "expand": "Ampliar",
     "builderTitle": "Crear bot",
@@ -193,6 +273,8 @@
     "dbSinkBadTable": "Ese nombre de tabla no es válido — usa letras, dígitos y guiones bajos, opcionalmente esquema.tabla.",
     "dbDdlHint": "Crea primero esta tabla",
     "dbCopyDdl": "Copiar CREATE TABLE",
+    "webhookBadUrl": "Usa una URL https:// pública.",
+    "webhookSinkBadUrl": "Añade una URL https:// de webhook válida, o desconecta la salida Webhook.",
     "heartbeatHint": "Se ejecuta con esta frecuencia (heartbeat).",
     "eventHint": "Revisa la cuenta en cada ejecución y se dispara con operaciones nuevas.",
     "accountSource": "cuenta",
@@ -203,21 +285,30 @@
       "processor": "Procesador",
       "outNotify": "Bandeja",
       "outBus": "Widgets",
+      "outWebhook": "Webhook",
       "outDb": "Base de datos"
     },
     "proc": {
       "threshold": "Umbral",
       "change": "% Cambio",
       "crossover": "Cruce de medias",
+      "rsi": "Nivel de RSI",
+      "volume-spike": "Pico de volumen",
       "digest": "Resumen",
-      "new-trade": "Nueva operación"
+      "new-trade": "Nueva operación",
+      "wallet-activity": "Actividad de billetera",
+      "wallet-balance": "Saldo de billetera"
     },
     "procDesc": {
       "threshold": "Se dispara cuando un precio cruza un nivel fijo.",
       "change": "Se dispara cuando el precio se mueve al menos N% en una ventana.",
       "crossover": "Se dispara cuando una media rápida cruza una lenta.",
+      "rsi": "Se dispara cuando el RSI entra en zona de sobreventa o sobrecompra.",
+      "volume-spike": "Se dispara cuando una vela negocia varias veces su volumen promedio.",
       "digest": "Emite una instantánea en cada ejecución: un feed continuo para widgets.",
-      "new-trade": "Se dispara cuando se abre una operación en una cuenta conectada."
+      "new-trade": "Se dispara cuando se abre una operación en una cuenta conectada.",
+      "wallet-activity": "Se dispara cuando aparece una transacción nueva en una dirección de billetera vigilada.",
+      "wallet-balance": "Se dispara cuando el valor de la cartera de una billetera vigilada se mueve al menos un N%."
     },
     "field": {
       "provider": "Proveedor",
@@ -226,10 +317,15 @@
       "connection": "Cuenta",
       "database": "Base de datos",
       "table": "Tabla",
+      "webhookUrl": "URL del webhook",
       "schedule": "Cada",
       "processor": "Tipo",
       "topic": "Tema de la señal",
-      "title": "Nombre"
+      "title": "Nombre",
+      "wallet": "Billetera",
+      "network": "Red",
+      "address": "Dirección",
+      "addressSolana": "Dirección de Solana"
     },
     "param": {
       "field": "Campo",
@@ -239,7 +335,10 @@
       "pct": "Porcentaje %",
       "direction": "Dirección",
       "fast": "Periodo rápido",
-      "slow": "Periodo lento"
+      "slow": "Periodo lento",
+      "period": "Periodo RSI",
+      "level": "Nivel (0–100)",
+      "factor": "Factor de pico (× prom)"
     },
     "mc": {
       "launch": "Centro de control",

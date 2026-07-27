@@ -4,6 +4,7 @@
 const { visible, highlights, dismiss, appVersion } = useReleaseBanner()
 
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 
 const SCOPE_ICONS: Record<string, string> = {
   account: 'i-lucide-user-circle',
@@ -13,7 +14,7 @@ const SCOPE_ICONS: Record<string, string> = {
   backup: 'i-lucide-archive',
   bots: 'i-lucide-bot',
   build: 'i-lucide-wrench',
-  community: 'i-lucide-users',
+  community: COMMUNITY_ICON,
   connections: 'i-lucide-plug',
   copilot: 'i-lucide-sparkles',
   dashboard: 'i-lucide-grid-2x2',

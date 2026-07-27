@@ -5,6 +5,7 @@ import type { PublicProfileSnapshot } from '~/types/profileFeed'
 type PublicProfile = Database['public']['Tables']['profiles']['Row']
 type FeedPost = Database['public']['Tables']['profile_posts']['Row']
 type FeedMedia = Database['public']['Tables']['profile_post_media']['Row']
+type BoardItemRow = Database['public']['Tables']['profile_board_items']['Row']
 
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/
 
@@ -25,7 +26,7 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     console.error('[nexow] public profile lookup failed', profileError)
     throw createError({ statusCode: 500, statusMessage: 'Could not load profile' })
   }
-  if (!profile) return { profile: null, posts: [], counts: { posts: 0, followers: 0, following: 0 } }
+  if (!profile) return { profile: null, posts: [], boards: [], counts: { posts: 0, followers: 0, following: 0 } }
 
   // The profiles row carries internal columns (storage mode); normalize before
   // shipping the snapshot to the world.
@@ -63,12 +64,54 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     }
   }
 
+  // Public moodboards ride along so the Boards tab is SSR'd/indexable. The
+  // service-role client bypasses RLS — filter visibility explicitly.
+  const { data: boards, error: boardsError } = await client
+    .from('profile_boards')
+    .select('*')
+    .eq('profile_id', profile.id)
+    .eq('visibility', 'public')
+    .order('position', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (boardsError) {
+    console.error('[nexow] public profile boards lookup failed', boardsError)
+    throw createError({ statusCode: 500, statusMessage: 'Could not load boards' })
+  }
+
+  const itemsByBoard = new Map<string, BoardItemRow[]>()
+  if (boards?.length) {
+    const { data: boardItems, error: itemsError } = await client
+      .from('profile_board_items')
+      .select('*')
+      .in('board_id', boards.map((board) => board.id))
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true })
+    if (itemsError) {
+      console.error('[nexow] public profile board items lookup failed', itemsError)
+      throw createError({ statusCode: 500, statusMessage: 'Could not load boards' })
+    }
+    for (const item of boardItems ?? []) {
+      const list = itemsByBoard.get(item.board_id) ?? []
+      list.push(item)
+      itemsByBoard.set(item.board_id, list)
+    }
+  }
+
   return {
     profile,
     posts: rows.map((post) => ({
       ...post,
       artifact: sanitizePostArtifact(post.kind, post.artifact),
       media: mediaByPost.get(post.id) ?? []
+    })),
+    boards: (boards ?? []).map((board) => ({
+      board,
+      items: (itemsByBoard.get(board.id) ?? []).map((item) => ({
+        ...item,
+        // Widget snapshots are sanitized at rest (0069 trigger); re-running the
+        // shared sanitizer is cheap defense in depth for pre-trigger rows.
+        artifact: item.kind === 'widget' ? sanitizePostArtifact('widget', item.artifact) : null
+      }))
     })),
     // Keep the public page's SSR path lean: exact social counts are loaded by
     // the client after the profile is visible.

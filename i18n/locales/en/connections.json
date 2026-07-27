@@ -3,8 +3,9 @@
     "title": "Connectors",
     "close": "Close connectors",
     "tabMarkets": "Markets",
+    "tabWallets": "Wallets",
     "tabSocials": "Socials",
-    "tabData": "Data",
+    "tabData": "Databases",
     "tabServices": "Services",
     "dataProviders": "Data providers",
     "connected": "Connected",
@@ -30,15 +31,22 @@
         "db_vector": "Vector database",
         "social_feed": "Feed",
         "social_search": "Search",
-        "web_browser": "Web browser"
+        "web_browser": "Web browser",
+        "web_scraping": "Web scraping",
+        "web_search": "Web search",
+        "open_data": "Open data",
+        "wallet_tracking": "Wallet tracking"
       },
       "allAssetClasses": "All asset classes",
       "allInstrumentTypes": "All instruments",
-      "clearFilters": "Clear filters",
-      "connectedOnly": "Connected only",
+      "clearFilters": "Clear",
+      "connectedOnly": "Connected",
+      "availableOnly": "Available",
       "beta": "BETA",
       "comingSoon": "Coming soon",
       "accounts": "{count} connection | {count} connections",
+      "publicData": "Public data",
+      "connectedAccount": "Connected account",
       "noResults": "No venues match these filters.",
       "venueTypes": {
         "broker": "Broker",
@@ -54,7 +62,15 @@
         "video_platform": "Video",
         "community": "Community",
         "music_platform": "Music",
-        "browser_service": "Browser service"
+        "browser_service": "Browser service",
+        "scraping_service": "Scraping service",
+        "search_service": "Search service",
+        "weather_service": "Weather service",
+        "geo_service": "Geo service",
+        "open_data": "Open data",
+        "knowledge_service": "Knowledge service",
+        "news_service": "News service",
+        "wallet": "Wallet"
       },
       "descriptions": {
         "capabilities": {
@@ -67,7 +83,11 @@
           "db_vector": "Vector databases — embeddings and similarity search for AI features.",
           "social_feed": "Read a feed of posts, messages, or videos from a channel or handle.",
           "social_search": "Search a platform's public posts or videos by keyword.",
-          "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews."
+          "web_browser": "Remote browser sessions for rendering sites that block normal embeds or server-side previews.",
+          "web_scraping": "Crawl and extract structured content from websites for agents and pipelines.",
+          "web_search": "Query the open web and return ranked results or research snippets for agents.",
+          "open_data": "Free read-only public data — weather, FX, indicators, catalogs, and other open APIs.",
+          "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
         },
         "assetClasses": {
           "equities": "Single-name company shares and equity ETFs.",
@@ -103,7 +123,15 @@
           "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
           "community": "Community server whose channels a bot can read (e.g. Discord).",
           "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
-          "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly."
+          "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly.",
+          "scraping_service": "Web scraping / crawling API that turns pages into structured data for agents and apps.",
+          "search_service": "Web search API for agent research, retrieval, and grounded answers.",
+          "weather_service": "Weather, climate, or air-quality data APIs (forecasts, observations, environmental feeds).",
+          "geo_service": "Geospatial / location APIs — geocoding, maps, aviation, or earth observation.",
+          "open_data": "Public open-data catalogs and free statistical / reference APIs (government, research, FX, holidays).",
+          "knowledge_service": "Encyclopedic or knowledge-base APIs for articles, summaries, and reference lookups.",
+          "news_service": "Public news and journalism APIs for headlines and article search.",
+          "wallet": "Crypto wallet tracked watch-only through its public address."
         }
       }
     },
@@ -117,6 +145,15 @@
       "yourConnections": "Your connections",
       "noConnections": "No connections yet.",
       "addConnection": "Add connection",
+      "connectWallet": "Connect {name}",
+      "connectWalletHint": "Approve the request in your wallet — Nexow only receives the public address. It never asks for signatures or transactions.",
+      "connectWalletOr": "or paste an address to watch",
+      "walletSwitched": "Wallet is now on {address}",
+      "walletSwitchedConnect": "Track it",
+      "walletToastConnected": "Wallet connected",
+      "walletToastNotDetected": "{name} not detected",
+      "walletToastNotDetectedBody": "We opened its install page — set it up, then hit Connect again.",
+      "walletToastRetrying": "Looking for {name} — retrying the connect…",
       "setDefaultAccount": "Set as default account",
       "label": "Label",
       "labelPlaceholder": "e.g. Main demo account",

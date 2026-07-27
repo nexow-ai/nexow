@@ -12,12 +12,14 @@ import { createWidgetRecord, newId, saveToLibrary, type WidgetVersion } from '~/
 import { addLink, addLinkVersion, setLinkEnabled } from '~/widgets/db/linkDb'
 import {
   originFromInstall,
+  parseBotArtifact,
   parseScreenArtifact,
   parseWorkspaceArtifact,
   type AssetKind,
   type ScreenPayload,
   type WorkspaceArtifact
 } from '~/marketplace/assetTypes'
+import { botInstallPlan } from '~/marketplace/botAssets'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
 import { buildScreen, buildScreens, uniqueName, type ScreenBuild } from '~/marketplace/install'
@@ -113,6 +115,7 @@ export function useAssetInstall() {
   const { addScreenEntry } = useScreenLibrary()
   const { addWorkspaceEntry } = useWorkspaceLibrary()
   const { loadLibrary } = useWidgetLibrary()
+  const botStore = useBots()
 
   /**
    * Install a published asset by id: pull its runnable payload (which also counts
@@ -142,6 +145,20 @@ export function useAssetInstall() {
         await loadLibrary()
       }
       return 'widget'
+    }
+
+    if (result.kind === 'bot') {
+      // A bot has no canvas/library split — either target recreates it as a
+      // PAUSED bot in the installer's cloud fleet (the Bots panel is where it
+      // lives from here). Bots carry their provenance in the marketplace row
+      // only: the bots table has no origin column, so a republished install
+      // starts a lineage of its own for now.
+      const artifact = parseBotArtifact(result.payload)
+      if (!artifact) return null
+      const plan = botInstallPlan(artifact, result.title)
+      if (!plan) return null
+      await botStore.create({ ...plan, enabled: false })
+      return 'bot'
     }
 
     if (result.kind === 'screen') {

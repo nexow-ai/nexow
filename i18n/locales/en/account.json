@@ -3,7 +3,171 @@
     "title": "Account",
     "close": "Close account",
     "moreActions": "Account options",
-    "tabProfile": "Profile",
+    "tabReputation": "Reputation",
+    "reputation": {
+      "pointsLabel": "Reputation",
+      "pts": "pts",
+      "level": {
+        "bronze": "Bronze",
+        "silver": "Silver",
+        "gold": "Gold",
+        "platinum": "Platinum",
+        "legend": "Legend"
+      },
+      "toNext": "{n} pts to {level}",
+      "maxLevel": "Top of the mountain — legend status.",
+      "badges": "Badges",
+      "earnedCount": "{earned}/{total} earned",
+      "progressOf": "{value}/{next}",
+      "retry": "Retry",
+      "hint": "Earn points and badges by posting, building widgets, publishing to the marketplace and being part of the community.",
+      "achievements": {
+        "pioneer": {
+          "title": "Pioneer",
+          "desc": "Time on Nexow — from day one to a full year."
+        },
+        "storyteller": {
+          "title": "Storyteller",
+          "desc": "Share posts with the community."
+        },
+        "crowdPleaser": {
+          "title": "Crowd pleaser",
+          "desc": "Collect likes on your posts."
+        },
+        "conversationalist": {
+          "title": "Conversationalist",
+          "desc": "Write comments across the community."
+        },
+        "hypeTrain": {
+          "title": "Hype train",
+          "desc": "Get people arguing (nicely) under your posts."
+        },
+        "magnet": {
+          "title": "Magnet",
+          "desc": "Grow your followers."
+        },
+        "socialButterfly": {
+          "title": "Social butterfly",
+          "desc": "Follow half the internet. No regrets."
+        },
+        "innerCircle": {
+          "title": "Inner circle",
+          "desc": "Make mutual-follow contacts."
+        },
+        "architect": {
+          "title": "Architect",
+          "desc": "Build widgets in your library."
+        },
+        "shipwright": {
+          "title": "Shipwright",
+          "desc": "Publish assets to the marketplace."
+        },
+        "sensation": {
+          "title": "Sensation",
+          "desc": "Get installs on your published work."
+        },
+        "curator": {
+          "title": "Curator",
+          "desc": "Create moodboards on your profile."
+        },
+        "automator": {
+          "title": "Automator",
+          "desc": "Deploy bots that work for you."
+        },
+        "bugHunter": {
+          "title": "Bug hunter",
+          "desc": "File community reports. Squash the weird stuff."
+        },
+        "cheerleader": {
+          "title": "Cheerleader",
+          "desc": "Spray likes like confetti. Somebody has to."
+        },
+        "emojiSommelier": {
+          "title": "Emoji sommelier",
+          "desc": "React with taste. Pair 🔥 with the right post."
+        },
+        "nightOwl": {
+          "title": "Night owl",
+          "desc": "Post while the charts are sleeping (00:00–05:00 UTC)."
+        },
+        "penPal": {
+          "title": "Pen pal",
+          "desc": "Start DMs. Become everyone's group chat energy."
+        },
+        "immortal": {
+          "title": "Immortal",
+          "desc": "1,000 days on Nexow. Time gave up first."
+        },
+        "folkHero": {
+          "title": "Folk hero",
+          "desc": "Rack up 10,000 likes across your posts."
+        },
+        "luminary": {
+          "title": "Luminary",
+          "desc": "Reach 1,000 followers. The crowd found you."
+        },
+        "blockbuster": {
+          "title": "Blockbuster",
+          "desc": "Hit 10,000 installs on your published work."
+        },
+        "grandArchitect": {
+          "title": "Grand architect",
+          "desc": "Build 250 widgets. The library bows to you."
+        },
+        "overmind": {
+          "title": "Overmind",
+          "desc": "Command a fleet of 50 bots."
+        },
+        "oracle": {
+          "title": "Oracle",
+          "desc": "Publish 500 posts. History wrote itself around you."
+        },
+        "agora": {
+          "title": "Agora",
+          "desc": "Leave 5,000 comments. The forum answers to you."
+        },
+        "catalyst": {
+          "title": "Catalyst",
+          "desc": "Spark 5,000 comments under your posts."
+        },
+        "foundry": {
+          "title": "Foundry",
+          "desc": "Ship 100 marketplace assets. The catalogue is yours."
+        },
+        "pantheon": {
+          "title": "Pantheon",
+          "desc": "Curate 75 boards. A museum in your name."
+        },
+        "dynasty": {
+          "title": "Dynasty",
+          "desc": "Forge 100 mutual contacts. Your circle is a court."
+        },
+        "warden": {
+          "title": "Warden",
+          "desc": "File 100 community reports. Order keeps the peace."
+        },
+        "benefactor": {
+          "title": "Benefactor",
+          "desc": "Give 10,000 likes. Generosity at scale."
+        },
+        "midnightSun": {
+          "title": "Midnight sun",
+          "desc": "500 posts before dawn. The night shift never ends."
+        },
+        "nexus": {
+          "title": "Nexus",
+          "desc": "Open 200 DM threads. Every inbox leads here."
+        }
+      },
+      "rare": "Rare",
+      "rareUnlocked": "Unlocked",
+      "legendary": "Legendary",
+      "legendaryUnlocked": "Unlocked",
+      "maxTier": "Maxed out",
+      "stripEmpty": "Earn your first badge",
+      "unlockedTitle": "Badge unlocked 🎉",
+      "unlockedBody": "{tier} · {title}"
+    },
     "tabUsage": "Usage",
     "tabPlans": "Plans",
     "tabSecurity": "Security",
@@ -66,6 +230,20 @@
       "collapse": "Hide accounts on this device",
       "addAccount": "Add account",
       "unnamed": "Account",
+      "active": "Active",
+      "lastActiveNow": "Active just now",
+      "lastActiveMin": "Active {n}m ago",
+      "lastActiveHour": "Active {n}h ago",
+      "lastActiveDay": "Active {n}d ago",
+      "lastActiveOn": "Active {date}",
+      "lastActiveUnknown": "Last active unknown",
+      "stats": {
+        "contacts": "Contacts",
+        "followers": "Followers",
+        "likes": "Likes",
+        "posts": "Posts",
+        "reputation": "Reputation"
+      },
       "switchingTo": "Switching to {account}…",
       "removeFromDevice": "Remove {account} from this device",
       "removeTitle": "Remove from this device?",
@@ -356,6 +534,7 @@
         "tabs": {
           "posts": "Posts",
           "widgets": "Widgets",
+          "boards": "Boards",
           "replies": "Replies",
           "likes": "Likes"
         },

@@ -1,8 +1,9 @@
 // The Agents feature: rich AI "entities" that carry a harness — long-term memory,
 // skills, model, tools, knowledge, triggers — arranged on a circle around a central
-// agent icon. Unlike Bots (declarative server scripts run by a Nitro cron), an Agent
-// is destined for a Cloudflare Worker running the agent harness; that runtime is
-// DEFERRED for now, so this pass is local-first (IndexedDB) config only.
+// agent icon. Unlike Bots (declarative processors), an agent runs a REAL tool loop:
+// interactively in the Test tab (runCopilotAgentLoop in the browser), and deployed
+// via agent_deployments + the agents:tick sweep (see deployContract.ts and
+// server/utils/agentRunner.ts) on the agent's trigger cadence.
 //
 // This module is the pure, DOM-free, dependency-free leaf: types + the harness
 // catalog + small helpers. It's shared by the store (agentDb / useAgents), the
@@ -38,7 +39,7 @@ export interface HarnessConfig {
 
 export type HarnessMap = Record<HarnessKey, HarnessConfig>
 
-/** The declarative spec — the staging ground for a future Cloudflare Worker harness. */
+/** The declarative spec — what buildDeploySpec snapshots into a deployment. */
 export interface AgentSpec {
   harness: HarnessMap
   instructions?: string

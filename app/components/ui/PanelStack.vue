@@ -8,9 +8,11 @@ defineProps<{
 </script>
 
 <template>
-  <!-- z-[70]: above the chrome accent (z-60), header (z-50), bottom dock (z-35)
-       and toolbar dock (z-30) in both push and overlay — otherwise the accent
-       beam and toolbar glow paint over panel chrome. -->
+  <!-- z-[70]: above the header (z-50), bottom dock (z-35) and toolbar dock
+       (z-30) in both push and overlay, so their glows never paint over panel
+       chrome. The chrome accent (z-80) sits above the stack on purpose: its
+       comet continues across the panels' borders (left edge + title-bar rule)
+       while the static rule still stops at the app column. -->
   <div
     class="chrome-panel-stack flex shrink-0 transition-[top,box-shadow] duration-200 ease-out"
     :class="overlay

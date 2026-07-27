@@ -172,3 +172,60 @@ describe('runAndPersistBot — database delivery', () => {
     expect(writeSinkRowsMock).not.toHaveBeenCalled()
   })
 })
+
+describe('deliverToWebhook', () => {
+  const webhookRow = (url: string | null) => ({
+    id: 'bot-1',
+    title: 'My bot',
+    webhook_sink: url ? { url } : null
+  }) as never
+
+  it('POSTs one JSON request per signal and logs the count', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = []
+    const post = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init })
+      return new Response('ok', { status: 200 })
+    }) as typeof fetch
+    const logs = await runner.deliverToWebhook(webhookRow('https://example.com/hook'), OUTCOME, 5, post)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.url).toBe('https://example.com/hook')
+    expect(calls[0]!.init.redirect).toBe('error')
+    const body = JSON.parse(String(calls[0]!.init.body))
+    expect(body).toMatchObject({ botId: 'bot-1', bot: 'My bot', topic: 'bot:1', payload: { close: 42 } })
+    expect(logs.some((l) => l.level === 'log' && l.message.includes('posted 1'))).toBe(true)
+  })
+
+  it('logs an error for a rejecting endpoint without throwing', async () => {
+    const post = (async () => new Response('nope', { status: 500 })) as typeof fetch
+    const logs = await runner.deliverToWebhook(webhookRow('https://example.com/hook'), OUTCOME, 5, post)
+    expect(logs.some((l) => l.level === 'error' && l.message.includes('500'))).toBe(true)
+  })
+
+  it('logs an error when the stored sink is missing or invalid', async () => {
+    const post = (async () => new Response('ok')) as typeof fetch
+    const missing = await runner.deliverToWebhook(webhookRow(null), OUTCOME, 5, post)
+    expect(missing[0]!.level).toBe('error')
+    const insecure = await runner.deliverToWebhook(webhookRow('http://example.com/hook'), OUTCOME, 5, post)
+    expect(insecure[0]!.level).toBe('error')
+  })
+
+  it('skips the network entirely when the run emitted nothing', async () => {
+    const post = vi.fn() as unknown as typeof fetch
+    const logs = await runner.deliverToWebhook(webhookRow('https://example.com/hook'), { signals: [] }, 5, post)
+    expect(logs).toHaveLength(0)
+    expect(post).not.toHaveBeenCalled()
+  })
+})
+
+describe('runAndPersistBot — webhook delivery', () => {
+  it('does not insert bot_signals rows for the webhook target', async () => {
+    const captures: Capture[] = []
+    // Webhook-only delivery: the POST happens inline (deliverToWebhook is
+    // exercised above); no signal rows should reach the Realtime bridge.
+    const row = { ...(botRow(['webhook']) as object), webhook_sink: null } as never
+    await runner.runAndPersistBot(fakeSupabase(captures), row, 1_000)
+    expect(signalInserts(captures)).toHaveLength(0)
+    // The invalid sink is loud in the run record instead.
+    expect(runInsert(captures).logs.some((l) => l.level === 'error' && l.message.includes('webhook'))).toBe(true)
+  })
+})

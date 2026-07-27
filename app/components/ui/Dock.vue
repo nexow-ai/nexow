@@ -2,6 +2,8 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
+import type { CommunityNotification } from '~/types/profileFeed'
+import { notify } from '~/utils/notify'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
 // Notifications and Messages. Geometry + configuration live in useDock (travel
@@ -27,6 +29,7 @@ const { notificationsOpen, toggleNotifications } = useNotificationsPopup()
 const contacts = useCommunityContacts()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
+const reputation = useReputation()
 const dock = useDock()
 const { dockVisible } = useDockVisibility()
 const { edge: toolbarEdge } = useToolbarPosition()
@@ -44,12 +47,37 @@ const dockBottom = computed(() =>
     : DOCK_BOTTOM_GAP
 )
 
-// Signed-in, and not switched off from the header's right-click menu. The
-// popups it hosts stay mounted either way — they anchor to the pill's spot but
-// don't need it on screen.
-const visible = computed(() => auth.isAuthenticated.value && dockVisible.value)
+// Signed-in workspace only — and not switched off from the header's right-click
+// menu. Hidden while boot is still pending/hydrating so a splash that fades a
+// frame early never reveals a lone dock on a black stage. Popups stay mounted
+// either way — they anchor to the pill's spot but don't need it on screen.
+const { bootState } = useAppBoot()
+const visible = computed(() =>
+  auth.isAuthenticated.value && dockVisible.value && bootState.value === 'ready'
+)
 const onDashboard = computed(() => route.path === '/')
 const messagesUnread = computed(() => contacts.totalUnread.value + dmGroups.unreadGroupCount.value)
+
+// Likes, comments and follows land while the app just sits open, and each
+// moves a badge stat. Re-snapshot shortly after an arrival — one pending
+// check at a time, spaced by a cooldown so a like burst costs one snapshot.
+const REPUTATION_RECHECK_DELAY = 4_000
+const REPUTATION_RECHECK_COOLDOWN = 60_000
+let reputationTimer: ReturnType<typeof setTimeout> | null = null
+let lastReputationCheck = 0
+
+function scheduleReputationCheck() {
+  if (reputationTimer) return
+  const wait = Math.max(
+    REPUTATION_RECHECK_DELAY,
+    lastReputationCheck + REPUTATION_RECHECK_COOLDOWN - Date.now()
+  )
+  reputationTimer = setTimeout(() => {
+    reputationTimer = null
+    lastReputationCheck = Date.now()
+    void reputation.load()
+  }, wait)
+}
 
 // Badge-backing singletons (DM unread + notification inbox) follow auth, not
 // any panel: both bubbles show their unread chips on every page, so their
@@ -65,12 +93,20 @@ watch(
       dmGroups.startRealtime()
       void notifications.load()
       notifications.startRealtime()
+      // Badge unlocks earned since the last session announce at boot, not
+      // only when a reputation surface happens to load (see useReputation).
+      lastReputationCheck = Date.now()
+      void reputation.load()
     } else {
       contacts.stopRealtime()
       dmGroups.stopRealtime()
       notifications.stopRealtime()
       messagesOpen.value = false
       notificationsOpen.value = false
+      if (reputationTimer) {
+        clearTimeout(reputationTimer)
+        reputationTimer = null
+      }
     }
   },
   { immediate: true }
@@ -80,6 +116,15 @@ watch(
 // inbox item. Bulk (re)loads are skipped so a boot with existing unread doesn't
 // replay stale items.
 const osNotify = useOsNotifications()
+
+// Inbox types that earn an in-app toast; a reply is a comment to the reader.
+const ENGAGEMENT_TOAST_TITLES: Partial<Record<CommunityNotification['type'], string>> = {
+  follow: 'community.notifications.newFollowerTitle',
+  like: 'community.notifications.newLikeTitle',
+  comment: 'community.notifications.newCommentTitle',
+  reply: 'community.notifications.newCommentTitle',
+  install: 'community.notifications.newInstallTitle'
+}
 watch(messagesUnread, (next, prev) => {
   if (typeof prev !== 'number' || next <= prev) return
   osNotify.notifyOs(t('community.title'), t('community.messages.osNew'))
@@ -92,6 +137,19 @@ watch(notifications.items, (list, prev) => {
   if (prev.some((n) => n.id === head.id)) return
   const actor = head.actor?.display_name || head.actor?.username || t('community.post.unnamed')
   osNotify.notifyOs(t('community.title'), `${actor} ${t(`community.notifications.actions.${head.type}`)}`)
+  // In-app counterpart for the visible tab: engagement on your work gets a
+  // real toast (mentions stay inbox-only). Likes skip `force` so a like burst
+  // collapses into one toast via notify's identical-title throttle.
+  const titleKey = ENGAGEMENT_TOAST_TITLES[head.type]
+  if (titleKey) {
+    notify({
+      level: 'success',
+      title: t(titleKey),
+      description: `${actor} ${t(`community.notifications.actions.${head.type}`)}`,
+      force: head.type !== 'like'
+    })
+  }
+  scheduleReputationCheck()
 })
 
 function openCopilot() {

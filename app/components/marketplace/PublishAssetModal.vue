@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// The publish dialog for a saved screen or workspace.
+// The publish dialog for a saved widget, screen or workspace (and bots).
 //
 // Two things make it more than a form. First, the LINEAGE banner: when the entry was
 // installed from the marketplace, publishing it is a REMAKE, and the dialog says
 // whose work it descends from before anything ships — credit is not a surprise the
-// author discovers afterwards. Second, sharing to the community feed is a choice: the
-// asset is always listed in the marketplace, the post is optional.
+// author discovers afterwards. Second, publishing to the marketplace and posting to
+// the community feed are separate acts: the asset is always listed in the
+// marketplace, the announcement post is a deliberate opt-in (off by default).
 //
 // Identity, timestamp and version number are NOT collected here — the server stamps
 // them from the session (see publish_marketplace_asset).
@@ -19,6 +20,8 @@ const props = defineProps<{
   /** Widgets / screens the payload contains, for the summary line. */
   widgetCount: number
   screenCount?: number
+  /** Overrides the computed count summary (bots pass their spec sentence). */
+  summary?: string
   description?: string
   category?: string
   tags?: string[]
@@ -46,7 +49,7 @@ const description = ref('')
 const category = ref('other')
 const tagsText = ref('')
 const body = ref('')
-const shareToFeed = ref(true)
+const shareToFeed = ref(false)
 
 // Refill from the entry each time the dialog opens, so reopening after a cancel
 // doesn't show the previous entry's metadata.
@@ -58,7 +61,7 @@ watch(
     category.value = props.category || 'other'
     tagsText.value = (props.tags ?? []).join(', ')
     body.value = ''
-    shareToFeed.value = true
+    shareToFeed.value = false
   },
   { immediate: true }
 )
@@ -81,14 +84,19 @@ function tagList(): string[] {
   ].slice(0, 8)
 }
 
-const summary = computed(() =>
-  props.kind === 'workspace'
+const summary = computed(() => {
+  if (props.summary) return props.summary
+  return props.kind === 'workspace'
     ? t('marketplace.publish.summaryWorkspace', {
         screens: props.screenCount ?? 0,
         widgets: props.widgetCount
       })
     : t('marketplace.publish.summaryScreen', { widgets: props.widgetCount })
-)
+})
+
+// Bots never announce to the feed (it has no bot card yet) — the switch is hidden
+// and the flag forced off, mirroring what publish_marketplace_asset enforces.
+const canShareToFeed = computed(() => props.kind !== 'bot')
 
 function onPublish() {
   emit('publish', {
@@ -96,7 +104,7 @@ function onPublish() {
     category: category.value || 'other',
     tags: tagList(),
     body: body.value.trim(),
-    shareToFeed: shareToFeed.value
+    shareToFeed: canShareToFeed.value && shareToFeed.value
   })
 }
 </script>
@@ -168,7 +176,7 @@ function onPublish() {
           />
         </div>
 
-        <div class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
+        <div v-if="canShareToFeed" class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
           <USwitch
             v-model="shareToFeed"
             size="sm"
@@ -186,7 +194,7 @@ function onPublish() {
         </div>
 
         <p class="text-[11px] leading-4 text-dimmed">
-          {{ t('marketplace.publish.privacyNote') }}
+          {{ t(props.kind === 'bot' ? 'marketplace.publish.botPrivacyNote' : 'marketplace.publish.privacyNote') }}
         </p>
       </div>
     </template>

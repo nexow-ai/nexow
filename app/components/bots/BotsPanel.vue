@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // The Bots side panel — a top-level panel (after Library) that graduated from an
 // Account tab. Signed out: the same sign-in pitch as Account → Profile. Signed in,
-// two sub-views:
-//   - Inbox:  received alerts (notify-delivery signals) — the "where do I get it".
-//   - Build:  a VISUAL workflow — the bot processor centered, its data source and
-//     heartbeat feeding in, its delivery output(s) on the right (BotHub), with a
-//     config drawer per node. AI "describe it" still works — it fills the graph.
-//     Below the builder, the list of saved bots (run / enable / edit / delete).
+// three sub-views:
+//   - My bots: the saved fleet (run / enable / edit / delete) — the default view,
+//     where a fresh deploy lands and highlights its card.
+//   - Inbox:   received alerts (notify-delivery signals) — the "where do I get it".
+//   - Create:  three equal on-ramps into ONE guided form: describe it with AI,
+//     start from a template (BotStarterRecipes), or fill the form by hand
+//     (BotGuidedForm — essentials expanded, every optional setting collapsed
+//     behind a disclosure that reads its default back).
 // A bot's DELIVERY decides where its signals go: notify → this inbox, bus →
 // widgets. Condition processors default to notify; digests to bus.
 import { generateBot } from '~/composables/codegen/useBotAI'
@@ -25,20 +27,21 @@ import {
   rowToBuilder,
   sourceSummary,
   toggleDelivery,
-  type BotBuilder,
-  type BotNodeId
+  type BotBuilder
 } from '~/bots/builder'
 import type { ProcessorKind } from '~/bots/contract'
-import type { CreationPhase } from '~/bots/creationSequence'
-import type { BotStarter } from '~/bots/starters'
+import type { BotStarter, StarterRequirement } from '~/bots/starters'
 import { buildBotMonitor } from '~/bots/monitorWidgets'
+import { botAssetPayload } from '~/marketplace/botAssets'
 import BotsMissionControl from './mission-control/BotsMissionControl.vue'
 import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 import BotsWelcomeShowcase from './BotsWelcomeShowcase.vue'
 import BotAiComposer from './BotAiComposer.vue'
 import BotStarterRecipes from './BotStarterRecipes.vue'
 import BotHub from './BotHub.vue'
-import BotBuilderStage from './BotBuilderStage.vue'
+import BotGuidedForm from './BotGuidedForm.vue'
+import BotSpecPreview from './BotSpecPreview.vue'
+import { summarizeBuilder } from '~/bots/summary'
 
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
@@ -47,6 +50,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const panelInfo = usePanelInfoMenu('bots')
 const store = useBots()
 const { bots, loaded } = store
+// Agent names for inbox items whose source is 'agent'.
+const agentsStore = useAgents()
 const inbox = useBotInbox()
 const cloud = useBotConnections()
 const dashboards = useDashboards()
@@ -67,7 +72,7 @@ const demoBuilder = { ...emptyBuilder(), delivery: ['notify', 'bus'] as Delivery
 const localConns = ref<Connection[]>([])
 const cloudEligible = (venueId: string) => isCloudAccountProvider(venueId) || isCloudDbProvider(venueId)
 
-const view = ref<'inbox' | 'build'>('inbox')
+const view = ref<'bots' | 'inbox' | 'build'>('bots')
 // Snapshot the read watermark when the inbox opens, so items that were unread stay
 // highlighted for this viewing even though we immediately clear the unread badge.
 const seenSnapshot = ref(0)
@@ -76,6 +81,8 @@ function refresh() {
   if (!auth.isAuthenticated.value) return
   void store.load()
   void inbox.load()
+  // Agent names for inbox items with source 'agent' (loads once, cheap after).
+  void agentsStore.load()
   void cloud.load()
   void listConnections().then((c) => { localConns.value = c.filter((x) => cloudEligible(x.venueId)) })
 }
@@ -93,8 +100,9 @@ watch(view, (v, prev) => {
 onUnmounted(() => { if (view.value === 'inbox') inbox.markSeen() })
 
 const viewItems = computed(() => [
+  { value: 'bots', label: t('bots.tabBots'), icon: 'i-lucide-bot' },
   { value: 'inbox', label: t('bots.tabInbox'), icon: 'i-lucide-inbox' },
-  { value: 'build', label: t('bots.tabBuild'), icon: 'i-lucide-workflow' }
+  { value: 'build', label: t('bots.tabBuild'), icon: 'i-lucide-plus' }
 ])
 
 // --- visual builder ---
@@ -104,44 +112,38 @@ const genError = ref('')
 const saveError = ref('')
 const saving = ref(false)
 
-// The working draft the hub + drawer edit. `id` is null for a new bot, set when
+// The working draft the guided form edits. `id` is null for a new bot, set when
 // editing an existing one.
 const builder = reactive<BotBuilder>(emptyBuilder())
-const selectedNode = ref<BotNodeId | null>(null)
 const editing = computed(() => builder.id !== null)
-// Nodes the user has opened in the config drawer — drives the sequence diagram.
-const visitedNodes = ref<BotNodeId[]>([])
-const creationPhase = ref<CreationPhase>('idle')
-const aiPhase = ref<'thinking' | 'writing' | null>(null)
 // The bot that was just created: highlights its card for a beat and scrolls it into
 // view. The saved list sits at the BOTTOM of a long panel, so without this a
 // successful create happens entirely off-screen.
 const justCreatedId = ref<string | null>(null)
-// Guards the post-save draft reset against a second save landing in its window.
-let saveToken = 0
 // The full-canvas overlay: same shared draft, just more room to wire it up.
 const expanded = ref(false)
 
-// Empty Build: AI + starter recipes own the viewport. The sequence diagram stays
-// hidden until the user picks a recipe, generates, or opens the manual builder.
+// Empty Build: AI + templates own the viewport. The form stays hidden until the
+// user picks a template, generates, or opens the blank form.
 const manualBuild = ref(false)
 const aiComposer = ref<{ focus: () => void } | null>(null)
 const activeStarterId = ref<string | null>(null)
-// Recipes and codegen pick a bot's SOURCE, so they only ever see broker
-// connections — a database is a destination, never something to read candles from.
+// Templates are always reachable: shown open while the fleet is empty, tucked
+// behind this toggle once the user has bots (they used to vanish forever after
+// the first create — the opposite of appetizing).
+const templatesOpen = ref(false)
+// Recipes and codegen pick a bot's SOURCE from broker connections, and the
+// database templates need the db ones — so the gallery sees the full set while
+// codegen keeps only brokers.
 const accountCloudConns = computed(() => cloud.connections.value.filter((c) => !isCloudDbProvider(c.providerId)))
 const starterConnections = computed(() =>
-  accountCloudConns.value.map((c) => ({ id: c.id, providerId: c.providerId, accountId: c.accountId }))
+  cloud.connections.value.map((c) => ({ id: c.id, providerId: c.providerId, accountId: c.accountId }))
 )
 const buildHero = computed(() =>
   loaded.value
   && bots.value.length === 0
-  && !editing.value
   && !manualBuild.value
   && !generating.value
-  && creationPhase.value === 'idle'
-  && visitedNodes.value.length === 0
-  && !activeStarterId.value
 )
 
 function loadBuilder(b: BotBuilder) {
@@ -149,20 +151,18 @@ function loadBuilder(b: BotBuilder) {
 }
 function newBot() {
   loadBuilder(emptyBuilder())
-  selectedNode.value = null
   saveError.value = ''
-  visitedNodes.value = []
-  creationPhase.value = 'idle'
-  aiPhase.value = null
   manualBuild.value = false
   activeStarterId.value = null
 }
+// "New bot" from the My bots tab: fresh draft, over to Create.
+function newFromList() {
+  newBot()
+  view.value = 'build'
+}
 function editBot(c: BotRow) {
   loadBuilder(rowToBuilder(c))
-  selectedNode.value = 'processor'
   saveError.value = ''
-  visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify', 'out-bus', 'out-db']
-  creationPhase.value = 'configuring'
   activeStarterId.value = null
   manualBuild.value = true
   view.value = 'build'
@@ -186,28 +186,29 @@ function startWithAi() {
   nextTick(() => aiComposer.value?.focus())
 }
 
-/** Apply a no-AI starter recipe into the working draft and reveal the workflow. */
+/** Apply a no-AI template into the working draft and reveal the guided form. */
 function applyStarter(next: BotBuilder, starter: BotStarter) {
   loadBuilder(next)
   activeStarterId.value = starter.id
-  // A recipe pre-wires the inbox/widget outputs; the database output isn't part of
-  // any recipe (it needs a table only the user can name), so it stays unvisited.
-  visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify', 'out-bus']
-  selectedNode.value = 'processor'
-  creationPhase.value = 'configuring'
   manualBuild.value = true
   genError.value = ''
   saveError.value = ''
 }
 
-// --- hub / drawer interactions ---
-function onSelectNode(id: BotNodeId) {
-  // Clicking a node opens its config drawer; outputs are wired/unwired from there
-  // (a bot can fan to several at once, so a single click can't mean both).
-  selectedNode.value = selectedNode.value === id ? null : id
-  if (!visitedNodes.value.includes(id)) visitedNodes.value = [...visitedNodes.value, id]
-  if (creationPhase.value === 'idle') creationPhase.value = 'configuring'
+// A locked template (or the form's "connect" nudge) points at the cloud
+// connections card: reveal the full build view, scroll there, and pulse it so
+// the eye lands on the right spot.
+const cloudPulse = ref(false)
+function focusCloudConnections(_requires?: StarterRequirement) {
+  manualBuild.value = true
+  nextTick(() => {
+    document.querySelector<HTMLElement>('[data-bots-cloud]')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    cloudPulse.value = true
+    setTimeout(() => { cloudPulse.value = false }, 2400)
+  })
 }
+
+// --- guided form interactions ---
 function onPatch(patch: Partial<BotBuilder>) {
   Object.assign(builder, patch)
 }
@@ -224,18 +225,12 @@ async function generate(fromVanish?: string) {
   if (!p || generating.value) return
   generating.value = true
   genError.value = ''
-  creationPhase.value = 'generating'
-  aiPhase.value = 'thinking'
   try {
     const res = await generateBot(p, {
-      connections: accountCloudConns.value.map((c) => ({ id: c.id, provider: c.providerId, accountId: c.accountId })),
-      onPhase: (phase) => { aiPhase.value = phase },
-      onText: () => { aiPhase.value = 'writing' }
+      connections: accountCloudConns.value.map((c) => ({ id: c.id, provider: c.providerId, accountId: c.accountId }))
     })
-    creationPhase.value = 'validating'
     if (!res.spec) {
       genError.value = res.error ?? 'Generation failed'
-      creationPhase.value = 'error'
       prompt.value = p
       return
     }
@@ -250,66 +245,91 @@ async function generate(fromVanish?: string) {
       schedule: '15m',
       delivery: defaultDeliveriesFor(spec.processor),
       // Codegen picks the processor + source; a database destination needs a
-      // connection and table only the user can name, so it starts unwired.
-      dbSink: null
+      // connection and table (and a webhook its URL) only the user can name,
+      // so both sinks start unwired.
+      dbSink: null,
+      webhookSink: null
     })
-    visitedNodes.value = ['source', 'trigger', 'processor', 'out-notify']
-    selectedNode.value = 'processor'
     activeStarterId.value = null
     manualBuild.value = true
     prompt.value = ''
-    creationPhase.value = 'done'
-    setTimeout(() => { if (creationPhase.value === 'done') creationPhase.value = 'configuring' }, 1200)
   } catch (e) {
     // Platform mode out of credits: point to the top-up / upgrade path like the other
     // AI surfaces, instead of surfacing the raw "insufficient_credits" string.
     if (e instanceof InsufficientCreditsError) genError.value = t('bots.needCredits')
     else genError.value = e instanceof Error ? e.message : 'Generation failed'
-    creationPhase.value = 'error'
     prompt.value = p
   } finally {
     generating.value = false
-    aiPhase.value = null
   }
 }
 
-async function saveBot() {
-  if (saving.value) return
+// ── deploy confirmation ───────────────────────────────────────────────────────
+// The single primary CTA: the form's "Deploy bot" opens this dialog — the bot in
+// one sentence, a live test against real data, and a start-immediately switch —
+// and Deploy inside it is what actually creates. Editing skips it (Save is Save).
+const deployOpen = ref(false)
+const startEnabled = ref(true)
+const deploySummary = computed(() => {
+  const isAccount = !!builder.source.connectionId
+  const name = isAccount
+    ? (accountCloudConns.value.find((c) => c.id === builder.source.connectionId)?.label || builder.source.provider)
+    : (builder.source.symbol || '—')
+  return summarizeBuilder(builder, t, name)
+})
+
+/** Validate the draft; surface the reason inline and return false if unsaveable. */
+function draftValid(): boolean {
   const check = validateSpec(builderToSpec(builder))
-  if (!check.ok) { saveError.value = check.error; return }
-  // validateSpec covers the processor spec; delivery config (the db sink) sits
-  // outside it, and the bots table has a matching constraint — so catch it here
-  // with a message instead of letting Postgres reject the insert.
+  if (!check.ok) { saveError.value = check.error; return false }
+  // validateSpec covers the processor spec; delivery config (the db/webhook
+  // sinks) sits outside it, and the bots table has matching constraints — so
+  // catch it here with a message instead of letting Postgres reject the insert.
   const deliveryErr = deliveryConfigError(builder)
-  if (deliveryErr) { saveError.value = t('bots.' + deliveryErr); return }
+  if (deliveryErr) { saveError.value = t('bots.' + deliveryErr); return false }
+  return true
+}
+
+function onFormSave() {
+  if (editing.value) { void saveBot(); return }
+  if (!draftValid()) return
+  saveError.value = ''
+  startEnabled.value = true
+  deployOpen.value = true
+}
+
+async function confirmDeploy() {
+  const ok = await saveBot({ enable: startEnabled.value })
+  if (ok) {
+    deployOpen.value = false
+    expanded.value = false
+  }
+}
+
+async function saveBot(opts?: { enable?: boolean }): Promise<boolean> {
+  if (saving.value) return false
+  if (!draftValid()) return false
   saving.value = true
   saveError.value = ''
-  creationPhase.value = 'saving'
   const payload = {
-    title: builder.title || 'Untitled bot',
-    spec: check.spec,
+    title: builder.title || t('bots.untitled'),
+    spec: builderToSpec(builder),
     schedule: builder.schedule,
     delivery: builder.delivery,
-    dbSink: builder.dbSink ? { ...builder.dbSink } : null
+    dbSink: builder.dbSink ? { ...builder.dbSink } : null,
+    webhookSink: builder.webhookSink ? { ...builder.webhookSink } : null
   }
   const wasEditing = builder.id !== null
   // Held outside the try so a hiccup while CONFIRMING a save can't be mistaken for
   // the save itself failing.
   let saved: BotRow | null = null
   try {
-    saved = wasEditing ? await store.update(builder.id!, payload) : await store.create(payload)
-    creationPhase.value = 'done'
-    // Hold the finished workflow (and its "Bot deployed" step) on screen before
-    // handing back a blank draft. Resetting in the same tick wiped the 'done' phase
-    // before it ever rendered, so a successful create looked like nothing happened.
-    const token = ++saveToken
-    setTimeout(() => {
-      if (saveToken === token && creationPhase.value === 'done') newBot()
-    }, 1600)
+    saved = wasEditing
+      ? await store.update(builder.id!, payload)
+      : await store.create({ ...payload, enabled: opts?.enable ?? false })
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Could not save'
     saveError.value = msg
-    creationPhase.value = 'error'
     // The inline error renders next to the Create button, at the far bottom of the
     // panel's scroll — a toast makes a rejected save impossible to miss (a schema
     // that was missing a column used to read as "nothing happened").
@@ -322,29 +342,53 @@ async function saveBot() {
   } finally {
     saving.value = false
   }
-  if (!saved) return
-  if (wasEditing) toast.add({ title: t('bots.savedToast'), icon: 'i-lucide-check', color: 'primary' })
-  else await revealCreated(saved)
+  if (!saved) return false
+  if (wasEditing) {
+    toast.add({ title: t('bots.savedToast'), icon: 'i-lucide-check', color: 'primary' })
+    // Back to the fleet so the updated card is what they see next.
+    view.value = 'bots'
+  } else {
+    // Hand back a blank draft right away — the toast + card highlight below carry
+    // the confirmation, so the form doesn't need to hold the finished state.
+    newBot()
+    await revealCreated(saved)
+  }
+  return true
 }
 
-/** Confirm a create: toast (with one-tap enable, since bots are saved paused),
- *  then scroll the new card into view and flag it for a highlight. */
+/** Confirm a create: toast (one-tap enable when deployed paused, plus a one-tap
+ *  monitor dashboard), then land on My bots with the new card scrolled into view
+ *  and highlighted — the deploy's receipt, instead of an off-screen list. */
 async function revealCreated(row: BotRow) {
   justCreatedId.value = row.id
+  view.value = 'bots'
   toast.add({
     title: t('bots.createdToast'),
-    description: t('bots.createdToastBody', { title: row.title }),
+    description: t(row.enabled ? 'bots.createdToastBodyLive' : 'bots.createdToastBody', { title: row.title }),
     icon: 'i-lucide-rocket',
     color: 'primary',
-    actions: [{
-      label: t('bots.createdToastEnable'),
-      icon: 'i-lucide-power',
-      color: 'primary',
-      onClick: () => {
-        const live = bots.value.find((b) => b.id === row.id)
-        if (live && !live.enabled) void toggle(live)
+    actions: [
+      ...(row.enabled
+        ? []
+        : [{
+            label: t('bots.createdToastEnable'),
+            icon: 'i-lucide-power',
+            color: 'primary' as const,
+            onClick: () => {
+              const live = bots.value.find((b) => b.id === row.id)
+              if (live && !live.enabled) void toggle(live)
+            }
+          }]),
+      {
+        label: t('bots.createMonitor'),
+        icon: 'i-lucide-layout-dashboard',
+        color: 'neutral' as const,
+        onClick: () => {
+          const live = bots.value.find((b) => b.id === row.id)
+          if (live) void createMonitor(live)
+        }
       }
-    }]
+    ]
   })
   await nextTick()
   document.querySelector<HTMLElement>(`[data-bot-card="${row.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -417,6 +461,52 @@ async function createMonitor(c: BotRow) {
   }
 }
 
+// --- publish to marketplace ---
+// A bot ships as a declarative spec with the private parts stripped
+// (botAssetPayload): no connection ids, no wallet addresses, no webhook/db sinks.
+// Installers get it paused and wire in their own.
+const { publish, publishing } = useAssetPublish()
+// shallowRef: a deep ref over a Database Row type recurses through its Json
+// columns and trips TS2589; the target is only ever swapped whole anyway.
+const publishTarget = shallowRef<BotRow | null>(null)
+const publishOpen = ref(false)
+
+function publishBot(c: BotRow) {
+  publishTarget.value = c
+  publishOpen.value = true
+}
+
+const publishSummary = computed(() => (publishTarget.value ? rowSummary(publishTarget.value) : ''))
+
+async function onPublishBot(meta: { description: string; category: string; tags: string[] }) {
+  const target = publishTarget.value
+  if (!target) return
+  const payload = botAssetPayload(target)
+  if (!payload) {
+    toast.add({ title: t('marketplace.publish.failed'), icon: 'i-lucide-triangle-alert', color: 'error' })
+    return
+  }
+  const { result, error } = await publish({
+    kind: 'bot',
+    payload,
+    description: meta.description,
+    category: meta.category,
+    tags: meta.tags,
+    connectors: [payload.source.provider],
+    shareToFeed: false
+  })
+  if (error || !result) {
+    toast.add({ title: t('marketplace.publish.failed'), icon: 'i-lucide-triangle-alert', color: 'error' })
+    return
+  }
+  publishOpen.value = false
+  toast.add({
+    title: t('marketplace.publish.published', { version: result.version }),
+    icon: 'i-lucide-store',
+    color: 'primary'
+  })
+}
+
 // --- cloud brokers (Tier 2) ---
 const cloudError = ref('')
 const pendingCloud = ref<Connection | null>(null)
@@ -472,6 +562,7 @@ function rowSummary(c: BotRow): string {
 const DELIVERY_ICON: Record<Delivery, string> = {
   notify: 'i-lucide-bell',
   bus: 'i-lucide-layout-dashboard',
+  webhook: 'i-lucide-webhook',
   db: 'i-lucide-database'
 }
 const deliveriesOf = (c: BotRow): Delivery[] => normalizeDeliveries(c.delivery)
@@ -479,8 +570,14 @@ const statusColor = (s: string | null) => (s === 'ok' ? 'success' : s === 'error
 const relTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '')
 const relTimeMs = (ms: number) => new Date(ms).toLocaleString()
 
-// Bot title for an inbox signal (falls back to the id tail).
-const titleFor = (botId: string) => bots.value.find((c) => c.id === botId)?.title ?? botId.slice(0, 8)
+// Emitter title for an inbox signal: bot title, or the agent's name for signals
+// with source 'agent' (agent ids live in the agents store, not the fleet).
+const titleFor = (s: { botId: string, source?: 'bot' | 'agent' }) => {
+  if (s.source === 'agent') {
+    return agentsStore.agents.value.find((a) => a.id === s.botId)?.name ?? s.botId.slice(0, 8)
+  }
+  return bots.value.find((c) => c.id === s.botId)?.title ?? s.botId.slice(0, 8)
+}
 
 /** Compact one-line rendering of a signal payload (symbol first, then a few fields). */
 function fmtPayload(payload: Record<string, unknown>): string {
@@ -589,21 +686,21 @@ function fmtPayload(payload: Record<string, unknown>): string {
                 >
                   <div class="flex items-center justify-between gap-2">
                     <span class="truncate text-sm font-medium text-highlighted">
-                      <UIcon name="i-lucide-bell" class="mr-1 inline size-3 text-primary" />{{ s.topic }}
+                      <UIcon :name="s.source === 'agent' ? 'i-lucide-brain-circuit' : 'i-lucide-bell'" class="mr-1 inline size-3 text-primary" />{{ s.topic }}
                     </span>
                     <span class="shrink-0 text-[10px] text-muted">{{ relTimeMs(s.createdAt) }}</span>
                   </div>
                   <p v-if="s.payload.symbol" class="font-mono text-[11px] text-highlighted">{{ s.payload.symbol }}</p>
                   <p class="truncate font-mono text-[11px] text-muted">{{ fmtPayload(s.payload) }}</p>
-                  <p class="truncate text-[10px] text-dimmed">{{ titleFor(s.botId) }}</p>
+                  <p class="truncate text-[10px] text-dimmed">{{ titleFor(s) }}</p>
                 </div>
               </template>
 
-              <!-- ============ BUILD ============ -->
-              <template v-else>
-                <!-- Empty Build: AI + recipes own the viewport. Sequence diagram stays
-                     behind a recipe pick / generate / "build manually" so first users
-                     aren't dropped onto a blank UML stage. -->
+              <!-- ============ CREATE ============ -->
+              <template v-else-if="view === 'build'">
+                <!-- Empty Build: AI + templates own the viewport. The form stays
+                     behind a template pick / generate / "start from scratch" so
+                     first users see the easy on-ramps, not a wall of fields. -->
                 <template v-if="buildHero">
                   <div class="flex flex-col gap-5 px-1 py-3">
                     <BotAiComposer
@@ -619,13 +716,14 @@ function fmtPayload(payload: Record<string, unknown>): string {
                       :connections="starterConnections"
                       :active-id="activeStarterId"
                       @apply="applyStarter"
+                      @connect="focusCloudConnections"
                     />
                     <button
                       type="button"
                       class="mx-auto inline-flex items-center gap-1.5 text-[12px] font-medium text-muted transition hover:text-highlighted"
                       @click="manualBuild = true"
                     >
-                      <UIcon name="i-lucide-workflow" class="size-3.5" />
+                      <UIcon name="i-lucide-list-plus" class="size-3.5" />
                       {{ $t('bots.buildManually') }}
                     </button>
                   </div>
@@ -640,12 +738,26 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     @submit="generate"
                   />
 
+                  <!-- Templates stay one tap away even after the first bot. -->
+                  <div v-if="bots.length > 0" class="flex items-center justify-between pt-1">
+                    <button
+                      type="button"
+                      class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-dimmed transition hover:text-highlighted"
+                      :aria-expanded="templatesOpen"
+                      @click="templatesOpen = !templatesOpen"
+                    >
+                      <UIcon name="i-lucide-sparkles" class="size-3.5" />
+                      {{ $t('bots.starters.title') }}
+                      <UIcon name="i-lucide-chevron-down" class="size-3.5 transition-transform" :class="templatesOpen ? 'rotate-180' : ''" />
+                    </button>
+                  </div>
                   <BotStarterRecipes
-                    v-if="bots.length === 0"
+                    v-if="bots.length === 0 || templatesOpen"
                     class="pt-1"
                     :connections="starterConnections"
                     :active-id="activeStarterId"
                     @apply="applyStarter"
+                    @connect="focusCloudConnections"
                   />
 
                   <p
@@ -655,40 +767,25 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     {{ $t('bots.recipeApplied') }}
                   </p>
 
-                  <!-- Workflow header + pop-out to the full-canvas overlay. -->
+                  <!-- Form header + pop-out to the full-canvas overlay. -->
                   <div class="flex items-center justify-between pt-1">
-                    <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ $t('bots.workflow') }}</span>
-                    <div class="flex items-center gap-1">
-                      <UButton
-                        v-if="bots.length === 0 && manualBuild && creationPhase === 'idle' && !visitedNodes.length && !activeStarterId"
-                        :label="$t('bots.hideManual')"
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        @click="manualBuild = false"
-                      />
-                      <UButton :label="$t('bots.expand')" icon="i-lucide-maximize-2" color="neutral" variant="ghost" size="xs" @click="expanded = true" />
-                    </div>
+                    <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+                      {{ editing ? $t('bots.editingTitle', { title: builder.title || $t('bots.title') }) : $t('bots.formTitle') }}
+                    </span>
+                    <UButton :label="$t('bots.expand')" icon="i-lucide-maximize-2" color="neutral" variant="ghost" size="xs" @click="expanded = true" />
                   </div>
 
-                  <BotBuilderStage
+                  <BotGuidedForm
                     :builder="builder"
-                    :selected="selectedNode"
                     :connections="cloud.connections.value"
                     :saving="saving"
                     :save-error="saveError"
                     :editing="editing"
-                    :visited-nodes="visitedNodes"
-                    :creation-phase="creationPhase"
-                    :generating="generating"
-                    :ai-phase="aiPhase"
-                    :gen-error="genError"
-                    @select="onSelectNode"
                     @patch="onPatch"
                     @pick-processor="onPickProcessor"
                     @toggle-delivery="onToggleDelivery"
-                    @close-drawer="selectedNode = null"
-                    @save="saveBot"
+                    @connect="focusCloudConnections"
+                    @save="onFormSave"
                     @new-bot="newBot"
                   />
 
@@ -702,7 +799,11 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
                   <!-- Cloud connections (Tier 2): stored credentials so a bot can watch a
                        real broker account, or append its signals to the user's own database -->
-                  <div class="flex flex-col gap-1.5 rounded-lg border border-dashed border-default p-2">
+                  <div
+                    data-bots-cloud
+                    class="flex flex-col gap-1.5 rounded-lg border border-dashed p-2 transition-[border-color,box-shadow] duration-300"
+                    :class="cloudPulse ? 'border-primary/60 ring-2 ring-primary/30' : 'border-default'"
+                  >
                     <div class="flex items-center gap-1.5">
                       <UIcon name="i-lucide-cloud-cog" class="size-3.5 text-muted" />
                       <span class="text-xs font-semibold text-highlighted">{{ t('bots.cloudConnections') }}</span>
@@ -727,9 +828,33 @@ function fmtPayload(payload: Record<string, unknown>): string {
                       {{ t('bots.noEligible') }}
                     </p>
                   </div>
-
-                  <div v-if="bots.length > 0" class="h-px bg-default" />
                 </template>
+              </template>
+
+              <!-- ============ MY BOTS ============ -->
+              <template v-else>
+                <UButton
+                  block
+                  icon="i-lucide-plus"
+                  :label="$t('bots.myBots.new')"
+                  color="neutral"
+                  variant="soft"
+                  size="xs"
+                  @click="newFromList"
+                />
+
+                <div v-if="bots.length === 0" class="flex flex-col items-center gap-3 px-3 py-8 text-center">
+                  <UIcon name="i-lucide-bot" class="size-8 text-dimmed" />
+                  <p class="text-[13px] leading-snug text-muted">{{ $t('bots.myBots.empty') }}</p>
+                  <UButton
+                    icon="i-lucide-sparkles"
+                    :label="$t('bots.myBots.cta')"
+                    color="primary"
+                    variant="subtle"
+                    size="sm"
+                    @click="startFirstBot"
+                  />
+                </div>
 
                 <div
                   v-for="c in bots"
@@ -759,7 +884,7 @@ function fmtPayload(payload: Record<string, unknown>): string {
                         :key="d"
                         :name="DELIVERY_ICON[d]"
                         class="size-3"
-                        :title="d === 'bus' ? $t('bots.deliveryBus') : $t('bots.deliveryNotify')"
+                        :title="$t('bots.mc.outputs.' + (d === 'notify' ? 'inbox' : d === 'bus' ? 'widgets' : d))"
                       />
                     </span>
                     <span v-if="c.last_run_at" class="ml-auto shrink-0">{{ relTime(c.last_run_at) }}</span>
@@ -786,6 +911,16 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     />
                     <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" size="xs" square :aria-label="$t('bots.editBot')" @click="editBot(c)" />
                     <UButton
+                      icon="i-lucide-upload"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      :aria-label="$t('bots.publish')"
+                      :title="$t('bots.publish')"
+                      @click="publishBot(c)"
+                    />
+                    <UButton
                       :label="$t('bots.runNow')"
                       icon="i-lucide-play"
                       color="neutral"
@@ -801,6 +936,49 @@ function fmtPayload(payload: Record<string, unknown>): string {
             </div>
           </div>
         </template>
+
+        <!-- Deploy confirmation: the bot in one sentence, a live test against real
+             data, and the start-immediately switch. THE create step — the form's
+             Deploy button only opens this. -->
+        <UiModal
+          v-model:open="deployOpen"
+          :title="$t('bots.deployTitle')"
+          :description="builder.title || $t('bots.untitled')"
+          :ui="{ content: 'max-w-md' }"
+        >
+          <template #body>
+            <div class="flex flex-col gap-3" data-bots-deploy-modal>
+              <div class="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-2">
+                <UIcon name="i-lucide-audio-lines" class="mt-0.5 size-3.5 shrink-0 text-primary" />
+                <p class="min-w-0 text-[12px] leading-snug text-highlighted">{{ deploySummary }}</p>
+              </div>
+
+              <BotSpecPreview :builder="builder" auto />
+
+              <div class="flex items-center justify-between gap-2 rounded-lg border border-default px-2.5 py-2">
+                <div class="min-w-0">
+                  <p class="text-[12px] font-medium text-highlighted">{{ $t('bots.deployStartNow') }}</p>
+                  <p class="text-[10px] leading-snug text-dimmed">{{ $t('bots.deployStartNowHint') }}</p>
+                </div>
+                <USwitch v-model="startEnabled" size="sm" />
+              </div>
+
+              <p v-if="saveError" class="text-[11px] text-error">{{ saveError }}</p>
+
+              <div class="flex items-center justify-end gap-2">
+                <UButton :label="$t('bots.cloudConsentCancel')" color="neutral" variant="ghost" size="xs" @click="deployOpen = false" />
+                <UButton
+                  :label="$t('bots.deployConfirm')"
+                  icon="i-lucide-rocket"
+                  color="primary"
+                  size="xs"
+                  :loading="saving"
+                  @click="confirmDeploy"
+                />
+              </div>
+            </div>
+          </template>
+        </UiModal>
 
         <!-- Full-canvas builder: the same shared draft, with room to wire it up. -->
         <UiModal
@@ -822,28 +1000,28 @@ function fmtPayload(payload: Record<string, unknown>): string {
                 :connections="starterConnections"
                 :active-id="activeStarterId"
                 @apply="applyStarter"
+                @connect="() => { expanded = false; focusCloudConnections() }"
               />
-              <BotBuilderStage
-                expanded
-                :builder="builder"
-                :selected="selectedNode"
-                :connections="cloud.connections.value"
-                :saving="saving"
-                :save-error="saveError"
-                :editing="editing"
-                :visited-nodes="visitedNodes"
-                :creation-phase="creationPhase"
-                :generating="generating"
-                :ai-phase="aiPhase"
-                :gen-error="genError"
-                @select="onSelectNode"
-                @patch="onPatch"
-                @pick-processor="onPickProcessor"
-                @toggle-delivery="onToggleDelivery"
-                @close-drawer="selectedNode = null"
-                @save="saveBot"
-                @new-bot="newBot"
-              />
+              <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+                <!-- Live preview: the draft as a glowing radial, wired outputs lit. -->
+                <div class="hidden lg:block">
+                  <BotHub :builder="builder" expanded class="sticky top-2" />
+                </div>
+                <BotGuidedForm
+                  expanded
+                  :builder="builder"
+                  :connections="cloud.connections.value"
+                  :saving="saving"
+                  :save-error="saveError"
+                  :editing="editing"
+                  @patch="onPatch"
+                  @pick-processor="onPickProcessor"
+                  @toggle-delivery="onToggleDelivery"
+                  @connect="() => { expanded = false; focusCloudConnections() }"
+                  @save="onFormSave"
+                  @new-bot="newBot"
+                />
+              </div>
             </div>
           </template>
         </UiModal>
@@ -853,6 +1031,19 @@ function fmtPayload(payload: Record<string, unknown>): string {
              teleports to <body> via its modal, so nesting in this narrow aside is
              fine. -->
         <BotsMissionControl />
+
+        <!-- Publish a bot to the marketplace: same dialog screens/workspaces use,
+             with the bot's one-line spec as the summary. No feed post for bots. -->
+        <MarketplacePublishAssetModal
+          v-model:open="publishOpen"
+          kind="bot"
+          :title="publishTarget?.title ?? ''"
+          :widget-count="0"
+          :summary="publishSummary"
+          category="monitoring"
+          :publishing="publishing"
+          @publish="onPublishBot"
+        />
 
         <UiConfirmModal
           v-model:open="cloudConsentOpen"
