@@ -32,6 +32,7 @@ import {
 import type { ProcessorKind } from '~/bots/contract'
 import type { BotStarter, StarterRequirement } from '~/bots/starters'
 import { buildBotMonitor } from '~/bots/monitorWidgets'
+import { botAssetPayload } from '~/marketplace/botAssets'
 import BotsMissionControl from './mission-control/BotsMissionControl.vue'
 import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 import BotsWelcomeShowcase from './BotsWelcomeShowcase.vue'
@@ -460,6 +461,50 @@ async function createMonitor(c: BotRow) {
   }
 }
 
+// --- publish to marketplace ---
+// A bot ships as a declarative spec with the private parts stripped
+// (botAssetPayload): no connection ids, no wallet addresses, no webhook/db sinks.
+// Installers get it paused and wire in their own.
+const { publish, publishing } = useAssetPublish()
+const publishTarget = ref<BotRow | null>(null)
+const publishOpen = ref(false)
+
+function publishBot(c: BotRow) {
+  publishTarget.value = c
+  publishOpen.value = true
+}
+
+const publishSummary = computed(() => (publishTarget.value ? rowSummary(publishTarget.value) : ''))
+
+async function onPublishBot(meta: { description: string; category: string; tags: string[] }) {
+  const target = publishTarget.value
+  if (!target) return
+  const payload = botAssetPayload(target)
+  if (!payload) {
+    toast.add({ title: t('marketplace.publish.failed'), icon: 'i-lucide-triangle-alert', color: 'error' })
+    return
+  }
+  const { result, error } = await publish({
+    kind: 'bot',
+    payload,
+    description: meta.description,
+    category: meta.category,
+    tags: meta.tags,
+    connectors: [payload.source.provider],
+    shareToFeed: false
+  })
+  if (error || !result) {
+    toast.add({ title: t('marketplace.publish.failed'), icon: 'i-lucide-triangle-alert', color: 'error' })
+    return
+  }
+  publishOpen.value = false
+  toast.add({
+    title: t('marketplace.publish.published', { version: result.version }),
+    icon: 'i-lucide-store',
+    color: 'primary'
+  })
+}
+
 // --- cloud brokers (Tier 2) ---
 const cloudError = ref('')
 const pendingCloud = ref<Connection | null>(null)
@@ -864,6 +909,16 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     />
                     <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" size="xs" square :aria-label="$t('bots.editBot')" @click="editBot(c)" />
                     <UButton
+                      icon="i-lucide-upload"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      :aria-label="$t('bots.publish')"
+                      :title="$t('bots.publish')"
+                      @click="publishBot(c)"
+                    />
+                    <UButton
                       :label="$t('bots.runNow')"
                       icon="i-lucide-play"
                       color="neutral"
@@ -974,6 +1029,19 @@ function fmtPayload(payload: Record<string, unknown>): string {
              teleports to <body> via its modal, so nesting in this narrow aside is
              fine. -->
         <BotsMissionControl />
+
+        <!-- Publish a bot to the marketplace: same dialog screens/workspaces use,
+             with the bot's one-line spec as the summary. No feed post for bots. -->
+        <MarketplacePublishAssetModal
+          v-model:open="publishOpen"
+          kind="bot"
+          :title="publishTarget?.title ?? ''"
+          :widget-count="0"
+          :summary="publishSummary"
+          category="monitoring"
+          :publishing="publishing"
+          @publish="onPublishBot"
+        />
 
         <UiConfirmModal
           v-model:open="cloudConsentOpen"

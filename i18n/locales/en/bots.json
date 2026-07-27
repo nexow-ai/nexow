@@ -165,6 +165,7 @@
     "empty": "No bots yet. Build one above to get started.",
     "runNow": "Run now",
     "delete": "Delete",
+    "publish": "Publish to marketplace",
     "createMonitor": "Monitor",
     "createMonitorHint": "Create a dashboard of widgets that track this bot live",
     "monitorScreenName": "{title} · Monitor",

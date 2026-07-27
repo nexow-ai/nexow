@@ -19,6 +19,8 @@ const props = defineProps<{
   /** Widgets / screens the payload contains, for the summary line. */
   widgetCount: number
   screenCount?: number
+  /** Overrides the computed count summary (bots pass their spec sentence). */
+  summary?: string
   description?: string
   category?: string
   tags?: string[]
@@ -81,14 +83,19 @@ function tagList(): string[] {
   ].slice(0, 8)
 }
 
-const summary = computed(() =>
-  props.kind === 'workspace'
+const summary = computed(() => {
+  if (props.summary) return props.summary
+  return props.kind === 'workspace'
     ? t('marketplace.publish.summaryWorkspace', {
         screens: props.screenCount ?? 0,
         widgets: props.widgetCount
       })
     : t('marketplace.publish.summaryScreen', { widgets: props.widgetCount })
-)
+})
+
+// Bots never announce to the feed (it has no bot card yet) — the switch is hidden
+// and the flag forced off, mirroring what publish_marketplace_asset enforces.
+const canShareToFeed = computed(() => props.kind !== 'bot')
 
 function onPublish() {
   emit('publish', {
@@ -96,7 +103,7 @@ function onPublish() {
     category: category.value || 'other',
     tags: tagList(),
     body: body.value.trim(),
-    shareToFeed: shareToFeed.value
+    shareToFeed: canShareToFeed.value && shareToFeed.value
   })
 }
 </script>
@@ -168,7 +175,7 @@ function onPublish() {
           />
         </div>
 
-        <div class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
+        <div v-if="canShareToFeed" class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
           <USwitch
             v-model="shareToFeed"
             size="sm"
@@ -186,7 +193,7 @@ function onPublish() {
         </div>
 
         <p class="text-[11px] leading-4 text-dimmed">
-          {{ t('marketplace.publish.privacyNote') }}
+          {{ t(props.kind === 'bot' ? 'marketplace.publish.botPrivacyNote' : 'marketplace.publish.privacyNote') }}
         </p>
       </div>
     </template>

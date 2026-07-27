@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import {
   originFromInstall,
   parseAssetPreview,
+  parseBotArtifact,
   parseInstallResult,
   parseScreenArtifact,
   parseScreenPayload,
@@ -23,6 +24,18 @@ const widget = (over: Record<string, unknown> = {}) => ({
   fw: 0.5,
   fh: 0.5,
   code: 'export function render(){}',
+  ...over
+})
+
+const bot = (over: Record<string, unknown> = {}) => ({
+  kind: 'bot',
+  title: 'BTC alert',
+  processor: 'threshold',
+  source: { provider: 'binance', symbol: 'BTCUSDT', interval: '1h' },
+  params: { op: 'gt', value: 100000 },
+  signal: { topic: 'alert' },
+  schedule: '15m',
+  delivery: ['notify'],
   ...over
 })
 
@@ -167,6 +180,53 @@ describe('parseAssetPreview', () => {
       screens: [{ title: 'One', widgetCount: 2, boxes: [] }]
     })
     expect(preview).toMatchObject({ kind: 'workspace', screenCount: 1 })
+  })
+
+  it('parses a bot preview (its full payload) and carries the asset id', () => {
+    const preview = parseAssetPreview('bot', { ...bot(), assetId: 'asset-9' })
+    expect(preview).toMatchObject({ kind: 'bot', processor: 'threshold', assetId: 'asset-9' })
+  })
+})
+
+describe('parseBotArtifact', () => {
+  it('parses a well-formed bot payload', () => {
+    const parsed = parseBotArtifact(bot())!
+    expect(parsed).toMatchObject({
+      kind: 'bot',
+      title: 'BTC alert',
+      processor: 'threshold',
+      schedule: '15m',
+      delivery: ['notify']
+    })
+    expect(parsed.source).toEqual({ provider: 'binance', symbol: 'BTCUSDT', interval: '1h' })
+  })
+
+  it('rejects a payload without a processor or a provider', () => {
+    expect(parseBotArtifact(bot({ processor: '' }))).toBeNull()
+    expect(parseBotArtifact(bot({ source: {} }))).toBeNull()
+    expect(parseBotArtifact({ kind: 'widget' })).toBeNull()
+    expect(parseBotArtifact(null)).toBeNull()
+  })
+
+  it('never reads private source fields, even from a hostile payload', () => {
+    const parsed = parseBotArtifact(
+      bot({
+        source: {
+          provider: 'oanda',
+          connectionId: 'conn-1',
+          account: 'acc-1',
+          address: '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef'
+        }
+      })
+    )!
+    expect(parsed.source).toEqual({ provider: 'oanda' })
+  })
+
+  it('defaults junk topic / schedule and coerces delivery to strings', () => {
+    const parsed = parseBotArtifact(bot({ signal: {}, schedule: 7, delivery: ['bus', 42, null] }))!
+    expect(parsed.signal.topic).toBe('alert')
+    expect(parsed.schedule).toBe('15m')
+    expect(parsed.delivery).toEqual(['bus'])
   })
 })
 
