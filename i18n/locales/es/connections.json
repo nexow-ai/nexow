@@ -148,6 +148,8 @@
       "connectWallet": "Conectar {name}",
       "connectWalletHint": "Aprueba la solicitud en tu billetera — Nexow solo recibe la dirección pública. Nunca pide firmas ni transacciones.",
       "connectWalletOr": "o pega una dirección para seguirla",
+      "walletSwitched": "La billetera ahora está en {address}",
+      "walletSwitchedConnect": "Seguirla",
       "setDefaultAccount": "Establecer como cuenta predeterminada",
       "label": "Etiqueta",
       "labelPlaceholder": "p. ej. Cuenta demo principal",

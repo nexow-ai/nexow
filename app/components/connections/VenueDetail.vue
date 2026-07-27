@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
   ASSET_CLASS_BY_ID,
   ASSET_CLASS_ICONS,
@@ -22,8 +22,10 @@ import { loadDoc } from '~/connections/connectionDocs'
 import {
   WalletNotDetectedError,
   WalletPageReloadError,
-  consumeWalletPairRetry
+  consumeWalletPairRetry,
+  watchWalletAccount
 } from '~/connections/providers/lib/injectedWallets'
+import { shortAddress } from '~/connections/providers/lib/wallet'
 import { isAddConnectionError, useConnections } from '~/composables/connections/useConnections'
 import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
 
@@ -122,16 +124,37 @@ async function onPairWallet() {
     return
   }
   busy.value = false
+  walletSwitched.value = null
   await onAdd()
+}
+
+// Pairing snapshots ONE address — if the user then switches accounts inside the
+// wallet, the stored connection no longer follows. Watch the active account
+// (passively, no popup) and offer to track the new address when it isn't
+// covered by an existing connection.
+const walletSwitched = ref<string | null>(null)
+let stopWalletWatch: (() => void) | null = null
+
+function addressTracked(address: string): boolean {
+  const a = address.toLowerCase()
+  return venueConnections.value.some((c) => (c.credentials.apiKey || '').toLowerCase() === a)
 }
 
 // After a post-install reload, the wallet is injected — resume Connect
 // automatically (the retry flag is keyed by wallet/venue id).
 onMounted(() => {
-  if (canPairWallet && consumeWalletPairRetry(props.venue.id)) {
+  if (!canPairWallet) return
+  if (consumeWalletPairRetry(props.venue.id)) {
     void onPairWallet()
   }
+  void watchWalletAccount(props.venue.id, (address) => {
+    walletSwitched.value = address && !addressTracked(address) ? address : null
+  }).then((stop) => {
+    stopWalletWatch = stop
+  })
 })
+
+onUnmounted(() => stopWalletWatch?.())
 
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
@@ -422,6 +445,17 @@ async function onAdd() {
           <p class="text-[10px] leading-4 text-dimmed">
             {{ t('connections.detail.connectWalletHint') }}
           </p>
+          <div
+            v-if="walletSwitched"
+            class="flex items-center justify-between gap-2 rounded-md border border-warning/30 bg-warning/10 px-2 py-1"
+          >
+            <span class="text-[10px] leading-4 text-toned">
+              {{ t('connections.detail.walletSwitched', { address: shortAddress(walletSwitched) }) }}
+            </span>
+            <UButton size="3xs" color="warning" variant="soft" :loading="busy" @click="onPairWallet">
+              {{ t('connections.detail.walletSwitchedConnect') }}
+            </UButton>
+          </div>
           <div class="flex items-center gap-2">
             <div class="h-px flex-1 bg-default" />
             <span class="text-[10px] text-dimmed">{{ t('connections.detail.connectWalletOr') }}</span>

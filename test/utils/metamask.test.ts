@@ -1,23 +1,23 @@
 // @vitest-environment node
 //
-// Pure-logic tests for the MetaMask watch-only wallet connector: the
-// browser-safe mappers in app/connections/providers/metamask.ts and the shared
-// wallet helpers in providers/lib/wallet.ts, plus catalog/registry wiring.
-// Blockscout is keyless and CORS `*` (no proxy, no signing), so the network
-// section is integration-only; the deterministic helpers are here.
+// Pure-logic tests for the EVM watch-only wallet connectors (MetaMask /
+// Coinbase Wallet / Trust Wallet): the shared browser-safe mappers in
+// providers/lib/evmWallet.ts + providers/lib/wallet.ts, plus catalog/registry
+// wiring. Blockscout is keyless and CORS `*` (no proxy, no signing), so the
+// network section is integration-only; the deterministic helpers are here.
 
 import { describe, it, expect } from 'vitest'
 import {
-  metamask,
-  METAMASK_CHAINS,
-  metamaskChain,
-  chainFromChainId,
+  EVM_CHAINS,
   EVM_CHAIN_IDS,
+  evmChain,
+  chainFromChainId,
   normalizeEvmAddress,
   unitsFromRaw,
   mapBlockscoutToken,
-  nativeHolding
-} from '~/connections/providers/metamask'
+  nativeHolding,
+  mapBlockscoutTx
+} from '~/connections/providers/lib/evmWallet'
 import {
   shortAddress,
   sortHoldings,
@@ -25,7 +25,10 @@ import {
   walletPosition,
   type WalletHolding
 } from '~/connections/providers/lib/wallet'
-import { isUserRejection } from '~/connections/providers/lib/injectedWallets'
+import { EVM_WALLET_SPECS, isUserRejection } from '~/connections/providers/lib/injectedWallets'
+import { metamask } from '~/connections/providers/metamask'
+import { coinbaseWallet } from '~/connections/providers/coinbase-wallet'
+import { trustWallet } from '~/connections/providers/trust-wallet'
 import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connections'
 import { getVenue } from '~/connections/connectionCatalog'
 
@@ -44,21 +47,27 @@ describe('normalizeEvmAddress', () => {
   })
 })
 
-describe('metamaskChain', () => {
+describe('evmChain', () => {
   it('defaults to Ethereum when meta has no chain', () => {
-    expect(metamaskChain(undefined).id).toBe('ethereum')
-    expect(metamaskChain({}).id).toBe('ethereum')
-    expect(metamaskChain({ chain: '' }).id).toBe('ethereum')
+    expect(evmChain(undefined).id).toBe('ethereum')
+    expect(evmChain({}).id).toBe('ethereum')
+    expect(evmChain({ chain: '' }).id).toBe('ethereum')
   })
 
   it('resolves every offered chain', () => {
-    for (const id of Object.keys(METAMASK_CHAINS)) {
-      expect(metamaskChain({ chain: id }).id).toBe(id)
+    for (const id of Object.keys(EVM_CHAINS)) {
+      expect(evmChain({ chain: id }).id).toBe(id)
     }
   })
 
+  it('offers the two 2026-07 additions (Scroll is deliberately absent — its Blockscout moved to scrollscan)', () => {
+    expect(EVM_CHAINS.gnosis?.coin).toBe('xDAI')
+    expect(EVM_CHAINS.zksync?.coin).toBe('ETH')
+    expect(EVM_CHAINS.scroll).toBeUndefined()
+  })
+
   it('throws on an unknown chain instead of silently reading the wrong one', () => {
-    expect(() => metamaskChain({ chain: 'dogechain' })).toThrow(/Unknown MetaMask network/)
+    expect(() => evmChain({ chain: 'dogechain' })).toThrow(/Unknown EVM network/)
   })
 })
 
@@ -66,9 +75,11 @@ describe('chainFromChainId (wallet pairing)', () => {
   it('maps every supported EIP-155 id to a chain the connector can read', () => {
     for (const [hex, id] of Object.entries(EVM_CHAIN_IDS)) {
       expect(chainFromChainId(hex)).toBe(id)
-      expect(METAMASK_CHAINS[id]).toBeDefined()
+      expect(EVM_CHAINS[id]).toBeDefined()
     }
     expect(chainFromChainId('0X89')).toBe('polygon')
+    expect(chainFromChainId('0x64')).toBe('gnosis')
+    expect(chainFromChainId('0x144')).toBe('zksync')
   })
 
   it('falls back to Ethereum for unknown or missing ids', () => {
@@ -117,18 +128,57 @@ describe('mapBlockscoutToken (spam filter)', () => {
 
 describe('nativeHolding', () => {
   it('maps wei + exchange rate to the chain coin holding', () => {
-    const h = nativeHolding({ coin_balance: '2000000000000000000', exchange_rate: '1948.1' }, METAMASK_CHAINS.ethereum!)
+    const h = nativeHolding({ coin_balance: '2000000000000000000', exchange_rate: '1948.1' }, EVM_CHAINS.ethereum!)
     expect(h).toEqual({ symbol: 'ETH', units: 2, price: 1948.1, usd: 3896.2, native: true })
   })
 
   it('is null for an empty (or never-seen / 404) address', () => {
-    expect(nativeHolding({ coin_balance: '0' }, METAMASK_CHAINS.ethereum!)).toBeNull()
-    expect(nativeHolding(null, METAMASK_CHAINS.ethereum!)).toBeNull()
+    expect(nativeHolding({ coin_balance: '0' }, EVM_CHAINS.ethereum!)).toBeNull()
+    expect(nativeHolding(null, EVM_CHAINS.ethereum!)).toBeNull()
   })
 
   it('uses the chain-specific native symbol', () => {
-    const h = nativeHolding({ coin_balance: '1000000000000000000', exchange_rate: '0.5' }, METAMASK_CHAINS.polygon!)
+    const h = nativeHolding({ coin_balance: '1000000000000000000', exchange_rate: '0.5' }, EVM_CHAINS.polygon!)
     expect(h?.symbol).toBe('POL')
+  })
+})
+
+describe('mapBlockscoutTx (activity feed)', () => {
+  const me = ADDRESS.toLowerCase()
+  const other = '0x1111111111111111111111111111111111111117'
+  const chain = EVM_CHAINS.ethereum!
+  const base = {
+    hash: '0xabc123',
+    timestamp: '2026-07-27T00:00:00.000000Z',
+    from: { hash: me },
+    to: { hash: other },
+    value: '250000000000000000',
+    method: null,
+    status: 'ok'
+  }
+
+  it('renders an outgoing native transfer', () => {
+    const post = mapBlockscoutTx(base, me, chain, 'metamask')
+    expect(post).toMatchObject({
+      id: '0xabc123',
+      provider: 'metamask',
+      channel: me,
+      text: `Sent 0.25 ETH to ${shortAddress(other)}`,
+      url: `${chain.base}/tx/0xabc123`
+    })
+    expect(post?.createdAt).toBe(Math.floor(Date.parse(base.timestamp) / 1000))
+  })
+
+  it('renders an incoming transfer and a valueless contract call', () => {
+    const incoming = mapBlockscoutTx({ ...base, from: { hash: other }, to: { hash: me } }, me, chain, 'metamask')
+    expect(incoming?.text).toBe(`Received 0.25 ETH from ${shortAddress(other)}`)
+    const call = mapBlockscoutTx({ ...base, value: '0', method: 'approve' }, me, chain, 'metamask')
+    expect(call?.text).toBe(`Called approve on ${shortAddress(other)}`)
+  })
+
+  it('prefixes failed transactions and drops entries without a hash', () => {
+    expect(mapBlockscoutTx({ ...base, status: 'error' }, me, chain, 'metamask')?.text).toMatch(/^\[failed\] /)
+    expect(mapBlockscoutTx({ ...base, hash: undefined }, me, chain, 'metamask')).toBeNull()
   })
 })
 
@@ -177,37 +227,59 @@ describe('shared wallet helpers', () => {
   })
 })
 
-describe('catalog / registry wiring', () => {
-  it('is registered and marks the venue available (BETA) on the Wallets tab', () => {
-    expect(PROVIDERS.metamask).toBe(metamask)
-    const venue = getVenue('metamask')
-    expect(venue?.available).toBe(true)
-    expect(venue?.beta).toBe(true)
-    expect(venue?.kind).toBe('wallet')
-    expect(venue?.capabilities).toEqual(['wallet_tracking'])
+describe('catalog / registry wiring (all EVM wallets)', () => {
+  const wallets = [
+    { id: 'metamask', provider: metamask },
+    { id: 'coinbase_wallet', provider: coinbaseWallet },
+    { id: 'trust_wallet', provider: trustWallet }
+  ]
+
+  it('each is registered and marks its venue available (BETA) on the Wallets tab', () => {
+    for (const { id, provider } of wallets) {
+      expect(PROVIDERS[id], id).toBe(provider)
+      const venue = getVenue(id)
+      expect(venue?.available, id).toBe(true)
+      expect(venue?.beta, id).toBe(true)
+      expect(venue?.kind, id).toBe('wallet')
+      expect(venue?.capabilities, id).toEqual(['wallet_tracking'])
+    }
   })
 
-  it('serves account + positions but is not a candle source and cannot trade', () => {
-    expect(typeof metamask.fetchAccount).toBe('function')
-    expect(typeof metamask.fetchPositions).toBe('function')
-    expect(metamask.placeOrder).toBeUndefined()
-    expect(metamask.closePosition).toBeUndefined()
-    expect(metamask.scopes).toEqual(['data'])
-    expect(() => metamask.fetchHistory({ symbol: 'ETH' }, null)).toThrow(/watch-only wallet/)
+  it('each serves account + positions + activity feed, pairs with its wallet, and cannot trade', () => {
+    for (const { id, provider } of wallets) {
+      expect(typeof provider.fetchAccount, id).toBe('function')
+      expect(typeof provider.fetchPositions, id).toBe('function')
+      expect(typeof provider.fetchFeed, id).toBe('function')
+      expect(typeof provider.pairWallet, id).toBe('function')
+      expect(provider.placeOrder, id).toBeUndefined()
+      expect(provider.closePosition, id).toBeUndefined()
+      expect(provider.scopes, id).toEqual(['data'])
+      expect(() => provider.fetchHistory({ symbol: 'ETH' }, null), id).toThrow(/watch-only wallet/)
+    }
   })
 
-  it('pairs with the installed wallet (drives the Connect button)', () => {
-    expect(typeof metamask.pairWallet).toBe('function')
+  it('has an injected-wallet spec per venue, keyed consistently', () => {
+    for (const { id } of wallets) {
+      const spec = EVM_WALLET_SPECS[id as keyof typeof EVM_WALLET_SPECS]
+      expect(spec?.key, id).toBe(id)
+      expect(spec?.installUrl, id).toMatch(/^https:\/\/chromewebstore\.google\.com\//)
+    }
+    // Only the default wallet may claim a lone unflagged window.ethereum.
+    expect(EVM_WALLET_SPECS.metamask.acceptLoneProvider).toBe(true)
+    expect(EVM_WALLET_SPECS.coinbase_wallet.acceptLoneProvider).toBeUndefined()
+    expect(EVM_WALLET_SPECS.trust_wallet.acceptLoneProvider).toBeUndefined()
+  })
+
+  it('is browser-direct keyless (the polymarket shape): no direct flag, not blocked', () => {
+    for (const { id } of wallets) {
+      expect(id in DIRECT_FLAG_KEYS, id).toBe(false)
+      expect(id in DIRECT_BLOCKED_VENUES, id).toBe(false)
+    }
   })
 
   it('classifies an EIP-1193 declined popup (code 4001) as a user rejection', () => {
     expect(isUserRejection({ code: 4001 })).toBe(true)
     expect(isUserRejection({ code: -32002 })).toBe(false)
     expect(isUserRejection(new Error('boom'))).toBe(false)
-  })
-
-  it('is browser-direct keyless (the polymarket shape): no direct flag, not blocked', () => {
-    expect('metamask' in DIRECT_FLAG_KEYS).toBe(false)
-    expect('metamask' in DIRECT_BLOCKED_VENUES).toBe(false)
   })
 })
