@@ -31,6 +31,13 @@
       "feedTab": "Feed",
       "inboxTab": "Inbox",
       "feedEmpty": "Your posts and interactions will show up here.",
+      "feedEmptyFiltered": "No activity of this kind yet.",
+      "activityFilter": {
+        "all": "All",
+        "posts": "Posts",
+        "comments": "Comments",
+        "likes": "Likes"
+      },
       "inbox": {
         "empty": "Comments, replies and mentions land here so you can answer them on the spot.",
         "deleted": "This comment is no longer available.",
