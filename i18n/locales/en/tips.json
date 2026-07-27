@@ -196,7 +196,7 @@
       },
       "publishSavedLayout": {
         "title": "Publish saved layouts",
-        "description": "Saved screens and workspaces in the library can be published to the Marketplace for others to install."
+        "description": "Saved widgets, screens and workspaces in the library can be published to the Marketplace for others to install."
       },
       "panelRightClickInfo": {
         "title": "Learn what a panel does",

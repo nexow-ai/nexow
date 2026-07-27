@@ -373,7 +373,7 @@ function createWidget() {
                 variant="ghost"
                 size="3xs"
                 square
-                :aria-label="$t('library.publish')"
+                :aria-label="t('library.publish')"
                 @click.stop="openPublish(entry)"
               />
               <UButton
@@ -435,14 +435,14 @@ function createWidget() {
                 :aria-label="$t('library.deleteSavedWidget')"
                 @click="pendingDelete = entry"
               />
-              <UTooltip v-if="!isDraft(entry)" :text="$t('library.publish')">
+              <UTooltip v-if="!isDraft(entry)" :text="t('library.publish')">
                 <UButton
                   icon="i-lucide-upload"
                   color="neutral"
                   variant="soft"
                   size="xs"
                   square
-                  :aria-label="$t('library.publish')"
+                  :aria-label="t('library.publish')"
                   @click="openPublish(entry)"
                 />
               </UTooltip>

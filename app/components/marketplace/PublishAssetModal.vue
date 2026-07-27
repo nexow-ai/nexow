@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// The publish dialog for a saved screen or workspace.
+// The publish dialog for a saved widget, screen or workspace (and bots).
 //
 // Two things make it more than a form. First, the LINEAGE banner: when the entry was
 // installed from the marketplace, publishing it is a REMAKE, and the dialog says
 // whose work it descends from before anything ships — credit is not a surprise the
-// author discovers afterwards. Second, sharing to the community feed is a choice: the
-// asset is always listed in the marketplace, the post is optional.
+// author discovers afterwards. Second, publishing to the marketplace and posting to
+// the community feed are separate acts: the asset is always listed in the
+// marketplace, the announcement post is a deliberate opt-in (off by default).
 //
 // Identity, timestamp and version number are NOT collected here — the server stamps
 // them from the session (see publish_marketplace_asset).
@@ -48,7 +49,7 @@ const description = ref('')
 const category = ref('other')
 const tagsText = ref('')
 const body = ref('')
-const shareToFeed = ref(true)
+const shareToFeed = ref(false)
 
 // Refill from the entry each time the dialog opens, so reopening after a cancel
 // doesn't show the previous entry's metadata.
@@ -60,7 +61,7 @@ watch(
     category.value = props.category || 'other'
     tagsText.value = (props.tags ?? []).join(', ')
     body.value = ''
-    shareToFeed.value = true
+    shareToFeed.value = false
   },
   { immediate: true }
 )
