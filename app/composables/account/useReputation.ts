@@ -43,7 +43,9 @@ export function useReputation() {
         level: 'success',
         title: t('account.reputation.unlockedTitle'),
         description: t('account.reputation.unlockedBody', {
-          tier: t(`account.reputation.level.${TIER_LEVEL_IDS[unlock.tier]}`),
+          tier: unlock.legendary
+            ? t('account.reputation.level.legend')
+            : t(`account.reputation.level.${TIER_LEVEL_IDS[unlock.tier]}`),
           title: t(`account.reputation.achievements.${unlock.id}.title`)
         })
       })

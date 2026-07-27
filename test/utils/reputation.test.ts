@@ -3,7 +3,7 @@
 // points with progress toward the next.
 
 import { describe, it, expect } from 'vitest'
-import { ACHIEVEMENTS, REPUTATION_LEVELS, computeReputation, diffTierUnlocks, seenTiersFrom, type ReputationStats } from '~/utils/reputation'
+import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, REPUTATION_LEVELS, computeReputation, diffTierUnlocks, seenTiersFrom, type ReputationStats } from '~/utils/reputation'
 
 function stats(over: Partial<ReputationStats> = {}): ReputationStats {
   return {
@@ -32,6 +32,12 @@ function stats(over: Partial<ReputationStats> = {}): ReputationStats {
 function achievement(summary: ReturnType<typeof computeReputation>, id: string) {
   const found = summary.achievements.find((a) => a.id === id)
   if (!found) throw new Error(`achievement ${id} missing`)
+  return found
+}
+
+function legendary(summary: ReturnType<typeof computeReputation>, id: string) {
+  const found = summary.legendary.find((medal) => medal.id === id)
+  if (!found) throw new Error(`legendary ${id} missing`)
   return found
 }
 
@@ -112,6 +118,39 @@ describe('computeReputation', () => {
   })
 })
 
+describe('legendary medals', () => {
+  it('are all locked on a blank account', () => {
+    const summary = computeReputation(stats())
+    expect(summary.legendary).toHaveLength(LEGENDARY_ACHIEVEMENTS.length)
+    expect(summary.legendaryEarned).toBe(0)
+    expect(summary.legendary.every((medal) => !medal.earned && medal.progress === 0)).toBe(true)
+  })
+
+  it('track progress toward the single threshold', () => {
+    // overmind threshold: 50 bots.
+    const summary = computeReputation(stats({ bots: 25 }))
+    const overmind = legendary(summary, 'overmind')
+    expect(overmind.earned).toBe(false)
+    expect(overmind.progress).toBeCloseTo(0.5)
+  })
+
+  it('earning one adds the flat legendary bonus', () => {
+    // 50 bots: 50 × 15 activity + automator gold (3 × 20) + 250 legendary.
+    const summary = computeReputation(stats({ bots: 50 }))
+    const overmind = legendary(summary, 'overmind')
+    expect(overmind.earned).toBe(true)
+    expect(overmind.progress).toBe(1)
+    expect(summary.legendaryEarned).toBe(1)
+    expect(summary.points).toBe(50 * 15 + 3 * 20 + 250)
+  })
+
+  it('gold on the same stat does not earn the medal', () => {
+    const summary = computeReputation(stats({ widgetsBuilt: 50 }))
+    expect(achievement(summary, 'architect').tier).toBe(3)
+    expect(legendary(summary, 'grandArchitect').earned).toBe(false)
+  })
+})
+
 describe('tier unlock announcements', () => {
   it('a null snapshot baselines silently — no unlocks announced', () => {
     const summary = computeReputation(stats({ posts: 50, followers: 30 }))
@@ -134,5 +173,17 @@ describe('tier unlock announcements', () => {
     const lower = computeReputation(stats({ posts: 10 }))
     expect(diffTierUnlocks(seen, lower)).toEqual([])
     expect(diffTierUnlocks(seen, high)).toEqual([])
+  })
+
+  it('legendary crossings announce once, flagged legendary', () => {
+    const before = computeReputation(stats({ bots: 25 }))
+    const seen = seenTiersFrom(before) // automator gold, overmind unearned
+    const after = computeReputation(stats({ bots: 50 }))
+    const unlocks = diffTierUnlocks(seen, after)
+    expect(unlocks).toHaveLength(1)
+    expect(unlocks[0]).toMatchObject({ id: 'overmind', legendary: true })
+    // Persisting the new snapshot silences the medal on the next look.
+    expect(seenTiersFrom(after)).toMatchObject({ automator: 3, overmind: 3 })
+    expect(diffTierUnlocks(seenTiersFrom(after), after)).toEqual([])
   })
 })

@@ -93,8 +93,34 @@
         "penPal": {
           "title": "Pen pal",
           "desc": "Start DMs. Become everyone's group chat energy."
+        },
+        "immortal": {
+          "title": "Immortal",
+          "desc": "1,000 days on Nexow. Time gave up first."
+        },
+        "folkHero": {
+          "title": "Folk hero",
+          "desc": "Rack up 10,000 likes across your posts."
+        },
+        "luminary": {
+          "title": "Luminary",
+          "desc": "Reach 1,000 followers. The crowd found you."
+        },
+        "blockbuster": {
+          "title": "Blockbuster",
+          "desc": "Hit 10,000 installs on your published work."
+        },
+        "grandArchitect": {
+          "title": "Grand architect",
+          "desc": "Build 250 widgets. The library bows to you."
+        },
+        "overmind": {
+          "title": "Overmind",
+          "desc": "Command a fleet of 50 bots."
         }
       },
+      "legendary": "Legendary",
+      "legendaryUnlocked": "Unlocked",
       "maxTier": "Maxed out",
       "stripEmpty": "Earn your first badge",
       "unlockedTitle": "Badge unlocked 🎉",

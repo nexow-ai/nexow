@@ -93,8 +93,34 @@
         "penPal": {
           "title": "Amigo por carta",
           "desc": "Abre DMs. Sé la energía del grupo de todos."
+        },
+        "immortal": {
+          "title": "Inmortal",
+          "desc": "1.000 días en Nexow. El tiempo se rindió antes."
+        },
+        "folkHero": {
+          "title": "Héroe popular",
+          "desc": "Reúne 10.000 me gusta en tus publicaciones."
+        },
+        "luminary": {
+          "title": "Luminaria",
+          "desc": "Alcanza 1.000 seguidores. El público te encontró."
+        },
+        "blockbuster": {
+          "title": "Taquillazo",
+          "desc": "Llega a 10.000 instalaciones de tu trabajo publicado."
+        },
+        "grandArchitect": {
+          "title": "Gran arquitecto",
+          "desc": "Crea 250 widgets. La biblioteca se inclina ante ti."
+        },
+        "overmind": {
+          "title": "Mente maestra",
+          "desc": "Comanda una flota de 50 bots."
         }
       },
+      "legendary": "Legendarias",
+      "legendaryUnlocked": "Conseguida",
       "maxTier": "Al máximo",
       "stripEmpty": "Consigue tu primera insignia",
       "unlockedTitle": "Insignia conseguida 🎉",
