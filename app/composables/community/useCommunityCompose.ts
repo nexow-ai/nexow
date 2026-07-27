@@ -1,19 +1,23 @@
-// The Community composer: publish a post (text + up to 8 image/video files) to
-// the signed-in user's own profile feed. It writes the same profile_posts /
-// profile_post_media rows + storage layout as useProfileFeed.createPost, but
-// standalone (no owner-feed load / realtime side effects) since the Community
-// panel only needs to publish and then refresh the aggregated feed.
+// The Community composer: publish a post (text + up to 8 image/video files,
+// optionally a widget) to the signed-in user's own profile feed. It writes the
+// same profile_posts / profile_post_media rows + storage layout as
+// useProfileFeed.createPost, but standalone (no owner-feed load / realtime side
+// effects) since the Community panel only needs to publish and then refresh the
+// aggregated feed.
+//
+// Posting here is a COMMUNITY act: a widget attachment rides the post as an
+// artifact and never mints a marketplace asset. Listing in the marketplace is
+// the library's separate, explicit "Publish to marketplace" action.
 //
 // Draft state is shared via useState so the widget context menu ("Send image /
 // data to new post") and CommunityComposer talk to one draft.
 
-import type { Database } from '~/types/database.types'
+import type { Database, Json } from '~/types/database.types'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { LibraryEntry } from '~/widgets/db'
-import { getWidgetState, stampLibraryEntryOrigin } from '~/widgets/db'
-import { getVenue } from '~/connections/connectionCatalog'
-import { scanWidgetCode } from '~/connections/scanWidgetCode'
-import { PROVIDERS } from '~/connections'
+import { getWidgetState } from '~/widgets/db'
+import { feedWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { notify } from '~/utils/notify'
@@ -49,13 +53,6 @@ export function useCommunityCompose() {
   const body = useState('nexow-community-compose-body', () => '')
   const files = useState<File[]>('nexow-community-compose-files', () => [])
   const artifact = useState<PostArtifact | null>('nexow-community-compose-artifact', () => null)
-  // Which library entry the attachment came from, and the published version it
-  // descends from (when it was installed from the marketplace). Publishing threads
-  // that as the lineage parent, and stamps the result back onto the entry.
-  const artifactSource = useState<{ entryId: string; parentAssetId: string | null } | null>(
-    'nexow-community-compose-artifact-source',
-    () => null
-  )
   const posting = ref(false)
 
   const canPost = computed(() =>
@@ -80,13 +77,10 @@ export function useCommunityCompose() {
     const ids = new Set<string>()
     if (sourceWidgetId) for (const u of usageFor(sourceWidgetId)) ids.add(u.venueId)
     const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
-    for (const id of scanWidgetCode(code).venueIds) {
-      if (PROVIDERS[id] || getVenue(id)) ids.add(id)
-    }
+    for (const id of detectWidgetConnectors(code)) ids.add(id)
     return [...ids]
   }
 
-  const { publish: publishAsset, originFromPublish } = useAssetPublish()
   const { ensureWidgetMeta } = useWidgetMeta()
   /** True while discovery metadata is being AI-completed for the attachment. */
   const metaPending = ref(false)
@@ -96,7 +90,6 @@ export function useCommunityCompose() {
    *  widget — AI-completed on the spot when missing — and stays editable in the
    *  composer until the post ships. */
   function attachWidget(entry: LibraryEntry, opts?: { sourceWidgetId?: string }) {
-    artifactSource.value = { entryId: entry.id, parentAssetId: entry.origin?.assetId ?? null }
     artifact.value = {
       kind: 'widget',
       title: entry.title,
@@ -138,14 +131,12 @@ export function useCommunityCompose() {
 
   function clearArtifact() {
     artifact.value = null
-    artifactSource.value = null
   }
 
   function reset() {
     body.value = ''
     files.value = []
     artifact.value = null
-    artifactSource.value = null
   }
 
   function open() {
@@ -201,50 +192,23 @@ export function useCommunityCompose() {
 
     posting.value = true
     try {
-      // A widget attachment is a PUBLICATION, not just a post: it goes through
-      // publish_marketplace_asset, which stamps the author/timestamp/version
-      // server-side, threads the lineage from the attachment's origin, and writes
-      // the announcement post in the same call. A plain text/media post still takes
-      // the direct insert.
-      let post: { id: string } | null = null
-      if (attached) {
-        const source = artifactSource.value
-        const { result, error } = await publishAsset({
-          kind: 'widget',
-          payload: attached,
-          description: attached.description ?? '',
-          category: attached.category ?? 'other',
-          tags: attached.tags ?? [],
-          connectors: attached.connectors ?? [],
-          parentAssetId: source?.parentAssetId ?? null,
-          body: text,
-          shareToFeed: true
+      // A widget attachment is a COMMUNITY post, not a marketplace listing: the
+      // artifact (active version's code + reviewed metadata, history stripped)
+      // rides the profile_posts row directly. Publishing to the marketplace is
+      // the library's separate "Publish to marketplace" action.
+      const artifactRow = attached ? feedWidgetArtifact(attached) : null
+      if (attached && !artifactRow) return { error: 'failed' }
+      const { data: post, error: postErr } = await supabase
+        .from('profile_posts')
+        .insert({
+          profile_id: uid,
+          body: text || null,
+          kind: artifactRow ? 'widget' : 'text',
+          artifact: artifactRow ? (artifactRow as unknown as Json) : null
         })
-        if (error || !result?.postId) return { error: error === 'notSignedIn' ? 'notSignedIn' : 'failed' }
-        post = { id: result.postId }
-        // Remember the version we just published so the entry's next publish
-        // continues this chain instead of starting a second lineage.
-        if (source?.entryId) {
-          await stampLibraryEntryOrigin(
-            source.entryId,
-            originFromPublish('widget', result, auth.profile.value?.username ?? '')
-          ).catch(() => {})
-        }
-      } else {
-        const { data, error: postErr } = await supabase
-          .from('profile_posts')
-          .insert({
-            profile_id: uid,
-            body: text || null,
-            kind: 'text',
-            artifact: null
-          })
-          .select()
-          .single()
-        if (postErr || !data) return { error: 'failed' }
-        post = data
-      }
-      if (!post) return { error: 'failed' }
+        .select()
+        .single()
+      if (postErr || !post) return { error: 'failed' }
 
       const rows: Database['public']['Tables']['profile_post_media']['Insert'][] = []
       for (const [index, file] of media.entries()) {
@@ -289,7 +253,6 @@ export function useCommunityCompose() {
     updateArtifactMeta,
     metaPending,
     clearArtifact,
-    artifactSource: readonly(artifactSource),
     reset,
     submit,
     open,

@@ -73,6 +73,7 @@
     "allCategories": "Todos",
     "versionCount": "{count} versión | {count} versiones",
     "deleteSavedWidget": "Eliminar widget guardado",
+    "publish": "Publicar en el mercado",
     "addCopyToCanvas": "Añadir copia al lienzo",
     "draftBadge": "Borrador",
     "recoveredWidget": "Widget recuperado",

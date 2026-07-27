@@ -2,7 +2,8 @@
 // Compact post composer at the top of the Community feed (signed-in only). Mirrors
 // the profile composer in AccountPublicProfile but publishes through
 // useCommunityCompose and asks the parent to refresh the aggregated feed. Can also
-// attach a saved library widget as a shareable artifact (marketplace seam).
+// attach a saved library widget as a shareable artifact — a community share only;
+// listing in the marketplace is the library's separate "Publish to marketplace".
 import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import type { LibraryEntry } from '~/widgets/db'
@@ -202,8 +203,8 @@ function expandComposer() {
         />
       </div>
       <!-- Discovery metadata review: AI-prefilled, author-editable before the
-           post ships. What's saved here is what search-before-create and the
-           marketplace cards will show. -->
+           post ships. What's saved here is what post search and the feed card
+           will show. -->
       <div class="mt-1.5 flex flex-col gap-1.5">
         <div v-if="metaPending" class="flex items-center gap-1.5 text-[11px] text-muted">
           <UIcon name="i-lucide-loader-circle" class="size-3 animate-spin" />

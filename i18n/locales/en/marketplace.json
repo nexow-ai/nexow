@@ -22,6 +22,7 @@
       "title": "Publish {name}",
       "summaryScreen": "{widgets} widgets on this screen",
       "summaryWorkspace": "{screens} screens · {widgets} widgets",
+      "summaryWidget": "Publishes this widget's active version",
       "updateOf": "Update of your v{version}",
       "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",
       "remakeOf": "Remake of {'@'}{name}'s v{version}",

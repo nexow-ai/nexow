@@ -39,12 +39,16 @@ export interface PublishResult {
   publishedAt: string
 }
 
-/** Venue ids a screen/workspace payload references, for the catalogue's connector
- *  facets. Static scan only: unlike a live widget there is no runtime to ask. */
+/** Venue ids a widget's code references, for the catalogue's connector facets.
+ *  Static scan only — used where no runtime instance exists to ask (library
+ *  entries, screen payloads). */
+export function detectWidgetConnectors(code: string): string[] {
+  return scanWidgetCode(code).venueIds.filter((id) => !!PROVIDERS[id] || !!getVenue(id))
+}
+
+/** Venue ids a screen/workspace payload references, per detectWidgetConnectors. */
 export function detectPayloadConnectors(screens: ScreenPayload[]): string[] {
-  return payloadConnectors(screens, (code) =>
-    scanWidgetCode(code).venueIds.filter((id) => !!PROVIDERS[id] || !!getVenue(id))
-  )
+  return payloadConnectors(screens, detectWidgetConnectors)
 }
 
 export function useAssetPublish() {
