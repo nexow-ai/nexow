@@ -122,7 +122,7 @@ function relativeTime(value: string): string {
 
 <template>
   <article
-    class="mb-3 break-inside-avoid overflow-hidden rounded-lg border border-default bg-elevated/25 transition-colors hover:border-primary/40"
+    class="mb-3 break-inside-avoid overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/25 transition-colors hover:border-primary/40"
     :style="tileThemeVars"
   >
     <div class="flex items-center gap-2 px-3 pt-3">
@@ -191,7 +191,7 @@ function relativeTime(value: string): string {
     <!-- Quoted target post (comment tiles + others' likes) -->
     <div
       v-if="showPostQuote"
-      class="mx-3 mt-2 rounded-lg border border-default bg-default/60 px-2.5 py-2"
+      class="mx-3 mt-2 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-default/60 px-2.5 py-2"
     >
       <div class="mb-1 flex items-center gap-1 text-[11px] text-dimmed">
         <NuxtLink v-if="authorPath" :to="authorPath" class="shrink-0 rounded-full" :style="authorAccentStyle">
@@ -232,7 +232,7 @@ function relativeTime(value: string): string {
     <!-- Widget chip for headline widget posts with no media -->
     <div
       v-else-if="isWidget && !showPostQuote"
-      class="mx-3 mt-2.5 flex items-center gap-1.5 rounded-lg border border-default bg-elevated/40 px-2.5 py-2 text-xs text-muted"
+      class="mx-3 mt-2.5 flex items-center gap-1.5 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2 text-xs text-muted"
     >
       <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
       <span class="truncate">{{ $t('account.profile.community.widget') }}</span>
@@ -261,6 +261,6 @@ function relativeTime(value: string): string {
       </template>
     </div>
 
-    <CommunityComments v-if="showInteractions && showComments" :post-id="item.post_id" class="border-t border-default px-3 pb-3" />
+    <CommunityComments v-if="showInteractions && showComments" :post-id="item.post_id" class="border-t border-[color-mix(in_oklch,gray_40%,transparent)] px-3 pb-3" />
   </article>
 </template>
