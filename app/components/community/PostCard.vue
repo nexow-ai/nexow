@@ -547,6 +547,12 @@ function commentsLeave(el: Element) {
           :aria-label="$t('account.profile.feed.delete')"
           @click="emit('delete')"
         />
+        <!-- KNOWN ISSUE (headless verify, 2026-07-27): inside the Explore post
+             modal these menu items don't fire onSelect (Reka nested
+             dialog/menu dismissal race; :modal="false" didn't help). The
+             flagship Save-to-board action therefore lives as a first-class
+             bookmark button on the reaction bar; the menu works normally on
+             list/profile cards. -->
         <UDropdownMenu :items="overflowMenu" :content="{ align: 'end' }">
           <UButton
             icon="i-lucide-ellipsis"
@@ -708,6 +714,21 @@ function commentsLeave(el: Element) {
     >
       <template #after-like>
         <CommunityPostLikers :post-id="post.id" :count="post.like_count" />
+      </template>
+      <template #trailing>
+        <!-- Save-to-board as a first-class action: the flagship pin flow
+             shouldn't hide in the overflow menu (which also can't fire inside
+             the Explore post modal — nested Reka menu/dialog dismissal race). -->
+        <UButton
+          icon="i-lucide-bookmark-plus"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          class="ml-auto"
+          :aria-label="t('community.post.saveToBoard')"
+          @click="requestSaveToBoard(post.id)"
+        />
       </template>
     </CommunityReactionBar>
 

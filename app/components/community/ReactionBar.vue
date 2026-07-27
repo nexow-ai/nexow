@@ -147,6 +147,7 @@ async function onReactionClick(emoji: string) {
         <span class="tabular-nums text-dimmed">{{ chip.count }}</span>
       </button>
     </div>
+    <slot name="trailing" />
   </div>
 </template>
 
