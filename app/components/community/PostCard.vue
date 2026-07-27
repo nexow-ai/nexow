@@ -243,8 +243,18 @@ const rootClass = computed(() => {
   }
   return [
     'rounded-lg border bg-elevated/25 p-3',
-    isPinned.value ? 'border-primary/40 bg-primary/5' : 'post-card-border'
+    isPinned.value ? 'border-primary/40 bg-primary/5' : ''
   ]
+})
+
+// Soft card stroke via inline style so it can't lose to currentColor / token opacity.
+// Mid-gray (not canvasText) so it stays a soft gray in both light and dark schemes.
+const rootStyle = computed(() => {
+  const style: Record<string, string> = { ...(cardThemeVars.value ?? {}) }
+  if (props.variant !== 'row' && !isPinned.value) {
+    style.borderColor = 'color-mix(in oklch, gray 40%, transparent)'
+  }
+  return style
 })
 
 // Compact relative time ("5m", "2h", "3d"), falling back to a date past a week.
@@ -433,7 +443,7 @@ function commentsLeave(el: Element) {
 </script>
 
 <template>
-  <article :class="rootClass" :style="cardThemeVars">
+  <article :class="rootClass" :style="rootStyle">
     <div
       v-if="isPinned && variant === 'card'"
       class="mb-2 flex items-center gap-1 text-[11px] font-medium text-primary"
@@ -760,11 +770,6 @@ function commentsLeave(el: Element) {
 </template>
 
 <style scoped>
-/* Soften the card stroke — token opacity utilities fall back to currentColor. */
-.post-card-border {
-  border-color: color-mix(in oklch, var(--ui-border) 45%, transparent);
-}
-
 .comments-panel {
   overflow: hidden;
 }
