@@ -1,6 +1,6 @@
 import { useAuth } from '~/composables/account/useAuth'
 
-export const COMMUNITY_ICON = 'i-lucide-users'
+export const COMMUNITY_ICON = 'i-lucide-share-2'
 // Real tabs are 'discover' | 'you' | 'dao'. The rest are accepted for backward
 // compat (old deep links / callers) and routed by CommunityPanel: 'following'
 // → Discover in following scope, 'people' → Discover with the search popover

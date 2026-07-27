@@ -24,7 +24,7 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'fullscreen', icon: 'i-lucide-maximize' },
   { id: 'panelButtons', icon: 'i-lucide-layout-panel-left' },
   { id: 'screenshot', icon: 'i-lucide-camera' },
-  { id: 'community', icon: 'i-lucide-users' },
+  { id: 'community', icon: 'i-lucide-share-2' },
   { id: 'agents', icon: 'i-lucide-brain' },
   { id: 'multiSelect', icon: 'i-lucide-square-mouse-pointer' },
   { id: 'saveScreen', icon: 'i-lucide-save' },

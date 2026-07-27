@@ -8,6 +8,7 @@
 //   Likes   — posts the profile liked (profile_activity)
 // The live room (floating reactions, cursors, presence) overlays the page.
 import { notify } from '~/utils/notify'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
@@ -435,7 +436,7 @@ useHead(() => ({
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <UButton
           to="/community"
-          icon="i-lucide-users"
+          :icon="COMMUNITY_ICON"
           color="neutral"
           variant="soft"
           size="xs"

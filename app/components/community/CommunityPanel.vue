@@ -8,6 +8,7 @@
 // Messages and notifications live in the floating dock popups. Per-action auth:
 // reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
@@ -301,7 +302,7 @@ watch(
           :aria-label="t('community.tabs.discover')"
           @click="tab = 'discover'"
         >
-          <UIcon name="i-lucide-users" class="size-4 text-muted" />
+          <UIcon :name="COMMUNITY_ICON" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('community.title') }}</span>
         </button>
         <div class="flex items-center gap-1">
