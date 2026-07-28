@@ -6,12 +6,14 @@
 // mark-all-read or clear the whole inbox (two-step confirm, no modal).
 import type { CommunityNotification } from '~/types/profileFeed'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 /** `closable` adds an ✕ to the header (popup shell mode) emitting `close`. */
 defineProps<{ closable?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
 const { openCommunityProfile } = useCommunity()
@@ -75,19 +77,6 @@ onBeforeUnmount(() => {
   if (confirmTimer) clearTimeout(confirmTimer)
 })
 
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString()
-}
 </script>
 
 <template>

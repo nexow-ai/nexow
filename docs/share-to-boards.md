@@ -105,6 +105,49 @@ uses a share sheet on a laptop.
 
 ---
 
+## Watching it later, inside Nexow
+
+A saved link is not just a bookmark. Where the provider offers a player, the
+tile **becomes** that player on tap — board, Saved feed, or dashboard.
+
+| Platform | Inline playback |
+|---|---|
+| YouTube / Shorts, Vimeo, SRG SSR | Full |
+| TikTok | Full, via `tiktok.com/embed/v2/<id>` |
+| Spotify, SoundCloud | Full |
+| Instagram | Public posts render; some Reels show a poster and push to the app |
+| X | Renders the post; video is inconsistent |
+| Anything else | Card that opens the original |
+
+Three rules hold everywhere, and they are the whole security posture:
+
+1. **We build the player URL ourselves** from an id we parsed
+   (`app/widgets/embedMedia.ts`). We never render oEmbed's `html` field — it is a
+   blockquote plus a `<script>`, and running it would hand a third party script
+   execution on our origin.
+2. **We never re-host the media.** Embedding is the sanctioned path; copying
+   someone's video onto our storage is a copyright and ToS problem. The trade is
+   that playback needs a connection and a deleted post goes dark.
+3. **Widget code never frames a third party.** Sandboxed code can't (its CSP
+   sets `connect-src 'none'`, and providers refuse foreign origins), so canvas
+   widgets call `ctx.embed.media()` and the *host* renders the player.
+
+Iframes mount on demand — a board with twenty saved videos would otherwise spin
+up twenty third-party players on first paint.
+
+### Where saved content shows up
+
+- **The board it was saved to** — `CommunityBoardView`.
+- **Saved** — a tab in Community → You (`CommunitySavedLinksGrid`), every link
+  across every board, newest first. Boards answer "what did I collect about X";
+  this answers "what did I save last night".
+- **The dashboard** — a board's menu has **Open on dashboard**, which builds a
+  screen of players from its links (`app/community/boardWidgets.ts`, the
+  `monitorWidgets` template pattern: deterministic code, no AI, no eval). Capped
+  at 12 and it says so when it truncates.
+
+---
+
 ## Sign-in survives the round trip
 
 A signed-out share must not be lost, so the payload is stashed in
@@ -170,4 +213,7 @@ what saves a bare `/share`.
   from the gallery straight into the existing `image`/`video` item kinds.
 - Thumbnail caching into the `profile-posts` bucket (today the remote thumbnail
   URL is hotlinked with `referrerpolicy="no-referrer"`; it can rot).
-- Rich embeds (YouTube iframe, TikTok blockquote) inside the tile.
+- Twitch playback — its player requires a `parent` parameter matching the
+  embedding hostname, which a pure resolver does not know.
+- Offline viewing. It would mean downloading and re-hosting other people's
+  videos; see rule 2 above.

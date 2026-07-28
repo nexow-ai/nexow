@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CommunityComment } from '~/types/profileFeed'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 export interface CommunityCommentBranch extends CommunityComment {
   children: CommunityCommentBranch[]
@@ -18,6 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'), { coarsest: 'hour' })
 
 // Inline edit of an owned comment — the edit button (PostEditButton) only
 // renders inside the 1-hour window; the parent thread performs the write.
@@ -49,17 +51,6 @@ function authorName(comment: CommunityComment): string {
   return comment.author?.display_name || comment.author?.username || t('community.post.unnamed')
 }
 
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  return new Date(then).toLocaleDateString()
-}
 
 function profilePath(comment: CommunityComment): string {
   return comment.author?.username ? `/${comment.author.username}` : ''

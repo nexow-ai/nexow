@@ -4,8 +4,10 @@
 // newest first, level icon + title + description + when — with a two-step
 // clear like the notifications inbox.
 import type { NotifyLevel } from '~/utils/notify'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('account.notices.now'))
 const { entries, clear } = useNoticeHistory()
 
 const LEVEL_ICON: Record<NotifyLevel, string> = {
@@ -43,17 +45,6 @@ onBeforeUnmount(() => {
   if (confirmTimer) clearTimeout(confirmTimer)
 })
 
-function relativeTime(at: number): string {
-  const secs = Math.max(0, Math.round((Date.now() - at) / 1000))
-  if (secs < 60) return t('account.notices.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(at).toLocaleDateString()
-}
 </script>
 
 <template>
