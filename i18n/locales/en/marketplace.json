@@ -75,7 +75,8 @@
         "bot": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
         "agent": "Published agents are public. Your cloud connections, the agent’s memory and your unattended-trading consent never travel — installers wire in their own.",
         "theme": "Published themes are public. A theme carries only colours, fonts and spacing — nothing about your account."
-      }
+      },
+      "savedCopy": "A copy was saved to your Library — that’s what keeps this listing’s version history."
     },
     "history": {
       "title": "Asset history",

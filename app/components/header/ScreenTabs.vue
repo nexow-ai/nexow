@@ -400,27 +400,28 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* A widget is being dragged: every other screen offers itself as a landing pad. */
+/* A widget is being dragged: every other screen offers itself as a landing pad.
+   Drawn with an inset ring rather than a border — the tabs have no border of
+   their own, and adding one would resize them mid-drag. */
 .screen-tab--drop-armed {
-  border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
-  background: color-mix(in oklch, var(--ui-primary) 7%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 45%, transparent);
 }
 
 /* …and the one under the pointer commits to it. */
 .screen-tab--drop-active {
-  border-color: var(--ui-primary);
-  background: color-mix(in oklch, var(--ui-primary) 20%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 24%, transparent);
+  color: var(--ui-text-highlighted);
   animation: screen-tab-drop-pulse 1.1s ease-in-out infinite;
 }
 
 @keyframes screen-tab-drop-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ui-primary) 80%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 4px color-mix(in oklch, var(--ui-primary) 22%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ui-primary) 35%, transparent);
   }
 }
 

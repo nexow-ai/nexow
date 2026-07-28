@@ -41,12 +41,25 @@ mockNuxtImport('useAuth', () => () => ({ signOut: signOutMock }))
 const glass = () => document.body.querySelector('div[role="dialog"][aria-label="Nexow is locked"]')
 const buttons = () => [...document.body.querySelectorAll('button')] as HTMLButtonElement[]
 const byText = (text: string) => buttons().find((b) => b.textContent?.trim() === text)
-/** The four state dots, in order. */
-const dots = () => [...document.body.querySelectorAll('[aria-hidden="true"] > span')]
-const filledDots = () => dots().filter((d) => d.className.includes('bg-white')).length
+/** How many of the four state dots are filled. Matched on `scale-110` — the
+ *  empty dot's `bg-white/5` makes a `bg-white` substring test count everything. */
+const filledDots = () =>
+  [...document.body.querySelectorAll('[aria-hidden="true"] > span')].filter((d) =>
+    d.className.includes('scale-110')
+  ).length
 
 function type(keys: string): void {
   for (const k of keys) window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+}
+
+// The overlay owns a window-CAPTURE keydown listener for its whole lifetime. A
+// wrapper left mounted between tests keeps that listener alive, and because it
+// calls stopImmediatePropagation it swallows the NEXT test's keys before that
+// overlay ever sees them — so each test's mount must be torn down explicitly.
+let wrapper: Awaited<ReturnType<typeof mountSuspended>> | null = null
+async function mountGlass() {
+  wrapper = await mountSuspended(AppLockOverlay)
+  return wrapper
 }
 
 beforeEach(() => {
@@ -60,6 +73,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // Unmount BEFORE clearing the teleport target: the other order makes Vue walk
+  // nodes that are already gone.
+  wrapper?.unmount()
+  wrapper = null
   document.body.innerHTML = ''
 })
 

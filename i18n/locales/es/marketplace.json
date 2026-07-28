@@ -75,7 +75,8 @@
         "bot": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de monedero y destinos webhook o de base de datos nunca viajan — quien lo instale pone los suyos.",
         "agent": "Los agentes publicados son públicos. Tus conexiones en la nube, la memoria del agente y tu consentimiento de operativa desatendida nunca viajan — quien lo instale pone los suyos.",
         "theme": "Los temas publicados son públicos. Un tema solo lleva colores, tipografías y espaciado — nada de tu cuenta."
-      }
+      },
+      "savedCopy": "Se guardó una copia en tu Biblioteca — es lo que conserva el historial de versiones de esta publicación."
     },
     "history": {
       "title": "Historial del activo",
