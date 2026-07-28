@@ -31,17 +31,17 @@ function lookupDef(id: string) {
     return {
       icon: achievement.icon,
       tiers: achievement.tiers,
-      rare: false,
-      legendary: false
+      rare: false as const,
+      legendary: false as const
     }
   }
   const rare = RARE_ACHIEVEMENTS.find((a) => a.id === id)
   if (rare) {
-    return { icon: rare.icon, threshold: rare.threshold, rare: true, legendary: false }
+    return { icon: rare.icon, threshold: rare.threshold, rare: true as const, legendary: false as const }
   }
   const legendary = LEGENDARY_ACHIEVEMENTS.find((a) => a.id === id)
   if (legendary) {
-    return { icon: legendary.icon, threshold: legendary.threshold, rare: false, legendary: true }
+    return { icon: legendary.icon, threshold: legendary.threshold, rare: false as const, legendary: true as const }
   }
   return null
 }
@@ -62,19 +62,19 @@ export function unlockToModalItem(unlock: TierUnlock): BadgeModalItem {
 
 export function useBadgeModal() {
   const queue = useState<BadgeModalItem[]>('nexow-badge-modal-queue', () => [])
+  const open = useState('nexow-badge-modal-open', () => false)
 
   const current = computed(() => queue.value[0] ?? null)
   const remaining = computed(() => Math.max(0, queue.value.length - 1))
-  const open = computed({
-    get: () => queue.value.length > 0,
-    set: (value: boolean) => {
-      if (!value) dismiss()
-    }
-  })
+
+  function syncOpen() {
+    open.value = queue.value.length > 0
+  }
 
   function enqueueUnlocks(items: BadgeModalItem[]) {
     if (!items.length) return
     queue.value = [...queue.value, ...items]
+    syncOpen()
   }
 
   /** Inspect a badge from the wall/strip. Replaces a non-celebrating head so
@@ -84,24 +84,35 @@ export function useBadgeModal() {
     const head = queue.value[0]
     if (head && !head.celebrating) {
       queue.value = [detail, ...queue.value.slice(1)]
+      syncOpen()
       return
     }
     if (head?.celebrating) {
-      // Don't interrupt a celebration — open after the current unlocks.
-      const rest = queue.value.slice(1)
-      const withoutDetail = rest.filter((entry) => entry.celebrating)
-      queue.value = [head, ...withoutDetail, detail]
+      const rest = queue.value.slice(1).filter((entry) => entry.celebrating)
+      queue.value = [head, ...rest, detail]
+      syncOpen()
       return
     }
     queue.value = [detail]
+    syncOpen()
   }
 
   function dismiss() {
     queue.value = queue.value.slice(1)
+    syncOpen()
   }
 
   function dismissAll() {
     queue.value = []
+    open.value = false
+  }
+
+  function setOpen(value: boolean) {
+    if (value) {
+      syncOpen()
+      return
+    }
+    dismiss()
   }
 
   return {
@@ -109,6 +120,7 @@ export function useBadgeModal() {
     current,
     remaining,
     open,
+    setOpen,
     enqueueUnlocks,
     showDetail,
     dismiss,
