@@ -246,11 +246,12 @@ onBeforeUnmount(() => observer?.disconnect())
   </div>
 
   <div v-else class="flex h-full min-h-0 flex-col" @wheel="onChromeWheel">
-    <!-- Top region: compact hero, or the profile editor expanded in place
-         (the feed/boards below stay mounted and visible). -->
+    <!-- Top region: compact hero, or the profile editor expanded in place.
+         While editing, everything below (reputation, tabs, composer, feed) is
+         hidden so the editor has the whole panel and full focus. -->
     <div
       v-if="editingProfile"
-      class="max-h-[65%] min-h-0 shrink-0 overflow-y-auto border-b border-default p-2"
+      class="min-h-0 flex-1 overflow-y-auto p-2"
     >
       <AccountPublicProfile
         editable
@@ -269,18 +270,19 @@ onBeforeUnmount(() => observer?.disconnect())
     <!-- Reputation at a glance: level + points + earned badges → full wall.
          Compresses with the hero so the collapsed chrome is a single header. -->
     <div
+      v-if="!editingProfile"
       class="shrink-0 overflow-hidden"
       :style="{
-        maxHeight: editingProfile ? undefined : `${3 * (1 - heroCollapse)}rem`,
-        opacity: editingProfile ? 1 : String(1 - heroCollapse),
-        pointerEvents: !editingProfile && heroCollapse > 0.85 ? 'none' : undefined
+        maxHeight: `${3 * (1 - heroCollapse)}rem`,
+        opacity: String(1 - heroCollapse),
+        pointerEvents: heroCollapse > 0.85 ? 'none' : undefined
       }"
     >
       <AccountReputationStrip />
     </div>
 
     <!-- Feed + one tab per board + inline create -->
-    <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
+    <div v-if="!editingProfile" class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
       <div class="min-w-0 flex-1 overflow-x-auto">
         <UiSegmentedControl
           :model-value="innerTab"
@@ -325,7 +327,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
     <!-- Active board -->
     <CommunityBoardView
-      v-if="activeBoard"
+      v-if="!editingProfile && activeBoard"
       ref="boardView"
       :key="activeBoard.id"
       :board="activeBoard"
@@ -338,14 +340,14 @@ onBeforeUnmount(() => observer?.disconnect())
 
     <!-- Answer inbox: comments/replies/mentions with inline reply -->
     <CommunityYouInbox
-      v-else-if="innerTab === 'inbox'"
+      v-else-if="!editingProfile && innerTab === 'inbox'"
       ref="inboxView"
       class="min-h-0 flex-1"
       @scroll="onContentScroll"
     />
 
     <!-- Composer + merged activity feed -->
-    <template v-else>
+    <template v-else-if="!editingProfile">
     <CommunityComposer @posted="activity.refreshNewest()" />
     <div class="flex shrink-0 items-center overflow-x-auto border-b border-default px-2 py-1.5">
       <UiSegmentedControl
