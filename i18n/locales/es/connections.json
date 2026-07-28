@@ -47,7 +47,8 @@
       "accounts": "{count} conexión | {count} conexiones",
       "publicData": "Datos públicos",
       "connectedAccount": "Cuenta conectada",
-      "noResults": "Ninguna plataforma coincide con estos filtros.",
+      "noResults": "Ningún conector coincide",
+      "noResultsHint": "Nada encaja con estos filtros — suéltalos o limpia y vuelve a explorar.",
       "venueTypes": {
         "broker": "Broker",
         "exchange": "Exchange",

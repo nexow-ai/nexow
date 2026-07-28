@@ -52,6 +52,17 @@ import { nasa } from '../nasa'
 import { openaq } from '../openaq'
 import { guardian } from '../guardian'
 import { dataGov } from '../data-gov'
+import { browserUse } from '../browser-use'
+import { steel } from '../steel'
+import { browserless } from '../browserless'
+import { anchorBrowser } from '../anchor-browser'
+import { firecrawl } from '../firecrawl'
+import { apify } from '../apify'
+import { brightData } from '../bright-data'
+import { tavily } from '../tavily'
+import { nominatim } from '../nominatim'
+import { opensky } from '../opensky'
+import { publicApis } from '../public-apis'
 
 export const PROVIDERS: Record<string, MarketProvider> = {
   oanda,
@@ -98,7 +109,18 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   nasa,
   openaq,
   guardian,
-  data_gov: dataGov
+  data_gov: dataGov,
+  public_apis: publicApis,
+  browser_use: browserUse,
+  steel,
+  browserless,
+  anchor_browser: anchorBrowser,
+  firecrawl,
+  apify,
+  bright_data: brightData,
+  tavily,
+  nominatim,
+  opensky
 }
 export const PROVIDER_LIST: MarketProvider[] = [
   oanda,
@@ -145,7 +167,18 @@ export const PROVIDER_LIST: MarketProvider[] = [
   nasa,
   openaq,
   guardian,
-  dataGov
+  dataGov,
+  publicApis,
+  browserUse,
+  steel,
+  browserless,
+  anchorBrowser,
+  firecrawl,
+  apify,
+  brightData,
+  tavily,
+  nominatim,
+  opensky
 ]
 
 /**

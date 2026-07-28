@@ -143,7 +143,7 @@ describe('connectionCatalog', () => {
       expect(getVenue('browserbase')?.capabilities).toEqual(['web_browser'])
     })
 
-    it('lists coming-soon browser, scraping, and search services with logos and banners', () => {
+    it('lists the browser, scraping, and search services available with logos and banners', () => {
       const expected: Array<{ id: string; capability: string }> = [
         { id: 'browser_use', capability: 'web_browser' },
         { id: 'steel', capability: 'web_browser' },
@@ -158,8 +158,8 @@ describe('connectionCatalog', () => {
       for (const { id, capability } of expected) {
         const v = getVenue(id)
         expect(v, id).toBeTruthy()
-        expect(v?.status, id).toBe('coming_soon')
-        expect(v?.available, id).toBe(false)
+        expect(v?.status, id).toBe('available')
+        expect(v?.available, id).toBe(true)
         expect(v?.capabilities, id).toEqual([capability])
         expect(v?.logoUrl, id).toBeTruthy()
         expect(v?.bannerLogoUrl, id).toBeTruthy()
@@ -178,24 +178,14 @@ describe('connectionCatalog', () => {
         'nager_date'
       ]
       const keyedAvailable = ['fred', 'nasa', 'openaq', 'guardian', 'data_gov']
-      const comingSoon = ['nominatim', 'opensky']
       const services = filterCatalog({ tab: 'services' })
 
-      for (const id of [...keylessAvailable, ...keyedAvailable]) {
+      for (const id of [...keylessAvailable, ...keyedAvailable, 'nominatim', 'opensky']) {
         const v = getVenue(id)
         expect(v, id).toBeTruthy()
         expect(v?.kind, id).toBe('service')
         expect(v?.status, id).toBe('available')
         expect(v?.available, id).toBe(true)
-        expect(v?.logoUrl, id).toBeTruthy()
-        expect(v?.bannerLogoUrl, id).toBeTruthy()
-        expect(services.some((s) => s.id === id), id).toBe(true)
-      }
-      for (const id of comingSoon) {
-        const v = getVenue(id)
-        expect(v, id).toBeTruthy()
-        expect(v?.status, id).toBe('coming_soon')
-        expect(v?.available, id).toBe(false)
         expect(v?.logoUrl, id).toBeTruthy()
         expect(v?.bannerLogoUrl, id).toBeTruthy()
         expect(services.some((s) => s.id === id), id).toBe(true)

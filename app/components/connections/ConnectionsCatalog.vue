@@ -80,10 +80,10 @@ const quickFilters = computed(() => [
 type FilterGroupKey = 'venueType' | 'capability' | 'assetClass' | 'instrumentType'
 
 const filterGroupsOpen = ref<Record<FilterGroupKey, boolean>>({
-  venueType: false,
-  capability: false,
-  assetClass: false,
-  instrumentType: false
+  venueType: true,
+  capability: true,
+  assetClass: true,
+  instrumentType: true
 })
 
 const showMarketFacets = computed(() => {
@@ -618,9 +618,147 @@ function filterChipClass(active: boolean) {
       />
     </TransitionGroup>
     <Transition name="venue-empty">
-      <p v-if="!venues.length" class="px-1 py-6 text-center text-xs text-dimmed">
-        {{ $t('connections.catalog.noResults') }}
-      </p>
+      <div
+        v-if="!venues.length"
+        class="catalog-empty flex flex-col items-center gap-3 px-2 py-8 text-center"
+        role="status"
+      >
+        <div class="catalog-empty-art relative" aria-hidden="true">
+          <span class="catalog-empty-glow" />
+          <svg
+            class="catalog-empty-svg relative mx-auto block"
+            viewBox="0 0 160 120"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <!-- Soft search radar -->
+            <circle
+              class="catalog-empty-radar"
+              cx="80"
+              cy="60"
+              r="42"
+              stroke="var(--ui-border)"
+              stroke-width="1"
+              stroke-dasharray="3 7"
+              stroke-opacity="0.55"
+            />
+            <circle
+              class="catalog-empty-radar catalog-empty-radar--inner"
+              cx="80"
+              cy="60"
+              r="26"
+              stroke="var(--ui-border)"
+              stroke-width="1"
+              stroke-dasharray="2 5"
+              stroke-opacity="0.4"
+            />
+            <path
+              class="catalog-empty-sweep"
+              d="M80 60 L80 18 A42 42 0 0 1 118 42 Z"
+              fill="color-mix(in oklch, var(--ui-primary) 18%, transparent)"
+            />
+
+            <!-- Left plug (male) -->
+            <g class="catalog-empty-plug catalog-empty-plug--left">
+              <rect
+                x="18"
+                y="46"
+                width="28"
+                height="28"
+                rx="7"
+                fill="color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 80%, transparent)"
+                stroke="var(--ui-primary)"
+                stroke-width="1.5"
+                stroke-opacity="0.65"
+              />
+              <path
+                d="M46 54h10M46 66h10"
+                stroke="var(--ui-primary)"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-opacity="0.85"
+              />
+              <circle cx="28" cy="56" r="2" fill="var(--ui-primary)" fill-opacity="0.55" />
+              <circle cx="28" cy="64" r="2" fill="var(--ui-primary)" fill-opacity="0.55" />
+            </g>
+
+            <!-- Right socket (female) -->
+            <g class="catalog-empty-plug catalog-empty-plug--right">
+              <rect
+                x="114"
+                y="46"
+                width="28"
+                height="28"
+                rx="7"
+                fill="color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 80%, transparent)"
+                stroke="var(--ui-primary)"
+                stroke-width="1.5"
+                stroke-opacity="0.65"
+              />
+              <path
+                d="M104 54h10M104 66h10"
+                stroke="var(--ui-primary)"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-opacity="0.45"
+              />
+              <rect
+                x="120"
+                y="53"
+                width="8"
+                height="5"
+                rx="1.5"
+                fill="var(--ui-primary)"
+                fill-opacity="0.35"
+              />
+              <rect
+                x="120"
+                y="62"
+                width="8"
+                height="5"
+                rx="1.5"
+                fill="var(--ui-primary)"
+                fill-opacity="0.35"
+              />
+            </g>
+
+            <!-- Missed spark in the gap -->
+            <g class="catalog-empty-miss">
+              <path
+                d="M76 52l2.2 5.5 5.5 2.2-5.5 2.2-2.2 5.5-2.2-5.5-5.5-2.2 5.5-2.2z"
+                fill="var(--ui-primary)"
+                fill-opacity="0.85"
+              />
+              <circle cx="80" cy="60" r="14" stroke="var(--ui-primary)" stroke-opacity="0.25" stroke-width="1" class="catalog-empty-ping" />
+            </g>
+
+            <!-- Floating particles -->
+            <circle class="catalog-empty-dot catalog-empty-dot--1" cx="52" cy="28" r="2" fill="var(--ui-primary)" fill-opacity="0.7" />
+            <circle class="catalog-empty-dot catalog-empty-dot--2" cx="118" cy="30" r="1.6" fill="var(--ui-primary)" fill-opacity="0.55" />
+            <circle class="catalog-empty-dot catalog-empty-dot--3" cx="64" cy="96" r="1.8" fill="var(--ui-primary)" fill-opacity="0.5" />
+            <circle class="catalog-empty-dot catalog-empty-dot--4" cx="108" cy="94" r="2.1" fill="var(--ui-primary)" fill-opacity="0.65" />
+          </svg>
+        </div>
+
+        <div class="flex max-w-[14rem] flex-col items-center gap-1">
+          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+            {{ $t('connections.catalog.noResults') }}
+          </p>
+          <p class="text-[11px] leading-snug text-muted">
+            {{ $t('connections.catalog.noResultsHint') }}
+          </p>
+        </div>
+
+        <button
+          v-if="hasFilters"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary transition hover:bg-primary/15"
+          @click="clearFilters"
+        >
+          <UIcon name="i-lucide-filter-x" class="size-3 shrink-0" />
+          {{ $t('connections.catalog.clearFilters') }}
+        </button>
+      </div>
     </Transition>
   </div>
 </template>
@@ -703,6 +841,189 @@ function filterChipClass(active: boolean) {
   transform: translateY(4px);
 }
 
+.catalog-empty {
+  animation: catalog-empty-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes catalog-empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.catalog-empty-art {
+  width: 9.5rem;
+}
+
+.catalog-empty-svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.catalog-empty-glow {
+  position: absolute;
+  inset: 18% 12%;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-primary) 28%, transparent);
+  filter: blur(22px);
+  animation: catalog-empty-glow-pulse 3.2s ease-in-out infinite;
+}
+
+@keyframes catalog-empty-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.08);
+  }
+}
+
+.catalog-empty-radar {
+  transform-origin: 80px 60px;
+  animation: catalog-empty-spin 18s linear infinite;
+}
+
+.catalog-empty-radar--inner {
+  animation-duration: 11s;
+  animation-direction: reverse;
+}
+
+@keyframes catalog-empty-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.catalog-empty-sweep {
+  transform-origin: 80px 60px;
+  animation: catalog-empty-spin 4.5s linear infinite;
+}
+
+.catalog-empty-plug {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.catalog-empty-plug--left {
+  animation: catalog-empty-plug-left 2.8s ease-in-out infinite;
+}
+
+.catalog-empty-plug--right {
+  animation: catalog-empty-plug-right 2.8s ease-in-out infinite;
+}
+
+@keyframes catalog-empty-plug-left {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  45% {
+    transform: translateX(10px);
+  }
+  55% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes catalog-empty-plug-right {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  45% {
+    transform: translateX(-10px);
+  }
+  55% {
+    transform: translateX(-8px);
+  }
+}
+
+.catalog-empty-miss {
+  transform-origin: 80px 60px;
+  animation: catalog-empty-miss-pop 2.8s ease-in-out infinite;
+}
+
+@keyframes catalog-empty-miss-pop {
+  0%,
+  38%,
+  62%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  48%,
+  52% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.catalog-empty-ping {
+  transform-origin: 80px 60px;
+  animation: catalog-empty-ping 2.8s ease-out infinite;
+}
+
+@keyframes catalog-empty-ping {
+  0%,
+  42% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  48% {
+    opacity: 0.7;
+    transform: scale(0.7);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+.catalog-empty-dot {
+  animation: catalog-empty-dot-float 3.4s ease-in-out infinite;
+}
+
+.catalog-empty-dot--1 {
+  animation-delay: 0s;
+}
+
+.catalog-empty-dot--2 {
+  animation-delay: 0.5s;
+}
+
+.catalog-empty-dot--3 {
+  animation-delay: 1s;
+}
+
+.catalog-empty-dot--4 {
+  animation-delay: 1.5s;
+}
+
+@keyframes catalog-empty-dot-float {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(-4px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .venue-list-move,
   .venue-list-enter-active,
@@ -717,6 +1038,22 @@ function filterChipClass(active: boolean) {
   .venue-empty-enter-from,
   .venue-empty-leave-to {
     transform: none;
+  }
+
+  .catalog-empty,
+  .catalog-empty-glow,
+  .catalog-empty-radar,
+  .catalog-empty-sweep,
+  .catalog-empty-plug--left,
+  .catalog-empty-plug--right,
+  .catalog-empty-miss,
+  .catalog-empty-ping,
+  .catalog-empty-dot {
+    animation: none;
+  }
+
+  .catalog-empty-miss {
+    opacity: 0.7;
   }
 }
 </style>

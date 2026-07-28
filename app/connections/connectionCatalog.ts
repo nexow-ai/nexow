@@ -114,6 +114,10 @@ export interface RawVenue {
   links?: VenueLinks
   /** SQL / NoSQL / vector bucket for db connectors (defaults from connectivity when omitted). */
   dbType?: DbType
+  /** Extra lowercase needles for venueMatchesQuery, so a prompt that never names
+   *  the venue can still pull its codegen brief (e.g. "holidays" → the Public
+   *  APIs directory). Single words match whole-word; phrases match substring. */
+  keywords?: string[]
   auth: VenueAuth
 }
 
@@ -505,6 +509,8 @@ export function venueMatchesQuery(venueId: string, query: string): boolean {
   // Non-market venues (databases, vector stores, social) have no asset classes, so without
   // this they could only match their own id/name — see VENUE_KIND_SYNONYMS.
   for (const w of VENUE_KIND_SYNONYMS[venue.kind ?? ''] ?? []) needles.push(w)
+  // Authored per-venue needles (service venues mostly) — see RawVenue.keywords.
+  for (const w of venue.keywords ?? []) needles.push(w.toLowerCase())
   const words = new Set(q.split(/[^a-z0-9/_]+/).filter(Boolean))
   return needles.some((n) => (n.includes(' ') ? q.includes(n) : words.has(n)))
 }

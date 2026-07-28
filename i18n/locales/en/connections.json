@@ -47,7 +47,8 @@
       "accounts": "{count} connection | {count} connections",
       "publicData": "Public data",
       "connectedAccount": "Connected account",
-      "noResults": "No venues match these filters.",
+      "noResults": "No connectors match",
+      "noResultsHint": "Nothing fits these filters — loosen them or clear and browse again.",
       "venueTypes": {
         "broker": "Broker",
         "exchange": "Exchange",
