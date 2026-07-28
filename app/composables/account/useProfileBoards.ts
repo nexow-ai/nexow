@@ -10,9 +10,10 @@
 // the DB trigger sanitizes at rest regardless (0065 boundary).
 
 import type { Database, Json } from '~/types/database.types'
-import type { HydratedPinnedPost, ProfileBoard, ProfileBoardItem, ProfileBoardItemRow } from '~/types/boards'
+import type { BoardLinkMeta, HydratedPinnedPost, ProfileBoard, ProfileBoardItem, ProfileBoardItemRow } from '~/types/boards'
 import type { ProfileFeedMedia } from '~/types/profileFeed'
 import type { TileSpan } from '~/utils/community/tileSpan'
+import { parseBoardLinkMeta } from '~/utils/community/boardLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import type { LibraryEntry } from '~/widgets/db'
 
@@ -33,8 +34,12 @@ function message(err: { message?: string } | null, fallback: string): string {
 }
 
 function parseItem(row: ProfileBoardItemRow): ProfileBoardItem {
-  const { artifact, ...rest } = row
-  return { ...rest, artifact: row.kind === 'widget' ? parseWidgetArtifact(artifact) : null }
+  const { artifact, meta, ...rest } = row
+  return {
+    ...rest,
+    artifact: row.kind === 'widget' ? parseWidgetArtifact(artifact) : null,
+    meta: row.kind === 'link' ? parseBoardLinkMeta(meta) : null
+  }
 }
 
 export function useProfileBoards() {
@@ -214,6 +219,49 @@ export function useProfileBoards() {
     return {}
   }
 
+  /** Save a third-party link (TikTok/Instagram/YouTube/any page) to a board.
+   *  `meta` is the preview snapshot from /api/boards/resolve-link — optional,
+   *  because a link with no readable preview must still be savable. */
+  async function addLinkItem(
+    boardId: string,
+    url: string,
+    meta?: BoardLinkMeta | null
+  ): Promise<{ item?: ProfileBoardItem, error?: string }> {
+    const uid = requireUid()
+    if (!uid) return { error: 'notSignedIn' }
+    const target = url.trim()
+    if (!/^https:\/\/\S+$/i.test(target)) return { error: 'invalidUrl' }
+
+    // The share route saves into boards it never opened, so its item list may
+    // not be loaded yet — without this, `position` would collide on 0 and the
+    // duplicate check would never see anything.
+    if (!itemsByBoard.value[boardId]) {
+      const { error: loadErr } = await loadItems(boardId)
+      if (loadErr) return { error: loadErr }
+    }
+    const current = itemsFor(boardId)
+    if (current.some((item) => item.kind === 'link' && item.url === target)) {
+      return { error: 'alreadySaved' }
+    }
+
+    const { data, error: err } = await supabase
+      .from('profile_board_items')
+      .insert({
+        board_id: boardId,
+        profile_id: uid,
+        kind: 'link',
+        url: target,
+        meta: (meta ?? null) as unknown as Json,
+        position: current.length
+      })
+      .select()
+      .single()
+    if (err || !data) return { error: message(err, 'Could not save the link') }
+    const item = parseItem(data)
+    itemsByBoard.value = { ...itemsByBoard.value, [boardId]: [...current, item] }
+    return { item }
+  }
+
   async function pinPost(boardId: string, postId: string): Promise<{ error?: string }> {
     const uid = requireUid()
     if (!uid) return { error: 'notSignedIn' }
@@ -315,6 +363,7 @@ export function useProfileBoards() {
     deleteBoard,
     addWidgetItem,
     addMediaItem,
+    addLinkItem,
     pinPost,
     removeItem,
     updateItemSpan,

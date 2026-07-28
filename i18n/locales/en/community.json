@@ -86,6 +86,28 @@
       "alreadySaved": "Already on {board}.",
       "saveFailed": "Could not save the post."
     },
+    "saveLink": {
+      "title": "Save to a board",
+      "close": "Close",
+      "chooseBoard": "Choose a board",
+      "saveTo": "Save to {board}",
+      "saved": "Saved to {board}",
+      "savedPublic": "This board is public — it shows on your profile.",
+      "savedPrivate": "This board is private — only you can see it.",
+      "saveElsewhere": "Save to another board",
+      "done": "Done",
+      "saveFailed": "Could not save this link.",
+      "alreadySaved": "Already on {board}.",
+      "signIn": "Sign in",
+      "signInHint": "Sign in to save this link — it will be waiting for you.",
+      "loadingBoards": "Loading your boards…",
+      "pasteTitle": "Paste a link",
+      "pasteHint": "Anything with a URL: a TikTok, a Reel, a video, an article.",
+      "pastePlaceholder": "https://…",
+      "pasteSubmit": "Continue",
+      "pasteInvalid": "That does not look like a link.",
+      "footerHint": "Install Nexow on your phone to save posts straight from the share sheet."
+    },
     "dao": {
       "eyebrow": "Governance",
       "title": "Nexow DAO",

@@ -69,6 +69,7 @@ function item(id: string, over: Partial<ProfileBoardItem> = {}): ProfileBoardIte
     url: 'https://cdn.test/pic.jpg',
     storage_path: 'uid-1/boards/b1/0.jpg',
     artifact: null,
+    meta: null,
     post_id: null,
     position: 0,
     span_x: 1,

@@ -86,6 +86,28 @@
       "alreadySaved": "Ya está en {board}.",
       "saveFailed": "No se pudo guardar la publicación."
     },
+    "saveLink": {
+      "title": "Guardar en un tablero",
+      "close": "Cerrar",
+      "chooseBoard": "Elige un tablero",
+      "saveTo": "Guardar en {board}",
+      "saved": "Guardado en {board}",
+      "savedPublic": "Este tablero es público: aparece en tu perfil.",
+      "savedPrivate": "Este tablero es privado: solo tú puedes verlo.",
+      "saveElsewhere": "Guardar en otro tablero",
+      "done": "Listo",
+      "saveFailed": "No se pudo guardar este enlace.",
+      "alreadySaved": "Ya está en {board}.",
+      "signIn": "Iniciar sesión",
+      "signInHint": "Inicia sesión para guardar este enlace: te estará esperando.",
+      "loadingBoards": "Cargando tus tableros…",
+      "pasteTitle": "Pega un enlace",
+      "pasteHint": "Cualquier cosa con URL: un TikTok, un Reel, un vídeo, un artículo.",
+      "pastePlaceholder": "https://…",
+      "pasteSubmit": "Continuar",
+      "pasteInvalid": "Eso no parece un enlace.",
+      "footerHint": "Instala Nexow en tu móvil para guardar publicaciones desde el menú de compartir."
+    },
     "dao": {
       "eyebrow": "Gobernanza",
       "title": "Nexow DAO",

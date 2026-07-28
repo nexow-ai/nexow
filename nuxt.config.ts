@@ -128,7 +128,11 @@ export default defineNuxtConfig({
   // routeRules below because its workspace state is browser-local and highly interactive.
   ssr: true,
   routeRules: {
-    '/': { ssr: false }
+    '/': { ssr: false },
+    // The share target is a signed-in, client-only flow (session + boards live
+    // in the browser) and it must render identically whether the shell came
+    // from the worker or the service worker's cached '/'.
+    '/share': { ssr: false }
   },
   // Disable server source maps in dev: nitropack's WASM-based `source-map`
   // parser (via youch-core) traps with "unreachable" while symbolicating
@@ -271,7 +275,20 @@ export default defineNuxtConfig({
         { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
         { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
-      ]
+      ],
+      // Web Share Target: once Nexow is installed, it shows up in the OS share
+      // sheet, so a TikTok/Instagram/YouTube post can be shared straight onto a
+      // board. GET (not POST) because the payload is a link — no service-worker
+      // form handling needed; pages/share.vue reads the query. Android and
+      // desktop Chromium honour this; iOS Safari does not implement Web Share
+      // Target at all, which is what the iOS Shortcut route is for (it opens
+      // this same URL).
+      share_target: {
+        action: '/share',
+        method: 'GET',
+        enctype: 'application/x-www-form-urlencoded',
+        params: { title: 'title', text: 'text', url: 'url' }
+      }
     },
     workbox: {
       // SPA shell + precached build assets; API routes stay network-first.
@@ -280,7 +297,12 @@ export default defineNuxtConfig({
       // permalinks (/p/…), docs, API calls, and profile pages (any single
       // segment that isn't the app root) must reach the worker for real SSR —
       // otherwise a PWA-installed browser opens shared links onto the dashboard.
-      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/docs\//, /^\/[^/?]+$/],
+      // /share is the exception carved out of that single-segment rule: it is an
+      // app route (client-only, like /), and a share sheet on a flaky phone
+      // connection should hit the cached shell instead of the network. Shares
+      // carrying a query string already miss this pattern (workbox matches
+      // pathname + search); the carve-out is what saves a bare /share.
+      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL
@@ -310,7 +332,12 @@ export default defineNuxtConfig({
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
       ],
       meta: [
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        // `viewport-fit=cover` lets the shell paint under the notch/home indicator
+        // (env(safe-area-inset-*) then keeps content clear of them); the app is a
+        // fixed, non-scrolling surface, so `interactive-widget=resizes-content`
+        // makes the on-screen keyboard shrink the layout instead of sliding it up
+        // and hiding whatever the user is typing into.
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content' },
         { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
         { name: 'theme-color', content: '#22c55e' }
       ]

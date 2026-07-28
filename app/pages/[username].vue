@@ -10,6 +10,7 @@
 import { notify } from '~/utils/notify'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
+import { parseBoardLinkMeta } from '~/utils/community/boardLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
@@ -262,7 +263,8 @@ const publicBoards = computed<BoardWithItems[]>(() =>
     board: entry.board,
     items: entry.items.map((item) => ({
       ...item,
-      artifact: item.kind === 'widget' ? parseWidgetArtifact(item.artifact) : null
+      artifact: item.kind === 'widget' ? parseWidgetArtifact(item.artifact) : null,
+      meta: item.kind === 'link' ? parseBoardLinkMeta(item.meta) : null
     }))
   }))
 )
