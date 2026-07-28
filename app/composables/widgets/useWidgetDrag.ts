@@ -99,6 +99,8 @@ export function useWidgetDrag(opts: {
   // offset from its flow rect); null outside that gesture.
   dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
+  /** Abort the active gesture without committing anything. */
+  cancel: () => void
 } {
   // True only while the user is actively dragging/resizing, so we can animate the
   // maximize/minimize toggle without the geometry transition lagging live moves.
@@ -528,6 +530,10 @@ export function useWidgetDrag(opts: {
       // Released without moving (a plain click on the header) — disarm.
       opts.teleport?.cancel()
     }
+    teardown()
+  }
+
+  function teardown() {
     mode = null
     reflowGesture = false
     interacting.value = false
@@ -545,7 +551,37 @@ export function useWidgetDrag(opts: {
     window.removeEventListener('pointercancel', onUp)
   }
 
+  /**
+   * Abort the active gesture, committing nothing. Used when a long press takes
+   * over a touch that had already armed a drag (see useLongPress): the menu it
+   * opens must not also leave the box mid-drag, with its pointer shield up over
+   * the menu it just opened.
+   */
+  function cancel() {
+    if (!mode) return
+    if (dragRaf != null) {
+      cancelAnimationFrame(dragRaf)
+      dragRaf = null
+    }
+    if (resizeRaf != null) {
+      cancelAnimationFrame(resizeRaf)
+      resizeRaf = null
+    }
+    if (swapRaf != null) {
+      cancelAnimationFrame(swapRaf)
+      swapRaf = null
+    }
+    // Close whatever start()/the first move opened — an undo gesture, the armed
+    // teleport targets — without letting any of them commit.
+    if (mode === 'resize') opts.onResizeEnd()
+    else {
+      opts.teleport?.cancel()
+      if (hasMoved) opts.onDragEnd?.()
+    }
+    teardown()
+  }
+
   onBeforeUnmount(onUp)
 
-  return { interacting, cursor, dragOffset, start }
+  return { interacting, cursor, dragOffset, start, cancel }
 }

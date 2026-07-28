@@ -90,6 +90,8 @@ export function useCanvasBox(opts: {
   cursor: Ref<string>
   dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
+  /** Abort the active gesture without committing (long-press takeover). */
+  cancelGesture: () => void
 } {
   // Pixel geometry derived from fractional storage + the live canvas size.
   const px = computed<PxRect>(() => {
@@ -186,7 +188,7 @@ export function useCanvasBox(opts: {
   // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
   // While reflowing, the composable swaps in the reflow-native gestures instead
   // (swap drag + bottom-edge height resize).
-  const { interacting, cursor, dragOffset, start } = useWidgetDrag({
+  const { interacting, cursor, dragOffset, start, cancel } = useWidgetDrag({
     widgetId: opts.id,
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
@@ -224,6 +226,7 @@ export function useCanvasBox(opts: {
     interacting,
     cursor,
     dragOffset,
-    start
+    start,
+    cancelGesture: cancel
   }
 }

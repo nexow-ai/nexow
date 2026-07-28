@@ -1,4 +1,15 @@
-export type EmbeddedMediaProvider = 'youtube' | 'vimeo' | 'srg-ssr' | 'direct' | 'web' | 'device'
+export type EmbeddedMediaProvider =
+  | 'youtube'
+  | 'vimeo'
+  | 'srg-ssr'
+  | 'tiktok'
+  | 'instagram'
+  | 'x'
+  | 'spotify'
+  | 'soundcloud'
+  | 'direct'
+  | 'web'
+  | 'device'
 
 export type WebEmbedBlockReason = 'frame-ancestors' | 'x-frame-options' | 'fetch-error'
 
@@ -180,6 +191,107 @@ function srgSsrEmbed(url: URL, title?: string): EmbeddedMedia | null {
   }
 }
 
+// --- social embeds -----------------------------------------------------------
+//
+// Added for saved board links: the point of saving a reel is watching it later
+// without leaving. Each of these builds the provider's OWN player URL from an id
+// we parse out ourselves. We never render provider-supplied HTML (oEmbed's
+// `html` field is a blockquote plus a <script> — running that would hand a
+// third party script execution on our origin), and we never re-host the media.
+
+const TIKTOK_HOSTS = ['tiktok.com']
+const INSTAGRAM_HOSTS = ['instagram.com', 'instagr.am']
+const X_HOSTS = ['x.com', 'twitter.com']
+const SPOTIFY_HOSTS = ['spotify.com']
+const SOUNDCLOUD_HOSTS = ['soundcloud.com']
+const INSTAGRAM_KINDS = new Set(['p', 'reel', 'reels', 'tv'])
+const SPOTIFY_KINDS = new Set(['track', 'album', 'playlist', 'episode', 'show', 'artist'])
+
+function tiktokEmbed(url: URL, title?: string): EmbeddedMedia | null {
+  if (!hostMatches(url.hostname, TIKTOK_HOSTS)) return null
+  const parts = url.pathname.split('/').filter(Boolean)
+  // /@user/video/123…, /v/123….html, /embed/v2/123…
+  const id = parts.find((part) => /^\d{6,32}$/.test(part))
+    ?? parts.find((part) => /^\d{6,32}\.html$/.test(part))?.replace('.html', '')
+  // A short link (vm.tiktok.com/ZM…) carries no id at all — the caller has to
+  // resolve it first (resolveLinkPreview stores that as meta.canonicalUrl).
+  if (!id) return null
+  return {
+    kind: 'iframe',
+    provider: 'tiktok',
+    url: `https://www.tiktok.com/embed/v2/${id}`,
+    title: title?.trim() || 'TikTok video',
+    allow: EMBED_ALLOW
+  }
+}
+
+function instagramEmbed(url: URL, title?: string): EmbeddedMedia | null {
+  if (!hostMatches(url.hostname, INSTAGRAM_HOSTS)) return null
+  const parts = url.pathname.split('/').filter(Boolean)
+  const kindIndex = parts.findIndex((part) => INSTAGRAM_KINDS.has(part))
+  const kind = kindIndex >= 0 ? parts[kindIndex] : null
+  const code = kindIndex >= 0 ? parts[kindIndex + 1] : null
+  if (!kind || !code || !/^[A-Za-z0-9_-]{5,32}$/.test(code)) return null
+  // Instagram serves /reel/<code>/embed and /p/<code>/embed. Public posts render;
+  // some Reels show a poster and push to the app — their call, not ours.
+  const path = kind === 'p' ? 'p' : 'reel'
+  return {
+    kind: 'iframe',
+    provider: 'instagram',
+    url: `https://www.instagram.com/${path}/${code}/embed/`,
+    title: title?.trim() || 'Instagram post',
+    allow: EMBED_ALLOW
+  }
+}
+
+function xEmbed(url: URL, title?: string): EmbeddedMedia | null {
+  if (!hostMatches(url.hostname, X_HOSTS)) return null
+  const parts = url.pathname.split('/').filter(Boolean)
+  const statusIndex = parts.indexOf('status')
+  const id = statusIndex >= 0 ? parts[statusIndex + 1] : null
+  if (!id || !/^\d{6,32}$/.test(id)) return null
+  const embed = new URL('https://platform.twitter.com/embed/Tweet.html')
+  embed.searchParams.set('id', id)
+  return {
+    kind: 'iframe',
+    provider: 'x',
+    url: embed.toString(),
+    title: title?.trim() || 'Post on X',
+    allow: EMBED_ALLOW
+  }
+}
+
+function spotifyEmbed(url: URL, title?: string): EmbeddedMedia | null {
+  if (!hostMatches(url.hostname, SPOTIFY_HOSTS)) return null
+  const parts = url.pathname.split('/').filter(Boolean)
+  const kindIndex = parts.findIndex((part) => SPOTIFY_KINDS.has(part))
+  const kind = kindIndex >= 0 ? parts[kindIndex] : null
+  const id = kindIndex >= 0 ? parts[kindIndex + 1] : null
+  if (!kind || !id || !/^[A-Za-z0-9]{10,40}$/.test(id)) return null
+  return {
+    kind: 'iframe',
+    provider: 'spotify',
+    url: `https://open.spotify.com/embed/${kind}/${id}`,
+    title: title?.trim() || 'Spotify',
+    allow: EMBED_ALLOW
+  }
+}
+
+function soundcloudEmbed(url: URL, title?: string): EmbeddedMedia | null {
+  if (!hostMatches(url.hostname, SOUNDCLOUD_HOSTS)) return null
+  // SoundCloud's player takes the track URL itself rather than an id.
+  if (url.pathname.split('/').filter(Boolean).length < 2) return null
+  const embed = new URL('https://w.soundcloud.com/player/')
+  embed.searchParams.set('url', url.toString())
+  return {
+    kind: 'iframe',
+    provider: 'soundcloud',
+    url: embed.toString(),
+    title: title?.trim() || 'SoundCloud',
+    allow: EMBED_ALLOW
+  }
+}
+
 function directVideo(url: URL, title?: string): EmbeddedMedia | null {
   const ext = url.pathname.split('.').pop()?.toLowerCase() ?? ''
   const contentType = DIRECT_VIDEO_TYPES[ext]
@@ -211,6 +323,11 @@ const MEDIA_RESOLVERS: MediaResolver[] = [
   youtubeEmbed,
   srgSsrEmbed,
   vimeoEmbed,
+  tiktokEmbed,
+  instagramEmbed,
+  xEmbed,
+  spotifyEmbed,
+  soundcloudEmbed,
   directVideo
 ]
 
@@ -224,6 +341,29 @@ export function resolveMediaEmbed(rawUrl: string, opts: { title?: string } = {})
     throw new Error(SUPPORTED_MEDIA_ERROR)
   }
   return media
+}
+
+/**
+ * Non-throwing resolveMediaEmbed, for surfaces that ASK whether something is
+ * playable rather than demand it — a board tile decides between a player and a
+ * link card, and "not playable" is an ordinary answer there, not an error.
+ *
+ * Pass `fallbackUrl` (the stored canonicalUrl) for short links: vm.tiktok.com
+ * carries no video id, only the URL it redirects to does.
+ */
+export function tryResolveMediaEmbed(
+  rawUrl: string | null | undefined,
+  opts: { title?: string, fallbackUrl?: string | null } = {}
+): EmbeddedMedia | null {
+  for (const candidate of [rawUrl, opts.fallbackUrl]) {
+    if (!candidate) continue
+    try {
+      return resolveMediaEmbed(candidate, { ...(opts.title ? { title: opts.title } : {}) })
+    } catch {
+      // Not embeddable through this URL — try the next candidate.
+    }
+  }
+  return null
 }
 
 export function resolveWebEmbed(rawUrl: string, opts: { title?: string } = {}): IframeEmbeddedMedia {
