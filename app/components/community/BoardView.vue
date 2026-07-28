@@ -5,7 +5,6 @@
 // drag-resize (spans persist to the item rows); viewer mode is read-only and
 // powers the public profile page.
 import { notify } from '~/utils/notify'
-import { linkDisplayTitle, linkProviderIcon, linkProviderLabel } from '~/utils/community/boardLink'
 import { publicPostPath } from '~/utils/community/postUrl'
 import type { TileSpan } from '~/utils/community/tileSpan'
 import type { HydratedPinnedPost, ProfileBoard, ProfileBoardItem } from '~/types/boards'
@@ -291,35 +290,9 @@ const boardMenu = computed(() => [[
           />
 
           <!-- Saved link (shared in from TikTok/Instagram/YouTube/anywhere).
-               A snapshot tile that always opens the original — never a copy. -->
-          <template v-else-if="item.kind === 'link'">
-            <a
-              :href="item.url ?? undefined"
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              class="flex h-full w-full flex-col text-left"
-            >
-              <img
-                v-if="item.meta?.thumbnailUrl"
-                :src="item.meta.thumbnailUrl"
-                :alt="linkDisplayTitle(item.url ?? '', item.meta)"
-                class="min-h-0 w-full flex-1 object-cover"
-                loading="lazy"
-                referrerpolicy="no-referrer"
-              >
-              <p
-                v-else
-                class="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80 p-3 text-center text-[13px] font-medium leading-5 text-highlighted"
-              >{{ linkDisplayTitle(item.url ?? '', item.meta) }}</p>
-              <span class="flex shrink-0 items-center gap-1.5 bg-default/85 px-2 py-1.5">
-                <UIcon :name="linkProviderIcon(item.meta?.provider)" class="size-3 shrink-0 text-muted" />
-                <span class="min-w-0 flex-1 truncate text-[10px] font-medium text-muted">
-                  {{ item.meta?.authorName || linkProviderLabel(item.meta?.provider, item.url ?? '', item.meta?.siteName) }}
-                </span>
-                <UIcon name="i-lucide-external-link" class="size-3 shrink-0 text-dimmed" />
-              </span>
-            </a>
-          </template>
+               Plays in place where the provider offers an embed; always able to
+               open the original. Never a copy of the media. -->
+          <CommunityLinkTile v-else-if="item.kind === 'link'" :item="item" />
 
           <!-- Pinned post -->
           <template v-else-if="item.kind === 'post'">

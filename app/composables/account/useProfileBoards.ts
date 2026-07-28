@@ -50,6 +50,8 @@ export function useProfileBoards() {
   /** The signed-in user's own boards (the You tab / board picker). */
   const boards = useState<ProfileBoard[]>('nexow-profile-boards', () => [])
   const itemsByBoard = useState<Record<string, ProfileBoardItem[]>>('nexow-profile-board-items', () => ({}))
+  /** Every saved link across every board, newest first — the "Saved" surface. */
+  const savedLinks = useState<ProfileBoardItem[]>('nexow-saved-links', () => [])
   const loading = ref(false)
 
   function requireUid(): string | null {
@@ -95,6 +97,33 @@ export function useProfileBoards() {
 
   function itemsFor(boardId: string): ProfileBoardItem[] {
     return itemsByBoard.value[boardId] ?? []
+  }
+
+  /** Everything saved from other platforms, across every board, newest first.
+   *  Boards answer "what did I collect about X"; this answers "what did I save
+   *  last night", which is the question you actually have after a week of
+   *  sharing reels in. Bounded — this is a recent feed, not an archive view. */
+  async function loadSavedLinks(limit = 200): Promise<{ error?: string }> {
+    const uid = auth.userId.value
+    if (!uid) {
+      savedLinks.value = []
+      return {}
+    }
+    loading.value = true
+    try {
+      const { data, error: err } = await supabase
+        .from('profile_board_items')
+        .select('*')
+        .eq('profile_id', uid)
+        .eq('kind', 'link')
+        .order('created_at', { ascending: false })
+        .limit(limit)
+      if (err) return { error: message(err, 'Could not load saved links') }
+      savedLinks.value = (data ?? []).map(parseItem)
+      return {}
+    } finally {
+      loading.value = false
+    }
   }
 
   async function createBoard(title: string): Promise<{ board?: ProfileBoard, error?: string }> {
@@ -353,9 +382,11 @@ export function useProfileBoards() {
   return {
     boards,
     itemsByBoard,
+    savedLinks,
     loading,
     loadOwnBoards,
     loadItems,
+    loadSavedLinks,
     itemsFor,
     createBoard,
     renameBoard,

@@ -1,0 +1,125 @@
+// Turning a flat message list into the rows a thread actually renders: day
+// separators, consecutive-run flags, and the parsed body. Shared by the 1:1 DM
+// and the group thread, which had drifted into two different-looking chats.
+//
+// Pure and generic over the message shape — each thread hands in a reader that
+// maps its own row type onto ChatEntry. Day *labels* stay in the components,
+// which have i18n; rows carry the timestamp instead.
+
+import { jumboBody } from '~/utils/community/chatEmoji'
+
+/** The minimum a thread message must expose to be laid out. */
+export interface ChatEntry {
+  id: string
+  senderId: string
+  createdAt: string
+  body: string
+}
+
+export interface BodySegment {
+  type: 'text' | 'link'
+  value: string
+}
+
+export interface BubbleContent {
+  /** Emoji-only art: painted large and chrome-free instead of in a bubble. */
+  jumbo: string | null
+  segments: BodySegment[]
+  images: string[]
+}
+
+export type ChatRow<T> =
+  | { kind: 'date', id: string, at: string }
+  | {
+      kind: 'msg'
+      id: string
+      item: T
+      entry: ChatEntry
+      mine: boolean
+      firstOfGroup: boolean
+      lastOfGroup: boolean
+      /** Landed while the thread was on screen — only these animate in. */
+      animate: boolean
+      content: BubbleContent
+    }
+
+/** Messages closer together than this from one sender collapse into a run. */
+export const GROUP_GAP_MS = 5 * 60_000
+
+const URL_RE = /(https?:\/\/[^\s]+)/g
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif)(\?[^\s]*)?$/i
+
+export function dayKey(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
+
+export function parseBody(body: string): BubbleContent {
+  const jumbo = jumboBody(body)
+  if (jumbo) return { jumbo, segments: [], images: [] }
+
+  const images: string[] = []
+  const segments: BodySegment[] = []
+  let last = 0
+  for (const match of body.matchAll(URL_RE)) {
+    const url = match[0]
+    const start = match.index ?? 0
+    if (start > last) segments.push({ type: 'text', value: body.slice(last, start) })
+    // An image URL becomes the preview below and is dropped from the text —
+    // showing both the raw link and the picture read as a duplicated message.
+    if (IMAGE_RE.test(url)) images.push(url)
+    else segments.push({ type: 'link', value: url })
+    last = start + url.length
+  }
+  if (last < body.length) segments.push({ type: 'text', value: body.slice(last) })
+
+  // Whitespace left stranded by a lifted image URL.
+  while (segments.length && segments[segments.length - 1]!.type === 'text' && !segments[segments.length - 1]!.value.trim()) segments.pop()
+  while (segments.length && segments[0]!.type === 'text' && !segments[0]!.value.trim()) segments.shift()
+
+  return { jumbo: null, segments, images }
+}
+
+export function buildChatRows<T>(
+  items: readonly T[],
+  read: (item: T) => ChatEntry,
+  options: { viewerId: string | null, openedAt: number }
+): ChatRow<T>[] {
+  const rows: ChatRow<T>[] = []
+  let lastDay = ''
+  let prev: ChatEntry | null = null
+
+  const entries = items.map(read)
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!
+    const day = dayKey(entry.createdAt)
+    if (day !== lastDay) {
+      rows.push({ kind: 'date', id: `d-${day}`, at: entry.createdAt })
+      lastDay = day
+      // A separator always breaks the run above it.
+      prev = null
+    }
+    const next = entries[i + 1]
+
+    const samePrev = !!prev && prev.senderId === entry.senderId
+      && Date.parse(entry.createdAt) - Date.parse(prev.createdAt) < GROUP_GAP_MS
+    const sameNext = !!next && next.senderId === entry.senderId
+      && dayKey(next.createdAt) === day
+      && Date.parse(next.createdAt) - Date.parse(entry.createdAt) < GROUP_GAP_MS
+
+    rows.push({
+      kind: 'msg',
+      id: entry.id,
+      item: items[i]!,
+      entry,
+      mine: !!options.viewerId && entry.senderId === options.viewerId,
+      firstOfGroup: !samePrev,
+      lastOfGroup: !sameNext,
+      animate: Date.parse(entry.createdAt) > options.openedAt,
+      content: parseBody(entry.body)
+    })
+    prev = entry
+  }
+
+  return rows
+}

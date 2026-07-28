@@ -132,6 +132,8 @@ watch(
 // Opening a board tab loads its items; a deleted board falls back to the feed.
 watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {
   if (current === 'feed' || current === 'inbox') return
+  // 'saved' is a cross-board view, not a board — it loads itself.
+  if (current === 'saved') return
   if (!boards.some((board) => board.id === current)) {
     innerTab.value = 'feed'
     return
@@ -147,6 +149,7 @@ const tabItems = computed(() => [
     icon: 'i-lucide-at-sign',
     chip: { show: inboxUnread.value > 0 }
   },
+  { value: 'saved', label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' },
   ...boardsStore.boards.value.map((board) => ({
     value: board.id,
     label: board.title,
@@ -335,6 +338,13 @@ onBeforeUnmount(() => observer?.disconnect())
       owner
       class="min-h-0 flex-1"
       @deleted="innerTab = 'feed'"
+      @scroll="onContentScroll"
+    />
+
+    <!-- Everything saved in from other platforms, across every board -->
+    <CommunitySavedLinksGrid
+      v-else-if="!editingProfile && innerTab === 'saved'"
+      class="min-h-0 flex-1"
       @scroll="onContentScroll"
     />
 
