@@ -372,6 +372,16 @@
       "dashboard": "Dashboard",
       "title": "Community",
       "description": "Discover what the Nexow community is building and sharing."
+    },
+    "visibility": {
+      "public": "Public",
+      "followers": "Followers",
+      "contacts": "Contacts",
+      "private": "Only me",
+      "pickerLabel": "Who can see this post",
+      "menuLabel": "Visibility",
+      "changed": "Post visibility set to {tier}",
+      "changeFailed": "Could not change the post visibility"
     }
   }
 }

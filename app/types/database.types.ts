@@ -29,6 +29,7 @@ export interface Database {
           accent_color: string | null
           show_country_on_posts: boolean
           show_accent_on_posts: boolean
+          default_post_visibility: string
           profile_theme_preset: string | null
           // `unknown`, not Json, on the read side: the recursive Json type
           // makes ref/spread instantiation over profile rows explode (TS2589),
@@ -48,6 +49,7 @@ export interface Database {
           accent_color?: string | null
           show_country_on_posts?: boolean
           show_accent_on_posts?: boolean
+          default_post_visibility?: string
           profile_theme_preset?: string | null
           profile_theme?: Json | null
           storage_mode?: string
@@ -64,6 +66,7 @@ export interface Database {
           accent_color?: string | null
           show_country_on_posts?: boolean
           show_accent_on_posts?: boolean
+          default_post_visibility?: string
           profile_theme_preset?: string | null
           profile_theme?: Json | null
           storage_mode?: string
@@ -78,6 +81,7 @@ export interface Database {
           body: string | null
           kind: string
           artifact: Json | null
+          visibility: string
           like_count: number
           comment_count: number
           install_count: number
@@ -91,6 +95,7 @@ export interface Database {
           body?: string | null
           kind?: string
           artifact?: Json | null
+          visibility?: string
           like_count?: number
           comment_count?: number
           install_count?: number
@@ -104,6 +109,7 @@ export interface Database {
           body?: string | null
           kind?: string
           artifact?: Json | null
+          visibility?: string
           like_count?: number
           comment_count?: number
           install_count?: number
@@ -1516,6 +1522,7 @@ export interface Database {
           body: string | null
           kind: string
           artifact: Json | null
+          visibility: string
           created_at: string
           updated_at: string
           like_count: number
@@ -1544,6 +1551,7 @@ export interface Database {
           body: string | null
           kind: string
           artifact: Json | null
+          visibility: string
           created_at: string
           updated_at: string
           like_count: number
@@ -1755,7 +1763,9 @@ export interface Database {
           post_id: string
           post_body: string | null
           post_kind: string
-          post_artifact: Json | null
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          post_artifact: unknown
+          post_visibility: string
           post_created_at: string
           like_count: number
           comment_count: number

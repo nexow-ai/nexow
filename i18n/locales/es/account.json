@@ -842,7 +842,12 @@
       },
       "error": "El traslado falló: {message}",
       "errorNothingLost": "No se perdió nada — tus datos siguen donde estaban.",
-      "errorBotsRemoved": "Tus bots ya fueron pausados y sus credenciales de bróker eliminadas de la nube (no se pueden recuperar). Todo lo demás está donde estaba antes."
+      "errorBotsRemoved": "Tus bots ya fueron pausados y sus credenciales de bróker eliminadas de la nube (no se pueden recuperar). Todo lo demás está donde estaba antes.",
+      "postDefault": {
+        "title": "Audiencia por defecto de las publicaciones",
+        "desc": "Quién puede ver tus nuevas publicaciones salvo que elijas otra audiencia al publicar.",
+        "saveFailed": "No se pudo guardar la audiencia por defecto"
+      }
     },
     "wall": {
       "title": "Bienvenido a Nexow",

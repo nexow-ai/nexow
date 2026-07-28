@@ -20,6 +20,7 @@ import { useWidgetConnectionRows, type VenueRow } from '~/composables/widgets/us
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 import { useConnections } from '~/composables/connections/useConnections'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
@@ -79,6 +80,24 @@ const saving = ref(false)
 const isSelf = computed(() => !!auth.userId.value && auth.userId.value === props.post.profile_id)
 const isPinned = computed(() => !!props.post.pinned_at)
 const wasEdited = computed(() => !!props.post.updated_at && props.post.updated_at !== props.post.created_at)
+
+// Per-post audience. Older snapshots may lack the column → treated as public.
+const postVisibility = computed(() => asPostVisibility(props.post.visibility))
+
+async function changeVisibility(tier: PostVisibility) {
+  if (tier === postVisibility.value) return
+  const { error } = await supabase
+    .from('profile_posts')
+    .update({ visibility: tier })
+    .eq('id', props.post.id)
+  if (error) {
+    notify({ level: 'error', title: t('community.visibility.changeFailed') })
+    return
+  }
+  // Same in-place mutation pattern as the reaction bar's like_count.
+  props.post.visibility = tier
+  notify({ level: 'success', title: t('community.visibility.changed', { tier: t(`community.visibility.${tier}`) }) })
+}
 
 // Widget posts carry a (sanitized) artifact: live preview + import buttons.
 // Import bumps the install counter and re-resolves the sanitized payload
@@ -321,7 +340,20 @@ const overflowMenu = computed(() => {
     { label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink },
     { label: t('community.share.share'), icon: 'i-lucide-share-2', children: shareMenuItems(postSharePayload, { copyLink: false }) }
   ]
-  if (isSelf.value) return [share]
+  if (isSelf.value) {
+    const visibilityChildren = POST_VISIBILITIES.map((tier) => ({
+      label: t(`community.visibility.${tier}`),
+      icon: POST_VISIBILITY_ICONS[tier],
+      type: 'checkbox' as const,
+      checked: postVisibility.value === tier,
+      onSelect: () => { void changeVisibility(tier) }
+    }))
+    return [share, [{
+      label: t('community.visibility.menuLabel'),
+      icon: POST_VISIBILITY_ICONS[postVisibility.value],
+      children: visibilityChildren
+    }]]
+  }
   const report = [{
     label: t('community.report.post'),
     icon: 'i-lucide-flag',
@@ -536,6 +568,12 @@ function commentsLeave(el: Element) {
           {{ formatTime(post.created_at) }}
         </NuxtLink>
         <span v-if="wasEdited" class="shrink-0 text-[11px] italic text-dimmed">· {{ t('community.post.edited') }}</span>
+        <UIcon
+          v-if="postVisibility !== 'public'"
+          :name="POST_VISIBILITY_ICONS[postVisibility]"
+          class="size-3 shrink-0 text-dimmed"
+          :title="$t(`community.visibility.${postVisibility}`)"
+        />
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
         <UButton

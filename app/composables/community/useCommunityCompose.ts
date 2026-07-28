@@ -20,6 +20,7 @@ import { feedWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
+import { asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import { notify } from '~/utils/notify'
 
 type MediaKind = 'image' | 'video'
@@ -53,6 +54,14 @@ export function useCommunityCompose() {
   const body = useState('nexow-community-compose-body', () => '')
   const files = useState<File[]>('nexow-community-compose-files', () => [])
   const artifact = useState<PostArtifact | null>('nexow-community-compose-artifact', () => null)
+  // Audience for the next post. null = follow the account default (Account →
+  // Privacy); picking a tier in the composer overrides it for this draft only.
+  const visibilityOverride = useState<PostVisibility | null>('nexow-community-compose-visibility', () => null)
+  const visibility = computed<PostVisibility>({
+    get: () => visibilityOverride.value
+      ?? asPostVisibility(auth.profile.value?.default_post_visibility),
+    set: (value) => { visibilityOverride.value = value }
+  })
   const posting = ref(false)
 
   const canPost = computed(() =>
@@ -137,6 +146,7 @@ export function useCommunityCompose() {
     body.value = ''
     files.value = []
     artifact.value = null
+    visibilityOverride.value = null
   }
 
   function open() {
@@ -204,7 +214,8 @@ export function useCommunityCompose() {
           profile_id: uid,
           body: text || null,
           kind: artifactRow ? 'widget' : 'text',
-          artifact: artifactRow ? (artifactRow as unknown as Json) : null
+          artifact: artifactRow ? (artifactRow as unknown as Json) : null,
+          visibility: visibility.value
         })
         .select()
         .single()
@@ -245,6 +256,7 @@ export function useCommunityCompose() {
     body,
     files,
     artifact,
+    visibility,
     posting,
     canPost,
     addFiles,

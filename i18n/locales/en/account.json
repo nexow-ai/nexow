@@ -842,7 +842,12 @@
       },
       "error": "The move failed: {message}",
       "errorNothingLost": "Nothing was lost — your data is where it was before.",
-      "errorBotsRemoved": "Your bots were already paused and their broker credentials deleted from the cloud (they cannot be recovered). Everything else is where it was before."
+      "errorBotsRemoved": "Your bots were already paused and their broker credentials deleted from the cloud (they cannot be recovered). Everything else is where it was before.",
+      "postDefault": {
+        "title": "Default post audience",
+        "desc": "Who can see new posts unless you pick a different audience in the composer.",
+        "saveFailed": "Could not save the default audience"
+      }
     },
     "wall": {
       "title": "Welcome to Nexow",

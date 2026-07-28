@@ -25,6 +25,8 @@ export interface Profile {
   accent_color: string | null
   show_country_on_posts: boolean
   show_accent_on_posts: boolean
+  /** Default audience for new posts ('public' | 'followers' | 'contacts' | 'private'). */
+  default_post_visibility: string
   profile_theme_preset: string | null
   /** Full appearance snapshot (canonicalLook) — sanitized client-side on read. */
   profile_theme: Json | null

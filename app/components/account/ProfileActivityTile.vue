@@ -12,6 +12,9 @@ import {
 } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
+import { notify } from '~/utils/notify'
+import type { Database } from '~/types/database.types'
 import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -75,6 +78,34 @@ const isWidget = computed(() => props.item.post_kind === 'widget')
 // missing or unparsable — the plain "Widget" chip stays as the fallback.
 const widgetArtifact = computed(() => isWidget.value ? parseWidgetArtifact(props.item.post_artifact) : null)
 const widgetModalOpen = ref(false)
+
+// Owner audience control on own post tiles (the You tab is the owner's home
+// feed); read-only viewers just see the tier icon on restricted posts.
+const supabase = useSupabaseClient<Database>()
+const postVisibility = computed(() => asPostVisibility(props.item.post_visibility))
+const canEditVisibility = computed(() => props.removable && props.item.activity_type === 'post')
+
+const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
+  label: t(`community.visibility.${tier}`),
+  icon: POST_VISIBILITY_ICONS[tier],
+  type: 'checkbox' as const,
+  checked: postVisibility.value === tier,
+  onSelect: () => { void changeVisibility(tier) }
+})))
+
+async function changeVisibility(tier: PostVisibility) {
+  if (tier === postVisibility.value) return
+  const { error } = await supabase
+    .from('profile_posts')
+    .update({ visibility: tier })
+    .eq('id', props.item.post_id)
+  if (error) {
+    notify({ level: 'error', title: t('community.visibility.changeFailed') })
+    return
+  }
+  props.item.post_visibility = tier
+  notify({ level: 'success', title: t('community.visibility.changed', { tier: t(`community.visibility.${tier}`) }) })
+}
 
 const typeMeta = computed(() => {
   switch (props.item.activity_type) {
@@ -163,7 +194,24 @@ function relativeTime(value: string): string {
           <template v-else>{{ actionText }}</template>
         </span>
         <span class="shrink-0">· {{ relativeTime(item.activity_at) }}</span>
+        <UIcon
+          v-if="postVisibility !== 'public' && item.activity_type === 'post'"
+          :name="POST_VISIBILITY_ICONS[postVisibility]"
+          class="size-3 shrink-0"
+          :title="$t(`community.visibility.${postVisibility}`)"
+        />
       </div>
+      <UDropdownMenu v-if="canEditVisibility" :items="visibilityItems" :content="{ align: 'end' }">
+        <UButton
+          :icon="POST_VISIBILITY_ICONS[postVisibility]"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          class="shrink-0 opacity-60 transition-opacity hover:opacity-100"
+          :aria-label="t('community.visibility.menuLabel')"
+        />
+      </UDropdownMenu>
       <UButton
         v-if="removable && item.activity_type === 'post'"
         icon="i-lucide-trash-2"
