@@ -17,6 +17,7 @@ const {
 
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
+const shareHost = useShareHost()
 
 // Drop targets for the canvas "drag a widget onto another screen" gesture. The
 // tabs only register themselves and paint the highlight; the box's drag engine
@@ -137,6 +138,14 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         icon: 'i-lucide-pencil',
         disabled: d.locked,
         onSelect: () => openEditor(d)
+      },
+      {
+        // Share the screen from the tab it lives on, rather than making people
+        // save it to the Library first and find it there.
+        label: t('common.share'),
+        icon: 'i-lucide-share-2',
+        disabled: !d.widgets.length,
+        onSelect: () => { void shareHost.shareLiveScreen(d) }
       },
       {
         label: t('screens.remove', { name: d.name }),
