@@ -121,6 +121,8 @@ const parsed = computed(() =>
 
 <style scoped>
 .release-banner {
+  max-height: min(34rem, calc(100vh - 2rem - env(safe-area-inset-bottom)));
+  max-height: min(34rem, calc(100dvh - 2rem - env(safe-area-inset-bottom)));
   filter: drop-shadow(0 28px 60px -28px color-mix(in oklch, var(--ui-primary) 70%, transparent));
 }
 
@@ -160,6 +162,7 @@ const parsed = computed(() =>
   padding: 1px;
   overflow: hidden;
   isolation: isolate;
+  max-height: inherit;
 }
 .release-orbit-wrap::before {
   content: '';
@@ -182,6 +185,10 @@ const parsed = computed(() =>
 .release-shell {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  min-height: 0;
   overflow: hidden;
   border-radius: calc(1.25rem - 1px);
   background:
@@ -288,12 +295,18 @@ const parsed = computed(() =>
 }
 
 .release-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
   margin: 0;
   padding: 0 0.85rem 0.85rem;
   list-style: none;
+  scrollbar-width: thin;
 }
 
 .release-item {
@@ -344,12 +357,60 @@ const parsed = computed(() =>
 }
 
 .release-foot {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.65rem 0.85rem 0.85rem;
   border-top: 1px solid color-mix(in oklch, var(--ui-border) 80%, transparent);
+}
+
+@media (max-width: 640px) {
+  .release-banner {
+    left: max(0.75rem, env(safe-area-inset-left));
+    right: max(0.75rem, env(safe-area-inset-right));
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    width: auto;
+    max-height: calc(100vh - 1.5rem - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom));
+  }
+
+  .release-head {
+    padding: 0.8rem 0.8rem 0.6rem;
+    gap: 0.6rem;
+  }
+
+  .release-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+  }
+
+  .release-list {
+    gap: 0.38rem;
+    padding: 0 0.7rem 0.7rem;
+  }
+
+  .release-item {
+    gap: 0.55rem;
+    padding: 0.48rem 0.55rem;
+    border-radius: 0.75rem;
+  }
+
+  .item-icon {
+    width: 1.55rem;
+    height: 1.55rem;
+  }
+
+  .item-text {
+    font-size: 0.68rem;
+    line-height: 1.35;
+  }
+
+  .release-foot {
+    padding: 0.55rem 0.7rem 0.7rem;
+  }
 }
 
 .release-link {
