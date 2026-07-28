@@ -30,7 +30,8 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
-import { registerWorkspacesAdopter } from '~/sync/replicator'
+import { cloudHydrated, registerWorkspacesAdopter } from '~/sync/replicator'
+import { isCloudMode } from '~/sync/mode'
 import { queueLayoutPush } from '~/sync/layoutSync'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
@@ -1259,6 +1260,28 @@ export function useDashboards() {
    * workspace's screen is placed, and treating it as an orphan would archive a live widget.
    */
   async function recoverOrphanWidgets(): Promise<number> {
+    // A widget is an "orphan" only relative to the ACCOUNT's layout — and recovery
+    // DELETES the record it rescues. On a second device the two halves of a new
+    // widget arrive over different channels: the docs (chat, versions) can land
+    // seconds before the layout blob that places them. Sweeping in that window
+    // classifies a widget another device just built as an orphan, archives it, and
+    // tombstones its head + versions + chat + state + thumbnail + links — which
+    // replicates back and empties the widget on the device that made it. That is the
+    // "I built it on my phone and the desktop ate it" failure.
+    //
+    // So the layout must be provably current before anything is judged unplaced:
+    //  * the doc cache must hold a complete hydration (a partial one hides records
+    //    AND placements alike);
+    //  * no gesture may be in flight, since an adoption parked behind one leaves
+    //    `workspaces` deliberately stale;
+    //  * and the authoritative row is re-read here, not assumed. If that read fails
+    //    we do nothing: a missed orphan is a stray record, a wrong sweep is lost work.
+    if (isCloudMode()) {
+      if (!cloudHydrated().value) return 0
+      if (isGesturing()) return 0
+      const { ensureLayoutFresh } = await import('~/sync/layoutSync')
+      if (!(await ensureLayoutFresh())) return 0
+    }
     const placed = new Set<string>()
     for (const ws of workspaces.value) {
       for (const d of ws.dashboards) {

@@ -77,11 +77,13 @@ ${CARD_CODE}
 function linkConfig(item: ProfileBoardItem): LinkConfig | null {
   const url = item.url?.trim()
   if (!url) return null
+  // Prefer the resolved URL throughout: a vm.tiktok.com short link carries no
+  // video id, so the player can only be built from the canonical one — and it
+  // is the better label too when the page gave us no title.
+  const resolved = item.meta?.canonicalUrl?.trim() || url
   return {
-    // Prefer the resolved URL: a vm.tiktok.com short link carries no video id,
-    // so the player can only be built from the canonical one.
-    url: item.meta?.canonicalUrl || url,
-    title: short(item.meta?.title) || short(url, 60),
+    url: resolved,
+    title: short(item.meta?.title) || short(resolved, 60),
     provider: item.meta?.provider || 'web',
     author: short(item.meta?.authorName, 40)
   }
