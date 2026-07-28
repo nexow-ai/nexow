@@ -31,8 +31,29 @@ body,
   height: 100%;
 }
 
+/* Mobile browsers resolve `height: 100%` against the LARGE viewport — the one you
+   get with the URL bar collapsed — so the app shell is taller than what's on
+   screen and its bottom row (the dock, a widget's lower edge) hides behind the
+   browser chrome until you scroll, which this app never does. `dvh` tracks the
+   viewport as that chrome shows and hides, and re-resolves on rotation instead of
+   holding the pre-rotate height. Kept behind @supports so it's a pure upgrade. */
+@supports (height: 100dvh) {
+  html,
+  body,
+  #__nuxt {
+    height: 100dvh;
+  }
+}
+
 body {
   overflow: hidden;
+  /* The app owns every scroller it has; letting a swipe that runs off the end of
+     one chain up to the document invites pull-to-refresh to reload the page (and
+     drop unsaved canvas state) mid-gesture. */
+  overscroll-behavior: none;
+  /* Landscape on iOS otherwise inflates text in some containers, quietly breaking
+     the pixel geometry the canvas lays boxes out with. */
+  -webkit-text-size-adjust: 100%;
 }
 
 /* Thin, unobtrusive scrollbars that fade into the surface and pick up the
@@ -579,28 +600,50 @@ html.dark .shiki span,
 }
 
 /* Message bubbles. Mine = accent slab; theirs = elevated glass. Both gain a
-   soft outer glow in CRT mode. */
+   soft outer glow in CRT mode.
+ *
+ * Width is capped by the row wrapper (max-w-[80%]) — a second percentage cap
+ * here would compound with it and squeeze long lines into a narrow column.
+ * `overflow-wrap: anywhere` alone handles unbreakable strings; pairing it with
+ * the legacy `word-break: break-word` also chopped ordinary words mid-word. */
 .dm-bubble {
   position: relative;
-  max-width: 80%;
+  max-width: 100%;
   border-radius: 1.05rem;
   padding: 0.4rem 0.7rem;
   font-size: 0.8125rem;
-  line-height: 1.35;
-  word-break: break-word;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 .dm-bubble-me {
   background: var(--dm-accent);
   color: var(--ui-bg);
-  border-bottom-right-radius: 0.3rem;
 }
 .dm-bubble-them {
   background: color-mix(in oklch, var(--ui-bg-elevated) 92%, transparent);
   color: var(--ui-text-highlighted);
   border: 1px solid var(--ui-border);
-  border-bottom-left-radius: 0.3rem;
 }
+
+/* Corner shaping across a consecutive run: one tail on the last line, and a
+   tucked-in corner on every line that continues a run — so four messages in a
+   row read as one column instead of four identical tailed slabs. */
+.dm-bubble-me.dm-bubble-tail { border-bottom-right-radius: 0.3rem; }
+.dm-bubble-them.dm-bubble-tail { border-bottom-left-radius: 0.3rem; }
+.dm-bubble-me.dm-bubble-mid { border-top-right-radius: 0.35rem; }
+.dm-bubble-them.dm-bubble-mid { border-top-left-radius: 0.35rem; }
+
+/* Emoji-art stickers: the glyphs are the message, so no slab around them. */
+.dm-sticker {
+  font-size: 2.5rem;
+  line-height: 1.15;
+  letter-spacing: 0.05em;
+  padding: 0.1rem 0.15rem;
+}
+.dm-crt .dm-sticker {
+  filter: drop-shadow(0 0 10px color-mix(in oklch, var(--dm-accent) 35%, transparent));
+}
+
 .dm-crt .dm-bubble-me {
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--dm-accent) 45%, transparent),

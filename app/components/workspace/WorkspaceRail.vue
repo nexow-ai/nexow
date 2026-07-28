@@ -25,6 +25,13 @@ const {
 } = useDashboards()
 
 const { railOpen, railAutoHide, toggleAutoHide } = useWorkspaceRail()
+
+// Drop targets for the canvas "drag a widget onto another workspace" gesture: the
+// widget lands on whichever screen of that workspace this window last had open.
+// The rail only registers itself + paints the highlight; the box's drag engine
+// owns the hit-testing and the move (see useWidgetTeleport).
+const teleport = useWidgetTeleport()
+const teleportArmed = computed(() => !!teleport.dragging.value)
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
@@ -349,9 +356,12 @@ onBeforeUnmount(() => {
 const docked = computed(() => railOpen.value && !railAutoHide.value)
 
 // The overlay is on-screen when the rail is enabled and either docked, revealed by
-// hover, or kept open by its own menu.
+// hover, or kept open by its own menu. A widget drag also slides it in: the squares
+// are its drop targets, and a captured pointer never fires the hover that would
+// reveal them.
 const railVisible = computed(
-  () => railOpen.value && (!railAutoHide.value || revealed.value || railMenuOpen.value)
+  () => railOpen.value
+    && (!railAutoHide.value || revealed.value || railMenuOpen.value || teleportArmed.value)
 )
 </script>
 
@@ -392,12 +402,18 @@ const railVisible = computed(
         <template #anchor>
           <UTooltip :text="displayName(ws)" :content="{ side: 'right' }" :disabled="editingId === ws.id">
             <button
+              :ref="teleport.zoneRef('workspace', ws.id)"
               type="button"
               draggable="true"
-              class="chrome-tab-rail shrink-0 cursor-grab text-xs font-semibold uppercase active:cursor-grabbing"
+              class="chrome-tab-rail shrink-0 cursor-grab text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
               :class="[
                 ws.id === activeWorkspaceId ? 'chrome-tab-rail--active' : 'text-muted hover:text-default',
-                draggingId === ws.id ? 'opacity-50' : ''
+                draggingId === ws.id ? 'opacity-50' : '',
+                teleport.isOver('workspace', ws.id)
+                  ? 'rail-square--drop-active'
+                  : teleportArmed && ws.id !== activeWorkspaceId
+                    ? 'rail-square--drop-armed'
+                    : ''
               ]"
               :aria-label="displayName(ws)"
               @click="setActiveWorkspace(ws.id)"
@@ -536,3 +552,36 @@ const railVisible = computed(
     @mouseleave="scheduleHideRail"
   />
 </template>
+
+<style scoped>
+/* A widget is in flight: every other workspace offers itself as a landing pad. */
+.rail-square--drop-armed {
+  border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 8%, transparent);
+}
+
+/* …and the one under the pointer commits to it. */
+.rail-square--drop-active {
+  border-color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 22%, transparent);
+  color: var(--ui-primary);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  animation: rail-square-drop-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes rail-square-drop-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--ui-primary) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-square--drop-active {
+    animation: none;
+  }
+}
+</style>

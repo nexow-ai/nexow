@@ -18,6 +18,13 @@ const {
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 
+// Drop targets for the canvas "drag a widget onto another screen" gesture. The
+// tabs only register themselves and paint the highlight; the box's drag engine
+// owns the hit-testing and the move (see useWidgetTeleport).
+const teleport = useWidgetTeleport()
+/** A widget is in flight: show every tab as a landing pad, not just on hover. */
+const teleportArmed = computed(() => !!teleport.dragging.value)
+
 // Responsive overflow: the composable decides which tabs fit; the hidden mirror
 // below feeds it each tab's natural width. lock()/unlock() freeze that decision
 // while a drag / rename / overflow popover is in flight so tabs don't reshuffle.
@@ -268,11 +275,17 @@ onBeforeUnmount(() => {
 
       <div
         v-else
+        :ref="teleport.zoneRef('screen', d.id)"
         draggable="true"
-        class="chrome-tab-screen min-w-0 shrink px-2.5 text-sm"
+        class="chrome-tab-screen min-w-0 shrink px-2.5 text-sm transition-colors"
         :class="[
           d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
+          teleport.isOver('screen', d.id)
+            ? 'screen-tab--drop-active'
+            : teleportArmed && d.id !== activeId
+              ? 'screen-tab--drop-armed'
+              : '',
           'cursor-grab active:cursor-grabbing'
         ]"
         @contextmenu.prevent.stop="onTabContextMenu($event, d)"
@@ -376,3 +389,35 @@ onBeforeUnmount(() => {
     />
   </nav>
 </template>
+
+<style scoped>
+/* A widget is being dragged: every other screen offers itself as a landing pad. */
+.screen-tab--drop-armed {
+  border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 7%, transparent);
+}
+
+/* …and the one under the pointer commits to it. */
+.screen-tab--drop-active {
+  border-color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 20%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  animation: screen-tab-drop-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes screen-tab-drop-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--ui-primary) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-tab--drop-active {
+    animation: none;
+  }
+}
+</style>

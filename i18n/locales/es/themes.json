@@ -107,7 +107,7 @@
         "accent": "Acento"
       },
       "minWidthTitle": "Ancho mínimo de widget",
-      "minWidthHint": "En pantallas pequeñas, los widgets dejan de encogerse en este ancho y pasan a la fila siguiente.",
+      "minWidthHint": "En pantallas pequeñas, los widgets dejan de encogerse en este ancho y pasan a la fila siguiente. En el móvil siempre se apilan, elijas lo que elijas aquí.",
       "minWidth": {
         "off": "Desactivado"
       },
@@ -183,6 +183,11 @@
       "invalidJson": "JSON no válido",
       "couldNotReadFile": "No se pudo leer el archivo",
       "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado."
-    }
+    },
+    "shareUpdate": "Compartir actualización",
+    "shareSummary": "Comparte los colores, tipografías y espaciado de este tema",
+    "discoverMovedTitle": "Los temas de la comunidad están en el Marketplace",
+    "discoverMovedBody": "Los temas ahora están en el mismo catálogo que los widgets, pantallas, bots y agentes — con historial de versiones, crédito a su creador y la opción de ser gratuitos o tener precio en USDC.",
+    "browseMarketplace": "Explorar temas"
   }
 }

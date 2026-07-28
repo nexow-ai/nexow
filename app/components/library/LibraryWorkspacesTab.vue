@@ -9,6 +9,7 @@ import { notify } from '~/utils/notify'
 import type { WorkspaceLibraryEntry } from '~/widgets/db'
 import { screenBoxes } from '~/marketplace/assetTypes'
 import { detectPayloadConnectors } from '~/composables/marketplace/useAssetPublish'
+import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 
 const { t } = useI18n({ useScope: 'global' })
 const { workspaces, activeWorkspaceId, setActiveWorkspace, addWidget, activeDashboard } = useDashboards()
@@ -17,7 +18,7 @@ const {
 } = useWorkspaceLibrary()
 const { installWorkspace } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
-const { userId, profile, isAuthenticated } = useAuth()
+const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
 
 const busy = ref<string | null>(null)
@@ -72,31 +73,18 @@ const publishTarget = ref<WorkspaceLibraryEntry | null>(null)
 const publishOpen = ref(false)
 
 function openPublish(entry: WorkspaceLibraryEntry) {
-  if (!userId.value) {
-    // Claims can lag the live session by a beat — only prompt when truly signed out.
-    if (!isAuthenticated.value) openAuth('email')
-    return
-  }
+  if (!requireAccount()) return
   publishTarget.value = entry
   publishOpen.value = true
 }
 
-const originIsMine = computed(() => {
-  const origin = publishTarget.value?.origin
-  return !!origin && !!userId.value && origin.authorId === userId.value
-})
+const originIsMine = computed(() => isMine(publishTarget.value?.origin))
 
 const publishWidgetCount = computed(() =>
   (publishTarget.value?.screens ?? []).reduce((n, s) => n + s.widgets.length, 0)
 )
 
-async function onPublish(meta: {
-  description: string
-  category: string
-  tags: string[]
-  body: string
-  shareToFeed: boolean
-}) {
+async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
   const { result, error } = await publish({
@@ -113,16 +101,18 @@ async function onPublish(meta: {
     connectors: detectPayloadConnectors(entry.screens),
     parentAssetId: entry.origin?.assetId ?? null,
     body: meta.body,
-    shareToFeed: meta.shareToFeed
+    shareToFeed: meta.shareToFeed,
+    priceUsdc: meta.priceUsdc,
+    sellerWallet: meta.sellerWallet
   })
   if (error || !result) {
     if (error === 'notSignedIn') openAuth('email')
-    else notify({ level: 'error', title: t('marketplace.publish.failed') })
+    else notify({ level: 'error', title: t(`marketplace.publish.error.${error ?? 'failed'}`, t('marketplace.publish.failed')) })
     return
   }
   await stampWorkspaceOrigin(
     entry.id,
-    originFromPublish('workspace', result, profile.value?.username ?? '', entry.origin),
+    originFromPublish('workspace', result, username.value, entry.origin),
     { description: meta.description, category: meta.category, tags: meta.tags }
   )
   publishOpen.value = false
@@ -293,7 +283,7 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
     @confirm="confirmDelete"
   />
 
-  <MarketplacePublishAssetModal
+  <MarketplaceShareAssetModal
     v-model:open="publishOpen"
     kind="workspace"
     :title="publishTarget?.title ?? ''"
@@ -304,6 +294,7 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
     :tags="publishTarget?.meta?.tags"
     :origin="publishTarget?.origin ?? null"
     :origin-is-mine="originIsMine"
+    :saved-wallet="savedWallet"
     :publishing="publishing"
     @publish="onPublish"
   />

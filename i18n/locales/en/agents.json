@@ -171,6 +171,11 @@
       "empty": "Nothing stored yet — the agent writes here with memory_write.",
       "clear": "Clear",
       "save": "Save"
+    },
+    "share": {
+      "tooltip": "Publish this agent to the marketplace — free or priced in USDC",
+      "summary": "{harnesses} of {total} harnesses · {tools} tool families",
+      "nothing": "Give this agent instructions or switch on a harness before sharing it"
     }
   }
 }

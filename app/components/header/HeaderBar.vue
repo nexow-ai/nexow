@@ -120,9 +120,12 @@ function scheduleHideHeader() {
   hideTimer = setTimeout(() => { revealed.value = false; hideTimer = null }, 150)
 }
 
-// Keep the bar shown while its own menu is open so the toggle stays clickable.
+// Keep the bar shown while its own menu is open so the toggle stays clickable —
+// and while a widget is being dragged, since the screen tabs are its drop targets
+// and a captured pointer never fires the hover that would reveal them.
+const { dragging: teleportDragging } = useWidgetTeleport()
 const headerVisible = computed(
-  () => !autoHide.value || revealed.value || headerMenuOpen.value
+  () => !autoHide.value || revealed.value || headerMenuOpen.value || !!teleportDragging.value
 )
 
 onMounted(() => {

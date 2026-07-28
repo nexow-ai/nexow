@@ -31,6 +31,9 @@ export interface Profile {
   /** Full appearance snapshot (canonicalLook) — sanitized client-side on read. */
   profile_theme: Json | null
   storage_mode: string
+  /** Solana address the marketplace pays this author's sales into. Remembered on
+   *  the first paid listing so later share dialogs prefill it. */
+  payout_wallet: string | null
   updated_at: string
 }
 

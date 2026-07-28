@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market'
 
 export interface RateRule {
   limit: number
@@ -44,7 +44,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // Secrets vault (cloud mode) — auth-gated, user-initiated (saving a connection's
   // credentials / the BYOK key, deleting on disconnect). Infrequent by nature, so a
   // tight auth-like budget keeps the encrypt/decrypt path from being hammered.
-  vault: { limit: 30, windowMs: 60_000 }
+  vault: { limit: 30, windowMs: 60_000 },
+  // Marketplace checkout: the Solana RPC proxy (a purchase makes ~4 calls) plus the
+  // payment verifier, which polls while a transaction confirms. Connection-like,
+  // because that is what it is — an outbound proxy to a third-party endpoint.
+  market: { limit: 120, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -69,7 +73,10 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   billing: 8 * 1024,
   // A vault body is one secret value (≤ 32KB per-field cap) plus JSON envelope,
   // or a small list of names to delete.
-  vault: 64 * 1024
+  vault: 64 * 1024,
+  // A JSON-RPC envelope (method + a couple of base58 params) or an order id plus a
+  // transaction signature — all tiny.
+  market: 16 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -128,6 +135,7 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/billing/webhook')) return null
   if (p.startsWith('/api/billing/')) return 'billing'
   if (p.startsWith('/api/vault/')) return 'vault'
+  if (p.startsWith('/api/marketplace/')) return 'market'
   if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'

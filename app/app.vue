@@ -11,6 +11,10 @@ useAppearance()
 // "one panel at a time" after the first profile visit or account switch.
 usePanelBehavior()
 
+// Arm App Lock before anything under it paints: the synchronous localStorage
+// hint puts the glass up on the very first client render of a locked device.
+useAppLock().initAppLock()
+
 const toaster = { position: 'bottom-left' as const }
 </script>
 
@@ -24,5 +28,6 @@ const toaster = { position: 'bottom-left' as const }
     <WidgetsGhostFly />
     <HeaderScreenCaptureCropOverlay />
     <UiReportBugModal />
+    <AccountAppLockOverlay />
   </UApp>
 </template>

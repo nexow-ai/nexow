@@ -60,6 +60,7 @@ const RPM_ENV: Record<GuardScope, string> = {
   bot: 'NEXOW_BOT_RPM',
   embed: 'NEXOW_EMBED_RPM',
   billing: 'NEXOW_BILLING_RPM',
+  market: 'NEXOW_MARKET_RPM',
   vault: 'NEXOW_VAULT_RPM'
 }
 

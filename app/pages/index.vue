@@ -4,6 +4,16 @@
 // the boot splash covers the page; 'wall' and 'error' render their own surfaces.
 const { t } = useI18n()
 const { bootState, bootError, retryBoot } = useAppBoot()
+const { resumePendingShare } = useShareTarget()
+
+// A share can get stranded here: email-confirmation links always land on '/',
+// so a signed-out share sheet → sign up → confirm round trip loses the /share
+// route (the payload itself survives in sessionStorage). Hand it back once the
+// session is up — waiting for 'ready' keeps this clear of the PKCE code
+// exchange that runs on this very route.
+watch(bootState, (state) => {
+  if (state === 'ready') void resumePendingShare()
+}, { immediate: true })
 
 useHead({
   title: 'Nexow'

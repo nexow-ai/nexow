@@ -2,6 +2,8 @@
   "common": {
     "close": "Close",
     "cancel": "Cancel",
-    "reportBug": "Report a bug"
+    "reportBug": "Report a bug",
+    "share": "Share",
+    "save": "Save"
   }
 }

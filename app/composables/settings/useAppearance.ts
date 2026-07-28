@@ -63,9 +63,12 @@ export type WidgetRadiusKey = keyof typeof WIDGET_RADII
 
 // Minimum widget width, in pixels: on a screen too narrow to keep every widget
 // this wide, the free canvas reflows into a wrapping flex layout (see
-// computeFlowLayout). `off` (0) disables the reflow entirely — widgets just scale
-// down as before. `md` (240) is a readable default that still fits two columns on
-// most tablets. Consumed in JS by the canvas layout, not as a CSS variable.
+// computeFlowLayout). `off` (0) disables the WIDTH-driven reflow — widgets just
+// scale down as before — but not the device-driven one: a phone always wraps,
+// because a desktop-authored screen projected onto a handset as a free canvas is
+// a grid of unreadable slivers no setting can rescue (see DashboardCanvas).
+// `md` (240) is a readable default that still fits two columns on most tablets.
+// Consumed in JS by the canvas layout, not as a CSS variable.
 export const MIN_WIDGET_WIDTHS = {
   off: 0, sm: 180, md: 240, lg: 320
 } as const

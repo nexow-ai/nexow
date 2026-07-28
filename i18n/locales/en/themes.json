@@ -107,7 +107,7 @@
         "accent": "Accent"
       },
       "minWidthTitle": "Minimum widget width",
-      "minWidthHint": "On small screens, widgets stop shrinking at this width and wrap onto the next row.",
+      "minWidthHint": "On small screens, widgets stop shrinking at this width and wrap onto the next row. Phones always wrap, whatever you pick here.",
       "minWidth": {
         "off": "Off"
       },
@@ -183,6 +183,11 @@
       "invalidJson": "Invalid JSON",
       "couldNotReadFile": "Could not read file",
       "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default."
-    }
+    },
+    "shareUpdate": "Share update",
+    "shareSummary": "Shares this theme’s colours, fonts and spacing",
+    "discoverMovedTitle": "Community themes live in the Marketplace",
+    "discoverMovedBody": "Themes now sit in the same catalogue as widgets, screens, bots and agents — with version history, credit to their creator, and the option to be free or priced in USDC.",
+    "browseMarketplace": "Browse themes"
   }
 }

@@ -218,6 +218,20 @@
     outline: 2px solid var(--nexow-splash-fill, #000000);
     outline-offset: 2px;
   }
+  /* Short viewport (a phone on its side, a split-screen tab): the fixed-size mark
+     cluster plus a consent card pinned 148px below centre runs off the bottom.
+     Scale the cluster down and dock the card to the floor instead. */
+  @media (max-height: 560px) {
+    #nexow-splash.nexow-splash--rounded .nexow-splash__mark-wrap { width: 72px; height: 72px; }
+    .nexow-splash__mark { width: 44px; height: 44px; }
+    .nexow-splash__inner { gap: 10px; transform: none; }
+    .nexow-splash__consent {
+      top: auto;
+      bottom: max(12px, env(safe-area-inset-bottom, 0px));
+      padding: 10px 14px 12px;
+    }
+    .nexow-splash__consent-text { margin-bottom: 8px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     #nexow-splash { transition: opacity 0.2s linear; }
     .nexow-splash__field { display: none; }
@@ -322,6 +336,7 @@
       return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
     }
     const startField = () => {
+      if (stopField) return
       const field = splash.querySelector('.nexow-splash__field')
       const ctx = field?.getContext?.('2d')
       if (!field || !ctx || prefersReducedMotion) return
@@ -334,18 +349,36 @@
 
       let vw = 0
       let vh = 0
+      // Measure the CANVAS, never the window. On a phone the two disagree often
+      // and badly — the collapsing URL bar, a rotation the browser hasn't finished
+      // laying out, a tab restored after the screen locked — and sizing the
+      // backing store from a stale window reading is exactly what leaves the
+      // loader stretched, with its light off-centre, when the app comes back from
+      // the background. The element is inset:0 on a fixed overlay, so its own box
+      // is always the truth, and a ResizeObserver catches every change the
+      // `resize` event misses (including the ones fired while hidden).
       const resize = () => {
+        const w = field.clientWidth
+        const h = field.clientHeight
+        if (!w || !h) return
         const dpr = Math.min(window.devicePixelRatio || 1, 2)
-        vw = window.innerWidth
-        vh = window.innerHeight
-        field.width = Math.round(vw * dpr)
-        field.height = Math.round(vh * dpr)
-        field.style.width = vw + 'px'
-        field.style.height = vh + 'px'
+        const bw = Math.round(w * dpr)
+        const bh = Math.round(h * dpr)
+        if (w === vw && h === vh && field.width === bw && field.height === bh) return
+        vw = w
+        vh = h
+        field.width = bw
+        field.height = bh
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       }
       resize()
+      let ro = null
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(resize)
+        ro.observe(field)
+      }
       window.addEventListener('resize', resize, { passive: true })
+      window.addEventListener('orientationchange', resize, { passive: true })
 
       let pointerX = vw / 2
       let pointerY = vh / 2
@@ -363,6 +396,10 @@
       let running = true
       const draw = (now) => {
         if (!running) return
+        // A frame can land before the observer has caught a resize (first paint,
+        // the tick right after a rotation) — re-check cheaply rather than draw
+        // into a canvas whose backing store no longer matches its box.
+        if (field.clientWidth !== vw || field.clientHeight !== vh) resize()
         ctx.clearRect(0, 0, vw, vh)
 
         // Auto-drift target when the pointer hasn't moved recently, so the field
@@ -424,8 +461,13 @@
       stopField = () => {
         running = false
         if (raf) cancelAnimationFrame(raf)
+        ro?.disconnect()
         window.removeEventListener('resize', resize)
+        window.removeEventListener('orientationchange', resize)
         window.removeEventListener('pointermove', onMove)
+        // Cleared so a later nexowSplashRestore() can start a fresh field (the
+        // idempotence guard at the top keys off this being null).
+        stopField = null
       }
     }
 
@@ -529,6 +571,16 @@
 
     ensureTick()
     startField()
+
+    // Coming back from a locked screen or another app: rAF was parked for however
+    // long the device was away, so the animation clock is stale and the viewport
+    // may have changed (or rotated) while nothing could observe it. Re-arm both
+    // rather than letting the first frame back extrapolate from an old timestamp.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return
+      lastTick = performance.now()
+      ensureTick()
+    })
 
     const CONSENT_KEY = 'nexow-cookie-consent'
     const CONSENT_EVENT = 'nexow:cookie-consent'

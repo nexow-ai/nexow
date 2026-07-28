@@ -33,6 +33,7 @@ import type { ProcessorKind } from '~/bots/contract'
 import type { BotStarter, StarterRequirement } from '~/bots/starters'
 import { buildBotMonitor } from '~/bots/monitorWidgets'
 import { botAssetPayload } from '~/marketplace/botAssets'
+import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import BotsMissionControl from './mission-control/BotsMissionControl.vue'
 import BotsFleetMonitor from './mission-control/BotsFleetMonitor.vue'
 import BotsWelcomeShowcase from './BotsWelcomeShowcase.vue'
@@ -466,19 +467,21 @@ async function createMonitor(c: BotRow) {
 // (botAssetPayload): no connection ids, no wallet addresses, no webhook/db sinks.
 // Installers get it paused and wire in their own.
 const { publish, publishing } = useAssetPublish()
+const { savedWallet, requireAccount } = useShareDialog()
 // shallowRef: a deep ref over a Database Row type recurses through its Json
 // columns and trips TS2589; the target is only ever swapped whole anyway.
 const publishTarget = shallowRef<BotRow | null>(null)
 const publishOpen = ref(false)
 
 function publishBot(c: BotRow) {
+  if (!requireAccount()) return
   publishTarget.value = c
   publishOpen.value = true
 }
 
 const publishSummary = computed(() => (publishTarget.value ? rowSummary(publishTarget.value) : ''))
 
-async function onPublishBot(meta: { description: string; category: string; tags: string[] }) {
+async function onPublishBot(meta: ShareMeta) {
   const target = publishTarget.value
   if (!target) return
   const payload = botAssetPayload(target)
@@ -493,7 +496,9 @@ async function onPublishBot(meta: { description: string; category: string; tags:
     category: meta.category,
     tags: meta.tags,
     connectors: [payload.source.provider],
-    shareToFeed: false
+    shareToFeed: false,
+    priceUsdc: meta.priceUsdc,
+    sellerWallet: meta.sellerWallet
   })
   if (error || !result) {
     toast.add({ title: t('marketplace.publish.failed'), icon: 'i-lucide-triangle-alert', color: 'error' })
@@ -1034,13 +1039,14 @@ function fmtPayload(payload: Record<string, unknown>): string {
 
         <!-- Publish a bot to the marketplace: same dialog screens/workspaces use,
              with the bot's one-line spec as the summary. No feed post for bots. -->
-        <MarketplacePublishAssetModal
+        <MarketplaceShareAssetModal
           v-model:open="publishOpen"
           kind="bot"
           :title="publishTarget?.title ?? ''"
           :widget-count="0"
           :summary="publishSummary"
           category="monitoring"
+          :saved-wallet="savedWallet"
           :publishing="publishing"
           @publish="onPublishBot"
         />
