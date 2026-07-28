@@ -5,6 +5,7 @@
 // drag-resize (spans persist to the item rows); viewer mode is read-only and
 // powers the public profile page.
 import { notify } from '~/utils/notify'
+import { buildBoardScreen, MAX_BOARD_SCREEN_WIDGETS } from '~/community/boardWidgets'
 import { publicPostPath } from '~/utils/community/postUrl'
 import type { TileSpan } from '~/utils/community/tileSpan'
 import type { HydratedPinnedPost, ProfileBoard, ProfileBoardItem } from '~/types/boards'
@@ -155,7 +156,55 @@ async function removeItem(item: ProfileBoardItem) {
   }
 }
 
+// --- board → canvas ----------------------------------------------------------
+
+// Saved reels shouldn't be trapped in the Community panel: this builds a screen
+// of players from the board's links (see app/community/boardWidgets.ts) and
+// reveals the canvas, the same move the Bots panel's Monitor button makes.
+const dashboards = useDashboards()
+const { communityOpen } = useCommunity()
+const openingOnCanvas = ref(false)
+
+async function openOnDashboard() {
+  if (openingOnCanvas.value) return
+  const links = props.items.filter((item) => item.kind === 'link')
+  if (!links.length) {
+    notify({ level: 'info', title: t('community.boards.openOnCanvasEmpty') })
+    return
+  }
+  openingOnCanvas.value = true
+  try {
+    const widgets = buildBoardScreen(props.items)
+    const screenId = await dashboards.createScreenWithWidgets(props.board.title, widgets)
+    if (!screenId) return
+    communityOpen.value = false
+    notify({
+      level: 'success',
+      title: t('community.boards.openOnCanvasDone', { name: props.board.title }),
+      // Never let a cap pass silently — a screen missing half the board looks
+      // like a bug from the outside.
+      ...(links.length > MAX_BOARD_SCREEN_WIDGETS
+        ? { description: t('community.boards.openOnCanvasCapped', { n: MAX_BOARD_SCREEN_WIDGETS, total: links.length }) }
+        : {})
+    })
+  } catch (err) {
+    notify({
+      level: 'error',
+      title: t('community.boards.openOnCanvasFailed'),
+      description: err instanceof Error ? err.message : undefined
+    })
+  } finally {
+    openingOnCanvas.value = false
+  }
+}
+
 const boardMenu = computed(() => [[
+  {
+    label: t('community.boards.openOnCanvas'),
+    icon: 'i-lucide-layout-dashboard',
+    onSelect: () => { void openOnDashboard() }
+  }
+], [
   { label: t('community.boards.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
   {
     label: isPrivate.value ? t('community.boards.makePublic') : t('community.boards.makePrivate'),
