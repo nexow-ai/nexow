@@ -452,6 +452,28 @@
         "otherModels": "Otros ({n})"
       }
     },
+    "viewProfile": "Ver tu perfil",
+    "onboarding": {
+      "skip": "Saltar el tour",
+      "next": "Siguiente",
+      "back": "Atrás",
+      "start": "Empezar a explorar",
+      "stepLabel": "Paso {n} de {total}",
+      "steps": {
+        "workspace": {
+          "title": "Tu espacio de trabajo",
+          "description": "Añade widgets creados con IA — gráficos, feeds, lo que puedas describir — y organízalos libremente en tus espacios."
+        },
+        "bots": {
+          "title": "Bots y conexiones",
+          "description": "Conecta tus exchanges y wallets, y deja que los bots vigilen los mercados y actúen por ti — por horario o por señal."
+        },
+        "community": {
+          "title": "Comunidad y marketplace",
+          "description": "Comparte tus widgets y temas, sigue a otros creadores e instala lo que publican — un clic, directo a tu espacio."
+        }
+      }
+    },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",
       "emailDescription": "Introduce tu correo para continuar.",
@@ -492,7 +514,14 @@
       "sendReset": "Enviar enlace",
       "resetSent": "Revisa tu correo para el enlace de restablecimiento.",
       "checkEmailTitle": "Confirma tu correo",
-      "checkEmailDescription": "Enviamos un enlace de confirmación a {email}. Haz clic para activar tu cuenta y vuelve aquí.",
+      "checkEmailDescription": "Enviamos un enlace de confirmación a {email}. Haz clic para activar tu cuenta — iniciaremos tu sesión aquí automáticamente.",
+      "checkEmailWaiting": "Esperando a que hagas clic en el enlace…",
+      "checkEmailConfirmed": "Correo confirmado — iniciando sesión…",
+      "checkEmailResend": "Reenviar correo",
+      "checkEmailResendIn": "Reenviar disponible en {s}s",
+      "checkEmailResent": "Correo de confirmación reenviado.",
+      "linkExpired": "Este enlace no es válido o ha caducado. Inicia sesión de nuevo.",
+      "oauthFailed": "El inicio de sesión se canceló o no se completó.",
       "setPasswordTitle": "Establece una nueva contraseña",
       "setPasswordDescription": "Elige una nueva contraseña para tu cuenta.",
       "newPasswordLabel": "Nueva contraseña",

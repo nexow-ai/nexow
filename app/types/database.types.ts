@@ -1484,6 +1484,10 @@ export interface Database {
         Args: { p_email: string }
         Returns: { exists: boolean; providers: string[] }[]
       }
+      email_confirmed: {
+        Args: { p_email: string }
+        Returns: boolean
+      }
       username_available: {
         Args: { p_username: string }
         Returns: boolean

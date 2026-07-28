@@ -104,6 +104,9 @@ watch(
     <!-- First-sign-in AI provider choice when a local key already exists. -->
     <SettingsAiProviderChoiceModal />
 
+    <!-- Post-signup tour — once per NEW account (the signup flows mark it). -->
+    <AccountOnboardingTour />
+
     <!-- Release highlights — static toast, once per version (teleports to <body>). -->
     <UiReleaseBanner />
 

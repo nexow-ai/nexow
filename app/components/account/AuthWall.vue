@@ -4,8 +4,9 @@
 // the auth modal open in wall mode (non-dismissible — closing it would leave a dead
 // page). The modal itself, and every auth step in it, is the ordinary AuthModal.
 const { t } = useI18n()
-const { open, openAuth, setWallMode } = useAuthModal()
+const { open, step, openAuth, closeAuth, setWallMode } = useAuthModal()
 const user = useSupabaseUser()
+const session = useSupabaseSession()
 
 onMounted(() => {
   setWallMode(true)
@@ -14,15 +15,24 @@ onMounted(() => {
 onBeforeUnmount(() => {
   // Signed in → the gate swaps to the workspace; the modal returns to normal duty.
   setWallMode(false)
+  // Drop a stale signed-out step so it can't float over the workspace. Post-sign-in
+  // gates (claim-username, set-password) are opened by the auth plugin and must
+  // survive the wall → workspace swap.
+  if (open.value && step.value !== 'claim-username' && step.value !== 'set-password') {
+    closeAuth()
+  }
 })
 
 // If something closes the modal anyway (a future step forgets the wall), reopen —
 // a signed-out user must always have the auth surface in front of them. Only while
 // actually signed out: a SUCCESSFUL wall sign-in also closes the modal (the wall
 // stays mounted until hydration flips the boot state), and reopening then would
-// greet the fresh session with a stale sign-in modal over the workspace.
+// greet the fresh session with a stale sign-in modal over the workspace. The
+// session guard matters: useSupabaseUser (claims) populates asynchronously AFTER
+// the session lands, so right after a wall sign-in `user` is still null — checking
+// claims alone re-opened the login modal over a freshly signed-in workspace.
 watch(open, (isOpen) => {
-  if (!isOpen && !user.value) openAuth('email')
+  if (!isOpen && !user.value && !session.value) openAuth('email')
 })
 </script>
 

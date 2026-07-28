@@ -67,8 +67,14 @@ function msg(error: { message?: string } | null | undefined, fallback = 'Somethi
 export function useAuth() {
   const client = useSupabaseClient()
   const user = useSupabaseUser()
+  const session = useSupabaseSession()
 
-  const isAuthenticated = computed(() => !!user.value)
+  // Session-aware on purpose: useSupabaseUser (claims) populates asynchronously
+  // AFTER the session lands, so right after sign-in / on a fresh page there is a
+  // beat where the session exists but claims don't. UI gates must never aim a
+  // sign-in prompt at a signed-in user during that beat. Actions that need the
+  // uid still null-check userId themselves.
+  const isAuthenticated = computed(() => !!user.value || !!session.value)
   // useSupabaseUser() holds the JWT claims (not a User), so the id is `sub`.
   const userId = computed<string | null>(() => user.value?.sub ?? user.value?.id ?? null)
   const email = computed(() => user.value?.email ?? null)
@@ -130,13 +136,44 @@ export function useAuth() {
     return { needsConfirmation: !data.session }
   }
 
+  /** Re-send the signup confirmation email (the waiting room's "Resend" button).
+   *  Supabase enforces its own per-address cooldown on top of the UI's. */
+  async function resendConfirmation(rawEmail: string): Promise<{ error?: string }> {
+    const { error } = await client.auth.resend({
+      type: 'signup',
+      email: rawEmail.trim().toLowerCase(),
+      options: { emailRedirectTo: `${appOrigin()}/` }
+    })
+    return error ? { error: msg(error, 'Could not resend the email') } : {}
+  }
+
+  /** Whether the address's account is confirmed yet. Server-checked — the browser
+   *  has no session before confirmation — and polled by the waiting room so a link
+   *  clicked on another device still signs this tab in. */
+  async function checkEmailConfirmed(rawEmail: string): Promise<{ confirmed: boolean }> {
+    return await $fetch<{ confirmed: boolean }>('/api/auth/confirmed', {
+      method: 'POST',
+      body: { email: rawEmail.trim().toLowerCase() }
+    })
+  }
+
   async function signInWithOAuth(provider: OAuthProviderId): Promise<{ error?: string }> {
-    const options: { redirectTo: string; scopes?: string } = {
-      redirectTo: `${appOrigin()}/`
+    // Come back to the page the sign-in started from (community post, profile…),
+    // not the dashboard root. Path only — carrying the current query along could
+    // collide with the ?code= the provider appends. Requires the Supabase
+    // redirect-URL allowlist to cover sub-paths (e.g. `https://<domain>/**`);
+    // an unlisted path falls back to the Site URL, i.e. the old behaviour.
+    const path = import.meta.client ? window.location.pathname : '/'
+    const options: { redirectTo: string; scopes?: string; queryParams?: Record<string, string> } = {
+      redirectTo: `${appOrigin()}${path}`
     }
     if (provider === 'google') {
       // Some Google accounts fail without an explicit email scope.
       options.scopes = 'https://www.googleapis.com/auth/userinfo.email'
+      // Always show Google's account chooser. Without it Google silently SSOs
+      // into the last-used account — which turns "add another account" into a
+      // no-op and strands users with several Google identities.
+      options.queryParams = { prompt: 'select_account' }
     }
     const { error } = await client.auth.signInWithOAuth({ provider, options })
     const label = provider.charAt(0).toUpperCase() + provider.slice(1)
@@ -247,6 +284,8 @@ export function useAuth() {
     // auth
     signInWithPassword,
     signUp,
+    resendConfirmation,
+    checkEmailConfirmed,
     signInWithOAuth,
     resetPassword,
     updatePassword,
