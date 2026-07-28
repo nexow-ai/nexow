@@ -31,6 +31,7 @@ import { notify } from '~/utils/notify'
 import { exportBundle, importBundle, emptyBundle } from '~/backup'
 import { storageMode, setStorageMode, type StorageMode } from '~/sync/mode'
 import { flushOutbox, freezeOutbox, unfreezeOutbox } from '~/sync/outbox'
+import { flushLayoutPush } from '~/sync/layoutSync'
 import {
   hydrateFromCloud,
   startDocFeed,
@@ -486,6 +487,13 @@ async function switchTo(userId: string): Promise<void> {
         abort(new Error('Your latest changes could not reach the cloud (offline?). Nothing was switched — try again once you are back online.'))
         return
       }
+      // The layout rides its own workspace_layouts row, NOT the outbox — deliver
+      // any pending push while the session is still the outgoing account's.
+      // Without this, a widget add/removal in the last debounce window never
+      // reached the cloud (post-swap the stale uid fails RLS): deleted widgets
+      // resurrected on the next switch back — as empty describe-to-create boxes,
+      // since their widget docs' tombstones DID flush just above.
+      await flushLayoutPush()
       stopDocFeed()
       // Fresh switcher metadata + re-sealed tokens for the account we are leaving,
       // so switching back stays silent (same re-seal semantics as before).
@@ -632,6 +640,8 @@ async function beginAddAccount(): Promise<void> {
         })
         return
       }
+      // Same as switchTo: the layout's own row is outside the outbox.
+      await flushLayoutPush()
     } else {
       await snapshotCurrent(active)
     }
