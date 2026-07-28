@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.7.4](https://github.com/nexow-ai/nexow/compare/v0.7.3...v0.7.4) (2026-07-28)
+
+
+### Bug Fixes
+
+* **account:** flush the pending layout push before switching accounts ([c9824c7](https://github.com/nexow-ai/nexow/commit/c9824c7f5ecc9bf7b799917893130c2880a4333e))
+* **account:** reliable account rows + prefilled re-auth in the switcher ([4bb4d68](https://github.com/nexow-ai/nexow/commit/4bb4d684ecbf2ced3631d08026e6101325c3f6b4))
+* **account:** stop the switch-time render crash that corrupted the canvas ([fb6b085](https://github.com/nexow-ai/nexow/commit/fb6b085a3f213070f9c2b3ae601be2e2dfa0f19d))
+* **app:** keep boot-splash styles alive across Vue mount ([877a843](https://github.com/nexow-ai/nexow/commit/877a8432c8b6e63627e93f6bc71356baafa9ae02)), closes [#nexow-splash](https://github.com/nexow-ai/nexow/issues/nexow-splash) [#__nuxt](https://github.com/nexow-ai/nexow/issues/__nuxt)
+* **auth:** avoid prompts during session hydration ([ce92a33](https://github.com/nexow-ai/nexow/commit/ce92a335299d31eff5a0aeb5fa3de861faecd948))
+* **community:** expand profile editor to full panel ([50c44d9](https://github.com/nexow-ai/nexow/commit/50c44d9238c53d00f2a32b98e781edad20c1d2aa))
+* **db:** preserve tagged community feed visibility ([a82be5f](https://github.com/nexow-ai/nexow/commit/a82be5ff6b50429ab41273f4e1c5a844e6c09254))
+* **server:** stub realtime transport so service-role client works on Node < 22 ([ea2264f](https://github.com/nexow-ai/nexow/commit/ea2264f2106f3162237a6a41a7ef393c0c023a37))
+* **sync:** isolate workspace cache per account ([16b0789](https://github.com/nexow-ai/nexow/commit/16b07890fada143f9b8b0707ce12743a3bf3c5f2))
+* **ui:** improve modal contrast ([ae85073](https://github.com/nexow-ai/nexow/commit/ae8507347ea6c031b537f553f96c0613aae48f24))
+* **ui:** make release banner scroll on mobile ([36e59d6](https://github.com/nexow-ai/nexow/commit/36e59d6170c5c66b9120356018b3115d13f30aca))
+
+
+### Features
+
+* **auth:** add confirmation waiting room and onboarding ([445fa86](https://github.com/nexow-ai/nexow/commit/445fa8670aaa7c0cab7975904cb7efb1822bcca7))
+* **community:** inbox delete, post popups, and reaction people ([5eb4e57](https://github.com/nexow-ai/nexow/commit/5eb4e573c405fcc76b7ebaaebd6d92859280c5bc))
+* **community:** per-post privacy tiers with an account-level default ([a7243d8](https://github.com/nexow-ai/nexow/commit/a7243d8c6ae10a99d19b028564c08b0005545a83))
+* **community:** scroll You tab from the chrome and preview widgets in activity tiles ([72aa22a](https://github.com/nexow-ai/nexow/commit/72aa22aced80e380a4151b022b947e98dcdd378a))
+* **widgets:** ctx.store — durable per-widget key/value storage ([e159f90](https://github.com/nexow-ai/nexow/commit/e159f90b7fa0b549ea05ec3f821b68e54b470bca))
+
 ## [0.7.3](https://github.com/nexow-ai/nexow/compare/v0.7.2...v0.7.3) (2026-07-27)
 
 
