@@ -32,10 +32,14 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
   // shipping the snapshot to the world.
   profile.storage_mode = 'cloud'
 
+  // Service role bypasses RLS: this anonymous snapshot only ships public
+  // posts. Signed-in viewers see restricted tiers through the RLS-filtered
+  // client queries (profile_activity RPC / direct selects).
   const { data: posts, error: postsError } = await client
     .from('profile_posts')
-    .select('id, profile_id, body, kind, artifact, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
+    .select('id, profile_id, body, kind, artifact, visibility, like_count, comment_count, install_count, pinned_at, created_at, updated_at')
     .eq('profile_id', profile.id)
+    .eq('visibility', 'public')
     .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
     .limit(50)

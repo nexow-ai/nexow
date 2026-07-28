@@ -49,7 +49,8 @@ export function useProfileBoards() {
 
   function requireUid(): string | null {
     const uid = auth.userId.value
-    if (!uid) openAuth('email')
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!uid && !auth.isAuthenticated.value) openAuth('email')
     return uid
   }
 

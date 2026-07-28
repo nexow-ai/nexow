@@ -247,7 +247,8 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
 
   function requireAuth(): boolean {
     if (auth.userId.value) return true
-    openAuth('email')
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
     return false
   }
 

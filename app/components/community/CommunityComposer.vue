@@ -6,16 +6,25 @@
 // listing in the marketplace is the library's separate "Publish to marketplace".
 import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
 import type { LibraryEntry } from '~/widgets/db'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const {
-  body, files, artifact, posting, canPost,
+  body, files, artifact, visibility, posting, canPost,
   addFiles, removeFile, attachWidget, updateArtifactMeta, metaPending, clearArtifact, submit
 } = useCommunityCompose()
 const { library, loadLibrary } = useWidgetLibrary()
+
+const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
+  label: t(`community.visibility.${tier}`),
+  icon: POST_VISIBILITY_ICONS[tier],
+  type: 'checkbox' as const,
+  checked: visibility.value === tier,
+  onSelect: () => { visibility.value = tier }
+})))
 
 // Discovery-metadata review fields on the attached widget.
 const categoryItems: { value: string; label: string }[] = WIDGET_CATEGORIES.map((c) => ({ value: c, label: c }))
@@ -280,6 +289,18 @@ function expandComposer() {
             </div>
           </template>
         </UPopover>
+        <!-- Audience for this post; pre-set from Account → Privacy's default. -->
+        <UDropdownMenu :items="visibilityItems" :content="{ align: 'start' }">
+          <UButton
+            :icon="POST_VISIBILITY_ICONS[visibility]"
+            :label="$t(`community.visibility.${visibility}`)"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            trailing-icon="i-lucide-chevron-down"
+            :aria-label="$t('community.visibility.pickerLabel')"
+          />
+        </UDropdownMenu>
       </div>
       <UButton
         icon="i-lucide-send"

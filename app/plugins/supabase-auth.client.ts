@@ -12,6 +12,7 @@
 // the full-screen auth surface, 'hydrating' holds the splash until the account's
 // cloud data is in memory, 'ready' mounts the workspace.
 
+import { notify } from '~/utils/notify'
 import { ACCOUNT_SWITCH_TOAST_ID, isAccountSwitchInProgress } from '~/composables/account/useAccounts'
 import { bootState, setBootState, setBootRetry } from '~/composables/account/useAppBoot'
 import { setSyncSession } from '~/sync/session'
@@ -70,6 +71,25 @@ export default defineNuxtPlugin((nuxtApp) => {
   let wantsReset =
     import.meta.client && new URLSearchParams(window.location.search).get('mode') === 'reset'
 
+  // A provider bounce that ended in refusal or failure comes back with ?error=…
+  // and no ?code= (e.g. the user cancelled on Google's consent screen). Say so
+  // and strip the params — otherwise the boot lands on the wall silently with
+  // the error still in the URL.
+  if (import.meta.client) {
+    const params = new URLSearchParams(window.location.search)
+    const oauthError = params.get('error')
+    if (oauthError) {
+      const i18n = nuxtApp.$i18n as { t?: (key: string) => string } | undefined
+      notify({
+        level: 'error',
+        title: i18n?.t?.('account.auth.oauthFailed') ?? 'Sign-in was cancelled or did not complete.',
+        description: params.get('error_description') ?? undefined,
+        duration: 0
+      })
+      cleanUrl()
+    }
+  }
+
   // A PKCE exchange in flight (?code=…) means "signed in, just not settled yet" —
   // hold the splash instead of flashing the wall mid-exchange.
   let pendingExchange =
@@ -79,7 +99,19 @@ export default defineNuxtPlugin((nuxtApp) => {
     exchangeTimer = setTimeout(() => {
       pendingExchange = false
       // Session cookie can exist before claims populate — don't wall on a live session.
-      if (!user.value && !session.value) setBootState('wall')
+      if (!user.value && !session.value) {
+        // The ?code= exchange never settled: the link is invalid, expired or already
+        // used. Say so instead of silently landing on the wall — the person just
+        // clicked an email link and needs to know why nothing happened.
+        cleanUrl()
+        const i18n = nuxtApp.$i18n as { t?: (key: string) => string } | undefined
+        notify({
+          level: 'error',
+          title: i18n?.t?.('account.auth.linkExpired') ?? 'This sign-in link is invalid or has expired. Please sign in again.',
+          duration: 0
+        })
+        setBootState('wall')
+      }
     }, PKCE_SETTLE_TIMEOUT_MS)
   }
 
@@ -318,7 +350,8 @@ export default defineNuxtPlugin((nuxtApp) => {
         {
           const { startLayoutSync } = await import('~/sync/layoutSync')
           const { adoptWorkspacesBlob } = await import('~/sync/replicator')
-          await startLayoutSync(uid, adoptWorkspacesBlob)
+          const { createDefaultState } = await import('~/composables/widgets/useDashboards')
+          await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState)
         }
         setBootState('ready')
       } catch (err) {
@@ -345,7 +378,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   setBootRetry(() => {
     const u = user.value
     if (!u) {
-      setBootState('wall')
+      // A claims flicker isn't a sign-out: recover from the live session (which
+      // re-triggers the boot via watch(user)) instead of walling a signed-in
+      // user who hit "Try again" on the error screen.
+      wallIfSignedOut()
       return
     }
     // Re-read the profile too: an unreadable profile row is itself a boot error
@@ -473,12 +509,16 @@ export default defineNuxtPlugin((nuxtApp) => {
   }
 })
 
-/** Strip the recovery marker (and any leftover ?code) without a navigation. */
+/** Strip the auth markers (?mode=reset, leftover ?code, provider ?error=…)
+ *  without a navigation. */
 function cleanUrl() {
   if (!import.meta.client) return
   const url = new URL(window.location.href)
   url.searchParams.delete('mode')
   url.searchParams.delete('code')
+  url.searchParams.delete('error')
+  url.searchParams.delete('error_code')
+  url.searchParams.delete('error_description')
   window.history.replaceState({}, '', url.pathname + url.search + url.hash)
 }
 

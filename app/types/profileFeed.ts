@@ -80,6 +80,8 @@ export interface PostCardPost {
   body: string | null
   kind: string
   artifact: unknown
+  /** Audience tier; absent on pre-0078 snapshots (treated as 'public'). */
+  visibility?: string | null
   like_count: number
   comment_count: number
   install_count: number

@@ -452,6 +452,28 @@
         "otherModels": "Other ({n})"
       }
     },
+    "viewProfile": "View your profile",
+    "onboarding": {
+      "skip": "Skip tour",
+      "next": "Next",
+      "back": "Back",
+      "start": "Start exploring",
+      "stepLabel": "Step {n} of {total}",
+      "steps": {
+        "workspace": {
+          "title": "Your workspace",
+          "description": "Add AI-built widgets — charts, feeds, anything you can describe — and arrange them freely across your workspaces."
+        },
+        "bots": {
+          "title": "Bots & connections",
+          "description": "Connect your exchanges and wallets, then let bots watch the markets and act for you — on a schedule or on a signal."
+        },
+        "community": {
+          "title": "Community & marketplace",
+          "description": "Share your widgets and themes, follow other builders, and install what they publish — one click, straight into your workspace."
+        }
+      }
+    },
     "auth": {
       "emailTitle": "Sign in or create an account",
       "emailDescription": "Enter your email to continue.",
@@ -492,7 +514,14 @@
       "sendReset": "Send reset link",
       "resetSent": "Check your email for a reset link.",
       "checkEmailTitle": "Confirm your email",
-      "checkEmailDescription": "We sent a confirmation link to {email}. Click it to activate your account, then come back here.",
+      "checkEmailDescription": "We sent a confirmation link to {email}. Click it to activate your account — we'll sign you in here automatically.",
+      "checkEmailWaiting": "Waiting for you to click the link…",
+      "checkEmailConfirmed": "Email confirmed — signing you in…",
+      "checkEmailResend": "Resend email",
+      "checkEmailResendIn": "Resend available in {s}s",
+      "checkEmailResent": "Confirmation email sent again.",
+      "linkExpired": "This sign-in link is invalid or has expired. Please sign in again.",
+      "oauthFailed": "Sign-in was cancelled or did not complete.",
       "setPasswordTitle": "Set a new password",
       "setPasswordDescription": "Choose a new password for your account.",
       "newPasswordLabel": "New password",
@@ -653,6 +682,7 @@
         "error": "Could not load activity.",
         "end": "You're all caught up.",
         "widget": "Widget",
+        "viewWidget": "View widget",
         "someone": "someone",
         "filters": {
           "all": "All",
@@ -841,7 +871,12 @@
       },
       "error": "The move failed: {message}",
       "errorNothingLost": "Nothing was lost — your data is where it was before.",
-      "errorBotsRemoved": "Your bots were already paused and their broker credentials deleted from the cloud (they cannot be recovered). Everything else is where it was before."
+      "errorBotsRemoved": "Your bots were already paused and their broker credentials deleted from the cloud (they cannot be recovered). Everything else is where it was before.",
+      "postDefault": {
+        "title": "Default post audience",
+        "desc": "Who can see new posts unless you pick a different audience in the composer.",
+        "saveFailed": "Could not save the default audience"
+      }
     },
     "wall": {
       "title": "Welcome to Nexow",

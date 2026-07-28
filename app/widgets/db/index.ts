@@ -342,7 +342,7 @@ const DB_NAME = 'nexow-widgets'
 //   v9     added the screenLibrary + workspaceLibrary stores: saved SCREENS (a whole
 //          dashboard configuration) and WORKSPACES (several screens), the units the
 //          marketplace publishes alongside single widgets.
-const DB_VERSION = 9
+const DB_VERSION = 10
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -357,6 +357,10 @@ const LINK_STORE = 'links'
 // persists via ctx.setState), keyed by widget id so it survives reloads. Kept
 // out of the version record so frequent state writes never rewrite the code.
 const STATE_STORE = 'state'
+// Durable per-widget key/value items (ctx.store): one row per (widget, key) so
+// authored content (todos, notes) never rides the churny state blob. Cloud mode
+// mirrors this as one 'widget-data' doc per key.
+const WIDGET_DATA_STORE = 'widgetData'
 // Saved/reusable Groups, keyed by their own entry id (see useGroupLibrary).
 const GROUP_LIBRARY_STORE = 'groups'
 // Token-usage events (one per completed AI generation), keyed by their own id
@@ -437,6 +441,13 @@ export function getDb(): Promise<IDBPDatabase> {
         }
         if (!database.objectStoreNames.contains(WORKSPACE_LIBRARY_STORE)) {
           database.createObjectStore(WORKSPACE_LIBRARY_STORE, { keyPath: 'id' })
+        }
+        // v10: durable per-widget key/value items (ctx.store).
+        const widgetDataStore = database.objectStoreNames.contains(WIDGET_DATA_STORE)
+          ? tx.objectStore(WIDGET_DATA_STORE)
+          : database.createObjectStore(WIDGET_DATA_STORE, { keyPath: 'id' })
+        if (!widgetDataStore.indexNames.contains('widgetId')) {
+          widgetDataStore.createIndex('widgetId', 'widgetId')
         }
       },
       // A future DB_VERSION bump can't proceed while an older tab holds the DB
@@ -656,13 +667,16 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   // fully cascades or not at all. The link cascade uses the v6 endpoint indexes
   // instead of scanning the whole links store. Done inline (rather than importing
   // linkDb) to keep this the single DB-schema owner and avoid a module cycle.
-  const tx = database.transaction([STORE, LOG_STORE, STATE_STORE, LINK_STORE, THUMBNAIL_STORE], 'readwrite')
+  const tx = database.transaction([STORE, LOG_STORE, STATE_STORE, WIDGET_DATA_STORE, LINK_STORE, THUMBNAIL_STORE], 'readwrite')
   const record = (await tx.objectStore(STORE).get(widgetId)) as WidgetRecord | undefined
   await tx.objectStore(STORE).delete(widgetId)
   // Drop each version's logs so deleting a widget leaves nothing orphaned.
   if (record) for (const v of record.versions) await tx.objectStore(LOG_STORE).delete(v.id)
   // Drop the widget's persisted runtime state (keyed by widget id).
   await tx.objectStore(STATE_STORE).delete(widgetId)
+  // Drop the widget's durable ctx.store items (via the widgetId index).
+  const dataStore = tx.objectStore(WIDGET_DATA_STORE)
+  for (const id of await dataStore.index('widgetId').getAllKeys(widgetId)) await dataStore.delete(id)
   // Drop the widget's rendered preview (keyed by widget id).
   await tx.objectStore(THUMBNAIL_STORE).delete(widgetId)
   const linkStore = tx.objectStore(LINK_STORE)
@@ -786,6 +800,54 @@ export async function setWidgetState(widgetId: string, state: Record<string, unk
 export async function deleteWidgetState(widgetId: string): Promise<void> {
   if (isCloudMode()) return cloud.deleteWidgetState(widgetId)
   await (await db()).delete(STATE_STORE, widgetId)
+}
+
+// ---------------------------------------------------------------------------
+// Durable per-widget key/value items (ctx.store)
+// ---------------------------------------------------------------------------
+
+/** One ctx.store item. Unlike ctx.setState's single churny blob, every key is
+ *  its own row/doc, so authored content survives concurrent edits per item. */
+export interface WidgetDataItem {
+  widgetId: string
+  key: string
+  value: unknown
+  updatedAt: number
+}
+
+/** IDB row id — NUL join can't collide with either part. */
+function widgetDataRowId(widgetId: string, key: string): string {
+  return `${widgetId}\u0000${key}`
+}
+
+type WidgetDataRow = WidgetDataItem & { id: string }
+
+function rowToItem(row: WidgetDataRow): WidgetDataItem {
+  const { id: _id, ...item } = row
+  return item
+}
+
+export async function listWidgetData(widgetId: string): Promise<WidgetDataItem[]> {
+  if (isCloudMode()) return cloud.listWidgetData(widgetId)
+  const rows = (await (await db()).getAllFromIndex(WIDGET_DATA_STORE, 'widgetId', widgetId)) as WidgetDataRow[]
+  return rows.map(rowToItem).sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0))
+}
+
+export async function getWidgetDataItem(widgetId: string, key: string): Promise<WidgetDataItem | null> {
+  if (isCloudMode()) return cloud.getWidgetDataItem(widgetId, key)
+  const row = (await (await db()).get(WIDGET_DATA_STORE, widgetDataRowId(widgetId, key))) as WidgetDataRow | undefined
+  return row ? rowToItem(row) : null
+}
+
+export async function putWidgetDataItem(item: WidgetDataItem): Promise<void> {
+  if (isCloudMode()) return cloud.putWidgetDataItem(item)
+  const row: WidgetDataRow = { ...item, id: widgetDataRowId(item.widgetId, item.key) }
+  await safeIdbWrite((await db()).put(WIDGET_DATA_STORE, row), 'widget data')
+}
+
+export async function deleteWidgetDataItem(widgetId: string, key: string): Promise<void> {
+  if (isCloudMode()) return cloud.deleteWidgetDataItem(widgetId, key)
+  await (await db()).delete(WIDGET_DATA_STORE, widgetDataRowId(widgetId, key))
 }
 
 // ---------------------------------------------------------------------------
@@ -1128,7 +1190,7 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
-const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE] as const
+const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, WIDGET_DATA_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE] as const
 
 export interface WidgetDbDump {
   widgets: WidgetRecord[]
@@ -1136,6 +1198,8 @@ export interface WidgetDbDump {
   library: LibraryEntry[]
   links: unknown[]
   state: WidgetStateRecord[]
+  /** ctx.store items. Optional so bundles exported before v10 import cleanly. */
+  data?: WidgetDataItem[]
   groups: GroupLibraryEntry[]
   /** Token-usage events (typed in app/account/usageDb.ts; opaque here like links).
    *  Optional so bundles exported before v7 import cleanly. */
@@ -1152,19 +1216,20 @@ export interface WidgetDbDump {
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
   if (isCloudMode()) return cloud.exportWidgetDb()
   const database = await db()
-  const [widgets, logs, library, links, state, groups, usage, thumbnails, screenLibrary, workspaceLibrary] = await Promise.all([
+  const [widgets, logs, library, links, state, dataRows, groups, usage, thumbnails, screenLibrary, workspaceLibrary] = await Promise.all([
     database.getAll(STORE),
     database.getAll(LOG_STORE),
     database.getAll(LIBRARY_STORE),
     database.getAll(LINK_STORE),
     database.getAll(STATE_STORE),
+    database.getAll(WIDGET_DATA_STORE),
     database.getAll(GROUP_LIBRARY_STORE),
     database.getAll(USAGE_STORE),
     database.getAll(THUMBNAIL_STORE),
     database.getAll(SCREEN_LIBRARY_STORE),
     database.getAll(WORKSPACE_LIBRARY_STORE)
   ])
-  return { widgets, logs, library, links, state, groups, usage, thumbnails, screenLibrary, workspaceLibrary }
+  return { widgets, logs, library, links, state, data: (dataRows as WidgetDataRow[]).map(rowToItem), groups, usage, thumbnails, screenLibrary, workspaceLibrary }
 }
 
 /** Replace every store with the dump's records, in one transaction. */
@@ -1181,6 +1246,10 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     ...put(LIBRARY_STORE, dump.library),
     ...put(LINK_STORE, dump.links),
     ...put(STATE_STORE, dump.state),
+    // Bundles carry plain items (cloud dumps have no row id) — re-derive it.
+    ...put(WIDGET_DATA_STORE, (dump.data ?? [])
+      .filter((d) => typeof d?.widgetId === 'string' && typeof d?.key === 'string')
+      .map((d) => ({ ...d, id: widgetDataRowId(d.widgetId, d.key) }))),
     ...put(GROUP_LIBRARY_STORE, dump.groups),
     ...put(USAGE_STORE, dump.usage),
     ...put(THUMBNAIL_STORE, dump.thumbnails),
