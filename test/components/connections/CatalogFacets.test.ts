@@ -94,6 +94,52 @@ describe('catalog secondary facets', () => {
     )
   })
 
+  it('drops the capability group on Wallets, where it is a single dead chip', async () => {
+    // Every wallet has `wallet_tracking` and nothing else — one chip that filters
+    // nothing. Other tabs have two or more capabilities and keep the group.
+    const wallets = await mount('wallets')
+    expect(groupTitles(wallets).some((t) => t.includes('Capability'))).toBe(false)
+
+    const data = await mount('data')
+    expect(groupTitles(data).some((t) => t.includes('Capability'))).toBe(true)
+  })
+
+  it('offers Network and Wallet type on the Wallets tab', async () => {
+    const wrapper = await mount('wallets')
+    const titles = groupTitles(wrapper)
+    expect(titles.some((t) => t.includes('Network'))).toBe(true)
+    expect(titles.some((t) => t.includes('Wallet type'))).toBe(true)
+  })
+
+  it('narrows wallets to the Solana one by network', async () => {
+    const wrapper = await mount('wallets')
+    const before = venueCount(wrapper)
+    expect(before).toBeGreaterThan(1)
+
+    await clickFacetChip(wrapper, 'Network', 'Solana')
+    expect(venueCount(wrapper)).toBe(filterCatalog({ tab: 'wallets', chains: ['solana'] }).length)
+    expect(wrapper.text()).toContain('Phantom')
+  })
+
+  it('narrows wallets to the hardware one by type', async () => {
+    const wrapper = await mount('wallets')
+    await clickFacetChip(wrapper, 'Wallet type', 'Hardware')
+    expect(venueCount(wrapper)).toBe(1)
+    expect(wrapper.text()).toContain('Ledger')
+  })
+
+  it('disables the chips an impossible combination would leave empty', async () => {
+    const wrapper = await mount('wallets')
+    await clickFacetChip(wrapper, 'Wallet type', 'Hardware')
+    // No hardware wallet reaches Solana, so that chip must go disabled rather
+    // than letting the user click into an empty list.
+    const network = group(wrapper, 'Network')!
+    const solana = network.findAll('button').find((b) => b.text().trim() === 'Solana')
+    expect(solana!.attributes('disabled')).toBeDefined()
+    const ethereum = network.findAll('button').find((b) => b.text().trim() === 'Ethereum')
+    expect(ethereum!.attributes('disabled')).toBeUndefined()
+  })
+
   it('clears the secondary selections with the rest of the filters', async () => {
     const wrapper = await mount('finance')
     const all = venueCount(wrapper)

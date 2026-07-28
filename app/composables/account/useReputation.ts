@@ -61,7 +61,7 @@ export function useReputation() {
     if (fresh.length) enqueueUnlocks(fresh)
     // Advance, never replace: a snapshot whose stats read lower (transient
     // zero, deleted content) must not erase already-announced tiers, or the
-    // next accurate snapshot would toast them again.
+    // next accurate snapshot would announce them again.
     seenTiers.value = { ...seenTiers.value, [uid]: advanceSeenTiers(prev, current) }
   }
 

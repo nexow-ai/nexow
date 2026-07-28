@@ -5,7 +5,7 @@ import type { BadgeModalItem } from '~/composables/account/useBadgeModal'
 import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS } from '~/utils/reputation'
 
 const { t } = useI18n({ useScope: 'global' })
-const { open, current, remaining, dismiss, dismissAll } = useBadgeModal()
+const { open, current, remaining, dismiss, dismissAll, setOpen } = useBadgeModal()
 const { openAccountTab } = useAccount()
 
 const TIER_LEVEL_IDS = ['', 'bronze', 'silver', 'gold'] as const
@@ -62,11 +62,7 @@ function howParams(item: BadgeModalItem): Record<string, string | number> {
 }
 
 function howText(item: BadgeModalItem): string {
-  const key = item.celebrating || item.tier > 0
-    ? `account.reputation.achievements.${item.id}.how`
-    : `account.reputation.achievements.${item.id}.how`
-  // Same leaf either way — celebration vs detail only changes the section label.
-  return t(key, howParams(item))
+  return t(`account.reputation.achievements.${item.id}.how`, howParams(item))
 }
 
 const howLabel = computed(() => {
@@ -98,7 +94,7 @@ const primaryLabel = computed(() =>
 
 <template>
   <UiModal
-    v-model:open="open"
+    :open="open"
     :title="headline"
     :description="current ? t(`account.reputation.achievements.${current.id}.title`) : undefined"
     :ui="{
@@ -106,9 +102,13 @@ const primaryLabel = computed(() =>
       body: 'p-0',
       footer: 'justify-between gap-2'
     }"
+    @update:open="setOpen"
   >
     <template v-if="current" #body>
-      <div class="badge-modal relative overflow-hidden px-5 pb-5 pt-2">
+      <div
+        :key="`${current.id}:${current.tier}:${current.celebrating}`"
+        class="badge-modal relative overflow-hidden px-5 pb-5 pt-2"
+      >
         <div
           class="badge-modal-wash pointer-events-none absolute inset-0"
           :class="`wash--${variantFor(current)}`"
@@ -139,7 +139,7 @@ const primaryLabel = computed(() =>
             {{ t(`account.reputation.achievements.${current.id}.title`) }}
           </p>
           <UBadge
-            :color="current.legendary ? 'secondary' : current.rare ? 'info' : current.tier > 0 ? 'primary' : 'neutral'"
+            :color="current.legendary || current.rare ? 'primary' : current.tier > 0 ? 'primary' : 'neutral'"
             variant="subtle"
             size="sm"
           >
