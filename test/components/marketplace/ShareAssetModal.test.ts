@@ -157,8 +157,12 @@ describe('MarketplaceShareAssetModal', () => {
     click('20')
     await wrapper.vm.$nextTick()
 
-    // The likeliest wrong paste.
-    type(inputs()[inputs().length - 1]!, '0x71C7656EC7ab88b098defB751B7401B5f6d8976F')
+    // The likeliest wrong paste. (Targeted by placeholder: the tags field sits
+    // after the wallet in the DOM, so "the last input" is the wrong one.)
+    const walletInput = document.body.querySelector<HTMLInputElement>(
+      'input[placeholder="Your Solana address"]'
+    )!
+    type(walletInput, '0x71C7656EC7ab88b098defB751B7401B5f6d8976F')
     await wrapper.vm.$nextTick()
 
     click('Share')

@@ -273,7 +273,10 @@ function onPublish() {
             {{ t('marketplace.publish.priceTitle') }}
           </h3>
 
-          <UiSegmentedControl v-model="pricing" :items="pricingItems" fill size="sm" />
+          <!-- Deliberately NOT `fill`: with two items the labels always fit, and
+               fill's responsive mode collapses them to icons — "Free" and "Paid"
+               are the whole point of this control, so they must always read. -->
+          <UiSegmentedControl v-model="pricing" :items="pricingItems" size="sm" />
 
           <p v-if="!isPaid" class="text-[11px] leading-4 text-muted">
             {{ t('marketplace.publish.freeHint') }}

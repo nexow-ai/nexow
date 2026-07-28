@@ -21,7 +21,7 @@
     },
     "loadMore": "Ver más widgets",
     "publish": {
-      "title": "Publicar {name}",
+      "title": "Compartir {name}",
       "summaryScreen": "{widgets} widgets en esta pantalla",
       "summaryWorkspace": "{screens} pantallas · {widgets} widgets",
       "summaryWidget": "Se publica la versión activa de este widget",
@@ -39,10 +39,10 @@
       "bodyPlaceholder": "Nota opcional para el post del feed…",
       "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
       "botPrivacyNote": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de wallet y destinos webhook o de base de datos nunca viajan — quien instala conecta los suyos.",
-      "publish": "Publicar",
-      "publishUpdate": "Publicar actualización",
-      "failed": "No se pudo publicar ese activo",
-      "published": "Publicado como v{version}",
+      "publish": "Compartir",
+      "publishUpdate": "Compartir actualización",
+      "failed": "No se pudo compartir",
+      "published": "Compartido como v{version}",
       "whereTitle": "Dónde se publica",
       "priceTitle": "Cuánto cuesta",
       "detailsTitle": "Cómo lo encuentran",
@@ -64,7 +64,7 @@
       "payoutSummary": "{price} por instalación → {address}",
       "connectWallet": "Conectar Phantom",
       "error": {
-        "failed": "No se pudo publicar",
+        "failed": "No se pudo compartir",
         "noWallet": "Añade un monedero de cobro antes de poner un precio",
         "notSignedIn": "Inicia sesión para compartir"
       },

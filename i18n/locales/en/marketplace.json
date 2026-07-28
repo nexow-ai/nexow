@@ -21,7 +21,7 @@
     },
     "loadMore": "Show more widgets",
     "publish": {
-      "title": "Publish {name}",
+      "title": "Share {name}",
       "summaryScreen": "{widgets} widgets on this screen",
       "summaryWorkspace": "{screens} screens · {widgets} widgets",
       "summaryWidget": "Publishes this widget's active version",
@@ -39,10 +39,10 @@
       "bodyPlaceholder": "Optional note for the feed post…",
       "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
       "botPrivacyNote": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
-      "publish": "Publish",
-      "publishUpdate": "Publish update",
-      "failed": "Couldn’t publish that asset",
-      "published": "Published as v{version}",
+      "publish": "Share",
+      "publishUpdate": "Share update",
+      "failed": "Couldn’t share that",
+      "published": "Shared as v{version}",
       "whereTitle": "Where it goes",
       "priceTitle": "What it costs",
       "detailsTitle": "How people find it",
@@ -64,7 +64,7 @@
       "payoutSummary": "{price} per install → {address}",
       "connectWallet": "Connect Phantom",
       "error": {
-        "failed": "Couldn’t publish that asset",
+        "failed": "Couldn’t share that",
         "noWallet": "Add a payout wallet before setting a price",
         "notSignedIn": "Sign in to share"
       },
