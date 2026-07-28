@@ -146,7 +146,6 @@ const showPostQuote = computed(() =>
   || (props.item.activity_type === 'like' && !props.item.is_own_post)
 )
 
-
 </script>
 
 <template>

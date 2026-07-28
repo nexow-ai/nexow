@@ -6,7 +6,7 @@
 const props = withDefaults(defineProps<{
   icon: string
   variant?: 'locked' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'rare' | 'legend'
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'xl'
 }>(), {
   variant: 'locked',
   size: 'md'
@@ -15,7 +15,8 @@ const props = withDefaults(defineProps<{
 const SIZE_CLASSES = {
   sm: ['size-7', 'size-3.5'],
   md: ['size-11', 'size-5'],
-  lg: ['size-14', 'size-6']
+  lg: ['size-14', 'size-6'],
+  xl: ['size-20', 'size-9']
 } as const
 
 const boxClass = computed(() => SIZE_CLASSES[props.size][0])

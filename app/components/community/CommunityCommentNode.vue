@@ -51,7 +51,6 @@ function authorName(comment: CommunityComment): string {
   return comment.author?.display_name || comment.author?.username || t('community.post.unnamed')
 }
 
-
 function profilePath(comment: CommunityComment): string {
   return comment.author?.username ? `/${comment.author.username}` : ''
 }

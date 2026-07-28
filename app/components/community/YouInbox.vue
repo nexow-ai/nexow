@@ -81,7 +81,6 @@ function iconFor(type: CommunityNotification['type']): string {
   return 'i-lucide-at-sign'
 }
 
-
 // --- inline reply (one editor open at a time) -------------------------------
 const openId = ref<string | null>(null)
 const draft = ref('')

@@ -26,6 +26,8 @@ import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
 import { getVersionLogs, setWidgetChat } from '~/widgets/db'
+import { flushOutbox } from '~/sync/outbox'
+import { isCloudMode } from '~/sync/mode'
 
 let _uidCounter = 0
 function uid(): string {
@@ -69,12 +71,28 @@ export function useWidgetChat(widgetId: () => string) {
    * can settle. Fire-and-forget: if it never lands, the job's lease simply expires and the
    * sweep re-runs the turn — which is safe, because the server's persist is idempotent on
    * turnId and will append nothing.
+   *
+   * DURABILITY FIRST. `persist()` only ENQUEUES: the docs sit in the outbox for their
+   * debounce tier. Acking there marks the job `done`, and the sweep only rescues jobs
+   * that are queued or whose lease expired — so a tab that died in that window (closing
+   * the app on a phone right after a build, the single most ordinary thing a person
+   * does) lost the turn permanently: the server had been told it was safe, and the only
+   * copy went with the tab. Flushing first means the ack is only ever sent about
+   * something the cloud actually holds; if the flush fails we deliberately DON'T ack and
+   * let the lease expire, so the sweep re-runs the turn.
    */
-  function ackTurn(turnId: string, versionId?: string): void {
+  async function ackTurn(turnId: string, versionId?: string): Promise<void> {
     _activeTurnId = null
-    void $fetch('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } }).catch(() => {
+    try {
+      if (isCloudMode() && !(await flushOutbox())) return
+    } catch {
+      return
+    }
+    try {
+      await $fetch('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } })
+    } catch {
       // Never surface: the user has their widget, and the fallback is a no-op re-run.
-    })
+    }
   }
 
   /** Drop this widget from the local active-jobs mirror immediately. Realtime refresh
