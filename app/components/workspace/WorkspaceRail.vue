@@ -259,6 +259,7 @@ function confirmRemove() {
 
 // ---- Right-click context menu (shared single-overlay system, like the tabs) ----
 const { openKey, x, y, show, close } = useOverlayContextMenu()
+const shareHost = useShareHost()
 
 const openWsId = computed(() => {
   const key = openKey.value
@@ -274,6 +275,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   return [
     [
       { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => { close(); openEditor(ws) } },
+      {
+        // Share every screen in this workspace, from the square it lives on.
+        label: t('common.share'),
+        icon: 'i-lucide-share-2',
+        disabled: !ws.dashboards.some((d) => d.widgets.length),
+        onSelect: () => { close(); void shareHost.shareLiveWorkspace(ws) }
+      },
       {
         label: t('workspaces.remove'),
         icon: 'i-lucide-trash-2',
@@ -554,28 +562,27 @@ const railVisible = computed(
 </template>
 
 <style scoped>
-/* A widget is in flight: every other workspace offers itself as a landing pad. */
+/* A widget is in flight: every other workspace offers itself as a landing pad.
+   Inset ring, not a border — see the same note in ScreenTabs. */
 .rail-square--drop-armed {
-  border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
-  background: color-mix(in oklch, var(--ui-primary) 8%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 45%, transparent);
 }
 
 /* …and the one under the pointer commits to it. */
 .rail-square--drop-active {
-  border-color: var(--ui-primary);
-  background: color-mix(in oklch, var(--ui-primary) 22%, transparent);
-  color: var(--ui-primary);
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 26%, transparent);
+  color: var(--ui-text-highlighted);
   animation: rail-square-drop-pulse 1.1s ease-in-out infinite;
 }
 
 @keyframes rail-square-drop-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ui-primary) 80%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 4px color-mix(in oklch, var(--ui-primary) 22%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ui-primary) 35%, transparent);
   }
 }
 
