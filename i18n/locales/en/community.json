@@ -43,7 +43,8 @@
         "deleted": "This comment is no longer available.",
         "replied": "Answered",
         "openPost": "Open post",
-        "markRead": "Mark as read"
+        "markRead": "Mark as read",
+        "remove": "Delete notification"
       },
       "editProfile": "Edit profile",
       "viewPublic": "View public profile"
@@ -382,6 +383,9 @@
       "menuLabel": "Visibility",
       "changed": "Post visibility set to {tier}",
       "changeFailed": "Could not change the post visibility"
+    },
+    "reactions": {
+      "who": "Reacted with {emoji}"
     }
   }
 }

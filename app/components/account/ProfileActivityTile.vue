@@ -78,6 +78,9 @@ const isWidget = computed(() => props.item.post_kind === 'widget')
 // missing or unparsable — the plain "Widget" chip stays as the fallback.
 const widgetArtifact = computed(() => isWidget.value ? parseWidgetArtifact(props.item.post_artifact) : null)
 const widgetModalOpen = ref(false)
+// Clicking a quoted post opens the full interactive card (likes, reactions,
+// comments) in a popup without leaving the tile mosaic.
+const postModalId = ref<string | null>(null)
 
 // Owner audience control on own post tiles (the You tab is the owner's home
 // feed); read-only viewers just see the tier icon on restricted posts.
@@ -256,7 +259,13 @@ function relativeTime(value: string): string {
         <span v-else class="min-w-0 truncate font-medium text-muted">{{ authorName }}</span>
         <span class="shrink-0">{{ authorCountryEmoji }}</span>
       </div>
-      <p v-if="item.post_body" class="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-muted">{{ item.post_body }}</p>
+      <p
+        v-if="item.post_body"
+        class="line-clamp-3 cursor-pointer whitespace-pre-wrap text-xs leading-5 text-muted transition-colors hover:text-default"
+        role="button"
+        :title="t('community.you.inbox.openPost')"
+        @click="postModalId = item.post_id"
+      >{{ item.post_body }}</p>
       <button
         v-if="widgetArtifact"
         type="button"
@@ -370,5 +379,7 @@ function relativeTime(value: string): string {
         />
       </template>
     </UiModal>
+
+    <CommunityPostModal v-model:post-id="postModalId" />
   </article>
 </template>

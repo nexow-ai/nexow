@@ -135,17 +135,24 @@ async function onReactionClick(emoji: string) {
       </template>
     </UPopover>
     <div v-if="showChips && reactionChips.length" class="ml-1 flex flex-wrap items-center gap-1">
-      <button
+      <!-- Hover a chip to see WHO reacted; clicking keeps its toggle role. -->
+      <CommunityReactionPeople
         v-for="chip in reactionChips"
         :key="chip.emoji"
-        type="button"
-        class="inline-flex items-center gap-0.5 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] transition-colors hover:bg-elevated"
-        :class="interactions?.hasViewerReaction(post.id, chip.emoji) ? 'border-primary/40 bg-primary/10' : ''"
-        @click="onReactionClick(chip.emoji)"
+        :post-id="post.id"
+        :emoji="chip.emoji"
+        :count="chip.count"
       >
-        <span>{{ chip.emoji }}</span>
-        <span class="tabular-nums text-dimmed">{{ chip.count }}</span>
-      </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-0.5 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] transition-colors hover:bg-elevated"
+          :class="interactions?.hasViewerReaction(post.id, chip.emoji) ? 'border-primary/40 bg-primary/10' : ''"
+          @click="onReactionClick(chip.emoji)"
+        >
+          <span>{{ chip.emoji }}</span>
+          <span class="tabular-nums text-dimmed">{{ chip.count }}</span>
+        </button>
+      </CommunityReactionPeople>
     </div>
     <slot name="trailing" />
   </div>

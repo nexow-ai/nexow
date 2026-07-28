@@ -43,7 +43,8 @@
         "deleted": "Este comentario ya no está disponible.",
         "replied": "Respondido",
         "openPost": "Abrir publicación",
-        "markRead": "Marcar como leído"
+        "markRead": "Marcar como leído",
+        "remove": "Eliminar notificación"
       },
       "editProfile": "Editar perfil",
       "viewPublic": "Ver perfil público"
@@ -382,6 +383,9 @@
       "menuLabel": "Visibilidad",
       "changed": "Visibilidad de la publicación: {tier}",
       "changeFailed": "No se pudo cambiar la visibilidad"
+    },
+    "reactions": {
+      "who": "Reaccionaron con {emoji}"
     }
   }
 }
