@@ -722,6 +722,17 @@ function onCanvasContextMenu(e: MouseEvent) {
   showCanvasMenu(e.clientX, e.clientY)
 }
 
+// Touch's way in to the same menu — a finger has no right button, and on a phone
+// this menu is the only route to "Add widget" and the screen lock. Armed from the
+// same pointerdown that clears the selection; a scroll or any drift cancels it, so
+// panning the stack never sprouts a menu (see useLongPress).
+const canvasLongPress = useLongPress(showCanvasMenu)
+
+function onCanvasPointerDownWithPress(e: PointerEvent) {
+  onCanvasPointerDown()
+  canvasLongPress.start(e)
+}
+
 /**
  * Drop of an arrange gesture. While reflowing, the two boxes trade places in the
  * PHONE stack and nothing else — the desktop rects stay put, so rearranging a
@@ -772,7 +783,7 @@ function confirmRemoveWidget() {
     <div
       class="relative"
       :style="scrollContentStyle"
-      @pointerdown.self="onCanvasPointerDown"
+      @pointerdown.self="onCanvasPointerDownWithPress"
       @contextmenu.self.prevent="onCanvasContextMenu"
     >
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll

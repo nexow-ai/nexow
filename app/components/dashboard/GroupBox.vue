@@ -58,7 +58,7 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // User pref: resizing a box pushes adjacent widgets/groups (default on).
 const { resizeNeighbors } = useWidgetBehavior()
 
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
   canvasW: () => canvas.size.value.w,
@@ -140,6 +140,15 @@ function onGroupContextMenu(e: MouseEvent) {
 function showGroupMenuAt(p: { x: number; y: number }) {
   emit('focus')
   showMenu(p.x, p.y)
+}
+
+// Touch has no right-click, so a long press on the header opens the same menu —
+// standing the drag that press armed back down first (see useLongPress).
+const longPress = useLongPress((x, y) => showGroupMenuAt({ x, y }), { onTakeOver: cancelGesture })
+
+function onHeaderPointerDown(e: PointerEvent) {
+  longPress.start(e)
+  start(e, 'drag')
 }
 
 const isJoin = computed(() => props.group.layout === 'tabs' || props.group.layout === 'mosaic')
@@ -335,7 +344,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :is-join="isJoin"
       :all-prompt="allPrompt"
       :dashboard-locked="locked"
-      @pointerdown="start($event, 'drag')"
+      @pointerdown="onHeaderPointerDown"
       @settled="onSettled"
       @rename-group="updateGroup(group.id, { title: $event }, dashboardId)"
       @rename-member="updateWidget(dashboardId, $event.id, { title: $event.title })"

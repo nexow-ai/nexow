@@ -61,7 +61,7 @@ describe('mapDevtoArticles', () => {
 
   it('falls back to published_timestamp when published_at is absent', () => {
     const [, b] = mapDevtoArticles([article, minimal])
-    expect(b!.createdAt).toBe(1785103200)
+    expect(b!.createdAt).toBe(1785060000) // 2026-07-26T10:00:00Z
   })
 
   it('maps reactions/comments to metrics and omits metrics when absent', () => {

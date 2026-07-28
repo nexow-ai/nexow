@@ -125,7 +125,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -199,7 +199,9 @@ function startJoining() {
 }
 
 // Shift-click toggles this widget's membership in the multi-select (for "Group
-// selected"); a plain pointerdown focuses/drags as usual.
+// selected"); a plain pointerdown focuses/drags as usual. On touch the same press
+// also arms the long-press menu — the finger's right-click (see useLongPress) —
+// which stands down the moment the press turns into a drag.
 function onHeaderPointerDown(e: PointerEvent) {
   if (e.shiftKey) {
     selection.toggle(props.widget.id)
@@ -207,12 +209,18 @@ function onHeaderPointerDown(e: PointerEvent) {
     e.stopPropagation()
     return
   }
+  longPress.start(e)
   start(e, 'drag')
 }
 
 // Right-click context menu — one overlay open at a time (see useOverlayContextMenu).
 const { open: menuOpen, x: menuX, y: menuY, show: showMenu, close: closeMenu } = useWidgetContextMenu(props.widget.id)
 const { close: closeAnyOverlayMenu } = useOverlayContextMenu()
+
+// The header press is also the drag start, so taking it over has to stand that
+// gesture down — otherwise the box stays "interacting" and its pointer shield
+// sits on top of the menu it just opened.
+const longPress = useLongPress((x, y) => openMenu(x, y), { onTakeOver: cancelGesture })
 
 function onWidgetPointerDown(e: PointerEvent) {
   closeAnyOverlayMenu()

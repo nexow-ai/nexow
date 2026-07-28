@@ -48,7 +48,7 @@ describe('mapLemmyPosts', () => {
       provider: 'lemmy',
       author: 'Ada L',
       channel: 'c/technology',
-      createdAt: 1785283694
+      createdAt: 1785280094 // 2026-07-28T23:08:14Z
     })
   })
 
