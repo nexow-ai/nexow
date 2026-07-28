@@ -23,7 +23,9 @@ import {
 // key doesn't exist in happy-dom. Seal/open as identity so the credential path is exercised.
 vi.mock('~/utils/security/deviceVault', () => ({
   sealSecret: vi.fn(async (s: string) => ({ _nxsealed: 1, ct: s, iv: '' })),
-  openSecret: vi.fn(async (v: { ct: string }) => v.ct)
+  openSecret: vi.fn(async (v: { ct: string }) => v.ct),
+  isSealed: vi.fn((v: unknown) => !!v && typeof v === 'object' && (v as { _nxsealed?: number })._nxsealed === 1),
+  resealToActive: vi.fn(async (v: unknown) => v)
 }))
 
 function bundleWith(widgetIds: string[], connections: { id: string }[] = []): BackupBundle {

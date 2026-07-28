@@ -452,10 +452,15 @@ export async function tryUnlockVault(pin: string): Promise<boolean> {
   const meta = await getVaultMeta()
   const database = await keyDb()
   const ids = (await database.getAllKeys(KEY_STORE)).map(String)
+  // The active record is ALWAYS re-tested, even when its key already sits in
+  // memory — this doubles as "verify the current PIN" for the settings flows,
+  // and a cached key must never make a wrong PIN read as correct.
+  let activeUnwrapped = false
   for (const id of ids) {
-    if (id === META_ID || keyCache.has(id)) continue
+    if (id === META_ID) continue
     const rec = await readKeyRecord(id)
     if (rec?.kind !== 'wrapped') continue
+    if (keyCache.has(id) && id !== meta.activeKeyId) continue
     try {
       const kek = await deriveKek(pin, fromB64(rec.salt), rec.iters)
       const raw = await crypto.subtle.decrypt(
@@ -466,15 +471,13 @@ export async function tryUnlockVault(pin: string): Promise<boolean> {
       const key = await crypto.subtle.importKey('raw', raw, ALGO, false, ['encrypt', 'decrypt'])
       new Uint8Array(raw).fill(0)
       keyCache.set(id, { key, wrapped: true })
+      if (id === meta.activeKeyId) activeUnwrapped = true
     } catch {
       /* wrong PIN for this record — GCM auth failed */
     }
   }
-  if (keyCache.has(meta.activeKeyId)) {
-    releaseGate()
-    return true
-  }
-  return false
+  if (activeUnwrapped) releaseGate()
+  return activeUnwrapped
 }
 
 /** Drop every unwrapped key from tab memory and re-arm the gate. From here on the

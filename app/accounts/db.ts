@@ -17,7 +17,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
-import type { SealedValue } from '~/utils/security/deviceVault'
+import { isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
 import type { BackupBundle } from '~/backup'
 
 /** Social + reputation counts cached on the switcher card.
@@ -149,6 +149,24 @@ export async function deleteSnapshot(userId: string): Promise<void> {
 
 export async function setSealedSession(userId: string, sealed: SealedValue): Promise<void> {
   await safeIdbWrite((async () => (await db()).put(SESSIONS_STORE, sealed, userId))(), 'your session')
+}
+
+/** App-lock key rotation: re-seal every banked session under the ACTIVE device
+ *  key (see utils/security/appLock). Row-level failures are tolerated — an
+ *  unopenable session just means that account signs in again — but a dead DB
+ *  throws so the rotation keeps the retired key instead of orphaning this store. */
+export async function resealSessionsAtRest(): Promise<void> {
+  const database = await db()
+  for (const userId of await database.getAllKeys(SESSIONS_STORE)) {
+    try {
+      const raw = await database.get(SESSIONS_STORE, userId)
+      if (!isSealed(raw)) continue
+      const next = await resealToActive(raw)
+      if (next && next !== raw) await database.put(SESSIONS_STORE, next, userId)
+    } catch (err) {
+      console.warn('[nexow] could not re-seal banked session', userId, err)
+    }
+  }
 }
 
 export async function getSnapshot(userId: string): Promise<AccountSnapshot | undefined> {

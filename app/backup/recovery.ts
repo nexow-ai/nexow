@@ -18,7 +18,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import type { BackupBundle } from '~/backup'
-import { sealSecret, openSecret, type SealedValue } from '~/utils/security/deviceVault'
+import { sealSecret, openSecret, isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
 
 const DB_NAME = 'nexow-recovery'
 const DB_VERSION = 1
@@ -217,6 +217,24 @@ export async function openRecoveryBundle(snap: RecoverySnapshot): Promise<Backup
   } catch (e) {
     console.warn('[nexow] could not decrypt recovery credentials — restoring without them', e)
     return { ...snap.bundle, includesSecrets: false, connections: [], secrets: [] }
+  }
+}
+
+/** App-lock key rotation: re-seal every snapshot's credentials blob under the
+ *  ACTIVE device key (see utils/security/appLock). Row-level failures are
+ *  tolerated — openRecoveryBundle already restores without credentials when the
+ *  blob is unopenable — but a dead DB throws so the rotation keeps the retired
+ *  key instead of orphaning this store. */
+export async function resealRecoveryCredentialsAtRest(): Promise<void> {
+  const d = await db()
+  for (const snap of ((await d.getAll(STORE)) ?? []) as RecoverySnapshot[]) {
+    try {
+      if (!snap?.id || !isSealed(snap.credentialsSealed)) continue
+      const next = await resealToActive(snap.credentialsSealed)
+      if (next && next !== snap.credentialsSealed) await d.put(STORE, { ...snap, credentialsSealed: next }, snap.id)
+    } catch (err) {
+      console.warn('[nexow] could not re-seal recovery credentials', snap?.id, err)
+    }
   }
 }
 

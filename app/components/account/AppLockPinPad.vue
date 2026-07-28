@@ -1,0 +1,189 @@
+<script setup lang="ts">
+// The 4-digit PIN input surface shared by the lock-screen glass and the settings
+// dialogs: four state dots over a round glass keypad. Digits arrive from the
+// on-screen keys or a physical keyboard (top row + numpad); the pad auto-submits
+// on the 4th digit — parents decide what "submit" means and call reset()/shake()
+// on us for the failure choreography. Deliberately plain <button>s: this must
+// render identically inside the pre-boot overlay and a settings modal, with no
+// framework chrome between the user and the keypad.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+
+const { t } = useI18n({ useScope: 'global' })
+
+const props = withDefaults(
+  defineProps<{
+    /** Grey the pad out and ignore input (cooldown, busy sweep). */
+    disabled?: boolean
+    /** Pulse the dots while the KDF runs so the ~½s verify reads as work. */
+    verifying?: boolean
+    /** Smaller keys for dialogs (the lock screen uses the full size). */
+    compact?: boolean
+  }>(),
+  { disabled: false, verifying: false, compact: false }
+)
+
+const emit = defineEmits<{ submit: [pin: string] }>()
+
+const digits = ref('')
+const shaking = ref(false)
+let submitTimer: ReturnType<typeof setTimeout> | null = null
+let shakeTimer: ReturnType<typeof setTimeout> | null = null
+
+const KEYPAD_ROWS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9']
+]
+
+const locked = computed(() => props.disabled || props.verifying)
+
+function push(d: string): void {
+  if (locked.value || shaking.value || digits.value.length >= 4) return
+  digits.value += d
+  if (digits.value.length === 4) {
+    // Let the 4th dot paint before the parent starts the (CPU-heavy) verify.
+    submitTimer = setTimeout(() => emit('submit', digits.value), 140)
+  }
+}
+
+function pop(): void {
+  if (locked.value || shaking.value) return
+  digits.value = digits.value.slice(0, -1)
+}
+
+/** Route one keyboard event into the pad. Returns true when consumed, so the
+ *  lock screen's window-capture blocker knows it handled a real key. */
+function handleKey(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false
+  if (/^[0-9]$/.test(e.key)) {
+    push(e.key)
+    return true
+  }
+  if (e.key === 'Backspace' || e.key === 'Delete') {
+    pop()
+    return true
+  }
+  return false
+}
+
+function onKeydown(e: KeyboardEvent): void {
+  if (handleKey(e)) e.preventDefault()
+}
+
+function reset(): void {
+  if (submitTimer) clearTimeout(submitTimer)
+  submitTimer = null
+  digits.value = ''
+}
+
+/** Wrong-PIN choreography: shake the dots, then clear for the next try. */
+function shake(): void {
+  shaking.value = true
+  if (shakeTimer) clearTimeout(shakeTimer)
+  shakeTimer = setTimeout(() => {
+    shaking.value = false
+    reset()
+  }, 450)
+}
+
+defineExpose({ handleKey, reset, shake })
+
+watch(
+  () => props.disabled,
+  (v) => {
+    if (v) reset()
+  }
+)
+
+onBeforeUnmount(() => {
+  if (submitTimer) clearTimeout(submitTimer)
+  if (shakeTimer) clearTimeout(shakeTimer)
+})
+
+const keyClass = computed(() => [
+  'flex items-center justify-center rounded-full border border-white/10 bg-white/[0.05]',
+  'font-light text-white/90 tabular-nums select-none',
+  'transition-all duration-150 ease-out',
+  'hover:border-white/25 hover:bg-white/[0.14] active:scale-90 active:bg-white/25',
+  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/40',
+  'disabled:pointer-events-none disabled:opacity-30',
+  props.compact ? 'size-12 text-lg' : 'size-16 text-xl'
+])
+</script>
+
+<template>
+  <div class="flex flex-col items-center outline-none" tabindex="0" @keydown="onKeydown">
+    <!-- The four state dots -->
+    <div
+      class="flex items-center justify-center gap-4"
+      :class="[shaking ? 'applock-shake' : '', verifying ? 'animate-pulse' : '', 'motion-reduce:animate-none']"
+      aria-hidden="true"
+    >
+      <span
+        v-for="i in 4"
+        :key="i"
+        class="size-3 rounded-full border transition-all duration-150 ease-out"
+        :class="
+          shaking
+            ? 'border-red-400 bg-red-400/90 shadow-[0_0_14px_rgba(248,113,113,0.55)]'
+            : i <= digits.length
+              ? 'scale-110 border-white bg-white shadow-[0_0_12px_rgba(255,255,255,0.55)]'
+              : 'border-white/30 bg-white/5'
+        "
+      />
+    </div>
+
+    <!-- The keypad -->
+    <div :class="['mt-7 grid grid-cols-3', compact ? 'gap-2.5' : 'gap-3.5']">
+      <template v-for="row in KEYPAD_ROWS" :key="row[0]">
+        <button v-for="d in row" :key="d" type="button" :class="keyClass" :disabled="locked" @click="push(d)">
+          {{ d }}
+        </button>
+      </template>
+      <!-- bottom row: parents drop a link (e.g. “forgot?”) into the empty slot -->
+      <div class="flex items-center justify-center">
+        <slot name="bottom-left" />
+      </div>
+      <button type="button" :class="keyClass" :disabled="locked" @click="push('0')">0</button>
+      <button
+        type="button"
+        :class="keyClass"
+        :disabled="locked || !digits.length"
+        :aria-label="t('account.appLock.pad.backspace')"
+        @click="pop()"
+      >
+        <UIcon name="i-lucide-delete" :class="compact ? 'size-4' : 'size-5'" />
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+@keyframes applock-shake {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(2px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-4px);
+  }
+  40%,
+  60% {
+    transform: translateX(4px);
+  }
+}
+.applock-shake {
+  animation: applock-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .applock-shake {
+    animation: none;
+  }
+}
+</style>

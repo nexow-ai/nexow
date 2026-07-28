@@ -17,7 +17,7 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
-import { sealSecret, openSecret, isSealed, type SealedValue } from '~/utils/security/deviceVault'
+import { sealSecret, openSecret, isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
 import { isCloudMode } from '~/sync/mode'
 import {
   hydrateVaultCache,
@@ -159,6 +159,24 @@ export async function sealLegacySecrets(): Promise<void> {
     await tx.done
   } catch (err) {
     console.warn('[nexow] could not migrate legacy secrets to encrypted storage', err)
+  }
+}
+
+/** App-lock key rotation: re-seal every stored secret under the ACTIVE device
+ *  key (see utils/security/appLock). Row-level failures are tolerated — an
+ *  unopenable row was already dead and stays untouched — but a dead DB throws so
+ *  the rotation keeps the retired key instead of orphaning this store. Legacy
+ *  plaintext rows get sealed on the way through, same as sealLegacySecrets. */
+export async function resealSecretsAtRest(): Promise<void> {
+  const database = await db()
+  for (const k of await database.getAllKeys(STORE)) {
+    try {
+      const raw = await database.get(STORE, k)
+      const next = isSealed(raw) ? await resealToActive(raw) : typeof raw === 'string' ? await sealSecret(raw) : null
+      if (next && next !== raw) await database.put(STORE, next, k)
+    } catch (err) {
+      console.warn('[nexow] could not re-seal stored secret', k, err)
+    }
   }
 }
 

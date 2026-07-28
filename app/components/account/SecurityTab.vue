@@ -110,6 +110,9 @@ async function dismissRecovery(id?: string): Promise<void> {
     <!-- Storage mode: cloud (default) vs privacy/local, with the two move flows. -->
     <AccountPrivacySection />
 
+    <!-- App Lock: the device-level 4-digit PIN glass over the whole app. -->
+    <AccountAppLockSection />
+
     <!-- A previous restore started and never finished — this device may be half-replaced. -->
     <div
       v-if="importTorn"
