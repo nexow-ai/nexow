@@ -21,7 +21,7 @@ import { ref } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { setSyncSession } from '~/sync/session'
 import { __resetLocalMirror, WORKSPACES_KEY } from '~/sync/localMirror'
-import { flushLayoutPush, queueLayoutPush, startLayoutSync, stopLayoutSync } from '~/sync/layoutSync'
+import { flushLayoutPush, queueLayoutPush, startLayoutSync, stopLayoutSync, WORKSPACES_OWNER_KEY } from '~/sync/layoutSync'
 import type { WorkspacesBlob } from '~/sync/shred'
 
 const USER = 'layout-user'
@@ -134,6 +134,45 @@ describe('startLayoutSync', () => {
 
     expect(server.row?.rev).toBe(1)
     expect(JSON.stringify(server.row?.layout)).toBe(JSON.stringify(blob('Local')))
+    // The cache is now stamped as this account's.
+    expect(localStorage.getItem(WORKSPACES_OWNER_KEY)).toBe(USER)
+  })
+
+  it('seeds when the cache is stamped as belonging to THIS account', async () => {
+    localStorage.setItem(WORKSPACES_KEY, JSON.stringify(blob('Local')))
+    localStorage.setItem(WORKSPACES_OWNER_KEY, USER)
+    await startLayoutSync(USER, adopt)
+    await flushLayoutPush()
+
+    expect(JSON.stringify(server.row?.layout)).toBe(JSON.stringify(blob('Local')))
+  })
+
+  // The cross-account leak: a brand-new account booting on a device that hosted
+  // someone else must NOT adopt (and cloud-seed) the previous account's layout.
+  it("refuses ANOTHER account's cache — resets to a fresh default in place", async () => {
+    localStorage.setItem(WORKSPACES_KEY, JSON.stringify(blob('Previous account')))
+    localStorage.setItem(WORKSPACES_OWNER_KEY, 'someone-else')
+    await startLayoutSync(USER, adopt, () => blob('Fresh'))
+    await flushLayoutPush()
+
+    // The canvas painted the stale cache synchronously — the default is adopted in place…
+    expect(JSON.stringify(adopted.at(-1))).toBe(JSON.stringify(blob('Fresh')))
+    // …the cloud row is seeded from the default, never the other account's layout…
+    expect(JSON.stringify(server.row?.layout)).toBe(JSON.stringify(blob('Fresh')))
+    // …and the cache + stamp now belong to this account.
+    expect(JSON.parse(localStorage.getItem(WORKSPACES_KEY)!)).toEqual(blob('Fresh'))
+    expect(localStorage.getItem(WORKSPACES_OWNER_KEY)).toBe(USER)
+  })
+
+  it("without a default factory, ANOTHER account's cache is dropped, not seeded", async () => {
+    localStorage.setItem(WORKSPACES_KEY, JSON.stringify(blob('Previous account')))
+    localStorage.setItem(WORKSPACES_OWNER_KEY, 'someone-else')
+    await startLayoutSync(USER, adopt)
+    await flushLayoutPush()
+
+    expect(server.row).toBeNull()
+    expect(localStorage.getItem(WORKSPACES_KEY)).toBeNull()
+    expect(localStorage.getItem(WORKSPACES_OWNER_KEY)).toBe(USER)
   })
 
   // The whole-workspace loss path: a transient fetch failure must not license a write.
