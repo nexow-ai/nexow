@@ -25,6 +25,15 @@ const PORTRAIT_QUERY = '(orientation: portrait)'
 
 let wired = false
 
+/**
+ * One-shot, non-reactive read of the same question, for code that runs outside a
+ * component (store actions, plugins) and only needs the answer right now.
+ */
+export function isPhoneViewport(): boolean {
+  if (!import.meta.client || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia(PHONE_QUERY).matches
+}
+
 export function usePhoneLayout(): {
   isPhone: Ref<boolean>
   orientation: Ref<'portrait' | 'landscape'>

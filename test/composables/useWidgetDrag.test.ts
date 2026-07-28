@@ -349,7 +349,7 @@ describe('useWidgetDrag', () => {
       expect(onSwap).not.toHaveBeenCalled()
     })
 
-    it('bottom edge resize commits fh against the flow reference height', async () => {
+    it('bottom edge resize commits the PHONE height, never the canvas fraction', async () => {
       const { api, spies } = await mountDrag(reflowOpts)
 
       api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'bottom')
@@ -357,10 +357,37 @@ describe('useWidgetDrag', () => {
       fireMove(0, 60)
       await flushFrame()
 
-      // Flow rect h=200 + 60 = 260, over refH = max(800, 320).
-      expect(spies.onUpdate).toHaveBeenCalledWith({ fh: 260 / 800 })
+      // Flow rect h=200 + 60 = 260, over refH = max(800, 420). It lands in
+      // mobileFh so the desktop layout this widget also belongs to is untouched.
+      expect(spies.onUpdate).toHaveBeenCalledWith({ mobileFh: 260 / 800 })
+      expect(spies.onUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ fh: expect.anything() }))
       fireUp()
       expect(spies.onResizeEnd).toHaveBeenCalled()
+    })
+
+    it('lets a box grow past the viewport on a phone (the stack scrolls)', async () => {
+      // A non-scrolling screen used to cap the drag at the canvas floor, because
+      // the height it wrote was the desktop one. It no longer is, so the only
+      // limit is the runaway guard.
+      const { api, spies } = await mountDrag({ ...reflowOpts, allowYScroll: () => false })
+
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'bottom')
+      fireMove(0, 1400)
+      await flushFrame()
+
+      expect(spies.onUpdate).toHaveBeenCalledWith({ mobileFh: 1600 / 800 })
+      fireUp()
+    })
+
+    it('caps a runaway phone resize so one box can never bury the rest', async () => {
+      const { api, spies } = await mountDrag(reflowOpts)
+
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'bottom')
+      fireMove(0, 99_999)
+      await flushFrame()
+
+      expect(spies.onUpdate).toHaveBeenCalledWith({ mobileFh: 6 })
+      fireUp()
     })
 
     it('refuses every resize edge except bottom while reflowing', async () => {

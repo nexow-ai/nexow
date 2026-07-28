@@ -71,4 +71,23 @@ describe('ConnectionsPanel', () => {
     await wrapper.find('button[aria-label="Close connectors"]').trigger('click')
     expect(connectionsOpen.value).toBe(false)
   })
+
+  // The APIs tab is the one tab whose body is NOT a venue catalog: it browses the
+  // keyless public-API directory, so it swaps in a different component entirely.
+  it('routes the APIs tab to the directory instead of the catalog', async () => {
+    const { connectionsOpen, connectionsTab } = useConnectionsPanel()
+    connectionsOpen.value = true
+    connectionsTab.value = 'finance'
+
+    const wrapper = await mountSuspended(ConnectionsPanel, {
+      global: { stubs: { ...stubs, ConnectionsApiDirectory: { template: '<div data-testid="apis" />' } } }
+    })
+    expect(wrapper.find('[data-testid="catalog"]').exists()).toBe(true)
+
+    await tabButton(wrapper, 'APIs').trigger('click')
+    await nextTick()
+    expect(connectionsTab.value).toBe('apis')
+    expect(wrapper.find('[data-testid="apis"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="catalog"]').exists()).toBe(false)
+  })
 })

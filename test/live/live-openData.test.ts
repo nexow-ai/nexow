@@ -121,17 +121,27 @@ describe.runIf(LIVE)('live: open-data services (keyless — data + CORS capabili
 })
 
 describe.runIf(LIVE)('live: open-data services (keyed or drifted — liveness-shape only)', () => {
-  it('REVIEW FINDING pin: data.gov CKAN action API is GONE (404) — connect validate is broken', NET, async () => {
-    // Observed live 2026-07-28/29: EVERY catalog.data.gov CKAN action path
-    // (package_search, status_show; /api/3/action and /api/action alike;
-    // browser UA or not) answers 404 {"detail":{},"message":"Not Found"}.
-    // data-gov.ts's validate() pings exactly this URL (plus &api_key=), so
-    // CONNECTING the Data.gov venue fails for every user today regardless of
-    // key. Fix belongs in the adapter/brief (new endpoint or drop the ping).
-    // This pin documents the outage; if it fails, the CKAN API is back —
-    // re-verify the validate ping and delete the pin.
-    const { status } = await liveGet('https://catalog.data.gov/api/3/action/package_search?rows=1')
-    expect(status, 'data.gov CKAN API answered — drift resolved, re-review').toBe(404)
+  it('data.gov: the CKAN action API is gone, so validate pings api.data.gov instead', NET, async () => {
+    // EVERY catalog.data.gov CKAN action path (package_search, status_show;
+    // /api/3/action and /api/action alike) answers 404 {"message":"Not Found"} —
+    // data.gov replatformed off CKAN. data-gov.ts's validate() used to ping
+    // exactly that URL, so connecting the venue failed for every user regardless
+    // of key. It now pings the api.data.gov gateway the stored key is actually
+    // for. Both halves are asserted so either side drifting is caught.
+    const ckan = await liveGet('https://catalog.data.gov/api/3/action/package_search?rows=1')
+    expect(ckan.status, 'data.gov CKAN API answered — drift resolved, re-review the adapter').toBe(404)
+
+    // DEMO_KEY stands in for a user key: proves the ping endpoint is live and
+    // keyed through api.data.gov the way validate() expects.
+    const ok = await liveGet('https://api.data.gov/ed/collegescorecard/v1/schools?per_page=1&fields=id&api_key=DEMO_KEY')
+    expect(ok.status, 'api.data.gov ping endpoint moved — validate would false-negative').toBe(200)
+    expect((ok.json as { results?: unknown[] }).results?.length).toBeGreaterThan(0)
+
+    // And an invalid key is REJECTED — so validate() actually tests the key
+    // (pingOpenHttp throws on >= 400) rather than passing anything through.
+    const bad = await liveGet('https://api.data.gov/ed/collegescorecard/v1/schools?per_page=1&api_key=NOT_A_REAL_KEY_xyz')
+    expect(bad.status).toBe(403)
+    expect(JSON.stringify(bad.json)).toMatch(/API_KEY_INVALID/i)
   })
 
   it('openaq: v3 is alive but keyless-impossible (401 asks for X-API-Key)', NET, async () => {
