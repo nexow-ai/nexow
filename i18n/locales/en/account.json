@@ -20,143 +20,211 @@
       "earnedCount": "{earned}/{total} earned",
       "progressOf": "{value}/{next}",
       "retry": "Retry",
-      "hint": "Earn points and badges by posting, building widgets, publishing to the marketplace and being part of the community.",
+      "hint": "Earn points and badges by posting, building widgets, publishing to the marketplace and being part of the community. Tap any badge to learn what it means and how to earn it.",
       "achievements": {
         "pioneer": {
           "title": "Pioneer",
-          "desc": "Time on Nexow — from day one to a full year."
+          "desc": "A badge for sticking around — it tracks how many days your account has been on Nexow.",
+          "how": "Nothing fancy: keep using Nexow. Bronze at {bronze} day, silver at {silver} days, gold at {gold} days.",
+          "why": "Longevity quietly fuels your reputation score and shows you're here for the long haul."
         },
         "storyteller": {
           "title": "Storyteller",
-          "desc": "Share posts with the community."
+          "desc": "You're sharing ideas, updates, and takes with the community feed.",
+          "how": "Publish posts on your profile. Bronze at {bronze}, silver at {silver}, gold at {gold} posts.",
+          "why": "Posts are how people discover you — and each one adds reputation points."
         },
         "crowdPleaser": {
           "title": "Crowd pleaser",
-          "desc": "Collect likes on your posts."
+          "desc": "Your posts are landing. This badge counts likes you've received.",
+          "how": "Share work people want to heart. Bronze at {bronze}, silver at {silver}, gold at {gold} likes received.",
+          "why": "Likes mean your voice resonates — and they weigh into your reputation score."
         },
         "conversationalist": {
           "title": "Conversationalist",
-          "desc": "Write comments across the community."
+          "desc": "You're in the replies — writing comments that keep threads alive.",
+          "how": "Comment on posts across the community. Bronze at {bronze}, silver at {silver}, gold at {gold} comments written.",
+          "why": "Thoughtful replies grow trust and keep the feed feeling human."
         },
         "hypeTrain": {
           "title": "Hype train",
-          "desc": "Get people arguing (nicely) under your posts."
+          "desc": "People are talking under your posts — this tracks comments you've received.",
+          "how": "Post things worth discussing. Bronze at {bronze}, silver at {silver}, gold at {gold} comments on your posts.",
+          "why": "Conversation under your work means you've sparked something worth circling around."
         },
         "magnet": {
           "title": "Magnet",
-          "desc": "Grow your followers."
+          "desc": "People chose to follow you — your audience is growing.",
+          "how": "Earn followers with useful posts and profiles. Bronze at {bronze}, silver at {silver}, gold at {gold} followers.",
+          "why": "Followers amplify everything you share and boost your reputation."
         },
         "socialButterfly": {
           "title": "Social butterfly",
-          "desc": "Follow half the internet. No regrets."
+          "desc": "You're curious — following others to stay in the loop.",
+          "how": "Follow people whose work you like. Bronze at {bronze}, silver at {silver}, gold at {gold} following.",
+          "why": "Following builds your feed and shows you're plugged into the community."
         },
         "innerCircle": {
           "title": "Inner circle",
-          "desc": "Make mutual-follow contacts."
+          "desc": "Mutual follows become contacts — your trusted circle on Nexow.",
+          "how": "Follow people who follow you back. Bronze at {bronze}, silver at {silver}, gold at {gold} contacts.",
+          "why": "Contacts are your people — closer connections and stronger community roots."
         },
         "architect": {
           "title": "Architect",
-          "desc": "Build widgets in your library."
+          "desc": "You're building tools — widgets saved in your library.",
+          "how": "Create widgets in the library. Bronze at {bronze}, silver at {silver}, gold at {gold} widgets built.",
+          "why": "Building is the heart of Nexow; each widget earns solid reputation points."
         },
         "shipwright": {
           "title": "Shipwright",
-          "desc": "Publish assets to the marketplace."
+          "desc": "You didn't just build — you published assets for others to use.",
+          "how": "List assets on the marketplace. Bronze at {bronze}, silver at {silver}, gold at {gold} published assets.",
+          "why": "Publishing is high-impact: it helps others and pays off big in reputation."
         },
         "sensation": {
           "title": "Sensation",
-          "desc": "Get installs on your published work."
+          "desc": "Your published work is getting installed by other people.",
+          "how": "Ship useful marketplace assets. Bronze at {bronze}, silver at {silver}, gold at {gold} installs received.",
+          "why": "Installs prove your work travels — one of the strongest reputation signals."
         },
         "curator": {
           "title": "Curator",
-          "desc": "Create moodboards on your profile."
+          "desc": "You're collecting and arranging boards on your profile.",
+          "how": "Create moodboards / boards. Bronze at {bronze}, silver at {silver}, gold at {gold} boards.",
+          "why": "Boards show taste and context — a visual story of what you care about."
         },
         "automator": {
           "title": "Automator",
-          "desc": "Deploy bots that work for you."
+          "desc": "You've put bots to work so routines run without you watching.",
+          "how": "Deploy bots. Bronze at {bronze}, silver at {silver}, gold at {gold} bots.",
+          "why": "Automation is leverage — it shows you're building systems, not just one-offs."
         },
         "bugHunter": {
           "title": "Bug hunter",
-          "desc": "File community reports. Squash the weird stuff."
+          "desc": "You're helping keep the community clean by filing reports.",
+          "how": "Submit community reports when something's off. Bronze at {bronze}, silver at {silver}, gold at {gold} reports.",
+          "why": "Stewards make Nexow safer for everyone — and reports count toward reputation."
         },
         "cheerleader": {
           "title": "Cheerleader",
-          "desc": "Spray likes like confetti. Somebody has to."
+          "desc": "You're generous with likes — celebrating other people's work.",
+          "how": "Like posts you enjoy. Bronze at {bronze}, silver at {silver}, gold at {gold} likes given.",
+          "why": "Supportive energy makes the community warmer, and every like still adds points."
         },
         "emojiSommelier": {
           "title": "Emoji sommelier",
-          "desc": "React with taste. Pair 🔥 with the right post."
+          "desc": "You react with flair — the right emoji at the right moment.",
+          "how": "Leave reactions on posts. Bronze at {bronze}, silver at {silver}, gold at {gold} reactions given.",
+          "why": "Reactions are quick social glue — they keep conversations playful and alive."
         },
         "nightOwl": {
           "title": "Night owl",
-          "desc": "Post while the charts are sleeping (00:00–05:00 UTC)."
+          "desc": "You post in the quiet hours while most of the world sleeps.",
+          "how": "Publish posts between 00:00–04:59 UTC. Bronze at {bronze}, silver at {silver}, gold at {gold} night posts.",
+          "why": "A fun prestige for the after-hours crew — badge-only flavor on top of your regular posts."
         },
         "penPal": {
           "title": "Pen pal",
-          "desc": "Start DMs. Become everyone's group chat energy."
+          "desc": "You've opened real conversations — DM threads with other people.",
+          "how": "Start direct-message threads. Bronze at {bronze}, silver at {silver}, gold at {gold} DM threads.",
+          "why": "DMs turn a feed into friendships — deeper ties, stronger community."
         },
         "immortal": {
           "title": "Immortal",
-          "desc": "1,000 days on Nexow. Time gave up first."
+          "desc": "A legendary medal for extreme loyalty — years of presence on Nexow.",
+          "how": "Keep your account for {threshold} days. One hard bar, no tiers.",
+          "why": "Few reach this. It's a quiet trophy for builders who never left."
         },
         "folkHero": {
           "title": "Folk hero",
-          "desc": "Rack up 10,000 likes across your posts."
+          "desc": "A legendary medal for becoming a crowd favorite at massive scale.",
+          "how": "Collect {threshold} likes across your posts.",
+          "why": "Proof your voice carries — legendary prestige and a big reputation bump."
         },
         "luminary": {
           "title": "Luminary",
-          "desc": "Reach 1,000 followers. The crowd found you."
+          "desc": "A legendary medal for drawing a true audience.",
+          "how": "Grow to {threshold} followers.",
+          "why": "You're a beacon others orbit — rare social gravity on the platform."
         },
         "blockbuster": {
           "title": "Blockbuster",
-          "desc": "Hit 10,000 installs on your published work."
+          "desc": "A legendary medal for marketplace work that goes everywhere.",
+          "how": "Reach {threshold} installs on your published assets.",
+          "why": "Your creations are infrastructure for other people — that's legendary impact."
         },
         "grandArchitect": {
           "title": "Grand architect",
-          "desc": "Build 250 widgets. The library bows to you."
+          "desc": "A legendary medal for a vast personal library of widgets.",
+          "how": "Build {threshold} widgets in your library.",
+          "why": "Volume with craft — you've turned building into a practice at scale."
         },
         "overmind": {
           "title": "Overmind",
-          "desc": "Command a fleet of 50 bots."
+          "desc": "A legendary medal for commanding a serious bot fleet.",
+          "how": "Deploy {threshold} bots.",
+          "why": "You're orchestrating automation like a control room — peak builder energy."
         },
         "oracle": {
           "title": "Oracle",
-          "desc": "Publish 500 posts. History wrote itself around you."
+          "desc": "A rare medal for a towering archive of posts.",
+          "how": "Publish {threshold} posts — past gold Storyteller.",
+          "why": "Your feed is a chronicle. Rare prestige for voices that never run dry."
         },
         "agora": {
           "title": "Agora",
-          "desc": "Leave 5,000 comments. The forum answers to you."
+          "desc": "A rare medal for being everywhere in the replies.",
+          "how": "Write {threshold} comments — past gold Conversationalist.",
+          "why": "You're the forum's connective tissue — rare status for tireless talkers."
         },
         "catalyst": {
           "title": "Catalyst",
-          "desc": "Spark 5,000 comments under your posts."
+          "desc": "A rare medal for posts that ignite huge discussion.",
+          "how": "Receive {threshold} comments on your posts — past gold Hype train.",
+          "why": "You don't just post — you start movements in the thread."
         },
         "foundry": {
           "title": "Foundry",
-          "desc": "Ship 100 marketplace assets. The catalogue is yours."
+          "desc": "A rare medal for shipping a serious marketplace catalogue.",
+          "how": "Publish {threshold} marketplace assets — past gold Shipwright.",
+          "why": "You're a studio, not a one-hit shipper — rare builder prestige."
         },
         "pantheon": {
           "title": "Pantheon",
-          "desc": "Curate 75 boards. A museum in your name."
+          "desc": "A rare medal for curating a museum's worth of boards.",
+          "how": "Create {threshold} boards — past gold Curator.",
+          "why": "Taste at scale. Your profile becomes a gallery others explore."
         },
         "dynasty": {
           "title": "Dynasty",
-          "desc": "Forge 100 mutual contacts. Your circle is a court."
+          "desc": "A rare medal for an enormous mutual-contact network.",
+          "how": "Forge {threshold} contacts — past gold Inner circle.",
+          "why": "Your circle is a court — rare social capital on Nexow."
         },
         "warden": {
           "title": "Warden",
-          "desc": "File 100 community reports. Order keeps the peace."
+          "desc": "A rare medal for tireless community stewardship.",
+          "how": "File {threshold} community reports — past gold Bug hunter.",
+          "why": "Order keeps the peace. Rare respect for people who look out for everyone."
         },
         "benefactor": {
           "title": "Benefactor",
-          "desc": "Give 10,000 likes. Generosity at scale."
+          "desc": "A rare medal for liking others' work at absurd scale.",
+          "how": "Give {threshold} likes — past gold Cheerleader.",
+          "why": "Generosity compounds. You lift the whole feed."
         },
         "midnightSun": {
           "title": "Midnight sun",
-          "desc": "500 posts before dawn. The night shift never ends."
+          "desc": "A rare medal for posting through endless nights.",
+          "how": "Publish {threshold} posts between 00:00–04:59 UTC — past gold Night owl.",
+          "why": "The night shift's crown — rare flair for the always-on builders."
         },
         "nexus": {
           "title": "Nexus",
-          "desc": "Open 200 DM threads. Every inbox leads here."
+          "desc": "A rare medal for opening a web of DM conversations.",
+          "how": "Start {threshold} DM threads — past gold Pen pal.",
+          "why": "Every inbox seems to lead here — rare connector status."
         }
       },
       "rare": "Rare",
@@ -164,9 +232,29 @@
       "legendary": "Legendary",
       "legendaryUnlocked": "Unlocked",
       "maxTier": "Maxed out",
+      "maxTiers": "Maxed out",
       "stripEmpty": "Earn your first badge",
-      "unlockedTitle": "Badge unlocked 🎉",
-      "unlockedBody": "{tier} · {title}"
+      "unlockedTitle": "Badge unlocked",
+      "unlockedBody": "{tier} · {title}",
+      "badgeModal": {
+        "unlocked": "Badge unlocked",
+        "tierUnlocked": "{tier} unlocked",
+        "rareUnlocked": "Rare badge unlocked",
+        "legendaryUnlocked": "Legendary badge unlocked",
+        "what": "What it means",
+        "how": "How you earned it",
+        "howEarn": "How to earn it",
+        "why": "Why it matters",
+        "progress": "Your progress",
+        "tiersLabel": "Tiers",
+        "nice": "Nice!",
+        "next": "Next badge",
+        "viewWall": "See all badges",
+        "remaining": "+{n} more",
+        "locked": "Not earned yet",
+        "earned": "Earned",
+        "tapHint": "Tap for details"
+      }
     },
     "tabUsage": "Usage",
     "tabNotices": "Notices",

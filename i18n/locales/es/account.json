@@ -285,7 +285,9 @@
       "moreActions": "Más acciones para {name}",
       "crt": "Piel de terminal",
       "crtOn": "Piel de terminal activada",
-      "crtOff": "Piel de terminal desactivada"
+      "crtOff": "Piel de terminal desactivada",
+      "loadOlder": "Cargar mensajes anteriores",
+      "jumpToLatest": "Recientes"
     },
     "signIn": "Iniciar sesión",
     "signedInAs": "Sesión iniciada como",
