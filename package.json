@@ -37,6 +37,7 @@
     "postinstall": "nuxt prepare",
     "test": "vitest",
     "test:ci": "vitest run",
+    "test:live": "NEXOW_LIVE=1 vitest run test/live",
     "test:coverage": "vitest run --coverage",
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
     "sync:stripe": "pnpm stripe:push",

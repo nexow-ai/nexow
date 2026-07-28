@@ -124,7 +124,20 @@ not user_docs. Its concurrency contract:
 
 - **Read-before-write.** A device that has not successfully read the authoritative
   row (`_reconciled`) may not push. This is what stops a fresh/errored boot from
-  publishing its empty default canvas over the real layout.
+  publishing its empty default canvas over the real layout. The reconcile retries
+  every 5s; when one finally succeeds and the account still has NO row, the device
+  seeds from its cache (everything done during the read-only session lived only in
+  localStorage and would otherwise wait for the next mutation).
+- **An empty layout may never replace a populated one.** A zero-workspace tree is
+  something the app cannot legitimately produce (`createDefaultState` builds two,
+  `normalize` keeps ≥1 screen each, `removeWorkspace` refuses the last), so it only
+  ever means corruption or a torn read. `queueLayoutPush` refuses to send one and
+  `push_workspace_layout` refuses to store one, reporting it as an ordinary CAS loss
+  so the offending device adopts the good row and heals itself.
+- **A corrupt row must not lock a device out.** `adoptRemote` tracks the row's `rev`
+  even when its payload is unusable — leaving it at 0 sent every later push down the
+  "no row exists" insert path, which conflicts, loses, and never lands, so the
+  layout lived in memory only and died on reload.
 - **Compare-and-set.** Every push goes through `push_workspace_layout(p_layout,
   p_expected_rev, p_origin)`: exactly one concurrent writer wins; the loser gets the
   authoritative row back and ADOPTS it (blob-level LWW). Losing to a row with

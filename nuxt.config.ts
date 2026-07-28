@@ -332,12 +332,15 @@ export default defineNuxtConfig({
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
       ],
       meta: [
-        // `viewport-fit=cover` lets the shell paint under the notch/home indicator
-        // (env(safe-area-inset-*) then keeps content clear of them); the app is a
-        // fixed, non-scrolling surface, so `interactive-widget=resizes-content`
-        // makes the on-screen keyboard shrink the layout instead of sliding it up
-        // and hiding whatever the user is typing into.
-        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content' },
+        // The app is a fixed, non-scrolling surface, so the default keyboard
+        // behaviour (slide the whole visual viewport up) hides whatever is being
+        // typed into with no way to scroll it back; `resizes-content` shrinks the
+        // layout instead, which the dvh-sized shell handles for free.
+        // Deliberately NOT `viewport-fit=cover`: painting under the notch means
+        // every fixed surface (dock, toolbar, toasts) has to opt back out via
+        // env(safe-area-inset-*), and letting the browser inset the viewport is
+        // the safer default until that audit is done.
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, interactive-widget=resizes-content' },
         { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
         { name: 'theme-color', content: '#22c55e' }
       ]
