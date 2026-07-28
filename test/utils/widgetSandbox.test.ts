@@ -66,8 +66,15 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("type:'embed:request'")
     expect(SANDBOX_SRCDOC).toContain("web: (params) => embedRequest('web', params)")
     expect(SANDBOX_SRCDOC).toContain("camera: (params) => embedRequest('camera', params || {})")
-    expect(SANDBOX_SRCDOC).toContain("m.type === 'data:response' || m.type === 'embed:response'")
-    expect(SANDBOX_SRCDOC).toContain('embed, theme: currentTheme')
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response'")
+    expect(SANDBOX_SRCDOC).toContain('embed, store, theme: currentTheme')
+  })
+
+  it('wires the durable ctx.store key/value channel', () => {
+    expect(SANDBOX_SRCDOC).toContain("type:'store:request'")
+    expect(SANDBOX_SRCDOC).toContain("put: (key, value) => storeRequest('put', key, value)")
+    expect(SANDBOX_SRCDOC).toContain("list: () => storeRequest('list')")
+    expect(SANDBOX_SRCDOC).toContain("delete: (key) => storeRequest('delete', key)")
   })
 
   it('cleans accidental prose or fenced output before importing widget code', () => {

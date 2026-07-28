@@ -16,7 +16,7 @@ const { dashboards, activeWorkspace, setActive, addWidget, activeDashboard } = u
 const { screenLibrary, saveScreen, renameScreenEntry, removeScreenEntry, stampScreenOrigin } = useScreenLibrary()
 const { installScreen } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
-const { userId, profile } = useAuth()
+const { userId, profile, isAuthenticated } = useAuth()
 const { openAuth } = useAuthModal()
 
 const busy = ref<string | null>(null)
@@ -70,7 +70,11 @@ const publishTarget = ref<ScreenLibraryEntry | null>(null)
 const publishOpen = ref(false)
 
 function openPublish(entry: ScreenLibraryEntry) {
-  if (!userId.value) return openAuth('email')
+  if (!userId.value) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!isAuthenticated.value) openAuth('email')
+    return
+  }
   publishTarget.value = entry
   publishOpen.value = true
 }

@@ -28,6 +28,24 @@ import { openFromCloud } from '~/sync/credentials'
 import { setVaultSecrets } from '~/sync/vault'
 import type { BackupBundle } from '~/backup'
 import { exportBundle } from '~/backup'
+import { listAccounts } from '~/accounts/db'
+
+/**
+ * The device-side union exists for the legacy cutover: a local-first device
+ * adopting its FIRST cloud account. On a device that already hosts OTHER
+ * accounts, the leftover local stores belong to them — unioning would upload
+ * another account's work (or a privacy-mode workspace) into this one. An
+ * unreadable registry falls back to exporting (the pre-registry behaviour).
+ */
+async function deviceBundleIfOwn(uid: string): Promise<BackupBundle | null> {
+  try {
+    const others = (await listAccounts()).some((a) => a.userId && a.userId !== uid)
+    if (others) return null
+  } catch {
+    /* no registry (first ever boot) — the device data can only be legacy */
+  }
+  return exportBundle({ includeSecrets: true }).catch(() => null)
+}
 
 function hasAnyContent(bundle: BackupBundle): boolean {
   const w = bundle.widgets
@@ -99,7 +117,7 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
 
   const [snapshot, local] = await Promise.all([
     legacySnapshotBundle(client, uid),
-    exportBundle({ includeSecrets: true }).catch(() => null)
+    deviceBundleIfOwn(uid)
   ])
 
   const sides: { writes: DocWrite[]; creds: { connectionId: string; credentials: Record<string, string> }[]; byok: { name: string; value: string }[] }[] = []

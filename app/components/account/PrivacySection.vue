@@ -11,6 +11,8 @@
 // Self-contained: no emits, no global state beyond storageModeRef() — a later
 // sweep mounts it into the Account panel.
 import { storageModeRef } from '~/sync/mode'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility } from '~/utils/community/postVisibility'
+import { notify } from '~/utils/notify'
 import {
   activatePrivacyMode,
   deactivatePrivacyMode,
@@ -25,6 +27,25 @@ const { t } = useI18n()
 
 const mode = storageModeRef()
 const isPrivate = computed(() => mode.value === 'local')
+
+// Default audience for new posts (the composer pre-selects it; every post can
+// still be published with, or later switched to, any tier).
+const auth = useAuth()
+const savingVisibility = ref(false)
+const defaultVisibility = computed(() => asPostVisibility(auth.profile.value?.default_post_visibility))
+const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
+  value: tier,
+  label: t(`community.visibility.${tier}`),
+  icon: POST_VISIBILITY_ICONS[tier]
+})))
+
+async function setDefaultVisibility(tier: string | null) {
+  if (!tier || tier === defaultVisibility.value || savingVisibility.value) return
+  savingVisibility.value = true
+  const { error } = await auth.updateProfile({ default_post_visibility: tier })
+  savingVisibility.value = false
+  if (error) notify({ level: 'error', title: t('account.privacy.postDefault.saveFailed') })
+}
 
 // --- confirmation modals -----------------------------------------------------
 const confirmActivateOpen = ref(false)
@@ -141,6 +162,20 @@ async function retryWipe() {
           {{ isPrivate ? t('account.privacy.statusLocal') : t('account.privacy.statusCloud') }}
         </p>
       </div>
+    </div>
+
+    <!-- Default audience for new posts -->
+    <div class="flex flex-col gap-2 rounded-md border border-default bg-default/50 p-3">
+      <div class="min-w-0">
+        <p class="text-xs font-medium text-highlighted">{{ t('account.privacy.postDefault.title') }}</p>
+        <p class="text-[11px] text-dimmed">{{ t('account.privacy.postDefault.desc') }}</p>
+      </div>
+      <UiSegmentedControl
+        :model-value="defaultVisibility"
+        :items="visibilityItems"
+        size="xs"
+        @update:model-value="setDefaultVisibility"
+      />
     </div>
 
     <!-- The trade, spelled out -->

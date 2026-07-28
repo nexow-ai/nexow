@@ -102,7 +102,7 @@ export default defineAppConfig({
         },
         overlay: {
           true: {
-            overlay: 'bg-black/80 sm:bg-black/25 backdrop-blur-[2px]'
+            overlay: 'bg-black/80 sm:bg-black/50 backdrop-blur-md'
           }
         },
         scrollable: {

@@ -11,10 +11,13 @@ export default defineEventHandler(async (event): Promise<PublicPostSnapshot> => 
   }
 
   const client = serverSupabaseServiceRole<Database>(event)
+  // Service role bypasses RLS: this anonymous snapshot must only ever serve
+  // public posts. Restricted tiers resolve client-side through RLS instead.
   const { data: post, error: postError } = await client
     .from('profile_posts')
     .select('*')
     .eq('id', id)
+    .eq('visibility', 'public')
     .maybeSingle()
 
   if (postError) {

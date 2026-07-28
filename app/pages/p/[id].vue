@@ -3,6 +3,7 @@
 // the card reuses the public-profile post renderer in read-only mode and links
 // back to the author's profile for the interactive surface.
 import type { PublicPostSnapshot } from '~/types/profileFeed'
+import type { Database } from '~/types/database.types'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicPostUrl } from '~/utils/community/postUrl'
 
@@ -25,8 +26,29 @@ const postSnapshot = import.meta.server
     )
 const { data, pending } = postSnapshot
 
-const post = computed(() => data.value?.post ?? null)
-const author = computed(() => data.value?.author ?? null)
+// The anonymous snapshot only ever serves public posts (its service-role query
+// filters to visibility = 'public'). When it comes back empty for a signed-in
+// viewer, retry through their own Supabase session: RLS knows whether they
+// follow / are a contact of the author, so restricted permalinks still resolve.
+const supabase = useSupabaseClient<Database>()
+const restricted = ref<PublicPostSnapshot | null>(null)
+
+watchEffect(async () => {
+  if (import.meta.server) return
+  const id = postId.value
+  if (!id || pending.value || data.value?.post || !auth.isAuthenticated.value) return
+  if (restricted.value?.post?.id === id) return
+  const { data: row } = await supabase.from('profile_posts').select('*').eq('id', id).maybeSingle()
+  if (!row || postId.value !== id) return
+  const [{ data: postAuthor }, { data: media }] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', row.profile_id).maybeSingle(),
+    supabase.from('profile_post_media').select('*').eq('post_id', row.id).order('position', { ascending: true })
+  ])
+  restricted.value = { post: { ...row, media: media ?? [] }, author: postAuthor ?? null }
+})
+
+const post = computed(() => data.value?.post ?? restricted.value?.post ?? null)
+const author = computed(() => data.value?.author ?? restricted.value?.author ?? null)
 const postLoading = computed(() => pending.value && !data.value)
 
 const authorName = computed(() =>

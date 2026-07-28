@@ -41,7 +41,7 @@ const description = computed(() =>
     <template #body>
       <!-- Cloud mode: one action. -->
       <div v-if="props.mode === 'cloud'" class="flex flex-col gap-3">
-        <p class="text-xs text-dimmed">{{ t('account.security.signOutConfirm.cloudHint') }}</p>
+        <p class="text-xs text-muted">{{ t('account.security.signOutConfirm.cloudHint') }}</p>
         <div class="flex items-center justify-end gap-2">
           <UButton
             :label="t('account.security.signOutConfirm.cancel')"
@@ -69,7 +69,7 @@ const description = computed(() =>
             <UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0" />
             {{ t('account.security.signOutConfirm.eraseConfirmTitle') }}
           </p>
-          <p class="mt-1 text-xs text-dimmed">{{ t('account.security.signOutConfirm.eraseConfirmHint') }}</p>
+          <p class="mt-1 text-xs text-muted">{{ t('account.security.signOutConfirm.eraseConfirmHint') }}</p>
         </div>
         <div class="flex items-center justify-end gap-2">
           <UButton
@@ -103,7 +103,7 @@ const description = computed(() =>
             <UIcon name="i-lucide-log-out" class="size-4" />
             {{ t('account.security.signOutConfirm.keepTitle') }}
           </span>
-          <span class="text-xs text-dimmed">{{ t('account.security.signOutConfirm.keepHint') }}</span>
+          <span class="text-xs text-muted">{{ t('account.security.signOutConfirm.keepHint') }}</span>
         </button>
 
         <button
@@ -116,7 +116,7 @@ const description = computed(() =>
             <UIcon name="i-lucide-trash-2" class="size-4" />
             {{ t('account.security.signOutConfirm.clearTitle') }}
           </span>
-          <span class="text-xs text-dimmed">{{ t('account.security.signOutConfirm.clearHint') }}</span>
+          <span class="text-xs text-muted">{{ t('account.security.signOutConfirm.clearHint') }}</span>
         </button>
 
         <UButton

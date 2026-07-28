@@ -103,6 +103,11 @@ function clearPerWidgetState(): void {
     // Nuxt namespaces useState keys in the payload with a leading '$s'.
     const key = raw.startsWith('$s') ? raw.slice(2) : raw
     if (!PREFIXES.some((p) => key.startsWith(p))) continue
+    // NOT per-widget despite the prefix: the GLOBAL chat-prefs map. Nulling it
+    // crashed every mounted PromptChat mid-switch (render error → Vue unmount
+    // cascade → zombie widgets); it has its own reload path anyway
+    // (reloadWidgetChatPrefs in the auth plugin's settings sweep).
+    if (key === 'nexow-widget-chat-prefs') continue
     const state = useState<unknown>(key, () => undefined)
     // Reset to the empty shape for whatever this key holds: arrays → [], strings → '',
     // booleans/numbers → their falsy value, objects → null.

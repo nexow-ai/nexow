@@ -11,6 +11,10 @@ import {
   type InteractionPost
 } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
+import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
+import { notify } from '~/utils/notify'
+import type { Database } from '~/types/database.types'
 import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -69,6 +73,42 @@ const authorPath = computed(() =>
 const cover = computed<ProfileFeedMedia | null>(() => props.item.media[0] ?? null)
 const extraMedia = computed(() => Math.max(0, props.item.media.length - 1))
 const isWidget = computed(() => props.item.post_kind === 'widget')
+// Shared-widget posts carry their (sanitized) artifact: headline tiles render a
+// live preview, quoted tiles open one in a popup. Null when the artifact is
+// missing or unparsable — the plain "Widget" chip stays as the fallback.
+const widgetArtifact = computed(() => isWidget.value ? parseWidgetArtifact(props.item.post_artifact) : null)
+const widgetModalOpen = ref(false)
+// Clicking a quoted post opens the full interactive card (likes, reactions,
+// comments) in a popup without leaving the tile mosaic.
+const postModalId = ref<string | null>(null)
+
+// Owner audience control on own post tiles (the You tab is the owner's home
+// feed); read-only viewers just see the tier icon on restricted posts.
+const supabase = useSupabaseClient<Database>()
+const postVisibility = computed(() => asPostVisibility(props.item.post_visibility))
+const canEditVisibility = computed(() => props.removable && props.item.activity_type === 'post')
+
+const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
+  label: t(`community.visibility.${tier}`),
+  icon: POST_VISIBILITY_ICONS[tier],
+  type: 'checkbox' as const,
+  checked: postVisibility.value === tier,
+  onSelect: () => { void changeVisibility(tier) }
+})))
+
+async function changeVisibility(tier: PostVisibility) {
+  if (tier === postVisibility.value) return
+  const { error } = await supabase
+    .from('profile_posts')
+    .update({ visibility: tier })
+    .eq('id', props.item.post_id)
+  if (error) {
+    notify({ level: 'error', title: t('community.visibility.changeFailed') })
+    return
+  }
+  props.item.post_visibility = tier
+  notify({ level: 'success', title: t('community.visibility.changed', { tier: t(`community.visibility.${tier}`) }) })
+}
 
 const typeMeta = computed(() => {
   switch (props.item.activity_type) {
@@ -157,7 +197,24 @@ function relativeTime(value: string): string {
           <template v-else>{{ actionText }}</template>
         </span>
         <span class="shrink-0">· {{ relativeTime(item.activity_at) }}</span>
+        <UIcon
+          v-if="postVisibility !== 'public' && item.activity_type === 'post'"
+          :name="POST_VISIBILITY_ICONS[postVisibility]"
+          class="size-3 shrink-0"
+          :title="$t(`community.visibility.${postVisibility}`)"
+        />
       </div>
+      <UDropdownMenu v-if="canEditVisibility" :items="visibilityItems" :content="{ align: 'end' }">
+        <UButton
+          :icon="POST_VISIBILITY_ICONS[postVisibility]"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          class="shrink-0 opacity-60 transition-opacity hover:opacity-100"
+          :aria-label="t('community.visibility.menuLabel')"
+        />
+      </UDropdownMenu>
       <UButton
         v-if="removable && item.activity_type === 'post'"
         icon="i-lucide-trash-2"
@@ -202,8 +259,26 @@ function relativeTime(value: string): string {
         <span v-else class="min-w-0 truncate font-medium text-muted">{{ authorName }}</span>
         <span class="shrink-0">{{ authorCountryEmoji }}</span>
       </div>
-      <p v-if="item.post_body" class="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-muted">{{ item.post_body }}</p>
-      <p v-else-if="isWidget" class="flex items-center gap-1 text-xs text-muted">
+      <p
+        v-if="item.post_body"
+        class="line-clamp-3 cursor-pointer whitespace-pre-wrap text-xs leading-5 text-muted transition-colors hover:text-default"
+        role="button"
+        :title="t('community.you.inbox.openPost')"
+        @click="postModalId = item.post_id"
+      >{{ item.post_body }}</p>
+      <button
+        v-if="widgetArtifact"
+        type="button"
+        class="flex max-w-full items-center gap-1 text-xs text-muted transition-colors hover:text-highlighted"
+        :class="{ 'mt-1': item.post_body }"
+        :aria-label="t('account.profile.community.viewWidget')"
+        @click="widgetModalOpen = true"
+      >
+        <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-primary" />
+        <span class="min-w-0 truncate">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
+        <UIcon name="i-lucide-maximize-2" class="size-3 shrink-0 text-dimmed" />
+      </button>
+      <p v-else-if="isWidget && !item.post_body" class="flex items-center gap-1 text-xs text-muted">
         <UIcon name="i-lucide-box" class="size-3.5 text-primary" />{{ $t('account.profile.community.widget') }}
       </p>
     </div>
@@ -229,7 +304,33 @@ function relativeTime(value: string): string {
       >+{{ extraMedia }}</span>
     </div>
 
-    <!-- Widget chip for headline widget posts with no media -->
+    <!-- Live preview for headline widget posts with no media, expandable into
+         a popup; falls back to the plain chip when the artifact won't parse. -->
+    <div
+      v-else-if="widgetArtifact && !showPostQuote"
+      class="mx-3 mt-2.5 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
+    >
+      <div class="flex items-center gap-1.5 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-1.5">
+        <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-primary" />
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
+        <UButton
+          icon="i-lucide-maximize-2"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          :aria-label="t('account.profile.community.viewWidget')"
+          :title="t('account.profile.community.viewWidget')"
+          @click="widgetModalOpen = true"
+        />
+      </div>
+      <CommunityWidgetPreview
+        :post-id="item.post_id"
+        :artifact="widgetArtifact"
+        class="h-[220px]"
+        compact
+      />
+    </div>
     <div
       v-else-if="isWidget && !showPostQuote"
       class="mx-3 mt-2.5 flex items-center gap-1.5 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2 text-xs text-muted"
@@ -262,5 +363,23 @@ function relativeTime(value: string): string {
     </div>
 
     <CommunityComments v-if="showInteractions && showComments" :post-id="item.post_id" class="border-t border-[color-mix(in_oklch,gray_40%,transparent)] px-3 pb-3" />
+
+    <!-- Widget popup: the same live sandboxed preview, at a comfortable size. -->
+    <UiModal
+      v-model:open="widgetModalOpen"
+      :title="widgetArtifact?.title || t('account.profile.community.widget')"
+      :ui="{ body: 'p-0 sm:p-0' }"
+    >
+      <template #body>
+        <CommunityWidgetPreview
+          v-if="widgetArtifact"
+          :post-id="item.post_id"
+          :artifact="widgetArtifact"
+          class="h-[min(480px,64vh)]"
+        />
+      </template>
+    </UiModal>
+
+    <CommunityPostModal v-model:post-id="postModalId" />
   </article>
 </template>

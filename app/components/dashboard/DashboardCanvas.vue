@@ -472,8 +472,11 @@ async function handleImageDrop(files: File[], at: { x: number; y: number }) {
 
   const userId = auth.userId.value
   if (!userId) {
-    openAuth('email')
-    notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) {
+      openAuth('email')
+      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    }
     return
   }
 

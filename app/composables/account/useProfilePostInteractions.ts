@@ -228,7 +228,8 @@ export function useProfilePostInteractions(postIds: MaybeRefOrGetter<string[]>) 
   async function toggleLike(post: InteractionPost): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) {
-      openAuth('email')
+      // Claims can lag the live session by a beat — only prompt when truly signed out.
+      if (!auth.isAuthenticated.value) openAuth('email')
       return { error: 'notSignedIn' }
     }
 
@@ -251,7 +252,7 @@ export function useProfilePostInteractions(postIds: MaybeRefOrGetter<string[]>) 
   async function toggleReaction(postId: string, emoji: string): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) {
-      openAuth('email')
+      if (!auth.isAuthenticated.value) openAuth('email')
       return { error: 'notSignedIn' }
     }
 

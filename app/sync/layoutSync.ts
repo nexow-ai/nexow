@@ -25,6 +25,11 @@ import type { WorkspacesBlob } from '~/sync/shred'
 const PUSH_DEBOUNCE_MS = 500
 const RETRY_MS = 5000
 const TABLE = 'workspace_layouts'
+/** Which ACCOUNT the warm-boot cache belongs to. Without it, a brand-new account
+ *  booting on a device that hosted someone else seeded its cloud row from THEIR
+ *  cached layout — every screen and widget frame of the previous account leaked
+ *  into the new one (empty-shelled, since the widget docs are per-account). */
+export const WORKSPACES_OWNER_KEY = 'nexow:workspaces:owner:v1'
 
 let _uid: string | null = null
 let _adopt: ((blob: WorkspacesBlob) => void) | null = null
@@ -57,6 +62,7 @@ const _origin = `${Math.random().toString(36).slice(2, 10)}:${Date.now().toStrin
 function cacheLocally(blob: WorkspacesBlob): void {
   withMirrorSuppressed(() => {
     safeLocalSet(WORKSPACES_KEY, JSON.stringify(blob))
+    if (_uid) safeLocalSet(WORKSPACES_OWNER_KEY, _uid)
   })
 }
 
@@ -181,7 +187,10 @@ export async function flushLayoutPush(): Promise<void> {
  */
 export async function startLayoutSync(
   uid: string,
-  adopt: (blob: WorkspacesBlob) => void
+  adopt: (blob: WorkspacesBlob) => void,
+  /** Fresh-canvas factory, used instead of the device cache when the cache
+   *  belongs to another account (see WORKSPACES_OWNER_KEY). */
+  makeDefault?: () => WorkspacesBlob
 ): Promise<void> {
   stopLayoutSync()
   if (!uid) return
@@ -204,11 +213,30 @@ export async function startLayoutSync(
     // is safe; the CAS insert path (expected rev 0) tolerates a concurrent seeder.
     _reconciled = true
     if (import.meta.client) {
-      // First cutover for this account: seed the row from the device cache so the
-      // existing workspace becomes the cloud truth.
       try {
+        const owner = localStorage.getItem(WORKSPACES_OWNER_KEY)
         const raw = localStorage.getItem(WORKSPACES_KEY)
-        if (raw) queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
+        if (raw && (!owner || owner === uid)) {
+          // First cutover for this account: seed the row from the device cache so
+          // the existing workspace becomes the cloud truth. (No recorded owner =
+          // a pre-stamp cache — the single-account legacy case.)
+          queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
+        } else if (raw) {
+          // The cache belongs to ANOTHER account and this one is brand-new.
+          // Seeding would leak the previous account's screens and widget frames
+          // into this account — start from a fresh default instead. The canvas
+          // already painted the stale cache (useDashboards' synchronous boot
+          // read), so adopt the default in place rather than waiting for a reload.
+          const fresh = makeDefault?.()
+          if (fresh) {
+            cacheLocally(fresh)
+            _adopt?.(fresh)
+            queueLayoutPush(fresh)
+          } else {
+            withMirrorSuppressed(() => localStorage.removeItem(WORKSPACES_KEY))
+          }
+        }
+        withMirrorSuppressed(() => safeLocalSet(WORKSPACES_OWNER_KEY, uid))
       } catch {
         /* unreadable cache — the first real mutation will seed instead */
       }

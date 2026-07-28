@@ -19,6 +19,7 @@ import type { AuthStep } from '~/composables/account/useAuthModal'
 const { t } = useI18n({ useScope: 'global' })
 const { open, step, presetEmail, wallMode, closeAuth } = useAuthModal()
 const auth = useAuth()
+const onboarding = useOnboarding()
 const { lastUsed: lastUsedAuth, markUsed: markLastAuth } = useLastOAuthProvider()
 
 const email = ref('')
@@ -110,12 +111,14 @@ async function onContinue() {
   error.value = null
   try {
     const { exists, providers } = await auth.checkEmail(value)
+    // Remember the account's OAuth identities either way: a mixed account
+    // (password + Google) gets its provider buttons on the password step too.
+    registeredOAuthProviders.value = providers.filter(isOAuthProviderId)
     if (!exists) {
       step.value = 'signup'
     } else if (providers.includes('email') || providers.length === 0) {
       step.value = 'password'
     } else {
-      registeredOAuthProviders.value = providers.filter(isOAuthProviderId)
       step.value = 'google-only'
     }
   } catch (e) {
@@ -165,6 +168,8 @@ async function onSignUp() {
   const { error: err, needsConfirmation } = await auth.signUp(email.value, password.value, normalizeUsername(username.value))
   busy.value = false
   if (err) { error.value = err; return }
+  // A brand-new account: greet it with the tour once the workspace mounts.
+  onboarding.markNewAccount()
   if (needsConfirmation) {
     step.value = 'check-email'
   } else {
@@ -172,6 +177,98 @@ async function onSignUp() {
     closeAuth()
   }
 }
+
+// ---- check-email waiting room ---------------------------------------------
+// After sign-up the modal doesn't just echo the address: it polls the server for
+// the confirmation (the browser has no session yet, so it can't ask Supabase
+// directly) and signs the user straight in with the password still held in the
+// form refs. Works across devices: click the link on your phone, the desktop
+// tab notices within a poll tick.
+const RESEND_COOLDOWN_S = 60
+const CONFIRM_POLL_MS = 5_000
+const resendIn = ref(0)
+const resendBusy = ref(false)
+const confirmed = ref(false)
+let pollTimer: ReturnType<typeof setInterval> | null = null
+let cooldownTimer: ReturnType<typeof setInterval> | null = null
+let autoSignInStarted = false
+
+function stopWaitingRoom() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  if (cooldownTimer) { clearInterval(cooldownTimer); cooldownTimer = null }
+  resendIn.value = 0
+  confirmed.value = false
+  autoSignInStarted = false
+}
+
+function startResendCooldown() {
+  resendIn.value = RESEND_COOLDOWN_S
+  if (cooldownTimer) clearInterval(cooldownTimer)
+  cooldownTimer = setInterval(() => {
+    resendIn.value -= 1
+    if (resendIn.value <= 0 && cooldownTimer) {
+      clearInterval(cooldownTimer)
+      cooldownTimer = null
+    }
+  }, 1_000)
+}
+
+async function onResend() {
+  if (resendIn.value > 0 || resendBusy.value) return
+  resendBusy.value = true
+  error.value = null
+  const { error: err } = await auth.resendConfirmation(email.value)
+  resendBusy.value = false
+  if (err) { error.value = err; return }
+  notify({ level: 'success', title: t('account.auth.checkEmailResent'), force: true })
+  startResendCooldown()
+}
+
+async function onEmailConfirmed() {
+  if (autoSignInStarted) return
+  autoSignInStarted = true
+  confirmed.value = true
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  // The signup password is still in the form refs — sign in without re-asking.
+  if (password.value) {
+    const { error: err } = await auth.signInWithPassword(email.value, password.value)
+    if (!err) {
+      notify({ level: 'success', title: t('account.auth.welcome') })
+      closeAuth()
+      return
+    }
+  }
+  // Password ref gone (or rejected) — fall back to the ordinary sign-in step.
+  step.value = 'password'
+}
+
+watch([step, open], ([s, isOpen]) => {
+  if (s === 'check-email' && isOpen) {
+    if (pollTimer) return
+    // The sign-up just sent an email — the resend button starts on cooldown.
+    startResendCooldown()
+    pollTimer = setInterval(async () => {
+      try {
+        const { confirmed: ok } = await auth.checkEmailConfirmed(email.value)
+        if (ok) void onEmailConfirmed()
+      } catch {
+        /* transient network/rate-limit error — the next tick retries */
+      }
+    }, CONFIRM_POLL_MS)
+  } else {
+    stopWaitingRoom()
+  }
+})
+
+// The link may complete in another tab of THIS browser: the session syncs over,
+// so skip the poll round-trip and finish immediately.
+watch(auth.user, (u) => {
+  if (u && step.value === 'check-email' && open.value) {
+    stopWaitingRoom()
+    notify({ level: 'success', title: t('account.auth.welcome') })
+    closeAuth()
+  }
+})
 
 // The gate: a signed-in user with no handle yet (e.g. a Google sign-up) must
 // claim one before continuing. The modal is non-dismissible on this step; the
@@ -185,6 +282,9 @@ async function onClaimUsername() {
   busy.value = false
   if (err) { error.value = err; return }
   notify({ level: 'success', title: t('account.auth.username.claimed') })
+  // The handle gate only opens for accounts created THIS sign-in (e.g. a fresh
+  // Google sign-up) — claiming it is the OAuth path's "account created" moment.
+  onboarding.markNewAccount()
   closeAuth()
 }
 
@@ -298,11 +398,12 @@ function onAuthKeyDown(e: KeyboardEvent) {
     return
   }
 
-  if (step.value !== 'email' && step.value !== 'google-only') return
+  if (step.value !== 'email' && step.value !== 'google-only' && step.value !== 'password') return
 
   for (const [provider, combo] of Object.entries(OAUTH_PROVIDER_SHORTCUTS) as [OAuthProviderId, string][]) {
     if (!matchesEvent(combo, e)) continue
-    if (step.value === 'google-only' && !registeredOAuthProviders.value.includes(provider)) continue
+    // Off the email step only the account's own providers are offered.
+    if (step.value !== 'email' && !registeredOAuthProviders.value.includes(provider)) continue
     e.preventDefault()
     onOAuth(provider)
     return
@@ -311,6 +412,7 @@ function onAuthKeyDown(e: KeyboardEvent) {
 
 onBeforeUnmount(() => {
   if (import.meta.client) document.removeEventListener('keydown', onAuthKeyDown)
+  stopWaitingRoom()
 })
 </script>
 
@@ -472,12 +574,37 @@ onBeforeUnmount(() => {
                 </UFormField>
               </template>
 
-              <!-- Check email (post sign-up): the emailed address, echoed back. -->
+              <!-- Check email (post sign-up): waiting room. Echo the address, show
+                   the live "waiting for the click" state, offer a resend. The poll
+                   signs the user in the moment the link is used. -->
               <template v-else-if="step === 'check-email'">
                 <div class="flex items-center gap-2 rounded-xl border border-default bg-elevated/40 px-3 py-2">
                   <UIcon name="i-lucide-mail" class="size-4 shrink-0 text-primary" />
                   <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ email }}</span>
                 </div>
+                <p class="flex items-center justify-center gap-1.5 text-xs" :class="confirmed ? 'text-success' : 'text-muted'">
+                  <UIcon
+                    :name="confirmed ? 'i-lucide-check-circle' : 'i-lucide-loader-circle'"
+                    class="size-3.5 shrink-0"
+                    :class="{ 'animate-spin': !confirmed }"
+                  />
+                  {{ confirmed ? $t('account.auth.checkEmailConfirmed') : $t('account.auth.checkEmailWaiting') }}
+                </p>
+                <UButton
+                  type="button"
+                  color="neutral"
+                  variant="soft"
+                  block
+                  icon="i-lucide-rotate-cw"
+                  class="justify-center rounded-xl"
+                  :disabled="resendIn > 0"
+                  :loading="resendBusy"
+                  @click="onResend"
+                >
+                  {{ resendIn > 0
+                    ? $t('account.auth.checkEmailResendIn', { s: resendIn })
+                    : $t('account.auth.checkEmailResend') }}
+                </UButton>
               </template>
             </div>
           </Transition>
@@ -525,15 +652,16 @@ onBeforeUnmount(() => {
             {{ $t('account.auth.username.signOutInstead') }}
           </button>
 
-          <!-- OAuth providers; shown on the email + oauth-only steps -->
-          <template v-if="step === 'email' || step === 'google-only'">
-            <div v-if="step === 'email'" class="flex items-center gap-3 py-0.5">
+          <!-- OAuth providers; shown on the email + oauth-only steps, and on the
+               password step when the account also has OAuth identities linked. -->
+          <template v-if="step === 'email' || step === 'google-only' || (step === 'password' && registeredOAuthProviders.length)">
+            <div v-if="step !== 'google-only'" class="flex items-center gap-3 py-0.5">
               <span class="h-px flex-1 bg-default" />
               <span class="text-[11px] uppercase tracking-wide text-dimmed">{{ $t('account.auth.or') }}</span>
               <span class="h-px flex-1 bg-default" />
             </div>
             <AccountOAuthProviders
-              :enabled="step === 'google-only' ? registeredOAuthProviders : undefined"
+              :enabled="step === 'email' ? undefined : registeredOAuthProviders"
               :loading="busy"
               :loading-provider="oauthBusy"
               @select="onOAuth"

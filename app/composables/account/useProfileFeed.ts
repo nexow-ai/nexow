@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref } from 'vue'
+import { asPostVisibility } from '~/utils/community/postVisibility'
 import type { Database } from '~/types/database.types'
 import type { ProfileFeedMedia, ProfileFeedPost, ProfileFeedPostRow, PublicProfile } from '~/types/profileFeed'
 
@@ -28,6 +29,7 @@ function toPost(row: ProfileFeedPostRow, media: ProfileFeedMedia[]): ProfileFeed
     body: row.body,
     kind: row.kind,
     artifact: row.artifact,
+    visibility: row.visibility,
     like_count: row.like_count,
     comment_count: row.comment_count,
     install_count: row.install_count,
@@ -234,7 +236,13 @@ export function useProfileFeed() {
     try {
       const { data: post, error: postErr } = await supabase
         .from('profile_posts')
-        .insert({ profile_id: owner.id, body: text || null })
+        .insert({
+          profile_id: owner.id,
+          body: text || null,
+          // Account-level default; the Community composer's picker can still
+          // override per post.
+          visibility: asPostVisibility(owner.default_post_visibility)
+        })
         .select()
         .single()
       if (postErr || !post) return { error: message(postErr, 'Could not create post') }

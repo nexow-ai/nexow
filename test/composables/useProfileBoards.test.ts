@@ -11,7 +11,10 @@ import type { ProfileBoard, ProfileBoardItem } from '~/types/boards'
 import type { LibraryEntry } from '~/widgets/db'
 
 const { authMock, openAuthMock, state } = vi.hoisted(() => ({
-  authMock: { userId: { value: 'uid-1' as string | null } },
+  authMock: {
+    userId: { value: 'uid-1' as string | null },
+    isAuthenticated: { value: true }
+  },
   openAuthMock: vi.fn(),
   state: {
     selectByTable: {} as Record<string, unknown[]>,
@@ -27,6 +30,7 @@ const { authMock, openAuthMock, state } = vi.hoisted(() => ({
 
 function reset() {
   authMock.userId.value = 'uid-1'
+  authMock.isAuthenticated.value = true
   state.selectByTable = {}
   state.selectError = null
   state.writeError = null
@@ -263,6 +267,7 @@ describe('useProfileBoards', () => {
 
   it('gates every write on auth and opens the signup modal', async () => {
     authMock.userId.value = null
+    authMock.isAuthenticated.value = false
     const store = useProfileBoards()
     expect((await store.createBoard('x')).error).toBe('notSignedIn')
     expect((await store.pinPost('b1', 'p1')).error).toBe('notSignedIn')
