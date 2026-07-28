@@ -194,10 +194,13 @@ describe.runIf(LIVE)('live: bitmex (keyless bucketed trades via proxy transport)
 })
 
 // ---------------------------------------------------------------------------
-// Deribit — DIRECT (per the adapter). deribitHistory (deribit.ts:225-243)
-// fetches public/get_tradingview_chart_data straight from the browser.
+// Deribit — PROXY for candle history, DIRECT for the live chart WebSocket.
+// The chart endpoint serves no ACAO (see the CORS test below), which is exactly
+// why deribitHistory now posts to /api/connections/deribit's keyless passthrough
+// instead of fetching the venue from the browser. These tests still exercise the
+// upstream URL the proxy calls, so a venue-side change is caught here.
 // ---------------------------------------------------------------------------
-describe.runIf(LIVE)('live: deribit (browser-direct keyless candles)', () => {
+describe.runIf(LIVE)('live: deribit (keyless candles via proxy transport)', () => {
   const chart = lazyShared(async () => {
     const instrument = deribitInstrument('btc') // -> BTC-PERPETUAL
     const resolution = deribitResolution('1h')
@@ -212,7 +215,7 @@ describe.runIf(LIVE)('live: deribit (browser-direct keyless candles)', () => {
     return liveGet(`https://www.deribit.com/api/v2/public/get_tradingview_chart_data?${qs}`)
   })
 
-  it('the adapter chart URL returns real data mapDeribitChart parses', NET, async () => {
+  it('the upstream chart URL returns real data mapDeribitChart parses', NET, async () => {
     const { status, json } = await chart()
     expect(status).toBe(200)
     const body = json as { result?: Parameters<typeof mapDeribitChart>[0] }
@@ -220,17 +223,16 @@ describe.runIf(LIVE)('live: deribit (browser-direct keyless candles)', () => {
     expectRealCandles(candles, { min: 40, freshWithinSec: 2 * 3600 })
   })
 
-  it('REVIEW FINDING pin: the chart endpoint serves NO ACAO (a browser cannot read it)', NET, async () => {
-    // Observed live 2026-07-28/29, reproducible across origins:
+  it('the chart endpoint serves NO ACAO — which is why history is proxied', NET, async () => {
+    // Observed live 2026-07-28/29 and re-verified 2026-07-29, across origins:
     //   GET /api/v2/public/get_time                       -> ACAO reflects Origin
     //   GET /api/v2/public/get_tradingview_chart_data?…   -> NO ACAO at all
-    // deribit.ts fetches the chart endpoint BROWSER-DIRECT (fetchHistory), so a
-    // real browser would BLOCK the read and Deribit charts would fail to load
-    // history, even though the same URL answers fine server-side. This test
-    // pins today's venue behavior as a review finding; if it starts failing,
-    // Deribit restored CORS on the chart endpoint — re-review before touching
-    // the adapter either way. (docs/browser-direct-connectors.md's matrix row
-    // "Deribit public data ✅" has drifted for this endpoint.)
+    // A browser gets the bytes and refuses to let JS read them, so fetching this
+    // endpoint browser-direct made Deribit chart history fail in the real app
+    // while passing every non-browser test. deribitHistory therefore routes
+    // through the proxy's keyless passthrough. If this test starts FAILING,
+    // Deribit restored CORS here and the direct path could come back — re-review
+    // (and update docs/browser-direct-connectors.md) before changing transport.
     const { acao } = await chart()
     expect(corsAllowed(acao), `chart ACAO is now ${acao} — Deribit may have fixed CORS`).toBe(false)
     // Contrast probe proving CORS is endpoint-specific, not network-wide:
@@ -352,26 +354,30 @@ describe.runIf(LIVE)('live: kalshi (keyless candlesticks via proxy transport)', 
     expect(nowSec() - newest).toBeLessThanOrEqual(3 * 3600)
   })
 
-  it('REVIEW FINDING pin: mapKalshiCandles drops EVERY row of today\'s payload', NET, async () => {
-    // Observed live 2026-07-28/29: Kalshi's candlesticks (and market objects)
-    // no longer serve the integer-cent fields the adapter reads. A candlestick
+  it('mapKalshiCandles parses today\'s dollar-string payload into cent candles', NET, async () => {
+    // Kalshi's candlesticks stopped serving the integer-cent OHLC fields; a row
     // now looks like:
     //   { end_period_ts, volume_fp: "14455.58",
     //     price:   { open_dollars: "0.4400", close_dollars: "0.4900", … },
     //     yes_bid: { open_dollars: "0.4300", … }, yes_ask: { … } }
-    // but candleField() (kalshi.ts:97-104) reads c.price.open / c.yes_bid.open
-    // / c.yes_ask.open — keys that NO LONGER EXIST — and mapKalshiCandles reads
-    // c.volume (now volume_fp). Every field resolves undefined, toCandle drops
-    // the row, and kalshiHistory returns [] — Kalshi charts render EMPTY today.
-    // This is an adapter bug by endpoint drift; the fix belongs in
-    // app/connections/providers/kalshi.ts (read *_dollars, scale to cents).
-    // This pin documents the breakage; when the mapper is fixed (or Kalshi
-    // restores cent fields) it will fail — then delete it and assert candles.
+    // The mapper read only the old keys, so every field resolved undefined,
+    // toCandle dropped every row, and Kalshi charts rendered EMPTY. It now reads
+    // *_dollars (×100 → cents) with the legacy keys as fallback. This test is the
+    // regression guard against that drift recurring in either direction.
     const { candles } = await discovery()
     const rows = (candles.json as { candlesticks?: unknown[] }).candlesticks ?? []
     expect(rows.length).toBeGreaterThan(0)
     const mapped = mapKalshiCandles(rows as Parameters<typeof mapKalshiCandles>[0])
-    expect(mapped, 'mapKalshiCandles suddenly parses rows — drift resolved, re-review').toEqual([])
+    expect(mapped.length, 'mapKalshiCandles dropped every live row — payload drifted again').toBeGreaterThan(0)
+    // Kalshi prices are probabilities: 0–100 cents, and OHLC must be coherent.
+    for (const c of mapped) {
+      for (const v of [c.open, c.high, c.low, c.close]) {
+        expect(Number.isFinite(v)).toBe(true)
+        expect(v).toBeGreaterThanOrEqual(0)
+        expect(v).toBeLessThanOrEqual(100)
+      }
+      expect(c.high).toBeGreaterThanOrEqual(c.low)
+    }
   })
 })
 

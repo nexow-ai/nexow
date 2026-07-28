@@ -1,7 +1,18 @@
-// Deribit private JSON-RPC proxy. Deribit IS CORS-friendly (it echoes our origin
-// and whitelists Authorization), so PUBLIC market data — candles + the chart WS —
-// is read straight from the browser and never touches this route. Only the
-// AUTHENTICATED calls (account / positions / orders) come here, for one reason:
+// Deribit JSON-RPC proxy — signed calls plus the ONE public method that CORS
+// blocks.
+//
+// Most of Deribit's REST is CORS-friendly (it echoes our origin and whitelists
+// Authorization), which is why the chart WEBSOCKET and other public reads happen
+// straight from the browser. But `public/get_tradingview_chart_data` — the candle
+// HISTORY endpoint — answers 200 with NO `Access-Control-Allow-Origin` at all
+// (re-probed 2026-07-29 against localhost and the deployed origin; sibling
+// `public/get_time` reflects the origin fine). A browser therefore receives the
+// response and refuses to let JS read it, so chart history silently failed in the
+// real app while working in any non-browser test. That one method is allowed
+// through this route WITHOUT credentials; everything else still requires them.
+//
+// The AUTHENTICATED calls (account / positions / orders) come here for a
+// different reason:
 // Deribit auth is OAuth2 client-credentials, so the long-lived client secret is
 // exchanged for a short-lived bearer token. Doing that exchange server-side keeps
 // the secret from being held in the browser to mint tokens on every call. The
@@ -28,6 +39,12 @@ const BASE: Record<'practice' | 'live', string> = {
   practice: 'https://test.deribit.com',
   live: 'https://www.deribit.com'
 }
+
+/** Public methods this route relays WITHOUT credentials, because the browser
+ *  cannot read them itself (no CORS header on the response). Deliberately a
+ *  one-entry allow-list, not a `public/` prefix: every other public method is
+ *  readable browser-direct and must stay that way. */
+export const DERIBIT_PUBLIC_METHODS = new Set(['public/get_tradingview_chart_data'])
 
 /** A Deribit JSON-RPC envelope (success carries `result`, failure `error`). */
 interface DeribitEnvelope {
@@ -69,16 +86,32 @@ export default defineEventHandler(async (event) => {
   const environment = body?.environment === 'live' ? 'live' : 'practice'
   const method = body?.method ?? ''
 
-  if (!clientId || !clientSecret) {
-    throw createError({ statusCode: 400, statusMessage: 'Missing Deribit client id or secret' })
-  }
-  // This proxy is for SIGNED calls only; public data is read browser-direct. The
-  // guard also blocks path traversal / arbitrary upstreams.
-  if (!method.startsWith('private/') || method.includes('..')) {
+  const base = BASE[environment]
+
+  if (method.includes('..')) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid Deribit method' })
   }
 
-  const base = BASE[environment]
+  // Keyless passthrough for the CORS-blocked candle-history method (see header).
+  // No credentials are read, minted, or forwarded on this branch.
+  if (DERIBIT_PUBLIC_METHODS.has(method)) {
+    let pub: DeribitEnvelope
+    try {
+      pub = await deribitCall(base, method, body?.params ?? {})
+    } catch (err) {
+      rethrowDeribit(err)
+    }
+    if (pub.error) throw createError({ statusCode: 400, statusMessage: deribitErrorMessage(pub.error) })
+    return pub.result
+  }
+
+  if (!clientId || !clientSecret) {
+    throw createError({ statusCode: 400, statusMessage: 'Missing Deribit client id or secret' })
+  }
+  // Everything else must be a SIGNED call — the guard blocks arbitrary upstreams.
+  if (!method.startsWith('private/')) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid Deribit method' })
+  }
 
   // 1) Mint a short-lived bearer token from the client credentials.
   let auth: DeribitEnvelope
