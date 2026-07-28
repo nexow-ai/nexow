@@ -83,12 +83,12 @@ afterEach(() => {
 describe('AppLockOverlay', () => {
   it('renders only while locked', async () => {
     lockedRef.value = false
-    await mountSuspended(AppLockOverlay)
+    await mountGlass()
     expect(glass()).toBeNull()
   })
 
   it('takes a PIN from the physical keyboard and unlocks', async () => {
-    const wrapper = await mountSuspended(AppLockOverlay)
+    const wrapper = await mountGlass()
     expect(glass()).not.toBeNull()
 
     type('12')
@@ -106,7 +106,7 @@ describe('AppLockOverlay', () => {
   })
 
   it('swallows keys so the app underneath never sees them', async () => {
-    await mountSuspended(AppLockOverlay)
+    await mountGlass()
     // The app binds its shortcuts on document; the glass captures at window.
     const appShortcut = vi.fn()
     document.addEventListener('keydown', appShortcut)
@@ -122,7 +122,7 @@ describe('AppLockOverlay', () => {
 
   it('a wrong PIN clears the entry so the next attempt can be typed straight away', async () => {
     unlockMock.mockResolvedValue({ ok: false, failCount: 1, retryAt: 0, throttled: false })
-    const wrapper = await mountSuspended(AppLockOverlay)
+    const wrapper = await mountGlass()
 
     type('9999')
     await new Promise((r) => setTimeout(r, 260))
@@ -138,7 +138,7 @@ describe('AppLockOverlay', () => {
 
   it('refuses input while the throttle cooldown is running', async () => {
     cooldownRef.value = Date.now() + 30_000
-    const wrapper = await mountSuspended(AppLockOverlay)
+    const wrapper = await mountGlass()
     await wrapper.vm.$nextTick()
 
     type('1234')
@@ -148,7 +148,7 @@ describe('AppLockOverlay', () => {
   })
 
   it('forgot-PIN is a wipe + sign-out, not a way in', async () => {
-    const wrapper = await mountSuspended(AppLockOverlay)
+    const wrapper = await mountGlass()
     byText('Forgot PIN?')!.click()
     await wrapper.vm.$nextTick()
 
