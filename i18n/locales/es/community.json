@@ -373,7 +373,9 @@
         "membersRequired": "Elige al menos un contacto.",
         "tooManyMembers": "Los grupos tienen un límite de 12 miembros.",
         "failed": "No se pudo crear el grupo."
-      }
+      },
+      "loadFailed": "No se pudo cargar esta conversación.",
+      "retry": "Reintentar"
     },
     "postPage": {
       "title": "Publicación de {name} en Nexow",

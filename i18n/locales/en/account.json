@@ -373,7 +373,9 @@
       "moreActions": "More actions for {name}",
       "crt": "Terminal skin",
       "crtOn": "Terminal skin on",
-      "crtOff": "Terminal skin off"
+      "crtOff": "Terminal skin off",
+      "loadOlder": "Load older messages",
+      "jumpToLatest": "Latest"
     },
     "signIn": "Sign in",
     "signedInAs": "Signed in as",

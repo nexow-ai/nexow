@@ -373,7 +373,9 @@
         "membersRequired": "Pick at least one contact.",
         "tooManyMembers": "Groups are limited to 12 members.",
         "failed": "Could not create the group."
-      }
+      },
+      "loadFailed": "Could not load this conversation.",
+      "retry": "Try again"
     },
     "postPage": {
       "title": "Post by {name} on Nexow",
