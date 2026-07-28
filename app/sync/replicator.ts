@@ -410,7 +410,7 @@ export function applyRemoteRows(rows: DocRow[]): void {
   // otherwise the collections that actually carry the conversation would fan out to
   // nothing, and cross-device visibility (the thing the split exists to make work) would
   // silently depend on the head happening to change too.
-  for (const child of ['widget-version', 'widget-chat'] as const) {
+  for (const child of ['widget-version', 'widget-chat', 'widget-data'] as const) {
     const childIds = touched.get(child)
     if (!childIds?.length) continue
     const owners = touched.get('widget') ?? []

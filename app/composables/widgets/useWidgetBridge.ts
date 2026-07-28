@@ -21,7 +21,7 @@ import type {
 } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
-import { getWidgetState, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
+import { deleteWidgetDataItem, getWidgetDataItem, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
 import { assertCredentialsAvailable } from '~/connections/credentials'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
@@ -435,6 +435,42 @@ export function useWidgetBridge(opts: {
     },
     'embed:request'(m) {
       handleEmbedRequest(m)
+    },
+    'store:request'(m) {
+      // ctx.store — durable per-widget KV. Values are structured-cloned through
+      // JSON to strip prototypes/functions from untrusted widget code.
+      const reqId = m.reqId
+      const method = typeof m.method === 'string' ? m.method : ''
+      const key = typeof m.key === 'string' ? m.key : ''
+      Promise.resolve()
+        .then(async (): Promise<unknown> => {
+          const widgetId = opts.widgetId()
+          if (method === 'list') {
+            return (await listWidgetData(widgetId)).map((item) => ({ key: item.key, value: item.value, updatedAt: item.updatedAt }))
+          }
+          if (!key || key.length > 200) throw new Error('ctx.store: a key (string, ≤200 chars) is required')
+          if (method === 'get') return (await getWidgetDataItem(widgetId, key))?.value ?? null
+          if (method === 'delete') {
+            await deleteWidgetDataItem(widgetId, key)
+            return true
+          }
+          if (method === 'put') {
+            let value: unknown = null
+            try {
+              value = m.value === undefined ? null : JSON.parse(JSON.stringify(m.value))
+            } catch {
+              throw new Error('ctx.store.put: value must be JSON-serializable')
+            }
+            if ((JSON.stringify(value)?.length ?? 0) > 64_000) {
+              throw new Error('ctx.store.put: value too large (64 KB max per key)')
+            }
+            await putWidgetDataItem({ widgetId, key, value, updatedAt: Date.now() })
+            return true
+          }
+          throw new Error(`ctx.store: unknown method '${method}'`)
+        })
+        .then((result) => post({ type: 'store:response', reqId, result }))
+        .catch((err) => post({ type: 'store:response', reqId, error: String((err as Error)?.message ?? err) }))
     },
     'data:request'(m) {
       if (m.method === 'history') {
