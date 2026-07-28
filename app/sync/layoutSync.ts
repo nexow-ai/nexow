@@ -20,10 +20,12 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { syncClient } from '~/sync/session'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
+import { onWake } from '~/sync/wake'
 import type { WorkspacesBlob } from '~/sync/shred'
 
 const PUSH_DEBOUNCE_MS = 500
 const RETRY_MS = 5000
+const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 const TABLE = 'workspace_layouts'
 /** Which ACCOUNT the warm-boot cache belongs to. Without it, a brand-new account
  *  booting on a device that hosted someone else seeded its cloud row from THEIR
@@ -38,6 +40,9 @@ let _channelSeq = 0
 let _pushTimer: ReturnType<typeof setTimeout> | null = null
 let _retryTimer: ReturnType<typeof setTimeout> | null = null
 let _reconcileTimer: ReturnType<typeof setTimeout> | null = null
+let _resubTimer: ReturnType<typeof setTimeout> | null = null
+let _resubAttempt = 0
+let _unbindWake: (() => void) | null = null
 let _pending: WorkspacesBlob | null = null
 let _lastPushedJson = ''
 let _rev = 0
@@ -83,6 +88,41 @@ function scheduleRetry(): void {
   }, RETRY_MS)
 }
 
+/**
+ * Re-read the authoritative row and adopt it when it is newer than what this tab
+ * holds. The shared recovery primitive behind reconcile retries, channel rejoins
+ * (gap recovery — realtime does not replay rows missed while the socket was dead)
+ * and wake-ups. Returns false when the read failed (callers decide whether to
+ * reschedule).
+ *
+ * Skipped in favour of a flush while a local change is PENDING: pushing first lets
+ * the CAS decide, and a lost push adopts the newer row anyway — whereas adopting
+ * first would overwrite the local edit with whatever the cloud held.
+ */
+async function refetchLayoutRow(): Promise<boolean> {
+  const uid = _uid
+  if (!uid) return true
+  if (_pending && _reconciled) {
+    void flushLayoutPush()
+    return true
+  }
+  const client = syncClient()
+  if (!client) return false
+  const { data, error } = await client
+    .from(TABLE)
+    .select('layout, rev, origin')
+    .eq('user_id', uid)
+    .maybeSingle()
+  if (_uid !== uid) return true
+  if (error) return false
+  // A successful read (row or provably-absent row) reconciles the device: it now
+  // KNOWS the cloud state, so pushing is allowed again.
+  _reconciled = true
+  const rev = Number((data as { rev?: number | null } | null)?.rev ?? 0)
+  if (data && rev > _rev) adoptRemote(data)
+  return true
+}
+
 /** Keep re-reading the authoritative row after a failed initial fetch. Until one
  *  succeeds this device stays read-only (see `_reconciled`), so recovering matters:
  *  otherwise the user's layout changes are held in memory for the whole session. */
@@ -91,19 +131,12 @@ function scheduleReconcileRetry(uid: string): void {
   _reconcileTimer = setTimeout(() => {
     _reconcileTimer = null
     void (async () => {
-      const client = syncClient()
-      if (!client || _uid !== uid || _reconciled) return
-      const { data, error } = await client
-        .from(TABLE)
-        .select('layout, rev')
-        .eq('user_id', uid)
-        .maybeSingle()
-      if (error) {
+      if (_uid !== uid || _reconciled) return
+      const ok = await refetchLayoutRow()
+      if (!ok) {
         scheduleReconcileRetry(uid)
         return
       }
-      _reconciled = true
-      if (data) adoptRemote(data)
       // Anything the user changed while we were read-only can now be pushed.
       void flushLayoutPush()
     })()
@@ -171,12 +204,24 @@ export async function flushLayoutPush(): Promise<void> {
     return
   }
 
-  // Somebody else's write is authoritative. Adopt it, then let the local change be
-  // re-derived on top of the newer base by the next mutation/flush.
+  // Lost the CAS to a row with IDENTICAL content — the sibling-tab echo race: tab B
+  // adopts this very blob through the localStorage `storage` event before its own
+  // realtime echo arrives, re-pushes it under a stale expected rev, and loses to the
+  // original write. Nothing diverged; adopt the rev quietly instead of the warn +
+  // retry churn (which used to bump revs and re-fan the storage event).
+  if (JSON.stringify(result.layout) === JSON.stringify(blob)) {
+    _rev = Number(result.rev ?? _rev)
+    _lastPushedJson = JSON.stringify(blob)
+    if (_pending === blob) _pending = null
+    return
+  }
+
+  // Somebody else's write is authoritative and genuinely different. Adopt it — which
+  // replaces the canvas, so the local change this blob carried is superseded (blob-level
+  // LWW; the rev history on the server keeps the losing state recoverable).
   console.warn('[layout-sync] push lost a concurrent write — adopting the newer layout')
   adoptRemote(result as { layout?: unknown; rev?: number | null })
   if (_pending === blob) _pending = null
-  scheduleRetry()
 }
 
 /**
@@ -250,7 +295,45 @@ export async function startLayoutSync(
     scheduleReconcileRetry(uid)
   }
 
-  _channel = client
+  subscribeLayoutChannel(uid)
+
+  // Wake recovery: a thawed mobile tab must not wait for a heartbeat timeout to learn
+  // its channel died, nor for the next peer event to learn what it missed.
+  _unbindWake?.()
+  _unbindWake = onWake(() => {
+    if (_uid !== uid) return
+    ensureLayoutChannelAlive(uid)
+    void refetchLayoutRow()
+  })
+
+  if (import.meta.client && !_lifecycleBound) {
+    _lifecycleBound = true
+    // Flush the debounce window when the tab hides/closes — same guarantee the
+    // localStorage cache already has.
+    const flush = () => {
+      void flushLayoutPush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush()
+    })
+  }
+}
+
+/**
+ * Subscribe the layout channel with the same survival kit the doc feed has: a status
+ * callback with a generation guard, capped-backoff resubscribe on failure, and gap
+ * recovery on every (re)join. The previous bare `.subscribe()` meant a channel that
+ * died while the tab was backgrounded stayed dead — and since realtime never replays
+ * missed rows, a device could sleep through every peer's layout pushes and only find
+ * out at the next full reload. That IS the "desktop changes never reach the phone"
+ * symptom for everything that lives in the layout blob (widget frames, screens,
+ * workspaces).
+ */
+function subscribeLayoutChannel(uid: string): void {
+  const client = syncClient()
+  if (!client) return
+  const ch = client
     .channel(`workspace-layout-${++_channelSeq}`)
     .on(
       'postgres_changes',
@@ -272,20 +355,58 @@ export async function startLayoutSync(
         adoptRemote(row)
       }
     )
-    .subscribe()
-
-  if (import.meta.client && !_lifecycleBound) {
-    _lifecycleBound = true
-    // Flush the debounce window when the tab hides/closes — same guarantee the
-    // localStorage cache already has.
-    const flush = () => {
-      void flushLayoutPush()
+  _channel = ch
+  ch.subscribe((status) => {
+    // Generation guard — removeChannel delivers a final CLOSED to the channel it
+    // replaced; without the identity check that echo would tear down the healthy
+    // replacement every backoff period forever (the replicator's lesson).
+    if (_uid !== uid || _channel !== ch) return
+    if (status === 'SUBSCRIBED') {
+      _resubAttempt = 0
+      // Gap recovery: rows pushed while this channel was down were never delivered
+      // and never will be — re-read the authoritative row instead of hoping.
+      void refetchLayoutRow()
+      return
     }
-    window.addEventListener('pagehide', flush)
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flush()
-    })
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      scheduleLayoutResubscribe(uid)
+    }
+  })
+}
+
+function scheduleLayoutResubscribe(uid: string): void {
+  if (_resubTimer || _uid !== uid) return
+  const delay = RESUBSCRIBE_DELAYS_MS[Math.min(_resubAttempt, RESUBSCRIBE_DELAYS_MS.length - 1)]!
+  _resubAttempt++
+  _resubTimer = setTimeout(() => {
+    _resubTimer = null
+    if (_uid !== uid) return
+    const client = syncClient()
+    // Detach BEFORE removeChannel so the generation guard ignores the final CLOSED.
+    const old = _channel
+    _channel = null
+    if (old && client) void client.removeChannel(old)
+    subscribeLayoutChannel(uid)
+  }, delay)
+}
+
+/** Resubscribe NOW if the channel is not (re)joining — wake path. The backoff timer
+ *  the OS froze may be tens of seconds out; a user looking at the screen shouldn't
+ *  wait for it. */
+function ensureLayoutChannelAlive(uid: string): void {
+  if (_uid !== uid) return
+  const state = (_channel as unknown as { state?: string } | null)?.state
+  if (state === 'joined' || state === 'joining') return
+  if (_resubTimer) {
+    clearTimeout(_resubTimer)
+    _resubTimer = null
   }
+  _resubAttempt = 0
+  const client = syncClient()
+  const old = _channel
+  _channel = null
+  if (old && client) void client.removeChannel(old)
+  subscribeLayoutChannel(uid)
 }
 
 /** Stop syncing (sign-out, account switch, move to privacy mode). Pending
@@ -303,6 +424,13 @@ export function stopLayoutSync(): void {
     clearTimeout(_reconcileTimer)
     _reconcileTimer = null
   }
+  if (_resubTimer) {
+    clearTimeout(_resubTimer)
+    _resubTimer = null
+  }
+  _resubAttempt = 0
+  _unbindWake?.()
+  _unbindWake = null
   if (_channel) {
     void syncClient()?.removeChannel(_channel)
     _channel = null

@@ -20,6 +20,35 @@ let _inGesture = false
 let _gestureSnap: string | null = null
 const _MAX_UNDO = 50
 
+/**
+ * Gesture-settled listeners. A remote layout blob that arrives MID-GESTURE cannot be
+ * adopted on the spot (it would yank the widget out from under the pointer), so the
+ * adoption paths park it and need to know the moment the gesture is over. The callback
+ * carries the gesture's BASE snapshot (the layout as it was when the gesture began):
+ * that is what lets the replay MERGE — re-apply the frames this gesture moved on top of
+ * the adopted remote blob — instead of choosing which side to destroy.
+ */
+type GestureSettledFn = (baseSnap: string | null) => void
+const _gestureSettled = new Set<GestureSettledFn>()
+
+/** Register a listener for "a drag/resize gesture just ended". Returns the
+ *  unregister function. Fired AFTER the gesture state is cleared, so isGesturing()
+ *  is already false inside the callback. */
+export function onGestureSettled(fn: GestureSettledFn): () => void {
+  _gestureSettled.add(fn)
+  return () => _gestureSettled.delete(fn)
+}
+
+function fireGestureSettled(baseSnap: string | null): void {
+  for (const fn of _gestureSettled) {
+    try {
+      fn(baseSnap)
+    } catch {
+      /* a listener must never break the gesture flow */
+    }
+  }
+}
+
 export function useUndoHistory(ctx: {
   workspaces: Ref<Workspace[]>
   activeWorkspaceId: Ref<string>
@@ -47,12 +76,17 @@ export function useUndoHistory(ctx: {
   // (or adopting another tab's blob) starts fresh, so undo can never silently jump
   // the user back into a different workspace (#41).
   function resetUndo() {
+    const wasGesturing = _inGesture
+    const base = _gestureSnap
     _undoStack.length = 0
     _redoStack.length = 0
     _inGesture = false
     _gestureSnap = null
     undoLen.value = 0
     redoLen.value = 0
+    // A reset that lands mid-gesture (workspace switch during a drag) still ENDS the
+    // gesture — anything parked behind it must not stay parked forever.
+    if (wasGesturing) fireGestureSettled(base)
   }
 
   function snapshot() {
@@ -68,11 +102,14 @@ export function useUndoHistory(ctx: {
   }
 
   function endGesture() {
+    const wasGesturing = _inGesture
+    const base = _gestureSnap
     if (_inGesture && _gestureSnap) {
       _pushUndo(_gestureSnap)
       _gestureSnap = null
     }
     _inGesture = false
+    if (wasGesturing) fireGestureSettled(base)
   }
 
   async function undo(): Promise<boolean> {
