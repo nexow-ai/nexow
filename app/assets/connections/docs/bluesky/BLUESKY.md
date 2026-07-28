@@ -18,9 +18,6 @@ omit `channel`. Reads go through the shared open-HTTP proxy
 // The Discover ("what's hot") feed:
 const posts = await ctx.data.feed({ provider: 'bluesky', limit: 25 })
 
-// Keyword post search:
-const posts = await ctx.data.feed({ provider: 'bluesky', query: 'fed rates' })
-
 // One account's posts ('@' optional; a bare name gets '.bsky.social' appended):
 const posts = await ctx.data.feed({ provider: 'bluesky', channel: 'bloomberg.com' })
 ```
@@ -29,9 +26,15 @@ Endpoints used (public, keyless):
 
 ```
 GET https://public.api.bsky.app/xrpc/app.bsky.feed.getFeed?feed=<discover-generator>&limit=<n>
-GET https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=<q>&limit=<n>
 GET https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=<handle>&limit=<n>&filter=posts_no_replies
 ```
+
+> **No keyword search.** `app.bsky.feed.searchPosts` is not in the public AppView's
+> unauthenticated set — verified 2026-07-29, it answers **403** whatever User-Agent you
+> send, while `getFeed` and `getAuthorFeed` answer 200. Passing a `query` therefore
+> fails fast with that explanation instead of surfacing a bare upstream 403. For
+> mentions of a term, follow the accounts that post it (`channel`) or use a search-
+> capable venue (X, Reddit, YouTube).
 
 - `channel` accepts a full handle (`name.bsky.social`, custom domains like
   `bloomberg.com`) or a `did:` — a bare name is assumed to be on `.bsky.social`.

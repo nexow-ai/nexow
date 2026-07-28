@@ -24,6 +24,8 @@
       "venueType": "Tipo de proveedor",
       "connectivity": "Conectividad",
       "region": "Región",
+      "chain": "Red",
+      "walletType": "Tipo de billetera",
       "capabilities": {
         "market_data": "Datos de mercado",
         "trading": "Trading",
@@ -158,6 +160,21 @@
           "UK": "Cobertura en el Reino Unido o entidad regulada allí.",
           "global_ex_us": "Todo el mundo excepto Estados Unidos: normalmente no admite residentes de EE. UU.",
           "on_chain": "Sin jurisdicción: los datos viven en una blockchain pública."
+        },
+        "chains": {
+          "ethereum": "Red principal de Ethereum.",
+          "base": "Base: la L2 de Ethereum de Coinbase.",
+          "arbitrum": "Arbitrum One: rollup L2 de Ethereum.",
+          "optimism": "OP Mainnet: rollup L2 de Ethereum.",
+          "polygon": "Polygon PoS.",
+          "gnosis": "Gnosis Chain.",
+          "zksync": "zkSync Era: rollup L2 de conocimiento cero.",
+          "solana": "Red principal de Solana."
+        },
+        "walletTypes": {
+          "extension": "Extensión del navegador que inyecta un proveedor al que la página puede pedir su dirección pública.",
+          "mobile": "App móvil cuyo navegador integrado conecta igual que la extensión.",
+          "hardware": "Dispositivo hardware, vigilado pegando sus direcciones públicas: el dispositivo nunca se conecta."
         }
       },
       "connectivityTypes": {
@@ -181,6 +198,21 @@
         "UK": "Reino Unido",
         "global_ex_us": "Global excepto EE. UU.",
         "on_chain": "En cadena"
+      },
+      "chains": {
+        "ethereum": "Ethereum",
+        "base": "Base",
+        "arbitrum": "Arbitrum",
+        "optimism": "OP Mainnet",
+        "polygon": "Polygon",
+        "gnosis": "Gnosis",
+        "zksync": "zkSync Era",
+        "solana": "Solana"
+      },
+      "walletTypes": {
+        "extension": "Extensión",
+        "mobile": "Móvil",
+        "hardware": "Hardware"
       }
     },
     "detail": {
@@ -230,6 +262,10 @@
       "directBlockedIb": "Interactive Brokers ya se ejecuta en tu propia máquina a través del Client Portal Gateway, así que tu acceso y tus datos nunca salen de tu ordenador. No hay nada que enrutar directamente.",
       "directBlockedIqfeed": "Ya es local para IQFeed. Los datos de mercado provienen del cliente IQConnect que se ejecuta en tu propia máquina, así que nada sale de tu ordenador en ningún caso. Activarlo haría que tu navegador apuntara directamente a IQConnect (localhost) y omitiera por completo el servidor de Nexow — pero los navegadores no pueden abrir los sockets TCP en bruto que usa IQFeed. Por ahora, las llamadas pasan por el servidor de Nexow hacia tu puerto local de IQConnect; tu sesión y tu acceso a DTN nunca salen de tu máquina.",
       "directBlockedTradestation": "No disponible para TradeStation. TradeStation inicia sesión con OAuth2: tu token de actualización y tu secreto de cliente se intercambian por un token de acceso de corta duración. Enrutar cada llamada — incluidos los gráficos — a través del servidor de Nexow mantiene ese secreto de larga duración y el token de actualización fuera de la red; ir directo requeriría conservarlos en el navegador para acuñar un token en cada solicitud.",
+      "directBlockedMysql": "No disponible para MySQL. MySQL habla un protocolo binario sobre un socket TCP en bruto, que un navegador no puede abrir, y el servidor de Nexow es además la frontera de solo lectura — rechaza escrituras y limita el resultado antes de ejecutar tu consulta. Así que cada consulta pasa por el servidor de Nexow, que mantiene la contraseña de tu base de datos fuera de la red para cualquiera salvo tu propia base de datos.",
+      "directBlockedMongodb": "No disponible para MongoDB. MongoDB habla un protocolo binario sobre un socket TCP en bruto, que un navegador no puede abrir, y el servidor de Nexow es además la frontera de solo lectura — solo permite find, aggregate, count y distinct, y rechaza etapas de escritura. Así que cada consulta pasa por el servidor de Nexow, que mantiene tu URI de conexión fuera de la red para cualquiera salvo tu propia base de datos.",
+      "directBlockedSnowflake": "No disponible para Snowflake. La API SQL de Snowflake no envía cabeceras CORS para nuestro origen, y tu token de acceso programático nunca debe estar en el JavaScript del navegador. El servidor de Nexow es además la frontera de solo lectura — rechaza todo lo que no sean lecturas y limita el resultado — así que cada consulta pasa por él, manteniendo tu token fuera de la red para cualquiera salvo Snowflake.",
+      "directBlockedBigquery": "No disponible para BigQuery. Conectar firma un JWT con la clave privada de tu cuenta de servicio para acuñar un token de acceso de Google — una clave que nunca debe existir en el JavaScript del navegador. El servidor de Nexow hace ese intercambio, solicita un alcance de solo lectura y limita el resultado, así que cada consulta pasa por él y tu clave de cuenta de servicio queda fuera de la red para cualquiera salvo Google.",
       "directBlockedWeaviate": "No disponible para Weaviate. Una instancia autoalojada de Weaviate está en localhost o en una red privada, y Weaviate Cloud no envía cabeceras CORS para nuestro origen, así que tu navegador no puede alcanzarla directamente. Pasar por el servidor de Nexow también mantiene tu clave de API de Weaviate (si la hay) fuera de la red para cualquiera salvo tu propia instancia. Así que cada solicitud — búsqueda incluida — pasa por el servidor de Nexow.",
       "directBlockedPinecone": "No disponible para Pinecone. El plano de datos de Pinecone no envía cabeceras CORS para nuestro origen y cada solicitud debe llevar tu clave de API, así que tu navegador no puede alcanzar tu índice directamente. Pasar por el servidor de Nexow mantiene tu clave de API de Pinecone fuera de la red para cualquiera salvo Pinecone. Así que cada solicitud — búsqueda incluida — pasa por el servidor de Nexow.",
       "directBlockedMilvus": "No disponible para Milvus. Una instancia autoalojada de Milvus está en localhost o en una red privada, y Zilliz Cloud no envía cabeceras CORS para nuestro origen, así que tu navegador no puede alcanzarla directamente. Pasar por el servidor de Nexow también mantiene tu token de Milvus (si lo hay) fuera de la red para cualquiera salvo tu propia instancia. Así que cada solicitud — búsqueda incluida — pasa por el servidor de Nexow.",
@@ -252,7 +288,8 @@
       "directBlockedX": "No disponible para X. La API de X no envía cabeceras CORS para nuestro origen, así que tu navegador no puede llamarla directamente. Y tu token bearer de la app nunca debe llegar al widget — por eso cada lectura pasa por el servidor de Nexow, que mantiene el token fuera del alcance de cualquiera salvo X.",
       "directBlockedYoutube": "No disponible para YouTube. La clave de la Data API nunca debe llegar al widget — una clave filtrada puede abusarse contra tu cuota — por eso cada lectura pasa por el servidor de Nexow, que mantiene la clave fuera del alcance de cualquiera salvo Google.",
       "directBlockedDiscord": "No disponible para Discord. La API de Discord no envía cabeceras CORS para nuestro origen, así que tu navegador no puede llamarla directamente. Y tu token de bot nunca debe llegar al widget — quien lo tenga puede actuar como tu bot — por eso cada lectura pasa por el servidor de Nexow, que mantiene el token fuera del alcance de cualquiera salvo Discord.",
-      "directBlockedSpotify": "No disponible para Spotify. Spotify inicia sesión con OAuth2 — tu Client ID y Secret se intercambian por un token de corta duración — así que el Secret nunca debe llegar al widget. Cada lectura pasa por el servidor de Nexow, que mantiene tu Secret fuera del alcance de cualquiera salvo Spotify."
+      "directBlockedSpotify": "No disponible para Spotify. Spotify inicia sesión con OAuth2 — tu Client ID y Secret se intercambian por un token de corta duración — así que el Secret nunca debe llegar al widget. Cada lectura pasa por el servidor de Nexow, que mantiene tu Secret fuera del alcance de cualquiera salvo Spotify.",
+      "directBlockedReddit": "No disponible para Reddit. Reddit inicia sesión con OAuth2 — tu Client ID y Secret se intercambian por un token de app de corta duración — así que el Secret nunca debe llegar al widget. Cada lectura pasa por el servidor de Nexow, que mantiene tu Secret fuera del alcance de cualquiera salvo Reddit."
     },
     "apis": {
       "keyless": "Sin clave",

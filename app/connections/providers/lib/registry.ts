@@ -49,6 +49,10 @@ import { massive } from '../massive'
 import { databento } from '../databento'
 import { clickhouse } from '../clickhouse'
 import { postgres } from '../postgres'
+import { mysql } from '../mysql'
+import { mongodb } from '../mongodb'
+import { snowflake } from '../snowflake'
+import { bigquery } from '../bigquery'
 import { qdrant } from '../qdrant'
 import { weaviate } from '../weaviate'
 import { pinecone } from '../pinecone'
@@ -62,7 +66,8 @@ import { reddit } from '../reddit'
 import { hackernews } from '../hackernews'
 import { bluesky } from '../bluesky'
 import { mastodon } from '../mastodon'
-import { stocktwits } from '../stocktwits'
+import { lemmy } from '../lemmy'
+import { devto } from '../devto'
 import { browserbase } from '../browserbase'
 import { metamask } from '../metamask'
 import { phantom } from '../phantom'
@@ -135,6 +140,10 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   databento,
   clickhouse,
   postgres,
+  mysql,
+  mongodb,
+  snowflake,
+  bigquery,
   qdrant,
   weaviate,
   pinecone,
@@ -148,7 +157,8 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   hackernews,
   bluesky,
   mastodon,
-  stocktwits,
+  lemmy,
+  devto,
   browserbase,
   metamask,
   phantom,
@@ -221,6 +231,10 @@ export const PROVIDER_LIST: MarketProvider[] = [
   databento,
   clickhouse,
   postgres,
+  mysql,
+  mongodb,
+  snowflake,
+  bigquery,
   qdrant,
   weaviate,
   pinecone,
@@ -234,7 +248,8 @@ export const PROVIDER_LIST: MarketProvider[] = [
   hackernews,
   bluesky,
   mastodon,
-  stocktwits,
+  lemmy,
+  devto,
   browserbase,
   metamask,
   phantom,

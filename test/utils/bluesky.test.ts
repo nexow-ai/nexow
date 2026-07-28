@@ -6,7 +6,7 @@
 // through the shared open-HTTP proxy, covered in test/server/openHttp.test.ts.
 
 import { describe, it, expect } from 'vitest'
-import { mapBlueskyPosts, normalizeBskyActor, blueskyFeedUrl } from '~/connections/providers/bluesky'
+import { bluesky, mapBlueskyPosts, normalizeBskyActor, blueskyFeedUrl } from '~/connections/providers/bluesky'
 
 const post = {
   uri: 'at://did:plc:abc/app.bsky.feed.post/3k44deefh2b2v',
@@ -84,10 +84,12 @@ describe('normalizeBskyActor', () => {
 })
 
 describe('blueskyFeedUrl', () => {
-  it('builds a post search URL when a query is set', () => {
-    expect(blueskyFeedUrl({ query: 'fed rates', limit: 10 })).toBe(
-      'https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=fed%20rates&limit=10'
-    )
+  // Keyword search is deliberately absent: the public AppView serves
+  // app.bsky.feed.searchPosts to authenticated clients only (403 otherwise), so
+  // the adapter refuses a `query` up front rather than proxying a doomed call.
+  it('never builds a searchPosts URL', () => {
+    expect(blueskyFeedUrl({})).not.toContain('searchPosts')
+    expect(blueskyFeedUrl({ channel: 'ada' })).not.toContain('searchPosts')
   })
 
   it('builds an author feed URL from a channel', () => {
@@ -106,5 +108,11 @@ describe('blueskyFeedUrl', () => {
   it('clamps the limit to [1, 100]', () => {
     expect(blueskyFeedUrl({ limit: 999 })).toContain('limit=100')
     expect(blueskyFeedUrl({ limit: 0 })).toContain('limit=1')
+  })
+})
+
+describe('bluesky.fetchFeed', () => {
+  it('refuses a keyword search with an actionable message instead of a bare 403', async () => {
+    await expect(bluesky.fetchFeed!({ query: 'bitcoin' }, null)).rejects.toThrow(/authenticated session/i)
   })
 })

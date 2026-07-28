@@ -127,6 +127,13 @@ export interface RawVenue {
   links?: VenueLinks
   /** SQL / NoSQL / vector bucket for db connectors (defaults from connectivity when omitted). */
   dbType?: DbType
+  /** Blockchains this venue reaches (wallet connectors today — see the `chain`
+   *  vocabulary). Every wallet is `kind: wallet`, `venue_type: wallet`, `global`
+   *  and `rest`, so before this the Wallets tab had literally nothing to filter
+   *  on; the chain set is what actually separates them (Solana vs the EVM set). */
+  chains?: string[]
+  /** How the wallet is reached: browser extension, mobile app, hardware device. */
+  walletTypes?: string[]
   /** Extra lowercase needles for venueMatchesQuery, so a prompt that never names
    *  the venue can still pull its codegen brief (e.g. "holidays" → the Public
    *  APIs directory). Single words match whole-word; phrases match substring. */
@@ -205,6 +212,8 @@ export type CatalogFacetGroup =
   | 'capability'
   | 'connectivity'
   | 'region'
+  | 'chain'
+  | 'wallet_type'
 
 export const CATALOG_FACET_COLORS: Record<CatalogFacetGroup, { dot: string; icon: string; chip: string }> = {
   asset_class: {
@@ -236,6 +245,16 @@ export const CATALOG_FACET_COLORS: Record<CatalogFacetGroup, { dot: string; icon
     dot: 'bg-teal-500',
     icon: 'bg-teal-500/15 text-teal-600 dark:text-teal-400',
     chip: 'border-teal-500/50 text-muted'
+  },
+  chain: {
+    dot: 'bg-indigo-500',
+    icon: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
+    chip: 'border-indigo-500/50 text-muted'
+  },
+  wallet_type: {
+    dot: 'bg-orange-500',
+    icon: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
+    chip: 'border-orange-500/50 text-muted'
   }
 }
 
@@ -296,6 +315,22 @@ export function regionLabelKey(id: string): string {
 
 export function regionDescriptionKey(id: string): string {
   return `connections.catalog.descriptions.regions.${id}`
+}
+
+export function chainLabelKey(id: string): string {
+  return `connections.catalog.chains.${id}`
+}
+
+export function chainDescriptionKey(id: string): string {
+  return `connections.catalog.descriptions.chains.${id}`
+}
+
+export function walletTypeLabelKey(id: string): string {
+  return `connections.catalog.walletTypes.${id}`
+}
+
+export function walletTypeDescriptionKey(id: string): string {
+  return `connections.catalog.descriptions.walletTypes.${id}`
 }
 
 /** Infer db bucket from explicit dbType or connectivity hints. */
@@ -400,6 +435,23 @@ export const CONNECTIVITY_ICONS: Record<string, string> = {
   graphql: 'i-lucide-share-2',
   oauth: 'i-lucide-key-round',
   on_chain: 'i-lucide-link-2'
+}
+
+export const CHAIN_ICONS: Record<string, string> = {
+  ethereum: 'i-lucide-diamond',
+  base: 'i-lucide-circle',
+  arbitrum: 'i-lucide-triangle',
+  optimism: 'i-lucide-circle-dot',
+  polygon: 'i-lucide-pentagon',
+  gnosis: 'i-lucide-hexagon',
+  zksync: 'i-lucide-shield-check',
+  solana: 'i-lucide-waves'
+}
+
+export const WALLET_TYPE_ICONS: Record<string, string> = {
+  extension: 'i-lucide-puzzle',
+  mobile: 'i-lucide-smartphone',
+  hardware: 'i-lucide-usb'
 }
 
 export const REGION_ICONS: Record<string, string> = {
@@ -698,6 +750,66 @@ export const REGIONS: Region[] = Object.entries(regionVocab).map(([id, descripti
 
 export const REGION_BY_ID = Object.fromEntries(REGIONS.map((r) => [r.id, r])) as Record<string, Region>
 
+// Wallet facets. Every wallet connector is identical on every facet above —
+// kind=wallet, venue_type=wallet, region=global, connectivity=rest, and a single
+// `wallet_tracking` capability — so the Wallets tab had no way to narrow itself.
+// These two are what actually differ: the chains a wallet reaches, and how it is
+// reached (extension / mobile app / hardware device).
+
+const chainVocab = (
+  metaData as { meta: { vocabularies: { chain: Record<string, string> } } }
+).meta.vocabularies.chain
+
+const walletTypeVocab = (
+  metaData as { meta: { vocabularies: { wallet_type: Record<string, string> } } }
+).meta.vocabularies.wallet_type
+
+/** One blockchain a venue can read (wallet connectors today). */
+export interface Chain {
+  id: string
+  label: string
+  description: string
+}
+
+/** How a wallet connector is reached (extension / mobile / hardware). */
+export interface WalletType {
+  id: string
+  label: string
+  description: string
+}
+
+/** Chain names are brands, not snake_case ids — prettyLabel would render
+ *  'zksync' as "Zksync" and 'optimism' as the chain's old name. */
+const CHAIN_LABELS: Record<string, string> = {
+  ethereum: 'Ethereum',
+  base: 'Base',
+  arbitrum: 'Arbitrum',
+  optimism: 'OP Mainnet',
+  polygon: 'Polygon',
+  gnosis: 'Gnosis',
+  zksync: 'zkSync Era',
+  solana: 'Solana'
+}
+
+export const CHAINS: Chain[] = Object.entries(chainVocab).map(([id, description]) => ({
+  id,
+  label: CHAIN_LABELS[id] ?? prettyLabel(id),
+  description
+}))
+
+export const CHAIN_BY_ID = Object.fromEntries(CHAINS.map((c) => [c.id, c])) as Record<string, Chain>
+
+export const WALLET_TYPES: WalletType[] = Object.entries(walletTypeVocab).map(([id, description]) => ({
+  id,
+  label: prettyLabel(id),
+  description
+}))
+
+export const WALLET_TYPE_BY_ID = Object.fromEntries(WALLET_TYPES.map((w) => [w.id, w])) as Record<
+  string,
+  WalletType
+>
+
 /** Whether a venue belongs on the given panel tab. */
 export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
   switch (tab) {
@@ -728,14 +840,36 @@ export function tabSecondaryFacets(tab: ConnectionsTab): {
   regions: Region[]
 } {
   const venues = catalog.filter((v) => venueMatchesTab(v, tab))
-  const conn = new Set(venues.flatMap((v) => v.connectivity))
-  const reg = new Set(venues.flatMap((v) => v.region))
-  const connectivity = CONNECTIVITY_TYPES.filter((c) => conn.has(c.id))
-  const regions = REGIONS.filter((r) => reg.has(r.id))
   return {
-    connectivity: connectivity.length > 1 ? connectivity : [],
-    regions: regions.length > 1 ? regions : []
+    connectivity: discriminating(CONNECTIVITY_TYPES, venues, (v) => v.connectivity),
+    regions: discriminating(REGIONS, venues, (v) => v.region)
   }
+}
+
+/**
+ * The wallet facets present on a tab, same "must be able to split it" rule.
+ * Kept separate from tabSecondaryFacets because connectivity/region are the two
+ * the schema calls secondary_facets; these are wallet-specific but the lookup is
+ * data-driven, so tagging any other venue with `chains` surfaces them there too.
+ */
+export function tabWalletFacets(tab: ConnectionsTab): { chains: Chain[]; walletTypes: WalletType[] } {
+  const venues = catalog.filter((v) => venueMatchesTab(v, tab))
+  return {
+    chains: discriminating(CHAINS, venues, (v) => v.chains ?? []),
+    walletTypes: discriminating(WALLET_TYPES, venues, (v) => v.walletTypes ?? [])
+  }
+}
+
+/** Options that occur among `venues`, or [] when fewer than two do — one chip
+ *  every venue carries is a dead control, so the UI drops the whole group. */
+function discriminating<T extends { id: string }>(
+  options: T[],
+  venues: CatalogVenue[],
+  values: (v: CatalogVenue) => string[]
+): T[] {
+  const present = new Set(venues.flatMap(values))
+  const hits = options.filter((o) => present.has(o.id))
+  return hits.length > 1 ? hits : []
 }
 
 /** Provider types that belong to the Socials tab. */
@@ -810,6 +944,8 @@ export function validInstrumentTypesFor(assetClassIds: string[]): Set<string> {
 export interface SecondarySelection {
   connectivity?: string[]
   regions?: string[]
+  chains?: string[]
+  walletTypes?: string[]
 }
 
 /** Provider types that would match at least one venue given the other facets. */
@@ -897,6 +1033,24 @@ export function validRegionsFor(opts: CatalogFilter = {}): Set<string> {
   return valid
 }
 
+/** Chains that would still match a venue given every other selection. */
+export function validChainsFor(opts: CatalogFilter = {}): Set<string> {
+  const valid = new Set<string>()
+  for (const c of tabWalletFacets(opts.tab ?? 'wallets').chains) {
+    if (filterCatalog({ ...opts, chains: [c.id] }).length > 0) valid.add(c.id)
+  }
+  return valid
+}
+
+/** Wallet types that would still match a venue given every other selection. */
+export function validWalletTypesFor(opts: CatalogFilter = {}): Set<string> {
+  const valid = new Set<string>()
+  for (const w of tabWalletFacets(opts.tab ?? 'wallets').walletTypes) {
+    if (filterCatalog({ ...opts, walletTypes: [w.id] }).length > 0) valid.add(w.id)
+  }
+  return valid
+}
+
 export interface CatalogFilter {
   assetClasses?: string[]
   instrumentTypes?: string[]
@@ -906,6 +1060,10 @@ export interface CatalogFilter {
   connectivity?: string[]
   /** Markets/jurisdictions the venue serves — ANY match (global, US, on_chain, …). */
   regions?: string[]
+  /** Blockchains the venue reaches — ANY match (ethereum, solana, …). */
+  chains?: string[]
+  /** How a wallet is reached — ANY match (extension, mobile, hardware). */
+  walletTypes?: string[]
   tab?: ConnectionsTab
 }
 
@@ -924,6 +1082,8 @@ export function filterCatalog(opts: CatalogFilter): CatalogVenue[] {
   const caps = opts.capabilities ?? []
   const conn = opts.connectivity ?? []
   const regs = opts.regions ?? []
+  const chains = opts.chains ?? []
+  const wtypes = opts.walletTypes ?? []
   return catalog.filter((v) => {
     if (opts.tab && !venueMatchesTab(v, opts.tab)) return false
     const okAc = acs.every((a) => v.asset_classes.includes(a))
@@ -935,6 +1095,8 @@ export function filterCatalog(opts: CatalogFilter): CatalogVenue[] {
     const okCap = caps.length === 0 || caps.some((c) => v.capabilities.includes(c))
     const okConn = conn.length === 0 || conn.some((c) => v.connectivity.includes(c))
     const okReg = regs.length === 0 || regs.some((r) => v.region.includes(r))
-    return okAc && okIt && okVt && okCap && okConn && okReg
+    const okChain = chains.length === 0 || chains.some((c) => (v.chains ?? []).includes(c))
+    const okWtype = wtypes.length === 0 || wtypes.some((w) => (v.walletTypes ?? []).includes(w))
+    return okAc && okIt && okVt && okCap && okConn && okReg && okChain && okWtype
   })
 }

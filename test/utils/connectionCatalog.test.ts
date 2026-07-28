@@ -120,7 +120,8 @@ describe('connectionCatalog', () => {
         'hackernews',
         'bluesky',
         'mastodon',
-        'stocktwits'
+        'lemmy',
+        'devto'
       ]) {
         expect(socials.some((v) => v.id === id), id).toBe(true)
       }
@@ -222,9 +223,12 @@ describe('connectionCatalog', () => {
       expect(getVenue('spotify')?.capabilities).toEqual(['social_feed', 'social_search'])
       expect(getVenue('reddit')?.capabilities).toEqual(['social_feed', 'social_search'])
       expect(getVenue('hackernews')?.capabilities).toEqual(['social_feed', 'social_search'])
-      expect(getVenue('bluesky')?.capabilities).toEqual(['social_feed', 'social_search'])
+      // Bluesky's public AppView serves searchPosts to authenticated clients only,
+      // so it advertises the feed facet alone.
+      expect(getVenue('bluesky')?.capabilities).toEqual(['social_feed'])
       expect(getVenue('mastodon')?.capabilities).toEqual(['social_feed', 'social_search'])
-      expect(getVenue('stocktwits')?.capabilities).toEqual(['social_feed'])
+      expect(getVenue('lemmy')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('devto')?.capabilities).toEqual(['social_feed', 'social_search'])
     })
 
     it('marks the social venues available with a resolved logo and banner', () => {
@@ -235,7 +239,7 @@ describe('connectionCatalog', () => {
         expect(v?.bannerLogoUrl, id).toBeTruthy()
       }
       // The keyless social venues ship an icon; the banner is optional by design.
-      for (const id of ['reddit', 'hackernews', 'bluesky', 'mastodon', 'stocktwits']) {
+      for (const id of ['reddit', 'hackernews', 'bluesky', 'mastodon', 'lemmy', 'devto']) {
         const v = getVenue(id)
         expect(v?.available, id).toBe(true)
         expect(v?.logoUrl, id).toBeTruthy()
@@ -252,20 +256,22 @@ describe('connectionCatalog', () => {
       const feed = filterCatalog({ capabilities: ['social_feed'], tab: 'socials' })
       expect(feed.map((v) => v.id).sort()).toEqual([
         'bluesky',
+        'devto',
         'discord',
         'hackernews',
+        'lemmy',
         'mastodon',
         'reddit',
         'spotify',
-        'stocktwits',
         'telegram',
         'twitter',
         'youtube'
       ])
       const search = filterCatalog({ capabilities: ['social_search'], tab: 'socials' })
       expect(search.map((v) => v.id).sort()).toEqual([
-        'bluesky',
+        'devto',
         'hackernews',
+        'lemmy',
         'mastodon',
         'reddit',
         'spotify',
@@ -284,18 +290,19 @@ describe('connectionCatalog', () => {
       // primary types (+ extras: Reddit is community-first but also a social
       // network; Bluesky/Mastodon/StockTwits are network-first but also
       // communities).
-      expect(byType('social_network')).toEqual(['bluesky', 'mastodon', 'reddit', 'stocktwits', 'twitter'])
+      expect(byType('social_network')).toEqual(['bluesky', 'lemmy', 'mastodon', 'reddit', 'twitter'])
       expect(byType('video_platform')).toEqual(['youtube'])
       expect(byType('music_platform')).toEqual(['spotify'])
       // Telegram (messaging) + X (social_network) also surface under Community;
       // Discord (community) also surfaces under Messaging.
       expect(byType('community')).toEqual([
         'bluesky',
+        'devto',
         'discord',
         'hackernews',
+        'lemmy',
         'mastodon',
         'reddit',
-        'stocktwits',
         'telegram',
         'twitter'
       ])
@@ -308,11 +315,12 @@ describe('connectionCatalog', () => {
       // union of the community and messaging sets — each venue once
       expect([...ids].sort()).toEqual([
         'bluesky',
+        'devto',
         'discord',
         'hackernews',
+        'lemmy',
         'mastodon',
         'reddit',
-        'stocktwits',
         'telegram',
         'twitter'
       ])

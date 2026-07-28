@@ -143,6 +143,7 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   postgres: 'connections.detail.directBlockedPostgres',
   qdrant: 'connections.detail.directBlockedQdrant',
   telegram: 'connections.detail.directBlockedTelegram',
+  reddit: 'connections.detail.directBlockedReddit',
   twitter: 'connections.detail.directBlockedX',
   youtube: 'connections.detail.directBlockedYoutube',
   discord: 'connections.detail.directBlockedDiscord',
@@ -159,6 +160,15 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   interactive_brokers: 'connections.detail.directBlockedIb',
   iqfeed: 'connections.detail.directBlockedIqfeed',
   tradestation: 'connections.detail.directBlockedTradestation',
+  // MySQL / MongoDB speak wire protocols over raw TCP that a browser cannot open
+  // at all; Snowflake / BigQuery are HTTPS but their hosts send no CORS for our
+  // origin and their credentials (a PAT, a service-account private key) must stay
+  // server-side. In every case the proxy is also the authoritative READ-ONLY
+  // boundary — exactly the PostgreSQL/ClickHouse posture.
+  mysql: 'connections.detail.directBlockedMysql',
+  mongodb: 'connections.detail.directBlockedMongodb',
+  snowflake: 'connections.detail.directBlockedSnowflake',
+  bigquery: 'connections.detail.directBlockedBigquery',
   // Weaviate / Pinecone / Milvus are proxy-only exactly like Qdrant: self-hosted
   // instances sit on localhost / private networks, the managed clouds send no CORS
   // for our origin, and the proxy keeps the key/token off the wire to anyone but

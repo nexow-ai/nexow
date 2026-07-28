@@ -24,6 +24,8 @@
       "venueType": "Provider type",
       "connectivity": "Connectivity",
       "region": "Region",
+      "chain": "Network",
+      "walletType": "Wallet type",
       "capabilities": {
         "market_data": "Market data",
         "trading": "Trading",
@@ -158,6 +160,21 @@
           "UK": "United Kingdom coverage or a UK-regulated entity.",
           "global_ex_us": "Worldwide except the United States — US residents are typically not accepted.",
           "on_chain": "Not bound to a jurisdiction — the data lives on a public blockchain."
+        },
+        "chains": {
+          "ethereum": "Ethereum mainnet.",
+          "base": "Base — Coinbase's Ethereum L2.",
+          "arbitrum": "Arbitrum One — Ethereum L2 rollup.",
+          "optimism": "OP Mainnet — Ethereum L2 rollup.",
+          "polygon": "Polygon PoS.",
+          "gnosis": "Gnosis Chain.",
+          "zksync": "zkSync Era — zero-knowledge L2 rollup.",
+          "solana": "Solana mainnet."
+        },
+        "walletTypes": {
+          "extension": "Browser extension that injects a provider the page can ask for its public address.",
+          "mobile": "Mobile app whose in-app browser connects the same way as the extension.",
+          "hardware": "Hardware device, watched by pasting its public addresses — the device itself never connects."
         }
       },
       "connectivityTypes": {
@@ -181,6 +198,21 @@
         "UK": "UK",
         "global_ex_us": "Global ex-US",
         "on_chain": "On-chain"
+      },
+      "chains": {
+        "ethereum": "Ethereum",
+        "base": "Base",
+        "arbitrum": "Arbitrum",
+        "optimism": "OP Mainnet",
+        "polygon": "Polygon",
+        "gnosis": "Gnosis",
+        "zksync": "zkSync Era",
+        "solana": "Solana"
+      },
+      "walletTypes": {
+        "extension": "Extension",
+        "mobile": "Mobile",
+        "hardware": "Hardware"
       }
     },
     "detail": {
@@ -230,6 +262,10 @@
       "directBlockedIb": "Interactive Brokers already runs on your own machine through the Client Portal Gateway, so your login and data never leave your computer. There's nothing to route directly.",
       "directBlockedIqfeed": "Already local for IQFeed. Market data comes from the IQConnect client running on your own machine, so nothing leaves your computer either way. Turning this on would point your browser straight at IQConnect (localhost) and skip the Nexow server entirely — but browsers can't open the raw TCP sockets IQFeed uses. For now, calls hop through the Nexow server to your local IQConnect port; your DTN login and session never leave your machine.",
       "directBlockedTradestation": "Not available for TradeStation. TradeStation signs in with OAuth2: your refresh token plus client secret are exchanged for a short-lived access token. Routing every call — charts included — through the Nexow server keeps that long-lived secret and refresh token off the wire; going direct would require holding them in the browser to mint a token on every request.",
+      "directBlockedMysql": "Not available for MySQL. MySQL speaks a binary protocol over a raw TCP socket, which a browser cannot open at all, and the Nexow server is also the read-only boundary — it rejects writes and caps the result set before your query runs. So every query goes through the Nexow server, which keeps your database password off the wire to anyone but your own database.",
+      "directBlockedMongodb": "Not available for MongoDB. MongoDB speaks a binary wire protocol over a raw TCP socket, which a browser cannot open at all, and the Nexow server is also the read-only boundary — it allows only find, aggregate, count and distinct, and rejects write stages. So every query goes through the Nexow server, which keeps your connection URI off the wire to anyone but your own database.",
+      "directBlockedSnowflake": "Not available for Snowflake. Snowflake's SQL API sends no CORS headers for our origin, and your programmatic access token must never sit in browser JavaScript. The Nexow server is also the read-only boundary — it rejects anything but reads and caps the result set — so every query routes through it, keeping your token off the wire to anyone but Snowflake.",
+      "directBlockedBigquery": "Not available for BigQuery. Connecting signs a JWT with your service-account private key to mint a Google access token — a key that must never exist in browser JavaScript. The Nexow server does that exchange, requests a read-only scope, and caps the result set, so every query routes through it and your service-account key stays off the wire to anyone but Google.",
       "directBlockedWeaviate": "Not available for Weaviate. A self-hosted Weaviate instance sits on localhost or a private network, and Weaviate Cloud sends no CORS headers for our origin, so your browser can't reach it directly. Routing through the Nexow server also keeps your Weaviate API key (when set) off the wire to anyone but your own instance. So every request — search included — goes through the Nexow server.",
       "directBlockedPinecone": "Not available for Pinecone. Pinecone's data plane sends no CORS headers for our origin and every request must carry your API key, so your browser can't reach your index host directly. Routing through the Nexow server keeps your Pinecone API key off the wire to anyone but Pinecone. So every request — search included — goes through the Nexow server.",
       "directBlockedMilvus": "Not available for Milvus. A self-hosted Milvus instance sits on localhost or a private network, and Zilliz Cloud sends no CORS headers for our origin, so your browser can't reach it directly. Routing through the Nexow server also keeps your Milvus token (when set) off the wire to anyone but your own instance. So every request — search included — goes through the Nexow server.",
@@ -252,7 +288,8 @@
       "directBlockedX": "Not available for X. The X API sends no CORS headers for our origin, so your browser can't call it directly. And your app bearer token must never reach the widget — so every read routes through the Nexow server, which keeps the token off the wire to anyone but X.",
       "directBlockedYoutube": "Not available for YouTube. The Data API key must never reach the widget — a leaked key can be abused against your quota — so every read routes through the Nexow server, which keeps the key off the wire to anyone but Google.",
       "directBlockedDiscord": "Not available for Discord. The Discord API sends no CORS headers for our origin, so your browser can't call it directly. And your bot token must never reach the widget — anyone holding it can act as your bot — so every read routes through the Nexow server, which keeps the token off the wire to anyone but Discord.",
-      "directBlockedSpotify": "Not available for Spotify. Spotify signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Spotify."
+      "directBlockedSpotify": "Not available for Spotify. Spotify signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Spotify.",
+      "directBlockedReddit": "Not available for Reddit. Reddit signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived app token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Reddit."
     },
     "apis": {
       "keyless": "No key needed",

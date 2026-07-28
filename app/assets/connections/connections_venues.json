@@ -2211,7 +2211,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Cloud data warehouse connector for querying your own analytics, signals, and research tables from widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "snowflake/snowflake-icon.png",
       "bannerLogo": "snowflake/snowflake-banner.png",
       "logoFit": "cover",
@@ -2280,7 +2280,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Google Cloud analytics warehouse connector for reading research datasets, feature stores, and backtest outputs from BigQuery.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "bigquery/bigquery-icon.png",
       "bannerLogo": "bigquery/bigquery-banner.png",
       "logoFit": "cover",
@@ -2555,7 +2555,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Document database connector for reading your own collections, signals, market metadata, and research documents from MongoDB or Atlas.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "mongodb/mongodb-icon.svg",
       "bannerLogo": "mongodb/mongodb-banner.png",
       "logoFit": "cover",
@@ -2604,7 +2604,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Relational SQL database connector for reading tables, research datasets, and application data from MySQL-compatible databases.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "mysql/mysql-icon.svg",
       "bannerLogo": "mysql/mysql-banner.png",
       "logoFit": "cover",
@@ -3788,7 +3788,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read a subreddit's hot posts or search site-wide via the public Reddit JSON API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'reddit', channel: 'r/wallstreetbets' }) or ({ query: '...' }).",
+      "notes": "Read a subreddit's hot posts or search site-wide via the Reddit listing API. Needs a free app Client ID + Secret from reddit.com/prefs/apps — Reddit no longer serves its public JSON listings to unauthenticated clients. Read from a widget with ctx.data.feed({ provider: 'reddit', channel: 'r/wallstreetbets' }) or ({ query: '...' }).",
       "status": "available",
       "logo": "reddit/reddit-icon.svg",
       "logoFit": "cover",
@@ -3796,6 +3796,10 @@
         "reddit/REDDIT.md"
       ],
       "links": {
+        "apiKey": {
+          "url": "https://www.reddit.com/prefs/apps",
+          "label": "Create a Reddit app (Client ID + Secret)"
+        },
         "officialDocs": {
           "url": "https://www.reddit.com/dev/api/",
           "label": "Reddit API documentation"
@@ -3807,6 +3811,18 @@
       },
       "auth": {
         "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "text",
+            "placeholder": "Your Reddit app Client ID"
+          },
+          {
+            "key": "secret",
+            "label": "Client Secret",
+            "type": "password",
+            "placeholder": "Your Reddit app Client Secret"
+          },
           {
             "key": "channel",
             "label": "Default subreddit",
@@ -3860,7 +3876,6 @@
       "extraVenueTypes": [
         "community"
       ],
-      "search": true,
       "region": [
         "global"
       ],
@@ -3869,7 +3884,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read the Discover feed, an account's posts, or search posts via the public Bluesky AppView API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'bluesky', channel: 'handle.bsky.social' }) or ({ query: '...' }).",
+      "notes": "Read the Discover feed or an account's posts via the public Bluesky AppView API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'bluesky' }) or ({ channel: 'handle.bsky.social' }). Keyword search needs an authenticated session, so it is not offered.",
       "status": "available",
       "logo": "bluesky/bluesky-icon.svg",
       "logoFit": "cover",
@@ -3915,7 +3930,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read an instance's public timeline, a hashtag, or one account's posts via the public Mastodon REST API (default instance mastodon.social). Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'mastodon', query: '#fintech' }) or ({ channel: '@user' }).",
+      "notes": "Read an instance's trending statuses, a hashtag, or one account's posts via the public Mastodon REST API (default instance mastodon.social). Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'mastodon', query: '#fintech' }) or ({ channel: '@user' }).",
       "status": "available",
       "logo": "mastodon/mastodon-icon.svg",
       "logoFit": "cover",
@@ -3945,13 +3960,14 @@
       }
     },
     {
-      "id": "stocktwits",
-      "name": "StockTwits",
+      "id": "lemmy",
+      "name": "Lemmy",
       "kind": "social",
-      "venue_type": "social_network",
+      "venue_type": "community",
       "extraVenueTypes": [
-        "community"
+        "social_network"
       ],
+      "search": true,
       "region": [
         "global"
       ],
@@ -3960,30 +3976,80 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read a ticker's message stream (with Bullish/Bearish sentiment tags) or trending messages via the public StockTwits API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'stocktwits', channel: 'AAPL' }) (crypto: 'BTC.X').",
+      "notes": "Read an instance's hot posts, one community, or a keyword search via the public Lemmy API (default instance lemmy.world). Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'lemmy', channel: 'technology' }) or ({ query: '...' }).",
       "status": "available",
-      "logo": "stocktwits/stocktwits-icon.svg",
+      "logo": "lemmy/lemmy-icon.svg",
       "logoFit": "cover",
       "docs": [
-        "stocktwits/STOCKTWITS.md"
+        "lemmy/LEMMY.md"
       ],
       "links": {
         "officialDocs": {
-          "url": "https://api.stocktwits.com/developers/docs",
-          "label": "StockTwits API documentation"
+          "url": "https://join-lemmy.org/api/",
+          "label": "Lemmy API documentation"
         },
         "website": {
-          "url": "https://stocktwits.com/",
-          "label": "StockTwits"
+          "url": "https://join-lemmy.org/",
+          "label": "Lemmy"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "instance",
+            "label": "Instance",
+            "type": "text",
+            "placeholder": "lemmy.world (optional)",
+            "optional": true
+          },
+          {
+            "key": "channel",
+            "label": "Default community",
+            "type": "text",
+            "placeholder": "technology (optional)",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "devto",
+      "name": "DEV Community",
+      "kind": "social",
+      "venue_type": "community",
+      "search": true,
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Read the latest developer articles, one tag, or one author via the public Forem API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'devto', query: 'rust' }) or ({ channel: 'username' }). `query` is matched as a TAG — the public API has no full-text search.",
+      "status": "available",
+      "logo": "devto/devto-icon.svg",
+      "logoFit": "cover",
+      "docs": [
+        "devto/DEVTO.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.forem.com/api/v1",
+          "label": "Forem API v1 documentation"
+        },
+        "website": {
+          "url": "https://dev.to/",
+          "label": "DEV Community"
         }
       },
       "auth": {
         "fields": [
           {
             "key": "channel",
-            "label": "Default symbol",
+            "label": "Default author",
             "type": "text",
-            "placeholder": "AAPL / BTC.X (optional)",
+            "placeholder": "username (optional)",
             "optional": true
           }
         ]
@@ -4002,6 +4068,19 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "gnosis",
+        "zksync"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
       "notes": "Connect the MetaMask extension (or the MetaMask app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon, Gnosis, zkSync Era). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "metamask/metamask-icon.svg",
@@ -4084,6 +4163,13 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
+      "chains": [
+        "solana"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
       "notes": "Connect the Phantom extension (or the Phantom app’s browser on mobile) — the wallet approves sharing its public key, and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "phantom/phantom-icon.svg",
@@ -4126,6 +4212,18 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "gnosis",
+        "zksync"
+      ],
+      "walletTypes": [
+        "hardware"
+      ],
       "notes": "Watch a Ledger hardware wallet’s EVM accounts by pasting their public addresses — native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). No device pairing, no keys, no signing; the Ledger itself never connects to Nexow.",
       "status": "available",
       "logo": "ledger/ledger-icon.svg",
@@ -4208,6 +4306,19 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "gnosis",
+        "zksync"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
       "notes": "Connect the Trust Wallet extension (or the app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only on EVM chains: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. For Solana holdings use the Phantom connector. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "trust_wallet/trust_wallet-icon.svg",
@@ -4290,6 +4401,19 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "gnosis",
+        "zksync"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
       "notes": "Connect the Coinbase Wallet extension (or the app’s browser on mobile) — the self-custody wallet, separate from the Coinbase exchange. It approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "coinbase_wallet/coinbase_wallet-icon.png",

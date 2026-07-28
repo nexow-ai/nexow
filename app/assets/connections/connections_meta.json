@@ -79,6 +79,21 @@
         "oauth": "OAuth-authorized HTTP API acting on behalf of a signed-in account.",
         "on_chain": "Reads blockchain state through an RPC or indexer rather than a venue API."
       },
+      "chain": {
+        "ethereum": "Ethereum mainnet.",
+        "base": "Base — Coinbase's Ethereum L2.",
+        "arbitrum": "Arbitrum One — Ethereum L2 rollup.",
+        "optimism": "OP Mainnet — Ethereum L2 rollup.",
+        "polygon": "Polygon PoS.",
+        "gnosis": "Gnosis Chain.",
+        "zksync": "zkSync Era — zero-knowledge L2 rollup.",
+        "solana": "Solana mainnet."
+      },
+      "wallet_type": {
+        "extension": "Browser extension that injects a provider the page can ask for its public address.",
+        "mobile": "Mobile app whose in-app browser connects the same way as the extension.",
+        "hardware": "Hardware device, watched by pasting its public addresses — the device itself never connects."
+      },
       "region": {
         "global": "Reachable worldwide, with no market-specific residency requirement.",
         "US": "United States coverage or a US-regulated entity.",

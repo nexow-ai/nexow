@@ -12,6 +12,13 @@
 // credential. Reads go through the shared guarded open-HTTP proxy
 // (/api/connections/http) — no per-venue Nitro route. The post mapper below is
 // pure and unit-tested.
+//
+// NO KEYWORD SEARCH. `app.bsky.feed.searchPosts` is NOT in the public AppView's
+// unauthenticated set — verified against the live API on 2026-07-29, it answers
+// 403 regardless of User-Agent, while getFeed and getAuthorFeed answer 200. So
+// this venue advertises no `social search` facet and a `query` is refused with a
+// message that names the two paths that do work, rather than surfacing a bare
+// upstream 403.
 
 import type { Candle, DataParams, SocialFeedParams, SocialMetrics, SocialPost } from '~/connections/contract'
 import type { MarketProvider, ProviderConnection } from './lib/types'
@@ -93,15 +100,12 @@ export function normalizeBskyActor(channel: string | undefined | null): string {
 /** The Bluesky Discover feed generator — the keyless "what's hot" default. */
 const DISCOVER_FEED = 'at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot'
 
-/** The public AppView URL a feed request resolves to (pure, for tests): post
- *  search when `query` is set, an author feed when `channel` is set, else the
- *  Discover feed. */
-export function blueskyFeedUrl(params: { query?: string; channel?: string; limit?: number }): string {
+/** The public AppView URL a feed request resolves to (pure, for tests): an author
+ *  feed when `channel` is set, else the Discover feed. (Keyword search is not
+ *  reachable keyless — see the header note.) */
+export function blueskyFeedUrl(params: { channel?: string; limit?: number }): string {
   const limit = clampFeedLimit(params.limit, 25, 100)
   const base = 'https://public.api.bsky.app/xrpc'
-  if (params.query) {
-    return `${base}/app.bsky.feed.searchPosts?q=${encodeURIComponent(params.query)}&limit=${limit}`
-  }
   const actor = normalizeBskyActor(params.channel)
   if (actor) {
     return `${base}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(actor)}&limit=${limit}&filter=posts_no_replies`
@@ -113,7 +117,7 @@ export const bluesky: MarketProvider = {
   id: 'bluesky',
   name: 'Bluesky',
   description:
-    'Open social network, read through the public Bluesky AppView API. A SOCIAL connector, not a market feed: read the Discover feed with ctx.data.feed({ provider: "bluesky" }), search posts with ctx.data.feed({ provider: "bluesky", query: "..." }), or read one account with ({ channel: "handle.bsky.social" }). Keyless — no credential to add.',
+    'Open social network, read through the public Bluesky AppView API. A SOCIAL connector, not a market feed: read the Discover feed with ctx.data.feed({ provider: "bluesky" }) or one account with ctx.data.feed({ provider: "bluesky", channel: "handle.bsky.social" }). Keyless — no credential to add. Keyword search is not available (the public AppView serves searchPosts to authenticated clients only).',
   requiresKey: false,
   fields: [],
   scopes: ['data'],
@@ -126,11 +130,13 @@ export const bluesky: MarketProvider = {
     return { accounts: [] }
   },
   async fetchFeed(params: SocialFeedParams, conn: ProviderConnection | null): Promise<SocialPost[]> {
+    if (params.query) {
+      throw new Error(
+        'Bluesky keyword search needs an authenticated session, which this connector does not hold. Pass a channel (a handle) for that account\'s posts, or omit both for the Discover feed.'
+      )
+    }
     const channel = params.channel ?? conn?.meta?.channel ?? ''
-    const raw = await openSocialJson<BskyFeedResponse>(
-      'Bluesky',
-      blueskyFeedUrl({ query: params.query, channel, limit: params.limit })
-    )
+    const raw = await openSocialJson<BskyFeedResponse>('Bluesky', blueskyFeedUrl({ channel, limit: params.limit }))
     return mapBlueskyPosts(raw, { limit: params.limit })
   },
   // Bluesky is not a candle source; the two market methods exist only to satisfy

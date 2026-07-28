@@ -109,8 +109,9 @@ Social venues serve a **feed of normalized posts** (`ctx.data.feed()` → `Socia
 | [YouTube](youtube/YOUTUBE.md) | Google API key | `query` = video search; `channel` = UC… id | [YouTube Data API v3](youtube/YOUTUBE.md) |
 | [Discord](discord/DISCORD.md) | Bot token | `channel` = channel id (required) | [Discord REST v10](discord/DISCORD.md) |
 | [Spotify](spotify/SPOTIFY.md) | Client ID + Secret | `query` = track search; default = new releases | [Spotify Web API](spotify/SPOTIFY.md) |
-| [Reddit](reddit/REDDIT.md) | Keyless | `channel` = subreddit; `query` = site search | [Reddit JSON API](reddit/REDDIT.md) |
+| [Reddit](reddit/REDDIT.md) | Client ID + Secret (app-only OAuth) | `channel` = subreddit; `query` = site search | [Reddit API](reddit/REDDIT.md) |
 | [Hacker News](hackernews/HACKERNEWS.md) | Keyless | default = front page; `query` = story search; `channel` = user | [Algolia HN Search](hackernews/HACKERNEWS.md) |
-| [Bluesky](bluesky/BLUESKY.md) | Keyless | default = Discover; `query` = post search; `channel` = handle | [Bluesky AppView](bluesky/BLUESKY.md) |
-| [Mastodon](mastodon/MASTODON.md) | Keyless (per instance) | default = public timeline; `query` = #hashtag; `channel` = @user | [Mastodon REST API](mastodon/MASTODON.md) |
-| [StockTwits](stocktwits/STOCKTWITS.md) | Keyless | `channel` = ticker (`BTC.X` for crypto); default = trending | [StockTwits API v2](stocktwits/STOCKTWITS.md) |
+| [Bluesky](bluesky/BLUESKY.md) | Keyless | default = Discover; `channel` = handle (no keyword search) | [Bluesky AppView](bluesky/BLUESKY.md) |
+| [Mastodon](mastodon/MASTODON.md) | Keyless (per instance) | default = trending; `query` = #hashtag; `channel` = @user | [Mastodon REST API](mastodon/MASTODON.md) |
+| [Lemmy](lemmy/LEMMY.md) | Keyless (per instance) | default = hot; `query` = post search; `channel` = community | [Lemmy API v3](lemmy/LEMMY.md) |
+| [DEV Community](devto/DEVTO.md) | Keyless | default = latest; `query` = tag; `channel` = author | [Forem API v1](devto/DEVTO.md) |

@@ -5,6 +5,13 @@ instance (default **mastodon.social**). A **SOCIAL** connector: it serves a **fe
 statuses** (`SocialPost[]`), not candles — a widget reads it with
 `ctx.data.feed(...)`, never `history()`/`subscribe()`.
 
+> **The default feed is trends, not the public timeline.**
+> `/api/v1/timelines/public` is the obvious choice and the one most examples show, but
+> verified 2026-07-29 both mastodon.social and mastodon.online answer it with **422**
+> `{"error":"This method requires an authenticated user"}` — recent Mastodon releases
+> gate unauthenticated timeline reads by default. `/api/v1/trends/statuses` is still
+> public, returns the same status shape, and is a better "what's happening here" feed.
+
 ## Connect
 
 **Keyless** — no credential. Optionally store an **instance** (e.g. `hachyderm.io`) —
@@ -15,7 +22,7 @@ several instances. Reads go through the shared open-HTTP proxy
 ## Read a feed
 
 ```js
-// The instance's public (local + federated) timeline:
+// What's trending on the instance:
 const posts = await ctx.data.feed({ provider: 'mastodon', limit: 20 })
 
 // A hashtag timeline ('#' optional):
@@ -28,7 +35,7 @@ const posts = await ctx.data.feed({ provider: 'mastodon', channel: '@Mastodon' }
 Endpoints used (public, keyless, per instance):
 
 ```
-GET https://<instance>/api/v1/timelines/public?limit=<n>
+GET https://<instance>/api/v1/trends/statuses?limit=<n>
 GET https://<instance>/api/v1/timelines/tag/<tag>?limit=<n>
 GET https://<instance>/api/v1/accounts/lookup?acct=<acct>       → account id
 GET https://<instance>/api/v1/accounts/<id>/statuses?limit=<n>&exclude_replies=true
@@ -42,5 +49,5 @@ GET https://<instance>/api/v1/accounts/<id>/statuses?limit=<n>&exclude_replies=t
 ## Limits
 
 - A timeline page caps at 40 statuses.
-- Some instances disable unauthenticated timeline reads — the connect-time check
-  catches that; pick another instance (mastodon.social works).
+- Some instances also gate `/trends` or hashtag reads — the connect-time check catches
+  that; pick another instance (mastodon.social works).

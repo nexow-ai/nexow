@@ -112,8 +112,13 @@ describe('mastodonFeedUrl', () => {
     )
   })
 
-  it('defaults to the public timeline of the chosen instance', () => {
-    expect(mastodonFeedUrl({})).toBe('https://mastodon.social/api/v1/timelines/public?limit=20')
+  it('defaults to the trending statuses of the chosen instance', () => {
+    // NOT /timelines/public: mastodon.social answers that with 422 "requires an
+    // authenticated user", while /trends/statuses is public.
+    expect(mastodonFeedUrl({})).toBe('https://mastodon.social/api/v1/trends/statuses?limit=20')
+    expect(mastodonFeedUrl({ instance: 'https://hachyderm.io/' })).toBe(
+      'https://hachyderm.io/api/v1/trends/statuses?limit=20'
+    )
   })
 
   it('clamps the limit to the Mastodon page cap [1, 40]', () => {

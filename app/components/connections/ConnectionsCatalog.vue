@@ -29,14 +29,24 @@ import {
   REGION_ICONS,
   regionDescriptionKey,
   regionLabelKey,
+  CHAIN_ICONS,
+  chainDescriptionKey,
+  chainLabelKey,
+  WALLET_TYPE_ICONS,
+  walletTypeDescriptionKey,
+  walletTypeLabelKey,
   tabSecondaryFacets,
+  tabWalletFacets,
   filterCatalog,
   validCapabilitiesFor,
+  validChainsFor,
   validConnectivityFor,
   validInstrumentTypesFor,
   validRegionsFor,
   validVenueTypesFor,
+  validWalletTypesFor,
   type Capability,
+  type CatalogFilter,
   type CatalogVenue,
   type ConnectionsTab
 } from '~/connections/connectionCatalog'
@@ -61,6 +71,11 @@ const selectedVenueTypes = ref<string[]>([])
  *  facets they are offered on every tab that has more than one value to pick. */
 const selectedConnectivity = ref<string[]>([])
 const selectedRegions = ref<string[]>([])
+/** Wallet facets — the chains a wallet reaches and how it is reached. Every other
+ *  facet is identical across all five wallets, so these are the Wallets tab's
+ *  only real filters. */
+const selectedChains = ref<string[]>([])
+const selectedWalletTypes = ref<string[]>([])
 /** Saved credentials only (does not include keyless/public venues). */
 const connectedOnly = ref(false)
 /** Keyless providers that serve data without an API key. */
@@ -97,16 +112,18 @@ type FilterGroupKey =
   | 'instrumentType'
   | 'connectivity'
   | 'region'
+  | 'chain'
+  | 'walletType'
 
-// The secondary groups start collapsed: they refine a browse that the primary
-// facets have already narrowed, and four open groups already fill the panel.
 const filterGroupsOpen = ref<Record<FilterGroupKey, boolean>>({
   venueType: true,
   capability: true,
   assetClass: true,
   instrumentType: true,
-  connectivity: false,
-  region: false
+  connectivity: true,
+  region: true,
+  chain: true,
+  walletType: true
 })
 
 const showMarketFacets = computed(() => {
@@ -135,6 +152,15 @@ const tabVenueTypes = computed(() =>
 const showVenueTypeFacet = computed(
   () => props.tab === 'finance' || props.tab === 'socials' || props.tab === 'services'
 )
+
+// Same rule the secondary facets follow: a group offering a single chip every
+// venue carries is a dead control. On Wallets that is the capability group —
+// `wallet_tracking` is the only value and all five wallets have it.
+const showCapabilityFacet = computed(() => tabCapabilities.value.length > 1)
+
+const walletFacets = computed(() => tabWalletFacets(props.tab))
+const tabChains = computed(() => walletFacets.value.chains)
+const tabWalletTypes = computed(() => walletFacets.value.walletTypes)
 
 // Only offer a secondary facet where it can actually split the tab — every
 // database is `global`, so a lone Global chip there would filter nothing.
@@ -188,7 +214,9 @@ function narrowByQuickFilters<T extends string>(ids: Set<T>, matches: (id: T) =>
  *  transport or a region also greys out the primary chips it rules out. */
 const secondarySelection = computed(() => ({
   connectivity: selectedConnectivity.value,
-  regions: selectedRegions.value
+  regions: selectedRegions.value,
+  chains: selectedChains.value,
+  walletTypes: selectedWalletTypes.value
 }))
 
 const validVenueTypes = computed(() =>
@@ -233,51 +261,32 @@ const validCapabilities = computed(() =>
   )
 )
 
-const validConnectivity = computed(() =>
-  narrowByQuickFilters(
-    validConnectivityFor({
-      assetClasses: marketAssetClasses.value,
-      instrumentTypes: marketInstrumentTypes.value,
-      venueTypes: selectedVenueTypes.value,
-      capabilities: selectedCapabilities.value,
-      regions: selectedRegions.value,
-      tab: props.tab
-    }),
-    (c) =>
-      filterCatalog({
-        assetClasses: marketAssetClasses.value,
-        instrumentTypes: marketInstrumentTypes.value,
-        venueTypes: selectedVenueTypes.value,
-        capabilities: selectedCapabilities.value,
-        regions: selectedRegions.value,
-        connectivity: [c],
-        tab: props.tab
-      }).some((v) => matchesQuickFilters(v))
-  )
-)
+/** The whole current selection, as one catalog filter. */
+const fullSelection = computed<CatalogFilter>(() => ({
+  ...secondarySelection.value,
+  assetClasses: marketAssetClasses.value,
+  instrumentTypes: marketInstrumentTypes.value,
+  venueTypes: selectedVenueTypes.value,
+  capabilities: selectedCapabilities.value,
+  tab: props.tab
+}))
 
-const validRegions = computed(() =>
-  narrowByQuickFilters(
-    validRegionsFor({
-      assetClasses: marketAssetClasses.value,
-      instrumentTypes: marketInstrumentTypes.value,
-      venueTypes: selectedVenueTypes.value,
-      capabilities: selectedCapabilities.value,
-      connectivity: selectedConnectivity.value,
-      tab: props.tab
-    }),
-    (r) =>
-      filterCatalog({
-        assetClasses: marketAssetClasses.value,
-        instrumentTypes: marketInstrumentTypes.value,
-        venueTypes: selectedVenueTypes.value,
-        capabilities: selectedCapabilities.value,
-        connectivity: selectedConnectivity.value,
-        regions: [r],
-        tab: props.tab
-      }).some((v) => matchesQuickFilters(v))
+/** Which options of one cross-cutting facet still match something, given every
+ *  OTHER selection. A facet never constrains its own options — otherwise picking
+ *  one chip would grey out all of its siblings and you could never widen again. */
+type CrossFacet = 'connectivity' | 'regions' | 'chains' | 'walletTypes'
+
+function validCrossFacet(probe: (opts: CatalogFilter) => Set<string>, facet: CrossFacet): Set<string> {
+  const others: CatalogFilter = { ...fullSelection.value, [facet]: [] }
+  return narrowByQuickFilters(probe(others), (id) =>
+    filterCatalog({ ...others, [facet]: [id] }).some((v) => matchesQuickFilters(v))
   )
-)
+}
+
+const validConnectivity = computed(() => validCrossFacet(validConnectivityFor, 'connectivity'))
+const validRegions = computed(() => validCrossFacet(validRegionsFor, 'regions'))
+const validChains = computed(() => validCrossFacet(validChainsFor, 'chains'))
+const validWalletTypes = computed(() => validCrossFacet(validWalletTypesFor, 'walletTypes'))
 
 function toggle<T extends string>(list: { value: T[] }, id: T) {
   const i = list.value.indexOf(id)
@@ -291,6 +300,8 @@ function pruneSelections() {
   selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
   selectedConnectivity.value = selectedConnectivity.value.filter((c) => validConnectivity.value.has(c))
   selectedRegions.value = selectedRegions.value.filter((r) => validRegions.value.has(r))
+  selectedChains.value = selectedChains.value.filter((c) => validChains.value.has(c))
+  selectedWalletTypes.value = selectedWalletTypes.value.filter((w) => validWalletTypes.value.has(w))
 }
 
 function filterBySearch(list: CatalogVenue[]): CatalogVenue[] {
@@ -335,6 +346,18 @@ function toggleRegion(id: string) {
   pruneSelections()
 }
 
+function toggleChain(id: string) {
+  if (!validChains.value.has(id)) return
+  toggle(selectedChains, id)
+  pruneSelections()
+}
+
+function toggleWalletType(id: string) {
+  if (!validWalletTypes.value.has(id)) return
+  toggle(selectedWalletTypes, id)
+  pruneSelections()
+}
+
 function clearFilters() {
   connectedOnly.value = false
   publicOnly.value = false
@@ -346,6 +369,8 @@ function clearFilters() {
   selectedVenueTypes.value = []
   selectedConnectivity.value = []
   selectedRegions.value = []
+  selectedChains.value = []
+  selectedWalletTypes.value = []
 }
 
 function toggleQuickFilter(key: 'connected' | 'public' | 'available') {
@@ -359,15 +384,8 @@ function countMatchingVenues(opts: Parameters<typeof filterCatalog>[0]) {
   return filterBySearch(filterCatalog(opts)).filter((v) => matchesQuickFilters(v)).length
 }
 
-const baseFilterOpts = computed(() => ({
-  assetClasses: marketAssetClasses.value,
-  instrumentTypes: marketInstrumentTypes.value,
-  venueTypes: selectedVenueTypes.value,
-  capabilities: selectedCapabilities.value,
-  connectivity: selectedConnectivity.value,
-  regions: selectedRegions.value,
-  tab: props.tab
-}))
+/** Alias of the full selection — the basis every facet count is measured against. */
+const baseFilterOpts = fullSelection
 
 const assetClassCounts = computed(() => {
   const counts: Record<string, number> = {}
@@ -429,6 +447,24 @@ const regionCounts = computed(() => {
   return counts
 })
 
+const chainCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const c of tabChains.value) {
+    counts[c.id] = countMatchingVenues({ ...base, chains: [c.id] })
+  }
+  return counts
+})
+
+const walletTypeCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const w of tabWalletTypes.value) {
+    counts[w.id] = countMatchingVenues({ ...base, walletTypes: [w.id] })
+  }
+  return counts
+})
+
 const selectedFacetCount = computed(
   () =>
     selectedCapabilities.value.length +
@@ -436,7 +472,9 @@ const selectedFacetCount = computed(
     selectedInstrumentTypes.value.length +
     selectedVenueTypes.value.length +
     selectedConnectivity.value.length +
-    selectedRegions.value.length
+    selectedRegions.value.length +
+    selectedChains.value.length +
+    selectedWalletTypes.value.length
 )
 
 const hasFilters = computed(
@@ -581,6 +619,7 @@ function filterChipClass(active: boolean) {
       </details>
 
       <details
+        v-if="showCapabilityFacet"
         class="catalog-filter-group"
         :open="filterGroupsOpen.capability"
         @toggle="setFilterGroupOpen('capability', $event)"
@@ -717,6 +756,106 @@ function filterChipClass(active: boolean) {
                   class="size-3 shrink-0"
                 />
                 {{ it.label }}
+              </button>
+            </span>
+          </ConnectionsCatalogFacetHint>
+        </div>
+      </details>
+
+      <details
+        v-if="tabChains.length"
+        class="catalog-filter-group"
+        :open="filterGroupsOpen.chain"
+        @toggle="setFilterGroupOpen('chain', $event)"
+      >
+        <summary class="catalog-filter-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.chain.dot" />
+            <span class="truncate">{{ $t('connections.catalog.chain') }}</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span
+              v-if="selectedChains.length"
+              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+            >{{ selectedChains.length }}</span>
+            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+          </span>
+        </summary>
+        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
+          <ConnectionsCatalogFacetHint
+            v-for="c in tabChains"
+            :key="c.id"
+            :label="$t(chainLabelKey(c.id))"
+            :description="$t(chainDescriptionKey(c.id))"
+            :icon="CHAIN_ICONS[c.id]"
+            :count="chainCounts[c.id]"
+          >
+            <span
+              class="inline-flex"
+              :class="!validChains.has(c.id) ? 'cursor-not-allowed' : undefined"
+            >
+              <button
+                type="button"
+                :disabled="!validChains.has(c.id)"
+                :class="filterChipClass(selectedChains.includes(c.id))"
+                @click="toggleChain(c.id)"
+              >
+                <UIcon
+                  v-if="CHAIN_ICONS[c.id]"
+                  :name="CHAIN_ICONS[c.id]"
+                  class="size-3 shrink-0"
+                />
+                {{ $t(chainLabelKey(c.id)) }}
+              </button>
+            </span>
+          </ConnectionsCatalogFacetHint>
+        </div>
+      </details>
+
+      <details
+        v-if="tabWalletTypes.length"
+        class="catalog-filter-group"
+        :open="filterGroupsOpen.walletType"
+        @toggle="setFilterGroupOpen('walletType', $event)"
+      >
+        <summary class="catalog-filter-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.wallet_type.dot" />
+            <span class="truncate">{{ $t('connections.catalog.walletType') }}</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span
+              v-if="selectedWalletTypes.length"
+              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+            >{{ selectedWalletTypes.length }}</span>
+            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+          </span>
+        </summary>
+        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
+          <ConnectionsCatalogFacetHint
+            v-for="w in tabWalletTypes"
+            :key="w.id"
+            :label="$t(walletTypeLabelKey(w.id))"
+            :description="$t(walletTypeDescriptionKey(w.id))"
+            :icon="WALLET_TYPE_ICONS[w.id]"
+            :count="walletTypeCounts[w.id]"
+          >
+            <span
+              class="inline-flex"
+              :class="!validWalletTypes.has(w.id) ? 'cursor-not-allowed' : undefined"
+            >
+              <button
+                type="button"
+                :disabled="!validWalletTypes.has(w.id)"
+                :class="filterChipClass(selectedWalletTypes.includes(w.id))"
+                @click="toggleWalletType(w.id)"
+              >
+                <UIcon
+                  v-if="WALLET_TYPE_ICONS[w.id]"
+                  :name="WALLET_TYPE_ICONS[w.id]"
+                  class="size-3 shrink-0"
+                />
+                {{ $t(walletTypeLabelKey(w.id)) }}
               </button>
             </span>
           </ConnectionsCatalogFacetHint>

@@ -1,11 +1,19 @@
-// Mastodon — read an instance's public timeline, a hashtag timeline, or one
+// Mastodon — read an instance's trending statuses, a hashtag timeline, or one
 // account's posts via the public Mastodon REST API. A SOCIAL connector
 // (kind=social): it serves a FEED of statuses, not candles, so it implements
 // the optional `fetchFeed` capability, and a widget reads it with
-// ctx.data.feed({ provider: 'mastodon' }) — the instance's public timeline —
+// ctx.data.feed({ provider: 'mastodon' }) — what's trending on the instance —
 // ctx.data.feed({ provider: 'mastodon', query: '#fintech' }) — a hashtag
 // timeline — or ctx.data.feed({ provider: 'mastodon', channel: '@user' }) —
 // one account's posts.
+//
+// THE DEFAULT IS TRENDS, NOT THE PUBLIC TIMELINE. `/api/v1/timelines/public` is
+// the obvious default and the one every tutorial shows, but verified against the
+// live API on 2026-07-29 both mastodon.social and mastodon.online answer it with
+// 422 `{"error":"This method requires an authenticated user"}` — recent Mastodon
+// releases gate unauthenticated timeline reads by default. `/api/v1/trends/statuses`
+// is still public on those instances, carries the same status shape, and is a
+// better "show me this instance" feed anyway.
 //
 // KEYLESS: the public timeline endpoints need no token on open instances, so
 // connecting stores no credential — only which INSTANCE to read (defaults to
@@ -106,7 +114,7 @@ export function normalizeInstance(instance: string | undefined | null): string {
 
 /** The timeline URL a feed request resolves to (pure, for tests): a hashtag
  *  timeline when `query` is set (leading '#' optional), else the instance's
- *  public timeline. Account feeds need an id lookup first — see fetchFeed. */
+ *  trending statuses. Account feeds need an id lookup first — see fetchFeed. */
 export function mastodonFeedUrl(params: { instance?: string; query?: string; limit?: number }): string {
   const limit = clampFeedLimit(params.limit, 20, 40)
   const host = normalizeInstance(params.instance)
@@ -114,14 +122,14 @@ export function mastodonFeedUrl(params: { instance?: string; query?: string; lim
     const tag = encodeURIComponent(params.query.trim().replace(/^#+/, ''))
     return `https://${host}/api/v1/timelines/tag/${tag}?limit=${limit}`
   }
-  return `https://${host}/api/v1/timelines/public?limit=${limit}`
+  return `https://${host}/api/v1/trends/statuses?limit=${limit}`
 }
 
 export const mastodon: MarketProvider = {
   id: 'mastodon',
   name: 'Mastodon',
   description:
-    'Federated social network, read through the public Mastodon REST API of the instance you choose (defaults to mastodon.social). A SOCIAL connector, not a market feed: read the public timeline with ctx.data.feed({ provider: "mastodon" }), a hashtag with ctx.data.feed({ provider: "mastodon", query: "#fintech" }), or one account with ({ channel: "@user" }). Keyless — no credential to add.',
+    'Federated social network, read through the public Mastodon REST API of the instance you choose (defaults to mastodon.social). A SOCIAL connector, not a market feed: read what is trending with ctx.data.feed({ provider: "mastodon" }), a hashtag with ctx.data.feed({ provider: "mastodon", query: "#fintech" }), or one account with ({ channel: "@user" }). Keyless — no credential to add.',
   requiresKey: false,
   fields: [
     {
@@ -136,12 +144,13 @@ export const mastodon: MarketProvider = {
   multiAccount: false,
   async validate({ meta }) {
     // Keyless: the connect-time check proves the CHOSEN instance answers its
-    // public timeline through the proxy — a typo'd instance fails here, at
-    // connect time, instead of inside every widget later.
+    // trends endpoint through the proxy — a typo'd instance, or one that gates
+    // unauthenticated reads, fails here at connect time instead of inside every
+    // widget later.
     const url = mastodonFeedUrl({ instance: meta?.instance, limit: 1 })
     const raw = await openSocialJson<MastodonStatus[]>('Mastodon', url, { cacheSeconds: 0 })
     if (!Array.isArray(raw)) {
-      throw new Error(`${normalizeInstance(meta?.instance)} did not answer with a public timeline`)
+      throw new Error(`${normalizeInstance(meta?.instance)} did not answer with public statuses`)
     }
     return { accounts: [] }
   },
