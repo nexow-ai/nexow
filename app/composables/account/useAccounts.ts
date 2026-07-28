@@ -440,9 +440,11 @@ async function switchTo(userId: string): Promise<void> {
   const target = _accounts.value.find((a) => a.userId === userId) ?? null
   const tokens = await openSession(userId)
   if (!tokens) {
-    // No usable session sealed on this device — re-authenticate instead of a silent switch.
+    // No usable session sealed on this device — re-authenticate instead of a
+    // silent switch, with the target's stored email prefilled so the user only
+    // has to confirm credentials, not remember which address the account uses.
     notify({ level: 'info', title: labelFor(target), description: 'Please sign in again to switch to this account.' })
-    useAuthModal().openAuth('email')
+    useAuthModal().openAuth('email', target?.email ?? '')
     return
   }
 
@@ -463,7 +465,7 @@ async function switchTo(userId: string): Promise<void> {
     // Only an AUTH failure warrants the sign-in modal. A storage failure (a full quota while
     // banking the outgoing workspace) is not something the user can fix by logging in, and
     // throwing a login form at them just obscures the real problem.
-    if (opts?.reauth) useAuthModal().openAuth('email')
+    if (opts?.reauth) useAuthModal().openAuth('email', target?.email ?? '')
   }
 
   try {

@@ -114,7 +114,11 @@ export async function getAccount(userId: string): Promise<StoredAccount | undefi
 }
 
 export async function putAccount(row: StoredAccount): Promise<void> {
-  await safeIdbWrite((async () => (await db()).put(ACCOUNTS_STORE, row))(), 'your account')
+  // Rows often come straight out of the switcher's reactive state; a nested
+  // Vue Proxy (`stats`) fails IndexedDB's structured clone with DataCloneError.
+  // Flatten here so every caller is safe.
+  const plain: StoredAccount = { ...row, stats: row.stats ? { ...row.stats } : undefined }
+  await safeIdbWrite((async () => (await db()).put(ACCOUNTS_STORE, plain))(), 'your account')
 }
 
 export async function deleteAccount(userId: string): Promise<void> {
