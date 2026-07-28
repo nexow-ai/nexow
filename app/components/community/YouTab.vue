@@ -63,16 +63,41 @@ function syncHeroCollapse() {
     heroCollapse.value = 0
     return
   }
-  if (innerTab.value === 'feed') {
-    collapseFromScrollTop(feedScroller.value?.scrollTop ?? 0)
-    return
-  }
+  collapseFromScrollTop(activeScrollerEl()?.scrollTop ?? 0)
+}
+
+function activeScrollerEl(): HTMLElement | null {
+  if (innerTab.value === 'feed') return feedScroller.value
   if (innerTab.value === 'inbox') {
-    collapseFromScrollTop(inboxView.value?.$el?.scrollTop ?? 0)
-    return
+    return inboxView.value?.$el instanceof HTMLElement ? inboxView.value.$el : null
   }
   const scroller = boardView.value?.$el?.querySelector?.('.board-scroller')
-  collapseFromScrollTop(scroller instanceof HTMLElement ? scroller.scrollTop : 0)
+  return scroller instanceof HTMLElement ? scroller : null
+}
+
+// Wheel over the fixed chrome (hero, reputation strip, tab rows, composer)
+// forwards to the active scroller, so the tab scrolls no matter where the
+// cursor sits — not only over the content list itself.
+function onChromeWheel(event: WheelEvent) {
+  // Shift+wheel is the browser's horizontal-scroll gesture (the tab rows
+  // overflow-x); only plain vertical wheel forwards.
+  if (!event.deltaY || event.shiftKey) return
+  const scroller = activeScrollerEl()
+  if (!scroller) return
+  // Let anything that scrolls on its own — the active scroller, the expanded
+  // profile editor, an overflowing textarea — keep handling its wheel natively.
+  const root = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  let node = event.target instanceof HTMLElement ? event.target : null
+  while (node && node !== root) {
+    if (node === scroller) return
+    if (node.scrollHeight > node.clientHeight + 1) {
+      const overflowY = getComputedStyle(node).overflowY
+      if (overflowY === 'auto' || overflowY === 'scroll') return
+    }
+    node = node.parentElement
+  }
+  event.preventDefault()
+  scroller.scrollTop += event.deltaY
 }
 
 // 'feed', 'inbox' or a board id.
@@ -220,7 +245,7 @@ onBeforeUnmount(() => observer?.disconnect())
     />
   </div>
 
-  <div v-else class="flex h-full min-h-0 flex-col">
+  <div v-else class="flex h-full min-h-0 flex-col" @wheel="onChromeWheel">
     <!-- Top region: compact hero, or the profile editor expanded in place
          (the feed/boards below stay mounted and visible). -->
     <div

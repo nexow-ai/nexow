@@ -1755,6 +1755,7 @@ export interface Database {
           post_id: string
           post_body: string | null
           post_kind: string
+          post_artifact: Json | null
           post_created_at: string
           like_count: number
           comment_count: number

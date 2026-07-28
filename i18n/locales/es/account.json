@@ -653,6 +653,7 @@
         "error": "No se pudo cargar la actividad.",
         "end": "Estás al día.",
         "widget": "Widget",
+        "viewWidget": "Ver widget",
         "someone": "alguien",
         "filters": {
           "all": "Todo",

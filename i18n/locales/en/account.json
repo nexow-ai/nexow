@@ -653,6 +653,7 @@
         "error": "Could not load activity.",
         "end": "You're all caught up.",
         "widget": "Widget",
+        "viewWidget": "View widget",
         "someone": "someone",
         "filters": {
           "all": "All",
