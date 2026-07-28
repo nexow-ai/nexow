@@ -1,7 +1,7 @@
 # Share to boards
 
 **Status:** shipped. Inbound sharing from other apps (TikTok, Instagram, YouTube, anywhere) onto profile boards.
-**Migration:** `20260729120000_board_link_items.sql`
+**Migration:** `0082_board_link_items.sql`
 
 ---
 
@@ -29,7 +29,7 @@ board's property, so the flow never asks.
 
 | Piece | Where |
 |---|---|
-| `link` item kind + `meta jsonb` | `supabase/migrations/20260729120000_board_link_items.sql` |
+| `link` item kind + `meta jsonb` | `supabase/migrations/0082_board_link_items.sql` |
 | Preview resolution (oEmbed → og: scrape) | `server/utils/linkPreview.ts` |
 | Auth-gated endpoint | `server/api/boards/resolve-link.post.ts` |
 | Snapshot parsing + provider labels/icons | `app/utils/community/boardLink.ts` |

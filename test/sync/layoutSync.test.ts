@@ -375,7 +375,7 @@ describe('CAS convergence', () => {
 // The last line of defense for "an empty layout overwrote my dashboards". A
 // zero-workspace tree is never something the app legitimately produces, so it can
 // only be corruption or a torn read — and publishing it would spread the damage to
-// every device. (The RPC enforces the same rule server-side; migration 20260729120000.)
+// every device. (The RPC enforces the same rule server-side; migration 0083.)
 describe('destructive-write guards', () => {
   it('refuses to publish a zero-workspace layout over a populated row', async () => {
     server.row = { layout: blob('Real'), rev: 4, origin: 'other:1' }

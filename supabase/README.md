@@ -15,7 +15,7 @@ supabase db push        # applies supabase/migrations/*.sql in order
 Highlights (the files are self-documenting; numbering is strictly ordered, `0031` is a
 deliberate gap — never reuse a version key). Every migration uses the four-digit
 sequence: a stretch of them briefly carried CLI-style `<timestamp>_` names and was
-renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers (next is `0068` after `0067`),
+renamed to `0050`–`0062` in the same order, so **new migrations continue the numbers (next is `0084` after `0083`),
 never `supabase migration new`** (which would mint a timestamp again):
 
 | File | Creates |
