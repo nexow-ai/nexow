@@ -213,7 +213,12 @@ function maybeRestoreWelcome() {
 // and by the remote-change handler, so "this widget has something to show" is derived
 // state rather than a lucky mount.
 async function maybeRestoreConversation() {
-  if (props.isLocked || activeCode.value || viewMode.value === 'prompt') return
+  // NOT gated on isLocked. The lock is a layout lock — it stops the box being dragged,
+  // resized or edited; it was never meant to stop the box SHOWING what it contains.
+  // Gating here meant a locked widget on a second device stayed a welcome hero forever
+  // while the conversation and build that another device started went unrendered, which
+  // reads as "my phone's widget never arrived".
+  if (activeCode.value || viewMode.value === 'prompt') return
   // Adopt the stored thread into shared state BEFORE flipping the view. The order
   // matters: the view used to flip first and leave PromptChat to hydrate on mount, so
   // for the whole duration of that async read `chatMessages` was still empty — and any
@@ -226,7 +231,7 @@ async function maybeRestoreConversation() {
   // rather than the computed — TS narrows `viewMode.value` to 'ui' from the guard above
   // and cannot model a ref changing across an await, so it would call this comparison
   // impossible. The freshness is exactly the point.
-  if (activeCode.value || props.isLocked || view.get(props.widget.id) === 'prompt') return
+  if (activeCode.value || view.get(props.widget.id) === 'prompt') return
   if (!generation.chatMessages.value.length && !builds.value[props.widget.id]) return
   view.set(props.widget.id, 'prompt')
 }

@@ -5,6 +5,7 @@ import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useShareHost } from '~/composables/marketplace/useShareHost'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -88,6 +89,7 @@ beforeEach(() => {
   logs.value = []
   authUserId.value = 'user-1'
   saveWidgetToLibrary.mockResolvedValue(libraryEntry)
+  useShareHost().close()
   vi.clearAllMocks()
 })
 
@@ -168,15 +170,22 @@ describe('WidgetBox', () => {
     expect(patch).toEqual({ fw: 0.15, fh: 0.15 })
   })
 
-  it('stages the current widget for a community post from the header', async () => {
+  // The header's share button opens THE share dialog — the same one the library,
+  // bots, agents and themes panels open — rather than staging a community post.
+  // A widget used to have two different "share" doors with two different outcomes;
+  // the dialog covers the post as its opt-in and adds the marketplace listing.
+  // Archiving to the library first is not incidental: the library entry is what
+  // carries the version history and the provenance stamp a listing needs.
+  it('archives to the library and opens the share dialog from the header', async () => {
     const wrapper = await mount()
 
     await wrapper.find('[aria-label="Share to community"]').trigger('click')
 
+    const host = useShareHost()
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
-      expect(attachWidget).toHaveBeenCalledWith(libraryEntry, { sourceWidgetId: 'w1' })
-      expect(openCompose).toHaveBeenCalled()
+      expect(host.open.value).toBe(true)
+      expect(host.request.value).toMatchObject({ kind: 'widget', title: 'W' })
     })
     expect(openAuth).not.toHaveBeenCalled()
   })
@@ -187,16 +196,14 @@ describe('WidgetBox', () => {
 
     await wrapper.find('[aria-label="Share to community"]').trigger('click')
 
+    const host = useShareHost()
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'Renamed widget')
-      expect(attachWidget).toHaveBeenCalledWith(expect.objectContaining({
-        id: 'lib-1',
-        title: 'Renamed widget'
-      }), { sourceWidgetId: 'w1' })
+      expect(host.request.value).toMatchObject({ title: 'Renamed widget' })
     })
   })
 
-  it('opens auth before community sharing when signed out', async () => {
+  it('opens auth before sharing when signed out', async () => {
     authUserId.value = null
     const wrapper = await mount()
 
@@ -204,8 +211,7 @@ describe('WidgetBox', () => {
 
     expect(openAuth).toHaveBeenCalledWith('email')
     expect(saveWidgetToLibrary).not.toHaveBeenCalled()
-    expect(attachWidget).not.toHaveBeenCalled()
-    expect(openCompose).not.toHaveBeenCalled()
+    expect(useShareHost().open.value).toBe(false)
   })
 
   it('shows the drag-to-link port only with other siblings', async () => {

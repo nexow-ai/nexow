@@ -366,14 +366,16 @@ export function useWidgetChat(widgetId: () => string) {
         // Second phase of the durable handoff: the result is now committed HERE, so the
         // job may finally be called done. The server deliberately no longer marks it done
         // when the stream closes — at that moment the only copy was still in this browser,
-        // and a 'done' job is one the sweep will never rescue.
-        ackTurn(turnId, built?.id)
+        // and a 'done' job is one the sweep will never rescue. ackTurn awaits the flush
+        // for the same reason: "committed here" has to mean the cloud has it, not that
+        // it is sitting in a debounce window this tab might not outlive.
+        void ackTurn(turnId, built?.id)
         return { builtVersion: true }
       }
       persist()
       // An ASK turn (a clarifying question, no code) is a completed turn too: it is
       // persisted, so nothing needs rescuing.
-      ackTurn(turnId)
+      void ackTurn(turnId)
       return { builtVersion: false }
     } catch (e) {
       // A user cancel (Stop) is not an error: drop the empty placeholder and the user
