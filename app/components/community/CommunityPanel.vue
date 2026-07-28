@@ -39,7 +39,11 @@ provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(panelPostIds))
 // Follow stays feed-level: it fans out across every post by the author.
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
-  if (!uid) return openAuth('email')
+  if (!uid) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const { error } = await feed.toggleFollow(post.profile_id, uid, post.following_author)
   if (error) {
     notify({ level: 'error', title: t('community.actions.followFailed') })

@@ -61,7 +61,11 @@ function authorName(comment: CommunityComment): string {
 }
 
 function startReply(comment: CommunityComment) {
-  if (!auth.userId.value) return openAuth('email')
+  if (!auth.userId.value) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   replyingTo.value = comment
   const username = comment.author?.username
   draft.value = username ? `@${username} ` : ''
@@ -80,7 +84,10 @@ function onDraftKeydown(e: KeyboardEvent) {
 }
 
 async function send() {
-  if (!auth.userId.value) return openAuth('email')
+  if (!auth.userId.value) {
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const { error } = await add(draft.value, replyingTo.value?.id ?? null)
   if (error) {
     if (error !== 'empty') notify({ level: 'error', title: t(`community.comments.errors.${error}`) })

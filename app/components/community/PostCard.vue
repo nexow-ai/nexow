@@ -308,7 +308,11 @@ async function copyPostLink() {
 }
 
 async function reportPost(reason: ReportReason) {
-  if (!auth.userId.value) return openAuth('email')
+  if (!auth.userId.value) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const { error } = await submitReport({ kind: 'post', postId: props.post.id }, reason)
   if (!error || error === 'duplicate') {
     notify({ level: 'success', title: t('community.report.sent') })

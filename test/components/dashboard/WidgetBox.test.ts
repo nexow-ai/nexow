@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
@@ -50,16 +50,20 @@ vi.mock('~/composables/community/useCommunityCompose', () => ({
 }))
 
 const authUserId = ref<string | null>('user-1')
+const authIsAuthenticated = computed(() => !!authUserId.value)
 vi.mock('~/composables/account/useAuth', () => ({
   useAuth: vi.fn(() => ({
-    userId: authUserId
+    userId: authUserId,
+    isAuthenticated: authIsAuthenticated
   }))
 }))
 
 const openAuth = vi.fn()
 vi.mock('~/composables/account/useAuthModal', () => ({
   useAuthModal: vi.fn(() => ({
-    openAuth
+    openAuth,
+    // Read by useAiProviderPrompt's watcher (registered from the auth plugin).
+    open: ref(false)
   }))
 }))
 
