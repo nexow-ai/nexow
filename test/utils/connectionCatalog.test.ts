@@ -110,7 +110,18 @@ describe('connectionCatalog', () => {
 
     it('the Socials tab includes social venues only', () => {
       const socials = filterCatalog({ tab: 'socials' })
-      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
+      for (const id of [
+        'telegram',
+        'twitter',
+        'youtube',
+        'discord',
+        'spotify',
+        'reddit',
+        'hackernews',
+        'bluesky',
+        'mastodon',
+        'stocktwits'
+      ]) {
         expect(socials.some((v) => v.id === id), id).toBe(true)
       }
       expect(socials.some((v) => v.id === 'oanda')).toBe(false)
@@ -209,6 +220,11 @@ describe('connectionCatalog', () => {
       expect(getVenue('youtube')?.capabilities).toEqual(['social_feed', 'social_search'])
       expect(getVenue('discord')?.capabilities).toEqual(['social_feed'])
       expect(getVenue('spotify')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('reddit')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('hackernews')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('bluesky')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('mastodon')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('stocktwits')?.capabilities).toEqual(['social_feed'])
     })
 
     it('marks the social venues available with a resolved logo and banner', () => {
@@ -217,6 +233,12 @@ describe('connectionCatalog', () => {
         expect(v?.available, id).toBe(true)
         expect(v?.logoUrl, id).toBeTruthy()
         expect(v?.bannerLogoUrl, id).toBeTruthy()
+      }
+      // The keyless social venues ship an icon; the banner is optional by design.
+      for (const id of ['reddit', 'hackernews', 'bluesky', 'mastodon', 'stocktwits']) {
+        const v = getVenue(id)
+        expect(v?.available, id).toBe(true)
+        expect(v?.logoUrl, id).toBeTruthy()
       }
     })
 
@@ -228,9 +250,28 @@ describe('connectionCatalog', () => {
 
     it('the social feed/search filters select the right venues', () => {
       const feed = filterCatalog({ capabilities: ['social_feed'], tab: 'socials' })
-      expect(feed.map((v) => v.id).sort()).toEqual(['discord', 'spotify', 'telegram', 'twitter', 'youtube'])
+      expect(feed.map((v) => v.id).sort()).toEqual([
+        'bluesky',
+        'discord',
+        'hackernews',
+        'mastodon',
+        'reddit',
+        'spotify',
+        'stocktwits',
+        'telegram',
+        'twitter',
+        'youtube'
+      ])
       const search = filterCatalog({ capabilities: ['social_search'], tab: 'socials' })
-      expect(search.map((v) => v.id).sort()).toEqual(['spotify', 'twitter', 'youtube'])
+      expect(search.map((v) => v.id).sort()).toEqual([
+        'bluesky',
+        'hackernews',
+        'mastodon',
+        'reddit',
+        'spotify',
+        'twitter',
+        'youtube'
+      ])
     })
 
     it('renames X to just "X" and keeps the twitter venue id', () => {
@@ -240,21 +281,41 @@ describe('connectionCatalog', () => {
     it('matches venues by their primary AND extra provider types (deduped)', () => {
       const byType = (t: string) =>
         filterCatalog({ venueTypes: [t], tab: 'socials' }).map((v) => v.id).sort()
-      // primary types
-      expect(byType('social_network')).toEqual(['twitter'])
+      // primary types (+ extras: Reddit is community-first but also a social
+      // network; Bluesky/Mastodon/StockTwits are network-first but also
+      // communities).
+      expect(byType('social_network')).toEqual(['bluesky', 'mastodon', 'reddit', 'stocktwits', 'twitter'])
       expect(byType('video_platform')).toEqual(['youtube'])
       expect(byType('music_platform')).toEqual(['spotify'])
       // Telegram (messaging) + X (social_network) also surface under Community;
       // Discord (community) also surfaces under Messaging.
-      expect(byType('community')).toEqual(['discord', 'telegram', 'twitter'])
+      expect(byType('community')).toEqual([
+        'bluesky',
+        'discord',
+        'hackernews',
+        'mastodon',
+        'reddit',
+        'stocktwits',
+        'telegram',
+        'twitter'
+      ])
       expect(byType('messaging')).toEqual(['discord', 'telegram'])
     })
 
     it('does not double-list a venue matching several selected types', () => {
       const both = filterCatalog({ venueTypes: ['community', 'messaging'], tab: 'socials' })
       const ids = both.map((v) => v.id)
-      // union of {discord,telegram,twitter} and {discord,telegram} — each once
-      expect([...ids].sort()).toEqual(['discord', 'telegram', 'twitter'])
+      // union of the community and messaging sets — each venue once
+      expect([...ids].sort()).toEqual([
+        'bluesky',
+        'discord',
+        'hackernews',
+        'mastodon',
+        'reddit',
+        'stocktwits',
+        'telegram',
+        'twitter'
+      ])
       expect(new Set(ids).size).toBe(ids.length)
     })
   })

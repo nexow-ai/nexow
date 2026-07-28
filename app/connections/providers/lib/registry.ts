@@ -18,23 +18,51 @@ import { coinbase } from '../coinbase'
 import { kraken } from '../kraken'
 import { bitmex } from '../bitmex'
 import { deribit } from '../deribit'
+import { okx } from '../okx'
+import { bybit } from '../bybit'
+import { kucoin } from '../kucoin'
+import { hyperliquid } from '../hyperliquid'
 import { interactiveBrokers } from '../interactive-brokers'
 import { intrinio } from '../intrinio'
 import { iqfeed } from '../iqfeed'
 import { tradestation } from '../tradestation'
 import { rithmic } from '../rithmic'
+import { charlesSchwab } from '../charles-schwab'
+import { tastytrade } from '../tastytrade'
+import { tradovate } from '../tradovate'
+import { saxoBank } from '../saxo-bank'
+import { robinhood } from '../robinhood'
 import { polygon } from '../polygon'
 import { kalshi } from '../kalshi'
 import { polymarket } from '../polymarket'
+import { jupiter } from '../jupiter'
+import { pancakeswap } from '../pancakeswap'
+import { curveFinance } from '../curve-finance'
+import { predictit } from '../predictit'
+import { dome } from '../dome'
+import { ccxt } from '../ccxt'
 import { tradingEconomics } from '../trading-economics'
+import { finnhub } from '../finnhub'
+import { twelveData } from '../twelve-data'
+import { eodhd } from '../eodhd'
+import { massive } from '../massive'
+import { databento } from '../databento'
 import { clickhouse } from '../clickhouse'
 import { postgres } from '../postgres'
 import { qdrant } from '../qdrant'
+import { weaviate } from '../weaviate'
+import { pinecone } from '../pinecone'
+import { milvus } from '../milvus'
 import { telegram } from '../telegram'
 import { x } from '../x'
 import { youtube } from '../youtube'
 import { discord } from '../discord'
 import { spotify } from '../spotify'
+import { reddit } from '../reddit'
+import { hackernews } from '../hackernews'
+import { bluesky } from '../bluesky'
+import { mastodon } from '../mastodon'
+import { stocktwits } from '../stocktwits'
 import { browserbase } from '../browserbase'
 import { metamask } from '../metamask'
 import { phantom } from '../phantom'
@@ -76,23 +104,51 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   kraken,
   bitmex,
   deribit,
+  okx,
+  bybit,
+  kucoin,
+  hyperliquid,
   interactive_brokers: interactiveBrokers,
   intrinio,
   iqfeed,
   tradestation,
   rithmic,
+  charles_schwab: charlesSchwab,
+  tastytrade,
+  tradovate,
+  saxo_bank: saxoBank,
+  robinhood,
   polygon_io: polygon,
   kalshi,
   polymarket,
+  jupiter,
+  pancakeswap,
+  curve_finance: curveFinance,
+  predictit,
+  dome,
+  ccxt,
   trading_economics: tradingEconomics,
+  finnhub,
+  twelve_data: twelveData,
+  eodhd,
+  massive,
+  databento,
   clickhouse,
   postgres,
   qdrant,
+  weaviate,
+  pinecone,
+  milvus,
   telegram,
   twitter: x,
   youtube,
   discord,
   spotify,
+  reddit,
+  hackernews,
+  bluesky,
+  mastodon,
+  stocktwits,
   browserbase,
   metamask,
   phantom,
@@ -134,23 +190,51 @@ export const PROVIDER_LIST: MarketProvider[] = [
   kraken,
   bitmex,
   deribit,
+  okx,
+  bybit,
+  kucoin,
+  hyperliquid,
   interactiveBrokers,
   intrinio,
   iqfeed,
   tradestation,
   rithmic,
+  charlesSchwab,
+  tastytrade,
+  tradovate,
+  saxoBank,
+  robinhood,
   polygon,
   kalshi,
   polymarket,
+  jupiter,
+  pancakeswap,
+  curveFinance,
+  predictit,
+  dome,
+  ccxt,
   tradingEconomics,
+  finnhub,
+  twelveData,
+  eodhd,
+  massive,
+  databento,
   clickhouse,
   postgres,
   qdrant,
+  weaviate,
+  pinecone,
+  milvus,
   telegram,
   x,
   youtube,
   discord,
   spotify,
+  reddit,
+  hackernews,
+  bluesky,
+  mastodon,
+  stocktwits,
   browserbase,
   metamask,
   phantom,

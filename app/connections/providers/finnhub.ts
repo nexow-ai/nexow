@@ -6,9 +6,8 @@
 // (docs/browser-direct-connectors.md), and the simple case: Finnhub serves
 // `ACAO: *` on both preflight and actual responses (verified 2026-07-28) and
 // every call is a plain GET with the key as a `token` query param and NO custom
-// headers — a "simple" CORS request with no preflight. The venue has no
-// DIRECT_FLAG_KEYS entry yet, so the flag is read through a local literal that
-// MUST equal directFlagStorageKey('finnhub') once the registry merge adds the key.
+// headers — a "simple" CORS request with no preflight (see connectionDirectEnabled
+// / nexow:finnhub-direct).
 //
 // PLAN CAVEAT: since 2025 Finnhub gates the candle endpoints (/stock/candle,
 // /crypto/candle, /forex/candle) behind PAID plans — a free key gets HTTP 403.
@@ -19,6 +18,7 @@
 import type { Candle, DataParams } from '~/connections/contract'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 const FINNHUB_BASE_URL = 'https://finnhub.io/api/v1'
@@ -110,19 +110,6 @@ function errStatus(err: unknown): number | undefined {
   return e.statusCode ?? e.status ?? e.response?.status
 }
 
-/** The flag-gated browser-direct switch. Finnhub isn't in DIRECT_FLAG_KEYS yet,
- *  so this reads the exact `nexow:<key>-direct` localStorage slot that
- *  directFlagStorageKey('finnhub') will resolve once the key is registered —
- *  keeping the UI toggle a one-line registry change away. */
-function finnhubDirectEnabled(): boolean {
-  if (!import.meta.client) return false
-  try {
-    return localStorage.getItem('nexow:finnhub-direct') === '1'
-  } catch {
-    return false
-  }
-}
-
 /** Reach Finnhub either browser-direct (flag on) or via the Nitro proxy
  *  (default). Both modes resolve to the SAME Finnhub JSON, so callers stay
  *  unchanged. `path` is a Finnhub REST path like `/quote`. */
@@ -131,7 +118,7 @@ async function finnhubFetch(
   path: string,
   params: Record<string, string | number> = {}
 ): Promise<unknown> {
-  if (finnhubDirectEnabled()) {
+  if (connectionDirectEnabled('finnhub')) {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) {
       if (k !== 'token') qs.set(k, String(v))

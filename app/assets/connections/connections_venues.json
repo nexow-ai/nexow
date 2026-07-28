@@ -1550,7 +1550,7 @@
         "bond"
       ],
       "notes": "US brokerage API for Schwab accounts, including market data and order workflows through the Schwab developer platform.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "charles_schwab/charles_schwab-icon.png",
       "bannerLogo": "charles_schwab/charles_schwab-banner.jpg",
       "logoFit": "cover",
@@ -1582,6 +1582,12 @@
             "label": "App secret",
             "type": "password",
             "placeholder": "Schwab app secret"
+          },
+          {
+            "key": "refreshToken",
+            "label": "Refresh token",
+            "type": "password",
+            "placeholder": "OAuth refresh token (valid 7 days — re-run your app's callback flow to renew)"
           }
         ],
         "multiAccount": true
@@ -1611,7 +1617,7 @@
         "etp"
       ],
       "notes": "Options-first brokerage API with market data, account state, and order routing for active derivatives workflows.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "tastytrade/tastytrade-icon.png",
       "bannerLogo": "tastytrade/tastytrade-banner.jpg",
       "logoFit": "cover",
@@ -1644,7 +1650,7 @@
         "environments": [
           {
             "value": "demo",
-            "label": "Certification"
+            "label": "Certification (separate cert credentials)"
           },
           {
             "value": "live",
@@ -1678,7 +1684,7 @@
         "option"
       ],
       "notes": "Cloud futures brokerage API with REST/WebSocket access for accounts, margin, market data, and futures order routing.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "tradovate/tradovate-icon.png",
       "bannerLogo": "tradovate/tradovate-banner.png",
       "logoFit": "cover",
@@ -1713,6 +1719,18 @@
             "type": "text",
             "placeholder": "Tradovate app ID",
             "optional": true
+          },
+          {
+            "key": "cid",
+            "label": "API key CID",
+            "type": "text",
+            "placeholder": "Numeric CID from Tradovate → API Access"
+          },
+          {
+            "key": "sec",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "API secret from Tradovate → API Access"
           }
         ],
         "environments": [
@@ -1758,7 +1776,7 @@
         "cfd"
       ],
       "notes": "Global multi-asset OpenAPI covering market data, portfolios, and order workflows across Saxo-supported regions.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "saxo_bank/saxo_bank-icon.png",
       "bannerLogo": "saxo_bank/saxo_bank-banner.jpg",
       "logoFit": "cover",
@@ -1781,15 +1799,9 @@
         "fields": [
           {
             "key": "apiKey",
-            "label": "Client ID",
+            "label": "Access token",
             "type": "password",
-            "placeholder": "Saxo client ID"
-          },
-          {
-            "key": "secret",
-            "label": "Client secret",
-            "type": "password",
-            "placeholder": "Saxo client secret"
+            "placeholder": "24h token from the Saxo developer portal (SIM)"
           }
         ],
         "environments": [
@@ -1827,7 +1839,7 @@
         "option"
       ],
       "notes": "Global crypto exchange API with spot, margin, futures, perpetual swaps, and options market data and trading.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "okx/okx-icon.png",
       "bannerLogo": "okx/okx-banner.jpg",
       "logoFit": "cover",
@@ -1877,7 +1889,7 @@
             "label": "Live"
           }
         ],
-        "multiAccount": true
+        "multiAccount": false
       },
       "trading": true
     },
@@ -1902,7 +1914,7 @@
         "option"
       ],
       "notes": "Crypto exchange API for spot and derivatives, including unified account trading, market streams, and private order updates.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "bybit/bybit-icon.png",
       "bannerLogo": "bybit/bybit-banner.jpeg",
       "logoFit": "cover",
@@ -1939,14 +1951,14 @@
         "environments": [
           {
             "value": "demo",
-            "label": "Testnet"
+            "label": "Demo trading"
           },
           {
             "value": "live",
             "label": "Live"
           }
         ],
-        "multiAccount": true
+        "multiAccount": false
       },
       "trading": true
     },
@@ -1970,7 +1982,7 @@
         "perpetual"
       ],
       "notes": "Crypto exchange API with broad spot listings plus futures/perpetual markets and streaming market data.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "kucoin/kucoin-icon.png",
       "bannerLogo": "kucoin/kucoin-banner.jpg",
       "logoFit": "cover",
@@ -2010,7 +2022,7 @@
             "placeholder": "KuCoin API passphrase"
           }
         ],
-        "multiAccount": true
+        "multiAccount": false
       },
       "trading": true
     },
@@ -2039,7 +2051,7 @@
       ],
       "notes": "Market data API for equities, fundamentals, news, forex, crypto, bonds, and economic data with REST and WebSocket endpoints.",
       "news": true,
-      "status": "coming_soon",
+      "status": "available",
       "logo": "finnhub/finnhub-icon.png",
       "bannerLogo": "finnhub/finnhub-banner.png",
       "logoFit": "cover",
@@ -2093,7 +2105,7 @@
         "etp"
       ],
       "notes": "Developer-friendly market data API for real-time and historical prices across stocks, ETFs, forex, crypto, and indices.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "twelve_data/twelve_data-icon.png",
       "bannerLogo": "twelve_data/twelve_data-banner.png",
       "logoFit": "cover",
@@ -2152,7 +2164,7 @@
       ],
       "notes": "Broad financial data API for EOD/intraday prices, fundamentals, options, bonds, forex, crypto, news, and macro datasets.",
       "news": true,
-      "status": "coming_soon",
+      "status": "available",
       "logo": "eodhd/eodhd-icon.png",
       "bannerLogo": "eodhd/eodhd-banner.jpeg",
       "logoFit": "cover",
@@ -2323,7 +2335,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Vector database connector for semantic search over embeddings, metadata, and research documents stored in Weaviate collections.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "weaviate/weaviate-icon.jpeg",
       "bannerLogo": "weaviate/weaviate-banner.jpg",
       "logoFit": "cover",
@@ -2376,7 +2388,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Managed vector database connector for querying embeddings and metadata from Pinecone indexes.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "pinecone/pinecone-icon.png",
       "bannerLogo": "pinecone/pinecone-banner.png",
       "logoFit": "cover",
@@ -2437,7 +2449,7 @@
         "etp"
       ],
       "notes": "Financial market data API formerly known as Polygon.io, covering stocks, options, indices, forex, crypto, and futures through REST and WebSocket endpoints.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "massive/massive-icon.png",
       "bannerLogo": "massive/massive-banner.jpg",
       "logoFit": "cover",
@@ -2485,7 +2497,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Open-source vector database connector for similarity search over embeddings, metadata, and high-scale AI retrieval collections.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "milvus/milvus-icon.png",
       "bannerLogo": "milvus/milvus-banner.png",
       "logoFit": "cover",
@@ -2673,7 +2685,7 @@
         "etp"
       ],
       "notes": "Developer-first market data API for historical and live tick, order book, bar, and reference data across equities, futures, options, FX, and crypto datasets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "databento/databento-icon.png",
       "bannerLogo": "databento/databento-banner.png",
       "logoFit": "cover",
@@ -2720,8 +2732,8 @@
       "instrument_types": [
         "event_contract"
       ],
-      "notes": "Prediction market data source for US political event contracts. The public API is read-only, so this connector is for market data and sentiment research rather than automated trading.",
-      "status": "coming_soon",
+      "notes": "Prediction market data source for US political event contracts. Market data from PredictIt (attribution required); the public API is read-only and polled at most once per 60 seconds per market, so this connector is for market data and sentiment research rather than automated trading.",
+      "status": "available",
       "logo": "predictit/predictit-icon.png",
       "bannerLogo": "predictit/predictit-banner.png",
       "logoFit": "cover",
@@ -2761,8 +2773,8 @@
         "perpetual",
         "option"
       ],
-      "notes": "Unified crypto exchange API layer for normalizing market data, balances, and trading workflows across many retail-accessible centralized exchanges.",
-      "status": "coming_soon",
+      "notes": "Unified crypto exchange API layer. In Nexow v1 it serves keyless PUBLIC market data (candles) browser-side for CORS-open exchanges — trading and keyed calls belong to each exchange’s dedicated connector.",
+      "status": "available",
       "logo": "ccxt/ccxt-icon.svg",
       "bannerLogo": "ccxt/ccxt-banner.png",
       "logoFit": "cover",
@@ -2784,32 +2796,11 @@
             "label": "Exchange ID",
             "type": "text",
             "placeholder": "binance, coinbase, kraken, okx"
-          },
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Exchange API key",
-            "optional": true
-          },
-          {
-            "key": "secret",
-            "label": "API secret",
-            "type": "password",
-            "placeholder": "Exchange API secret",
-            "optional": true
-          },
-          {
-            "key": "passphrase",
-            "label": "Passphrase",
-            "type": "password",
-            "placeholder": "Exchange API passphrase",
-            "optional": true
           }
         ],
-        "multiAccount": true
+        "multiAccount": false
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "dome",
@@ -2830,7 +2821,7 @@
         "event_contract"
       ],
       "notes": "Unified prediction-market API for cross-platform prices, candlesticks, wallet analytics, and order tracking across Polymarket and Kalshi.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "dome/dome-icon.svg",
       "bannerLogo": "dome/dome-banner.jpeg",
       "logoFit": "cover",
@@ -2883,7 +2874,7 @@
         "etp"
       ],
       "notes": "Retail brokerage connector for US stocks, ETFs, options, and crypto account workflows where API access is available.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "robinhood/robinhood-icon.svg",
       "bannerLogo": "robinhood/robinhood-banner.jpg",
       "logoFit": "cover",
@@ -2908,9 +2899,9 @@
           },
           {
             "key": "secret",
-            "label": "API secret",
+            "label": "Ed25519 private key (base64)",
             "type": "password",
-            "placeholder": "Robinhood API secret"
+            "placeholder": "Base64 private key generated alongside your API key in the Robinhood API portal"
           }
         ],
         "multiAccount": false
@@ -2958,17 +2949,10 @@
             "type": "text",
             "placeholder": "0x...",
             "optional": true
-          },
-          {
-            "key": "rpcUrl",
-            "label": "RPC URL",
-            "type": "text",
-            "placeholder": "https://...",
-            "optional": true
           }
         ]
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "jupiter",
@@ -2989,7 +2973,7 @@
         "perpetual"
       ],
       "notes": "Solana liquidity aggregator and trading API for token swaps, routing, and on-chain execution workflows.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "jupiter/jupiter-icon.png",
       "bannerLogo": "jupiter/jupiter-banner.jpg",
       "logoFit": "cover",
@@ -3012,17 +2996,10 @@
             "type": "text",
             "placeholder": "Solana wallet address",
             "optional": true
-          },
-          {
-            "key": "rpcUrl",
-            "label": "Solana RPC URL",
-            "type": "text",
-            "placeholder": "https://api.mainnet-beta.solana.com",
-            "optional": true
           }
         ]
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "hyperliquid",
@@ -3044,7 +3021,7 @@
         "perpetual"
       ],
       "notes": "On-chain order book exchange for crypto spot and perpetual markets with API access for market data and trading.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "hyperliquid/hyperliquid-icon.webp",
       "bannerLogo": "hyperliquid/hyperliquid-banner.png",
       "logoFit": "cover",
@@ -3066,17 +3043,11 @@
             "label": "Wallet address",
             "type": "text",
             "placeholder": "0x..."
-          },
-          {
-            "key": "apiKey",
-            "label": "Private key or API wallet key",
-            "type": "password",
-            "placeholder": "Private key"
           }
         ],
-        "multiAccount": true
+        "multiAccount": false
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "pancakeswap",
@@ -3097,7 +3068,7 @@
         "perpetual"
       ],
       "notes": "Decentralized exchange and liquidity protocol for token swaps, pools, and derivatives across BNB Chain and supported EVM networks.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "pancakeswap/pancakeswap-icon.png",
       "bannerLogo": "pancakeswap/pancakeswap-banner.jpg",
       "logoFit": "cover",
@@ -3113,24 +3084,9 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "walletAddress",
-            "label": "Wallet address",
-            "type": "text",
-            "placeholder": "0x...",
-            "optional": true
-          },
-          {
-            "key": "rpcUrl",
-            "label": "RPC URL",
-            "type": "text",
-            "placeholder": "https://...",
-            "optional": true
-          }
-        ]
+        "fields": []
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "curve_finance",
@@ -3150,7 +3106,7 @@
         "spot"
       ],
       "notes": "Decentralized exchange protocol focused on stablecoin, pegged-asset, and concentrated liquidity pools across EVM networks.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "curve_finance/curve_finance-icon.png",
       "bannerLogo": "curve_finance/curve_finance-banner.png",
       "logoFit": "cover",
@@ -3166,24 +3122,9 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "walletAddress",
-            "label": "Wallet address",
-            "type": "text",
-            "placeholder": "0x...",
-            "optional": true
-          },
-          {
-            "key": "rpcUrl",
-            "label": "RPC URL",
-            "type": "text",
-            "placeholder": "https://...",
-            "optional": true
-          }
-        ]
+        "fields": []
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "telegram",
@@ -3206,7 +3147,9 @@
       "logo": "telegram/telegram-icon.svg",
       "bannerLogo": "telegram/telegram-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "telegram/TELEGRAM.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://core.telegram.org/bots#how-do-i-create-a-bot",
@@ -3261,7 +3204,9 @@
       "logo": "x/x-icon.svg",
       "bannerLogo": "x/x-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "twitter/TWITTER.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://developer.x.com/en/portal/dashboard",
@@ -3306,7 +3251,9 @@
       "logo": "youtube/youtube-icon.svg",
       "bannerLogo": "youtube/youtube-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "youtube/YOUTUBE.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://console.cloud.google.com/apis/credentials",
@@ -3353,7 +3300,9 @@
       "logo": "discord/discord-icon.svg",
       "bannerLogo": "discord/discord-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "discord/DISCORD.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://discord.com/developers/applications",
@@ -3788,7 +3737,9 @@
       "logo": "spotify/spotify-icon.svg",
       "bannerLogo": "spotify/spotify-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "spotify/SPOTIFY.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://developer.spotify.com/dashboard",
@@ -3816,6 +3767,224 @@
             "label": "Client Secret",
             "type": "password",
             "placeholder": "Your Spotify app Client Secret"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reddit",
+      "name": "Reddit",
+      "kind": "social",
+      "venue_type": "community",
+      "extraVenueTypes": [
+        "social_network"
+      ],
+      "search": true,
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Read a subreddit's hot posts or search site-wide via the public Reddit JSON API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'reddit', channel: 'r/wallstreetbets' }) or ({ query: '...' }).",
+      "status": "available",
+      "logo": "reddit/reddit-icon.svg",
+      "logoFit": "cover",
+      "docs": [
+        "reddit/REDDIT.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://www.reddit.com/dev/api/",
+          "label": "Reddit API documentation"
+        },
+        "website": {
+          "url": "https://www.reddit.com/",
+          "label": "Reddit"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "channel",
+            "label": "Default subreddit",
+            "type": "text",
+            "placeholder": "r/wallstreetbets (optional)",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "hackernews",
+      "name": "Hacker News",
+      "kind": "social",
+      "venue_type": "community",
+      "search": true,
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Read the front page, search stories, or follow a user's submissions via the Algolia HN Search API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'hackernews' }) or ({ query: '...' }).",
+      "status": "available",
+      "logo": "hackernews/hackernews-icon.svg",
+      "logoFit": "cover",
+      "docs": [
+        "hackernews/HACKERNEWS.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://hn.algolia.com/api",
+          "label": "Algolia HN Search API documentation"
+        },
+        "website": {
+          "url": "https://news.ycombinator.com/",
+          "label": "Hacker News"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "bluesky",
+      "name": "Bluesky",
+      "kind": "social",
+      "venue_type": "social_network",
+      "extraVenueTypes": [
+        "community"
+      ],
+      "search": true,
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Read the Discover feed, an account's posts, or search posts via the public Bluesky AppView API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'bluesky', channel: 'handle.bsky.social' }) or ({ query: '...' }).",
+      "status": "available",
+      "logo": "bluesky/bluesky-icon.svg",
+      "logoFit": "cover",
+      "docs": [
+        "bluesky/BLUESKY.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.bsky.app/docs/category/http-reference",
+          "label": "Bluesky HTTP API reference"
+        },
+        "website": {
+          "url": "https://bsky.app/",
+          "label": "Bluesky"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "channel",
+            "label": "Default handle",
+            "type": "text",
+            "placeholder": "handle.bsky.social (optional)",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "mastodon",
+      "name": "Mastodon",
+      "kind": "social",
+      "venue_type": "social_network",
+      "extraVenueTypes": [
+        "community"
+      ],
+      "search": true,
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Read an instance's public timeline, a hashtag, or one account's posts via the public Mastodon REST API (default instance mastodon.social). Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'mastodon', query: '#fintech' }) or ({ channel: '@user' }).",
+      "status": "available",
+      "logo": "mastodon/mastodon-icon.svg",
+      "logoFit": "cover",
+      "docs": [
+        "mastodon/MASTODON.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://docs.joinmastodon.org/api/",
+          "label": "Mastodon API documentation"
+        },
+        "website": {
+          "url": "https://joinmastodon.org/",
+          "label": "Mastodon"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "instance",
+            "label": "Instance",
+            "type": "text",
+            "placeholder": "mastodon.social (optional)",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "stocktwits",
+      "name": "StockTwits",
+      "kind": "social",
+      "venue_type": "social_network",
+      "extraVenueTypes": [
+        "community"
+      ],
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Read a ticker's message stream (with Bullish/Bearish sentiment tags) or trending messages via the public StockTwits API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'stocktwits', channel: 'AAPL' }) (crypto: 'BTC.X').",
+      "status": "available",
+      "logo": "stocktwits/stocktwits-icon.svg",
+      "logoFit": "cover",
+      "docs": [
+        "stocktwits/STOCKTWITS.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://api.stocktwits.com/developers/docs",
+          "label": "StockTwits API documentation"
+        },
+        "website": {
+          "url": "https://stocktwits.com/",
+          "label": "StockTwits"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "channel",
+            "label": "Default symbol",
+            "type": "text",
+            "placeholder": "AAPL / BTC.X (optional)",
+            "optional": true
           }
         ]
       }

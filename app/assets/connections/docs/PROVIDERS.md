@@ -97,3 +97,20 @@ Local reference for the [TradeStation API v3](https://api.tradestation.com/docs/
 - **Auth:** OAuth2 — API key (client id) + API secret (client secret) + refresh token (`offline_access` scope); token minted at `signin.tradestation.com/oauth/token`
 - **Routing:** all calls (incl. charts) via the Nitro proxy — TradeStation gates market data behind the same OAuth
 - **Environments:** live (`api.tradestation.com`) and simulator/paper (`sim-api.tradestation.com`)
+
+## Social connectors
+
+Social venues serve a **feed of normalized posts** (`ctx.data.feed()` → `SocialPost[]`) instead of candles. The keyed platforms each have their own Nitro proxy route (the token transits the server, never persisted); the keyless platforms read public endpoints through the shared guarded open-HTTP proxy (`/api/connections/http`).
+
+| Provider | Auth | Feed addressing | Documentation |
+| --- | --- | --- | --- |
+| [Telegram](telegram/TELEGRAM.md) | Bot token | bot's chats; `channel` = @channel/title/chat id | [Telegram Bot API](telegram/TELEGRAM.md) |
+| [X (Twitter)](twitter/TWITTER.md) | App bearer token (v2 read tier) | `query` = recent search; `channel` = handle | [X API v2](twitter/TWITTER.md) |
+| [YouTube](youtube/YOUTUBE.md) | Google API key | `query` = video search; `channel` = UC… id | [YouTube Data API v3](youtube/YOUTUBE.md) |
+| [Discord](discord/DISCORD.md) | Bot token | `channel` = channel id (required) | [Discord REST v10](discord/DISCORD.md) |
+| [Spotify](spotify/SPOTIFY.md) | Client ID + Secret | `query` = track search; default = new releases | [Spotify Web API](spotify/SPOTIFY.md) |
+| [Reddit](reddit/REDDIT.md) | Keyless | `channel` = subreddit; `query` = site search | [Reddit JSON API](reddit/REDDIT.md) |
+| [Hacker News](hackernews/HACKERNEWS.md) | Keyless | default = front page; `query` = story search; `channel` = user | [Algolia HN Search](hackernews/HACKERNEWS.md) |
+| [Bluesky](bluesky/BLUESKY.md) | Keyless | default = Discover; `query` = post search; `channel` = handle | [Bluesky AppView](bluesky/BLUESKY.md) |
+| [Mastodon](mastodon/MASTODON.md) | Keyless (per instance) | default = public timeline; `query` = #hashtag; `channel` = @user | [Mastodon REST API](mastodon/MASTODON.md) |
+| [StockTwits](stocktwits/STOCKTWITS.md) | Keyless | `channel` = ticker (`BTC.X` for crypto); default = trending | [StockTwits API v2](stocktwits/STOCKTWITS.md) |

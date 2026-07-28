@@ -65,8 +65,28 @@
         "open_data": "Free read-only public data — weather, FX, indicators, catalogs, and other open APIs.",
         "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
       },
-      "connectivity": ["rest", "websocket", "fix", "on_chain", "sql", "driver"],
-      "region": ["US", "EU", "UK", "global", "global_ex_us", "on_chain"]
+      "connectivity": {
+        "rest": "Request/response HTTP API — the baseline transport for history, snapshots, and orders.",
+        "websocket": "Persistent socket pushing live ticks, book updates, and fills without polling.",
+        "fix": "FIX protocol session — the institutional order-routing and market-data standard.",
+        "grpc": "gRPC / protobuf streaming transport (binary, schema-first).",
+        "socket": "Raw TCP socket to a local gateway or desktop terminal.",
+        "sql": "SQL wire protocol against a user-owned relational database.",
+        "mongodb": "MongoDB wire protocol for document collections.",
+        "driver": "Vendor SDK or native driver rather than a plain HTTP surface.",
+        "sdk": "Official client library wrapping the venue's own transport.",
+        "graphql": "GraphQL endpoint — one typed query per fetch.",
+        "oauth": "OAuth-authorized HTTP API acting on behalf of a signed-in account.",
+        "on_chain": "Reads blockchain state through an RPC or indexer rather than a venue API."
+      },
+      "region": {
+        "global": "Reachable worldwide, with no market-specific residency requirement.",
+        "US": "United States coverage or a US-regulated entity.",
+        "EU": "European Union coverage or an EU-regulated entity.",
+        "UK": "United Kingdom coverage or a UK-regulated entity.",
+        "global_ex_us": "Worldwide except the United States — US residents are typically not accepted.",
+        "on_chain": "Not bound to a jurisdiction — the data lives on a public blockchain."
+      }
     }
   },
 

@@ -27,7 +27,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { defaultConnectionLabel, normalizeConnection, type Connection, type ConnectionEnv } from './connectionTypes'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
-import { sealSecret, openSecret, isSealed, type SealedValue } from '~/utils/security/deviceVault'
+import { sealSecret, openSecret, isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
 import { isCloudMode } from '~/sync/mode'
 import { cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
@@ -349,5 +349,26 @@ export async function sealLegacyConnections(): Promise<void> {
     await tx.done
   } catch (err) {
     console.warn('[nexow] could not migrate legacy connections to encrypted storage', err)
+  }
+}
+
+/** App-lock key rotation: re-seal every stored credentials envelope under the
+ *  ACTIVE device key (see utils/security/appLock). Row-level failures are
+ *  tolerated — an unopenable envelope was already dead and stays untouched — but
+ *  a dead DB throws so the rotation keeps the retired key instead of orphaning
+ *  this store. Legacy plaintext rows get sealed on the way through. */
+export async function resealConnectionCredentialsAtRest(): Promise<void> {
+  const database = await db()
+  for (const rec of await database.getAll(STORE)) {
+    try {
+      if (isSealed(rec.credentials)) {
+        const next = await resealToActive(rec.credentials)
+        if (next && next !== rec.credentials) await database.put(STORE, { ...rec, credentials: next })
+      } else if (rec.credentials && typeof rec.credentials === 'object') {
+        await database.put(STORE, await sealConnection(rec as Connection))
+      }
+    } catch (err) {
+      console.warn('[nexow] could not re-seal connection credentials', rec.id, err)
+    }
   }
 }

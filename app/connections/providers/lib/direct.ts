@@ -13,7 +13,7 @@
  *  `nexow:<key>-direct`. Venues that can't (or shouldn't) go direct are absent
  *  here; the ones that still surface a locked-off toggle with a plain-language
  *  reason — for transparency — live in DIRECT_BLOCKED_VENUES below. */
-export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', polygon_io: 'polygon', trading_economics: 'te' } as const
+export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', polygon_io: 'polygon', trading_economics: 'te', finnhub: 'finnhub', twelve_data: 'td', massive: 'massive' } as const
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
 /** The single source of truth for the `nexow:<key>-direct` localStorage key. Both
@@ -158,7 +158,40 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   lmax_digital: 'connections.detail.directBlockedLmax',
   interactive_brokers: 'connections.detail.directBlockedIb',
   iqfeed: 'connections.detail.directBlockedIqfeed',
-  tradestation: 'connections.detail.directBlockedTradestation'
+  tradestation: 'connections.detail.directBlockedTradestation',
+  // Weaviate / Pinecone / Milvus are proxy-only exactly like Qdrant: self-hosted
+  // instances sit on localhost / private networks, the managed clouds send no CORS
+  // for our origin, and the proxy keeps the key/token off the wire to anyone but
+  // the user's own instance.
+  weaviate: 'connections.detail.directBlockedWeaviate',
+  pinecone: 'connections.detail.directBlockedPinecone',
+  milvus: 'connections.detail.directBlockedMilvus',
+  // The five 2026-07 brokers are all proxy-only for credential reasons (and Saxo
+  // also for CORS): Schwab exchanges a 7-day OAuth refresh token server-side
+  // (TradeStation posture); tastytrade mints a session from the user's real
+  // password; Tradovate's token mint carries password + API secret + deviceId;
+  // Saxo's gateway serves no CORS at all; Robinhood signs every request with the
+  // user's raw Ed25519 private key.
+  charles_schwab: 'connections.detail.directBlockedSchwab',
+  tastytrade: 'connections.detail.directBlockedTastytrade',
+  tradovate: 'connections.detail.directBlockedTradovate',
+  saxo_bank: 'connections.detail.directBlockedSaxo',
+  robinhood: 'connections.detail.directBlockedRobinhood',
+  // OKX / Bybit are the Binance partly-direct shape: public candles + WS already
+  // stream browser-direct (keyless, no proxy — see each adapter), but the keyed
+  // account/trading calls are HMAC-signed with the raw secret, which must stay
+  // server-side. KuCoin is the Kraken shape: NO CORS anywhere (candles, preflight,
+  // even the public WebSocket-token POST), so keyless history is proxied unsigned
+  // and live candles are polled; keyed calls are HMAC-signed on the proxy too.
+  okx: 'connections.detail.directBlockedOkx',
+  bybit: 'connections.detail.directBlockedBybit',
+  kucoin: 'connections.detail.directBlockedKucoin',
+  // EODHD serves CORS method/header allow-lists but never an Access-Control-Allow-Origin,
+  // so the browser can't read a direct call (the Coinbase half-CORS shape) — proxy-only.
+  eodhd: 'connections.detail.directBlockedEodhd',
+  // Databento authenticates every call with the API key in an HTTP Basic Authorization
+  // header and serves no CORS at all; the proxy keeps that header server-side.
+  databento: 'connections.detail.directBlockedDatabento'
 }
 
 /** The subset of DIRECT_BLOCKED_VENUES whose locked-off toggle is REASSURING, not

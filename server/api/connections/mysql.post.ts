@@ -74,8 +74,9 @@ export default defineEventHandler(async (event) => {
   const maxRows = Math.min(Math.max(Math.floor(body?.limit ?? MYSQL_MAX_ROWS) || MYSQL_MAX_ROWS, 1), MYSQL_MAX_ROWS)
 
   // Lazy driver import: every other request to this Worker never loads mysql2.
+  // (CJS interop: the callable surface rides `default` under dynamic import.)
   const mod = await import('mysql2/promise')
-  const driver = (mod as { default?: typeof mod }).default ?? mod
+  const driver = mod.default ?? mod
 
   let conn: Awaited<ReturnType<typeof driver.createConnection>> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined

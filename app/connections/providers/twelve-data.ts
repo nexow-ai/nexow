@@ -6,9 +6,8 @@
 // (docs/browser-direct-connectors.md), and the simple case: Twelve Data serves
 // `ACAO: *` on both preflight and actual responses (verified 2026-07-28) and
 // every call is a plain GET with the key as an `apikey` query param and NO custom
-// headers — a "simple" CORS request with no preflight. The venue has no
-// DIRECT_FLAG_KEYS entry yet, so the flag is read through a local literal that
-// MUST equal directFlagStorageKey('td') once the registry merge adds the key.
+// headers — a "simple" CORS request with no preflight (see connectionDirectEnabled
+// / nexow:td-direct).
 //
 // Two Twelve Data quirks the adapter owns: failures arrive EMBEDDED as
 // `{ code, message, status: 'error' }` JSON with HTTP 200 (like Alpha Vantage's
@@ -19,6 +18,7 @@
 import type { Candle, DataParams } from '~/connections/contract'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 const TD_BASE_URL = 'https://api.twelvedata.com'
@@ -106,19 +106,6 @@ export function mapTdValues(values: TdValue[] | undefined): Candle[] {
     .sort((a, b) => a.time - b.time)
 }
 
-/** The flag-gated browser-direct switch. Twelve Data isn't in DIRECT_FLAG_KEYS
- *  yet, so this reads the exact `nexow:<key>-direct` localStorage slot that
- *  directFlagStorageKey('td') will resolve once the key is registered — keeping
- *  the UI toggle a one-line registry change away. */
-function tdDirectEnabled(): boolean {
-  if (!import.meta.client) return false
-  try {
-    return localStorage.getItem('nexow:td-direct') === '1'
-  } catch {
-    return false
-  }
-}
-
 /** Reach Twelve Data either browser-direct (flag on) or via the Nitro proxy
  *  (default). Both modes resolve to the SAME Twelve Data JSON, so callers stay
  *  unchanged. `path` is a Twelve Data REST path like `/time_series`. */
@@ -127,7 +114,7 @@ async function tdFetch(
   path: string,
   params: Record<string, string | number> = {}
 ): Promise<unknown> {
-  if (tdDirectEnabled()) {
+  if (connectionDirectEnabled('td')) {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) {
       if (k !== 'apikey') qs.set(k, String(v))

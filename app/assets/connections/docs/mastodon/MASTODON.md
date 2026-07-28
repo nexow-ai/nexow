@@ -1,0 +1,46 @@
+# Mastodon
+
+Federated social network read through the **public Mastodon REST API** of one chosen
+instance (default **mastodon.social**). A **SOCIAL** connector: it serves a **feed of
+statuses** (`SocialPost[]`), not candles — a widget reads it with
+`ctx.data.feed(...)`, never `history()`/`subscribe()`.
+
+## Connect
+
+**Keyless** — no credential. Optionally store an **instance** (e.g. `hachyderm.io`) —
+that instance answers every read for the connection; add several connections to read
+several instances. Reads go through the shared open-HTTP proxy
+(`/api/connections/http`), which also caches briefly.
+
+## Read a feed
+
+```js
+// The instance's public (local + federated) timeline:
+const posts = await ctx.data.feed({ provider: 'mastodon', limit: 20 })
+
+// A hashtag timeline ('#' optional):
+const posts = await ctx.data.feed({ provider: 'mastodon', query: '#fintech' })
+
+// One account's posts — local ('@user') or remote ('@user@other.instance'):
+const posts = await ctx.data.feed({ provider: 'mastodon', channel: '@Mastodon' })
+```
+
+Endpoints used (public, keyless, per instance):
+
+```
+GET https://<instance>/api/v1/timelines/public?limit=<n>
+GET https://<instance>/api/v1/timelines/tag/<tag>?limit=<n>
+GET https://<instance>/api/v1/accounts/lookup?acct=<acct>       → account id
+GET https://<instance>/api/v1/accounts/<id>/statuses?limit=<n>&exclude_replies=true
+```
+
+- Status bodies arrive as HTML; the adapter strips tags/entities to plain text.
+- A boost maps to the **boosted** status's text/author (keyed by the outer status id).
+- Each `SocialPost`: `handle` = `acct` (bare for local, `user@instance` for remote),
+  `metrics` = favourites/replies/boosts, `media` = attachment previews.
+
+## Limits
+
+- A timeline page caps at 40 statuses.
+- Some instances disable unauthenticated timeline reads — the connect-time check
+  catches that; pick another instance (mastodon.social works).

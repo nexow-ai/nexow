@@ -23,9 +23,18 @@ import {
   venueTypeDescriptionKey,
   venueTypeLabelKey,
   VENUE_TYPE_ICONS,
+  CONNECTIVITY_ICONS,
+  connectivityDescriptionKey,
+  connectivityLabelKey,
+  REGION_ICONS,
+  regionDescriptionKey,
+  regionLabelKey,
+  tabSecondaryFacets,
   filterCatalog,
   validCapabilitiesFor,
+  validConnectivityFor,
   validInstrumentTypesFor,
+  validRegionsFor,
   validVenueTypesFor,
   type Capability,
   type CatalogVenue,
@@ -48,6 +57,10 @@ const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
 const selectedInstrumentTypes = ref<string[]>([])
 const selectedVenueTypes = ref<string[]>([])
+/** Secondary facets — transport and market. Cross-cutting, so unlike the market
+ *  facets they are offered on every tab that has more than one value to pick. */
+const selectedConnectivity = ref<string[]>([])
+const selectedRegions = ref<string[]>([])
 /** Saved credentials only (does not include keyless/public venues). */
 const connectedOnly = ref(false)
 /** Keyless providers that serve data without an API key. */
@@ -77,13 +90,23 @@ const quickFilters = computed(() => [
   }
 ])
 
-type FilterGroupKey = 'venueType' | 'capability' | 'assetClass' | 'instrumentType'
+type FilterGroupKey =
+  | 'venueType'
+  | 'capability'
+  | 'assetClass'
+  | 'instrumentType'
+  | 'connectivity'
+  | 'region'
 
+// The secondary groups start collapsed: they refine a browse that the primary
+// facets have already narrowed, and four open groups already fill the panel.
 const filterGroupsOpen = ref<Record<FilterGroupKey, boolean>>({
   venueType: true,
   capability: true,
   assetClass: true,
-  instrumentType: true
+  instrumentType: true,
+  connectivity: false,
+  region: false
 })
 
 const showMarketFacets = computed(() => {
@@ -112,6 +135,12 @@ const tabVenueTypes = computed(() =>
 const showVenueTypeFacet = computed(
   () => props.tab === 'finance' || props.tab === 'socials' || props.tab === 'services'
 )
+
+// Only offer a secondary facet where it can actually split the tab — every
+// database is `global`, so a lone Global chip there would filter nothing.
+const secondaryFacets = computed(() => tabSecondaryFacets(props.tab))
+const tabConnectivity = computed(() => secondaryFacets.value.connectivity)
+const tabRegions = computed(() => secondaryFacets.value.regions)
 
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 const normalizedSearch = computed(() => searchQuery.value.trim().toLocaleLowerCase())
@@ -155,16 +184,25 @@ function narrowByQuickFilters<T extends string>(ids: Set<T>, matches: (id: T) =>
   return narrowed
 }
 
+/** The secondary selections, passed to every validity probe so choosing a
+ *  transport or a region also greys out the primary chips it rules out. */
+const secondarySelection = computed(() => ({
+  connectivity: selectedConnectivity.value,
+  regions: selectedRegions.value
+}))
+
 const validVenueTypes = computed(() =>
   narrowByQuickFilters(
     validVenueTypesFor(
       marketAssetClasses.value,
       marketInstrumentTypes.value,
       selectedCapabilities.value,
-      props.tab
+      props.tab,
+      secondarySelection.value
     ),
     (vt) =>
       filterCatalog({
+        ...secondarySelection.value,
         assetClasses: marketAssetClasses.value,
         instrumentTypes: marketInstrumentTypes.value,
         capabilities: selectedCapabilities.value,
@@ -180,14 +218,62 @@ const validCapabilities = computed(() =>
       marketAssetClasses.value,
       marketInstrumentTypes.value,
       selectedVenueTypes.value,
-      props.tab
+      props.tab,
+      secondarySelection.value
     ),
     (cap) =>
       filterCatalog({
+        ...secondarySelection.value,
         assetClasses: marketAssetClasses.value,
         instrumentTypes: marketInstrumentTypes.value,
         venueTypes: selectedVenueTypes.value,
         capabilities: [cap],
+        tab: props.tab
+      }).some((v) => matchesQuickFilters(v))
+  )
+)
+
+const validConnectivity = computed(() =>
+  narrowByQuickFilters(
+    validConnectivityFor({
+      assetClasses: marketAssetClasses.value,
+      instrumentTypes: marketInstrumentTypes.value,
+      venueTypes: selectedVenueTypes.value,
+      capabilities: selectedCapabilities.value,
+      regions: selectedRegions.value,
+      tab: props.tab
+    }),
+    (c) =>
+      filterCatalog({
+        assetClasses: marketAssetClasses.value,
+        instrumentTypes: marketInstrumentTypes.value,
+        venueTypes: selectedVenueTypes.value,
+        capabilities: selectedCapabilities.value,
+        regions: selectedRegions.value,
+        connectivity: [c],
+        tab: props.tab
+      }).some((v) => matchesQuickFilters(v))
+  )
+)
+
+const validRegions = computed(() =>
+  narrowByQuickFilters(
+    validRegionsFor({
+      assetClasses: marketAssetClasses.value,
+      instrumentTypes: marketInstrumentTypes.value,
+      venueTypes: selectedVenueTypes.value,
+      capabilities: selectedCapabilities.value,
+      connectivity: selectedConnectivity.value,
+      tab: props.tab
+    }),
+    (r) =>
+      filterCatalog({
+        assetClasses: marketAssetClasses.value,
+        instrumentTypes: marketInstrumentTypes.value,
+        venueTypes: selectedVenueTypes.value,
+        capabilities: selectedCapabilities.value,
+        connectivity: selectedConnectivity.value,
+        regions: [r],
         tab: props.tab
       }).some((v) => matchesQuickFilters(v))
   )
@@ -203,6 +289,8 @@ function pruneSelections() {
   selectedInstrumentTypes.value = selectedInstrumentTypes.value.filter((t) => validInstruments.value.has(t))
   selectedVenueTypes.value = selectedVenueTypes.value.filter((t) => validVenueTypes.value.has(t))
   selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
+  selectedConnectivity.value = selectedConnectivity.value.filter((c) => validConnectivity.value.has(c))
+  selectedRegions.value = selectedRegions.value.filter((r) => validRegions.value.has(r))
 }
 
 function filterBySearch(list: CatalogVenue[]): CatalogVenue[] {
@@ -235,6 +323,18 @@ function toggleVenueType(id: string) {
   selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
 }
 
+function toggleConnectivity(id: string) {
+  if (!validConnectivity.value.has(id)) return
+  toggle(selectedConnectivity, id)
+  pruneSelections()
+}
+
+function toggleRegion(id: string) {
+  if (!validRegions.value.has(id)) return
+  toggle(selectedRegions, id)
+  pruneSelections()
+}
+
 function clearFilters() {
   connectedOnly.value = false
   publicOnly.value = false
@@ -244,6 +344,8 @@ function clearFilters() {
   selectedAssetClasses.value = []
   selectedInstrumentTypes.value = []
   selectedVenueTypes.value = []
+  selectedConnectivity.value = []
+  selectedRegions.value = []
 }
 
 function toggleQuickFilter(key: 'connected' | 'public' | 'available') {
@@ -262,6 +364,8 @@ const baseFilterOpts = computed(() => ({
   instrumentTypes: marketInstrumentTypes.value,
   venueTypes: selectedVenueTypes.value,
   capabilities: selectedCapabilities.value,
+  connectivity: selectedConnectivity.value,
+  regions: selectedRegions.value,
   tab: props.tab
 }))
 
@@ -307,12 +411,32 @@ const capabilityCounts = computed(() => {
   return counts
 })
 
+const connectivityCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const c of tabConnectivity.value) {
+    counts[c.id] = countMatchingVenues({ ...base, connectivity: [c.id] })
+  }
+  return counts
+})
+
+const regionCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const r of tabRegions.value) {
+    counts[r.id] = countMatchingVenues({ ...base, regions: [r.id] })
+  }
+  return counts
+})
+
 const selectedFacetCount = computed(
   () =>
     selectedCapabilities.value.length +
     selectedAssetClasses.value.length +
     selectedInstrumentTypes.value.length +
-    selectedVenueTypes.value.length
+    selectedVenueTypes.value.length +
+    selectedConnectivity.value.length +
+    selectedRegions.value.length
 )
 
 const hasFilters = computed(
@@ -593,6 +717,106 @@ function filterChipClass(active: boolean) {
                   class="size-3 shrink-0"
                 />
                 {{ it.label }}
+              </button>
+            </span>
+          </ConnectionsCatalogFacetHint>
+        </div>
+      </details>
+
+      <details
+        v-if="tabConnectivity.length"
+        class="catalog-filter-group"
+        :open="filterGroupsOpen.connectivity"
+        @toggle="setFilterGroupOpen('connectivity', $event)"
+      >
+        <summary class="catalog-filter-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.connectivity.dot" />
+            <span class="truncate">{{ $t('connections.catalog.connectivity') }}</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span
+              v-if="selectedConnectivity.length"
+              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+            >{{ selectedConnectivity.length }}</span>
+            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+          </span>
+        </summary>
+        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
+          <ConnectionsCatalogFacetHint
+            v-for="c in tabConnectivity"
+            :key="c.id"
+            :label="$t(connectivityLabelKey(c.id))"
+            :description="$t(connectivityDescriptionKey(c.id))"
+            :icon="CONNECTIVITY_ICONS[c.id]"
+            :count="connectivityCounts[c.id]"
+          >
+            <span
+              class="inline-flex"
+              :class="!validConnectivity.has(c.id) ? 'cursor-not-allowed' : undefined"
+            >
+              <button
+                type="button"
+                :disabled="!validConnectivity.has(c.id)"
+                :class="filterChipClass(selectedConnectivity.includes(c.id))"
+                @click="toggleConnectivity(c.id)"
+              >
+                <UIcon
+                  v-if="CONNECTIVITY_ICONS[c.id]"
+                  :name="CONNECTIVITY_ICONS[c.id]"
+                  class="size-3 shrink-0"
+                />
+                {{ $t(connectivityLabelKey(c.id)) }}
+              </button>
+            </span>
+          </ConnectionsCatalogFacetHint>
+        </div>
+      </details>
+
+      <details
+        v-if="tabRegions.length"
+        class="catalog-filter-group"
+        :open="filterGroupsOpen.region"
+        @toggle="setFilterGroupOpen('region', $event)"
+      >
+        <summary class="catalog-filter-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.region.dot" />
+            <span class="truncate">{{ $t('connections.catalog.region') }}</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span
+              v-if="selectedRegions.length"
+              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+            >{{ selectedRegions.length }}</span>
+            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+          </span>
+        </summary>
+        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
+          <ConnectionsCatalogFacetHint
+            v-for="r in tabRegions"
+            :key="r.id"
+            :label="$t(regionLabelKey(r.id))"
+            :description="$t(regionDescriptionKey(r.id))"
+            :icon="REGION_ICONS[r.id]"
+            :count="regionCounts[r.id]"
+          >
+            <span
+              class="inline-flex"
+              :class="!validRegions.has(r.id) ? 'cursor-not-allowed' : undefined"
+            >
+              <button
+                type="button"
+                :disabled="!validRegions.has(r.id)"
+                :class="filterChipClass(selectedRegions.includes(r.id))"
+                @click="toggleRegion(r.id)"
+              >
+                <UIcon
+                  v-if="REGION_ICONS[r.id]"
+                  :name="REGION_ICONS[r.id]"
+                  class="size-3 shrink-0"
+                />
+                {{ $t(regionLabelKey(r.id)) }}
               </button>
             </span>
           </ConnectionsCatalogFacetHint>

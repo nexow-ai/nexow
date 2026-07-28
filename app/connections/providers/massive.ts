@@ -9,14 +9,16 @@
 // stays a SEPARATE venue (not an alias) because the two run distinct auth
 // domains: a Polygon key is not a Massive key.
 //
-// Browser-direct is NOT wired yet — Massive has no DIRECT_FLAG_KEYS entry — but
-// its CORS is open (ACAO reflects our origin on preflight AND actual responses,
-// and the key rides an `apiKey` query param, a "simple" GET with no preflight),
-// so adding the flag is only a registry change plus a transport branch here.
+// Browser-direct is the same flag-gated experiment as Alpha Vantage / Polygon
+// (see connectionDirectEnabled / nexow:massive-direct): Massive's CORS is open
+// (ACAO reflects our origin on preflight AND actual responses, verified
+// 2026-07-28) and the key rides an `apiKey` query param — a "simple" GET with no
+// preflight.
 
 import type { Candle, DataParams } from '~/connections/contract'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import { mapPolygonBars, polygonPlanFor, polygonPollMs } from './polygon'
+import { connectionDirectEnabled } from './lib/direct'
 import type { MarketProvider, ProviderConnection } from './lib/types'
 
 /** Massive's wire format IS Polygon's — re-export the plan/mapping helpers under
@@ -40,13 +42,24 @@ export function massiveCheckError(res: MassiveAggResponse): void {
   }
 }
 
-/** Reach Massive through the stateless Nitro proxy. `path` is a Massive REST
- *  path like `/v2/aggs/ticker/AAPL/prev`. */
+const MASSIVE_BASE_URL = 'https://api.massive.com'
+
+/** Reach Massive either browser-direct (flag on) or via the stateless Nitro
+ *  proxy (default). Both modes resolve to the SAME Massive JSON, so callers stay
+ *  unchanged. `path` is a Massive REST path like `/v2/aggs/ticker/AAPL/prev`. */
 async function massiveFetch(
   apiKey: string,
   path: string,
   params: Record<string, string | number> = {}
 ): Promise<MassiveAggResponse> {
+  if (connectionDirectEnabled('massive')) {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) {
+      if (k !== 'apiKey') qs.set(k, String(v))
+    }
+    qs.set('apiKey', apiKey)
+    return $fetch(`${MASSIVE_BASE_URL}${path}?${qs}`)
+  }
   return $fetch('/api/connections/massive', {
     method: 'POST',
     body: { apiKey, path, params }

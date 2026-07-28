@@ -9,6 +9,11 @@ import { join } from 'node:path'
 import directory from '~/assets/connections/public_apis_directory.json'
 import { getVenue, venueMatchesQuery } from '~/connections/connectionCatalog'
 import { PROVIDERS } from '~/connections/providers'
+import {
+  countByCategory,
+  filterPublicApis,
+  type PublicApi
+} from '~/connections/publicApiDirectory'
 
 const DOCS_DIR = join(process.cwd(), 'app/assets/connections/docs/public_apis')
 
@@ -64,5 +69,54 @@ describe('public APIs directory', () => {
     expect(venueMatchesQuery('public_apis', 'upcoming public holidays in Spain')).toBe(true)
     expect(venueMatchesQuery('public_apis', 'a widget from any public api')).toBe(true)
     expect(venueMatchesQuery('public_apis', 'my open positions and pnl')).toBe(false)
+  })
+})
+
+describe('public API directory filtering', () => {
+  const apis: PublicApi[] = [
+    { name: 'Cat Facts', description: 'Daily cat facts', url: 'https://a', category: 'animals', cors: 'no' },
+    { name: 'Dog API', description: 'Random dog photos', url: 'https://b', category: 'animals', cors: 'yes' },
+    { name: 'Nager.Date', description: 'Public holidays', url: 'https://c', category: 'calendar', cors: 'yes' },
+    { name: 'Frankfurter', description: 'Exchange rates', url: 'https://d', category: 'currency', cors: 'unknown' }
+  ]
+
+  it('returns everything when nothing is selected', () => {
+    expect(filterPublicApis(apis)).toHaveLength(4)
+    expect(filterPublicApis(apis, {})).toHaveLength(4)
+  })
+
+  it('searches the description as well as the name', () => {
+    // The useful words live in the description ("holidays", "exchange rates") —
+    // a name-only search, which is what the venue catalog does, misses them.
+    expect(filterPublicApis(apis, { search: 'holidays' }).map((a) => a.name)).toEqual(['Nager.Date'])
+    expect(filterPublicApis(apis, { search: 'exchange' }).map((a) => a.name)).toEqual(['Frankfurter'])
+    expect(filterPublicApis(apis, { search: 'cat' }).map((a) => a.name)).toEqual(['Cat Facts'])
+  })
+
+  it('matches case-insensitively', () => {
+    expect(filterPublicApis(apis, { search: 'DOG' }).map((a) => a.name)).toEqual(['Dog API'])
+  })
+
+  it('filters by category and CORS, ANDing the two', () => {
+    expect(filterPublicApis(apis, { categories: ['animals'] })).toHaveLength(2)
+    expect(filterPublicApis(apis, { cors: ['yes'] }).map((a) => a.name)).toEqual(['Dog API', 'Nager.Date'])
+    expect(filterPublicApis(apis, { categories: ['animals'], cors: ['yes'] }).map((a) => a.name)).toEqual([
+      'Dog API'
+    ])
+  })
+
+  it('counts an already-filtered list per category', () => {
+    expect(countByCategory(apis)).toEqual({ animals: 2, calendar: 1, currency: 1 })
+    expect(countByCategory(filterPublicApis(apis, { cors: ['yes'] }))).toEqual({ animals: 1, calendar: 1 })
+  })
+
+  it('filters the real directory without dropping every result', () => {
+    const real = directory.apis as PublicApi[]
+    const weather = filterPublicApis(real, { search: 'weather' })
+    expect(weather.length).toBeGreaterThan(0)
+    const firstCategory = directory.categories[0]!.id
+    expect(filterPublicApis(real, { categories: [firstCategory] })).toHaveLength(
+      directory.categories[0]!.count
+    )
   })
 })

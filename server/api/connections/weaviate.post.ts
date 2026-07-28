@@ -54,10 +54,10 @@ export default defineEventHandler(async (event) => {
   const url = `${base}${path.startsWith('/') ? path : `/${path}`}`
   // POST/PUT always carry JSON; DELETE only for the batch (by-filter) endpoint —
   // a per-object DELETE sends no body at all.
-  const body =
+  const body: Record<string, unknown> | undefined =
     method === 'GET' ? undefined
-    : method === 'DELETE' ? reqBody?.body
-    : (reqBody?.body ?? {})
+    : method === 'DELETE' ? (reqBody?.body as Record<string, unknown> | undefined)
+    : ((reqBody?.body ?? {}) as Record<string, unknown>)
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`
   if (body !== undefined) headers['Content-Type'] = 'application/json'
