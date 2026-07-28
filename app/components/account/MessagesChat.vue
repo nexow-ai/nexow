@@ -425,10 +425,12 @@ onBeforeUnmount(stopRealtime)
                   </a>
                 </div>
 
-                <!-- Reaction chips -->
+                <!-- Reaction chips, tucked over the bubble's bottom edge.
+                     `relative` is load-bearing: .dm-bubble is positioned, so a
+                     static chip row would paint *under* the bubble it overlaps. -->
                 <div
                   v-if="chipsByMessage[row.m.id]"
-                  class="-mt-1 flex flex-wrap gap-0.5"
+                  class="relative -mt-1 flex flex-wrap gap-0.5"
                   :class="row.mine ? 'justify-end' : ''"
                 >
                   <button

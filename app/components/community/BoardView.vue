@@ -89,6 +89,7 @@ function tileClass(item: ProfileBoardItem): string[] {
 // --- owner chrome ------------------------------------------------------------
 
 const pickerOpen = ref(false)
+const linkOpen = ref(false)
 const renaming = ref(false)
 const renameDraft = ref('')
 const confirmDelete = ref(false)
@@ -201,6 +202,14 @@ const boardMenu = computed(() => [[
           :loading="uploading"
           :label="t('community.boards.uploadMedia')"
           @click="fileInput?.click()"
+        />
+        <UButton
+          icon="i-lucide-link"
+          size="xs"
+          color="neutral"
+          variant="soft"
+          :label="t('community.boards.addLink')"
+          @click="linkOpen = true"
         />
         <input
           ref="fileInput"
@@ -380,6 +389,7 @@ const boardMenu = computed(() => [[
     </div>
 
     <CommunityBoardWidgetPicker v-if="owner" v-model:open="pickerOpen" :board-id="board.id" />
+    <CommunityBoardLinkModal v-if="owner" v-model:open="linkOpen" :board="board" />
     <UiConfirmModal
       v-if="owner"
       v-model:open="confirmDelete"
