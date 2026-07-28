@@ -30,6 +30,7 @@ const {
   addWidget,
   resizeWidget,
   swapBoxes,
+  swapMobileOrder,
   startResize,
   endResize,
   setCanvasSize,
@@ -74,8 +75,8 @@ const groups = computed(() => props.dashboard.groups ?? [])
 // Drag-collision set for both WidgetBox and GroupBox: every canvas-level box
 // (free widgets + groups), reduced to the geometry-only shape useWidgetDrag needs.
 const topLevelItems = computed<Widget[]>(() => [
-  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, title: w.title })),
-  ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, title: g.title }))
+  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title })),
+  ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh, title: g.title }))
 ])
 
 // id -> widget index for this dashboard, rebuilt only when the widget list
@@ -247,26 +248,46 @@ const size = ref({ w: 0, h: 0 })
 const { prefs } = useAppearance()
 const minWidgetWidthPx = computed(() => MIN_WIDGET_WIDTHS[prefs.value.minWidgetWidth] ?? 0)
 
-// Reflow only on narrow viewports, when free-canvas boxes would render below the
-// minimum width. On a wide canvas, intentional shrinks (minimize / manual resize)
-// must stay free-form — otherwise flow layout stretches a lone box back to full
-// width and minimize appears to change only height. Off (0) never reflows.
+// Phones ALWAYS reflow, whatever the width pref says. Screens are overwhelmingly
+// authored on a desktop, and projecting one of those onto a handset as a free
+// canvas produces a grid of unreadable slivers with no way to scroll to the rest.
+// The pref stays in charge of the in-between sizes (a narrowed desktop window, a
+// tablet); on a phone the wrapping stack is the only layout that works, so `off`
+// disables the width-driven reflow, not the device-driven one.
+const { isPhone, viewportRevision } = usePhoneLayout()
+// Below this the flow can't keep two columns anyway, and forcing a wider minimum
+// would make a lone box overflow its row. Only used when the pref is `off`.
+const PHONE_FALLBACK_MIN_W = 240
+const flowMinWidth = computed(() => minWidgetWidthPx.value || (isPhone.value ? PHONE_FALLBACK_MIN_W : 0))
+
+// Reflow on phones, and on narrow viewports where free-canvas boxes would render
+// below the minimum width. On a wide canvas, intentional shrinks (minimize /
+// manual resize) must stay free-form — otherwise flow layout stretches a lone box
+// back to full width and minimize appears to change only height.
 const reflow = computed(() => {
-  const mw = minWidgetWidthPx.value
   const w = size.value.w
-  if (!mw || !w) return false
+  if (!w) return false
+  if (isPhone.value) return true
+  const mw = minWidgetWidthPx.value
+  if (!mw) return false
   if (w >= mw * 2) return false
   return topLevelItems.value.some((it) => it.fw * w < mw)
 })
 
 // The flow layout (rects by id + total content height), recomputed only while
 // reflowing. Boxes read their rect from the context; the height sizes the scroller.
+// Heights and stack order come from the screen's PHONE-ONLY overrides when it has
+// them (mobileFh / mobileOrder) so small-screen edits never touch the desktop
+// geometry the same items render from on a big screen.
 const flow = computed(() => {
   if (!reflow.value) return { rects: new Map(), height: 0 }
   const items: FlowItem[] = topLevelItems.value.map((it) => ({
-    id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh
+    id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh
   }))
-  return computeFlowLayout(items, size.value.w, minWidgetWidthPx.value, { canvasH: size.value.h })
+  return computeFlowLayout(items, size.value.w, flowMinWidth.value, {
+    canvasH: size.value.h,
+    order: props.dashboard.mobileOrder
+  })
 })
 const reflowRects = computed(() => flow.value.rects)
 
@@ -281,7 +302,13 @@ const contentSize = computed(() =>
 )
 
 const canvasOverflowClass = computed(() => {
-  if (reflow.value) return 'overflow-y-auto overflow-x-hidden'
+  // Reflowing, the stack is as tall as it needs to be and always scrolls — a
+  // screen built on a desktop unrolls into a column that can run many viewports
+  // long. `overscroll-contain` keeps that scroll from chaining into the document
+  // (pull-to-refresh yanking the whole app away mid-read), and `touch-pan-y`
+  // hands vertical panning to the compositor while leaving horizontal gestures
+  // for the screen/workspace swipes.
+  if (reflow.value) return 'overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y'
   if (allowXScroll.value && allowYScroll.value) return 'overflow-auto'
   if (allowXScroll.value) return 'overflow-x-auto overflow-y-hidden'
   if (allowYScroll.value) return 'overflow-y-auto overflow-x-hidden'
@@ -332,6 +359,31 @@ function measure() {
   setCanvasSize(el.clientWidth, el.clientHeight)
 }
 
+// Mobile browsers report stale element sizes for a frame or two around a
+// rotation, and a tab that has been backgrounded (phone locked, app switched)
+// often comes back having resized while it was hidden — in both cases the
+// ResizeObserver either fires against the old viewport or was throttled away
+// entirely, leaving every box sized for a screen that no longer exists. Take a
+// fresh reading after the next two frames, once layout has settled.
+let settleRaf: number | null = null
+function remeasureSettled() {
+  if (settleRaf !== null) cancelAnimationFrame(settleRaf)
+  settleRaf = requestAnimationFrame(() => {
+    settleRaf = requestAnimationFrame(() => {
+      settleRaf = null
+      measure()
+    })
+  })
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') remeasureSettled()
+}
+
+// Rotating (or flipping between phone and desktop layout) invalidates every
+// cached pixel size on the canvas.
+watch(viewportRevision, remeasureSettled)
+
 let observer: ResizeObserver | null = null
 
 onMounted(() => {
@@ -340,6 +392,8 @@ onMounted(() => {
     observer = new ResizeObserver(() => measure())
     observer.observe(canvasEl.value)
   }
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pageshow', remeasureSettled)
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('dragenter', onGlobalDragEnter)
   window.addEventListener('dragover', onGlobalDragOver)
@@ -351,6 +405,12 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect()
   observer = null
+  if (settleRaf !== null) {
+    cancelAnimationFrame(settleRaf)
+    settleRaf = null
+  }
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pageshow', remeasureSettled)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('dragenter', onGlobalDragEnter)
   window.removeEventListener('dragover', onGlobalDragOver)
@@ -663,6 +723,17 @@ function onCanvasContextMenu(e: MouseEvent) {
   showCanvasMenu(e.clientX, e.clientY)
 }
 
+/**
+ * Drop of an arrange gesture. While reflowing, the two boxes trade places in the
+ * PHONE stack and nothing else — the desktop rects stay put, so rearranging a
+ * screen on a handset can't reshuffle the layout it was built with. Off the flow
+ * (a desktop drag that resolved to a swap) the classic rect trade still applies.
+ */
+function onSwapBoxes(sourceId: string, targetId: string) {
+  if (reflow.value) swapMobileOrder(props.dashboard.id, sourceId, targetId)
+  else swapBoxes(props.dashboard.id, sourceId, targetId)
+}
+
 const confirmClearOpen = ref(false)
 
 function confirmClear() {
@@ -706,12 +777,14 @@ function confirmRemoveWidget() {
       @contextmenu.self.prevent="onCanvasContextMenu"
     >
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
-           height, so this in-flow block sizes the scroller to the wrapped content. -->
+           height, so this in-flow block sizes the scroller to the wrapped content.
+           The trailing pad keeps the last box's bottom resize grip clear of the
+           floating dock and the home-indicator inset. -->
       <div
         v-if="reflow"
         aria-hidden="true"
         class="pointer-events-none w-px shrink-0"
-        :style="{ height: `${flow.height}px` }"
+        :style="{ height: `calc(${flow.height}px + 5rem + env(safe-area-inset-bottom, 0px))` }"
       />
       <!-- Cosmetic SVG layer: resting connection lines + the live drag line. -->
       <DashboardLinkLines :lines="linkLines" :drag-line="dragLine" />
@@ -746,7 +819,7 @@ function confirmRemoveWidget() {
         @resize-start="startResize(props.dashboard.id, w.id)"
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
         @resize-end="endResize()"
-        @swap="swapBoxes(props.dashboard.id, w.id, $event)"
+        @swap="onSwapBoxes(w.id, $event)"
         @remove="requestRemoveWidget(w)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"

@@ -11,6 +11,8 @@ import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
+import { useWidgetTeleport, type TeleportTarget } from '~/composables/widgets/useWidgetTeleport'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { notify } from '~/utils/notify'
@@ -49,8 +51,57 @@ const emit = defineEmits<{
 const isLocked = computed(() => props.locked || !!props.widget.locked)
 
 // Highlight this widget while its row is hovered in the library panel.
-const { highlightWidgetId } = useDashboards()
+const {
+  highlightWidgetId,
+  moveWidgetToScreen,
+  moveWidgetToWorkspace,
+  dashboards,
+  workspaces,
+  activeId,
+  activeWorkspaceId
+} = useDashboards()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
+
+// ---- Teleport: drag the box onto a screen tab / workspace square to move it ----
+// The gesture is the ordinary header drag; useWidgetTeleport resolves what is under
+// the pointer (see its header for why it hit-tests rather than using hover events).
+const teleport = useWidgetTeleport()
+
+function commitTeleport(target: TeleportTarget): boolean {
+  const landed = target.kind === 'screen'
+    ? moveWidgetToScreen(props.widget.id, target.targetId)
+    : moveWidgetToWorkspace(props.widget.id, target.targetId)
+  if (!landed) return false
+  // The widget is now on a screen the user isn't looking at, so say where it went —
+  // otherwise the box simply vanishes from under the cursor.
+  notify({
+    level: 'success',
+    title: t('widget.movedToScreen', {
+      name: props.widget.title,
+      screen: landed.screenName,
+      workspace: landed.workspaceName
+    }),
+    force: true
+  })
+  return true
+}
+
+// This box is the one being dragged AND parked on a drop zone: it shrinks back
+// and glows, so the canvas shows the widget is about to leave.
+const teleporting = computed(
+  () => teleport.dragging.value === props.widget.id && !!teleport.hovered.value
+)
+
+const teleportHooks = {
+  begin: () => teleport.begin(props.widget.id),
+  move: (x: number, y: number) => teleport.move(x, y),
+  hovering: () => teleport.hovering(),
+  drop: () => {
+    const target = teleport.drop()
+    return target ? commitTeleport(target) : false
+  },
+  cancel: () => teleport.cancel()
+}
 
 // Shared view mode (body shows the running widget vs the prompt/code editor). The
 // body (WidgetView) renders from it; here we only read it for the header button /
@@ -84,6 +135,7 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
   onSwap: (targetId) => emit('swap', targetId),
+  teleport: teleportHooks,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
   onDragStart: () => emit('dragStart'),
@@ -191,6 +243,15 @@ function onWidgetShortcutKey(e: ForwardedShortcutKey) {
 // bare backspace all land here), so DashboardCanvas confirms before it acts on this.
 function requestRemove() {
   emit('remove')
+}
+
+// Re-boot this widget's sandbox with its current code (header button + menu).
+// Only meaningful while the runtime is on screen — in prompt view there is no
+// iframe to restart.
+const { rerender } = useWidgetRerender()
+function rerenderWidget() {
+  if (isPrompt.value) return
+  rerender(props.widget.id)
 }
 
 // "Download image": rasterize the running widget to a PNG at the current zoom
@@ -346,6 +407,34 @@ const zoomGroup = computed<ContextMenuItem[]>(() => {
   ]
 })
 
+// "Move to…" flyout — the keyboard/menu twin of the drag-onto-the-chrome gesture,
+// for anyone who'd rather not drag (or whose target screen is behind the "+N"
+// overflow). Screens of THIS workspace first, then the other workspaces (each
+// landing on whichever of its screens this window last had open). Locked screens
+// are dropped: moveWidgetToScreen refuses them, so offering them would lie.
+const moveTargetGroups = computed<ContextMenuItem[][]>(() => {
+  const groups: ContextMenuItem[][] = []
+  const screens: ContextMenuItem[] = dashboards.value
+    .filter((d) => d.id !== activeId.value && !d.locked)
+    .map((d) => ({
+      label: d.name,
+      icon: 'i-lucide-monitor',
+      onSelect: () => { commitTeleport({ kind: 'screen', targetId: d.id }) }
+    }))
+  if (screens.length) groups.push(screens)
+
+  const others: ContextMenuItem[] = workspaces.value
+    .filter((w) => w.id !== activeWorkspaceId.value)
+    .map((w) => ({
+      label: w.name,
+      icon: 'i-lucide-layers',
+      onSelect: () => { commitTeleport({ kind: 'workspace', targetId: w.id }) }
+    }))
+  if (others.length) groups.push(others)
+
+  return groups
+})
+
 // Per-widget lock — hidden while the dashboard owns the lock; pinned to the top
 // of the context menu when available.
 const lockMenuItem = computed<ContextMenuItem | null>(() => {
@@ -381,6 +470,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       kbds: kbdsFor('toggle-header'),
       onSelect: () => emit('toggleHeader')
+    },
+    // Non-destructive, so it stays available on a locked widget too.
+    {
+      label: t('widget.rerender'),
+      icon: 'i-lucide-refresh-cw',
+      disabled: isPrompt.value,
+      onSelect: rerenderWidget
     }
   ]
 
@@ -426,6 +522,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     main.splice(1, 0, { label: t('widget.linkTo'), icon: 'i-lucide-link', onSelect: startLinking })
     main.splice(2, 0, { label: t('widget.groupWith'), icon: 'i-lucide-group', onSelect: startGroupSelect })
     main.splice(3, 0, { label: t('widget.joinWith'), icon: 'i-lucide-columns-3', onSelect: startJoining })
+  }
+
+  // Only when there is somewhere to move to (single screen, single workspace →
+  // an empty flyout would just be a dead end).
+  if (moveTargetGroups.value.length) {
+    main.splice(1, 0, {
+      label: t('widget.moveTo'),
+      icon: 'i-lucide-corner-up-right',
+      children: moveTargetGroups.value
+    })
   }
 
   if (lockMenuItem.value) main.unshift(lockMenuItem.value)
@@ -478,7 +584,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       style="border-radius: var(--nexow-widget-radius, 0.75rem)"
       class="relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
       :class="
-        swapTarget
+        teleporting
+          ? 'widget-box--leaving border-primary ring-2 ring-primary'
+          : swapTarget
           ? 'border-primary ring-2 ring-primary'
           : pickTargetable
           ? 'cursor-copy border-primary/60 ring-2 ring-primary/60'
@@ -509,6 +617,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-view="view.toggle(widget.id)"
       @minimize="minimize"
       @toggle-maximize="toggleMaximize"
+      @rerender="rerenderWidget"
       @share="shareToCommunity"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
@@ -534,80 +643,87 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </div>
 
     <!-- Border resize grips — hidden while reflowing (sizes come from the
-         flex-wrap layout, not a manual resize). -->
+         flex-wrap layout, not a manual resize).
+
+         The hit strips are deliberately wider than they look: 16px straddling
+         each border (24px at the corners), so grabbing an edge doesn't demand
+         pixel-hunting. What's DRAWN is a slim pill that fades in with the box
+         and lights up under the pointer, so the box still reads as clean at rest
+         while every edge advertises that it can be dragged. -->
     <template v-if="!isLocked && !maximized && !canvas.reflow.value">
       <div
-        class="absolute inset-x-0 top-0 z-20 flex h-3 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        class="grip grip-h absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
+        :aria-label="$t('widget.resizeTop')"
         @pointerdown.stop="start($event, 'resize', 'top')"
       >
-        <UIcon
-          name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
-        />
+        <span class="grip-pill grip-pill-h" />
       </div>
       <div
-        class="absolute inset-y-0 right-0 z-20 flex w-3 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        class="grip grip-v absolute inset-y-0 right-0 z-20 flex w-4 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="vertical"
+        :aria-label="$t('widget.resizeRight')"
         @pointerdown.stop="start($event, 'resize', 'right')"
       >
-        <UIcon
-          name="i-lucide-ellipsis-vertical"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
-        />
+        <span class="grip-pill grip-pill-v" />
       </div>
       <div
-        class="absolute inset-x-0 bottom-0 z-20 flex h-3 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        class="grip grip-h absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
+        :aria-label="$t('widget.resizeBottom')"
         @pointerdown.stop="start($event, 'resize', 'bottom')"
       >
-        <UIcon
-          name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
-        />
+        <span class="grip-pill grip-pill-h" />
       </div>
       <div
-        class="absolute inset-y-0 left-0 z-20 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        class="grip grip-v absolute inset-y-0 left-0 z-20 flex w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="vertical"
+        :aria-label="$t('widget.resizeLeft')"
         @pointerdown.stop="start($event, 'resize', 'left')"
       >
-        <UIcon
-          name="i-lucide-ellipsis-vertical"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
-        />
+        <span class="grip-pill grip-pill-v" />
       </div>
       <div
-        class="absolute left-0 top-0 z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
+        class="grip grip-corner absolute left-0 top-0 z-30 size-6 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'top-left')"
-      />
+      >
+        <span class="grip-dot" />
+      </div>
       <div
-        class="absolute right-0 top-0 z-30 h-4 w-4 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
+        class="grip grip-corner absolute right-0 top-0 z-30 size-6 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'top-right')"
-      />
+      >
+        <span class="grip-dot" />
+      </div>
       <div
-        class="absolute bottom-0 left-0 z-30 h-4 w-4 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
+        class="grip grip-corner absolute bottom-0 left-0 z-30 size-6 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-left')"
-      />
+      >
+        <span class="grip-dot" />
+      </div>
       <div
-        class="absolute bottom-0 right-0 z-30 h-4 w-4 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
+        class="grip grip-corner absolute bottom-0 right-0 z-30 size-6 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-right')"
-      />
+      >
+        <span class="grip-dot" />
+      </div>
     </template>
 
     <!-- Reflow (small screens): heights are the flow's one free axis, so only the
          bottom grip remains — always visible (touch has no hover). -->
     <template v-else-if="!isLocked && !maximized">
       <div
-        class="absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        class="grip grip-h grip-always absolute inset-x-0 bottom-0 z-20 flex h-5 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
+        :aria-label="$t('widget.resizeBottom')"
         @pointerdown.stop="start($event, 'resize', 'bottom')"
       >
-        <UIcon name="i-lucide-ellipsis" class="size-3.5 text-dimmed" />
+        <span class="grip-pill grip-pill-h" />
       </div>
     </template>
 
@@ -634,3 +750,83 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+/* ---- Resize grips ---------------------------------------------------------
+   The strip is the (generous) hit area; the pill/dot inside is what's drawn.
+   Both fade in with the box's hover and saturate under the pointer. */
+.grip-pill,
+.grip-dot {
+  display: block;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-text-dimmed) 55%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.grip-pill-h {
+  height: 3px;
+  width: 2rem;
+}
+
+.grip-pill-v {
+  width: 3px;
+  height: 2rem;
+}
+
+.grip-dot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 7px;
+  width: 7px;
+}
+
+/* Hovering anywhere on the widget surfaces every grip faintly… */
+.group:hover .grip-pill,
+.group:hover .grip-dot,
+.grip-always .grip-pill {
+  opacity: 0.55;
+}
+
+/* …and the one under the pointer becomes the accent, slightly enlarged. */
+.grip:hover .grip-pill,
+.grip:hover .grip-dot {
+  opacity: 1;
+  background: var(--ui-primary);
+  transform: scale(1.15);
+}
+
+/* Touch has no hover: keep the grips permanently visible there. */
+@media (pointer: coarse) {
+  .grip-pill,
+  .grip-dot {
+    opacity: 0.55;
+  }
+}
+
+/* Parked over a screen tab / workspace square: the box pulls back and dims, so
+   the destination's highlight is what the eye follows. */
+.widget-box--leaving {
+  transform: scale(0.965);
+  opacity: 0.72;
+  transition: transform 0.16s ease-out, opacity 0.16s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-box--leaving {
+    transform: none;
+    transition: none;
+  }
+
+  .grip-pill,
+  .grip-dot {
+    transition: none;
+  }
+
+  .grip:hover .grip-pill,
+  .grip:hover .grip-dot {
+    transform: none;
+  }
+}
+</style>

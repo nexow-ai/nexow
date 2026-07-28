@@ -22,6 +22,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { setSyncSession } from '~/sync/session'
 import { __resetLocalMirror, WORKSPACES_KEY } from '~/sync/localMirror'
 import { flushLayoutPush, queueLayoutPush, startLayoutSync, stopLayoutSync, WORKSPACES_OWNER_KEY } from '~/sync/layoutSync'
+import { triggerWake, __resetWake } from '~/sync/wake'
 import type { WorkspacesBlob } from '~/sync/shred'
 
 const USER = 'layout-user'
@@ -45,9 +46,13 @@ interface Server {
   failSelects: number
   rpcCalls: { layout: unknown, expected: number, origin: string | null }[]
   realtime: ((row: { layout: unknown, rev: number, origin: string | null }) => void) | null
+  /** The channel's status callback (captured by subscribe), for driving rejoins. */
+  subscribeCb: ((status: string) => void) | null
+  /** How many channels have been created — counts (re)subscribes. */
+  channels: number
 }
 
-const server: Server = { row: null, failSelects: 0, rpcCalls: [], realtime: null }
+const server: Server = { row: null, failSelects: 0, rpcCalls: [], realtime: null, subscribeCb: null, channels: 0 }
 
 function makeClient() {
   return {
@@ -81,12 +86,16 @@ function makeClient() {
       return { data: [{ ...(server.row ?? { layout: null, rev: 0, origin: null }), won: false }], error: null }
     },
     channel: () => {
+      server.channels++
       const ch = {
         on: (_e: string, _f: unknown, cb: (payload: { new: unknown }) => void) => {
           server.realtime = (row) => cb({ new: row })
           return ch
         },
-        subscribe: () => ch
+        subscribe: (statusCb?: (status: string) => void) => {
+          server.subscribeCb = statusCb ?? null
+          return ch
+        }
       }
       return ch
     },
@@ -103,8 +112,11 @@ beforeEach(() => {
   server.failSelects = 0
   server.rpcCalls = []
   server.realtime = null
+  server.subscribeCb = null
+  server.channels = 0
   adopted = []
   __resetLocalMirror()
+  __resetWake()
   localStorage.clear()
   setSyncSession(makeClient(), ref({ sub: USER }))
 })
@@ -276,5 +288,86 @@ describe('echo suppression', () => {
 
     server.realtime?.({ layout: blob('Old'), rev: 4, origin: 'peer:9' })
     expect(adopted).toEqual([])
+  })
+})
+
+// The survival kit added for mobile/PWA: a channel that died while the tab was
+// backgrounded must rejoin AND re-read what it missed (realtime never replays), and a
+// wake signal must recover promptly instead of waiting out heartbeats and backoffs.
+describe('channel recovery', () => {
+  it('re-reads the authoritative row on (re)SUBSCRIBE — gap recovery', async () => {
+    server.row = { layout: blob('Base'), rev: 3, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+    expect(adopted).toHaveLength(1)
+
+    // A peer pushed while our socket was dead; the realtime event never arrived.
+    server.row = { layout: blob('Newer'), rev: 5, origin: 'peer:9' }
+    server.subscribeCb?.('SUBSCRIBED')
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(JSON.stringify(adopted.at(-1))).toBe(JSON.stringify(blob('Newer')))
+    // The next push must build on the recovered rev.
+    queueLayoutPush(blob('Edited'))
+    await flushLayoutPush()
+    expect(server.rpcCalls.at(-1)?.expected).toBe(5)
+  })
+
+  it('flushes a PENDING local edit on rejoin instead of adopting over it', async () => {
+    server.row = { layout: blob('Base'), rev: 3, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+    queueLayoutPush(blob('Mine')) // debounced — still pending
+
+    server.row = { layout: blob('Peer'), rev: 4, origin: 'peer:9' }
+    server.subscribeCb?.('SUBSCRIBED')
+    await vi.advanceTimersByTimeAsync(1)
+
+    // The pending edit was pushed (CAS at rev 3 → lost) rather than silently dropped;
+    // losing adopts the peer's newer row, which is the documented LWW outcome.
+    expect(server.rpcCalls.at(-1)?.expected).toBe(3)
+    expect(JSON.stringify(adopted.at(-1))).toBe(JSON.stringify(blob('Peer')))
+  })
+
+  it('resubscribes with backoff after a channel error', async () => {
+    server.row = { layout: blob('Base'), rev: 1, origin: null }
+    await startLayoutSync(USER, adopt)
+    const channelsBefore = server.channels
+
+    server.subscribeCb?.('CHANNEL_ERROR')
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    expect(server.channels).toBe(channelsBefore + 1)
+  })
+
+  it('recovers on wake: rejoins and adopts what the account wrote while asleep', async () => {
+    server.row = { layout: blob('Base'), rev: 2, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+    expect(adopted).toHaveLength(1)
+
+    server.row = { layout: blob('FromPhone'), rev: 6, origin: 'peer:9' }
+    triggerWake()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(JSON.stringify(adopted.at(-1))).toBe(JSON.stringify(blob('FromPhone')))
+  })
+})
+
+describe('CAS convergence', () => {
+  it('quietly adopts the rev when losing the CAS to an IDENTICAL row (sibling-tab echo)', async () => {
+    server.row = { layout: blob('Base'), rev: 2, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+    adopted = []
+
+    // A sibling tab already pushed exactly this content as rev 3; we push it under
+    // the stale expectation and lose — but nothing diverged.
+    server.row = { layout: blob('Same'), rev: 3, origin: 'sibling:2' }
+    queueLayoutPush(blob('Same'))
+    await flushLayoutPush()
+
+    // No adoption churn, no retry — and the next push builds on the adopted rev.
+    expect(adopted).toEqual([])
+    queueLayoutPush(blob('Next'))
+    await flushLayoutPush()
+    expect(server.rpcCalls.at(-1)?.expected).toBe(3)
+    expect(server.row?.rev).toBe(4)
   })
 })

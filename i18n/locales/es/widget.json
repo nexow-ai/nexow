@@ -19,6 +19,15 @@
     "showHeader": "Mostrar cabecera",
     "hideHeader": "Ocultar cabecera",
     "hideFromCanvas": "Ocultar del lienzo",
+    "rerender": "Volver a renderizar",
+    "rerenderWidget": "Volver a renderizar el widget",
+    "rerenderGroup": "Volver a renderizar los widgets",
+    "moveTo": "Mover a…",
+    "movedToScreen": "«{name}» movido a {screen} · {workspace}",
+    "resizeTop": "Redimensionar desde el borde superior",
+    "resizeRight": "Redimensionar desde el borde derecho",
+    "resizeBottom": "Redimensionar desde el borde inferior",
+    "resizeLeft": "Redimensionar desde el borde izquierdo",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
@@ -253,6 +262,11 @@
       "utilities": "Utilidades",
       "fun": "Diversión",
       "other": "Otros"
+    },
+    "stream": {
+      "lines": "{count} líneas",
+      "waiting": "Esperando la primera línea…",
+      "follow": "Seguir"
     }
   }
 }

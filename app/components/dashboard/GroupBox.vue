@@ -6,6 +6,7 @@ import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
 
@@ -35,6 +36,7 @@ const {
   updateWidget,
   resizeGroup,
   swapBoxes,
+  swapMobileOrder,
   startResize,
   endResize,
   beginGesture,
@@ -70,7 +72,12 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   reflowRects: () => canvas.reflowRects.value,
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
-  onSwap: (targetId) => swapBoxes(props.dashboardId, props.group.id, targetId),
+  // Reflowing, an arrange drop only trades slots in the phone stack; the desktop
+  // rects are left alone (see DashboardCanvas.onSwapBoxes).
+  onSwap: (targetId) =>
+    canvas.reflow.value
+      ? swapMobileOrder(props.dashboardId, props.group.id, targetId)
+      : swapBoxes(props.dashboardId, props.group.id, targetId),
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
   onResize: (size) =>
     resizeGroup(props.dashboardId, props.group.id, size.w, size.h, size.fromLeft, size.fromTop),
@@ -93,6 +100,13 @@ const allPrompt = computed(
 function toggleAllPrompt() {
   const target = allPrompt.value ? 'ui' : 'prompt'
   for (const m of props.members) view.set(m.id, target)
+}
+
+// Re-boot every member's sandbox with its current code (header button + menu).
+// Members in prompt view have no iframe, so they simply have nothing to restart.
+const { rerender } = useWidgetRerender()
+function rerenderMembers() {
+  for (const m of props.members) rerender(m.id)
 }
 
 // Member shown in 'tabs' layout (falls back to the first member).
@@ -215,6 +229,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       icon: props.group.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       onSelect: () => toggleGroupHeader(props.group.id, props.dashboardId)
     },
+    {
+      label: t('widget.rerenderGroup'),
+      icon: 'i-lucide-refresh-cw',
+      disabled: allPrompt.value,
+      onSelect: rerenderMembers
+    },
     // Export: the active tab, or the whole Group/Mosaic composited. Disabled while
     // every member is in prompt mode — there's nothing rendered to capture.
     {
@@ -314,6 +334,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-all-prompt="toggleAllPrompt"
       @minimize="minimize"
       @toggle-maximize="toggleMaximize"
+      @rerender="rerenderMembers"
       @remove="removeGroup(group.id, dashboardId)"
       @toggle-lock="toggleGroupLock(group.id, dashboardId)"
     />

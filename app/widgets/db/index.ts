@@ -641,8 +641,16 @@ export async function setWidgetDraft(widgetId: string, draft: string): Promise<v
   await tx.done
 }
 
-export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
-  if (isCloudMode()) return cloud.setWidgetChat(widgetId, chat)
+/**
+ * Persist the thread. `replace` matters only in cloud mode, where the thread is
+ * per-message docs: false (default) merges — messages absent from `chat` but present
+ * in the store survive (they may be turns another device added that this tab's stale
+ * copy never saw) — while true prunes them (reset / edit / retry / Stop-retract, the
+ * flows whose intent IS to remove messages). The IndexedDB driver rewrites the whole
+ * record either way: it has real transactions and no concurrent writers.
+ */
+export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[], opts?: { replace?: boolean }): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetChat(widgetId, chat, opts)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined

@@ -159,26 +159,30 @@ export function queueLayoutPush(blob: WorkspacesBlob): void {
   }, PUSH_DEBOUNCE_MS)
 }
 
+/** What a flush attempt did — callers that publish programmatically (privacy-mode
+ *  deactivation) need to know whether their blob became authoritative. */
+export type LayoutPushOutcome = 'noop' | 'retry' | 'pushed' | 'adopted'
+
 /**
  * Push a pending blob now (debounce cancelled). Failures keep the blob pending and
  * retry — visibly, not silently.
  *
  * The write is a COMPARE-AND-SET against the rev we last saw. Losing means another
- * device wrote in the meantime: we adopt its row (which the RPC hands back) instead of
- * overwriting it, and re-queue our own blob so the local change is re-applied on top of
- * the newer base. The previous unconditional upsert made concurrent edits a coin flip
- * whose loser was deleted with no trace.
+ * device wrote in the meantime: we adopt its row (which the RPC hands back) instead
+ * of overwriting it — blob-level last-writer-wins, with the losing state recoverable
+ * from the server-side rev history. The previous unconditional upsert made concurrent
+ * edits a coin flip whose loser was deleted with no trace.
  */
-export async function flushLayoutPush(): Promise<void> {
+export async function flushLayoutPush(): Promise<LayoutPushOutcome> {
   if (_pushTimer) {
     clearTimeout(_pushTimer)
     _pushTimer = null
   }
   const uid = _uid
   const blob = _pending
-  if (!uid || !blob || !_reconciled) return
+  if (!uid || !blob || !_reconciled) return 'noop'
   const client = syncClient()
-  if (!client) return
+  if (!client) return 'retry'
 
   const { data, error } = await client.rpc('push_workspace_layout', {
     p_layout: blob as unknown as Record<string, unknown>,
@@ -188,20 +192,26 @@ export async function flushLayoutPush(): Promise<void> {
   if (error) {
     console.warn('[layout-sync] push failed, will retry:', error.message)
     scheduleRetry()
-    return
+    return 'retry'
   }
 
   const result = Array.isArray(data) ? data[0] : data
   if (!result) {
     scheduleRetry()
-    return
+    return 'retry'
   }
 
   if (result.won) {
     _rev = Number(result.rev ?? _rev + 1)
     _lastPushedJson = JSON.stringify(blob)
+    // Keep the warm-boot cache in step with the row this tab just authored. The
+    // canvas persist path already wrote it, but pushes that DIDN'T come through it
+    // (privacy-mode deactivation publishing the carried-out layout after a reconcile
+    // adopted the stale cloud row into the cache) would otherwise leave localStorage
+    // and the authoritative row disagreeing until the next mutation.
+    cacheLocally(blob)
     if (_pending === blob) _pending = null
-    return
+    return 'pushed'
   }
 
   // Lost the CAS to a row with IDENTICAL content — the sibling-tab echo race: tab B
@@ -213,7 +223,7 @@ export async function flushLayoutPush(): Promise<void> {
     _rev = Number(result.rev ?? _rev)
     _lastPushedJson = JSON.stringify(blob)
     if (_pending === blob) _pending = null
-    return
+    return 'pushed'
   }
 
   // Somebody else's write is authoritative and genuinely different. Adopt it — which
@@ -222,6 +232,7 @@ export async function flushLayoutPush(): Promise<void> {
   console.warn('[layout-sync] push lost a concurrent write — adopting the newer layout')
   adoptRemote(result as { layout?: unknown; rev?: number | null })
   if (_pending === blob) _pending = null
+  return 'adopted'
 }
 
 /**

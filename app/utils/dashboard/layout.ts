@@ -529,11 +529,24 @@ export function cascadeResizeEdge(
 // tallest box (like `align-items: stretch`). This is a pure function so it stays
 // unit-testable and DOM-free, mirroring cascadeResize; DashboardCanvas feeds it
 // the live canvas size + the setting and hands each box its computed rect.
+//
+// The flow is also where a phone's OWN layout lives. Rearranging or resizing a
+// box on a phone must not rewrite the canvas geometry a desktop renders from, so
+// both phone-side edits land in dedicated overrides only this engine reads: the
+// stack order (`opts.order`, from Dashboard.mobileOrder) and the per-box height
+// (`FlowItem.mobileFh`). Everything else — widths, wrapping, row stretch — is
+// still derived from the desktop fractions, which is what keeps a screen built on
+// a big screen recognisable on a small one.
 // ---------------------------------------------------------------------------
 
 /** An item to reflow: fractional canvas geometry tagged with its box id. */
 export interface FlowItem extends FracGeom {
   id: string
+  /** Phone-layout height override, a fraction of {@link flowRefHeight}. When set
+   *  it replaces `fh` for the flow layout ONLY — the canvas fraction the desktop
+   *  renders from is left untouched, so resizing a box on a phone never rewrites
+   *  the layout its author designed on a big screen. */
+  mobileFh?: number
 }
 
 /** Result of {@link computeFlowLayout}: pixel rects by id + total content height. */
@@ -544,17 +557,57 @@ export interface FlowLayout {
 
 /** Height reference for turning a box's fractional height into reflow pixels:
  *  the live viewport height, floored so boxes never collapse on a short
- *  viewport. Shared by the flow layout and the reflow height-resize gesture so
- *  a committed `fh` round-trips to the exact height the user dragged to. */
+ *  viewport (a phone in landscape is barely 350px tall). Shared by the flow
+ *  layout and the reflow height-resize gesture so a committed height
+ *  round-trips to the exact size the user dragged to. */
 export function flowRefHeight(canvasH: number): number {
-  return Math.max(canvasH, 320)
+  return Math.max(canvasH, 420)
+}
+
+/** The height a box occupies in the flow: its phone override when it has one,
+ *  else the canvas fraction, as a fraction of {@link flowRefHeight}. */
+export function flowItemFh(it: FlowItem): number {
+  return typeof it.mobileFh === 'number' && it.mobileFh > 0 ? it.mobileFh : it.fh
+}
+
+/** Reading order for the flow: band rows by fy (10% of canvas height) so boxes on
+ *  roughly the same row read left→right, then break ties by fx. */
+function readingOrder<T extends FracGeom>(a: T, b: T): number {
+  const band = 0.1
+  const ra = Math.round(a.fy / band)
+  const rb = Math.round(b.fy / band)
+  return ra !== rb ? ra - rb : a.fx - b.fx
+}
+
+/**
+ * Stack order for the flow layout. Without a saved phone arrangement this is
+ * plain reading order (so a screen built on a desktop reads top-to-bottom the
+ * way it looks there). With one, the ids the user actually arranged on a phone
+ * keep their saved slots and anything they haven't seen yet — a box added later,
+ * or on another device — follows in reading order rather than jumping to the top.
+ */
+export function orderFlowItems<T extends FracGeom & { id: string }>(
+  items: T[],
+  order?: readonly string[] | null
+): T[] {
+  const reading = [...items].sort(readingOrder)
+  if (!order?.length) return reading
+  const rank = new Map<string, number>()
+  order.forEach((id, i) => {
+    if (!rank.has(id)) rank.set(id, i)
+  })
+  const pinned = reading
+    .filter((it) => rank.has(it.id))
+    .sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
+  const rest = reading.filter((it) => !rank.has(it.id))
+  return [...pinned, ...rest]
 }
 
 export function computeFlowLayout(
   items: FlowItem[],
   canvasW: number,
   minW: number,
-  opts: { canvasH?: number; gap?: number } = {}
+  opts: { canvasH?: number; gap?: number; order?: readonly string[] | null } = {}
 ): FlowLayout {
   const gap = opts.gap ?? 12
   // Per-box heights are additionally floored to MIN_PX.h (see flowRefHeight).
@@ -562,14 +615,7 @@ export function computeFlowLayout(
   const rects = new Map<string, Rect>()
   if (!items.length || canvasW <= 0 || minW <= 0) return { rects, height: 0 }
 
-  // Reading order: band rows by fy (10% of canvas height) so boxes on roughly the
-  // same row read left→right, then break ties by fx.
-  const band = 0.1
-  const ordered = [...items].sort((a, b) => {
-    const ra = Math.round(a.fy / band)
-    const rb = Math.round(b.fy / band)
-    return ra !== rb ? ra - rb : a.fx - b.fx
-  })
+  const ordered = orderFlowItems(items, opts.order)
 
   // flex-basis: a box's natural width, floored to the minimum and capped to the
   // canvas (a lone box wider than the canvas fills it).
@@ -602,7 +648,7 @@ export function computeFlowLayout(
     const totalBase = bases.reduce((s, v) => s + v, 0) + gap * (r.length - 1)
     const extra = Math.max(0, canvasW - totalBase)
     const weightSum = r.reduce((s, it) => s + it.fw, 0) || r.length
-    const rowH = Math.max(...r.map((it) => Math.max(it.fh * refH, MIN_PX.h)))
+    const rowH = Math.max(...r.map((it) => Math.max(flowItemFh(it) * refH, MIN_PX.h)))
     let x = 0
     r.forEach((it, i) => {
       const weight = it.fw || 1 / r.length

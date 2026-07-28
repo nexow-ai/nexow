@@ -7,6 +7,7 @@ import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
@@ -63,7 +64,11 @@ function setEmbeddedMedia(media: EmbeddedMedia | null) {
 // longer tears down + re-imports + re-subscribes every widget. Light/dark stays
 // structural so a mode toggle re-skins even widgets that don't subscribe to theme
 // changes; the bridge reads the live `theme` on init, so a rebuild carries it.
-const frameKey = computed(() => buildFrameKey(props.code, dark.value))
+//
+// The rerender rev rides along so the header's "rerender" button can force the
+// same rebuild WITHOUT the code changing (a stuck stream / a throwing render).
+const rerender = useWidgetRerender()
+const frameKey = computed(() => `${buildFrameKey(props.code, dark.value)}:${rerender.rev(props.widgetId)}`)
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
 // 1/zoom of the container so it still exactly fills the body after scaling — the

@@ -140,21 +140,33 @@ onMounted(() => { void chat.hydrate() })
 
 // Background-build lifecycle: a job appearing needs the "building…" bubble; a job
 // settling needs the thread re-read (the built record lands via replication a beat
-// after the job row flips, hence the delayed second pass).
+// after the job row flips, hence the delayed second pass). The settle also re-reads
+// the VERSION history — the build's whole output is a new version.
 watch(
   () => buildState.value[props.widgetId]?.status,
   (now, prev) => {
     if (now) void chat.hydrate()
-    else if (prev) setTimeout(() => { void chat.hydrate() }, 1200)
+    else if (prev) {
+      setTimeout(() => {
+        void chat.hydrate()
+        void chat.refresh()
+      }, 1200)
+    }
   }
 )
 
 // The widget record changed remotely (cloud replication / another tab) — adopt the
-// settled thread if it's newer than what this panel shows.
+// settled thread if it's newer than what this panel shows, and re-read the version
+// history too: a remote/background build lands as a new VERSION doc, and without
+// this the message bubbles updated while the version chips and restore list stayed
+// frozen until the next local send.
 let unbindWidgetPing: (() => void) | null = null
 onMounted(() => {
   unbindWidgetPing = onStoreChange('widgets', (id) => {
-    if (id === props.widgetId) void chat.hydrate()
+    if (id === props.widgetId) {
+      void chat.hydrate()
+      void chat.refresh()
+    }
   })
 })
 onBeforeUnmount(() => {
@@ -344,10 +356,13 @@ function onComposerResizeStart(e: PointerEvent) {
 
 onBeforeUnmount(stopComposerResize)
 
-// While the model is thinking / responding / creating, the prompt input folds
-// away (top → bottom) so only what the turn carries — its connections and attached
-// files — and the Stop button remain; it springs back to its resized height once
-// the run finishes.
+// While the model is thinking / responding / creating, the composer does the
+// OPPOSITE of folding away: it grows to take over the panel and becomes the live
+// build stage, with the widget's source streaming into it (see WidgetsCodeStream).
+// It springs back to its resized height once the run finishes.
+//
+// It used to collapse to the bare Stop row — which hid the one thing worth
+// watching. A build is the app writing code; this shows it doing that.
 const toolbarEl = ref<HTMLElement | null>(null)
 const toolbarHeight = ref(48)
 function measureToolbar() {
@@ -356,19 +371,49 @@ function measureToolbar() {
 /** Room the textarea still needs below the toolbar to be worth showing at all —
  *  a wrapped row of context chips must never squeeze the input to nothing. */
 const COMPOSER_TEXT_MIN = 44
+/** Panel height the expanded stage leaves for the thread above it. */
+const THREAD_RESERVE = 92
+/** Floor for the stage on a very short widget — below this it shows nothing. */
+const STAGE_MIN = 150
+
+// The panel's own height drives the expansion, so the stage fills a maximized
+// widget and still fits a small one.
+const rootHeight = ref(0)
+function measureRoot() {
+  if (rootEl.value) rootHeight.value = rootEl.value.clientHeight
+}
+
+const expandedHeight = computed(() => {
+  const room = rootHeight.value
+  if (!room) return 260
+  return Math.min(Math.max(STAGE_MIN, room - THREAD_RESERVE), room)
+})
+
 const effectiveComposerHeight = computed(() =>
-  busy.value ? toolbarHeight.value : Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
+  busy.value
+    ? Math.max(expandedHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
+    : Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
 )
 
 let toolbarObserver: ResizeObserver | null = null
+let rootObserver: ResizeObserver | null = null
 onMounted(() => {
   measureToolbar()
-  if (typeof ResizeObserver !== 'undefined' && toolbarEl.value) {
+  measureRoot()
+  if (typeof ResizeObserver === 'undefined') return
+  if (toolbarEl.value) {
     toolbarObserver = new ResizeObserver(measureToolbar)
     toolbarObserver.observe(toolbarEl.value)
   }
+  if (rootEl.value) {
+    rootObserver = new ResizeObserver(measureRoot)
+    rootObserver.observe(rootEl.value)
+  }
 })
-onBeforeUnmount(() => toolbarObserver?.disconnect())
+onBeforeUnmount(() => {
+  toolbarObserver?.disconnect()
+  rootObserver?.disconnect()
+})
 
 // Re-measure across the fold: the toolbar swaps its controls for the bare Stop
 // button when a turn starts, so the collapsed box has to be sized from what is
@@ -731,7 +776,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
       </div>
       <div
         class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default bg-default/40 focus-within:border-primary/60"
-        :class="{ 'composer-box--anim': !composerResizing }"
+        :class="{ 'composer-box--anim': !composerResizing, 'composer-box--building': busy }"
         :style="{ height: `${effectiveComposerHeight}px`, '--composer-toolbar-h': `${toolbarHeight}px` }"
       >
         <CommonPlaceholdersAndVanishInput
@@ -745,6 +790,10 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
           multiline
           @vanish="(text: string) => onSend(text)"
         />
+        <!-- The build stage: the grown composer's contents while a turn runs. The
+             input stays mounted underneath (hidden) so the draft, the send ref and
+             the vanish canvas survive the swap untouched. -->
+        <WidgetsCodeStream v-if="busy" :widget-id="widgetId" class="composer-stage" />
         <div
           ref="toolbarEl"
           class="composer-toolbar absolute inset-x-0 bottom-0 flex flex-col gap-1.5"
@@ -1015,10 +1064,33 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   font-weight: 450;
 }
 
-/* Fold the input away (top → bottom) while busy, unfold it back when done.
-   Skipped mid-drag so manual resizing stays instant. */
+/* Grow the composer into the build stage while busy, settle it back to the user's
+   resized height when done. Skipped mid-drag so manual resizing stays instant. */
 .composer-box--anim {
-  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+/* Mid-build the box is the subject of the panel, so it carries the accent. */
+.composer-box--building {
+  border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 12%, transparent),
+    0 14px 44px -22px color-mix(in oklch, var(--ui-primary) 70%, transparent);
+}
+
+/* The stage sits over the (hidden) input and stops above the toolbar, which keeps
+   the context chips + Stop button reachable at the foot of the grown box. */
+.composer-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--composer-toolbar-h, 3.25rem) + 0.25rem);
+  z-index: 10;
+  margin: 0.35rem;
 }
 
 /* Composer — input fills the box; toolbar sits inside at the bottom */

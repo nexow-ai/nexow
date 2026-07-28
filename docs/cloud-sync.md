@@ -79,11 +79,13 @@ docTypes.ts   collection registry, flush tiers, the settings-key inventory
 cache.ts      in-memory working set (cloud mode's "IndexedDB"), watermark
 outbox.ts     debounced batched upserts; per-write account stamp; retry/backoff
 replicator.ts hydration, the realtime feed, delta pulls, remote-apply fan-out
+layoutSync.ts the workspace layout's DEDICATED path (see Layout below)
 localMirror.ts the localStorage interception seam (see below)
 shred.ts      workspaces blob ↔ tree+screen docs; BackupBundle ↔ docs
 cloudDb.ts    the cloud driver behind app/widgets/db's 40-function surface
 mode.ts       'cloud' | 'local' switch (pre-auth/test default: 'local')
 vault.ts      client for /api/vault/* (encrypted connector keys + BYOK key)
+wake.ts       "we're back" hook registry (see Wake recovery below)
 migrateLegacy.ts one-time import of pre-rewrite accounts (see Migration)
 session.ts    uid()/liveUid() — every network call still gates on liveUid()
 ```
@@ -105,15 +107,45 @@ would otherwise carry the outgoing account's data under the target's uid stamp.
 **The localStorage seam.** In cloud mode, localStorage is a *mirror* of the cloud —
 the synchronous boot path (splash colors, `useDashboards`' first read, every
 persisted pref) keeps working unchanged. `Storage.prototype.setItem` is patched
-(cloud mode only): a write to the workspaces blob shreds + diffs into tree/screen
-docs; a write to a durable settings key becomes a settings doc. One interception
-point covers every writer — stores, backup restores, future code. The replicator's
-own mirror writes run inside `withMirrorSuppressed()` so remote applies never echo
-back up, and a settings write whose value equals the cached doc enqueues nothing —
-the echo breaker for remote-apply → store reload → identical re-persist loops.
-Device wipes (`wipeLocalData`) force the LOCAL driver under suppression regardless
-of mode: clearing the device must clear its IndexedDB and must never tombstone the
-cloud.
+(cloud mode only): a write to a durable settings key becomes a settings doc. (The
+workspaces blob no longer rides this seam — the layout has a dedicated path, see
+**Layout** below; its localStorage write is only the warm-boot cache.) One
+interception point covers every writer — stores, backup restores, future code. The
+replicator's own mirror writes run inside `withMirrorSuppressed()` so remote applies
+never echo back up, and a settings write whose value equals the cached doc enqueues
+nothing — the echo breaker for remote-apply → store reload → identical re-persist
+loops. Device wipes (`wipeLocalData`) force the LOCAL driver under suppression
+regardless of mode: clearing the device must clear its IndexedDB and must never
+tombstone the cloud.
+
+**Layout (`workspace_layouts` + `app/sync/layoutSync.ts`).** The live workspace tree
+(screens, widget frames, groups) is ONE jsonb row per user in a dedicated table —
+not user_docs. Its concurrency contract:
+
+- **Read-before-write.** A device that has not successfully read the authoritative
+  row (`_reconciled`) may not push. This is what stops a fresh/errored boot from
+  publishing its empty default canvas over the real layout.
+- **Compare-and-set.** Every push goes through `push_workspace_layout(p_layout,
+  p_expected_rev, p_origin)`: exactly one concurrent writer wins; the loser gets the
+  authoritative row back and ADOPTS it (blob-level LWW). Losing to a row with
+  identical content (the sibling-tab echo race) converges silently — no retry churn.
+- **Echo suppression by writer identity** (`origin`), never by rev.
+- **Rev history.** A `before update` trigger snapshots every replaced blob into
+  `workspace_layout_history` (last 20 revs, owner-readable). The CAS makes races
+  safe; the history makes even a legitimate-rev destructive push recoverable — "I
+  lost my whole dashboard" always has a recovery path now.
+- **Channel survival.** The layout channel subscribes with a status callback,
+  generation guard, capped-backoff resubscribe, and re-reads the row on every
+  (re)SUBSCRIBE — realtime never replays rows missed while a socket was dead, so the
+  rejoin must ask. A pending local edit is flushed instead of adopted over (the CAS
+  decides).
+- **Gesture-safe adoption.** A remote blob arriving mid-drag is PARKED, not dropped
+  (dropping meant the next local push CAS-won with a tree that never contained the
+  peer's change — silent account-wide erasure). When the gesture settles the parked
+  blob is adopted with the gesture's own frame changes overlaid (`useDashboards`
+  `overlayGestureFrames` + `onGestureSettled`), so the peer's edit and the user's
+  drag both survive; a peer's delete beats a local move. `flushPersist` also holds
+  during gestures — a multi-second drag is one push, not fifteen.
 
 **Read path / realtime.** One channel per user (`user-docs:<uid>`), postgres_changes
 on `user_docs` filtered `user_id=eq.<uid>`, with the bound-uid rebind pattern (A→B
@@ -153,6 +185,33 @@ hostile. `meta/vault-rev` is the secrets counterpart — see [Secrets](#secrets)
 through the feed (~100–300ms). The old same-device fast paths (storage events for
 the layout blob, the `nexow-crosstab` BroadcastChannel) still fire and make it feel
 instant; they are now an optimization, not the mechanism.
+
+**Wake recovery (`app/sync/wake.ts`).** Every sync surface flushes when the tab
+HIDES; this is the half that runs when it comes BACK. A backgrounded mobile/PWA tab
+is a different machine: the OS freezes timers, kills the WebSocket without a clean
+close, and thaws the page hours later — after which a bare channel stays dead, the
+watermark stays stale, and the outbox's frozen retry timer can sit 30s from its next
+attempt while the user stares at old data. `wake.ts` is a hook registry bound to
+three signals: visibilitychange→visible after being hidden ≥15s (quick tab-flicks
+deliberately don't wake — waking costs network calls), `pageshow` with
+`persisted` (bfcache restore), and `online`. On wake: the replicator refreshes the
+token, force-rejoins a non-joined channel (skipping the backoff), delta-pulls, and
+kicks the outbox; layoutSync re-reads the authoritative row (or flushes a pending
+edit); the bot-signals bridge rejoins so bus-driven widgets react again
+immediately. Auth itself needs no help — GoTrueClient refreshes on visibility and
+supabase-js hands the fresh token to realtime. Delta pulls that FAIL now also retry
+on capped backoff instead of stranding the rows their event announced.
+
+**Widget chat merge semantics.** The thread is per-message docs, but `setWidgetChat`
+receives the caller's WHOLE thread — and a stale local copy (reconcile is blocked
+while a local turn is generating) must not delete turns another device appended.
+Ordinary persists therefore MERGE: stored messages absent from the caller's thread
+survive; only the explicit-removal flows (reset, editLastPrompt, retry,
+Stop-retract) pass `{ replace: true }` and prune. Concurrent appends can collide on
+`seq` (it is positional), so assembly orders by `(seq, doc id)` — every device shows
+the same interleave. An open chat panel applies remote turns live (store ping →
+`hydrateWidgetThread`) and re-reads the VERSION history on the same ping, so a
+remote build updates the chips and restore list, not just the bubbles.
 
 ## Secrets
 

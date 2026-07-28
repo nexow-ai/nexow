@@ -603,11 +603,32 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   // scoped version of the same intent — and it goes through the compare-and-set, so a
   // peer editing concurrently is merged against instead of overwritten.
   try {
-    const { queueLayoutPush, flushLayoutPush } = await import('~/sync/layoutSync')
+    const { startLayoutSync, queueLayoutPush, flushLayoutPush } = await import('~/sync/layoutSync')
+    const { adoptWorkspacesBlob } = await import('~/sync/replicator')
+    const { createDefaultState, cancelWorkspacesPersist } = await import('~/composables/widgets/useDashboards')
+    // Capture the carried-out layout BEFORE the reconcile below: startLayoutSync
+    // adopts an existing cloud row remote-wins, which rewrites the mirror this blob
+    // is read from.
     const raw = localStorage.getItem(WORKSPACES_KEY)
+    // This session booted down the privacy branch, so the layout sync was never
+    // started — without starting it here, queueLayoutPush silently no-ops (_uid
+    // unset, _reconciled false) and the carried layout never reaches its
+    // authoritative row: it lived in this device's localStorage only, and the next
+    // reconcile reverted every dashboard to the stale pre-privacy cloud layout.
+    await startLayoutSync(userId, adoptWorkspacesBlob, createDefaultState)
+    // The reconcile may have adopted the STALE pre-privacy cloud row into the live
+    // canvas, arming its debounced persist — which would push that stale tree right
+    // back over the blob we are about to publish. Kill the timer before queueing.
+    cancelWorkspacesPersist()
     if (raw) {
-      queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
-      await flushLayoutPush()
+      const carried = JSON.parse(raw) as WorkspacesBlob
+      queueLayoutPush(carried)
+      const outcome = await flushLayoutPush()
+      // Land the carried blob in the live canvas too, replacing any stale adoption:
+      // on 'pushed' it IS authoritative; on 'retry' it is still queued and will win
+      // the retry. Only 'adopted' means a peer's concurrent write beat us — the
+      // canvas already holds theirs, leave it.
+      if (outcome !== 'adopted') adoptWorkspacesBlob(carried)
     }
   } catch (err) {
     // Non-fatal: the mirror is correct, so the first canvas mutation pushes it instead.

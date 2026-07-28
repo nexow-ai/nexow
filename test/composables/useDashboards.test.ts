@@ -614,3 +614,102 @@ describe('useDashboards — normalize / migrate (#26, #46, #61)', () => {
     expect(normalize(state).activeWorkspaceId).toBe('w1')
   })
 })
+
+// A remote/cross-tab blob arriving MID-GESTURE used to be dropped outright — and since
+// layoutSync had already recorded the remote rev as seen, the next local push would win
+// the CAS with a tree that never contained the peer's change, erasing it account-wide.
+// The repaired contract: park the blob, replay it when the gesture settles, and overlay
+// the frames the gesture itself moved so BOTH sides survive.
+describe('useDashboards — gesture-deferred adoption', () => {
+  it('parks an adoption during a drag and replays it with the drag overlaid', () => {
+    const api = useDashboards()
+    const base = {
+      schemaVersion: 1,
+      workspaces: [{
+        id: 'g-ws',
+        name: 'G',
+        dashboards: [{
+          id: 'g-d',
+          name: 'S',
+          widgets: [
+            { id: 'wA', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.2, title: 'A' },
+            { id: 'wB', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.2, title: 'B' }
+          ]
+        }],
+        activeDashboardId: 'g-d'
+      }],
+      activeWorkspaceId: 'g-ws'
+    }
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'nexow:workspaces:v1', newValue: JSON.stringify(base) })
+    )
+    expect(api.workspaces.value.some((w) => w.id === 'g-ws')).toBe(true)
+
+    // A drag starts and moves widget A.
+    api.beginGesture()
+    const wA = api.workspaces.value.find((w) => w.id === 'g-ws')!.dashboards[0]!.widgets.find((w) => w.id === 'wA')!
+    wA.fx = 0.3
+    wA.fy = 0.4
+
+    // Mid-drag, a peer (other tab/device) adds widget C — its blob has A at the OLD spot.
+    const remote = JSON.parse(JSON.stringify(base)) as typeof base
+    remote.workspaces[0]!.dashboards[0]!.widgets.push({ id: 'wC', fx: 0.7, fy: 0.7, fw: 0.2, fh: 0.2, title: 'C' })
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'nexow:workspaces:v1', newValue: JSON.stringify(remote) })
+    )
+
+    // Deferred, not applied: the drag isn't yanked, C hasn't appeared yet.
+    let d = api.workspaces.value.find((w) => w.id === 'g-ws')!.dashboards[0]!
+    expect(d.widgets.some((w) => w.id === 'wC')).toBe(false)
+    expect(d.widgets.find((w) => w.id === 'wA')!.fx).toBeCloseTo(0.3)
+
+    // Drag ends → the parked blob lands, with the gesture's frames overlaid: the
+    // peer's new widget AND the local drag both survive.
+    api.endGesture()
+    d = api.workspaces.value.find((w) => w.id === 'g-ws')!.dashboards[0]!
+    expect(d.widgets.some((w) => w.id === 'wC')).toBe(true)
+    const a = d.widgets.find((w) => w.id === 'wA')!
+    expect(a.fx).toBeCloseTo(0.3)
+    expect(a.fy).toBeCloseTo(0.4)
+    expect(a.fw).toBeCloseTo(0.2)
+  })
+
+  it('a deletion in the parked blob beats the local drag of the same widget', () => {
+    const api = useDashboards()
+    const base = {
+      schemaVersion: 1,
+      workspaces: [{
+        id: 'g2-ws',
+        name: 'G2',
+        dashboards: [{
+          id: 'g2-d',
+          name: 'S',
+          widgets: [
+            { id: 'del', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.2, title: 'Doomed' },
+            { id: 'keep', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.2, title: 'Keep' }
+          ]
+        }],
+        activeDashboardId: 'g2-d'
+      }],
+      activeWorkspaceId: 'g2-ws'
+    }
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'nexow:workspaces:v1', newValue: JSON.stringify(base) })
+    )
+
+    api.beginGesture()
+    const doomed = api.workspaces.value.find((w) => w.id === 'g2-ws')!.dashboards[0]!.widgets.find((w) => w.id === 'del')!
+    doomed.fx = 0.9
+
+    const remote = JSON.parse(JSON.stringify(base)) as typeof base
+    remote.workspaces[0]!.dashboards[0]!.widgets = remote.workspaces[0]!.dashboards[0]!.widgets.filter((w) => w.id !== 'del')
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'nexow:workspaces:v1', newValue: JSON.stringify(remote) })
+    )
+
+    api.endGesture()
+    const d = api.workspaces.value.find((w) => w.id === 'g2-ws')!.dashboards[0]!
+    expect(d.widgets.some((w) => w.id === 'del')).toBe(false)
+    expect(d.widgets.some((w) => w.id === 'keep')).toBe(true)
+  })
+})

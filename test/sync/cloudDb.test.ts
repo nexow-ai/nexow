@@ -25,7 +25,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { DocCollection } from '~/sync/docTypes'
 import { setStorageMode } from '~/sync/mode'
 import { setSyncSession } from '~/sync/session'
-import { cacheGetAll, __resetDocCache } from '~/sync/cache'
+import { cacheGetAll, cacheSet, __resetDocCache } from '~/sync/cache'
 import { hasPendingWrite, pendingWrites, __resetOutbox } from '~/sync/outbox'
 import { __resetCloudDb } from '~/sync/cloudDb'
 import { MAX_CHAT_MESSAGES } from '~/widgets/db/prune'
@@ -534,5 +534,55 @@ describe('reactive-proxy inputs (cloud dispatch)', () => {
       activeVersionId: 'v1'
     })
     expect((await getLibrary()).map((e) => e.id)).toEqual([entry.id])
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// Chat merge vs replace — the cross-device conversation invariants
+// ---------------------------------------------------------------------------------
+
+describe('setWidgetChat merge/replace semantics', () => {
+  const m = (id: string, content: string): WidgetChatMessage => ({ id, role: 'user', content })
+
+  it('an ordinary persist MERGES: a turn another device appended survives a stale local thread', async () => {
+    await setWidgetChat('w-merge', [m('a', 'first'), m('b', 'second')])
+    // A remote turn replicated into the cache while this tab's in-memory copy was
+    // stale (reconcile blocked behind a local mid-generation persist).
+    cacheSet('widget-chat', 'w-merge:remote', {
+      widgetId: 'w-merge',
+      seq: 2,
+      message: m('remote', 'from the phone')
+    })
+
+    // The stale thread never saw 'remote' — persisting it must NOT delete it.
+    await setWidgetChat('w-merge', [m('a', 'first'), m('b', 'second'), m('c', 'third-local')])
+
+    const rec = await getWidgetRecord('w-merge')
+    expect(rec!.chat!.map((x) => x.id)).toEqual(['a', 'b', 'c', 'remote'])
+  })
+
+  it('replace PRUNES: reset/edit/retry flows still delete what they dropped', async () => {
+    await setWidgetChat('w-merge2', [m('a', 'first'), m('b', 'second')])
+    cacheSet('widget-chat', 'w-merge2:remote', {
+      widgetId: 'w-merge2',
+      seq: 2,
+      message: m('remote', 'from the phone')
+    })
+
+    await setWidgetChat('w-merge2', [m('a', 'first')], { replace: true })
+
+    const rec = await getWidgetRecord('w-merge2')
+    expect(rec!.chat!.map((x) => x.id)).toEqual(['a'])
+  })
+
+  it('seq ties assemble in the same order on every device (doc-id tiebreak)', async () => {
+    // Two devices appended concurrently: both computed seq 1. Insertion order here is
+    // deliberately the REVERSE of the id order the tiebreak must produce.
+    cacheSet('widget-chat', 'w-ties:zz', { widgetId: 'w-ties', seq: 1, message: m('zz', 'device B') })
+    cacheSet('widget-chat', 'w-ties:aa', { widgetId: 'w-ties', seq: 1, message: m('aa', 'device A') })
+    cacheSet('widget-chat', 'w-ties:base', { widgetId: 'w-ties', seq: 0, message: m('base', 'root') })
+
+    const rec = await getWidgetRecord('w-ties')
+    expect(rec!.chat!.map((x) => x.id)).toEqual(['base', 'aa', 'zz'])
   })
 })

@@ -137,8 +137,13 @@ export function useWidgetChat(widgetId: () => string) {
   /** Persist the settled thread (recorded actions + reasoning + version links) onto
    *  the widget record so it survives reloads and rides the cloud snapshot. Only the
    *  in-flight transients (`pending`/`pendingSince`) are dropped; `retryable` is kept,
-   *  because it is what lets the UI still offer Retry on a failed turn after a reload. */
-  function persist(): void {
+   *  because it is what lets the UI still offer Retry on a failed turn after a reload.
+   *
+   *  `replace: true` marks a persist whose intent is to REMOVE messages (reset, edit,
+   *  retry, Stop-retract): in cloud mode those prune the stored per-message docs.
+   *  Every other persist merges, so a turn another device appended while this tab's
+   *  copy was stale can never be deleted by an ordinary settle. */
+  function persist(opts?: { replace?: boolean }): void {
     const durable = chatMessages.value
       .filter((m) => !m.pending)
       .map((m) => {
@@ -147,7 +152,7 @@ export function useWidgetChat(widgetId: () => string) {
         delete copy.pendingSince
         return copy
       })
-    void setWidgetChat(widgetId(), durable).catch(() => {
+    void setWidgetChat(widgetId(), durable, opts).catch(() => {
       // setWidgetChat already surfaces storage failures; keep fire-and-forget
       // persistence from becoming an unhandled promise rejection in the console.
     })
@@ -358,7 +363,7 @@ export function useWidgetChat(widgetId: () => string) {
       // persisted at send time — retract it from the stored copy too.
       if (generating.value === false && ai.error.value == null) {
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
-        persist()
+        persist({ replace: true })
         return null
       }
       if (e instanceof AuthRequiredError) {
@@ -425,14 +430,14 @@ export function useWidgetChat(widgetId: () => string) {
     // Remove that user message and everything after it (the failed assistant bubble);
     // send() re-appends a clean pair.
     chatMessages.value = chatMessages.value.slice(0, idx)
-    persist()
+    persist({ replace: true })
     return send(text)
   }
 
   /** Clear the conversation thread (fresh start), including the persisted copy. */
   function reset(): void {
     chatMessages.value = []
-    persist()
+    persist({ replace: true })
   }
 
   /** Pull the last user prompt back into the composer: drop that message and
@@ -446,7 +451,7 @@ export function useWidgetChat(widgetId: () => string) {
     if (idx < 0) return null
     const text = chatMessages.value[idx]!.content
     chatMessages.value = chatMessages.value.slice(0, idx)
-    persist()
+    persist({ replace: true })
     return text
   }
 

@@ -105,11 +105,14 @@ function versionsOf(widgetId: string): WidgetVersion[] {
 }
 
 function chatOf(widgetId: string): WidgetChatMessage[] {
+  // seq ties are REAL: two devices appending concurrently both compute "thread
+  // length" as the next seq. The doc-id tiebreak makes the interleave deterministic,
+  // so every device assembles the same order instead of falling back to cache
+  // iteration order (which differs per device and made threads visibly disagree).
   return childEntries<WidgetChatDoc>('widget-chat', widgetId)
-    .map(([, d]) => d)
-    .filter((d): d is WidgetChatDoc => !!d?.message)
-    .sort((a, b) => a.seq - b.seq)
-    .map((d) => d.message)
+    .filter((e): e is [string, WidgetChatDoc] => !!e[1]?.message)
+    .sort(([ida, a], [idb, b]) => a.seq - b.seq || (ida < idb ? -1 : ida > idb ? 1 : 0))
+    .map(([, d]) => d.message)
 }
 
 /**
@@ -276,7 +279,7 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
   enqueueDoc('widget', widgetId, { ...headOnly(rec), activeVersionId: versionId })
 }
 
-export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
+export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[], opts?: { replace?: boolean }): Promise<void> {
   decomposeLegacy(widgetId)
   const trimmed = chat.length > MAX_CHAT_MESSAGES ? chat.slice(chat.length - MAX_CHAT_MESSAGES) : chat
   // Sanitize with the SAME whitelist the IndexedDB driver uses. This path previously
@@ -299,10 +302,28 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[])
     if (prev && prev.seq === seq && JSON.stringify(prev.message) === JSON.stringify(message)) return
     putChatDoc(widgetId, message, seq)
   })
-  // Messages the caller dropped (Stop retracting a turn, editLastPrompt, reset) are
-  // tombstoned explicitly — otherwise they would reappear on the next assemble.
-  for (const docId of before.keys()) {
-    if (!keep.has(docId)) enqueueDoc('widget-chat', docId, null)
+  if (opts?.replace) {
+    // Messages the caller DELIBERATELY dropped (reset, editLastPrompt, retry, Stop
+    // retracting a turn) are tombstoned — otherwise they'd reappear on next assemble.
+    for (const docId of before.keys()) {
+      if (!keep.has(docId)) enqueueDoc('widget-chat', docId, null)
+    }
+  } else {
+    // MERGE (the default): a stored message absent from the caller's thread is NOT
+    // deletion intent — it is usually a turn another device (or the build sweep)
+    // appended while this tab's copy was stale, e.g. blocked from reconciling behind
+    // a local mid-generation persist. Tombstoning those here silently destroyed
+    // remote turns; leaving them lets the next assemble interleave both sides by
+    // (seq, id). Only the bounded cap still prunes, oldest first — cap semantics are
+    // deletion intent by definition.
+    const total = before.size + [...keep].filter((id) => !before.has(id)).length
+    if (total > MAX_CHAT_MESSAGES) {
+      const overflow = [...before.entries()]
+        .filter((e): e is [string, WidgetChatDoc] => !!e[1] && !keep.has(e[0]))
+        .sort(([ida, a], [idb, b]) => a.seq - b.seq || (ida < idb ? -1 : ida > idb ? 1 : 0))
+        .slice(0, total - MAX_CHAT_MESSAGES)
+      for (const [docId] of overflow) enqueueDoc('widget-chat', docId, null)
+    }
   }
 
   // Materialize a head so a chat-only widget (a conversation before its first build) is a

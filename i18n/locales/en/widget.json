@@ -19,6 +19,15 @@
     "showHeader": "Show header",
     "hideHeader": "Hide header",
     "hideFromCanvas": "Hide from canvas",
+    "rerender": "Rerender",
+    "rerenderWidget": "Rerender widget",
+    "rerenderGroup": "Rerender widgets",
+    "moveTo": "Move to…",
+    "movedToScreen": "“{name}” moved to {screen} · {workspace}",
+    "resizeTop": "Resize from the top edge",
+    "resizeRight": "Resize from the right edge",
+    "resizeBottom": "Resize from the bottom edge",
+    "resizeLeft": "Resize from the left edge",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
@@ -253,6 +262,11 @@
       "utilities": "Utilities",
       "fun": "Fun",
       "other": "Other"
+    },
+    "stream": {
+      "lines": "{count} lines",
+      "waiting": "Waiting for the first line…",
+      "follow": "Follow"
     }
   }
 }
