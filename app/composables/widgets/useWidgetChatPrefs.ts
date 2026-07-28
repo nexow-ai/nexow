@@ -93,8 +93,10 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     }, { deep: true })
   }
 
-  /** This widget's prefs, defaulted (a widget with no saved entry gets DEFAULTS). */
-  const prefs = computed<ChatPrefs>(() => hydrateEntry(all.value[id()]))
+  /** This widget's prefs, defaulted (a widget with no saved entry gets DEFAULTS).
+   *  The `?? {}` guard keeps a mounted composer render-safe even if something
+   *  resets the whole map mid-account-switch. */
+  const prefs = computed<ChatPrefs>(() => hydrateEntry((all.value ?? {})[id()]))
 
   function setReasoning(level: WidgetReasoningLevel): void {
     all.value = { ...all.value, [id()]: { ...prefs.value, reasoningLevel: level } }
