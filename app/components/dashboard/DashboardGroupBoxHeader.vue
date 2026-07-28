@@ -52,10 +52,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="flex shrink-0 touch-none select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
+    class="flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
     :class="[
       group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
-      isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      // Only claim the touch when the box can actually be dragged — see the same
+      // note in DashboardWidgetBoxHeader.
+      isLocked || maximized ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
     @transitionend.self="emit('settled')"

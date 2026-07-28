@@ -390,6 +390,25 @@ describe('useWidgetDrag', () => {
       fireUp()
     })
 
+    it('is read-only when the screen is locked — the phone gets the desktop lock', async () => {
+      const onSwap = vi.fn()
+      const { api, spies, blocked } = await mountDrag({ ...reflowOpts, onSwap })
+      blocked.mockReturnValue(true)
+
+      api().start(pointerDown({ clientX: 100, clientY: 20 }), 'drag')
+      expect(api().interacting.value).toBe(false)
+      fireMove(100, 300)
+      await flushFrame()
+      fireUp()
+      expect(onSwap).not.toHaveBeenCalled()
+
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'bottom')
+      fireMove(0, 60)
+      await flushFrame()
+      expect(spies.onResizeStart).not.toHaveBeenCalled()
+      expect(spies.onUpdate).not.toHaveBeenCalled()
+    })
+
     it('refuses every resize edge except bottom while reflowing', async () => {
       const { api, spies } = await mountDrag(reflowOpts)
 

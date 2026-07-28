@@ -18,7 +18,26 @@ const _undoStack: string[] = []
 const _redoStack: string[] = []
 let _inGesture = false
 let _gestureSnap: string | null = null
+let _gestureStartedAt = 0
 const _MAX_UNDO = 50
+/**
+ * A gesture still "in progress" after this long is STUCK, not slow, and is settled
+ * automatically.
+ *
+ * Not paranoia — two real paths leak the flag. The screen-tab and workspace-rail
+ * reorders use HTML5 drag-and-drop and depend on a `dragend` event to call
+ * endGesture(), while reordering the list under the pointer on `dragenter` — which
+ * can remove the very node the browser was going to fire `dragend` on. (The pointer
+ * drag engine in useWidgetDrag is safe: pointerup, pointercancel and unmount all
+ * settle it.)
+ *
+ * A leaked flag used to mean remote layout adoption was refused for the rest of the
+ * session; now it would ALSO hold this device's cloud pushes. Both are silent
+ * divergence, which is exactly the failure this whole area exists to prevent — so
+ * the flag self-heals instead of trusting an event that may never come. 30s is far
+ * longer than any real drag, so a genuine gesture is never cut short.
+ */
+const GESTURE_STALE_MS = 30_000
 
 /**
  * Gesture-settled listeners. A remote layout blob that arrives MID-GESTURE cannot be
@@ -98,6 +117,7 @@ export function useUndoHistory(ctx: {
     if (!_inGesture) {
       _gestureSnap = _snap()
       _inGesture = true
+      _gestureStartedAt = Date.now()
     }
   }
 
@@ -137,8 +157,17 @@ export function useUndoHistory(ctx: {
   }
 
   /** Whether a resize/drag gesture is currently coalescing — so callers can avoid
-   *  clobbering an in-progress gesture (e.g. a cross-tab blob adoption). */
+   *  clobbering an in-progress gesture (e.g. a cross-tab blob adoption).
+   *
+   *  Self-heals a STUCK gesture (see GESTURE_STALE_MS): rather than reporting a flag
+   *  no `dragend` will ever clear, it settles the gesture properly — firing the
+   *  settled listeners, so a parked remote adoption lands instead of being stranded
+   *  — and reports the truth. */
   function isGesturing(): boolean {
+    if (_inGesture && Date.now() - _gestureStartedAt > GESTURE_STALE_MS) {
+      endGesture()
+      return false
+    }
     return _inGesture
   }
 

@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -221,5 +223,32 @@ describe('WidgetBox', () => {
     const wrapper = await mount({ siblings: [widget, { ...widget, id: 'w2' }] })
     const style = wrapper.find('div.absolute').attributes('style') ?? ''
     expect(style).toContain('width: 300px') // fw 0.3 * ctx width 1000
+  })
+  // ---- Rerender + move ----------------------------------------------------
+  it('the header rerender button bumps this widget rebuild counter', async () => {
+    const { rev } = useWidgetRerender()
+    const wrapper = await mount()
+    const before = rev('w1')
+
+    await wrapper.find('[aria-label="Rerender widget"]').trigger('click')
+
+    // The counter is folded into WidgetsRuntime's iframe key, so a bump tears the
+    // sandbox down and boots the same code again.
+    expect(rev('w1')).toBe(before + 1)
+  })
+
+  it('cannot rerender while the widget shows its prompt (no iframe to restart)', async () => {
+    const wrapper = await mount()
+    useWidgetView().set('w1', 'prompt')
+    await nextTick()
+    expect(wrapper.find('[aria-label="Rerender widget"]').attributes('disabled')).toBeDefined()
+    useWidgetView().set('w1', 'ui')
+  })
+
+  it('offers "Move to…" in the context menu alongside the other screens', async () => {
+    const wrapper = await mount()
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    expect(document.body.textContent).toContain('Move to')
+    expect(document.body.textContent).toContain('Rerender')
   })
 })

@@ -564,6 +564,33 @@ export function flowRefHeight(canvasH: number): number {
   return Math.max(canvasH, 420)
 }
 
+/**
+ * Should this canvas render as a wrapping stack instead of the free layout?
+ *
+ * Two independent reasons, and the device one is not overridable:
+ *  - a PHONE, always. Screens are overwhelmingly authored on a desktop, and
+ *    projecting one onto a handset as a free canvas gives a grid of slivers with
+ *    nowhere to scroll. `minWidth` is a preference about comfortable sizing; on a
+ *    phone there is no arrangement of the free canvas that works, so turning the
+ *    preference off disables the width rule below, not this one.
+ *  - a canvas too narrow to keep every box at `minWidth`. Bounded to genuinely
+ *    narrow viewports (under two minimum columns): on a wide canvas a deliberate
+ *    shrink — minimize, a manual resize — has to stay put, or the flow stretches
+ *    the lone small box back across its row and minimize looks broken.
+ */
+export function shouldReflow(opts: {
+  canvasW: number
+  minWidth: number
+  isPhone: boolean
+  items: readonly FracGeom[]
+}): boolean {
+  if (opts.canvasW <= 0) return false
+  if (opts.isPhone) return true
+  if (opts.minWidth <= 0) return false
+  if (opts.canvasW >= opts.minWidth * 2) return false
+  return opts.items.some((it) => it.fw * opts.canvasW < opts.minWidth)
+}
+
 /** The height a box occupies in the flow: its phone override when it has one,
  *  else the canvas fraction, as a fraction of {@link flowRefHeight}. */
 export function flowItemFh(it: FlowItem): number {

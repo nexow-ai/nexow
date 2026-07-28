@@ -19,8 +19,6 @@ import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
-const auth = useAuth()
-const { openAuth } = useAuthModal()
 
 const props = defineProps<{
   widget: Widget
@@ -40,6 +38,8 @@ const emit = defineEmits<{
   dragStart: []
   dragEnd: []
   swap: [targetId: string]
+  /** Drop this box's phone-only height so it follows the desktop layout again. */
+  resetMobileHeight: []
   remove: []
   focus: []
   toggleLock: []
@@ -71,7 +71,13 @@ function commitTeleport(target: TeleportTarget): boolean {
   const landed = target.kind === 'screen'
     ? moveWidgetToScreen(props.widget.id, target.targetId)
     : moveWidgetToWorkspace(props.widget.id, target.targetId)
-  if (!landed) return false
+  if (!landed) {
+    // The only way to reach a refusal from the UI is a locked destination (a
+    // workspace whose open screen is locked — locked screens aren't offered as
+    // drop targets at all). Say so, or the drop looks like it silently failed.
+    notify({ level: 'warn', title: t('widget.moveBlocked'), force: true })
+    return false
+  }
   // The widget is now on a screen the user isn't looking at, so say where it went —
   // otherwise the box simply vanishes from under the cursor.
   notify({
@@ -280,33 +286,16 @@ function sendDataToCopilot() {
 // state into the Community composer (see useCommunityCompose). Opens the panel,
 // stages the draft and toasts the result.
 const compose = useCommunityCompose()
-const widgetLibrary = useWidgetLibrary()
+
+// The share button opens THE share dialog — the same one the library, the bots
+// panel, the agents panel and the themes panel open. It used to stage a community
+// post instead, which meant a widget had two different "share" doors leading to
+// two different outcomes; the dialog covers that case as its feed-post opt-in, and
+// adds the marketplace listing (free or priced) the post route never could.
+const shareHost = useShareHost()
 
 async function shareToCommunity() {
-  if (!auth.userId.value) {
-    // Claims can lag the live session by a beat — only prompt when truly signed out.
-    if (!auth.isAuthenticated.value) openAuth('email')
-    return
-  }
-
-  try {
-    const entry = await widgetLibrary.saveWidgetToLibrary(props.widget.id, props.widget.title)
-    if (!entry) {
-      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
-      return
-    }
-
-    const title = props.widget.title.trim() || entry.title
-    compose.attachWidget({ ...entry, title }, { sourceWidgetId: props.widget.id })
-    compose.open()
-    notify({
-      level: 'success',
-      title: t('widget.shareToCommunityStaged', { name: props.widget.title || t('community.compose.widget') }),
-      force: true
-    })
-  } catch {
-    notify({ level: 'error', title: t('widget.shareToCommunityError') })
-  }
+  await shareHost.shareCanvasWidget({ id: props.widget.id, title: props.widget.title })
 }
 
 function sendImageToPost() {
@@ -459,6 +448,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           disabled: !maximized.value && isMinimized.value,
           onSelect: minimize
         }]),
+    // Only while the canvas is a phone stack, and only once this box actually
+    // carries a phone-side height: drops the override so it follows the desktop
+    // layout again. Without it a small-screen resize is a one-way door — the
+    // desktop rect it diverged from is invisible from here.
+    ...(!isLocked.value && canvas.reflow.value && props.widget.mobileFh != null
+      ? [{
+          label: t('widget.resetMobileHeight'),
+          icon: 'i-lucide-rotate-ccw',
+          onSelect: () => emit('resetMobileHeight')
+        }]
+      : []),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',

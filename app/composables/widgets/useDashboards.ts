@@ -635,21 +635,25 @@ export function useDashboards() {
         clearTimeout(_persistTimer)
         _persistTimer = null
       }
-      // Mid-gesture, hold: the tree is in transit frame-by-frame. Persisting it would
-      // (a) burn a cloud push + rev bump + account-wide realtime fan-out per debounce
-      // window of a multi-second drag, and (b) — when a remote adoption is parked
-      // behind this very gesture — overwrite the peer's NEWER row with a tree that
-      // never saw it, under a rev layoutSync has already advanced past. The
-      // gesture-settled hook below re-arms the flush, so the final state always lands.
-      if (isGesturing()) return
       // Persist CONTENT only — the active workspace/screen pointers are per-window
       // (sessionStorage), so they must not reach localStorage (shared + synced).
       const blob = contentBlob(persisted.value)
+      // The device write ALWAYS happens, gesture or not: it is synchronous, local and
+      // free, and it is what a crash/kill mid-drag recovers from. (Holding it too — an
+      // earlier version of this guard did — meant a gesture that never delivered its
+      // `dragend` silently stopped saving the canvas entirely.)
       safeLocalSet(STORAGE_KEY, JSON.stringify(blob))
       // Signed-in cloud mode: the DIRECT push to the workspace_layouts row is the
       // durable write (localStorage above is only the warm-boot cache). No-op when
       // the sync isn't started (privacy mode / signed out).
-      queueLayoutPush(blob)
+      //
+      // Held mid-gesture, and only mid-gesture: the tree is in transit frame-by-frame,
+      // so pushing would (a) burn a rev bump + account-wide realtime fan-out per
+      // debounce window of a multi-second drag, and (b) — when a remote adoption is
+      // parked behind this very gesture — overwrite the peer's NEWER row with a tree
+      // that never saw it, under a rev layoutSync has already advanced past. The
+      // gesture-settled hook below re-arms the flush, so the final state always lands.
+      if (!isGesturing()) queueLayoutPush(blob)
       // Other tabs adopt this via the `storage` event below; also nudge the realtime
       // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
       notifyLocalChange()
@@ -667,9 +671,18 @@ export function useDashboards() {
         { deep: true }
       )
     })
-    window.addEventListener('beforeunload', flushPersist)
+    // Leaving (tab close, backgrounding) SETTLES a live gesture first, then persists.
+    // Without the settle, flushPersist would hold the cloud push exactly when it is the
+    // last chance to make it — a drag interrupted by closing the tab would live on in
+    // localStorage and never reach the account. Settling also lands any adoption parked
+    // behind that gesture, so what gets pushed is the merged tree, not a pre-merge one.
+    const flushOnExit = () => {
+      if (isGesturing()) endGesture()
+      flushPersist()
+    }
+    window.addEventListener('beforeunload', flushOnExit)
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flushPersist()
+      if (document.visibilityState === 'hidden') flushOnExit()
     })
 
     // ---- Remote / cross-tab adoption, gesture-safe. ----
@@ -1800,6 +1813,9 @@ export function useDashboards() {
     snapshot,
     beginGesture,
     endGesture,
+    // Exposed alongside begin/end so a caller can ask whether a gesture is live —
+    // and because asking is what settles a stuck one (see useUndoHistory).
+    isGesturing,
     undo,
     redo,
     canUndo,

@@ -37,6 +37,7 @@ const {
   resizeGroup,
   swapBoxes,
   swapMobileOrder,
+  setMobileHeight,
   startResize,
   endResize,
   beginGesture,
@@ -209,6 +210,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           disabled: !maximized.value && isMinimized.value,
           onSelect: minimize
         }]),
+    // Drop a phone-only height so the box follows the desktop layout again
+    // (see the same item in WidgetBox).
+    ...(!isLocked.value && canvas.reflow.value && props.group.mobileFh != null
+      ? [{
+          label: t('widget.resetMobileHeight'),
+          icon: 'i-lucide-rotate-ccw',
+          onSelect: () => setMobileHeight(props.dashboardId, props.group.id, null)
+        }]
+      : []),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',

@@ -11,6 +11,7 @@ import {
   nextSlotGeometry,
   orderFlowItems,
   presetSlotGeometry,
+  shouldReflow,
   fillGaps,
   overlapEps,
   rectsOverlap,
@@ -544,6 +545,40 @@ describe('computeFlowLayout', () => {
     expect(flowRefHeight(330)).toBeGreaterThanOrEqual(420)
     const { rects } = computeFlowLayout([fi('A', 0, 0, 1, 0.5)], 800, 240, { canvasH: 330 })
     expect(rects.get('A')!.h).toBeGreaterThanOrEqual(200)
+  })
+})
+
+describe('shouldReflow', () => {
+  const g = (fw: number) => ({ fx: 0, fy: 0, fw, fh: 0.5 })
+  const call = (o: Partial<Parameters<typeof shouldReflow>[0]>) =>
+    shouldReflow({ canvasW: 1440, minWidth: 240, isPhone: false, items: [g(0.5)], ...o })
+
+  it('never reflows an unmeasured canvas', () => {
+    expect(call({ canvasW: 0, isPhone: true })).toBe(false)
+  })
+
+  it('always reflows a phone — including one turned to landscape, and with the pref off', () => {
+    // 844×390: wide enough to pass every width test, far too short to read a
+    // desktop layout in. This is the rotation bug.
+    expect(call({ canvasW: 844, isPhone: true })).toBe(true)
+    expect(call({ canvasW: 844, isPhone: true, minWidth: 0 })).toBe(true)
+    expect(call({ canvasW: 390, isPhone: true, minWidth: 0, items: [] })).toBe(true)
+  })
+
+  it('off (0) still disables the width-driven reflow away from a phone', () => {
+    expect(call({ canvasW: 400, minWidth: 0 })).toBe(false)
+  })
+
+  it('reflows a narrow canvas whose boxes fall under the minimum', () => {
+    // 400px canvas, a half-width box = 200px < 240.
+    expect(call({ canvasW: 400 })).toBe(true)
+    // Same canvas, but the box is already wide enough on its own.
+    expect(call({ canvasW: 400, items: [g(0.9)] })).toBe(false)
+  })
+
+  it('leaves a wide canvas alone so a deliberate shrink stays shrunk', () => {
+    // A minimized box on a full desktop must not be stretched back across a row.
+    expect(call({ canvasW: 1440, items: [g(0.05)] })).toBe(false)
   })
 })
 

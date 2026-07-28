@@ -903,3 +903,54 @@ describe('useDashboards — moving widgets between screens and workspaces', () =
     expect(home.widgets.some((x) => x.id === w.id)).toBe(true)
   })
 })
+
+// The screen-tab and workspace-rail reorders use HTML5 drag-and-drop and reorder the
+// list under the pointer, which can remove the node the browser would have fired
+// `dragend` on — leaking _inGesture for the rest of the session. That used to mean
+// remote adoption was refused forever; once gestures also hold the cloud push it
+// would mean this device silently stops publishing its canvas. So it self-heals.
+describe('useDashboards — stuck gesture self-heals', () => {
+  const base = {
+    schemaVersion: 1,
+    workspaces: [{
+      id: 'stuck-ws',
+      name: 'Stuck',
+      dashboards: [{ id: 'stuck-d', name: 'S', widgets: [{ id: 'w1', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.2, title: 'A' }] }],
+      activeDashboardId: 'stuck-d'
+    }],
+    activeWorkspaceId: 'stuck-ws'
+  }
+
+  function push(blob: unknown) {
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'nexow:workspaces:v1', newValue: JSON.stringify(blob) })
+    )
+  }
+
+  it('a gesture that never ends stops blocking adoption after the stale window', () => {
+    const api = useDashboards()
+    push(base)
+    expect(api.workspaces.value.some((w) => w.id === 'stuck-ws')).toBe(true)
+
+    // A drag whose `dragend` never arrives.
+    api.beginGesture()
+
+    const remote = JSON.parse(JSON.stringify(base)) as typeof base
+    remote.workspaces[0]!.dashboards[0]!.widgets.push({ id: 'w2', fx: 0.6, fy: 0.6, fw: 0.2, fh: 0.2, title: 'B' })
+    push(remote)
+    // Correctly parked while the gesture looks live.
+    expect(api.workspaces.value.find((w) => w.id === 'stuck-ws')!.dashboards[0]!.widgets.some((w) => w.id === 'w2')).toBe(false)
+
+    // 30s later the gesture is stuck, not slow: it settles itself, the parked blob
+    // lands, and the canvas is converged again.
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 31_000)
+    try {
+      expect(api.isGesturing()).toBe(false)
+      const widgets = api.workspaces.value.find((w) => w.id === 'stuck-ws')!.dashboards[0]!.widgets
+      expect(widgets.some((w) => w.id === 'w2')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

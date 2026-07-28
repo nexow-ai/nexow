@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
 
       <div
         v-else
-        :ref="teleport.zoneRef('screen', d.id)"
+        :ref="d.locked ? undefined : teleport.zoneRef('screen', d.id)"
         draggable="true"
         class="chrome-tab-screen min-w-0 shrink px-2.5 text-sm transition-colors"
         :class="[
@@ -283,7 +283,7 @@ onBeforeUnmount(() => {
           draggingId === d.id ? 'opacity-50' : '',
           teleport.isOver('screen', d.id)
             ? 'screen-tab--drop-active'
-            : teleportArmed && d.id !== activeId
+            : teleportArmed && d.id !== activeId && !d.locked
               ? 'screen-tab--drop-armed'
               : '',
           'cursor-grab active:cursor-grabbing'

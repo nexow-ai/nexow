@@ -3,7 +3,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import type { Database } from '~/types/database.types'
 import { activeLinkCode } from '~/widgets/db/linkDb'
-import { DEFAULT_PX, computeFlowLayout, contentExtents, type FlowItem } from '~/utils/dashboard/layout'
+import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { claimDashboardImagePasteEvent, clipboardImageFiles, dashboardImageFileExtension, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
@@ -31,6 +31,7 @@ const {
   resizeWidget,
   swapBoxes,
   swapMobileOrder,
+  setMobileHeight,
   startResize,
   endResize,
   setCanvasSize,
@@ -261,18 +262,16 @@ const PHONE_FALLBACK_MIN_W = 240
 const flowMinWidth = computed(() => minWidgetWidthPx.value || (isPhone.value ? PHONE_FALLBACK_MIN_W : 0))
 
 // Reflow on phones, and on narrow viewports where free-canvas boxes would render
-// below the minimum width. On a wide canvas, intentional shrinks (minimize /
-// manual resize) must stay free-form — otherwise flow layout stretches a lone box
-// back to full width and minimize appears to change only height.
-const reflow = computed(() => {
-  const w = size.value.w
-  if (!w) return false
-  if (isPhone.value) return true
-  const mw = minWidgetWidthPx.value
-  if (!mw) return false
-  if (w >= mw * 2) return false
-  return topLevelItems.value.some((it) => it.fw * w < mw)
-})
+// below the minimum width (the rule itself lives in layout.ts, next to the engine
+// it switches on).
+const reflow = computed(() =>
+  shouldReflow({
+    canvasW: size.value.w,
+    minWidth: minWidgetWidthPx.value,
+    isPhone: isPhone.value,
+    items: topLevelItems.value
+  })
+)
 
 // The flow layout (rects by id + total content height), recomputed only while
 // reflowing. Boxes read their rect from the context; the height sizes the scroller.
@@ -820,6 +819,7 @@ function confirmRemoveWidget() {
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
         @resize-end="endResize()"
         @swap="onSwapBoxes(w.id, $event)"
+        @reset-mobile-height="setMobileHeight(props.dashboard.id, w.id, null)"
         @remove="requestRemoveWidget(w)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"
         @toggle-header="toggleWidgetHeader(props.dashboard.id, w.id)"

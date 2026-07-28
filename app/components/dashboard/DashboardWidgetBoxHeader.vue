@@ -50,10 +50,14 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="flex shrink-0 touch-none select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
+    class="flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
     :class="[
       headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
-      isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      // `touch-none` claims the touch so the drag isn't stolen by a scroll — but
+      // only when there IS a drag. On a locked (or maximized) box nothing can
+      // move, so the header stays a normal surface a finger can scroll the phone
+      // stack from, which on a locked screen is otherwise all iframe.
+      isLocked || maximized ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
   >

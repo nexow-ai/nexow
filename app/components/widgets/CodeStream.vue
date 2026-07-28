@@ -48,13 +48,21 @@ function escapeHtml(s: string): string {
 
 async function render() {
   const code = streamedCode.value ?? ''
+  // Empty buffer = no code yet (or a fresh turn). Bail before highlighting: an
+  // empty string still yields one `<span class="line">`, which would render as a
+  // phantom line 1 sitting under the "waiting…" state.
+  if (!code) {
+    animateFrom.value = 0
+    lines.value = []
+    return
+  }
   const previous = lines.value.length
   // Shiki emits one `<span class="line">` per source line, newline-separated, so
   // splitting the inner markup gives exactly the per-line chunks we render.
   const inner = import.meta.client && code.length <= MAX_HIGHLIGHT_CHARS
     ? await highlightCode(code, 'js')
     : escapeHtml(code)
-  const next = inner.length ? inner.split('\n') : []
+  const next = inner.split('\n')
   animateFrom.value = Math.min(previous, next.length)
   lines.value = next
   await nextTick()
