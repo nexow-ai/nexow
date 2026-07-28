@@ -7,7 +7,7 @@
 // dialog must not be a cheaper guessing oracle), and the confirm-mismatch case
 // restarts PIN choice rather than trusting either entry. Styled as a small
 // sibling of the lock glass so the PIN surface always looks like "the lock".
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 const { t } = useI18n({ useScope: 'global' })
 const appLock = useAppLock()
@@ -42,24 +42,54 @@ let ticker: ReturnType<typeof setInterval> | null = null
 const cooldownLeft = computed(() => Math.max(0, Math.ceil((appLock.cooldownUntil.value - now.value) / 1000)))
 const coolingDown = computed(() => cooldownLeft.value > 0)
 
+function close(): void {
+  if (verifying.value || appLock.busy.value) return
+  emit('update:open', false)
+}
+
+// Keys go through a window-CAPTURE handler (same shape as the lock overlay) so
+// PIN digits can't also reach the app's document-level shortcut layer — bare
+// digits switch screens there, and relying on "a panel is open" to suppress that
+// would make this dialog's correctness depend on where it was opened from.
+function onWindowKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape') {
+    e.stopImmediatePropagation()
+    e.preventDefault()
+    close()
+    return
+  }
+  if (pad.value?.handleKey(e)) {
+    e.stopImmediatePropagation()
+    e.preventDefault()
+  }
+}
+
+// Every open starts a fresh entry — a half-finished PIN must never persist
+// across closes — and only an open dialog owns the keyboard or ticks the
+// cooldown countdown.
 watch(
   () => props.open,
   (v) => {
     stepIndex.value = 0
     entered.value = {}
     error.value = null
-    if (v && !ticker) ticker = setInterval(() => (now.value = Date.now()), 500)
-    if (!v && ticker) {
-      clearInterval(ticker)
-      ticker = null
+    if (v) {
+      window.addEventListener('keydown', onWindowKeydown, true)
+      if (!ticker) ticker = setInterval(() => (now.value = Date.now()), 500)
+    } else {
+      window.removeEventListener('keydown', onWindowKeydown, true)
+      if (ticker) {
+        clearInterval(ticker)
+        ticker = null
+      }
     }
   }
 )
 
-function close(): void {
-  if (verifying.value || appLock.busy.value) return
-  emit('update:open', false)
-}
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeydown, true)
+  if (ticker) clearInterval(ticker)
+})
 
 const title = computed(() => t(`account.appLock.dialog.${props.mode}Title`))
 const prompt = computed(() => {
@@ -148,7 +178,6 @@ const busy = computed(() => verifying.value || appLock.busy.value)
         role="dialog"
         aria-modal="true"
         :aria-label="title"
-        @keydown.escape.stop="close()"
       >
         <div class="absolute inset-0 bg-black/55 backdrop-blur-md" @click="close()" />
         <div

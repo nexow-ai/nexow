@@ -6,7 +6,7 @@
 // on us for the failure choreography. Deliberately plain <button>s: this must
 // render identically inside the pre-boot overlay and a settings modal, with no
 // framework chrome between the user and the keypad.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -66,9 +66,17 @@ function handleKey(e: KeyboardEvent): boolean {
   return false
 }
 
-function onKeydown(e: KeyboardEvent): void {
+// Physical-keyboard input works WITHOUT the pad holding focus: while mounted we
+// listen on document, so the user can just start typing. Both current hosts (the
+// lock overlay and the settings dialog) instead route keys through handleKey()
+// from a window-CAPTURE listener — they must also keep PIN digits away from the
+// app's global shortcut layer — and their stopImmediatePropagation means the
+// event never reaches this listener, so digits are never counted twice.
+function onDocumentKeydown(e: KeyboardEvent): void {
   if (handleKey(e)) e.preventDefault()
 }
+
+onMounted(() => document.addEventListener('keydown', onDocumentKeydown))
 
 function reset(): void {
   if (submitTimer) clearTimeout(submitTimer)
@@ -96,6 +104,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onDocumentKeydown)
   if (submitTimer) clearTimeout(submitTimer)
   if (shakeTimer) clearTimeout(shakeTimer)
 })
@@ -112,7 +121,7 @@ const keyClass = computed(() => [
 </script>
 
 <template>
-  <div class="flex flex-col items-center outline-none" tabindex="0" @keydown="onKeydown">
+  <div class="flex flex-col items-center">
     <!-- The four state dots -->
     <div
       class="flex items-center justify-center gap-4"

@@ -261,14 +261,28 @@ export async function resolveLinkPreview(rawUrl: unknown): Promise<LinkPreview> 
   // Short links (vm.tiktok.com, pin.it, t.co) only reveal their true source
   // after redirects — re-detect from where we actually landed.
   const finalProvider = detectLinkProvider(page.finalUrl)
+  const resolvedProvider = finalProvider === 'web' ? provider : finalProvider
   // og:url is scraped input like everything else — it must survive the same gate
   // before it becomes a link we render.
   const canonicalUrl = safePublicUrl(page.preview.canonicalUrl)
     ?? (page.finalUrl !== url ? safePublicUrl(page.finalUrl) : undefined)
+
+  // The share sheet hands out short links, and oEmbed endpoints want the
+  // canonical URL — TikTok's rejects the vm.tiktok.com form outright, which is
+  // exactly the link you get when sharing from the app. Now that redirects have
+  // resolved, ask again with the real URL: oEmbed's caption + creator + hosted
+  // thumbnail beat whatever og: tags survived, so it wins the merge.
+  const retryEndpoint = OEMBED_ENDPOINTS[resolvedProvider]
+  const retryTarget = canonicalUrl && canonicalUrl !== url ? canonicalUrl : null
+  const retried = retryEndpoint && retryTarget
+    ? await fetchOembed(retryEndpoint, retryTarget).catch(() => null)
+    : null
+
   return {
     ...base,
-    provider: finalProvider === 'web' ? provider : finalProvider,
+    provider: resolvedProvider,
     ...page.preview,
-    ...(canonicalUrl ? { canonicalUrl } : {})
+    ...(canonicalUrl ? { canonicalUrl } : {}),
+    ...(retried ?? {})
   }
 }

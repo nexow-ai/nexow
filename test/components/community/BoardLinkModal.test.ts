@@ -7,11 +7,13 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { enableAutoUnmount } from '@vue/test-utils'
 import BoardLinkModal from '~/components/community/BoardLinkModal.vue'
 import type { ProfileBoard } from '~/types/boards'
 
-enableAutoUnmount(afterEach)
+// No enableAutoUnmount here (the ShareAssetModal precedent): wiping the teleport
+// target in afterEach and THEN auto-unmounting makes Vue walk nodes that are
+// already gone — "Cannot read properties of null (reading 'nextSibling')".
+// Clearing document.body is the teardown.
 
 const { addLinkItemMock, notifyMock, fetchMock } = vi.hoisted(() => ({
   addLinkItemMock: vi.fn(),

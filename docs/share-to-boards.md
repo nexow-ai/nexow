@@ -18,10 +18,18 @@ Everything shared into Nexow lands on one route:
 /share?url=…&title=…&text=…
 ```
 
-`app/pages/share.vue` reads it, resolves the preview, and shows the board list.
-Share sheet → tap a board → done. The last board used is promoted to a single
-big button, so the repeat case is genuinely two taps. Public/private is the
-board's property, so the flow never asks.
+`app/pages/share.vue` reads it, resolves the preview, and saves.
+
+**A repeat share costs zero taps inside Nexow**: once you have used a board, the
+next share auto-lands on it and the page shows "Saved to X · Undo · Save to
+another board". Undo deletes the row it just created, so the choice is never
+taken away — it is deferred. A first-ever share has no board to guess, so it
+asks. Public/private is the board's property, so the flow never asks that at
+all.
+
+Tap count from the TikTok app, honestly: Share → More → Nexow → done. The first
+two taps belong to TikTok's own share panel; a PWA can only ever appear in the
+*system* sheet behind "More".
 
 ---
 
@@ -37,6 +45,8 @@ board's property, so the flow never asks.
 | Landing page | `app/pages/share.vue` |
 | Write path | `useProfileBoards().addLinkItem()` |
 | Tile rendering | `app/components/community/BoardView.vue` |
+| In-app "Add link" | `app/components/community/BoardLinkModal.vue` |
+| Desktop extension | `extension/` |
 | Share target declaration | `nuxt.config.ts` → `pwa.manifest.share_target` |
 
 ---
@@ -69,16 +79,25 @@ which shows up in the share sheet like any other action:
 
 Distribute it once as an iCloud link; users add it in a tap.
 
-### Desktop browsers — bookmarklet
+### Desktop browsers — extension
 
-For sites you browse in a normal tab:
+`extension/` (see its [README](../extension/README.md)) — a toolbar button and
+right-click entries that open this same `/share` route. Load unpacked in
+Chrome/Edge. It holds no credentials, requests no host permissions, and calls no
+API; it opens a URL.
+
+Bookmarklet, if you would rather not install anything:
 
 ```js
 javascript:location.href='https://nexow.ai/share?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)
 ```
 
-A browser extension (toolbar button / right-click) is the nicer version of the
-same thing and is not built yet.
+### In the app — the board's "Add link" button
+
+`CommunityBoardLinkModal`, on the owner toolbar of every board. Paste a URL (or
+prose containing one) and it resolves and lands on that board. Same endpoint,
+same write path — this is where desktop links actually come from, since nobody
+uses a share sheet on a laptop.
 
 ### Anywhere — paste
 
@@ -115,7 +134,11 @@ Spotify, SoundCloud, Reddit), then falls back to scraping `og:`/`twitter:` tags.
   only way to improve it.
 - Failure is never fatal. Only an invalid or blocked URL throws.
 - Short links (`vm.tiktok.com`, `pin.it`, `t.co`) reveal their true source only
-  after redirects, so the provider is re-detected from the final URL.
+  after redirects, so the provider is re-detected from the final URL — **and
+  oEmbed is asked a second time with the resolved URL**. This is the real TikTok
+  path: the app shares `vm.tiktok.com/…`, whose oEmbed endpoint rejects the short
+  form, so without the retry every TikTok tile would fall back to the og: title
+  ("TikTok") instead of the caption and creator. oEmbed wins that merge.
 
 ### Security boundary
 
@@ -141,7 +164,8 @@ what saves a bare `/share`.
 
 ## Not built
 
-- Browser extension (toolbar button, right-click "Save to Nexow").
+- Publishing the extension to the Chrome Web Store (it loads unpacked today).
+- An iOS Shortcut published as an iCloud link (the recipe above is manual).
 - `POST`/multipart share target, which would accept **images and videos** shared
   from the gallery straight into the existing `image`/`video` item kinds.
 - Thumbnail caching into the `profile-posts` bucket (today the remote thumbnail

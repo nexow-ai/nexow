@@ -11,7 +11,7 @@
 import { notify } from '~/utils/notify'
 import { firstUrlIn, linkDisplayTitle, linkProviderIcon, linkProviderLabel } from '~/utils/community/boardLink'
 import type { SharePayload } from '~/composables/community/useShareTarget'
-import type { BoardLinkMeta, ProfileBoard } from '~/types/boards'
+import type { BoardLinkMeta, ProfileBoard, ProfileBoardItem } from '~/types/boards'
 
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
@@ -25,6 +25,13 @@ const preview = ref<BoardLinkMeta | null>(null)
 const resolving = ref(false)
 const savingTo = ref<string | null>(null)
 const savedTo = ref<ProfileBoard | null>(null)
+/** The row we inserted, kept so Undo can take it back off the board. Null when
+ *  the link was already there (nothing of ours to undo). */
+const savedItem = ref<ProfileBoardItem | null>(null)
+const undoing = ref(false)
+/** Auto-save fires at most once per visit — after an undo or a manual pick the
+ *  user is driving, and re-saving behind them would be hostile. */
+const autoSaveSpent = ref(false)
 const pasteDraft = ref('')
 const newTitle = ref('')
 const creating = ref(false)
@@ -93,7 +100,7 @@ async function saveTo(board: ProfileBoard) {
   const url = sharedUrl.value
   if (!url || savingTo.value) return
   savingTo.value = board.id
-  const { error } = await boardsStore.addLinkItem(board.id, url, preview.value)
+  const { item, error } = await boardsStore.addLinkItem(board.id, url, preview.value)
   savingTo.value = null
 
   if (error === 'notSignedIn') return
@@ -101,6 +108,7 @@ async function saveTo(board: ProfileBoard) {
     notify({ level: 'info', title: t('community.saveLink.alreadySaved', { board: board.title }) })
     shareTarget.rememberBoard(board.id)
     shareTarget.clearPending()
+    savedItem.value = null
     savedTo.value = board
     return
   }
@@ -110,7 +118,49 @@ async function saveTo(board: ProfileBoard) {
   }
   shareTarget.rememberBoard(board.id)
   shareTarget.clearPending()
+  savedItem.value = item ?? null
   savedTo.value = board
+}
+
+// Land → saved, with nothing to tap. The board list is still one tap away
+// through Undo / "save to another board", so this buys a tap without taking the
+// choice away. It waits for the preview so the tile arrives complete rather
+// than as a bare URL that fills in later.
+async function maybeAutoSave() {
+  if (autoSaveSpent.value || savedTo.value || savingTo.value) return
+  if (!payload.value || !signedIn.value || resolving.value || !preview.value) return
+  const board = lastBoard.value
+  if (!board) return
+  autoSaveSpent.value = true
+  await saveTo(board)
+}
+
+watch(
+  () => [
+    !!payload.value,
+    signedIn.value,
+    resolving.value,
+    !!preview.value,
+    boardsStore.boards.value.length
+  ] as const,
+  () => { void maybeAutoSave() },
+  { immediate: true }
+)
+
+async function undoSave() {
+  const item = savedItem.value
+  if (!item || undoing.value) return
+  undoing.value = true
+  const { error } = await boardsStore.removeItem(item)
+  undoing.value = false
+  if (error && error !== 'notSignedIn') {
+    notify({ level: 'error', title: t('community.saveLink.undoFailed') })
+    return
+  }
+  autoSaveSpent.value = true
+  savedItem.value = null
+  savedTo.value = null
+  notify({ level: 'info', title: t('community.saveLink.undone') })
 }
 
 async function createAndSave() {
@@ -128,6 +178,11 @@ async function createAndSave() {
 }
 
 function shareAnother() {
+  // Keeps the save that already happened — the picker reopens to put the link
+  // on a SECOND board. Spending the auto-save here stops the watcher from
+  // immediately re-saving it to the board we just came from.
+  autoSaveSpent.value = true
+  savedItem.value = null
   savedTo.value = null
 }
 
@@ -243,6 +298,16 @@ useHead(() => ({ title: t('community.saveLink.title') }))
           {{ savedTo.visibility === 'private' ? t('community.saveLink.savedPrivate') : t('community.saveLink.savedPublic') }}
         </p>
         <div class="flex flex-wrap gap-2">
+          <UButton
+            v-if="savedItem"
+            color="neutral"
+            variant="soft"
+            icon="i-lucide-undo-2"
+            :loading="undoing"
+            @click="undoSave"
+          >
+            {{ t('community.saveLink.undo') }}
+          </UButton>
           <UButton color="neutral" variant="soft" icon="i-lucide-bookmark-plus" @click="shareAnother">
             {{ t('community.saveLink.saveElsewhere') }}
           </UButton>

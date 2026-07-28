@@ -143,6 +143,53 @@ describe('resolveLinkPreview', () => {
     await expect(resolveLinkPreview('')).rejects.toThrow()
   })
 
+  it('retries oEmbed with the resolved url — the share sheet only hands out short links', async () => {
+    // This is the real TikTok path: the app shares vm.tiktok.com/…, whose
+    // oEmbed endpoint rejects the short form outright. Only after following the
+    // redirect can we ask for the caption + creator + hosted thumbnail.
+    const called: string[] = []
+    mockFetch((url) => {
+      called.push(url)
+      if (url.includes('/oembed') && url.includes('vm.tiktok.com')) {
+        return new Response('bad url', { status: 400 })
+      }
+      if (url.includes('/oembed')) {
+        return new Response(
+          JSON.stringify({ title: 'The real caption', author_name: '@creator', thumbnail_url: 'https://p16.tiktokcdn.com/x.jpg' }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      const res = html('<meta property="og:title" content="TikTok"><meta property="og:url" content="https://www.tiktok.com/@creator/video/9">')
+      Object.defineProperty(res, 'url', { value: 'https://www.tiktok.com/@creator/video/9' })
+      return res
+    })
+
+    const preview = await resolveLinkPreview('https://vm.tiktok.com/ZMabc/')
+    expect(preview).toMatchObject({
+      provider: 'tiktok',
+      // oEmbed wins the merge — "TikTok" from og: is not a title anyone wants.
+      title: 'The real caption',
+      authorName: '@creator',
+      thumbnailUrl: 'https://p16.tiktokcdn.com/x.jpg',
+      canonicalUrl: 'https://www.tiktok.com/@creator/video/9'
+    })
+    expect(called).toHaveLength(3)
+    expect(called[2]).toContain(encodeURIComponent('https://www.tiktok.com/@creator/video/9'))
+  })
+
+  it('does not retry oEmbed when the url did not redirect anywhere', async () => {
+    const called: string[] = []
+    mockFetch((url) => {
+      called.push(url)
+      if (url.includes('/oembed')) return new Response('nope', { status: 404 })
+      return html('<meta property="og:title" content="A clip">')
+    })
+    const preview = await resolveLinkPreview('https://www.tiktok.com/@a/video/1')
+    expect(preview.title).toBe('A clip')
+    // oEmbed, page — and no pointless third call to the same endpoint.
+    expect(called).toHaveLength(2)
+  })
+
   it('re-detects the provider behind a short link and records where it landed', async () => {
     mockFetch(() => {
       const res = html('<meta property="og:title" content="A clip">')
