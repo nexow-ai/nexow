@@ -32,6 +32,12 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   // Move it out of #__nuxt now (pre-mount) so the mount doesn't destroy it.
   document.body.appendChild(splash)
+  // The template's <style> is injected inside #__nuxt too — without this move
+  // the mount destroys it, leaving the relocated splash (and the first-run
+  // cookie-consent dialog, which blocks the finish sequence) invisible and
+  // unstyled at the bottom of <body>.
+  const splashStyles = document.getElementById('nexow-splash-styles')
+  if (splashStyles) document.head.appendChild(splashStyles)
 
   // shellReady: Vue has mounted (suspense resolved) and painted at least once.
   // surfaceReady: the settled boot surface (workspace / auth wall / error) has
