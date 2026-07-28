@@ -33,6 +33,24 @@ const _overlay = new Map<string, string | null>()
 let _hydration: Promise<void> | null = null
 /** In-flight refreshVaultCache(), so a burst of remote markers costs one request. */
 let _refresh: Promise<void> | null = null
+/**
+ * When the in-flight fetch was ISSUED (ms). The single-flight join is only sound for
+ * callers whose need PREDATES the request on the wire.
+ *
+ * The bug this closes: a refresh (or the lazy first hydration) issued at T is joined
+ * by a marker-driven refresh at T+50 announcing a write another device committed at
+ * T+30. The joined response was assembled server-side BEFORE that write existed, so
+ * the peer's brand-new credential is simply absent — and since the applier's reload
+ * runs off that stale snapshot, the connection lands as `credentialsUnavailable` and
+ * stays that way (nothing re-fires; the marker has been consumed). That is exactly
+ * "I added the key on my phone and the desktop never got it".
+ *
+ * So a caller that arrives after the request was issued CHAINS a fresh fetch instead
+ * of joining. Bursts still coalesce — several markers arriving together all queue
+ * behind the same follow-up — but a request can never answer for a write that
+ * happened after it left.
+ */
+let _inFlightSince = 0
 /** Bumped by resetVaultSecretsCache(); in-flight work from an older generation
  *  discards its result instead of applying it. */
 let _gen = 0
@@ -130,6 +148,7 @@ export async function hydrateVaultCache(): Promise<void> {
     if (_server) return
     if (!_hydration) {
       const gen = _gen
+      _inFlightSince = Date.now()
       const p = listVaultSecrets()
         .then(({ secrets, undecryptable, keyFingerprint, undecryptableFingerprints }) => {
           if (gen !== _gen) return
@@ -159,19 +178,35 @@ export async function hydrateVaultCache(): Promise<void> {
  * callers warn and keep the stale-but-working cache.
  */
 export async function refreshVaultCache(): Promise<void> {
-  // Nothing cached yet: a first hydration IS the refresh, and it already shares
-  // in-flight work between callers.
-  if (!_server) return hydrateVaultCache()
-  if (_refresh) return _refresh
+  const requestedAt = Date.now()
+  // Nothing cached yet: a first hydration IS the refresh — but only if it was issued
+  // after this caller's need arose. A hydration already on the wire cannot answer for
+  // a write announced after it left (see _inFlightSince), so wait for it and then
+  // refresh on top rather than adopting its pre-write snapshot as the answer.
+  if (!_server) {
+    const staleHydration = !!_hydration && _inFlightSince <= requestedAt
+    await hydrateVaultCache()
+    if (!staleHydration) return
+  }
+  // Join only a request that was issued at/after this caller arrived; otherwise chain
+  // a fresh one behind it. Bursts still coalesce — everything arriving during the
+  // follow-up joins that follow-up.
+  if (_refresh && _inFlightSince >= requestedAt) return _refresh
+  const chained = _refresh
   const gen = _gen
   const settled = new Set(_overlay.keys())
-  const p = listVaultSecrets()
-    .then(({ secrets, undecryptable, keyFingerprint, undecryptableFingerprints }) => {
-      if (gen !== _gen) return
-      warnUndecryptable(undecryptable, keyFingerprint, undecryptableFingerprints)
-      _server = new Map(secrets.map((s) => [s.name, s.value]))
-      for (const name of settled) _overlay.delete(name)
-    })
+  const p = (async () => {
+    // Serialize behind an older request rather than racing it: two overlapping
+    // listings could otherwise land out of order and install the older map.
+    if (chained) await chained.catch(() => {})
+    if (gen !== _gen) return
+    _inFlightSince = Date.now()
+    const { secrets, undecryptable, keyFingerprint, undecryptableFingerprints } = await listVaultSecrets()
+    if (gen !== _gen) return
+    warnUndecryptable(undecryptable, keyFingerprint, undecryptableFingerprints)
+    _server = new Map(secrets.map((s) => [s.name, s.value]))
+    for (const name of settled) _overlay.delete(name)
+  })()
     .finally(() => {
       if (_refresh === p) _refresh = null
     })
