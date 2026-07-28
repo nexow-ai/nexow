@@ -19,10 +19,33 @@
 
 import type { WidgetArtifact } from '~/types/profileFeed'
 
-export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot'
+export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
 
 /** Every asset kind, for tab bars and filter chips (display order). */
-export const ASSET_KINDS: readonly AssetKind[] = ['widget', 'screen', 'workspace', 'bot'] as const
+export const ASSET_KINDS: readonly AssetKind[] = [
+  'widget',
+  'screen',
+  'workspace',
+  'bot',
+  'agent',
+  'theme'
+] as const
+
+/** The icon each kind wears everywhere it appears — catalogue tabs, share dialog,
+ *  receipts, listings. One map so a screen is never a different glyph in two
+ *  places. */
+export const ASSET_ICONS: Record<AssetKind, string> = {
+  widget: 'i-lucide-box',
+  screen: 'i-lucide-layout-dashboard',
+  workspace: 'i-lucide-layers',
+  bot: 'i-lucide-bot',
+  agent: 'i-lucide-brain-circuit',
+  theme: 'i-lucide-swatch-book'
+}
+
+/** Kinds that have no canvas/library split: installing them puts one thing in one
+ *  place (a bot in the fleet, an agent in the panel, a theme in the list). */
+export const SINGLE_TARGET_KINDS: readonly AssetKind[] = ['bot', 'agent', 'theme'] as const
 
 /** One widget inside a published screen. */
 export interface AssetWidget {
@@ -114,8 +137,41 @@ export interface BotAssetArtifact {
   delivery: string[]
 }
 
-/** Anything publishable. */
-export type AssetPayload = WidgetArtifact | ScreenArtifact | WorkspaceArtifact | BotAssetArtifact
+/**
+ * A published agent: the harness that DESCRIBES it, flattened. What identifies the
+ * author's account never appears — the cloud connection ids behind the db/broker
+ * tools, the unattended-trading consent, and the agent's accumulated memory (which
+ * lives in its own docs, not in the spec). See app/marketplace/agentAssets.ts.
+ */
+export interface AgentAssetArtifact {
+  kind: 'agent'
+  title: string
+  icon?: string
+  accent?: string
+  /** The system prompt — the substance of what the author built. */
+  instructions: string
+  model?: string
+  /** Trigger cadence ('manual' | '15m' | '1h' | '4h' | '1d'). */
+  cadence: string
+  skills: string[]
+  /** Enabled tool-family keys (ToolGrants). Nothing is granted on install without
+   *  the installer's own connections behind it. */
+  grants: string[]
+  /** Which of the six harnesses the author had switched on. */
+  harnesses: string[]
+  /** Per-harness free-text notes ({ memory: '…', knowledge: '…' }). */
+  notes?: Record<string, string>
+}
+
+/** Anything publishable. `ThemeAssetArtifact` lives in themeAssets.ts (it needs the
+ *  appearance types) and is structurally compatible with this union. */
+export type AssetPayload =
+  | WidgetArtifact
+  | ScreenArtifact
+  | WorkspaceArtifact
+  | BotAssetArtifact
+  | AgentAssetArtifact
+  | { kind: 'theme'; title: string; swatch: string[]; prefs?: unknown }
 
 // ---------------------------------------------------------------------------------
 // Previews — what the catalogue and feed render WITHOUT downloading any code.
@@ -184,9 +240,40 @@ export interface WorkspaceAssetPreview {
 /** A bot card's preview is its full payload — tiny and code-free by construction. */
 export interface BotAssetPreview extends BotAssetArtifact {
   assetId?: string
+  /** Set when the viewer hasn't bought this priced asset: params/signal are blanked. */
+  locked?: boolean
 }
 
-export type AssetPreview = WidgetArtifact | ScreenAssetPreview | WorkspaceAssetPreview | BotAssetPreview
+/** Same for agents — except a LOCKED one arrives without its instructions, which
+ *  are the part someone is paying for. */
+export interface AgentAssetPreview extends AgentAssetArtifact {
+  assetId?: string
+  locked?: boolean
+}
+
+/** A theme card's preview: the swatch always, the look only when it is unlocked. */
+export interface ThemeAssetPreview {
+  kind: 'theme'
+  title: string
+  swatch: string[]
+  prefs?: unknown
+  assetId?: string
+  locked?: boolean
+}
+
+export type AssetPreview =
+  | WidgetArtifact
+  | ScreenAssetPreview
+  | WorkspaceAssetPreview
+  | BotAssetPreview
+  | AgentAssetPreview
+  | ThemeAssetPreview
+
+/** True when a preview came back paywalled (the server stripped the product from
+ *  it). Every kind's locked preview carries the same flag. */
+export function isLockedPreview(preview: unknown): boolean {
+  return !!preview && typeof preview === 'object' && (preview as { locked?: unknown }).locked === true
+}
 
 // ---------------------------------------------------------------------------------
 // Provenance
@@ -408,6 +495,33 @@ export function parseBotArtifact(value: unknown): BotAssetArtifact | null {
   }
 }
 
+/** Narrow a published agent payload. Only the descriptive fields are read, so a
+ *  hand-crafted payload can never plant a connection id — or an unattended-trading
+ *  consent — into the installer's fleet. */
+export function parseAgentArtifact(value: unknown): AgentAssetArtifact | null {
+  if (!isObject(value) || value.kind !== 'agent') return null
+  const notes = isObject(value.notes)
+    ? Object.fromEntries(
+        Object.entries(value.notes)
+          .filter(([, v]) => typeof v === 'string' && v)
+          .map(([k, v]) => [k, String(v).slice(0, 2000)])
+      )
+    : undefined
+  return {
+    kind: 'agent',
+    title: str(value.title),
+    ...(str(value.icon) ? { icon: str(value.icon) } : {}),
+    ...(str(value.accent) ? { accent: str(value.accent) } : {}),
+    instructions: str(value.instructions),
+    ...(str(value.model) ? { model: str(value.model) } : {}),
+    cadence: str(value.cadence) || 'manual',
+    skills: strings(value.skills),
+    grants: strings(value.grants),
+    harnesses: strings(value.harnesses),
+    ...(notes && Object.keys(notes).length ? { notes } : {})
+  }
+}
+
 function parseScreenPreview(value: unknown): ScreenPreview | null {
   if (!isObject(value)) return null
   const boxes: AssetBox[] = Array.isArray(value.boxes)
@@ -438,8 +552,33 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
   if (kind === 'bot') {
     const bot = parseBotArtifact(value)
     return bot
-      ? { ...bot, ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}) }
+      ? {
+          ...bot,
+          ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+          ...(isLockedPreview(value) ? { locked: true } : {})
+        }
       : null
+  }
+  if (kind === 'agent') {
+    const agent = parseAgentArtifact(value)
+    return agent
+      ? {
+          ...agent,
+          ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+          ...(isLockedPreview(value) ? { locked: true } : {})
+        }
+      : null
+  }
+  if (kind === 'theme') {
+    if (!isObject(value)) return null
+    return {
+      kind: 'theme',
+      title: str(value.title),
+      swatch: strings(value.swatch).slice(0, 4),
+      ...(isObject(value.prefs) ? { prefs: value.prefs } : {}),
+      ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+      ...(isLockedPreview(value) ? { locked: true } : {})
+    }
   }
   if (!isObject(value)) return null
   if (kind === 'screen') {
@@ -461,17 +600,43 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
   }
 }
 
+/** What the install RPC answers when a priced asset hasn't been bought: the facts
+ *  the checkout dialog needs, and no payload. */
+export interface PaymentRequired {
+  error: 'payment_required'
+  assetId: string
+  kind: AssetKind
+  title: string
+  priceUsdc: number
+  sellerWallet: string
+  authorUsername: string
+}
+
+/** Narrow the paywall answer, or null when this isn't one. */
+export function parsePaymentRequired(value: unknown): PaymentRequired | null {
+  if (!isObject(value) || value.error !== 'payment_required') return null
+  return {
+    error: 'payment_required',
+    assetId: str(value.assetId),
+    kind: (str(value.kind) || 'widget') as AssetKind,
+    title: str(value.title),
+    priceUsdc: num(value.priceUsdc, 0),
+    sellerWallet: str(value.sellerWallet),
+    authorUsername: str(value.authorUsername)
+  }
+}
+
 /** Narrow the install RPC's response (the runnable payload + its stamps). */
 export function parseInstallResult(value: unknown): AssetInstallResult | null {
   if (!isObject(value)) return null
   const kind = value.kind
-  if (kind !== 'widget' && kind !== 'screen' && kind !== 'workspace' && kind !== 'bot') return null
+  if (!(ASSET_KINDS as readonly string[]).includes(kind as string)) return null
   if (typeof value.assetId !== 'string') return null
   const payload = value.payload
   if (!isObject(payload)) return null
   return {
     assetId: value.assetId,
-    kind,
+    kind: kind as AssetKind,
     rootId: str(value.rootId) || value.assetId,
     parentId: typeof value.parentId === 'string' ? value.parentId : null,
     version: num(value.version, 1),

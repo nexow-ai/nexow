@@ -33,6 +33,13 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).toContain('Choose your plan')
   })
 
+  it('switches to the Packs tab and shows token pack cards', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Packs').trigger('click')
+    expect(wrapper.text()).toContain('Token Packs')
+    expect(wrapper.text()).toContain('Power Chest')
+  })
+
   it('switches to the Usage tab and shows the empty usage history', async () => {
     const wrapper = await openPanel()
     await tabButton(wrapper, 'Usage').trigger('click')

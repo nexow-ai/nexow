@@ -29,6 +29,11 @@ export interface PublishInput {
   /** Post body, when also sharing to the community feed. */
   body?: string
   shareToFeed?: boolean
+  /** 0 (the default) lists it free; anything above needs a payout wallet. */
+  priceUsdc?: number
+  /** The Solana address buyers pay. Snapshotted onto the listing, and remembered on
+   *  the author's profile so the next share dialog prefills it. */
+  sellerWallet?: string | null
 }
 
 export interface PublishResult {
@@ -70,9 +75,14 @@ export function useAssetPublish() {
         p_connectors: (input.connectors ?? []) as unknown as Json,
         p_parent_id: input.parentAssetId ?? null,
         p_body: input.body?.trim() ? input.body.trim() : null,
-        p_share_to_feed: input.shareToFeed !== false
+        p_share_to_feed: input.shareToFeed !== false,
+        p_price_usdc: Math.max(0, Number(input.priceUsdc ?? 0)),
+        p_seller_wallet: input.sellerWallet?.trim() || null
       })
-      if (error) return { error: 'failed' }
+      if (error) {
+        // The one rejection worth naming: a price with nowhere to send the money.
+        return { error: /payout wallet/i.test(error.message ?? '') ? 'noWallet' : 'failed' }
+      }
       const row = Array.isArray(data) ? data[0] : null
       if (!row) return { error: 'failed' }
       return {

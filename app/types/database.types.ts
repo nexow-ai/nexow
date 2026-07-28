@@ -36,6 +36,7 @@ export interface Database {
           // and readers sanitize the snapshot anyway. Insert/Update keep Json.
           profile_theme: unknown
           storage_mode: string
+          payout_wallet: string | null
           updated_at: string
         }
         Insert: {
@@ -53,6 +54,7 @@ export interface Database {
           profile_theme_preset?: string | null
           profile_theme?: Json | null
           storage_mode?: string
+          payout_wallet?: string | null
           updated_at?: string
         }
         Update: {
@@ -70,6 +72,7 @@ export interface Database {
           profile_theme_preset?: string | null
           profile_theme?: Json | null
           storage_mode?: string
+          payout_wallet?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -164,6 +167,7 @@ export interface Database {
           url: string | null
           storage_path: string | null
           artifact: Json | null
+          meta: Json | null
           post_id: string | null
           position: number
           span_x: number
@@ -178,6 +182,7 @@ export interface Database {
           url?: string | null
           storage_path?: string | null
           artifact?: Json | null
+          meta?: Json | null
           post_id?: string | null
           position?: number
           span_x?: number
@@ -192,6 +197,7 @@ export interface Database {
           url?: string | null
           storage_path?: string | null
           artifact?: Json | null
+          meta?: Json | null
           post_id?: string | null
           position?: number
           span_x?: number
@@ -1448,6 +1454,8 @@ export interface Database {
           unlisted: boolean
           post_id: string | null
           published_at: string
+          price_usdc: number
+          seller_wallet: string
         }
         Insert: {
           id?: string
@@ -1469,9 +1477,64 @@ export interface Database {
           unlisted?: boolean
           post_id?: string | null
           published_at?: string
+          price_usdc?: number
+          seller_wallet?: string
         }
+        // The freeze trigger rejects everything else; price and payout address are
+        // the two things an author may change after publishing.
         Update: {
           unlisted?: boolean
+          price_usdc?: number
+          seller_wallet?: string
+        }
+        Relationships: []
+      }
+      marketplace_orders: {
+        Row: {
+          id: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title: string
+          seller_id: string | null
+          seller_wallet: string
+          buyer_id: string
+          amount_usdc: number
+          currency: string
+          chain: string
+          status: string
+          tx_signature: string | null
+          failure: string | null
+          created_at: string
+          paid_at: string | null
+          expires_at: string
+        }
+        // Orders are opened by create_marketplace_order and settled by the verify
+        // endpoint (service role) — never inserted from a client.
+        Insert: {
+          id?: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title?: string
+          seller_id?: string | null
+          seller_wallet: string
+          buyer_id: string
+          amount_usdc: number
+          currency?: string
+          chain?: string
+          status?: string
+          tx_signature?: string | null
+          failure?: string | null
+          created_at?: string
+          paid_at?: string | null
+          expires_at?: string
+        }
+        Update: {
+          status?: string
+          tx_signature?: string | null
+          failure?: string | null
+          paid_at?: string | null
         }
         Relationships: []
       }
@@ -1680,6 +1743,8 @@ export interface Database {
           p_parent_id?: string | null
           p_body?: string | null
           p_share_to_feed?: boolean
+          p_price_usdc?: number
+          p_seller_wallet?: string | null
         }
         Returns: {
           asset_id: string
@@ -1698,6 +1763,7 @@ export interface Database {
           p_sort?: string
           p_limit?: number
           p_offset?: number
+          p_price?: string | null
         }
         Returns: {
           asset_id: string
@@ -1721,6 +1787,51 @@ export interface Database {
           lineage_size: number
           preview: Json
           post_id: string | null
+          price_usdc: number
+          seller_wallet: string
+          owned: boolean
+        }[]
+      }
+      create_marketplace_order: {
+        Args: { p_asset_id: string }
+        Returns: Json
+      }
+      marketplace_has_asset_access: {
+        Args: { p_asset_id: string }
+        Returns: boolean
+      }
+      marketplace_my_listings: {
+        Args: Record<string, never>
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          version: number
+          title: string
+          category: string
+          price_usdc: number
+          seller_wallet: string
+          install_count: number
+          unlisted: boolean
+          published_at: string
+          sales_count: number
+          earned_usdc: number
+        }[]
+      }
+      marketplace_my_purchases: {
+        Args: Record<string, never>
+        Returns: {
+          order_id: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title: string
+          amount_usdc: number
+          status: string
+          tx_signature: string | null
+          seller_name: string
+          created_at: string
+          paid_at: string | null
         }[]
       }
       browse_marketplace_connectors: {

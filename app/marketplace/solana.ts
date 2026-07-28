@@ -1,0 +1,234 @@
+// The browser half of the payment rail: talk to Phantom, move USDC, hand back a
+// signature. Nothing here decides what anything costs — the amount and the payee
+// come from an order the server opened (create_marketplace_order), and the server
+// independently verifies the resulting transaction before anything unlocks.
+//
+// Two deliberate shapes:
+//
+//   * @solana/web3.js and @solana/spl-token are DYNAMICALLY imported. They are
+//     ~200 kB that only a buyer at checkout ever needs; loading them eagerly would
+//     tax every boot of an app most of whose users never buy anything.
+//
+//   * RPC goes through our own /api/marketplace/rpc proxy rather than straight at a
+//     public Solana endpoint. Public endpoints rate-limit and CORS-block browsers,
+//     and the proxy keeps whichever provider a deployment pays for out of the
+//     client bundle.
+//
+// Phantom submits the transaction itself (signAndSendTransaction), so the wallet —
+// not this app — is the thing holding keys and broadcasting.
+
+import { orderMemo, toBaseUnits, USDC_DECIMALS, MEMO_PROGRAM_ID } from '~/marketplace/usdc'
+
+/** Why a payment attempt stopped, in terms the checkout dialog can translate. */
+export type PayErrorCode =
+  | 'noWallet'
+  | 'rejected'
+  | 'insufficient'
+  | 'noTokenAccount'
+  | 'network'
+  | 'failed'
+
+export class PayError extends Error {
+  code: PayErrorCode
+  constructor(code: PayErrorCode, message?: string) {
+    super(message ?? code)
+    this.code = code
+    this.name = 'PayError'
+  }
+}
+
+/** The slice of Phantom's injected provider this app uses. */
+interface PhantomProvider {
+  isPhantom?: boolean
+  publicKey?: { toBase58(): string } | null
+  connect(options?: { onlyIfTrusted?: boolean }): Promise<{ publicKey: { toBase58(): string } }>
+  disconnect(): Promise<void>
+  signAndSendTransaction(tx: unknown): Promise<{ signature: string }>
+  on?(event: string, handler: (...args: unknown[]) => void): void
+}
+
+interface PhantomWindow {
+  phantom?: { solana?: PhantomProvider }
+  solana?: PhantomProvider
+}
+
+/** Phantom's provider, or null when the extension isn't there. `window.phantom.solana`
+ *  is preferred: `window.solana` is a legacy alias other wallets also claim. */
+export function phantomProvider(): PhantomProvider | null {
+  if (!import.meta.client) return null
+  const w = window as unknown as PhantomWindow
+  const injected = w.phantom?.solana ?? w.solana
+  return injected?.isPhantom ? injected : null
+}
+
+/** True when Phantom is installed in this browser. */
+export function hasPhantom(): boolean {
+  return !!phantomProvider()
+}
+
+/** Where to send someone who doesn't have it yet. */
+export const PHANTOM_INSTALL_URL = 'https://phantom.app/download'
+
+/**
+ * Connect the wallet and return its address. `silent` reconnects only if the user
+ * already trusted this site — used on mount so a returning buyer sees their wallet
+ * without a popup, and never prompts anyone who hasn't asked for it.
+ */
+export async function connectPhantom(silent = false): Promise<string | null> {
+  const provider = phantomProvider()
+  if (!provider) {
+    if (silent) return null
+    throw new PayError('noWallet')
+  }
+  try {
+    const { publicKey } = await provider.connect(silent ? { onlyIfTrusted: true } : undefined)
+    return publicKey.toBase58()
+  } catch (err) {
+    if (silent) return null
+    throw new PayError(isUserRejection(err) ? 'rejected' : 'failed', errorText(err))
+  }
+}
+
+export async function disconnectPhantom(): Promise<void> {
+  try {
+    await phantomProvider()?.disconnect()
+  } catch {
+    // Disconnecting is best-effort: the UI drops the address either way.
+  }
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+/** Phantom reports a declined popup as code 4001 (the EIP-1193 convention). */
+function isUserRejection(err: unknown): boolean {
+  const code = (err as { code?: unknown })?.code
+  if (code === 4001 || code === '4001') return true
+  return /reject|denied|cancel/i.test(errorText(err))
+}
+
+/** The JSON-RPC endpoint the browser talks to (our proxy, absolute — web3.js
+ *  requires a full URL). */
+function rpcEndpoint(): string {
+  return `${window.location.origin}/api/marketplace/rpc`
+}
+
+export interface PayInput {
+  /** Where the money goes (the listing's payout address). */
+  sellerWallet: string
+  /** Decimal USDC, exactly as the order quotes it. */
+  amount: number
+  /** Stamped into the transaction's memo so the verifier can match it. */
+  orderId: string
+  /** The USDC mint for this deployment's cluster. */
+  mint: string
+}
+
+/**
+ * Move `amount` USDC from the connected wallet to `sellerWallet` and return the
+ * transaction signature.
+ *
+ * The transaction is three instructions at most: create the seller's USDC account
+ * if they have never held any (the buyer pays that ~0.002 SOL rent — it is the only
+ * way a first-time seller can be paid at all), the checked transfer itself, and the
+ * memo carrying the order id.
+ */
+export async function payWithPhantom(input: PayInput): Promise<string> {
+  const provider = phantomProvider()
+  if (!provider) throw new PayError('noWallet')
+
+  // `buffer` is imported explicitly rather than leaning on a global: Vite does not
+  // polyfill Node globals, and the memo instruction needs real bytes.
+  const [{ Connection, PublicKey, Transaction, TransactionInstruction }, splToken, { Buffer }] =
+    await Promise.all([
+      import('@solana/web3.js'),
+      import('@solana/spl-token'),
+      import('buffer')
+    ])
+  const {
+    TOKEN_PROGRAM_ID,
+    getAssociatedTokenAddressSync,
+    createAssociatedTokenAccountInstruction,
+    createTransferCheckedInstruction
+  } = splToken
+
+  const address = await connectPhantom()
+  if (!address) throw new PayError('rejected')
+
+  const buyer = new PublicKey(address)
+  const seller = new PublicKey(input.sellerWallet)
+  const mint = new PublicKey(input.mint)
+  const units = toBaseUnits(input.amount)
+
+  const connection = new Connection(rpcEndpoint(), 'confirmed')
+
+  const buyerAta = getAssociatedTokenAddressSync(mint, buyer, false, TOKEN_PROGRAM_ID)
+  const sellerAta = getAssociatedTokenAddressSync(mint, seller, true, TOKEN_PROGRAM_ID)
+
+  // Balance first: a friendly "you need N more USDC" beats a wallet popup that
+  // fails simulation with a program error nobody can read.
+  let held = 0n
+  try {
+    const balance = await connection.getTokenAccountBalance(buyerAta)
+    held = BigInt(balance.value.amount)
+  } catch {
+    // No token account at all — the wallet has never held USDC.
+    held = 0n
+  }
+  if (held < units) throw new PayError('insufficient')
+
+  const tx = new Transaction()
+
+  // A seller who has never received USDC has no account for it yet. Creating it is
+  // idempotent-by-check here (the instruction itself would fail if it existed).
+  let sellerAtaExists = false
+  try {
+    sellerAtaExists = !!(await connection.getAccountInfo(sellerAta))
+  } catch {
+    throw new PayError('network')
+  }
+  if (!sellerAtaExists) {
+    tx.add(createAssociatedTokenAccountInstruction(buyer, sellerAta, seller, mint, TOKEN_PROGRAM_ID))
+  }
+
+  tx.add(
+    createTransferCheckedInstruction(
+      buyerAta,
+      mint,
+      sellerAta,
+      buyer,
+      units,
+      USDC_DECIMALS,
+      [],
+      TOKEN_PROGRAM_ID
+    )
+  )
+
+  // The memo is what proves this transfer settles THIS order rather than some other
+  // payment to the same seller.
+  tx.add(
+    new TransactionInstruction({
+      keys: [],
+      programId: new PublicKey(MEMO_PROGRAM_ID),
+      data: Buffer.from(orderMemo(input.orderId), 'utf8')
+    })
+  )
+
+  try {
+    const { blockhash } = await connection.getLatestBlockhash('confirmed')
+    tx.recentBlockhash = blockhash
+    tx.feePayer = buyer
+  } catch {
+    throw new PayError('network')
+  }
+
+  try {
+    const { signature } = await provider.signAndSendTransaction(tx)
+    return signature
+  } catch (err) {
+    if (isUserRejection(err)) throw new PayError('rejected')
+    if (/insufficient/i.test(errorText(err))) throw new PayError('insufficient')
+    throw new PayError('failed', errorText(err))
+  }
+}

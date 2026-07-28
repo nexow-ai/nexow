@@ -5,10 +5,15 @@
 // `browse_widget_posts`, so signed-out users can open it too.
 export function useMarketplacePanel() {
   const marketplaceOpen = usePersistedBooleanState('nexow-marketplace-open')
+  // Which tab the catalogue should show. Not persisted — it exists so another
+  // surface can send someone to the RIGHT shelf ("browse themes", "see my sales")
+  // instead of dropping them on Widgets and making them hunt.
+  const marketplaceTab = useState<string | null>('nexow-marketplace-tab', () => null)
 
-  function openMarketplace() {
+  function openMarketplace(tab?: string) {
+    if (tab) marketplaceTab.value = tab
     marketplaceOpen.value = true
   }
 
-  return { marketplaceOpen, openMarketplace }
+  return { marketplaceOpen, marketplaceTab, openMarketplace }
 }

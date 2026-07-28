@@ -11,6 +11,8 @@
     "@nuxt/ui": "^4.8.2",
     "@nuxtjs/i18n": "^10.4.0",
     "@nuxtjs/supabase": "^2.0.9",
+    "@solana/spl-token": "^0.4.9",
+    "@solana/web3.js": "^1.98.0",
     "ccxt": "^4.5.69",
     "codemirror": "^6.0.2",
     "idb": "^8.0.3",
@@ -28,6 +30,7 @@
   "private": true,
   "scripts": {
     "build": "NODE_OPTIONS='--max-old-space-size=4096' nuxt cleanup && rm -rf .wrangler && nuxt build --preset cloudflare_module",
+    "build:bun": "NODE_OPTIONS='--max-old-space-size=4096' nuxt cleanup && nuxt build --preset bun",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",

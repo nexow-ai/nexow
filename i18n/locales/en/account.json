@@ -170,8 +170,40 @@
     },
     "tabUsage": "Usage",
     "tabNotices": "Notices",
+    "tabTokenPacks": "Packs",
     "tabPlans": "Plans",
     "tabSecurity": "Security",
+    "tokenPacks": {
+      "heading": "Token Packs",
+      "subheading": "Grab a pack, power up your AI, and keep building. Credits last about a year.",
+      "balance": "Your stash",
+      "credits": "credits",
+      "buy": "Claim pack",
+      "buying": "Opening…",
+      "perK": "{price} / 1K",
+      "bonus": "+{pct}% bonus",
+      "bestValue": "Best value",
+      "footnote": "Secure Stripe checkout. Credits land in your balance as soon as payment completes.",
+      "signIn": "Sign in to buy",
+      "tiers": {
+        "cr20k": {
+          "name": "Starter Pouch",
+          "tagline": "Dip your toes in."
+        },
+        "cr75k": {
+          "name": "Boost Satchel",
+          "tagline": "Room to experiment."
+        },
+        "cr250k": {
+          "name": "Power Chest",
+          "tagline": "Serious build fuel."
+        },
+        "cr750k": {
+          "name": "Legend Vault",
+          "tagline": "Go all-in."
+        }
+      }
+    },
     "notices": {
       "hint": "Every notification the app has shown on this device, newest first.",
       "empty": "No notices yet",
@@ -219,6 +251,31 @@
       "sendFailed": "Could not send your message.",
       "actionFailed": "Something went wrong. Please try again.",
       "react": "React with {emoji}",
+      "emoji": {
+        "open": "Emoji & stickers",
+        "more": "More reactions",
+        "recent": "Recent",
+        "stickers": "Stickers",
+        "sendSticker": "Send sticker {sticker}",
+        "groups": {
+          "smileys": "Smileys",
+          "gestures": "Gestures",
+          "hearts": "Hearts",
+          "animals": "Animals & nature",
+          "food": "Food & drink",
+          "activity": "Activity",
+          "travel": "Travel & places",
+          "objects": "Objects",
+          "markets": "Markets",
+          "symbols": "Symbols"
+        },
+        "packs": {
+          "reactions": "Reactions",
+          "markets": "Markets",
+          "vibes": "Vibes",
+          "love": "Love"
+        }
+      },
       "follow": "Follow",
       "unfollow": "Unfollow",
       "removeContact": "Remove contact",
@@ -811,6 +868,51 @@
         "tornTitle": "A restore was interrupted",
         "tornBody": "This device may hold half-replaced data. Restoring a copy below will put it back into a known-good state.",
         "flushFailed": "The restored data could not reach the cloud, so nothing was restored. Check your connection and try again."
+      }
+    },
+    "appLock": {
+      "title": "App Lock",
+      "statusOn": "On",
+      "statusOff": "Off",
+      "description": "Cover this device's app with a frosted-glass lock screen that only your 4-digit PIN removes. While locked, the key that encrypts your stored API keys, connection credentials and saved sessions is itself sealed under the PIN — nothing on this device can decrypt them.",
+      "forgetWarning": "There is no PIN recovery. Forgetting it means erasing the stored keys and signing this device out.",
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "changePin": "Change PIN",
+      "lockNow": "Lock now",
+      "enabledToast": "App Lock is on — your stored keys are sealed under your PIN",
+      "changedToast": "PIN updated",
+      "disabledToast": "App Lock is off",
+      "pad": {
+        "backspace": "Delete last digit"
+      },
+      "overlay": {
+        "title": "Nexow is locked",
+        "subtitle": "Enter your 4-digit PIN",
+        "wrong": "Wrong PIN — try again",
+        "cooldown": "Too many attempts — try again in {s}s",
+        "forgot": "Forgot PIN?",
+        "forgotTitle": "Forgot your PIN?",
+        "forgotBody": "The PIN protects the encryption key for everything stored on this device. There is no recovery — the only way past the lock without it is to erase what it protects.",
+        "forgotLoseKeys": "Stored API keys, connection credentials and saved sessions on this device are permanently erased.",
+        "forgotSignOut": "This device is signed out. Your cloud data stays safe behind your account password.",
+        "forgotConfirm": "Erase keys & sign out",
+        "forgotWiping": "Erasing…",
+        "forgotCancel": "Go back"
+      },
+      "dialog": {
+        "enableTitle": "Set your PIN",
+        "changeTitle": "Change your PIN",
+        "disableTitle": "Turn off App Lock",
+        "step": {
+          "current": "Enter your current PIN",
+          "new": "Choose a 4-digit PIN",
+          "confirm": "Enter it again to confirm"
+        },
+        "mismatch": "The PINs didn't match — choose again",
+        "failed": "Something went wrong — try again",
+        "securing": "Securing your keys…",
+        "cancel": "Cancel"
       }
     },
     "privacy": {

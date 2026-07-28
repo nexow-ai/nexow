@@ -257,7 +257,8 @@ describe('parseInstallResult + originFromInstall', () => {
 
   it('rejects responses missing the essentials', () => {
     expect(parseInstallResult(null)).toBeNull()
-    expect(parseInstallResult({ ...raw, kind: 'theme' })).toBeNull()
+    // 'theme' IS a kind now — the guard rejects kinds this build cannot install.
+    expect(parseInstallResult({ ...raw, kind: 'plugin' })).toBeNull()
     expect(parseInstallResult({ ...raw, assetId: 42 })).toBeNull()
     expect(parseInstallResult({ ...raw, payload: null })).toBeNull()
   })

@@ -6,8 +6,13 @@
 // marketplace_asset_install, which is also what counts the download.
 
 import type { Database } from '~/types/database.types'
-import type { AssetHistoryNode, AssetInstallResult, AssetKind } from '~/marketplace/assetTypes'
-import { parseInstallResult } from '~/marketplace/assetTypes'
+import type {
+  AssetHistoryNode,
+  AssetInstallResult,
+  AssetKind,
+  PaymentRequired
+} from '~/marketplace/assetTypes'
+import { parseInstallResult, parsePaymentRequired } from '~/marketplace/assetTypes'
 
 /** A catalogue row, flattened (deep Database index types blow up template inference). */
 export interface CatalogueAsset {
@@ -32,6 +37,12 @@ export interface CatalogueAsset {
   lineageSize: number
   preview: unknown
   postId: string | null
+  /** 0 for a free listing; otherwise what installing it costs in USDC. */
+  priceUsdc: number
+  /** The Solana address a purchase pays. Empty on free listings. */
+  sellerWallet: string
+  /** The viewer may install it: free, theirs, or already bought. */
+  owned: boolean
 }
 
 export interface BrowseOptions {
@@ -42,6 +53,40 @@ export interface BrowseOptions {
   sort?: 'installs' | 'recent'
   limit?: number
   offset?: number
+  /** 'free' / 'paid' narrow the catalogue to one side of the price line. */
+  price?: 'free' | 'paid' | null
+}
+
+/** One of the caller's own listings, with what it has earned. */
+export interface MyListing {
+  assetId: string
+  kind: AssetKind
+  rootId: string
+  version: number
+  title: string
+  category: string
+  priceUsdc: number
+  sellerWallet: string
+  installCount: number
+  unlisted: boolean
+  publishedAt: string
+  salesCount: number
+  earnedUsdc: number
+}
+
+/** One of the caller's purchases. */
+export interface MyPurchase {
+  orderId: string
+  assetId: string
+  rootId: string
+  kind: AssetKind
+  title: string
+  amountUsdc: number
+  status: string
+  txSignature: string | null
+  sellerName: string
+  createdAt: string
+  paidAt: string | null
 }
 
 export function useMarketplaceAssets() {
@@ -55,7 +100,8 @@ export function useMarketplaceAssets() {
       p_connector: options.connector ?? null,
       p_sort: options.sort ?? 'installs',
       p_limit: options.limit ?? 24,
-      p_offset: options.offset ?? 0
+      p_offset: options.offset ?? 0,
+      p_price: options.price ?? null
     })
     if (error || !data) return []
     return data.map((row) => ({
@@ -79,7 +125,10 @@ export function useMarketplaceAssets() {
       isRemake: row.is_remake,
       lineageSize: row.lineage_size,
       preview: row.preview,
-      postId: row.post_id
+      postId: row.post_id,
+      priceUsdc: Number(row.price_usdc ?? 0),
+      sellerWallet: row.seller_wallet ?? '',
+      owned: row.owned !== false
     }))
   }
 
@@ -89,11 +138,85 @@ export function useMarketplaceAssets() {
     return error || !data ? [] : data
   }
 
-  /** Pull the runnable payload + stamps (and count the install). */
+  /** Pull the runnable payload + stamps (and count the install). A PRICED asset the
+   *  caller hasn't bought comes back as the paywall answer instead — see
+   *  `fetchForInstallOrPrice` when the caller wants to tell the two apart. */
   async function fetchForInstall(assetId: string): Promise<AssetInstallResult | null> {
     const { data, error } = await supabase.rpc('marketplace_asset_install', { p_asset_id: assetId })
     if (error) return null
     return parseInstallResult(data)
+  }
+
+  /** The same call, keeping the paywall answer instead of collapsing it to null —
+   *  what the catalogue uses to open checkout rather than show a failure. */
+  async function fetchForInstallOrPrice(
+    assetId: string
+  ): Promise<{ result?: AssetInstallResult; payment?: PaymentRequired }> {
+    const { data, error } = await supabase.rpc('marketplace_asset_install', { p_asset_id: assetId })
+    if (error) return {}
+    const payment = parsePaymentRequired(data)
+    if (payment) return { payment }
+    const result = parseInstallResult(data)
+    return result ? { result } : {}
+  }
+
+  /** Everything the caller has published, with sales and earnings per listing. */
+  async function myListings(): Promise<MyListing[]> {
+    const { data, error } = await supabase.rpc('marketplace_my_listings')
+    if (error || !data) return []
+    return data.map((row) => ({
+      assetId: row.asset_id,
+      kind: row.kind as AssetKind,
+      rootId: row.root_id,
+      version: row.version,
+      title: row.title,
+      category: row.category,
+      priceUsdc: Number(row.price_usdc ?? 0),
+      sellerWallet: row.seller_wallet ?? '',
+      installCount: row.install_count,
+      unlisted: row.unlisted,
+      publishedAt: row.published_at,
+      salesCount: Number(row.sales_count ?? 0),
+      earnedUsdc: Number(row.earned_usdc ?? 0)
+    }))
+  }
+
+  /** Everything the caller has bought (settled and still-open orders). */
+  async function myPurchases(): Promise<MyPurchase[]> {
+    const { data, error } = await supabase.rpc('marketplace_my_purchases')
+    if (error || !data) return []
+    return data.map((row) => ({
+      orderId: row.order_id,
+      assetId: row.asset_id,
+      rootId: row.root_id,
+      kind: row.kind as AssetKind,
+      title: row.title,
+      amountUsdc: Number(row.amount_usdc ?? 0),
+      status: row.status,
+      txSignature: row.tx_signature,
+      sellerName: row.seller_name,
+      createdAt: row.created_at,
+      paidAt: row.paid_at
+    }))
+  }
+
+  /**
+   * Reprice (or repoint) one of the caller's own listings. Only these two columns
+   * are mutable — the freeze trigger rejects any attempt to rewrite what the asset
+   * IS, and RLS confines the update to rows the caller authored.
+   */
+  async function updateListing(
+    assetId: string,
+    patch: { priceUsdc?: number; sellerWallet?: string; unlisted?: boolean }
+  ): Promise<boolean> {
+    const update: Database['public']['Tables']['marketplace_assets']['Update'] = {
+      ...(patch.priceUsdc !== undefined ? { price_usdc: patch.priceUsdc } : {}),
+      ...(patch.sellerWallet !== undefined ? { seller_wallet: patch.sellerWallet } : {}),
+      ...(patch.unlisted !== undefined ? { unlisted: patch.unlisted } : {})
+    }
+    if (!Object.keys(update).length) return true
+    const { error } = await supabase.from('marketplace_assets').update(update).eq('id', assetId)
+    return !error
   }
 
   /** Every version sharing this asset's lineage, oldest first. */
@@ -117,5 +240,14 @@ export function useMarketplaceAssets() {
     }))
   }
 
-  return { browse, connectors, fetchForInstall, history }
+  return {
+    browse,
+    connectors,
+    fetchForInstall,
+    fetchForInstallOrPrice,
+    history,
+    myListings,
+    myPurchases,
+    updateListing
+  }
 }

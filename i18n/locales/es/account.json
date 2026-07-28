@@ -170,8 +170,40 @@
     },
     "tabUsage": "Uso",
     "tabNotices": "Avisos",
+    "tabTokenPacks": "Packs",
     "tabPlans": "Planes",
     "tabSecurity": "Seguridad",
+    "tokenPacks": {
+      "heading": "Packs de tokens",
+      "subheading": "Elige un pack, potencia tu IA y sigue creando. Los créditos duran unos doce meses.",
+      "balance": "Tu botín",
+      "credits": "créditos",
+      "buy": "Reclamar pack",
+      "buying": "Abriendo…",
+      "perK": "{price} / 1K",
+      "bonus": "+{pct}% bonus",
+      "bestValue": "Mejor valor",
+      "footnote": "Pago seguro con Stripe. Los créditos aparecen en tu saldo en cuanto se complete el pago.",
+      "signIn": "Inicia sesión para comprar",
+      "tiers": {
+        "cr20k": {
+          "name": "Bolsa Inicial",
+          "tagline": "Para empezar."
+        },
+        "cr75k": {
+          "name": "Mochila Boost",
+          "tagline": "Espacio para experimentar."
+        },
+        "cr250k": {
+          "name": "Cofre Power",
+          "tagline": "Combustible de verdad."
+        },
+        "cr750k": {
+          "name": "Bóveda Legend",
+          "tagline": "A por todas."
+        }
+      }
+    },
     "notices": {
       "hint": "Todas las notificaciones que la app ha mostrado en este dispositivo, las más recientes primero.",
       "empty": "Aún no hay avisos",
@@ -219,6 +251,31 @@
       "sendFailed": "No se pudo enviar tu mensaje.",
       "actionFailed": "Algo salió mal. Inténtalo de nuevo.",
       "react": "Reaccionar con {emoji}",
+      "emoji": {
+        "open": "Emojis y stickers",
+        "more": "Más reacciones",
+        "recent": "Recientes",
+        "stickers": "Stickers",
+        "sendSticker": "Enviar sticker {sticker}",
+        "groups": {
+          "smileys": "Caras",
+          "gestures": "Gestos",
+          "hearts": "Corazones",
+          "animals": "Animales y naturaleza",
+          "food": "Comida y bebida",
+          "activity": "Actividad",
+          "travel": "Viajes y lugares",
+          "objects": "Objetos",
+          "markets": "Mercados",
+          "symbols": "Símbolos"
+        },
+        "packs": {
+          "reactions": "Reacciones",
+          "markets": "Mercados",
+          "vibes": "Vibras",
+          "love": "Amor"
+        }
+      },
       "follow": "Seguir",
       "unfollow": "Dejar de seguir",
       "removeContact": "Eliminar contacto",
@@ -811,6 +868,51 @@
         "tornTitle": "Se interrumpió una restauración",
         "tornBody": "Este dispositivo puede tener datos reemplazados a medias. Restaurar una copia lo devolverá a un estado correcto.",
         "flushFailed": "Los datos restaurados no pudieron llegar a la nube, así que no se restauró nada. Comprueba tu conexión e inténtalo de nuevo."
+      }
+    },
+    "appLock": {
+      "title": "Bloqueo de la app",
+      "statusOn": "Activado",
+      "statusOff": "Desactivado",
+      "description": "Cubre la app de este dispositivo con una pantalla de bloqueo de cristal esmerilado que solo tu PIN de 4 dígitos puede quitar. Mientras está bloqueada, la clave que cifra tus claves API, credenciales de conexión y sesiones guardadas queda sellada bajo el PIN: nada en este dispositivo puede descifrarlas.",
+      "forgetWarning": "No hay recuperación del PIN. Olvidarlo implica borrar las claves guardadas y cerrar la sesión de este dispositivo.",
+      "enable": "Activar",
+      "disable": "Desactivar",
+      "changePin": "Cambiar PIN",
+      "lockNow": "Bloquear ahora",
+      "enabledToast": "Bloqueo activado: tus claves quedan selladas bajo tu PIN",
+      "changedToast": "PIN actualizado",
+      "disabledToast": "Bloqueo desactivado",
+      "pad": {
+        "backspace": "Borrar el último dígito"
+      },
+      "overlay": {
+        "title": "Nexow está bloqueado",
+        "subtitle": "Introduce tu PIN de 4 dígitos",
+        "wrong": "PIN incorrecto: inténtalo de nuevo",
+        "cooldown": "Demasiados intentos: vuelve a intentarlo en {s}s",
+        "forgot": "¿Olvidaste el PIN?",
+        "forgotTitle": "¿Olvidaste tu PIN?",
+        "forgotBody": "El PIN protege la clave de cifrado de todo lo guardado en este dispositivo. No hay recuperación: la única forma de pasar el bloqueo sin él es borrar lo que protege.",
+        "forgotLoseKeys": "Las claves API, credenciales de conexión y sesiones guardadas en este dispositivo se borran de forma permanente.",
+        "forgotSignOut": "Se cierra la sesión de este dispositivo. Tus datos en la nube siguen protegidos por la contraseña de tu cuenta.",
+        "forgotConfirm": "Borrar claves y cerrar sesión",
+        "forgotWiping": "Borrando…",
+        "forgotCancel": "Volver"
+      },
+      "dialog": {
+        "enableTitle": "Configura tu PIN",
+        "changeTitle": "Cambia tu PIN",
+        "disableTitle": "Desactivar el bloqueo",
+        "step": {
+          "current": "Introduce tu PIN actual",
+          "new": "Elige un PIN de 4 dígitos",
+          "confirm": "Repítelo para confirmar"
+        },
+        "mismatch": "Los PIN no coinciden: elige de nuevo",
+        "failed": "Algo salió mal: inténtalo de nuevo",
+        "securing": "Protegiendo tus claves…",
+        "cancel": "Cancelar"
       }
     },
     "privacy": {

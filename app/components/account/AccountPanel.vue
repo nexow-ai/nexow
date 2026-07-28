@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The account side panel shell: header + the Reputation / Usage / Plans tab bar
-// and the active tab body (mirrors LibraryPanel). Security lives in Settings;
-// the editable profile lives in Community → You.
+// The account side panel shell: header + Reputation / Usage / Notices / Packs /
+// Plans tab bar and the active tab body (mirrors LibraryPanel). Security lives
+// in Settings; the editable profile lives in Community → You.
 import type { AccountPanelTab } from '~/composables/ui-chrome/useAccount'
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
@@ -70,6 +70,7 @@ const tabItems = computed(() => [
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
+  { value: 'tokenPacks', label: t('account.tabTokenPacks'), icon: 'i-lucide-package' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
@@ -143,6 +144,7 @@ const tabItems = computed(() => [
         <AccountReputationTab v-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />
+        <AccountTokenPacksTab v-else-if="tab === 'tokenPacks'" />
         <AccountPlansTab v-else />
       </div>
     </div>
