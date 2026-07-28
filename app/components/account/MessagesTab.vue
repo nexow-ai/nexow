@@ -80,6 +80,7 @@ function closeChat() {
     <AccountMessagesGroupChat
       v-else-if="activeGroup"
       :group="activeGroup"
+      :crt="crt"
       @back="activeGroup = null"
     />
 

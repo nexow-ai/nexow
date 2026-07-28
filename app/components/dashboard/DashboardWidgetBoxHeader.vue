@@ -50,7 +50,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
+    class="no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
     :class="[
       headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       // `touch-none` claims the touch so the drag isn't stolen by a scroll — but

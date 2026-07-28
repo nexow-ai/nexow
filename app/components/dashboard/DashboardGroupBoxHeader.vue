@@ -52,7 +52,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
+    class="no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
     :class="[
       group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
       // Only claim the touch when the box can actually be dragged — see the same

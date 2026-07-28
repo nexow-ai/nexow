@@ -781,7 +781,7 @@ function confirmRemoveWidget() {
     @drop.prevent="(e) => { if (!showDropShield) onDrop(e) }"
   >
     <div
-      class="relative"
+      class="no-callout relative"
       :style="scrollContentStyle"
       @pointerdown.self="onCanvasPointerDownWithPress"
       @contextmenu.self.prevent="onCanvasContextMenu"

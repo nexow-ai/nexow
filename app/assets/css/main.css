@@ -56,6 +56,15 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Surfaces where a long press opens our own context menu (see useLongPress).
+   iOS otherwise races it with the native selection callout, which swallows the
+   press and leaves the menu unreachable — the reason those menus didn't exist on
+   an iPhone at all. Scoped to canvas chrome on purpose: long-press-to-copy has to
+   keep working everywhere text is the point (chat, community, code). */
+.no-callout {
+  -webkit-touch-callout: none;
+}
+
 /* Thin, unobtrusive scrollbars that fade into the surface and pick up the
    Nuxt UI muted token so they read well in both light and dark mode. */
 * {
