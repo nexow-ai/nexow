@@ -2,7 +2,7 @@
   "marketplace": {
     "title": "Mercado",
     "close": "Cerrar mercado",
-    "searchPlaceholder": "Buscar widgets, etiquetas, creadores…",
+    "searchPlaceholder": "Busca en el marketplace, etiquetas, creadores…",
     "sortLabel": "Ordenar por",
     "connectorLabel": "Conector",
     "allConnectors": "Todos los conectores",
@@ -19,7 +19,7 @@
       "agent": "Ningún agente coincide — prueba otra categoría o búsqueda.",
       "theme": "Ningún tema coincide — prueba otra categoría o búsqueda."
     },
-    "loadMore": "Ver más widgets",
+    "loadMore": "Mostrar más",
     "publish": {
       "title": "Compartir {name}",
       "summaryScreen": "{widgets} widgets en esta pantalla",

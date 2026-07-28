@@ -2,7 +2,7 @@
   "marketplace": {
     "title": "Marketplace",
     "close": "Close marketplace",
-    "searchPlaceholder": "Search widgets, tags, creators…",
+    "searchPlaceholder": "Search the marketplace, tags, creators…",
     "sortLabel": "Sort by",
     "connectorLabel": "Connector",
     "allConnectors": "All connectors",
@@ -19,7 +19,7 @@
       "agent": "No agents match — try another category or search.",
       "theme": "No themes match — try another category or search."
     },
-    "loadMore": "Show more widgets",
+    "loadMore": "Show more",
     "publish": {
       "title": "Share {name}",
       "summaryScreen": "{widgets} widgets on this screen",
