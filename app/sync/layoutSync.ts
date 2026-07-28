@@ -35,6 +35,9 @@ export const WORKSPACES_OWNER_KEY = 'nexow:workspaces:owner:v1'
 
 let _uid: string | null = null
 let _adopt: ((blob: WorkspacesBlob) => void) | null = null
+/** Fresh-canvas factory (see startLayoutSync), kept so a LATE reconcile can seed
+ *  through the same path the boot reconcile uses. */
+let _makeDefault: (() => WorkspacesBlob) | null = null
 let _channel: RealtimeChannel | null = null
 let _channelSeq = 0
 let _pushTimer: ReturnType<typeof setTimeout> | null = null
@@ -71,10 +74,23 @@ function cacheLocally(blob: WorkspacesBlob): void {
   })
 }
 
+/** Is this row's payload a layout we can actually put on the canvas? An empty
+ *  workspaces array counts as NOT usable: normalize() indexes workspaces[0], and the
+ *  app never legitimately produces a zero-workspace tree (see the RPC's guard). */
+function usableLayout(layout: WorkspacesBlob | undefined): layout is WorkspacesBlob {
+  return !!layout && Array.isArray(layout.workspaces) && layout.workspaces.length > 0
+}
+
 function adoptRemote(row: { layout?: unknown; rev?: number | null }): void {
   const layout = row.layout as WorkspacesBlob | undefined
-  if (!layout || !Array.isArray(layout.workspaces)) return
+  // Track the rev even when the payload is unusable. The rev is the row's CAS
+  // identity, independent of whether we can read its content — and leaving it at 0
+  // used to LOCK THE DEVICE OUT permanently: every push went down the "I believe no
+  // row exists" insert path, hit the conflict, came back as a loss, and failed to
+  // adopt all over again. The layout then lived in memory only and died on reload.
+  // Tracking it lets this device overwrite the corrupt row and heal the account.
   _rev = Number(row.rev ?? _rev)
+  if (!usableLayout(layout)) return
   _lastPushedJson = JSON.stringify(layout)
   cacheLocally(layout)
   _adopt?.(layout)
@@ -123,6 +139,47 @@ async function refetchLayoutRow(): Promise<boolean> {
   return true
 }
 
+/**
+ * Publish the device's cached layout as the account's first cloud row.
+ *
+ * Runs when we have PROVEN there is no authoritative row — at boot, and again when a
+ * retried reconcile finally succeeds and still finds none. That second caller matters:
+ * pushes are refused while unreconciled, so everything the user did during a failed-
+ * fetch session exists only in localStorage. Without seeding here it would stay there
+ * until the next mutation happened to fire — and a reload in between would look like
+ * the work was never saved.
+ */
+function seedFromDeviceCache(uid: string): void {
+  if (!import.meta.client) return
+  try {
+    const owner = localStorage.getItem(WORKSPACES_OWNER_KEY)
+    const raw = localStorage.getItem(WORKSPACES_KEY)
+    if (raw && (!owner || owner === uid)) {
+      // First cutover for this account: seed the row from the device cache so
+      // the existing workspace becomes the cloud truth. (No recorded owner =
+      // a pre-stamp cache — the single-account legacy case.)
+      queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
+    } else if (raw) {
+      // The cache belongs to ANOTHER account and this one is brand-new.
+      // Seeding would leak the previous account's screens and widget frames
+      // into this account — start from a fresh default instead. The canvas
+      // already painted the stale cache (useDashboards' synchronous boot
+      // read), so adopt the default in place rather than waiting for a reload.
+      const fresh = _makeDefault?.()
+      if (fresh) {
+        cacheLocally(fresh)
+        _adopt?.(fresh)
+        queueLayoutPush(fresh)
+      } else {
+        withMirrorSuppressed(() => localStorage.removeItem(WORKSPACES_KEY))
+      }
+    }
+    withMirrorSuppressed(() => safeLocalSet(WORKSPACES_OWNER_KEY, uid))
+  } catch {
+    /* unreadable cache — the first real mutation will seed instead */
+  }
+}
+
 /** Keep re-reading the authoritative row after a failed initial fetch. Until one
  *  succeeds this device stays read-only (see `_reconciled`), so recovering matters:
  *  otherwise the user's layout changes are held in memory for the whole session. */
@@ -132,11 +189,15 @@ function scheduleReconcileRetry(uid: string): void {
     _reconcileTimer = null
     void (async () => {
       if (_uid !== uid || _reconciled) return
+      const hadRow = _rev > 0
       const ok = await refetchLayoutRow()
       if (!ok) {
         scheduleReconcileRetry(uid)
         return
       }
+      // Reconciled at last, and the account has no layout row: this device's cache is
+      // the only copy of everything done during the read-only session — seed it.
+      if (!hadRow && _rev === 0) seedFromDeviceCache(uid)
       // Anything the user changed while we were read-only can now be pushed.
       void flushLayoutPush()
     })()
@@ -150,6 +211,12 @@ export function queueLayoutPush(blob: WorkspacesBlob): void {
   if (!_uid) return
   // Never let a device that hasn't read the authoritative row overwrite it.
   if (!_reconciled) return
+  // Never publish a zero-workspace tree. The app cannot legitimately produce one
+  // (createDefaultState makes two, normalize keeps ≥1 screen each, removeWorkspace
+  // refuses the last), so an empty blob here means local corruption or a torn read —
+  // and publishing it would spread that damage to every device. The canvas keeps
+  // whatever it has; the RPC enforces the same rule server-side for older clients.
+  if (!usableLayout(blob)) return
   if (JSON.stringify(blob) === _lastPushedJson) return
   _pending = blob
   if (_pushTimer) clearTimeout(_pushTimer)
@@ -252,6 +319,7 @@ export async function startLayoutSync(
   if (!uid) return
   _uid = uid
   _adopt = adopt
+  _makeDefault = makeDefault ?? null
 
   const client = syncClient()
   if (!client) return
@@ -268,35 +336,7 @@ export async function startLayoutSync(
     // No row for this account yet. We now KNOW the cloud state (it's empty), so pushing
     // is safe; the CAS insert path (expected rev 0) tolerates a concurrent seeder.
     _reconciled = true
-    if (import.meta.client) {
-      try {
-        const owner = localStorage.getItem(WORKSPACES_OWNER_KEY)
-        const raw = localStorage.getItem(WORKSPACES_KEY)
-        if (raw && (!owner || owner === uid)) {
-          // First cutover for this account: seed the row from the device cache so
-          // the existing workspace becomes the cloud truth. (No recorded owner =
-          // a pre-stamp cache — the single-account legacy case.)
-          queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
-        } else if (raw) {
-          // The cache belongs to ANOTHER account and this one is brand-new.
-          // Seeding would leak the previous account's screens and widget frames
-          // into this account — start from a fresh default instead. The canvas
-          // already painted the stale cache (useDashboards' synchronous boot
-          // read), so adopt the default in place rather than waiting for a reload.
-          const fresh = makeDefault?.()
-          if (fresh) {
-            cacheLocally(fresh)
-            _adopt?.(fresh)
-            queueLayoutPush(fresh)
-          } else {
-            withMirrorSuppressed(() => localStorage.removeItem(WORKSPACES_KEY))
-          }
-        }
-        withMirrorSuppressed(() => safeLocalSet(WORKSPACES_OWNER_KEY, uid))
-      } catch {
-        /* unreadable cache — the first real mutation will seed instead */
-      }
-    }
+    seedFromDeviceCache(uid)
   } else if (error) {
     // Do NOT set _reconciled: this device does not know the cloud state, so it must not
     // be allowed to define it. The canvas still works from the warm-boot cache; pushes
@@ -448,6 +488,7 @@ export function stopLayoutSync(): void {
   }
   _uid = null
   _adopt = null
+  _makeDefault = null
   _pending = null
   _lastPushedJson = ''
   _rev = 0

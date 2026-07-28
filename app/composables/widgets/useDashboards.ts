@@ -39,6 +39,7 @@ import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoH
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
+import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
 
 export interface Widget {
   id: string
@@ -769,9 +770,11 @@ export function useDashboards() {
    *  wide) would itself violate that minimum and flip the canvas straight into
    *  the flex-wrap reflow, where it renders as a ~100px sliver — the "tiny
    *  widget at the top" trap on phones. Placement skips that fallback and
-   *  splits the largest widget instead (see nextSlotGeometry's avoidTiny). */
+   *  splits the largest widget instead (see nextSlotGeometry's avoidTiny).
+   *  A phone is always reflowing whatever the pref says, so it falls into the
+   *  same trap with the pref off — hence the device check alongside it. */
   function avoidTinySlot(): boolean {
-    return (MIN_WIDGET_WIDTHS[appearancePrefs.value.minWidgetWidth] ?? 0) > MIN_PX.w
+    return (MIN_WIDGET_WIDTHS[appearancePrefs.value.minWidgetWidth] ?? 0) > MIN_PX.w || isPhoneViewport()
   }
 
   function getDashboard(id?: string) {

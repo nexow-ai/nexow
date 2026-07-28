@@ -371,3 +371,73 @@ describe('CAS convergence', () => {
     expect(server.row?.rev).toBe(4)
   })
 })
+
+// The last line of defense for "an empty layout overwrote my dashboards". A
+// zero-workspace tree is never something the app legitimately produces, so it can
+// only be corruption or a torn read — and publishing it would spread the damage to
+// every device. (The RPC enforces the same rule server-side; migration 20260729120000.)
+describe('destructive-write guards', () => {
+  it('refuses to publish a zero-workspace layout over a populated row', async () => {
+    server.row = { layout: blob('Real'), rev: 4, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+    const callsBefore = server.rpcCalls.length
+
+    queueLayoutPush({ workspaces: [], activeWorkspaceId: '' } as unknown as WorkspacesBlob)
+    await flushLayoutPush()
+
+    expect(server.rpcCalls).toHaveLength(callsBefore) // never even attempted
+    expect(JSON.stringify(server.row.layout)).toBe(JSON.stringify(blob('Real')))
+  })
+
+  // A row whose payload we cannot use must not lock this device out of writing: the
+  // rev is the CAS identity, and leaving it at 0 sent every push down the "no row
+  // exists" insert path, which conflicts, loses, and never lands — the layout then
+  // lived in memory only and died on reload.
+  it('still tracks the rev of an UNUSABLE row, so the device can heal it', async () => {
+    server.row = { layout: { workspaces: [] }, rev: 9, origin: 'other:1' }
+    await startLayoutSync(USER, adopt)
+
+    // Nothing adoptable was handed to the canvas…
+    expect(adopted).toEqual([])
+    // …but a real local layout can now supersede the corrupt row with the right rev.
+    queueLayoutPush(blob('Recovered'))
+    await flushLayoutPush()
+    expect(server.rpcCalls.at(-1)?.expected).toBe(9)
+    expect(server.row?.rev).toBe(10)
+    expect(JSON.stringify(server.row?.layout)).toBe(JSON.stringify(blob('Recovered')))
+  })
+})
+
+// A boot whose fetch failed leaves the device read-only: every edit of that session
+// exists only in localStorage. When the retry finally succeeds and the account still
+// has NO row, that cache is the only copy — it must be seeded, not left to wait for
+// the next mutation (a reload in between looked like the work was never saved).
+describe('late reconcile', () => {
+  it('seeds the cloud row from the device cache once a retried reconcile finds none', async () => {
+    localStorage.setItem(WORKSPACES_KEY, JSON.stringify(blob('Session work')))
+    localStorage.setItem(WORKSPACES_OWNER_KEY, USER)
+    server.failSelects = 1 // the boot fetch dies → read-only session
+    await startLayoutSync(USER, adopt)
+    expect(server.row).toBeNull()
+
+    // The 5s reconcile retry succeeds; there is still no authoritative row.
+    await vi.advanceTimersByTimeAsync(5_100)
+    await flushLayoutPush()
+
+    expect(JSON.stringify(server.row?.layout)).toBe(JSON.stringify(blob('Session work')))
+    expect(server.row?.rev).toBe(1)
+  })
+
+  it('a late reconcile that FINDS a row adopts it instead of seeding over it', async () => {
+    localStorage.setItem(WORKSPACES_KEY, JSON.stringify(blob('Stale local')))
+    localStorage.setItem(WORKSPACES_OWNER_KEY, USER)
+    server.failSelects = 1
+    await startLayoutSync(USER, adopt)
+
+    server.row = { layout: blob('Authoritative'), rev: 3, origin: 'peer:9' }
+    await vi.advanceTimersByTimeAsync(5_100)
+
+    expect(JSON.stringify(adopted.at(-1))).toBe(JSON.stringify(blob('Authoritative')))
+    expect(server.row.rev).toBe(3) // untouched
+  })
+})

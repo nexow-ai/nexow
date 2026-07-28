@@ -192,6 +192,104 @@ describe('useDashboards', () => {
     expect(a).toMatchObject({ fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 })
   })
 
+  // ---- Phone layout ---------------------------------------------------------
+  // The whole point of these: a screen edited on a handset must come back
+  // unchanged on the desktop it was designed on.
+
+  it('swapMobileOrder reorders the phone stack without moving a single canvas rect', () => {
+    const { addDashboard, addWidget, arrangeWidgets, swapMobileOrder, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0, fy: 0, fw: 0.6, fh: 0.5 },
+        { id: b!.id, fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 }
+      ],
+      d.id
+    )
+    const deskA = { fx: a!.fx, fy: a!.fy, fw: a!.fw, fh: a!.fh }
+    const deskB = { fx: b!.fx, fy: b!.fy, fw: b!.fw, fh: b!.fh }
+
+    swapMobileOrder(d.id, a!.id, b!.id)
+
+    // The stack flipped…
+    expect(d.mobileOrder).toEqual([b!.id, a!.id])
+    // …and the desktop layout did not.
+    expect(a).toMatchObject(deskA)
+    expect(b).toMatchObject(deskB)
+  })
+
+  it('swapMobileOrder refuses on a locked screen and for an individually locked box', () => {
+    const { addDashboard, addWidget, swapMobileOrder } = useDashboards()
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+
+    b!.locked = true
+    swapMobileOrder(d.id, a!.id, b!.id)
+    expect(d.mobileOrder).toBeUndefined()
+
+    b!.locked = false
+    d.locked = true
+    swapMobileOrder(d.id, a!.id, b!.id)
+    expect(d.mobileOrder).toBeUndefined()
+  })
+
+  it('setMobileHeight writes only the phone height, and clears it on null', () => {
+    const { addDashboard, addWidget, setMobileHeight, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const w = d.widgets[0]!
+    const deskFh = w.fh
+
+    setMobileHeight(d.id, w.id, 0.9)
+    expect(w.mobileFh).toBe(0.9)
+    expect(w.fh).toBe(deskFh) // the canvas fraction is untouched
+
+    setMobileHeight(d.id, w.id, null)
+    expect('mobileFh' in w).toBe(false)
+    expect(w.fh).toBe(deskFh)
+  })
+
+  it('setMobileHeight refuses on a locked screen and for a locked widget', () => {
+    const { addDashboard, addWidget, setMobileHeight } = useDashboards()
+    const d = addDashboard()
+    addWidget(d.id)
+    const w = d.widgets[0]!
+
+    w.locked = true
+    setMobileHeight(d.id, w.id, 0.9)
+    expect(w.mobileFh).toBeUndefined()
+
+    w.locked = false
+    d.locked = true
+    setMobileHeight(d.id, w.id, 0.9)
+    expect(w.mobileFh).toBeUndefined()
+  })
+
+  it('a phone arrangement survives widgets being added and removed', () => {
+    const { addDashboard, addWidget, swapMobileOrder, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    swapMobileOrder(d.id, a!.id, b!.id)
+    expect(d.mobileOrder).toEqual([b!.id, a!.id])
+
+    // A third widget arrives; the saved pair keeps its order and the newcomer
+    // is folded in on the next arrangement rather than resetting the stack.
+    addWidget(d.id)
+    const c = d.widgets[2]!
+    swapMobileOrder(d.id, a!.id, c!.id)
+    expect(d.mobileOrder).toEqual([b!.id, c!.id, a!.id])
+  })
+
   it('addImageWidget creates a widget record backed by the image URL', async () => {
     vi.mocked(createWidgetRecord).mockClear()
     const { addDashboard, addImageWidget, setCanvasSize } = useDashboards()
@@ -711,5 +809,97 @@ describe('useDashboards — gesture-deferred adoption', () => {
     const d = api.workspaces.value.find((w) => w.id === 'g2-ws')!.dashboards[0]!
     expect(d.widgets.some((w) => w.id === 'del')).toBe(false)
     expect(d.widgets.some((w) => w.id === 'keep')).toBe(true)
+  })
+})
+
+describe('useDashboards — moving widgets between screens and workspaces', () => {
+  beforeEach(() => localStorage.clear())
+
+  /** Add one widget to `dashboardId` and hand back the created Widget. */
+  function addOneWidget(api: ReturnType<typeof useDashboards>, dashboardId: string) {
+    const d = api.workspaces.value.flatMap((w) => w.dashboards).find((x) => x.id === dashboardId)!
+    const before = new Set(d.widgets.map((w) => w.id))
+    api.addWidget(dashboardId)
+    return d.widgets.find((w) => !before.has(w.id))!
+  }
+
+  it('moveWidgetToScreen re-parents the widget and reports the destination', () => {
+    const api = useDashboards()
+    api.setCanvasSize(1200, 800)
+    const from = api.addDashboard()
+    const to = api.addDashboard()
+    api.renameDashboard(to.id, 'Charts')
+    const w = addOneWidget(api, from.id)
+
+    const landed = api.moveWidgetToScreen(w.id, to.id)
+
+    expect(landed).toEqual({ screenName: 'Charts', workspaceName: api.activeWorkspace.value.name })
+    expect(from.widgets.some((x) => x.id === w.id)).toBe(false)
+    expect(to.widgets.some((x) => x.id === w.id)).toBe(true)
+    // Same id + title: the entry is re-parented, not recreated, so the widget's
+    // record (code/versions/state/thumbnail) travels with it untouched.
+    expect(to.widgets.find((x) => x.id === w.id)?.title).toBe(w.title)
+  })
+
+  it('moveWidgetToScreen refuses a locked source, a locked target and the same screen', () => {
+    const api = useDashboards()
+    api.setCanvasSize(1200, 800)
+    const from = api.addDashboard()
+    const to = api.addDashboard()
+    const w = addOneWidget(api, from.id)
+
+    expect(api.moveWidgetToScreen(w.id, from.id)).toBeNull()
+
+    api.toggleLock(to.id)
+    expect(api.moveWidgetToScreen(w.id, to.id)).toBeNull()
+    api.toggleLock(to.id)
+
+    api.toggleLock(from.id)
+    expect(api.moveWidgetToScreen(w.id, to.id)).toBeNull()
+    api.toggleLock(from.id)
+
+    // Still where it started after every refusal.
+    expect(from.widgets.some((x) => x.id === w.id)).toBe(true)
+  })
+
+  it('moveWidgetToScreen drops the widget from the source screen phone stack order', () => {
+    const api = useDashboards()
+    api.setCanvasSize(1200, 800)
+    const from = api.addDashboard()
+    const to = api.addDashboard()
+    const a = addOneWidget(api, from.id)
+    const b = addOneWidget(api, from.id)
+    from.mobileOrder = [b.id, a.id]
+
+    api.moveWidgetToScreen(a.id, to.id)
+
+    expect(from.mobileOrder).toEqual([b.id])
+  })
+
+  it('moveWidgetToWorkspace lands the widget on that workspace active screen', () => {
+    const api = useDashboards()
+    api.setCanvasSize(1200, 800)
+    const other = api.addWorkspace()
+    const otherScreen = other.dashboards[0]!
+    // Back to the first workspace and place a widget there.
+    api.setActiveWorkspace(api.workspaces.value[0]!.id)
+    const home = api.addDashboard()
+    const w = addOneWidget(api, home.id)
+
+    const landed = api.moveWidgetToWorkspace(w.id, other.id)
+
+    expect(landed?.workspaceName).toBe(other.name)
+    expect(home.widgets.some((x) => x.id === w.id)).toBe(false)
+    expect(otherScreen.widgets.some((x) => x.id === w.id)).toBe(true)
+  })
+
+  it('moveWidgetToWorkspace is a no-op for an unknown workspace', () => {
+    const api = useDashboards()
+    api.setCanvasSize(1200, 800)
+    const home = api.addDashboard()
+    const w = addOneWidget(api, home.id)
+
+    expect(api.moveWidgetToWorkspace(w.id, 'nope')).toBeNull()
+    expect(home.widgets.some((x) => x.id === w.id)).toBe(true)
   })
 })

@@ -7,7 +7,9 @@ import {
   contentExtents,
   dropGeometry,
   findFreeSlot,
+  flowRefHeight,
   nextSlotGeometry,
+  orderFlowItems,
   presetSlotGeometry,
   fillGaps,
   overlapEps,
@@ -501,5 +503,74 @@ describe('computeFlowLayout', () => {
     expect(a.y).toBe(b.y) // same row
     expect(a.h).toBe(b.h) // stretched to equal row height
     expect(a.h).toBeCloseTo(600) // the taller box (0.6 × 1000) sets it
+  })
+
+  // ---- Phone-only overrides -------------------------------------------------
+  // These are what let a screen be rearranged/resized on a handset without the
+  // desktop layout it was authored on changing at all.
+
+  it('takes a box height from mobileFh when it has one, leaving fh untouched', () => {
+    const stacked = [
+      { ...fi('A', 0, 0, 1, 0.3), mobileFh: 0.8 },
+      fi('B', 0, 0.4, 1, 0.3)
+    ]
+    const { rects } = computeFlowLayout(stacked, 400, 240, { gap: 10, canvasH: 1000 })
+    // A renders at its phone height (0.8), not its canvas fraction (0.3)…
+    expect(rects.get('A')!.h).toBeCloseTo(800)
+    // …and the fraction the desktop reads is the one we passed in, unmodified.
+    expect(stacked[0]!.fh).toBe(0.3)
+    expect(rects.get('B')!.h).toBeCloseTo(300)
+  })
+
+  it('ignores a zero / negative mobileFh and falls back to the canvas fraction', () => {
+    const items = [{ ...fi('A', 0, 0, 1, 0.4), mobileFh: 0 }, { ...fi('B', 0, 0.5, 1, 0.4), mobileFh: -1 }]
+    const { rects } = computeFlowLayout(items, 400, 240, { gap: 0, canvasH: 1000 })
+    expect(rects.get('A')!.h).toBeCloseTo(400)
+    expect(rects.get('B')!.h).toBeCloseTo(400)
+  })
+
+  it('stacks in the saved phone order when the screen has one', () => {
+    // Reading order would be TL, TR, BL; the phone arrangement says otherwise.
+    const items = [fi('TL', 0, 0, 1, 0.3), fi('TR', 0.5, 0, 1, 0.3), fi('BL', 0, 0.6, 1, 0.3)]
+    const { rects } = computeFlowLayout(items, 300, 240, { gap: 10, order: ['BL', 'TL', 'TR'] })
+    const ys = ['BL', 'TL', 'TR'].map((id) => rects.get(id)!.y)
+    expect(ys[0]).toBeLessThan(ys[1]!)
+    expect(ys[1]).toBeLessThan(ys[2]!)
+  })
+
+  it('never collapses a box on a short (landscape phone) viewport', () => {
+    // A phone on its side leaves ~330px of canvas; the reference height floors
+    // above that so half-height boxes stay legible instead of becoming strips.
+    expect(flowRefHeight(330)).toBeGreaterThanOrEqual(420)
+    const { rects } = computeFlowLayout([fi('A', 0, 0, 1, 0.5)], 800, 240, { canvasH: 330 })
+    expect(rects.get('A')!.h).toBeGreaterThanOrEqual(200)
+  })
+})
+
+describe('orderFlowItems', () => {
+  const it_ = (id: string, fx: number, fy: number) => ({ id, fx, fy, fw: 0.4, fh: 0.3 })
+
+  it('falls back to reading order with no saved arrangement', () => {
+    const items = [it_('BL', 0, 0.6), it_('TR', 0.5, 0), it_('TL', 0, 0)]
+    expect(orderFlowItems(items).map((i) => i.id)).toEqual(['TL', 'TR', 'BL'])
+    expect(orderFlowItems(items, []).map((i) => i.id)).toEqual(['TL', 'TR', 'BL'])
+  })
+
+  it('honours the saved arrangement and drops ids that no longer exist', () => {
+    const items = [it_('A', 0, 0), it_('B', 0.5, 0)]
+    expect(orderFlowItems(items, ['gone', 'B', 'A']).map((i) => i.id)).toEqual(['B', 'A'])
+  })
+
+  it('slots boxes the arrangement never saw in behind it, in reading order', () => {
+    // C was added later (on another device, or on the desktop) — it must not
+    // barge to the top of a stack the user deliberately arranged.
+    const items = [it_('A', 0, 0), it_('B', 0.5, 0), it_('C', 0, 0.6), it_('D', 0.5, 0.6)]
+    expect(orderFlowItems(items, ['B', 'A']).map((i) => i.id)).toEqual(['B', 'A', 'C', 'D'])
+  })
+
+  it('leaves the input array untouched', () => {
+    const items = [it_('B', 0.5, 0), it_('A', 0, 0)]
+    orderFlowItems(items, ['A', 'B'])
+    expect(items.map((i) => i.id)).toEqual(['B', 'A'])
   })
 })
