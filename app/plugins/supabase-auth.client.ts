@@ -27,7 +27,7 @@ import {
   registerSettingsApplier
 } from '~/sync/replicator'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
-import { resetVaultSecretsCache, refreshVaultCache } from '~/sync/vaultCache'
+import { resetVaultSecretsCache, syncVaultNow } from '~/sync/vaultCache'
 import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheHas } from '~/sync/cache'
 import { flushOutbox } from '~/sync/outbox'
@@ -246,20 +246,13 @@ export default defineNuxtPlugin((nuxtApp) => {
    * cache in place, then hand the fresh plaintext to both consumers: connection
    * credentials and the BYOK Anthropic key. Without this an API key added on the
    * desktop is invisible on the phone until a full reload.
+   *
+   * syncVaultNow owns the refresh, the consumer reload (registered by the connections
+   * applier plugin) and the retry — a dropped refresh here used to be logged and
+   * forgotten, leaving the credential invisible until the next boot.
    */
-  async function applyRemoteVaultChange(): Promise<void> {
-    try {
-      await refreshVaultCache()
-    } catch (err) {
-      // Keep the stale cache rather than blanking working credentials; the next
-      // marker (or boot) retries.
-      console.warn('[nexow] could not refresh the vault after a remote change', err)
-      return
-    }
-    await nuxtApp.runWithContext(async () => {
-      useApiKey().reloadFromStorage({ keepSecretsCache: true })
-      await useConnections().reloadFromStorage({ keepSecretsCache: true })
-    })
+  function applyRemoteVaultChange(): void {
+    void syncVaultNow()
   }
 
   // Account-level bookkeeping docs. Two independent signals share the collection:
@@ -271,7 +264,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   //  * the vault-rev marker — a secret changed somewhere else.
   registerCollectionApplier('meta', (ids) => {
     void import('~/sync/privacyMode').then((m) => m.handleRemoteStorageMode(ids))
-    if (ids.includes(META_VAULT_REV_DOC_ID)) void applyRemoteVaultChange()
+    if (ids.includes(META_VAULT_REV_DOC_ID)) applyRemoteVaultChange()
   })
 
   // True once any bootForUser ran: a later boot lands on an app whose in-memory

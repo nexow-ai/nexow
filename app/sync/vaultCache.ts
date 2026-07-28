@@ -24,6 +24,7 @@ import { listVaultSecrets, setVaultSecret, deleteVaultSecrets } from '~/sync/vau
 import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheGet } from '~/sync/cache'
 import { enqueueDoc, originId } from '~/sync/outbox'
+import { onWake } from '~/sync/wake'
 import { notify } from '~/utils/notify'
 
 /** Server truth as of the last completed hydration; null until hydrated. */
@@ -128,8 +129,13 @@ function warnUndecryptable(names: string[], keyFingerprint = '', wroteWith: stri
  * write byte-identical payloads, and the replicator's no-op guard drops rows whose
  * data is unchanged — the marker would announce nothing. Our own row is echo-
  * suppressed by origin, so the writer never refreshes itself.
+ *
+ * Exported for the two BULK writers (privacy-mode deactivation, legacy migration).
+ * They call setVaultSecrets directly rather than going through vaultCacheSet, so
+ * nothing would otherwise tell the account's other devices that dozens of
+ * credentials just appeared.
  */
-function announceVaultChange(): void {
+export function announceVaultChange(): void {
   const prev = cacheGet<VaultRevDoc>('meta', META_VAULT_REV_DOC_ID)
   const rev = (typeof prev?.rev === 'number' ? prev.rev : 0) + 1
   enqueueDoc('meta', META_VAULT_REV_DOC_ID, { rev, by: originId() })
@@ -267,7 +273,89 @@ export function resetVaultSecretsCache(): void {
   _server = null
   _hydration = null
   _refresh = null
+  _inFlightSince = 0
   _overlay.clear()
+  if (_retryTimer) {
+    clearTimeout(_retryTimer)
+    _retryTimer = null
+  }
+  _retryAttempt = 0
+}
+
+// ---------------------------------------------------------------------------------
+// Cross-device vault sync: refresh + reload consumers, with recovery.
+//
+// The vault used to be the ONE sync surface with no recovery path. A refresh that
+// failed was logged and forgotten — and because the marker doc that triggered it had
+// already been consumed, nothing would ever ask again. The connection stayed
+// `credentialsUnavailable` until a full reload, and the UI's "re-enter your key"
+// hint blamed the user for a dropped request.
+// ---------------------------------------------------------------------------------
+
+const VAULT_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
+let _retryTimer: ReturnType<typeof setTimeout> | null = null
+let _retryAttempt = 0
+let _consumersReload: (() => Promise<void> | void) | null = null
+let _wakeBound = false
+
+/** The Nuxt-context reload of everything that holds plaintext (connections + the
+ *  BYOK key). Registered once by the connections applier plugin; the cache itself
+ *  stays Nuxt-free. */
+export function registerVaultConsumersReload(fn: () => Promise<void> | void): void {
+  _consumersReload = fn
+  bindVaultWake()
+}
+
+/**
+ * Bring this tab's vault in line with the server and re-read every consumer.
+ *
+ * The entry point for "a secret changed somewhere else" (the vault-rev marker), for
+ * "a connection doc changed" and for wake. A failed refresh RETRIES with capped
+ * backoff instead of being dropped, and consumers are reloaded either way — the
+ * metadata half of a remote change (a relabel, a delete) still deserves to land.
+ */
+export async function syncVaultNow(): Promise<void> {
+  try {
+    await refreshVaultCache()
+    _retryAttempt = 0
+    if (_retryTimer) {
+      clearTimeout(_retryTimer)
+      _retryTimer = null
+    }
+  } catch (err) {
+    // Keep the stale-but-working cache rather than blanking credentials on one
+    // flaky request — and make sure somebody asks again.
+    console.warn('[nexow] vault refresh failed; will retry', err)
+    scheduleVaultRetry()
+  }
+  try {
+    await _consumersReload?.()
+  } catch (err) {
+    console.warn('[nexow] could not re-read vault consumers', err)
+  }
+}
+
+function scheduleVaultRetry(): void {
+  if (_retryTimer) return
+  const delay = VAULT_RETRY_DELAYS_MS[Math.min(_retryAttempt, VAULT_RETRY_DELAYS_MS.length - 1)]!
+  _retryAttempt++
+  _retryTimer = setTimeout(() => {
+    _retryTimer = null
+    void syncVaultNow()
+  }, delay)
+}
+
+/** Re-read the vault when a backgrounded device comes back: markers that arrived
+ *  while it slept were delivered to a dead socket, and its own retry timer was
+ *  frozen with the tab. Only for a tab that already HAS a vault (signed in, cloud
+ *  mode) — hydration stays lazy. */
+function bindVaultWake(): void {
+  if (_wakeBound) return
+  _wakeBound = true
+  onWake(() => {
+    if (!vaultCacheHydrated()) return
+    void syncVaultNow()
+  })
 }
 
 /** Loud failure surface for vault mutations (tone mirrors surfaceStorageError,

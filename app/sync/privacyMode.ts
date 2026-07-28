@@ -38,6 +38,7 @@ import {
   setVaultSecrets,
   type VaultSecret
 } from '~/sync/vault'
+import { announceVaultChange } from '~/sync/vaultCache'
 import { installLocalMirrorReplication, withMirrorSuppressedAsync, WORKSPACES_KEY } from '~/sync/localMirror'
 import { liveUid, syncClient } from '~/sync/session'
 import { exportBundle, importBundle, wipeLocalData, type BackupBundle } from '~/backup'
@@ -508,15 +509,16 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     { collection: 'meta', docId: META_STORAGE_MODE_DOC_ID, data: { mode: 'cloud' } }
   ]
 
-  // 3. Upload. A failed flush aborts with the local copy untouched.
-  onProgress?.('upload')
-  enqueueDocs(docWrites)
-  if (!(await flushOutbox())) {
-    throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
-  }
-
-  // 4. Credentials into the server-encrypted vault (plaintext only in transit over
-  //    the auth-gated route; never into user_docs).
+  // 3. Credentials into the server-encrypted vault FIRST (plaintext only in transit
+  //    over the auth-gated route; never into user_docs).
+  //
+  //    Order matters across DEVICES, not just here. The connection docs are live the
+  //    instant they flush: another device's replicator applies them, refreshes its
+  //    vault — which at that moment still has no rows — and marks every one of those
+  //    connections `credentialsUnavailable`. That flag is only cleared by a later
+  //    reload, and this flow announced nothing afterwards, so the peer was left with a
+  //    full list of connections that could never authenticate. Writing the secrets
+  //    before the docs means the vault is already correct whenever a peer looks.
   onProgress?.('vault')
   await setVaultSecrets([
     ...connectionCredentials.map((c) => ({
@@ -525,6 +527,19 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     })),
     ...byokSecrets
   ])
+
+  // 4. Upload. A failed flush aborts with the local copy untouched.
+  onProgress?.('upload')
+  enqueueDocs(docWrites)
+  if (!(await flushOutbox())) {
+    throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
+  }
+  // Tell the account's other devices the vault moved: setVaultSecrets writes rows
+  // directly (not through vaultCacheSet), so nothing has bumped the marker they
+  // listen on. Without it a peer that already listed these connections keeps its
+  // pre-write vault snapshot.
+  announceVaultChange()
+  void flushOutbox()
 
   // 5. Bots and agent deployments come back paused. Best-effort: a failed insert
   //    must not strand the user in privacy mode — the stashes are kept (and
