@@ -115,10 +115,10 @@ function scheduleRetry(): void {
  * the CAS decide, and a lost push adopts the newer row anyway — whereas adopting
  * first would overwrite the local edit with whatever the cloud held.
  */
-async function refetchLayoutRow(): Promise<boolean> {
+async function refetchLayoutRow(force = false): Promise<boolean> {
   const uid = _uid
   if (!uid) return true
-  if (_pending && _reconciled) {
+  if (!force && _pending && _reconciled) {
     void flushLayoutPush()
     return true
   }
@@ -178,6 +178,27 @@ function seedFromDeviceCache(uid: string): void {
   } catch {
     /* unreadable cache — the first real mutation will seed instead */
   }
+}
+
+/**
+ * Bring this device's layout up to date with the server, right now, and report
+ * whether that succeeded.
+ *
+ * For callers about to make a DESTRUCTIVE decision from the layout — chiefly orphan
+ * recovery, which deletes every widget record whose id the layout doesn't mention.
+ * A device that is merely "reconciled" may have read the row minutes ago; a widget
+ * another device added since then is not an orphan, and deleting it would tombstone
+ * a live widget account-wide. Pending local edits are flushed first so the freshly
+ * read row already includes them.
+ *
+ * Returns false when the row could not be read, which such callers must treat as
+ * "do nothing" — leaving an orphan un-recovered costs a stray record; sweeping
+ * against an unknown layout costs the user their work.
+ */
+export async function ensureLayoutFresh(): Promise<boolean> {
+  if (!_uid) return false
+  if (_pending) await flushLayoutPush()
+  return refetchLayoutRow(true)
 }
 
 /** Keep re-reading the authoritative row after a failed initial fetch. Until one
