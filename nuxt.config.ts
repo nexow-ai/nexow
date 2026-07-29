@@ -175,16 +175,34 @@ export default defineNuxtConfig({
     // [object Module]`). Its only user is the Interactive Brokers connector,
     // which targets a localhost gateway a Worker can't reach — so swap in an inert
     // Workers stub. See server/utils/undiciStub.ts.
-    // The `mongodb` driver lazily requires `@aws-sdk/credential-providers` — an
-    // OPTIONAL dependency used only by the MONGODB-AWS auth mechanism (IAM roles
-    // against Atlas), which the connector never selects: it authenticates with the
-    // user's connection URI. Rollup resolves that require statically and, with
-    // externals disallowed on Workers, fails the whole build over a code path that
-    // never runs. Stub it like pg-native; the driver already degrades to a clear
-    // "optional module not found" error if MONGODB-AWS is ever requested.
+    // The `mongodb` driver's deps.js lazily requires SEVEN optional peers — AWS/GCP
+    // credential helpers, Kerberos, CSFLE, the zstd/snappy compressors and a SOCKS
+    // proxy — each behind a try/catch that degrades to a clear "optional module not
+    // found" error. None are installed and none are reachable from this connector,
+    // which authenticates with the user's connection URI over plain TLS. But Rollup
+    // resolves those requires STATICALLY and, with externals disallowed on Workers,
+    // fails the whole build over code paths that never run. Stub them all like
+    // pg-native. (Stubbing one at a time is whack-a-mole: the build only ever
+    // reports the first unresolved module.)
+    // `ccxt` is a BROWSER-ONLY connector: its adapter lazily `await import('ccxt')`s
+    // in the client to read public candles, and the server never invokes it — the
+    // only provider adapters the cloud runtime calls are KEYLESS_PROVIDERS (binance).
+    // It still reaches the Worker bundle because the server-rendered routes (/p/,
+    // /docs/, profiles) pull in the provider registry, which lists every venue. That
+    // drags ~5 MB of exchange modules into a Worker that can never run them — and
+    // its MEXC protobuf module needs `protobufjs/minimal`, which isn't installed, so
+    // the bundle step fails outright. Stub it server-side: correct semantically and
+    // keeps the Worker small. (MEXC isn't in the connector's CORS allow-list anyway.)
     alias: {
+      ccxt: 'unenv/mock/empty',
       'pg-native': 'unenv/mock/empty',
       '@aws-sdk/credential-providers': 'unenv/mock/empty',
+      'gcp-metadata': 'unenv/mock/empty',
+      kerberos: 'unenv/mock/empty',
+      'mongodb-client-encryption': 'unenv/mock/empty',
+      '@mongodb-js/zstd': 'unenv/mock/empty',
+      snappy: 'unenv/mock/empty',
+      socks: 'unenv/mock/empty',
       undici: fileURLToPath(new URL('./server/utils/undiciStub.ts', import.meta.url))
     },
     // pg uses pg-cloudflare on Workers, which imports the runtime builtin
