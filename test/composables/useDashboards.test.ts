@@ -16,6 +16,7 @@ vi.mock('~/widgets/db', () => ({
 
 import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, type PersistedState } from '~/composables/widgets/useDashboards'
 import { createWidgetRecord } from '~/widgets/db'
+import { useLayoutChoreography } from '~/composables/widgets/useLayoutChoreography'
 
 // useState is module-global within this file, so tests assert deltas / target a
 // freshly-added screen rather than relying on a pristine global store.
@@ -143,6 +144,34 @@ describe('useDashboards', () => {
         expect(Math.min(overlapX, overlapY)).toBeLessThan(slack)
       }
     }
+  })
+
+  it('publishes choreography marks so the canvas can animate a composition', () => {
+    // The marks are what make an AI-composed screen read as an arrangement rather
+    // than a jump. They are set by the STORE (WidgetBox only paints them), so this
+    // is the wiring that can silently break without any test noticing.
+    const { addDashboard, addWidget, arrangeWidgets, tidyLayout, setCanvasSize } = useDashboards()
+    const { arriving, arranging, clearChoreography } = useLayoutChoreography()
+    clearChoreography()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+
+    const first = addWidget(d.id)
+    expect(arriving.value).toContain(first)
+
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.05, fy: 0.05, fw: 0.3, fh: 0.3 },
+        { id: b!.id, fx: 0.5, fy: 0.5, fw: 0.3, fh: 0.3 }
+      ],
+      d.id
+    )
+    expect(arranging.value).toEqual([]) // a literal placement is not a composition
+    expect(tidyLayout(d.id)).toBeGreaterThan(0)
+    expect(arranging.value).toEqual(expect.arrayContaining([a!.id, b!.id]))
+    clearChoreography()
   })
 
   it('tidyLayout fills the canvas with a single widget (applyAutoLayout refuses)', () => {

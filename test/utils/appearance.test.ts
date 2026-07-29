@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, resolveSplashLoaderColors, resolveBootSplashColors } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, resolveSplashLoaderColors, resolveBootSplashColors, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('sameLook', () => {
@@ -228,6 +228,76 @@ describe('resolveSplashLoaderColors', () => {
       fill: '#ffffff',
       bg: '#001122'
     })
+  })
+})
+
+// The structural knobs added alongside the tier gates. All of them share one
+// contract with the rest of the apply layer: a pref sitting on its SHIPPED value
+// emits nothing at all, and main.css's var() fallback IS that shipped value — so
+// an untouched theme produces byte-identical CSS (asserted right below).
+describe('buildAppearanceCss — structural knobs', () => {
+  it('emits each token only once its pref leaves the shipped default', () => {
+    const cases: [Partial<AppearancePrefs>, string][] = [
+      [{ letterSpacing: 'wide' }, 'letter-spacing:0.018em;'],
+      [{ elevation: 'dramatic' }, '--nexow-elevation:1.75;'],
+      [{ glass: 'heavy' }, '--nexow-glass-blur:84px;--nexow-glass-tint:40%;'],
+      [{ canvasVignette: 'medium' }, '--nexow-vignette:0.36;']
+    ]
+    for (const [patch, token] of cases) {
+      expect(buildAppearanceCss({ ...defaultAppearance(), ...patch }, 'light')).toContain(token)
+    }
+    // …and the shipped values emit nothing (covered globally by the "" case too).
+    const shipped = { ...defaultAppearance(), letterSpacing: 'normal', elevation: 'raised', glass: 'medium', canvasVignette: 'off' } as AppearancePrefs
+    expect(buildAppearanceCss(shipped, 'light')).toBe('')
+  })
+
+  it('turns aurora motion into ready-made percentages and durations', () => {
+    const p = { ...defaultAppearance(), auroraMotion: 'storm' as const }
+    const css = buildAppearanceCss(p, 'light')
+    // strength 2 × the base 42%/34% tints, clamped at 92%.
+    expect(css).toContain('--nexow-aurora-a:84%;--nexow-aurora-b:68%;')
+    // pace 0.4 × the base 44s/58s drift.
+    expect(css).toContain('--nexow-aurora-pace-a:18s;--nexow-aurora-pace-b:23s;')
+    expect(css).toContain('--nexow-aurora-blur:48px;')
+    // The CSS never has to do arithmetic on a bare multiplier.
+    expect(css).not.toContain('calc(')
+  })
+
+  it('clamps an aurora tint that would otherwise exceed 100%', () => {
+    for (const motion of ['calm', 'balanced', 'vivid', 'storm'] as const) {
+      const css = buildAppearanceCss({ ...defaultAppearance(), auroraMotion: motion }, 'light')
+      for (const [, pct] of css.matchAll(/--nexow-aurora-[ab]:(\d+)%/g)) {
+        expect(Number(pct)).toBeLessThanOrEqual(92)
+      }
+    }
+  })
+
+  it('scopes the widget shell and the panel stack with their own selectors', () => {
+    const glass = buildAppearanceCss({ ...defaultAppearance(), widgetSurface: 'glass' }, 'light')
+    expect(glass).toContain('html:root .widget-shell{')
+    expect(glass).toContain('backdrop-filter:blur(18px)')
+
+    const hover = buildAppearanceCss({ ...defaultAppearance(), widgetHover: 'glow' }, 'light')
+    expect(hover).toContain('html:root .widget-shell:hover{')
+
+    const panels = buildAppearanceCss({ ...defaultAppearance(), panelGlass: 'heavy', panelGlow: true }, 'light')
+    expect(panels).toContain('html:root .chrome-panel-stack>aside{')
+    expect(panels).toContain('blur(48px)')
+    expect(panels).toContain('--ui-primary')
+
+    // `default` / `off` are the component's own classes — no rule at all.
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('.widget-shell')
+  })
+
+  it('paints a hand-built gradient exactly like a named one', () => {
+    const p = defaultAppearance()
+    p.themes.light.accent = { type: 'customGradient', from: '#22d3ee', to: '#b072ff', mid: null, angle: 90 }
+    const css = buildAppearanceCss(p, 'light')
+    expect(css).toContain('--nexow-accent-gradient:linear-gradient(90deg')
+    expect(css).toContain('--nexow-accent-from:#22d3ee;')
+    expect(css).toContain('--nexow-accent-secondary:#b072ff;')
+    // The gradient-accent rule block rides along, same as for a named gradient.
+    expect(css).toContain('html.nexow-gradient-accent')
   })
 })
 
