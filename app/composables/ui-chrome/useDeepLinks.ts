@@ -25,10 +25,7 @@
 
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import {
-  MARKET_KEY,
-  SCREEN_KEY,
   SURFACE_KEYS,
-  WORKSPACE_KEY,
   nameParam,
   readDeepLink,
   resolveNamed,
@@ -68,9 +65,6 @@ interface Surface {
 const HYDRATE_GRACE_MS = 15000
 
 export function useDeepLinks() {
-  const route = useRoute()
-  const router = useRouter()
-
   const account = useAccount()
   const community = useCommunity()
   const marketplace = useMarketplacePanel()
@@ -361,6 +355,3 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
     }
   )
 }
-
-/** Re-exported so the plugin doesn't need a second import for one call. */
-export { readDeepLink, MARKET_KEY, SCREEN_KEY, WORKSPACE_KEY }

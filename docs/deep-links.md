@@ -1,0 +1,131 @@
+# Deep links: the URL contract
+
+Every addressable surface of the app is expressible as a query string, and every one
+of them round-trips: **what you are looking at is what a shared link reopens.**
+
+```
+/?marketplace                open the Marketplace panel
+/?connectors=binance         open Connections, focused on Binance
+/?account=plans              open Account on the Plans tab
+/?notifications              open the dock's notifications bubble
+/?w=Forex&screen=Oanda       show the Forex workspace, Oanda screen
+/?market=<asset-id>          open one marketplace listing
+```
+
+They compose. `/?w=Forex&screen=Oanda&connectors=binance` is a link to a specific
+screen with the Binance connection open beside it.
+
+## Why bare keys
+
+The obvious design is `?panel=connectors&venue=binance`. This uses one **bare key
+per surface, named after the surface**, because these links are typed and pasted by
+people:
+
+- `?connectors=binance` reads as what it does
+- several of them compose without inventing a grammar
+- a key this build doesn't know is ignored, rather than hijacking the one key that
+  everything shared
+
+The pre-existing `?panel=<id>[&tab=<tab>]` form still works — `readDeepLink()` folds
+it into the same result, and the writer rewrites it into the bare key.
+
+## The keys
+
+| Key | Opens | Value |
+| --- | --- | --- |
+| `account` | Account panel | `reputation` · `usage` · `notices` · `tokenPacks` · `plans` |
+| `community` | Community panel | `discover` · `you` · `dao` · `following` · `contacts` · `people` |
+| `marketplace` | Marketplace panel | an asset kind, or `mine` |
+| `copilot` | Copilot panel | `chat` · `history` · `prompts` |
+| `library` | Widgets panel | `on-canvas` · `library` · `groups` · `screens` · `workspaces` · `links` |
+| `bots` / `agents` / `themes` | their panels | — |
+| `connectors` | Connections panel | a **venue id** (`binance`) or a tab (`wallets`) |
+| `settings` | Settings panel | `general` · `shortcuts` · `security` · `devices` |
+| `notifications` / `messages` | the dock's popups | — |
+| `w` | the active workspace | name, slug, id or 1-based position |
+| `screen` | the active screen inside it | same |
+| `market` | one marketplace listing | asset id |
+
+`connectors` kept its old id through the connectors→connections rename precisely so
+links like `?connectors=binance` never broke.
+
+Names go in **readable** (`?w=Forex`) and are matched by slug, so `?w=forex`,
+`?w=FOREX` and `?w=my-desk` all resolve, and a link survives its target being
+renamed with different capitalisation. A name wins over a position, so a screen
+literally called "2" is still reachable by its own name.
+
+## How it works
+
+`app/deeplink/params.ts` is the contract: pure, no Vue, no router, no app state —
+which is what makes it testable without mounting the app.
+`app/composables/ui-chrome/useDeepLinks.ts` is the wiring: one registry of surfaces,
+each described by three functions (is it open, what sub-view is showing, how to put
+it there), driving the query string in both directions.
+
+Two rules keep it from fighting the rest of the app:
+
+**The URL wins once.** A link is applied exactly once, at boot, before the writer
+starts. After that, app state is the source of truth and the URL follows it —
+otherwise closing a panel would be undone by the link that opened it. Browser
+back/forward is the one case where the URL becomes authoritative again.
+
+**It only touches its own keys.** `?signup`, an OAuth `code`, a campaign tag: all
+survive, because `writeDeepLink()` merges rather than replaces. The one exception is
+the legacy `?panel=` pair, which is rewritten into a bare key so the same panel is
+never encoded twice.
+
+### Waiting for the layout
+
+`/?w=Forex&screen=Oanda` arrives before the workspaces do — in cloud mode they are
+several round trips away. The link is held (and re-applied as the list changes)
+until a workspace by that name exists, rather than being dropped on the default one.
+The wait is bounded at 15s: a link to a deleted workspace, or one belonging to
+another account, must not pin the reader open and block the URL writer for the rest
+of the session.
+
+### Where it runs
+
+The dashboard route only. The public pages (`/community`, `/p/<id>`, `/<username>`)
+have their own URLs and must never have panel state written into them. Binding
+happens on `app:mounted` rather than at plugin time: the engine reads the workspace
+list, and touching that store before boot would mint it from localStorage ahead of
+the account-restore plugins that decide *whose* workspaces those are.
+
+### Community's split
+
+Community is a registered surface like the rest, but its sub-state is richer than one
+value (tab + feed view + focused post). The engine owns the `community` key and the
+tab; `CommunityPanel` keeps writing `view` and `post`, which only mean anything while
+the feed is showing, and publishes its tab through `communityUrlTab`. One writer per
+key, always.
+
+## Surfacing links
+
+The address bar is always correct, but that only helps people who notice it. Two
+menu items make it discoverable:
+
+- a screen tab's right-click menu → **Copy link** (`/?w=…&screen=…`)
+- a workspace square's right-click menu → **Copy link** (`/?w=…`)
+- a listing page's header → **Copy link** (`/?market=…`)
+
+`useCanvasLink()` builds those from names rather than reading the address bar, so
+copying from the workspace rail gives you a link to *that* workspace even when you
+are looking at a different one.
+
+## Adding a panel
+
+Add its id to `PANEL_KEYS` and a `Surface` entry to the registry in `useDeepLinks`.
+`test/utils/deeplinkCoverage.test.ts` compares the catalogues directly, so a panel
+added to the strip without a key fails there rather than shipping as a surface
+nobody can link to.
+
+## Files
+
+| Concern | File |
+| --- | --- |
+| The contract (pure) | `app/deeplink/params.ts` |
+| The sync engine | `app/composables/ui-chrome/useDeepLinks.ts` |
+| Where and when it binds | `app/plugins/deeplink.client.ts` |
+| Copy-link for screens/workspaces | `app/composables/ui-chrome/useCanvasLink.ts` |
+| The listing page a `?market=` link opens | `app/components/marketplace/AssetPage.vue` |
+| Tests | `test/utils/deeplinkParams.test.ts`, `test/utils/deeplinkCoverage.test.ts` |

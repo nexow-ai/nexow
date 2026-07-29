@@ -260,6 +260,7 @@ function confirmRemove() {
 // ---- Right-click context menu (shared single-overlay system, like the tabs) ----
 const { openKey, x, y, show, close } = useOverlayContextMenu()
 const shareHost = useShareHost()
+const { copyCanvasLink } = useCanvasLink()
 
 const openWsId = computed(() => {
   const key = openKey.value
@@ -275,6 +276,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   return [
     [
       { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => { close(); openEditor(ws) } },
+      {
+        // `/?w=<this>` — a link straight to this workspace, from any device.
+        label: t('common.copyLink'),
+        icon: 'i-lucide-link-2',
+        onSelect: () => { close(); void copyCanvasLink(ws.name) }
+      },
       {
         // Share every screen in this workspace, from the square it lives on.
         label: t('common.share'),

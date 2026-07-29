@@ -4,6 +4,7 @@ import type { Dashboard } from '~/composables/widgets/useDashboards'
 
 const {
   dashboards,
+  activeWorkspace,
   activeId,
   setActive,
   addDashboard,
@@ -18,6 +19,7 @@ const {
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 const shareHost = useShareHost()
+const { copyCanvasLink } = useCanvasLink()
 
 // Drop targets for the canvas "drag a widget onto another screen" gesture. The
 // tabs only register themselves and paint the highlight; the box's drag engine
@@ -138,6 +140,13 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         icon: 'i-lucide-pencil',
         disabled: d.locked,
         onSelect: () => openEditor(d)
+      },
+      {
+        // `/?w=<workspace>&screen=<this>` — the link the address bar already
+        // carries, surfaced where the screen is.
+        label: t('common.copyLink'),
+        icon: 'i-lucide-link-2',
+        onSelect: () => { void copyCanvasLink(activeWorkspace.value.name, d.name) }
       },
       {
         // Share the screen from the tab it lives on, rather than making people

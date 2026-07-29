@@ -130,4 +130,9 @@ watch(
        not inside the Marketplace panel: the link has to open over whatever you
        were doing — including a closed panel, and a signed-out visit. -->
   <MarketplaceAssetPage />
+
+  <!-- The seller terms, signed once with the wallet that will be paid. Also at the
+       root: several surfaces open it, and it has to outlive the dialog that did
+       (a wallet popup takes as long as it takes). -->
+  <MarketplaceSellerSetupModal />
 </template>
