@@ -356,14 +356,18 @@ export default defineNuxtConfig({
     build: {
       rollupOptions: {
         output: {
-          // Pin the CCXT bundle to a predictable chunk NAME (the hash still
-          // varies). ccxt is ~5 MB — it ships one adapter for every exchange it
-          // supports — and the connector imports it lazily so only a user with a
-          // CCXT connection ever downloads it. The service worker's precache
-          // manifest doesn't know that and would fetch it for everyone at install
-          // time, so the workbox config below excludes it BY NAME; that exclusion
-          // needs a name that doesn't change build to build.
-          manualChunks: (id: string) => (id.includes('node_modules/ccxt/') ? 'ccxt' : undefined)
+          // Pin the CCXT bundle to a predictable chunk FILENAME. ccxt is ~5 MB —
+          // it ships one adapter for every exchange it supports — and the connector
+          // imports it lazily so only a user with a CCXT connection ever downloads
+          // it. The service worker's precache manifest doesn't know that and would
+          // fetch it for everyone at install time, so the workbox config below
+          // excludes it by filename glob. Nuxt's default chunkFileNames is
+          // `_nuxt/[hash].js` — hash only — so a manualChunks NAME alone never
+          // reaches the filename and the glob would silently match nothing; the
+          // chunkFileNames override is what actually makes the exclusion work.
+          manualChunks: (id: string) => (id.includes('node_modules/ccxt/') ? 'ccxt' : undefined),
+          chunkFileNames: (chunk: { name?: string }) =>
+            chunk.name === 'ccxt' ? '_nuxt/ccxt.[hash].js' : '_nuxt/[hash].js'
         }
       }
     },
