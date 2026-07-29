@@ -82,6 +82,14 @@ async function testPush() {
   }
 }
 
+// ── haptics ─────────────────────────────────────────────────────────────────
+/** Turning it ON demonstrates it — the switch is the one place where a buzz is
+ *  the answer to "what does this do?". */
+function toggleHaptics(on: boolean) {
+  hapticsEnabled.value = on
+  if (on) haptic('success')
+}
+
 // ── shake ───────────────────────────────────────────────────────────────────
 // The switch IS the user gesture iOS requires for the motion permission, so the
 // request has to happen inside this handler — not in a watcher downstream of it.
@@ -259,7 +267,7 @@ async function writeProfileTag() {
             :model-value="hapticsEnabled"
             size="sm"
             class="mt-0.5 shrink-0"
-            @update:model-value="hapticsEnabled = $event; if ($event) haptic('success')"
+            @update:model-value="toggleHaptics"
           />
         </div>
 

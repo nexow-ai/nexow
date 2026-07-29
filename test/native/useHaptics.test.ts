@@ -5,38 +5,51 @@
 // outright. The tests below are all about those three ways of doing nothing
 // gracefully — plus the one real behaviour, which is that the user's preference
 // actually silences it.
+//
+// Both composables involved hold app-scoped useState (the capability probe
+// caches, the preference persists), and that state outlives a single
+// mountSuspended here — so each test re-probes and re-states the preference
+// explicitly rather than trusting the previous test's leftovers.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { useHaptics } from '~/composables/native/useHaptics'
+import { useNativeCapabilities } from '~/composables/native/useNativeCapabilities'
 
 type Haptics = ReturnType<typeof useHaptics>
 
-/** Mount a component just to get a composable with a working Nuxt context. */
+const vibrate = vi.fn(() => true)
+
+function setVibrate(present: boolean) {
+  if (present) {
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true, writable: true })
+  } else {
+    Object.defineProperty(navigator, 'vibrate', { value: undefined, configurable: true, writable: true })
+  }
+}
+
+/** Mount a harness to get the composable under a working Nuxt context, with the
+ *  capability cache re-probed against whatever this test stubbed. */
 async function withHaptics(): Promise<Haptics> {
   let api: Haptics | null = null
   const Harness = defineComponent({
     setup() {
+      useNativeCapabilities().refresh()
       api = useHaptics()
       return () => null
     }
   })
   await mountSuspended(Harness)
+  api!.hapticsEnabled.value = true
   return api!
 }
-
-const vibrate = vi.fn(() => true)
 
 beforeEach(() => {
   vibrate.mockReset()
   vibrate.mockReturnValue(true)
-  Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true, writable: true })
+  setVibrate(true)
   localStorage.clear()
-})
-
-afterEach(() => {
-  delete (navigator as unknown as Record<string, unknown>).vibrate
 })
 
 describe('useHaptics', () => {
@@ -56,7 +69,7 @@ describe('useHaptics', () => {
     // The only feedback the user is meant to actually register.
     const { haptic } = await withHaptics()
     haptic('error')
-    const pattern = vibrate.mock.calls[0]![0] as number[]
+    const pattern = vibrate.mock.calls[0]![0] as unknown as number[]
     expect(pattern.length).toBeGreaterThan(3)
   })
 
@@ -67,18 +80,18 @@ describe('useHaptics', () => {
     expect(vibrate).not.toHaveBeenCalled()
   })
 
-  it('is on by default', async () => {
-    // A phone that can buzz should; the switch is one tap away for anyone who
-    // disagrees.
-    const { hapticsEnabled } = await withHaptics()
-    expect(hapticsEnabled.value).toBe(true)
+  it('reports availability from the capability probe', async () => {
+    const { hapticsAvailable } = await withHaptics()
+    expect(hapticsAvailable.value).toBe(true)
   })
 
   it('does nothing on a device with no vibration motor', async () => {
-    delete (navigator as unknown as Record<string, unknown>).vibrate
+    // Every iPhone. The call must be a silent no-op, not a crash.
+    setVibrate(false)
     const { haptic, hapticsAvailable } = await withHaptics()
     expect(hapticsAvailable.value).toBe(false)
     expect(() => haptic('tap')).not.toThrow()
+    expect(vibrate).not.toHaveBeenCalled()
   })
 
   it('swallows an engine that refuses the call', async () => {

@@ -17,6 +17,10 @@
 // same pointerdown — dragging a box, arranging the phone stack, scrolling the
 // list. Those all move; a menu request doesn't.
 import { onBeforeUnmount, ref, type Ref } from 'vue'
+// The dependency-free haptics core, NOT useHaptics: this module stays importable
+// with nothing but `vue` (see the note above its test), and playHaptic still
+// respects the Settings → Device switch through a module-level flag.
+import { playHaptic } from '~/native/haptics'
 
 /** How long a finger must stay put. Matches the platform convention closely
  *  enough to feel native without making a deliberate press feel slow. */
@@ -46,9 +50,6 @@ export function useLongPress(
   const delayMs = opts.delayMs ?? DEFAULT_DELAY_MS
   const tolerance = opts.moveTolerance ?? DEFAULT_MOVE_TOLERANCE
   const pressing = ref(false)
-  // Through the shared vocabulary rather than navigator.vibrate directly, so the
-  // Settings → Device haptics switch actually turns this off.
-  const { haptic } = useHaptics()
 
   let timer: ReturnType<typeof setTimeout> | null = null
   let startX = 0
@@ -92,7 +93,7 @@ export function useLongPress(
       opts.onTakeOver?.()
       // A short tick where the platform has one, so a menu doesn't simply appear
       // under a finger that hasn't moved. Absent on iOS; never worth failing over.
-      haptic('pick')
+      playHaptic('pick')
       open(x, y)
     }, delayMs)
   }
