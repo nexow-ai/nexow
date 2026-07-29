@@ -254,6 +254,16 @@
         "locked": "Not earned yet",
         "earned": "Earned",
         "tapHint": "Tap for details"
+      },
+      "timeline": {
+        "title": "Achievement history",
+        "count": "{n} unlocks",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "empty": "Your unlocks will line up here — earn a badge to start the timeline.",
+        "emptyLegacy": "New unlocks will appear here. Badges you already had before this log started stay on the wall above.",
+        "loading": "Loading your unlocks…",
+        "upNext": "Up next"
       }
     },
     "tabUsage": "Usage",

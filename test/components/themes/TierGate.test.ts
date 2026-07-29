@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { h } from 'vue'
+import { defineComponent, h } from 'vue'
 import TierGate from '~/components/themes/TierGate.vue'
 import TierMark from '~/components/themes/TierMark.vue'
 import { setPremiumTier } from '~/billing/entitlements'
@@ -96,10 +96,19 @@ describe('ThemesTierMark', () => {
   })
 
   it('gives each instance its own gradient id — a shared one would repaint the others', async () => {
-    const a = await mountSuspended(TierMark, { props: { tier: 'sponsor' } })
-    const b = await mountSuspended(TierMark, { props: { tier: 'sponsor' } })
-    const idOf = (html: string) => /id="(tier-grad-[^"]+)"/.exec(html)?.[1]
-    expect(idOf(a.html())).toBeTruthy()
-    expect(idOf(a.html())).not.toBe(idOf(b.html()))
+    // Several marks share a page (the plans hero renders four in a row), and a
+    // duplicate <linearGradient> id makes every later one take the first's fill.
+    // They have to be mounted in ONE app for this to mean anything: useId()
+    // counts per app instance, so two separate mounts would trivially collide.
+    const Pair = defineComponent({
+      render: () => h('div', [
+        h(TierMark, { tier: 'sponsor' }),
+        h(TierMark, { tier: 'sponsor' })
+      ])
+    })
+    const wrapper = await mountSuspended(Pair)
+    const ids = [...wrapper.html().matchAll(/id="(tier-grad-[^"]+)"/g)].map(m => m[1])
+    expect(ids.length).toBe(2)
+    expect(new Set(ids).size).toBe(2)
   })
 })

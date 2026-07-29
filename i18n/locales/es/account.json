@@ -254,6 +254,16 @@
         "locked": "Aún no conseguida",
         "earned": "Conseguida",
         "tapHint": "Toca para ver detalles"
+      },
+      "timeline": {
+        "title": "Historial de logros",
+        "count": "{n} desbloqueos",
+        "today": "Hoy",
+        "yesterday": "Ayer",
+        "empty": "Tus desbloqueos se alinearán aquí — consigue una insignia para empezar la línea de tiempo.",
+        "emptyLegacy": "Los nuevos desbloqueos aparecerán aquí. Las insignias que ya tenías antes de este registro siguen en el muro de arriba.",
+        "loading": "Cargando tus desbloqueos…",
+        "upNext": "Siguiente"
       }
     },
     "tabUsage": "Uso",
