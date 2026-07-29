@@ -132,6 +132,10 @@ describe('bot fleet convergence between devices', () => {
     table.set('b1', bot('b1', { title: 'Price watcher' }))
     await store.load()
     store.start(USER)
+    // SUBSCRIBED fires onResync, which arms a re-read — let it land before a case
+    // starts counting queries, or it fires mid-assertion and reads as a stray fetch.
+    await settle()
+    client.from.mockClear()
   })
 
   it('a bot created on another device appears here', async () => {

@@ -158,6 +158,10 @@ describe('board convergence between devices', () => {
     await store.loadItems('b1')
     await store.loadSavedLinks()
     store.startBoardsFeed(USER)
+    // SUBSCRIBED fires onResync, which arms a refresh — let it land before a case
+    // starts counting reads, or it fires mid-assertion and reads as a stray refetch.
+    await settle()
+    reads.length = 0
   })
 
   it('a link saved from the phone shows up in Saved and on its board', async () => {
