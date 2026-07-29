@@ -1,7 +1,8 @@
 // Periodic product tips as toasts. Starts once the workspace is ready (and tips
 // are enabled), fires the first tip after 1 minute, then each next tip after a
-// fresh random 1–5 minute gap. Skips when the tab is hidden, and avoids
-// repeating the last tip. Titles/descriptions come from the `tips` i18n namespace.
+// fresh random 1–5 minute gap. Skips when the tab is hidden or while the
+// onboarding robot is running (see canShowTip), and avoids repeating the last tip.
+// Titles/descriptions come from the `tips` i18n namespace.
 import { h } from 'vue'
 import type { Composer } from 'vue-i18n'
 import TipToastBody from '~/components/tips/TipToastBody.vue'
@@ -9,15 +10,19 @@ import {
   TIP_CATALOG,
   TIP_FIRST_INTERVAL_MS,
   TIP_TOAST_DURATION_MS,
+  canShowTip,
   nextTipIntervalMs
 } from '~/tips/catalog'
 import { bootState } from '~/composables/account/useAppBoot'
+import { useOnboarding } from '~/composables/account/useOnboarding'
 import { useTips } from '~/composables/ui-chrome/useTips'
 
 export default defineNuxtPlugin((nuxtApp) => {
   const toast = useToast()
   const { t } = nuxtApp.$i18n as Composer
   const { tipsEnabled, requestDeactivate } = useTips()
+  // The onboarding robot owns the screen while it's running (see showTip).
+  const { active: onboardingActive } = useOnboarding()
   // Tips render a custom toast body, so they never pass through notify()'s sink —
   // they have to record themselves or the history would be missing a whole category
   // of what the platform said.
@@ -39,9 +44,16 @@ export default defineNuxtPlugin((nuxtApp) => {
   }
 
   function showTip() {
-    if (!tipsEnabled.value) return
-    if (bootState() !== 'ready') return
-    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+    // The rules (including "never talk over the onboarding robot") live in
+    // canShowTip so they're unit-testable without driving this timer loop.
+    // A blocked tip is still re-armed below, so it's deferred, not dropped.
+    const gate = {
+      tipsEnabled: tipsEnabled.value,
+      bootReady: bootState() === 'ready',
+      visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+      onboardingActive: onboardingActive.value
+    }
+    if (!canShowTip(gate)) return
 
     const tip = pickTip()
     if (!tip) return
@@ -80,12 +92,10 @@ export default defineNuxtPlugin((nuxtApp) => {
           onClick: () => toast.remove(toastId)
         },
         {
+          label: t('tips.deactivate.action'),
           icon: 'i-lucide-bell-off',
           color: 'neutral' as const,
           variant: 'ghost' as const,
-          square: true,
-          'aria-label': t('tips.deactivate.action'),
-          title: t('tips.deactivate.action'),
           onClick: () => {
             toast.remove(toastId)
             requestDeactivate()

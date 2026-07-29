@@ -53,6 +53,12 @@ class FakeBroadcastChannel {
 // The composable reaches for these; neither is under test here.
 vi.mock('~/sync/mode', () => ({ isCloudMode: () => false }))
 vi.mock('~/sync/vaultCache', () => ({ resetVaultSecretsCache: vi.fn() }))
+vi.mock('~/composables/codegen/useApiKey', () => ({
+  useApiKey: () => ({ reloadFromStorage: vi.fn() })
+}))
+vi.mock('~/composables/connections/useConnections', () => ({
+  useConnections: () => ({ reloadFromStorage: vi.fn(async () => {}) })
+}))
 
 type LockModule = typeof import('~/composables/account/useAppLock')
 type VaultModule = typeof import('~/utils/security/deviceVault')

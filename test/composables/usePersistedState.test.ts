@@ -1,9 +1,11 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, nextTick } from 'vue'
+import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
 
 describe('usePersistedBooleanState', () => {
   beforeEach(() => {
+    __resetPersistedStateBindingsForTests()
     localStorage.clear()
     sessionStorage.clear()
   })
@@ -67,6 +69,7 @@ describe('usePersistedBooleanState', () => {
 
 describe('usePersistedJsonState', () => {
   beforeEach(() => {
+    __resetPersistedStateBindingsForTests()
     localStorage.clear()
   })
 
@@ -143,6 +146,7 @@ describe('usePersistedJsonState', () => {
 
 describe('usePersistedNullableStringState', () => {
   beforeEach(() => {
+    __resetPersistedStateBindingsForTests()
     localStorage.clear()
   })
 

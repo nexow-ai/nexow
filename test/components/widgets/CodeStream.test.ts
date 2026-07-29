@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CodeStream from '~/components/widgets/CodeStream.vue'
@@ -30,12 +30,21 @@ async function settle() {
 describe('WidgetsCodeStream', () => {
   beforeEach(() => {
     clearWidgetGeneration(WIDGET_ID)
-    vi.useFakeTimers()
   })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function mountStage() {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const wrapper = await mountSuspended(CodeStream, { props: { widgetId: WIDGET_ID } })
+    return wrapper
+  }
 
   it('renders the streamed source one element per line', async () => {
     const gen = useWidgetGeneration(WIDGET_ID)
-    const wrapper = await mountSuspended(CodeStream, { props: { widgetId: WIDGET_ID } })
+    const wrapper = await mountStage()
 
     gen.streamedCode.value = 'const a = 1\nconst b = 2\nexport function render() {}'
     await settle()
@@ -46,7 +55,7 @@ describe('WidgetsCodeStream', () => {
 
   it('animates only the lines that are new since the last pass', async () => {
     const gen = useWidgetGeneration(WIDGET_ID)
-    const wrapper = await mountSuspended(CodeStream, { props: { widgetId: WIDGET_ID } })
+    const wrapper = await mountStage()
 
     gen.streamedCode.value = 'a\nb'
     await settle()
@@ -64,7 +73,7 @@ describe('WidgetsCodeStream', () => {
   it('holds the reasoning until the first line of source arrives', async () => {
     const gen = useWidgetGeneration(WIDGET_ID)
     gen.thinking.value = 'Picking a chart library'
-    const wrapper = await mountSuspended(CodeStream, { props: { widgetId: WIDGET_ID } })
+    const wrapper = await mountStage()
     await settle()
 
     expect(wrapper.findAll('.cs-line')).toHaveLength(0)
@@ -77,7 +86,7 @@ describe('WidgetsCodeStream', () => {
 
   it('resets between runs so the next build materializes from scratch', async () => {
     const gen = useWidgetGeneration(WIDGET_ID)
-    const wrapper = await mountSuspended(CodeStream, { props: { widgetId: WIDGET_ID } })
+    const wrapper = await mountStage()
 
     gen.streamedCode.value = 'a\nb\nc'
     await settle()
@@ -95,7 +104,7 @@ describe('WidgetsCodeStream', () => {
 
   it('is a window, not an editor: nothing in it is editable', async () => {
     const gen = useWidgetGeneration(WIDGET_ID)
-    const wrapper = await mountSuspended(CodeStream, { props: { widgetId: WIDGET_ID } })
+    const wrapper = await mountStage()
     gen.streamedCode.value = 'const a = 1'
     await settle()
 
