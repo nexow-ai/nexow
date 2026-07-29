@@ -301,7 +301,7 @@ onBeforeUnmount(() => {
         v-else
         :ref="d.locked ? undefined : teleport.zoneRef('screen', d.id)"
         draggable="true"
-        class="chrome-tab-screen min-w-0 shrink px-2.5 text-sm transition-colors"
+        class="no-callout chrome-tab-screen min-w-0 shrink select-none px-2.5 text-sm transition-colors"
         :class="[
           d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
@@ -352,7 +352,7 @@ onBeforeUnmount(() => {
             v-for="d in overflowDashboards"
             :key="d.id"
             type="button"
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+            class="no-callout flex select-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
             :class="d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated'"
             @click="activateOverflow(d)"
             @contextmenu.prevent.stop="onTabContextMenu($event, d)"

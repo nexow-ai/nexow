@@ -406,7 +406,8 @@
       "removeConfirm": "Quitar",
       "removeCancel": "Cancelar",
       "removed": "Cuenta quitada de este dispositivo",
-      "removeFailed": "No se pudo quitar la cuenta"
+      "removeFailed": "No se pudo quitar la cuenta",
+      "openSwitcher": "Cambiar de cuenta — {name}"
     },
     "benefits": {
       "title": "Desbloquea todo Nexow",
