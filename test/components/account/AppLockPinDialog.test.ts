@@ -116,7 +116,9 @@ describe('AppLockPinDialog', () => {
     expect(enableMock).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain("PINs didn't match")
 
-    // Back at "choose": a fresh pair must be what gets enabled.
+    // Back at "choose": a fresh pair must be what gets enabled. The pad refuses
+    // input until its shake finishes and clears the entry.
+    await new Promise((r) => setTimeout(r, 500))
     type('3333')
     await settle()
     type('3333')

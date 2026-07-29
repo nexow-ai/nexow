@@ -13,15 +13,23 @@
 // While visible, a window-level CAPTURE keydown handler swallows every key
 // before the app's shortcut layers (they bind on document / window-bubble, which
 // run after window-capture) and routes digits into the pad.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const { t } = useI18n({ useScope: 'global' })
 const appLock = useAppLock()
 const auth = useAuth()
 
+// The lock state is device-local and client-only, but app.vue also backs SSR'd
+// routes (public profiles) — rendering the glass on the client's FIRST pass there
+// while the server sent none is a hydration mismatch. Gating on mount keeps both
+// passes agreeing. It costs no visible frame: the flag flips during mount, so the
+// re-render still lands before the browser paints.
+const mounted = ref(false)
+onMounted(() => (mounted.value = true))
+
 // Plain ref (useTemplateRef breaks mountSuspended); typed to the pad's exposed API.
 const pad = ref<{ handleKey: (e: KeyboardEvent) => boolean; reset: () => void; shake: () => void } | null>(null)
-const visible = appLock.locked
+const visible = computed(() => mounted.value && appLock.locked.value)
 const verifying = ref(false)
 const wrongOnce = ref(false)
 const forgotOpen = ref(false)
@@ -60,6 +68,9 @@ function onWindowKeydown(e: KeyboardEvent): void {
 watch(
   visible,
   (v) => {
+    // `immediate` runs during setup — which happens on the SERVER too for the
+    // SSR'd routes app.vue also backs, where `window` doesn't exist.
+    if (!import.meta.client) return
     if (v) {
       window.addEventListener('keydown', onWindowKeydown, true)
       startTicker()

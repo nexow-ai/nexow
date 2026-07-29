@@ -74,6 +74,8 @@ watch(
     stepIndex.value = 0
     entered.value = {}
     error.value = null
+    // `immediate` runs during setup, which can be the server — no `window` there.
+    if (!import.meta.client) return
     if (v) {
       window.addEventListener('keydown', onWindowKeydown, true)
       if (!ticker) ticker = setInterval(() => (now.value = Date.now()), 500)

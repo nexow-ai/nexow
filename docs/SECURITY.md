@@ -1,29 +1,53 @@
 # Security notes
 
-Scope of the current phase: Nexow runs **locally in a single browser with no
-authentication**. BYOK API keys, generated widget code, and layout all live in the
-browser; in private mode, codegen goes browser→Anthropic directly. The notes below
-record the security decisions that follow from that model — what is intentional, and
-what changes when a hosted / multi-user phase lands.
+Scope of the current phase: Nexow is **cloud-default behind an auth wall**, with an
+opt-in per-account **privacy mode** that keeps everything on one device. Cloud
+secrets live in the server-encrypted vault (`user_secrets`); device-resident
+secrets — the BYOK Anthropic key, connection credentials, banked account sessions,
+recovery-snapshot credentials — are sealed at rest in IndexedDB. The notes below
+record the security decisions that follow from that model.
 
-## BYOK credentials are plaintext-at-rest in IndexedDB (intentional)
+## Device-resident secrets are AES-GCM sealed at rest
 
-Venue API keys/secrets and the Anthropic key (private mode) are persisted as
-plaintext in origin-isolated IndexedDB (`app/connectors/connectorDb.ts`,
-`app/utils/persistence/settingsDb.ts`). This is **intentional** under the single-user
-BYOK model, and encryption-at-rest is **deliberately not implemented**:
+`app/utils/security/deviceVault.ts` seals every device-resident secret under a
+per-device AES-GCM key. Stores never hold plaintext on disk:
+`app/utils/persistence/settingsDb.ts`, `app/connections/connectionDb.ts`,
+`app/accounts/db.ts`, `app/backup/recovery.ts`. Each envelope records which key
+sealed it, so a key rotation can proceed row by row without a flag day.
 
-- IndexedDB is already origin-isolated. At-rest encryption would only defend against
-  *other origins* / disk forensics — not the actual threat (below).
-- The cited threat is same-origin script (XSS / a malicious extension). Any script on
-  the origin can invoke the very code paths that read/use the credentials, or hook the
-  provider/Anthropic client to exfiltrate keys *in use*. A WebCrypto non-extractable
-  key gives near-zero protection against that, so it would be security theater.
+By default the key is a **non-extractable** `CryptoKey` — script can ask it to
+encrypt/decrypt, but WebCrypto never hands the raw bytes back, so it can't be
+copied off disk. With **App Lock** on (below) the key is instead stored only as
+ciphertext wrapped under a PIN-derived KEK, so a device at rest holds *no usable
+key at all*.
 
-The real mitigation for a multi-user / hosted phase is to move signed-endpoint venue
-secrets **server-side per authenticated user**, so they never sit in the browser at
-all. That is a large architectural change gated on the auth system and is out of scope
-while the app is local-first BYOK.
+What this buys: a stolen browser profile, an offline disk image, or a DevTools
+poke at IndexedDB yields ciphertext. What it does **not** buy: protection from
+active same-origin script while the vault is open — XSS can call `openSecret()`
+exactly like the app does. That remains a CSP / dependency / input-sanitisation
+problem, and the structural fix for signed-endpoint venue secrets is the
+server-side vault, which is where cloud-mode credentials already live.
+
+## App Lock: a 4-digit PIN that seals the device vault
+
+App Lock (`app/utils/security/appLock.ts`, `docs/app-lock.md`) rotates the device
+vault onto a key whose raw bytes are AES-GCM-wrapped under PBKDF2-SHA256(PIN,
+800k iterations). While locked, the unwrapped key exists nowhere — not on disk,
+not in memory — so "locked" is a cryptographic state rather than a UI one, and
+tearing the glass out of the DOM gets an attacker an app whose stored secrets are
+still ciphertext.
+
+Its limits are deliberate and worth stating plainly: a 4-digit PIN is a ~10,000
+guess space, so an attacker who copies the profile can brute-force the KDF
+offline — the iteration count buys time, not safety. The in-app throttle
+(5 free attempts, then 15s doubling to a 10-minute cap, persisted in the keyring
+so a reload doesn't reset it) is what bounds *online* guessing. App Lock is a
+defence against someone who picks up an unlocked device, not against a
+well-resourced attacker holding the disk.
+
+There is no PIN recovery by design. The forgot-PIN path destroys the wrapped key
+(making every envelope under it permanently unreadable) and signs the device out;
+it is never a bypass.
 
 ## `v-html` sinks are fed trusted, bundled content only
 
