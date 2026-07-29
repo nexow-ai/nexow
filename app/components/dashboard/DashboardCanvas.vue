@@ -246,8 +246,12 @@ const size = ref({ w: 0, h: 0 })
 // When the canvas is too narrow to keep every box above the configured minimum
 // width, the free canvas gives way to a wrapping flex layout: each box renders
 // from a flow-computed rect (see computeFlowLayout) instead of its fractions.
-const { prefs } = useAppearance()
+const { prefs, effectivePrefs } = useAppearance()
 const minWidgetWidthPx = computed(() => MIN_WIDGET_WIDTHS[prefs.value.minWidgetWidth] ?? 0)
+// Backdrop reads the GATED prefs: the non-default patterns and the aurora are
+// Supporter/Sponsor features, and this is where they turn into pixels.
+const canvasPattern = computed(() => effectivePrefs.value.canvasPattern)
+const canvasAurora = computed(() => effectivePrefs.value.canvasAurora)
 
 // Phones ALWAYS reflow, whatever the width pref says. Screens are overwhelmingly
 // authored on a desktop, and projecting one of those onto a handset as a free
@@ -774,7 +778,7 @@ function confirmRemoveWidget() {
     data-nexow-dashboard-canvas
     :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
-    :class="canvasOverflowClass"
+    :class="[canvasOverflowClass, `canvas-pattern--${canvasPattern}`]"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @dragleave="onDragLeave"
@@ -786,6 +790,11 @@ function confirmRemoveWidget() {
       @pointerdown.self="onCanvasPointerDownWithPress"
       @contextmenu.self.prevent="onCanvasContextMenu"
     >
+      <!-- Decorative back layer (grain / aurora). First child so it paints under
+           every widget, and inside this wrapper — which is sized to the scroll
+           content — so it covers the whole canvas, not just the first screenful. -->
+      <DashboardCanvasBackdrop :pattern="canvasPattern" :aurora="canvasAurora" />
+
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content.
            The trailing pad keeps the last box's bottom resize grip clear of the

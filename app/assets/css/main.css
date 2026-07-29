@@ -252,17 +252,120 @@ html.dark .shiki span,
   border-color: rgb(255 255 255 / 0.1);
 }
 
-/* Dotted grid canvas background, adapts to color mode via Nuxt UI tokens.
-   The Canvas theme domain overrides both stops via --nexow-canvas-* (emitted by
-   the appearance apply layer only when set). */
+/* Canvas backdrop. The surface color and the pattern color are both theme domain
+   overrides (--nexow-canvas-*, emitted by the appearance apply layer only when
+   set); the PATTERN is a `.canvas-pattern--*` class picked in Themes → Canvas and
+   its cell size is --nexow-canvas-cell (default 22px = the historical dot grid).
+   Everything paints from one color token, so a pattern swap needs no new CSS. */
 .canvas-grid {
+  --nexow-canvas-ink: var(--nexow-canvas-grid, color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent));
+  --nexow-canvas-step: var(--nexow-canvas-cell, 22px);
   background-color: var(--nexow-canvas-bg, var(--ui-bg));
-  background-image: radial-gradient(
-    var(--nexow-canvas-grid, color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent)) 1px,
-    transparent 1px
-  );
-  background-size: 22px 22px;
+  background-repeat: repeat;
+}
+
+/* Dots — the default, unchanged from the original grid at the default cell. */
+.canvas-pattern--dots {
+  background-image: radial-gradient(var(--nexow-canvas-ink) 1px, transparent 1px);
+  background-size: var(--nexow-canvas-step) var(--nexow-canvas-step);
   background-position: -1px -1px;
+}
+
+/* Grid — hairline rules both ways. */
+.canvas-pattern--grid {
+  background-image:
+    linear-gradient(to right, var(--nexow-canvas-ink) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--nexow-canvas-ink) 1px, transparent 1px);
+  background-size: var(--nexow-canvas-step) var(--nexow-canvas-step);
+  background-position: -1px -1px;
+}
+
+/* Lines — one set of 45° rules. */
+.canvas-pattern--lines {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--nexow-canvas-ink) 0 1px,
+    transparent 1px var(--nexow-canvas-step)
+  );
+}
+
+/* Crosshatch — both diagonals. */
+.canvas-pattern--crosshatch {
+  background-image:
+    repeating-linear-gradient(45deg, var(--nexow-canvas-ink) 0 1px, transparent 1px var(--nexow-canvas-step)),
+    repeating-linear-gradient(-45deg, var(--nexow-canvas-ink) 0 1px, transparent 1px var(--nexow-canvas-step));
+}
+
+/* Noise and None paint no element background — noise is drawn by the backdrop
+   layer (it needs a mask so the grain takes the pattern color). */
+.canvas-pattern--noise,
+.canvas-pattern--none {
+  background-image: none;
+}
+
+/* ── Canvas backdrop layer (DashboardCanvasBackdrop) ────────────────────────
+   Sits inside the canvas's content wrapper, so it spans the full scrollable
+   area rather than just the scrollport, and paints beneath every widget. */
+
+/* Grain, tinted by the canvas pattern color: a fixed SVG turbulence tile used as
+   a MASK over a solid fill, so the noise follows the theme instead of being
+   baked-in gray. */
+.canvas-noise {
+  background-color: var(--nexow-canvas-ink, color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent));
+  opacity: 0.5;
+  --nexow-noise-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  -webkit-mask-image: var(--nexow-noise-tile);
+  mask-image: var(--nexow-noise-tile);
+  -webkit-mask-size: 120px 120px;
+  mask-size: 120px 120px;
+}
+
+/* Aurora — two blurred accent blobs on a slow, offset drift. Transform-only, so
+   the whole thing stays on the compositor. The tints mix with `transparent`
+   (premultiplied), never with a surface color: oklch interpolates the HUE ANGLE,
+   so mixing an accent toward the background walks it through unrelated hues. */
+.canvas-aurora__blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(72px);
+  will-change: transform;
+}
+.canvas-aurora__blob--a {
+  left: -10%;
+  top: -18%;
+  width: 62%;
+  height: 68%;
+  background: color-mix(in oklch, var(--ui-primary) 42%, transparent);
+  animation: nexow-aurora-a 44s ease-in-out infinite alternate;
+}
+.canvas-aurora__blob--b {
+  right: -14%;
+  bottom: -20%;
+  width: 58%;
+  height: 62%;
+  background: color-mix(in oklch, var(--nexow-accent-secondary, var(--ui-primary)) 34%, transparent);
+  animation: nexow-aurora-b 58s ease-in-out infinite alternate;
+}
+
+@keyframes nexow-aurora-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(26%, 18%, 0) scale(1.18); }
+}
+@keyframes nexow-aurora-b {
+  from { transform: translate3d(0, 0, 0) scale(1.12); }
+  to { transform: translate3d(-22%, -16%, 0) scale(0.94); }
+}
+
+/* Hidden tab / reduced motion: park the drift. Browsers already skip compositing
+   for background tabs, but a parked animation also survives the wake-up without
+   a jump, and honouring the motion preference is not optional. */
+.canvas-aurora--paused .canvas-aurora__blob {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .canvas-aurora__blob {
+    animation: none;
+  }
 }
 
 /* Denser dot grid for the header toolbar — smaller dots, tighter spacing. */
