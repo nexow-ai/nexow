@@ -4,7 +4,12 @@
 // did I save last night", which is the question you actually have after a week
 // of sharing reels in from the phone.
 //
-// Same mosaic grammar and the same tile as a board, so a reel plays here too.
+// Same mosaic grammar and the same tile as a board, so a reel plays here too —
+// including the span a tile was given on its own board (read-only here: this is
+// a cross-board view, and the board is where a tile's size is decided).
+import { clampAxis } from '~/utils/community/tileSpan'
+import type { ProfileBoardItem } from '~/types/boards'
+
 const { t } = useI18n({ useScope: 'global' })
 const boardsStore = useProfileBoards()
 
@@ -14,6 +19,13 @@ const items = computed(() => boardsStore.savedLinks.value)
 
 function boardTitle(boardId: string): string {
   return boardsStore.boards.value.find((board) => board.id === boardId)?.title ?? ''
+}
+
+const COL_SPAN = { 1: '', 2: 'col-span-2', 3: 'col-span-3' } as const
+const ROW_SPAN = { 1: '', 2: 'row-span-2', 3: 'row-span-3' } as const
+
+function tileClass(item: ProfileBoardItem): string[] {
+  return [COL_SPAN[clampAxis(item.span_x)], ROW_SPAN[clampAxis(item.span_y)]]
 }
 
 onMounted(() => {
@@ -44,7 +56,7 @@ onMounted(() => {
         v-for="item in items"
         :key="item.id"
         class="group relative overflow-hidden rounded-sm bg-elevated/40"
-        :class="[item.span_x === 2 ? 'col-span-2' : '', item.span_y === 2 ? 'row-span-2' : '']"
+        :class="tileClass(item)"
       >
         <CommunityLinkTile :item="item" />
         <span

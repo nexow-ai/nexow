@@ -1,13 +1,18 @@
 <script setup lang="ts">
 // One moodboard rendered as the span grid (the Explore mosaic grammar): media
 // covers, live sandboxed widgets, and pinned community posts hydrated live so
-// they never go stale. Owner mode adds the add/upload/manage chrome and
-// drag-resize (spans persist to the item rows); viewer mode is read-only and
-// powers the public profile page.
+// they never go stale. Owner mode adds the add/upload/manage chrome; viewer
+// mode is otherwise read-only and powers the public profile page.
+//
+// Tiles resize on BOTH sides, but only the owner's layout is real: an owner's
+// resize persists to the item rows and is what every visitor lands on, while a
+// visitor's resize is a local rearrangement held in memory for this visit only.
+// Nothing a visitor does is written anywhere, so the board always comes back to
+// the profile's own layout — "Reset layout" gets there without a reload.
 import { notify } from '~/utils/notify'
 import { buildBoardScreen, MAX_BOARD_SCREEN_WIDGETS } from '~/community/boardWidgets'
 import { publicPostPath } from '~/utils/community/postUrl'
-import type { TileSpan } from '~/utils/community/tileSpan'
+import { clampAxis, type TileSpan } from '~/utils/community/tileSpan'
 import type { HydratedPinnedPost, ProfileBoard, ProfileBoardItem } from '~/types/boards'
 
 const props = withDefaults(defineProps<{
@@ -52,16 +57,32 @@ function openPinnedPost(post: HydratedPinnedPost) {
   void navigateTo(publicPostPath(post.id))
 }
 
-// --- tile spans (persisted on the item rows) ---------------------------------
+// --- tile spans --------------------------------------------------------------
+// Owner spans live on the item rows; visitor spans live in this ref and die
+// with the component, so the owner's layout is the only durable one.
+
+const viewerSpans = ref<Record<string, TileSpan>>({})
+const hasViewerLayout = computed(() => Object.keys(viewerSpans.value).length > 0)
+
+/** The owner's layout — the default every visitor lands on. */
+function ownerSpan(id: string): TileSpan {
+  const item = props.items.find((it) => it.id === id)
+  return item ? { x: clampAxis(item.span_x), y: clampAxis(item.span_y) } : { x: 1, y: 1 }
+}
 
 function committedSpan(id: string): TileSpan {
-  const item = props.items.find((it) => it.id === id)
-  return item ? { x: item.span_x as 1 | 2, y: item.span_y as 1 | 2 } : { x: 1, y: 1 }
+  if (!props.owner) return viewerSpans.value[id] ?? ownerSpan(id)
+  return ownerSpan(id)
 }
 
 const resize = useTileResize({
   spanOf: committedSpan,
   commit: (id, span) => {
+    if (!props.owner) {
+      // Replace (never mutate) so the grid re-renders; nothing leaves the tab.
+      viewerSpans.value = { ...viewerSpans.value, [id]: span }
+      return
+    }
     const item = props.items.find((it) => it.id === id)
     if (!item) return
     void boardsStore.updateItemSpan(item, span).then(({ error }) => {
@@ -74,13 +95,24 @@ const resize = useTileResize({
 })
 const { resizing, justResized } = resize
 
+function resetViewerLayout() {
+  viewerSpans.value = {}
+}
+
+// A board swap reuses this component when the key doesn't change — never carry
+// one board's local rearrangement onto another's tiles.
+watch(() => props.board.id, resetViewerLayout)
+
 onBeforeUnmount(() => resize.dispose())
+
+const COL_SPAN = { 1: '', 2: 'col-span-2', 3: 'col-span-3' } as const
+const ROW_SPAN = { 1: '', 2: 'row-span-2', 3: 'row-span-3' } as const
 
 function tileClass(item: ProfileBoardItem): string[] {
   const span = resize.spanFor(item.id)
   return [
-    span.x === 2 ? 'col-span-2' : '',
-    span.y === 2 ? 'row-span-2' : '',
+    COL_SPAN[span.x],
+    ROW_SPAN[span.y],
     resizing.value?.id === item.id ? 'tile-resizing' : '',
     justResized.value === item.id ? 'tile-settle' : ''
   ]
@@ -292,6 +324,23 @@ const boardMenu = computed(() => [[
       </template>
     </div>
 
+    <!-- Visitor rearrangement: local to this visit, and one click from the
+         profile's own layout. -->
+    <div
+      v-if="!owner && hasViewerLayout"
+      class="flex shrink-0 items-center gap-2 border-b border-default px-2.5 py-1.5"
+    >
+      <p class="min-w-0 flex-1 truncate text-[11px] text-dimmed">{{ t('community.boards.viewerLayoutHint') }}</p>
+      <UButton
+        icon="i-lucide-undo-2"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        :label="t('community.boards.resetLayout')"
+        @click="resetViewerLayout"
+      />
+    </div>
+
     <div class="board-scroller min-h-0 flex-1 overflow-y-auto" @scroll="emit('scroll', $event)">
       <div
         v-if="!items.length"
@@ -399,12 +448,16 @@ const boardMenu = computed(() => [[
             :aria-label="t('community.boards.removeItem')"
             @click="removeItem(item)"
           />
+          <!-- Sizing grip: drag between 1×1 and 3×3, tap to cycle small →
+               medium → large, arrow keys to nudge one axis. Visitors get it
+               too — their layout just never leaves this tab. -->
           <CommunityTileResizeGrip
-            v-if="owner"
             class="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
             @resize-start="resize.start(item.id, $event)"
             @resize="resize.move($event)"
             @resize-end="resize.end(item.id, $event)"
+            @tap="resize.cycle(item.id)"
+            @step="resize.step(item.id, $event)"
           />
         </div>
       </div>
