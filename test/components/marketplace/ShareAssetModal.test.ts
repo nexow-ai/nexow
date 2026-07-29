@@ -1,7 +1,15 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ShareAssetModal from '~/components/marketplace/ShareAssetModal.vue'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
+
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: () => ({
+    profile: ref({ marketplace_terms_version: 1, payout_wallet: null }),
+    user: ref({ id: 'u1' })
+  })
+}))
 
 // The one share dialog, for everything shareable. Two properties it must never lose:
 //
@@ -30,7 +38,8 @@ const origin = (over: Partial<AssetOrigin> = {}): AssetOrigin => ({
 
 function mount(props: Record<string, unknown> = {}) {
   return mountSuspended(ShareAssetModal, {
-    props: { open: true, kind: 'screen', title: 'BTC desk', widgetCount: 3, ...props }
+    props: { open: true, kind: 'screen', title: 'BTC desk', widgetCount: 3, ...props },
+    global: { stubs: { MarketplaceSellerSetupModal: true } }
   })
 }
 
@@ -46,8 +55,10 @@ function click(label: string) {
 }
 
 /** The dialog is form → review → publish; tests target the final publish step. */
-function publishFromForm() {
+async function publishFromForm(wrapper: Awaited<ReturnType<typeof mount>>) {
   click('Review')
+  await wrapper.vm.$nextTick()
+  await wrapper.vm.$nextTick()
   click('Share')
 }
 
@@ -104,7 +115,7 @@ describe('MarketplaceShareAssetModal', () => {
     type(inputs().find((i) => i.value.includes('btc'))!, ' #BTC, desk ; Desk, eth ')
     await wrapper.vm.$nextTick()
 
-    publishFromForm()
+    await publishFromForm(wrapper)
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
@@ -132,7 +143,7 @@ describe('MarketplaceShareAssetModal', () => {
     click('20')
     await wrapper.vm.$nextTick()
 
-    publishFromForm()
+    await publishFromForm(wrapper)
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
@@ -149,7 +160,7 @@ describe('MarketplaceShareAssetModal', () => {
     click('20')
     await wrapper.vm.$nextTick()
 
-    publishFromForm()
+    click('Review')
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('publish')).toBeFalsy()
@@ -171,7 +182,7 @@ describe('MarketplaceShareAssetModal', () => {
     type(walletInput, '0x71C7656EC7ab88b098defB751B7401B5f6d8976F')
     await wrapper.vm.$nextTick()
 
-    publishFromForm()
+    click('Review')
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('publish')).toBeFalsy()

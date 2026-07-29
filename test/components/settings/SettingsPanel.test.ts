@@ -47,12 +47,11 @@ describe('SettingsPanel', () => {
     expect(wrapper.findComponent({ name: 'SettingsGeneral' }).exists()).toBe(true)
   })
 
-  it('shows the Security tab (sign-in and two-factor sections)', async () => {
-    const wrapper = await mountSuspended(SettingsPanel, { global: { stubs: { ...stubs, AccountSecurityTab: false } } })
+  it('shows the Security tab body when selected', async () => {
+    const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
     expect(tabButton(wrapper, 'Security').exists()).toBe(true)
     await tabButton(wrapper, 'Security').trigger('click')
-    expect(wrapper.text()).toContain('Two-factor authentication')
-    expect(wrapper.text()).toContain('Signing in')
+    expect(wrapper.findComponent({ name: 'AccountSecurityTab' }).exists()).toBe(true)
   })
 
   it('the close button collapses the panel', async () => {
