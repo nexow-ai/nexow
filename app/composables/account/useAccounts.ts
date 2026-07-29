@@ -31,8 +31,9 @@ import { notify } from '~/utils/notify'
 import { exportBundle, importBundle, emptyBundle } from '~/backup'
 import { storageMode, setStorageMode, type StorageMode } from '~/sync/mode'
 import { flushOutbox, freezeOutbox, unfreezeOutbox } from '~/sync/outbox'
-import { flushLayoutPush } from '~/sync/layoutSync'
+import { flushLayoutPush, startLayoutSync } from '~/sync/layoutSync'
 import {
+  adoptWorkspacesBlob,
   hydrateFromCloud,
   startDocFeed,
   stopDocFeed,
@@ -43,7 +44,7 @@ import { installLocalMirrorReplication } from '~/sync/localMirror'
 import { setBootState } from '~/composables/account/useAppBoot'
 import { signOutAndClean } from '~/accounts/logout'
 import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
-import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
+import { cancelWorkspacesPersist, createDefaultState } from '~/composables/widgets/useDashboards'
 import { sealSecret, openSecret } from '~/utils/security/deviceVault'
 import type { SessionTokens } from '~/composables/account/useAuth'
 import {
@@ -59,6 +60,24 @@ import {
   type StoredAccount
 } from '~/accounts/db'
 import { fetchAccountCardStats } from '~/accounts/cardStats'
+
+/**
+ * Restart the authoritative workspace_layouts reconcile + Realtime subscribe for the
+ * account that just became live — the reload-free counterpart of the boot plugin's
+ * startLayoutSync call.
+ *
+ * Every reload-free cloud switch tears layout sync down with the rest of replication
+ * (teardownCloudReplication → stopLayoutSync) and then rebuilds the canvas from the
+ * localStorage mirror that hydrateFromCloud regenerates — but that mirror is built
+ * from the LEGACY `workspaces`/`screen` docs, not the authoritative row. Without this
+ * restart, a widget added just before switching away "vanished" until a hard reload
+ * (only the boot path refetched workspace_layouts), and queueLayoutPush stayed a
+ * silent no-op (`_uid` null), so post-switch layout edits never reached the cloud and
+ * were clobbered by the next boot's remote-wins fetch.
+ */
+async function restartLayoutSync(uid: string): Promise<void> {
+  await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState)
+}
 
 /** A minimal view of the Supabase user (JWT claims) the registry needs. */
 interface AuthClaims {
@@ -569,6 +588,12 @@ async function switchTo(userId: string): Promise<void> {
           })
         }
         if (hydrated) {
+          // Layout FIRST: refetch the authoritative workspace_layouts row (and
+          // re-arm pushes — teardownCloudReplication stopped layout sync above)
+          // BEFORE rehydrateWorkspace repaints. The fetch refreshes the local
+          // warm cache, so the remount below paints the final layout ONCE instead
+          // of flashing the stale legacy mirror and jumping when the row lands.
+          await restartLayoutSync(userId)
           await rehydrateWorkspace()
           startDocFeed(userId)
         }
@@ -696,6 +721,10 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
       try {
         teardownCloudReplication()
         await hydrateFromCloud() // clean-replaces the localStorage mirrors too
+        // Layout BEFORE the repaint: refresh the warm cache from the authoritative
+        // workspace_layouts row (and re-arm pushes) so rehydrateWorkspace paints
+        // the final layout once — see restartLayoutSync.
+        await restartLayoutSync(id)
         await rehydrateWorkspace()
       } finally {
         unfreezeOutbox()
@@ -883,6 +912,11 @@ async function adoptSiblingSwap(announcedUserId: string | null): Promise<void> {
     setStorageMode('cloud')
     installLocalMirrorReplication()
     await hydrateFromCloud()
+    // Layout BEFORE the repaint: refresh the warm cache from the authoritative
+    // workspace_layouts row (and re-arm pushes — the swap tore layout sync down
+    // with the rest of replication) so rehydrateWorkspace paints the final
+    // layout once — see restartLayoutSync.
+    await restartLayoutSync(live)
     await rehydrateWorkspace()
     startDocFeed(live)
     setBootState('ready')
