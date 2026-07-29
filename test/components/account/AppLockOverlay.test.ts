@@ -48,8 +48,16 @@ const filledDots = () =>
     d.className.includes('scale-110')
   ).length
 
+// Dispatch on `document`, the way a real key event reaches these listeners: it
+// targets the focused node and bubbles up, so the propagation path is
+// window(capture) -> document -> window(bubble). An event dispatched straight AT
+// `window` never enters document listeners at all.
+function key(k: string): void {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+}
+
 function type(keys: string): void {
-  for (const k of keys) window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+  for (const k of keys) key(k)
 }
 
 // The overlay owns a window-CAPTURE keydown listener for its whole lifetime. A
@@ -96,7 +104,7 @@ describe('AppLockOverlay', () => {
     expect(filledDots()).toBe(2)
 
     // Backspace edits the entry.
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
+    key('Backspace')
     await wrapper.vm.$nextTick()
     expect(filledDots()).toBe(1)
 
@@ -113,7 +121,7 @@ describe('AppLockOverlay', () => {
     try {
       type('7')
       // A non-PIN key must be swallowed too — nothing below the glass may act.
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true, cancelable: true }))
+      key('k')
       expect(appShortcut).not.toHaveBeenCalled()
     } finally {
       document.removeEventListener('keydown', appShortcut)

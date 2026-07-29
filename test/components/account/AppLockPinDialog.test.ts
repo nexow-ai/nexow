@@ -40,8 +40,16 @@ mockNuxtImport('useAppLock', () => () => ({
 const OK = { ok: true, failCount: 0, retryAt: 0, throttled: false }
 const WRONG = { ok: false, failCount: 1, retryAt: 0, throttled: false }
 
+// Dispatch on `document`, the way a real key event reaches these listeners: it
+// targets the focused node and bubbles up, so the propagation path is
+// window(capture) -> document -> window(bubble). An event dispatched straight AT
+// `window` never enters document listeners at all.
+function key(k: string): void {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+}
+
 function type(keys: string): void {
-  for (const k of keys) window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+  for (const k of keys) key(k)
 }
 
 /** The pad submits on a paint delay, and each step awaits an async call. */

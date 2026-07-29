@@ -66,7 +66,8 @@ function onWindowKeydown(e: KeyboardEvent): void {
 
 // Every open starts a fresh entry — a half-finished PIN must never persist
 // across closes — and only an open dialog owns the keyboard or ticks the
-// cooldown countdown.
+// cooldown countdown. `immediate` so a dialog that mounts ALREADY open still
+// binds its keys, rather than depending on the parent toggling it after mount.
 watch(
   () => props.open,
   (v) => {
@@ -83,7 +84,8 @@ watch(
         ticker = null
       }
     }
-  }
+  },
+  { immediate: true }
 )
 
 onBeforeUnmount(() => {
