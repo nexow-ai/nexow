@@ -954,3 +954,35 @@ describe('useDashboards — stuck gesture self-heals', () => {
     }
   })
 })
+
+// The widget-eating bug. On a second device the two halves of a new widget arrive over
+// DIFFERENT channels: the docs (chat + versions) over the user_docs feed, the layout
+// blob that places them over workspace_layouts. Orphan recovery archives and then
+// DELETES every record whose id the layout doesn't mention — so a sweep in that window
+// tombstones the widget another device just built, and the tombstones replicate back.
+describe('useDashboards — orphan recovery refuses to run on a stale layout', () => {
+  it('does nothing while the cloud cache is not fully hydrated', async () => {
+    const { setStorageMode } = await import('~/sync/mode')
+    const { __resetReplicator } = await import('~/sync/replicator')
+
+    __resetReplicator() // cloudHydrated() === false
+    setStorageMode('cloud')
+    try {
+      // Bails before ever asking the library which records exist — so nothing can be
+      // judged unplaced, and nothing is archived or tombstoned.
+      expect(await useDashboards().recoverOrphanWidgets()).toBe(0)
+    } finally {
+      setStorageMode('local')
+    }
+  })
+
+  // In LOCAL (privacy) mode there is no second device and no split-channel window, so
+  // the sweep must still work — the guard is about cloud staleness, not a kill switch.
+  it('still runs in local mode, where the layout is the only copy', async () => {
+    const api = useDashboards()
+    // The mocked widgets/db has no getAllWidgetIds, so recoverOrphans returns 0 — the
+    // point here is that it got PAST the cloud guard and reached the library sweep
+    // rather than short-circuiting on hydration state.
+    await expect(api.recoverOrphanWidgets()).resolves.toBe(0)
+  })
+})

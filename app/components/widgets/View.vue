@@ -67,10 +67,16 @@ const widgetVisible = useWidgetVisible()
 
 // Locking forces the widget back to its running view, so unlocking later doesn't
 // drop the user straight into the prompt editor they were in when they locked.
+//
+// UNlocking re-checks for a conversation. While locked, maybeRestoreConversation
+// declines (the prompt panel is the editor and the template won't render it), so a
+// thread another device started during that time went unseen — and nothing would ask
+// again, leaving a widget that looks empty on this device forever.
 watch(
   () => props.isLocked,
   (locked) => {
     if (locked && viewMode.value === 'prompt') view.set(props.widget.id, 'ui')
+    if (!locked) void maybeRestoreConversation()
   }
 )
 
@@ -212,13 +218,13 @@ function maybeRestoreWelcome() {
 // (1000ms), so the box always mounted first. It is now also driven by the watcher below
 // and by the remote-change handler, so "this widget has something to show" is derived
 // state rather than a lucky mount.
+// Locked widgets stay out: the prompt panel IS the editor, and the template refuses to
+// render it while locked (see `viewMode === 'prompt' && !isLocked` below), so flipping
+// the view would only desync state from what is on screen. The cost is that a
+// conversation arriving from another device is invisible until the user unlocks — which
+// is why unlocking re-runs this (see the isLocked watcher above).
 async function maybeRestoreConversation() {
-  // NOT gated on isLocked. The lock is a layout lock — it stops the box being dragged,
-  // resized or edited; it was never meant to stop the box SHOWING what it contains.
-  // Gating here meant a locked widget on a second device stayed a welcome hero forever
-  // while the conversation and build that another device started went unrendered, which
-  // reads as "my phone's widget never arrived".
-  if (activeCode.value || viewMode.value === 'prompt') return
+  if (props.isLocked || activeCode.value || viewMode.value === 'prompt') return
   // Adopt the stored thread into shared state BEFORE flipping the view. The order
   // matters: the view used to flip first and leave PromptChat to hydrate on mount, so
   // for the whole duration of that async read `chatMessages` was still empty — and any
@@ -231,7 +237,7 @@ async function maybeRestoreConversation() {
   // rather than the computed — TS narrows `viewMode.value` to 'ui' from the guard above
   // and cannot model a ref changing across an await, so it would call this comparison
   // impossible. The freshness is exactly the point.
-  if (activeCode.value || view.get(props.widget.id) === 'prompt') return
+  if (activeCode.value || props.isLocked || view.get(props.widget.id) === 'prompt') return
   if (!generation.chatMessages.value.length && !builds.value[props.widget.id]) return
   view.set(props.widget.id, 'prompt')
 }
