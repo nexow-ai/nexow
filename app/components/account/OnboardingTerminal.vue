@@ -45,8 +45,15 @@ function sleep(ms: number) {
   return new Promise<void>(resolve => setTimeout(resolve, ms))
 }
 
+// Coalesced to one scroll per frame: the typewriter calls this on EVERY character,
+// and reading scrollHeight each time forces a synchronous layout — enough thrash to
+// drag the typing cadence to a crawl (measured ~90ms/char before this).
+let scrollQueued = false
 function scrollToEnd() {
-  nextTick(() => {
+  if (scrollQueued || !import.meta.client) return
+  scrollQueued = true
+  requestAnimationFrame(() => {
+    scrollQueued = false
     const el = scrollEl.value
     if (el) el.scrollTop = el.scrollHeight
   })
@@ -146,17 +153,19 @@ const colorAliases = computed(() => {
   return map
 })
 
-async function submitColor(raw: string) {
+/** `echo` is what the transcript shows: a tapped swatch echoes its name, typed
+ *  input echoes verbatim (so a typo is visible in the history that follows it). */
+async function submitColor(raw: string, echo = raw) {
   const hex = parseColorInput(raw, colorAliases.value)
   if (!hex) {
-    say(raw)
+    say(echo)
     input.value = ''
     await beat(260)
     await type(t('account.onboarding.terminal.colorUnknown'))
     focusInput()
     return
   }
-  say(raw)
+  say(echo)
   input.value = ''
   setAnswer('color', hex)
   await beat()
@@ -321,7 +330,7 @@ onBeforeUnmount(() => { disposed = true })
             :style="{ '--s': c.hex }"
             :disabled="busy"
             :title="t(`account.onboarding.colors.${c.id}`)"
-            @click="submitColor(c.hex)"
+            @click="submitColor(c.hex, t(`account.onboarding.colors.${c.id}`))"
           >
             <span class="swatch-dot" />
             <span>{{ t(`account.onboarding.colors.${c.id}`) }}</span>

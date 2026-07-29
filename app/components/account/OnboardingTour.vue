@@ -50,7 +50,14 @@ watch(
 // ---- act 2: drive the chrome --------------------------------------------
 
 watch(phase, (now, before) => {
-  if (now === 'tour' && before !== 'tour') stage.snapshot()
+  if (now === 'tour' && before !== 'tour') {
+    stage.snapshot()
+    // Clear the stage explicitly. The per-stop watcher below can't do it: the
+    // first two stops have no panel, so its source goes undefined → undefined and
+    // it never fires — leaving whatever the user had open covering the canvas the
+    // robot is busy describing.
+    stage.closeAll()
+  }
   // Every exit from the walkthrough puts the panels back.
   if (before === 'tour' && now !== 'tour') {
     if (now === 'finale') stage.closeAll()

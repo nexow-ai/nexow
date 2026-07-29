@@ -10,11 +10,6 @@
 // Copy lives in i18n (`account.onboarding.*`); identity, anchors and the panels a
 // stop drives live here so the script stays one readable thing.
 
-/** The four things the terminal asks for, in order. */
-export type QuestionId = 'name' | 'color' | 'country' | 'language'
-
-export const QUESTION_ORDER: readonly QuestionId[] = ['name', 'color', 'country', 'language']
-
 /** What the terminal collected. Persisted so a replayed tour can greet by name. */
 export interface OnboardingAnswers {
   name: string
