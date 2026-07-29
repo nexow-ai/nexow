@@ -22,9 +22,11 @@ function parseIpv4(text: string): ParsedIp | null {
   if (parts.length !== 4) return null
   const bytes: number[] = []
   for (const part of parts) {
-    // Reject '01', '+1', ' 1' and other things Number() would happily accept:
-    // a permissive parser here means two spellings of one address, only one blocked.
-    if (!/^\d{1,3}$/.test(part)) return null
+    // Reject '01', '+1', ' 1' and other things Number() would happily accept: a
+    // permissive parser here means two spellings of one address, only one of them
+    // blocked. Leading zeros are rejected outright because they are genuinely
+    // ambiguous — some resolvers read '010' as octal 8.
+    if (!/^(0|[1-9]\d{0,2})$/.test(part)) return null
     const n = Number(part)
     if (n > 255) return null
     bytes.push(n)

@@ -48,15 +48,22 @@ export function detectPlatform(ua: string, touchPoints = 0): DevicePlatform {
   return 'unknown'
 }
 
-/** Form factor. 'Mobi' is the standard marker; tablets are the awkward case. */
+/**
+ * Form factor. 'Mobi' is the standard marker; tablets are the awkward case.
+ *
+ * The marker is matched as a PREFIX (`\bMobi`, no trailing boundary) because the
+ * token appears as both "Mobi" and "Mobile" in the wild — Chrome on Android sends
+ * "Mobile Safari". A trailing \b there matches only the bare form, which silently
+ * files every Android phone as a tablet.
+ */
 export function detectDeviceType(ua: string, platform: DevicePlatform, touchPoints = 0): DeviceType {
   if (/\biPad\b/i.test(ua)) return 'tablet'
   if (/\b(iPhone|iPod)\b/i.test(ua)) return 'mobile'
-  // An Android tablet is an Android UA WITHOUT 'Mobi' — that is the documented
-  // difference and there is no better signal.
-  if (platform === 'android') return /\bMobi\b/i.test(ua) ? 'mobile' : 'tablet'
+  // An Android tablet is an Android UA WITHOUT the Mobi marker — that is the
+  // documented difference and there is no better signal.
+  if (platform === 'android') return /\bMobi/i.test(ua) ? 'mobile' : 'tablet'
   if (platform === 'ios') return touchPoints > 1 ? 'tablet' : 'mobile'
-  if (/\bMobi\b/i.test(ua)) return 'mobile'
+  if (/\bMobi/i.test(ua)) return 'mobile'
   if (/\bTablet\b/i.test(ua)) return 'tablet'
   if (platform === 'unknown') return 'unknown'
   return 'desktop'
