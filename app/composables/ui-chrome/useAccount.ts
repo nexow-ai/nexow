@@ -1,6 +1,7 @@
 /** Tabs of the account side panel (AccountPanel). The editable profile moved
- *  to Community → You; its slot became Reputation. Notices is the device-local
- *  toast history (useNoticeHistory). */
+ *  to Community → You; its slot became Reputation. Notices is the account's durable
+ *  platform-notice history — badges, promos, tips, alerts, errors — charted over
+ *  time (useNoticeHistory over app/account/noticeDb). */
 export type AccountPanelTab = 'reputation' | 'usage' | 'notices' | 'tokenPacks' | 'plans'
 
 export function useAccount() {

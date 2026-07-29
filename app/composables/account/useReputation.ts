@@ -44,6 +44,8 @@ export function useReputation() {
       announcedUnlocks.add(key)
       fresh.push(unlockToModalItem(unlock))
       // Notices history still records the unlock (no toast — the modal is the UX).
+      // These are the rows the achievements chart is built from, so they carry the
+      // badge id and tier: the log has to survive as DATA, not just as a sentence.
       const tierLabel = unlock.legendary
         ? t('account.reputation.level.legend')
         : unlock.rare
@@ -51,11 +53,19 @@ export function useReputation() {
           : t(`account.reputation.level.${TIER_LEVEL_IDS[unlock.tier]}`)
       history.record({
         level: 'success',
+        kind: 'achievement',
+        source: 'reputation',
         title: t('account.reputation.unlockedTitle'),
         description: t('account.reputation.unlockedBody', {
           tier: tierLabel,
           title: t(`account.reputation.achievements.${unlock.id}.title`)
-        })
+        }),
+        meta: {
+          badge: unlock.id,
+          tier: unlock.tier,
+          ...(unlock.legendary ? { legendary: true } : {}),
+          ...(unlock.rare ? { rare: true } : {})
+        }
       })
     }
     if (fresh.length) enqueueUnlocks(fresh)

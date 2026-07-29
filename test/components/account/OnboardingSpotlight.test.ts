@@ -12,10 +12,17 @@ function stopById(id: string) {
   return stop
 }
 
+// Tracked so each test tears its component down: the spotlight schedules anchor
+// re-measures across a ~640ms settle window, and leaving those pending past the
+// end of a test fires them into a torn-down environment.
+const mounted: { unmount: () => void }[] = []
+
 async function mountStop(id: string, extra: Record<string, unknown> = {}) {
-  return mountSuspended(OnboardingSpotlight, {
+  const wrapper = await mountSuspended(OnboardingSpotlight, {
     props: { stop: stopById(id), index: 0, total: TOUR_STOPS.length, name: 'Alex', accent: null, ...extra }
   })
+  mounted.push(wrapper)
+  return wrapper
 }
 
 /** The tour renders instantly under reduced motion, which keeps these deterministic
@@ -34,6 +41,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  while (mounted.length) mounted.pop()!.unmount()
   body().innerHTML = ''
 })
 

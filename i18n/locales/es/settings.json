@@ -5,7 +5,55 @@
     "tabs": {
       "general": "General",
       "shortcuts": "Atajos",
-      "security": "Seguridad"
+      "security": "Seguridad",
+      "devices": "Dispositivos"
+    },
+    "devices": {
+      "intro": "Todos los navegadores con sesión iniciada en tu cuenta. Cierra la sesión de uno o bloquea la dirección desde la que se conecta.",
+      "loading": "Cargando tus dispositivos…",
+      "retry": "Reintentar",
+      "justNow": "ahora mismo",
+      "thisDevice": "Este dispositivo",
+      "otherDevices": "Otros dispositivos",
+      "noOthers": "No hay otros dispositivos con la sesión iniciada.",
+      "signedOutDevices": "Sesión cerrada",
+      "unknownDevice": "Dispositivo desconocido",
+      "current": "Este",
+      "online": "Conectado ahora",
+      "noIp": "Dirección no registrada",
+      "lastSeen": "Visto {time}",
+      "lastLogin": "sesión iniciada {time}",
+      "history": "Historial de inicios de sesión",
+      "signOut": "Cerrar sesión",
+      "signOutTitle": "¿Cerrar la sesión de este dispositivo?",
+      "signOutDescription": "Se cerrará la sesión de {device} y se borrará su copia local de tu espacio de trabajo. Tus datos en la nube no se ven afectados.",
+      "signOutAll": "Cerrar sesión en los demás",
+      "signOutAllTitle": "¿Cerrar sesión en los demás dispositivos?",
+      "signOutAllDescription": "Se cerrará la sesión en todos los dispositivos menos en este. Aquí seguirás con la sesión iniciada.",
+      "remove": "Quitar de la lista",
+      "blockThisIp": "Bloquear esta dirección",
+      "blockedBadge": "Bloqueado",
+      "signedOutBadge": "Sesión cerrada",
+      "loginKind": {
+        "login": "Inicio de sesión",
+        "resume": "Reconexión",
+        "blocked": "Intento bloqueado"
+      },
+      "blocks": {
+        "title": "Direcciones bloqueadas",
+        "hint": "Las conexiones desde estas direcciones se rechazan y se cierra cualquier sesión en ellas. Acepta una IP o un rango CIDR.",
+        "add": "Bloquear",
+        "remove": "Desbloquear",
+        "placeholder": "203.0.113.9 o 203.0.113.0/24",
+        "notePlaceholder": "Nota (opcional)",
+        "failed": "No se pudo bloquear esa dirección."
+      },
+      "evicted": {
+        "revokedTitle": "Se cerró la sesión de este dispositivo",
+        "revokedBody": "Alguien cerró la sesión de este dispositivo desde los ajustes de tu cuenta.",
+        "blockedTitle": "Esta red está bloqueada para tu cuenta",
+        "blockedBody": "Tu cuenta bloquea las conexiones desde esta dirección IP."
+      }
     },
     "reset": {
       "shortcuts": "Restablecer atajos",
@@ -107,6 +155,12 @@
       "language": {
         "title": "Idioma",
         "hint": "Cambia el idioma de la aplicación. Pronto habrá más idiomas."
+      },
+      "tips": {
+        "title": "Consejos",
+        "enabled": "Mostrar consejos del producto",
+        "hint": "Consejos ocasionales mientras trabajas. Cada uno tiene un botón Entendido, o puedes desactivarlos desde el propio consejo.",
+        "reactivate": "Los consejos están desactivados. Actívalos de nuevo para ver ayudas útiles."
       },
       "install": {
         "title": "Instalar aplicación",

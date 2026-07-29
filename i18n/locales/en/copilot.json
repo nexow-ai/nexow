@@ -43,6 +43,12 @@
     "example2": "Summarize the widgets on my dashboard",
     "example3": "Query my database for the latest rows",
     "example4": "Build a widget charting BTC vs ETH",
+    "tryOne": "Try one",
+    "build": {
+      "built": "Widget built",
+      "updated": "Widget updated",
+      "empty": "No code for this widget"
+    },
     "reasoning": "Reasoning",
     "searching": "Searching the web…",
     "searchSources": "{count} source | {count} sources",

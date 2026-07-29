@@ -146,6 +146,7 @@
       "crafting": "Crafting…",
       "built": "Widget updated",
       "versionGone": "That version is no longer in this widget’s history",
+      "replyWith": "Reply with",
       "versions": "Versions ({count})",
       "resizeComposer": "Resize prompt input",
       "errorTitle": "Couldn't reach the AI",

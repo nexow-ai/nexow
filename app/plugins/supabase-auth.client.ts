@@ -36,6 +36,7 @@ import {
   reloadPersistedStringState
 } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
+import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { reloadWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { DEFAULT_COPILOT_MODEL, isCopilotModel } from '~/copilot/copilotContract'
@@ -198,20 +199,31 @@ export default defineNuxtPlugin((nuxtApp) => {
   // pulling the new value into the in-memory singleton that actually renders it.
   // A key without an entry below still syncs; it just takes effect on next boot.
   //
-  // Deliberately NOT re-applied live: 'nexow-copilot-tab' and 'nexow-copilot-active'.
-  // They replicate (so a fresh device opens where you left off) but yanking the
-  // panel's tab or active conversation out from under someone mid-sentence because
-  // another device moved is hostile, not helpful.
+  // Deliberately NOT re-applied live: 'nexow-copilot-tab', 'nexow-copilot-active' and
+  // 'nexow-copilot-tabs'. They replicate (so a fresh device opens where you left off)
+  // but yanking the panel's tab, its open threads or the active conversation out from
+  // under someone mid-sentence because another device moved is hostile, not helpful.
   registerSettingsApplier((keys) => {
     const has = (k: string) => keys.includes(k)
     try {
       if (has('nexow-panels-hidden')) reloadJsonLocalState('nexow-panels-hidden')
       if (has('nexow-panel-button-labels')) reloadBooleanLocalState('nexow-panel-button-labels', false)
+      // Panel behaviour (Settings → General) + the rail's auto-hide. Same defaults
+      // the owning composables seed with — a reload that guessed differently would
+      // flip the toggle on the receiving device.
+      if (has('nexow-panels-switcher')) reloadPersistedBooleanState('nexow-panels-switcher', true)
+      if (has('nexow-panels-overlay')) reloadPersistedBooleanState('nexow-panels-overlay', false)
+      if (has('nexow-panels-resizable')) reloadPersistedBooleanState('nexow-panels-resizable', true)
+      if (has('nexow-workspace-rail-autohide')) reloadBooleanLocalState('nexow-workspace-rail-autohide', false)
+      // The dock's five keys land as separate docs but share one reload (it re-reads
+      // all of them), so a customize-menu change that touches two keys costs one pass.
+      if (keys.some((k) => k.startsWith('nexow-dock-'))) reloadDockPrefs()
       if (has('nexow-toolbar-hidden')) reloadJsonLocalState('nexow-toolbar-hidden')
       if (has('nexow-toolbar-tray-visible')) reloadPersistedBooleanState('nexow-toolbar-tray-visible', true)
-      if (has('nexow-toolbar-offset')) reloadToolbarPos()
+      if (has('nexow-toolbar-pos') || has('nexow-toolbar-offset')) reloadToolbarPos()
       if (has('nexow-header-autohide')) reloadBooleanLocalState('nexow-header-autohide', false)
       if (has('nexow-resize-neighbors')) reloadPersistedBooleanState('nexow-resize-neighbors', true)
+      if (has('nexow-tips-enabled')) reloadPersistedBooleanState('nexow-tips-enabled', true)
       if (has('nexow-widget-chat-prefs')) reloadWidgetChatPrefs()
       if (has('nexow-copilot-prefs')) reloadCopilotPrefs()
       if (has('nexow-copilot-crt')) reloadPersistedBooleanState('nexow-copilot-crt', true)

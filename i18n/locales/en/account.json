@@ -293,11 +293,33 @@
       }
     },
     "notices": {
-      "hint": "Every notification the app has shown on this device, newest first.",
+      "hint": "Everything the platform has told this account, newest first.",
       "empty": "No notices yet",
       "clear": "Clear history",
       "clearConfirm": "Sure?",
-      "now": "now"
+      "now": "now",
+      "loading": "Loading your history…",
+      "emptyFiltered": "No notices of that kind",
+      "statAll": "All",
+      "statAchievements": "Earned",
+      "statAttention": "Needs you",
+      "statTips": "Tips",
+      "chartCount": "{n} notices",
+      "range": {
+        "7d": "7d",
+        "30d": "30d",
+        "1y": "1y"
+      },
+      "kinds": {
+        "achievement": "Achievement",
+        "tip": "Tip",
+        "promo": "Offer",
+        "alert": "Alert",
+        "system": "System",
+        "error": "Error"
+      },
+      "chartTitle": "Activity",
+      "chartEmpty": "Nothing in this range"
     },
     "messages": {
       "title": "Messages",
@@ -682,8 +704,8 @@
           "body": "This rail down the side holds your workspaces. Each one is a separate world of screens — trading in one, research in another. Click a square to fly between them."
         },
         "library": {
-          "title": "Library",
-          "body": "Everything you build lands in the Library — widgets, screens, whole workspaces. Drag one back onto the canvas whenever you want it.",
+          "title": "Widgets",
+          "body": "Everything you build lands in the Widgets panel — widgets, screens, whole workspaces. Drag one back onto the canvas whenever you want it.",
           "choices": {
             "charts": "Charts and markets",
             "feeds": "News and feeds",
@@ -696,7 +718,7 @@
           }
         },
         "connections": {
-          "title": "Connections",
+          "title": "Connectors",
           "body": "This is where you plug in exchanges, brokers, databases and public data. Plenty of them need no key at all — you can start pulling live data in seconds.",
           "choices": {
             "crypto": "Crypto",

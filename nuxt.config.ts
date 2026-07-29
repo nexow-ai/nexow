@@ -293,7 +293,12 @@ export default defineNuxtConfig({
       name: 'nexow',
       short_name: 'x',
       description: 'Build and share live crypto dashboards with customizable widgets.',
-      theme_color: '#22c55e',
+      // The manifest can't be mode-aware, and this is only what the OS paints
+      // BEFORE the document's own theme-color meta applies (install splash, task
+      // switcher, first frame of the app window). Set to the dark surface so a
+      // cold launch resolves toward the app instead of flashing brand green; the
+      // meta pair in app.head takes over from the first paint on.
+      theme_color: '#18181b',
       background_color: '#ffffff',
       display: 'standalone',
       start_url: '/',
@@ -374,7 +379,14 @@ export default defineNuxtConfig({
         // the safer default until that audit is done.
         { name: 'viewport', content: 'width=device-width, initial-scale=1, interactive-widget=resizes-content' },
         { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
-        { name: 'theme-color', content: '#22c55e' }
+        // OS/browser chrome color (installed-PWA title bar, mobile address bar).
+        // COLD START ONLY — matched to the manifest theme_color so the window is
+        // not brand-green before JS boots; useBrowserThemeColor() then patches
+        // this exact tag to the surface the active theme actually paints. Keep
+        // it a single unkeyed tag: a keyed `media` pair renders here without the
+        // data-hid marker unhead hydrates by, so the client appends duplicates
+        // and the browser honours the stale first one (see useBrowserThemeColor).
+        { name: 'theme-color', content: '#18181b' }
       ]
     }
   },

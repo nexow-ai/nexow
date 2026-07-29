@@ -2,6 +2,11 @@
 // Apply the saved theme before either the workspace or public profile route paints.
 useAppearance()
 
+// Keep the installed-PWA title bar / mobile address bar on the app's own surface
+// color instead of a fixed brand tint. Must come after useAppearance(): that call
+// injects the theme, and this one samples the surface it produced.
+useBrowserThemeColor()
+
 // Host the panel-behavior coordinator here, at the never-unmounting app root, so its
 // once-wired watches (single-panel switcher, overflow eviction, auto-overlay) stay live
 // for the whole session. AppWorkspace also calls usePanelBehavior for its own layout
@@ -28,6 +33,7 @@ const toaster = { position: 'bottom-left' as const }
     <WidgetsGhostFly />
     <HeaderScreenCaptureCropOverlay />
     <UiReportBugModal />
+    <TipsDeactivateModal />
     <AccountBadgeModal />
     <AccountAppLockOverlay />
   </UApp>

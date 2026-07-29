@@ -146,6 +146,7 @@
       "crafting": "Creando…",
       "built": "Widget actualizado",
       "versionGone": "Esa versión ya no está en el historial de este widget",
+      "replyWith": "Responde con",
       "versions": "Versiones ({count})",
       "resizeComposer": "Redimensionar el campo de prompt",
       "errorTitle": "No se pudo contactar con la IA",

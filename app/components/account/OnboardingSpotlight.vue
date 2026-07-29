@@ -49,6 +49,10 @@ const box = ref<Box | null>(null)
 let timers: ReturnType<typeof setTimeout>[] = []
 
 function measure() {
+  // The settle-window timers below can outlive the component (a stop that advances
+  // within ~640ms, or a teardown that beats clearTimers to an already-dispatched
+  // callback), so every entry point re-checks before touching anything.
+  if (disposed) return
   const el = document.querySelector(props.stop.anchor)
   if (!el) {
     box.value = null
@@ -68,6 +72,7 @@ function measure() {
  *  the settle window instead of guessing one delay. */
 function trackAnchor() {
   clearTimers()
+  if (disposed) return
   measure()
   for (const delay of [80, 240, 420, 640]) {
     timers.push(setTimeout(measure, delay))
@@ -463,17 +468,19 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
   animation: tour-sheet-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-/* The robot shrinks and tucks beside the title rather than straddling the edge —
-   a 62px overhang on a sheet would eat the panel we just told them to look at. */
+/* The robot tucks into the sheet's top-right corner. It sits high enough that it
+   only ever overlaps the title row (which reserves space for it) and never the
+   body copy — at 66px wide the SVG is ~84px tall, so -58px leaves ~26px inside,
+   which lands within the head. */
 .tour--phone .tour-robot {
   position: absolute;
-  top: -34px;
-  right: 14px;
+  top: -58px;
+  right: 12px;
   margin: 0;
 }
 .tour--phone .tour-robot :deep(svg) { width: 66px; }
 
-.tour--phone .tour-head { padding-right: 76px; }
+.tour--phone .tour-head { min-height: 34px; padding-right: 76px; }
 .tour--phone .tour-body { min-height: 0; }
 
 @keyframes tour-sheet-in {

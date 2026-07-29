@@ -293,11 +293,33 @@
       }
     },
     "notices": {
-      "hint": "Todas las notificaciones que la app ha mostrado en este dispositivo, las más recientes primero.",
+      "hint": "Todo lo que la plataforma le ha comunicado a esta cuenta, lo más reciente primero.",
       "empty": "Aún no hay avisos",
       "clear": "Borrar historial",
       "clearConfirm": "¿Seguro?",
-      "now": "ahora"
+      "now": "ahora",
+      "loading": "Cargando tu historial…",
+      "emptyFiltered": "No hay avisos de ese tipo",
+      "statAll": "Total",
+      "statAchievements": "Logros",
+      "statAttention": "Requiere atención",
+      "statTips": "Consejos",
+      "chartCount": "{n} avisos",
+      "range": {
+        "7d": "7d",
+        "30d": "30d",
+        "1y": "1a"
+      },
+      "kinds": {
+        "achievement": "Logro",
+        "tip": "Consejo",
+        "promo": "Oferta",
+        "alert": "Alerta",
+        "system": "Sistema",
+        "error": "Error"
+      },
+      "chartTitle": "Actividad",
+      "chartEmpty": "Nada en este periodo"
     },
     "messages": {
       "title": "Mensajes",
@@ -616,7 +638,7 @@
       "colors": {
         "emerald": "esmeralda",
         "teal": "turquesa",
-        "sky": "cielo",
+        "sky": "celeste",
         "indigo": "índigo",
         "violet": "violeta",
         "fuchsia": "fucsia",
@@ -645,12 +667,12 @@
         "send": "Enviar",
         "friend": "amigo",
         "boot1": "arrancando nexo v1.0 …",
-        "boot2": "cargando espacio, widgets, conexiones … ok",
+        "boot2": "cargando espacio de trabajo, widgets, conexiones … ok",
         "boot3": "calentando el núcleo de personalidad … ok",
         "greet": "¡Hola! Soy NEXO. Mantengo esto en orden y voy a dejarte todo listo.",
         "qName": "Lo primero: ¿cómo te llamo?",
         "replyName": "{name}. Anotado.",
-        "qColor": "Ahora elige un color favorito y repinto la app entera con él. Toca uno, o escribe un nombre o un código hex.",
+        "qColor": "Ahora elige un color favorito y te repinto la app entera con él. Elige uno, o escribe un nombre o un código hex.",
         "colorUnknown": "Mmm, ese no está en mi caja de pinturas. Prueba con un nombre como «turquesa» o un hex como #10b981.",
         "replyColor": "Repintando … listo. Mira alrededor: ese color ya es tuyo, en todas partes.",
         "qCountry": "¿Desde dónde te conectas? Empieza a escribir y lo encuentro.",
@@ -658,7 +680,7 @@
         "replyCountrySkipped": "Me parece bien, me lo guardo para mí.",
         "qLanguage": "¿En qué idioma te hablo?",
         "replyLanguage": "Cambiado. Sigo en este.",
-        "qSpoken": "¿Hablas alguno más? Elige los que quieras, los recuerdo para después.",
+        "qSpoken": "¿Hablas alguno más? Elige los que quieras, que me los apunto.",
         "replySpoken": "{n} más anotados. Impresionante.",
         "replySpokenNone": "Anotado, lo dejamos sencillo.",
         "noneSpoken": "Ninguno más",
@@ -682,8 +704,8 @@
           "body": "Esta barra lateral guarda tus espacios de trabajo. Cada uno es un mundo aparte de pantallas: trading en uno, investigación en otro. Pulsa un cuadro para volar entre ellos."
         },
         "library": {
-          "title": "Biblioteca",
-          "body": "Todo lo que creas acaba en la Biblioteca: widgets, pantallas y espacios enteros. Arrastra uno de vuelta al lienzo cuando lo necesites.",
+          "title": "Widgets",
+          "body": "Todo lo que creas acaba en el panel de Widgets: widgets, pantallas y espacios de trabajo enteros. Arrastra uno de vuelta al lienzo cuando lo necesites.",
           "choices": {
             "charts": "Gráficos y mercados",
             "feeds": "Noticias y feeds",
@@ -696,7 +718,7 @@
           }
         },
         "connections": {
-          "title": "Conexiones",
+          "title": "Conectores",
           "body": "Aquí enchufas exchanges, brókers, bases de datos y datos públicos. Muchos no necesitan ninguna clave: puedes tener datos en vivo en segundos.",
           "choices": {
             "crypto": "Cripto",
