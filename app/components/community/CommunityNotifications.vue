@@ -5,7 +5,6 @@
 // (in-panel peek on the dashboard). Each row deletes on hover; the header can
 // mark-all-read or clear the whole inbox (two-step confirm, no modal).
 import type { CommunityNotification } from '~/types/profileFeed'
-import { publicPostPath } from '~/utils/community/postUrl'
 
 /** `closable` adds an ✕ to the header (popup shell mode) emitting `close`. */
 defineProps<{ closable?: boolean }>()
@@ -15,6 +14,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
 const { openCommunityProfile } = useCommunity()
+const modalPostId = ref<string | null>(null)
 
 function actorName(n: CommunityNotification): string {
   return n.actor?.display_name || n.actor?.username || t('community.post.unnamed')
@@ -37,7 +37,7 @@ function iconFor(type: CommunityNotification['type']): string {
 function onRowClick(n: CommunityNotification) {
   void markOneRead(n)
   if (n.post_id) {
-    void navigateTo(publicPostPath(n.post_id))
+    modalPostId.value = n.post_id
     return
   }
   openCommunityProfile(n.actor?.username)
@@ -212,5 +212,7 @@ function relativeTime(value: string): string {
         </li>
       </ul>
     </div>
+
+    <CommunityPostModal v-model:post-id="modalPostId" />
   </div>
 </template>
