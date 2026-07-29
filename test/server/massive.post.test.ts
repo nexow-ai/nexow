@@ -1,6 +1,7 @@
 // @vitest-environment node
 //
-// Unit tests for the Polygon.io REST proxy `server/api/connections/polygon.post.ts`.
+// Unit tests for the Massive (ex Polygon.io) REST proxy
+// `server/api/connections/massive.post.ts`.
 //
 // Same pattern as the Intrinio / Alpha Vantage proxy tests: install Nitro
 // auto-imports on globalThis, stub $fetch, and assert the upstream URL, the
@@ -24,7 +25,7 @@ type Handler = (event: unknown) => Promise<unknown>
 let handler: Handler
 
 beforeAll(async () => {
-  const mod = await import('~~/server/api/connections/polygon.post')
+  const mod = await import('~~/server/api/connections/massive.post')
   handler = mod.default as unknown as Handler
 })
 
@@ -35,10 +36,10 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 
-describe('POST /api/connections/polygon', () => {
+describe('POST /api/connections/massive', () => {
   it('forwards an aggregates GET with the trimmed key appended as apiKey', async () => {
     bodyToReturn = {
-      apiKey: '  poly-key  ',
+      apiKey: '  massive-key  ',
       path: '/v2/aggs/ticker/AAPL/range/1/day/1000/2000',
       params: { adjusted: 'true', sort: 'desc', limit: 300 }
     }
@@ -49,11 +50,11 @@ describe('POST /api/connections/polygon', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, unknown>]
-    expect(url).toContain('https://api.polygon.io/v2/aggs/ticker/AAPL/range/1/day/1000/2000?')
+    expect(url).toContain('https://api.massive.com/v2/aggs/ticker/AAPL/range/1/day/1000/2000?')
     expect(url).toContain('adjusted=true')
     expect(url).toContain('sort=desc')
     expect(url).toContain('limit=300')
-    expect(url).toContain('apiKey=poly-key')
+    expect(url).toContain('apiKey=massive-key')
     expect(opts.method).toBe('GET')
   })
 
@@ -71,21 +72,56 @@ describe('POST /api/connections/polygon', () => {
     expect(url).not.toContain('evil')
   })
 
+  it('allows the futures aggregates and /fed economy paths', async () => {
+    fetchMock.mockResolvedValue({ status: 'OK', results: [] })
+
+    bodyToReturn = { apiKey: 'k', path: '/futures/v1/aggs/GCJ5', params: { resolution: '1session' } }
+    await handler(fakeEvent())
+    expect((fetchMock.mock.calls[0] as [string])[0]).toContain('https://api.massive.com/futures/v1/aggs/GCJ5?')
+
+    bodyToReturn = { apiKey: 'k', path: '/fed/v1/treasury-yields', params: { 'date.gte': '2026-01-01' } }
+    await handler(fakeEvent())
+    expect((fetchMock.mock.calls[1] as [string])[0]).toContain('https://api.massive.com/fed/v1/treasury-yields?')
+  })
+
+  it('allows the options-contracts reference path', async () => {
+    bodyToReturn = {
+      apiKey: 'k',
+      path: '/v3/reference/options/contracts',
+      params: { underlying_ticker: 'AAPL', limit: 1000 }
+    }
+    fetchMock.mockResolvedValue({ status: 'OK', results: [] })
+
+    await handler(fakeEvent())
+    const [url] = fetchMock.mock.calls[0] as [string]
+    expect(url).toContain('https://api.massive.com/v3/reference/options/contracts?')
+    expect(url).toContain('underlying_ticker=AAPL')
+  })
+
   it('rejects a missing API key with 400 and never calls upstream', async () => {
     bodyToReturn = { path: '/v2/aggs/ticker/AAPL/prev' }
     await expect(handler(fakeEvent())).rejects.toMatchObject({
       statusCode: 400,
-      statusMessage: 'Missing Polygon.io API key'
+      statusMessage: 'Missing Massive API key'
     })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('allows the wider read families opened for venueGet (news, reference, financials)', async () => {
+    fetchMock.mockResolvedValue({ status: 'OK', results: [] })
+    for (const path of ['/v2/reference/news', '/v3/reference/tickers', '/stocks/financials/v1/balance-sheets']) {
+      bodyToReturn = { apiKey: 'k', path }
+      await handler(fakeEvent())
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
   it('rejects a path outside the allow-list or with traversal', async () => {
-    bodyToReturn = { apiKey: 'k', path: '/v3/reference/tickers/AAPL' }
-    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: 'Invalid Polygon.io path' })
+    bodyToReturn = { apiKey: 'k', path: '/dashboard/api-keys' }
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: 'Invalid Massive path' })
 
     bodyToReturn = { apiKey: 'k', path: '/v2/aggs/../secrets' }
-    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: 'Invalid Polygon.io path' })
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: 'Invalid Massive path' })
 
     expect(fetchMock).not.toHaveBeenCalled()
   })

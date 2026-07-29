@@ -30,7 +30,7 @@ describe('connectionCatalog', () => {
 
   it('derives capabilities from trading boolean', () => {
     expect(getVenue('oanda')?.capabilities).toEqual(['trading', 'market_data'])
-    expect(getVenue('polygon_io')?.capabilities).toEqual(['market_data', 'economic_data', 'news'])
+    expect(getVenue('massive')?.capabilities).toEqual(['market_data', 'economic_data', 'news'])
     expect(getVenue('postgres')?.capabilities).toEqual(['db_sql'])
   })
 
@@ -46,26 +46,26 @@ describe('connectionCatalog', () => {
   it('the Trading filter shows tradeable venues only', () => {
     const trading = filterCatalog({ capabilities: ['trading'] })
     expect(trading.some((v) => v.id === 'oanda')).toBe(true)
-    expect(trading.some((v) => v.id === 'polygon_io')).toBe(false)
+    expect(trading.some((v) => v.id === 'massive')).toBe(false)
   })
 
   it('the Market data filter includes all data providers and trading venues', () => {
     const md = filterCatalog({ capabilities: ['market_data'] })
-    expect(md.some((v) => v.id === 'polygon_io')).toBe(true)
+    expect(md.some((v) => v.id === 'massive')).toBe(true)
     expect(md.some((v) => v.id === 'oanda')).toBe(true)
     expect(md.some((v) => v.id === 'postgres')).toBe(false)
   })
 
   it('the Economic data filter shows data-only feeds', () => {
     const data = filterCatalog({ capabilities: ['economic_data'] })
-    expect(data.some((v) => v.id === 'polygon_io')).toBe(true)
+    expect(data.some((v) => v.id === 'massive')).toBe(true)
     expect(data.some((v) => v.id === 'oanda')).toBe(false)
   })
 
   it('the News filter shows venues with news feeds', () => {
     const news = filterCatalog({ capabilities: ['news'], tab: 'finance' })
     expect(news.some((v) => v.id === 'alpha_vantage')).toBe(true)
-    expect(news.some((v) => v.id === 'polygon_io')).toBe(true)
+    expect(news.some((v) => v.id === 'massive')).toBe(true)
     expect(news.some((v) => v.id === 'finnhub')).toBe(true)
     expect(news.some((v) => v.id === 'eodhd')).toBe(true)
     expect(news.some((v) => v.id === 'oanda')).toBe(false)
@@ -116,6 +116,7 @@ describe('connectionCatalog', () => {
         'youtube',
         'discord',
         'spotify',
+        'strava',
         'reddit',
         'hackernews',
         'bluesky',
@@ -229,10 +230,11 @@ describe('connectionCatalog', () => {
       expect(getVenue('mastodon')?.capabilities).toEqual(['social_feed', 'social_search'])
       expect(getVenue('lemmy')?.capabilities).toEqual(['social_feed', 'social_search'])
       expect(getVenue('devto')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('strava')?.capabilities).toEqual(['social_feed'])
     })
 
     it('marks the social venues available with a resolved logo and banner', () => {
-      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
+      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify', 'strava']) {
         const v = getVenue(id)
         expect(v?.available, id).toBe(true)
         expect(v?.logoUrl, id).toBeTruthy()
@@ -263,6 +265,7 @@ describe('connectionCatalog', () => {
         'mastodon',
         'reddit',
         'spotify',
+        'strava',
         'telegram',
         'twitter',
         'youtube'
@@ -293,6 +296,7 @@ describe('connectionCatalog', () => {
       expect(byType('social_network')).toEqual(['bluesky', 'lemmy', 'mastodon', 'reddit', 'twitter'])
       expect(byType('video_platform')).toEqual(['youtube'])
       expect(byType('music_platform')).toEqual(['spotify'])
+      expect(byType('fitness_platform')).toEqual(['strava'])
       // Telegram (messaging) + X (social_network) also surface under Community;
       // Discord (community) also surfaces under Messaging.
       expect(byType('community')).toEqual([

@@ -1,14 +1,14 @@
 {
   "schema": {
-    "purpose": "Venue catalog for the connections browser. Each venue lists its facets (asset_classes × instrument_types + venue_type/region/connectivity) for filtering, plus connection metadata: status, logos, docs, trading (bool), and a declarative auth spec.",
+    "purpose": "Venue catalog for the connections browser. Each venue lists its facets (asset_classes \u00d7 instrument_types + venue_type/region/connectivity) for filtering, plus connection metadata: status, logos, docs, trading (bool), and a declarative auth spec.",
     "fields": {
       "status": "'available' (a registry adapter exists and it is connectable) or 'coming_soon' (browsable only).",
       "logo": "Path under assets/connections/logos/ (flat or nested), or null (UI shows a monogram placeholder).",
       "bannerLogo": "Optional wide cover image for the venue detail header.",
-      "logoFit": "'cover' | 'contain' — how the list/avatar logo fills its tile.",
+      "logoFit": "'cover' | 'contain' \u2014 how the list/avatar logo fills its tile.",
       "docs": "Path(s) under assets/connections/docs/ to a short summary doc; the first is used as the codegen brief.",
       "links": "Optional outbound links: website (detail header), apiKey (add-connection form), officialDocs (documentation header). Each has url + label.",
-      "dbType": "'sql' | 'nosql' | 'vector' — database engine class for kind=db connectors.",
+      "dbType": "'sql' | 'nosql' | 'vector' \u2014 database engine class for kind=db connectors.",
       "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool).",
       "trading": "Whether the venue supports order execution (true) or is data-only (false).",
       "news": "Whether the venue exposes headlines, sentiment, or news-wire feeds (true)."
@@ -161,7 +161,7 @@
         "future",
         "etp"
       ],
-      "notes": "US equities, options and listed futures (plus index/ETF products). OAuth2 v3 API with a full simulated (paper) environment — charts, balances, positions and order routing.",
+      "notes": "US equities, options and listed futures (plus index/ETF products). OAuth2 v3 API with a full simulated (paper) environment \u2014 charts, balances, positions and order routing.",
       "status": "available",
       "logo": "tradestation/tradestation-icon.png",
       "bannerLogo": "tradestation/tradestation-banner.jpg",
@@ -364,7 +364,7 @@
         "spot",
         "cfd"
       ],
-      "notes": "Institutional-grade FX ECN with a transparent order book. Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
+      "notes": "Institutional-grade FX ECN with a transparent order book. Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account \u2014 keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
       "status": "available",
       "logo": "lmax/lmax-icon.png",
       "bannerLogo": "lmax/lmax-banner.jpg",
@@ -433,7 +433,7 @@
       "instrument_types": [
         "spot"
       ],
-      "notes": "LMAX Group's institutional crypto spot exchange (BTC, ETH and more vs USD/EUR/GBP/JPY). Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
+      "notes": "LMAX Group's institutional crypto spot exchange (BTC, ETH and more vs USD/EUR/GBP/JPY). Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account \u2014 keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
       "status": "available",
       "logo": "lmaxdigital/lmaxdigital-icon.jpg",
       "bannerLogo": "lmaxdigital/lmaxdigital-banner.png",
@@ -506,7 +506,7 @@
       "instrument_types": [
         "future"
       ],
-      "notes": "Low-latency futures execution and market data used by prop firms (Apex, TopstepTrader) and active futures traders. Connects over the R | Protocol API — Protocol Buffers over a secure WebSocket, routed through the Nexow server (Rithmic has no REST API). Historical candles, account, positions and trading; symbols are a futures root (ES) or dated contract (ESM5.CME). Needs a Rithmic-approved app and credentials; the test gateway carries no historical data.",
+      "notes": "Low-latency futures execution and market data used by prop firms (Apex, TopstepTrader) and active futures traders. Connects over the R | Protocol API \u2014 Protocol Buffers over a secure WebSocket, routed through the Nexow server (Rithmic has no REST API). Historical candles, account, positions and trading; symbols are a futures root (ES) or dated contract (ESM5.CME). Needs a Rithmic-approved app and credentials; the test gateway carries no historical data.",
       "status": "available",
       "logo": "rithmic/rithmic-icon.jpg",
       "bannerLogo": "rithmic/rithmic-banner.png",
@@ -593,7 +593,7 @@
       "instrument_types": [
         "spot"
       ],
-      "notes": "US-regulated spot crypto. CDP API key (key name + EC private key); live only — no sandbox.",
+      "notes": "US-regulated spot crypto. CDP API key (key name + EC private key); live only \u2014 no sandbox.",
       "status": "available",
       "logo": "coinbase/coinbase-icon.jpeg",
       "bannerLogo": "coinbase/coinbase-banner.jpg",
@@ -645,7 +645,7 @@
         "perpetual",
         "future"
       ],
-      "notes": "Spot plus Kraken Futures (perpetual + dated). Public market data (candles + live stream) is keyless on both; account and trading need an API key. Spot and Futures are separate platforms with separate keys — one connection can hold both. Futures has a demo (testnet) network; spot is live only.",
+      "notes": "Spot plus Kraken Futures (perpetual + dated). Public market data (candles + live stream) is keyless on both; account and trading need an API key. Spot and Futures are separate platforms with separate keys \u2014 one connection can hold both. Futures has a demo (testnet) network; spot is live only.",
       "status": "available",
       "logo": "kraken/kraken-icon.webp",
       "bannerLogo": "kraken/kraken-banner.png",
@@ -944,7 +944,7 @@
         "event_contract",
         "perpetual"
       ],
-      "notes": "CFTC-regulated event-contract exchange. Binary YES/NO markets priced in cents (the implied probability). Public market data — markets and candlesticks — is keyless; account and trading need an API key id plus its RSA private key. Live updates are polled off the candlesticks endpoint. Every call routes through the Nexow server (Kalshi's REST has no CORS and signs each private call with your RSA key). Has a demo (mock-funds) environment with its own account.",
+      "notes": "CFTC-regulated event-contract exchange. Binary YES/NO markets priced in cents (the implied probability). Public market data \u2014 markets and candlesticks \u2014 is keyless; account and trading need an API key id plus its RSA private key. Live updates are polled off the candlesticks endpoint. Every call routes through the Nexow server (Kalshi's REST has no CORS and signs each private call with your RSA key). Has a demo (mock-funds) environment with its own account.",
       "status": "available",
       "logo": "kalshi/kalshi-icon.png",
       "bannerLogo": "kalshi/kalshi-banner.jpg",
@@ -978,7 +978,7 @@
             "key": "secret",
             "label": "RSA private key",
             "type": "password",
-            "placeholder": "-----BEGIN RSA PRIVATE KEY----- … (PEM)"
+            "placeholder": "-----BEGIN RSA PRIVATE KEY----- \u2026 (PEM)"
           }
         ],
         "environments": [
@@ -1014,7 +1014,7 @@
       "instrument_types": [
         "event_contract"
       ],
-      "notes": "On-chain CLOB on Polygon — the largest prediction market by volume. Each market is a binary YES/NO outcome priced 0–1 (the implied probability). Public market data — price history and order book — is keyless and called straight from your browser (no key, no Nexow server). Add a public wallet address for a read-only portfolio view (positions, value, P&L). Order placement is not supported here: Polymarket orders are signed on-chain with your wallet's private key and need USDC/CTF allowances, so trade with Polymarket's own client. US access restricted.",
+      "notes": "On-chain CLOB on Polygon \u2014 the largest prediction market by volume. Each market is a binary YES/NO outcome priced 0\u20131 (the implied probability). Public market data \u2014 price history and order book \u2014 is keyless and called straight from your browser (no key, no Nexow server). Add a public wallet address for a read-only portfolio view (positions, value, P&L). Order placement is not supported here: Polymarket orders are signed on-chain with your wallet's private key and need USDC/CTF allowances, so trade with Polymarket's own client. US access restricted.",
       "status": "available",
       "logo": "polymarket/polymarket-icon.png",
       "bannerLogo": "polymarket/polymarket-banner.webp",
@@ -1042,7 +1042,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x… — public address, for read-only positions & value"
+            "placeholder": "0x\u2026 \u2014 public address, for read-only positions & value"
           }
         ]
       },
@@ -1284,7 +1284,7 @@
         "future",
         "bond"
       ],
-      "notes": "Global macro and financial data API — economic indicators, government bonds, commodities, currencies, and stock market data for 196 countries.",
+      "notes": "Global macro and financial data API \u2014 economic indicators, government bonds, commodities, currencies, and stock market data for 196 countries.",
       "status": "available",
       "logo": "tradingeconomics/tradingeconomics-icon.png",
       "bannerLogo": "tradingeconomics/tradingeconomics-banner.png",
@@ -1332,7 +1332,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Relational SQL database — read your own signals, backtest results, or tables from a widget. Read-only.",
+      "notes": "Relational SQL database \u2014 read your own signals, backtest results, or tables from a widget. Read-only.",
       "status": "available",
       "logo": "postgres/postgres-icon.png",
       "bannerLogo": "postgres/postgres-banner.jpg",
@@ -1422,7 +1422,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Columnar OLAP database — store and query large tick/bar history at speed.",
+      "notes": "Columnar OLAP database \u2014 store and query large tick/bar history at speed.",
       "status": "available",
       "logo": "clickhouse/clickhouse-icon.jpeg",
       "bannerLogo": "clickhouse/clickhouse-banner.png",
@@ -1486,7 +1486,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Vector database — store embeddings + JSON payloads in your own collections and run similarity search from a widget with ctx.data.search({ collection, vector, provider: 'qdrant' }).",
+      "notes": "Vector database \u2014 store embeddings + JSON payloads in your own collections and run similarity search from a widget with ctx.data.search({ collection, vector, provider: 'qdrant' }).",
       "status": "available",
       "logo": "qdrant/qdrant-icon.png",
       "bannerLogo": "qdrant/qdrant-banner.png",
@@ -1587,7 +1587,7 @@
             "key": "refreshToken",
             "label": "Refresh token",
             "type": "password",
-            "placeholder": "OAuth refresh token (valid 7 days — re-run your app's callback flow to renew)"
+            "placeholder": "OAuth refresh token (valid 7 days \u2014 re-run your app's callback flow to renew)"
           }
         ],
         "multiAccount": true
@@ -1724,13 +1724,13 @@
             "key": "cid",
             "label": "API key CID",
             "type": "text",
-            "placeholder": "Numeric CID from Tradovate → API Access"
+            "placeholder": "Numeric CID from Tradovate \u2192 API Access"
           },
           {
             "key": "sec",
             "label": "API secret",
             "type": "password",
-            "placeholder": "API secret from Tradovate → API Access"
+            "placeholder": "API secret from Tradovate \u2192 API Access"
           }
         ],
         "environments": [
@@ -2426,9 +2426,10 @@
     },
     {
       "id": "massive",
-      "name": "Massive",
+      "name": "Massive (ex Polygon.io)",
       "venue_type": "data_provider",
       "region": [
+        "US",
         "global"
       ],
       "connectivity": [
@@ -2448,12 +2449,15 @@
         "future",
         "etp"
       ],
-      "notes": "Financial market data API formerly known as Polygon.io, covering stocks, options, indices, forex, crypto, and futures through REST and WebSocket endpoints.",
+      "notes": "Market data only, formerly known as Polygon.io. Strong US equities/options coverage; good for backtesting feeds.",
+      "news": true,
       "status": "available",
       "logo": "massive/massive-icon.png",
       "bannerLogo": "massive/massive-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "massive/MASSIVE.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://massive.com/dashboard/api-keys",
@@ -2773,7 +2777,7 @@
         "perpetual",
         "option"
       ],
-      "notes": "Unified crypto exchange API layer. In Nexow v1 it serves keyless PUBLIC market data (candles) browser-side for CORS-open exchanges — trading and keyed calls belong to each exchange’s dedicated connector.",
+      "notes": "Unified crypto exchange API layer. In Nexow v1 it serves keyless PUBLIC market data (candles) browser-side for CORS-open exchanges \u2014 trading and keyed calls belong to each exchange\u2019s dedicated connector.",
       "status": "available",
       "logo": "ccxt/ccxt-icon.svg",
       "bannerLogo": "ccxt/ccxt-banner.png",
@@ -3519,7 +3523,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Cloud browser infrastructure for AI agents — persistent sessions, stealth, and automation APIs. Coming soon as a remote-browser provider.",
+      "notes": "Cloud browser infrastructure for AI agents \u2014 persistent sessions, stealth, and automation APIs. Coming soon as a remote-browser provider.",
       "status": "available",
       "logo": "anchor_browser/anchor_browser-icon.png",
       "bannerLogo": "anchor_browser/anchor_browser-banner.png",
@@ -3603,7 +3607,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Actor platform for web scraping and automation — run store actors or your own crawlers via API. Coming soon for scheduled scrapes and agent tool calls.",
+      "notes": "Actor platform for web scraping and automation \u2014 run store actors or your own crawlers via API. Coming soon for scheduled scrapes and agent tool calls.",
       "status": "available",
       "logo": "apify/apify-icon.svg",
       "bannerLogo": "apify/apify-banner.png",
@@ -3687,7 +3691,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "AI-native web search API built for agents — ranked results, snippets, and research answers. Coming soon for grounded research in widgets and copilots.",
+      "notes": "AI-native web search API built for agents \u2014 ranked results, snippets, and research answers. Coming soon for grounded research in widgets and copilots.",
       "status": "available",
       "logo": "tavily/tavily-icon.png",
       "bannerLogo": "tavily/tavily-banner.png",
@@ -3788,7 +3792,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read a subreddit's hot posts or search site-wide via the Reddit listing API. Needs a free app Client ID + Secret from reddit.com/prefs/apps — Reddit no longer serves its public JSON listings to unauthenticated clients. Read from a widget with ctx.data.feed({ provider: 'reddit', channel: 'r/wallstreetbets' }) or ({ query: '...' }).",
+      "notes": "Read a subreddit's hot posts or search site-wide via the Reddit listing API. Needs a free app Client ID + Secret from reddit.com/prefs/apps \u2014 Reddit no longer serves its public JSON listings to unauthenticated clients. Read from a widget with ctx.data.feed({ provider: 'reddit', channel: 'r/wallstreetbets' }) or ({ query: '...' }).",
       "status": "available",
       "logo": "reddit/reddit-icon.svg",
       "logoFit": "cover",
@@ -3847,7 +3851,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read the front page, search stories, or follow a user's submissions via the Algolia HN Search API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'hackernews' }) or ({ query: '...' }).",
+      "notes": "Read the front page, search stories, or follow a user's submissions via the Algolia HN Search API. Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'hackernews' }) or ({ query: '...' }).",
       "status": "available",
       "logo": "hackernews/hackernews-icon.svg",
       "logoFit": "cover",
@@ -3884,7 +3888,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read the Discover feed or an account's posts via the public Bluesky AppView API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'bluesky' }) or ({ channel: 'handle.bsky.social' }). Keyword search needs an authenticated session, so it is not offered.",
+      "notes": "Read the Discover feed or an account's posts via the public Bluesky AppView API. Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'bluesky' }) or ({ channel: 'handle.bsky.social' }). Keyword search needs an authenticated session, so it is not offered.",
       "status": "available",
       "logo": "bluesky/bluesky-icon.svg",
       "logoFit": "cover",
@@ -3930,7 +3934,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read an instance's trending statuses, a hashtag, or one account's posts via the public Mastodon REST API (default instance mastodon.social). Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'mastodon', query: '#fintech' }) or ({ channel: '@user' }).",
+      "notes": "Read an instance's trending statuses, a hashtag, or one account's posts via the public Mastodon REST API (default instance mastodon.social). Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'mastodon', query: '#fintech' }) or ({ channel: '@user' }).",
       "status": "available",
       "logo": "mastodon/mastodon-icon.svg",
       "logoFit": "cover",
@@ -3976,7 +3980,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read an instance's hot posts, one community, or a keyword search via the public Lemmy API (default instance lemmy.world). Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'lemmy', channel: 'technology' }) or ({ query: '...' }).",
+      "notes": "Read an instance's hot posts, one community, or a keyword search via the public Lemmy API (default instance lemmy.world). Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'lemmy', channel: 'technology' }) or ({ query: '...' }).",
       "status": "available",
       "logo": "lemmy/lemmy-icon.svg",
       "logoFit": "cover",
@@ -4026,7 +4030,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read the latest developer articles, one tag, or one author via the public Forem API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'devto', query: 'rust' }) or ({ channel: 'username' }). `query` is matched as a TAG — the public API has no full-text search.",
+      "notes": "Read the latest developer articles, one tag, or one author via the public Forem API. Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'devto', query: 'rust' }) or ({ channel: 'username' }). `query` is matched as a TAG \u2014 the public API has no full-text search.",
       "status": "available",
       "logo": "devto/devto-icon.svg",
       "logoFit": "cover",
@@ -4081,7 +4085,7 @@
         "extension",
         "mobile"
       ],
-      "notes": "Connect the MetaMask extension (or the MetaMask app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon, Gnosis, zkSync Era). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the MetaMask extension (or the MetaMask app\u2019s browser on mobile) \u2014 the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon, Gnosis, zkSync Era). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "metamask/metamask-icon.svg",
       "bannerLogo": "metamask/metamask-banner.jpg",
@@ -4105,7 +4109,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x… — public address, tracked watch-only"
+            "placeholder": "0x\u2026 \u2014 public address, tracked watch-only"
           },
           {
             "key": "chain",
@@ -4170,7 +4174,7 @@
         "extension",
         "mobile"
       ],
-      "notes": "Connect the Phantom extension (or the Phantom app’s browser on mobile) — the wallet approves sharing its public key, and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the Phantom extension (or the Phantom app\u2019s browser on mobile) \u2014 the wallet approves sharing its public key, and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "phantom/phantom-icon.svg",
       "bannerLogo": "phantom/phantom-banner.jpg",
@@ -4224,7 +4228,7 @@
       "walletTypes": [
         "hardware"
       ],
-      "notes": "Watch a Ledger hardware wallet’s EVM accounts by pasting their public addresses — native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). No device pairing, no keys, no signing; the Ledger itself never connects to Nexow.",
+      "notes": "Watch a Ledger hardware wallet\u2019s EVM accounts by pasting their public addresses \u2014 native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). No device pairing, no keys, no signing; the Ledger itself never connects to Nexow.",
       "status": "available",
       "logo": "ledger/ledger-icon.svg",
       "bannerLogo": "ledger/ledger-banner.webp",
@@ -4248,7 +4252,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x… — public address of a Ledger EVM account"
+            "placeholder": "0x\u2026 \u2014 public address of a Ledger EVM account"
           },
           {
             "key": "chain",
@@ -4319,7 +4323,7 @@
         "extension",
         "mobile"
       ],
-      "notes": "Connect the Trust Wallet extension (or the app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only on EVM chains: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. For Solana holdings use the Phantom connector. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the Trust Wallet extension (or the app\u2019s browser on mobile) \u2014 the wallet approves sharing its public address, and Nexow tracks it watch-only on EVM chains: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. For Solana holdings use the Phantom connector. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "trust_wallet/trust_wallet-icon.svg",
       "bannerLogo": "trust_wallet/trust_wallet-banner.png",
@@ -4343,7 +4347,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x… — public address, tracked watch-only"
+            "placeholder": "0x\u2026 \u2014 public address, tracked watch-only"
           },
           {
             "key": "chain",
@@ -4414,7 +4418,7 @@
         "extension",
         "mobile"
       ],
-      "notes": "Connect the Coinbase Wallet extension (or the app’s browser on mobile) — the self-custody wallet, separate from the Coinbase exchange. It approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the Coinbase Wallet extension (or the app\u2019s browser on mobile) \u2014 the self-custody wallet, separate from the Coinbase exchange. It approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "coinbase_wallet/coinbase_wallet-icon.png",
       "bannerLogo": "coinbase_wallet/coinbase_wallet-banner.png",
@@ -4438,7 +4442,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x… — public address, tracked watch-only"
+            "placeholder": "0x\u2026 \u2014 public address, tracked watch-only"
           },
           {
             "key": "chain",
@@ -4496,7 +4500,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Free open-source weather API — forecasts, historical weather, and marine data. Fully keyless; no signup required. Ideal for dry-run widgets that need weather context.",
+      "notes": "Free open-source weather API \u2014 forecasts, historical weather, and marine data. Fully keyless; no signup required. Ideal for dry-run widgets that need weather context.",
       "status": "available",
       "logo": "open_meteo/open_meteo-icon.png",
       "bannerLogo": "open_meteo/open_meteo-banner.png",
@@ -4530,7 +4534,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Free ECB foreign-exchange rates API (powered by the European Central Bank reference rates). Keyless — latest and historical FX pairs with no signup.",
+      "notes": "Free ECB foreign-exchange rates API (powered by the European Central Bank reference rates). Keyless \u2014 latest and historical FX pairs with no signup.",
       "status": "available",
       "logo": "frankfurter/frankfurter-icon.png",
       "bannerLogo": "frankfurter/frankfurter-banner.png",
@@ -4563,7 +4567,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "World Bank Open Data indicators API — GDP, population, poverty, and thousands of development statistics by country. Keyless public REST endpoints.",
+      "notes": "World Bank Open Data indicators API \u2014 GDP, population, poverty, and thousands of development statistics by country. Keyless public REST endpoints.",
       "status": "available",
       "logo": "world_bank/world_bank-icon.png",
       "bannerLogo": "world_bank/world_bank-banner.png",
@@ -4597,7 +4601,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "USGS Earthquake Hazards Program GeoJSON feeds — recent and significant earthquakes worldwide. Fully keyless public data.",
+      "notes": "USGS Earthquake Hazards Program GeoJSON feeds \u2014 recent and significant earthquakes worldwide. Fully keyless public data.",
       "status": "available",
       "logo": "usgs_earthquake/usgs_earthquake-icon.png",
       "bannerLogo": "usgs_earthquake/usgs_earthquake-banner.png",
@@ -4663,7 +4667,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Public holidays API covering 100+ countries. Keyless REST endpoints for holiday calendars — useful for market-hours and calendar widgets.",
+      "notes": "Public holidays API covering 100+ countries. Keyless REST endpoints for holiday calendars \u2014 useful for market-hours and calendar widgets.",
       "status": "available",
       "logo": "nager_date/nager_date-icon.png",
       "bannerLogo": "nager_date/nager_date-banner.png",
@@ -4697,7 +4701,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Federal Reserve Economic Data (St. Louis Fed) — thousands of macro series (GDP, CPI, unemployment, rates). Free API key from the FRED site.",
+      "notes": "Federal Reserve Economic Data (St. Louis Fed) \u2014 thousands of macro series (GDP, CPI, unemployment, rates). Free API key from the FRED site.",
       "status": "available",
       "logo": "fred/fred-icon.png",
       "bannerLogo": "fred/fred-banner.png",
@@ -4742,7 +4746,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "NASA Open APIs — Astronomy Picture of the Day, NEO, Earth imagery, and more. Free key; DEMO_KEY works for light testing.",
+      "notes": "NASA Open APIs \u2014 Astronomy Picture of the Day, NEO, Earth imagery, and more. Free key; DEMO_KEY works for light testing.",
       "status": "available",
       "logo": "nasa/nasa-icon.png",
       "bannerLogo": "nasa/nasa-banner.png",
@@ -4831,7 +4835,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "The Guardian Open Platform — search articles and headlines across sections. Free developer key from the Open Platform site.",
+      "notes": "The Guardian Open Platform \u2014 search articles and headlines across sections. Free developer key from the Open Platform site.",
       "status": "available",
       "logo": "guardian/guardian-icon.png",
       "bannerLogo": "guardian/guardian-banner.png",
@@ -4876,7 +4880,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "US federal open-data catalog (CKAN) — search datasets across agencies. Free API key from api.data.gov.",
+      "notes": "US federal open-data catalog (CKAN) \u2014 search datasets across agencies. Free API key from api.data.gov.",
       "status": "available",
       "logo": "data_gov/data_gov-icon.png",
       "bannerLogo": "data_gov/data_gov-banner.png",
@@ -4920,7 +4924,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "OpenStreetMap Nominatim geocoding — forward and reverse lookup of places and addresses. Usage policy: identify with a valid User-Agent and keep to at most one request per second.",
+      "notes": "OpenStreetMap Nominatim geocoding \u2014 forward and reverse lookup of places and addresses. Usage policy: identify with a valid User-Agent and keep to at most one request per second.",
       "status": "available",
       "logo": "nominatim/nominatim-icon.png",
       "bannerLogo": "nominatim/nominatim-banner.png",
@@ -4953,7 +4957,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Live and historical ADS-B flight tracking from the OpenSky Network. Coming soon — anonymous access is rate-limited; authenticated access needs an OpenSky account.",
+      "notes": "Live and historical ADS-B flight tracking from the OpenSky Network. Coming soon \u2014 anonymous access is rate-limited; authenticated access needs an OpenSky account.",
       "status": "available",
       "logo": "opensky/opensky-icon.png",
       "bannerLogo": "opensky/opensky-banner.png",
@@ -4986,7 +4990,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Directory of ~700 community-curated public data APIs that need no authentication — animals, books, calendars, geocoding, government, health, science, sports, transport, weather and more. Every listed API is keyless and reachable from widgets via ctx.data.http(); the per-category reference docs name them all. Sourced from the public-apis list; regenerate with scripts/generate-public-apis.mjs.",
+      "notes": "Directory of ~700 community-curated public data APIs that need no authentication \u2014 animals, books, calendars, geocoding, government, health, science, sports, transport, weather and more. Every listed API is keyless and reachable from widgets via ctx.data.http(); the per-category reference docs name them all. Sourced from the public-apis list; regenerate with scripts/generate-public-apis.mjs.",
       "status": "available",
       "logo": "public_apis/public_apis-icon.svg",
       "bannerLogo": "public_apis/public_apis-banner.svg",
@@ -5080,6 +5084,63 @@
       ],
       "auth": {
         "fields": []
+      }
+    },
+    {
+      "id": "strava",
+      "name": "Strava",
+      "kind": "social",
+      "venue_type": "fitness_platform",
+      "search": false,
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Athlete activity feed via the Strava API v3. Read your recent runs, rides, and workouts from a widget with ctx.data.feed({ provider: 'strava' }); query filters by activity name or sport, and each post carries stats { distance (m), movingTime (s), elevationGain (m) } for numeric filtering. Add the Client ID, Client Secret, and a Refresh Token from your Strava API application.",
+      "status": "available",
+      "logo": "strava/strava-icon.png",
+      "bannerLogo": "strava/strava-banner.svg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.strava.com/settings/api",
+          "label": "Create a Strava API application"
+        },
+        "officialDocs": {
+          "url": "https://developers.strava.com/docs/reference/",
+          "label": "Strava API documentation"
+        },
+        "website": {
+          "url": "https://www.strava.com/",
+          "label": "Strava"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "text",
+            "placeholder": "Your Strava app Client ID"
+          },
+          {
+            "key": "secret",
+            "label": "Client Secret",
+            "type": "password",
+            "placeholder": "Your Strava app Client Secret"
+          },
+          {
+            "key": "refreshToken",
+            "label": "Refresh Token",
+            "type": "password",
+            "placeholder": "Filled by Authorize with Strava \u2014 or paste your own"
+          }
+        ]
       }
     }
   ]

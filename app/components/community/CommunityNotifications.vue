@@ -17,6 +17,7 @@ const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
 const { openCommunityProfile } = useCommunity()
+const modalPostId = ref<string | null>(null)
 
 function actorName(n: CommunityNotification): string {
   return n.actor?.display_name || n.actor?.username || t('community.post.unnamed')
@@ -39,7 +40,7 @@ function iconFor(type: CommunityNotification['type']): string {
 function onRowClick(n: CommunityNotification) {
   void markOneRead(n)
   if (n.post_id) {
-    void navigateTo(publicPostPath(n.post_id))
+    modalPostId.value = n.post_id
     return
   }
   openCommunityProfile(n.actor?.username)
@@ -201,5 +202,7 @@ onBeforeUnmount(() => {
         </li>
       </ul>
     </div>
+
+    <CommunityPostModal v-model:post-id="modalPostId" />
   </div>
 </template>

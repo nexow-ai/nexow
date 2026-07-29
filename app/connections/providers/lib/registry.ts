@@ -32,7 +32,6 @@ import { tastytrade } from '../tastytrade'
 import { tradovate } from '../tradovate'
 import { saxoBank } from '../saxo-bank'
 import { robinhood } from '../robinhood'
-import { polygon } from '../polygon'
 import { kalshi } from '../kalshi'
 import { polymarket } from '../polymarket'
 import { jupiter } from '../jupiter'
@@ -68,6 +67,7 @@ import { bluesky } from '../bluesky'
 import { mastodon } from '../mastodon'
 import { lemmy } from '../lemmy'
 import { devto } from '../devto'
+import { strava } from '../strava'
 import { browserbase } from '../browserbase'
 import { metamask } from '../metamask'
 import { phantom } from '../phantom'
@@ -123,7 +123,10 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   tradovate,
   saxo_bank: saxoBank,
   robinhood,
-  polygon_io: polygon,
+  massive,
+  // Legacy alias: connections stored before the Polygon.io → Massive rebrand
+  // carry venue id `polygon_io`; they resolve to the same adapter.
+  polygon_io: massive,
   kalshi,
   polymarket,
   jupiter,
@@ -136,7 +139,6 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   finnhub,
   twelve_data: twelveData,
   eodhd,
-  massive,
   databento,
   clickhouse,
   postgres,
@@ -159,6 +161,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   mastodon,
   lemmy,
   devto,
+  strava,
   browserbase,
   metamask,
   phantom,
@@ -214,7 +217,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   tradovate,
   saxoBank,
   robinhood,
-  polygon,
+  massive,
   kalshi,
   polymarket,
   jupiter,
@@ -227,7 +230,6 @@ export const PROVIDER_LIST: MarketProvider[] = [
   finnhub,
   twelveData,
   eodhd,
-  massive,
   databento,
   clickhouse,
   postgres,
@@ -250,6 +252,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   mastodon,
   lemmy,
   devto,
+  strava,
   browserbase,
   metamask,
   phantom,

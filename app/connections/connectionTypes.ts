@@ -73,9 +73,30 @@ export function defaultConnectionLabel(venueId: string, env: ConnectionEnv): str
  * a single `accountId`/`accountLabel`; fold those into a one-element accounts list
  * and drop the legacy fields. Idempotent for already-new records.
  */
+/** Venue ids that were renamed after connections had been stored under them.
+ *  Applied on every read (normalizeConnection) so stored records keep resolving
+ *  to the catalog/registry under the new id without a write-migration. */
+const RENAMED_VENUE_IDS: Record<string, string> = {
+  // Polygon.io rebranded to Massive (api.massive.com) in 2026.
+  polygon_io: 'massive'
+}
+
+/** The current catalog id for a possibly-renamed venue id (identity otherwise).
+ *  Callers that accept a venue id from OLD data (stored widget code, saved params)
+ *  route through this so pre-rename references keep resolving. */
+export function canonicalVenueId(venueId: string): string {
+  return RENAMED_VENUE_IDS[venueId] ?? venueId
+}
+
+/** Former ids that now map to `venueId` — used to sweep legacy index rows. */
+export function legacyVenueIdsFor(venueId: string): string[] {
+  return Object.keys(RENAMED_VENUE_IDS).filter((k) => RENAMED_VENUE_IDS[k] === venueId)
+}
+
 export function normalizeConnection(c: Connection): Connection {
   const legacy = c as Connection & { accountId?: string; accountLabel?: string }
   const { accountId, accountLabel, ...rest } = legacy
+  rest.venueId = RENAMED_VENUE_IDS[rest.venueId] ?? rest.venueId
   if (rest.accounts && rest.accounts.length) {
     return { ...rest, defaultAccountId: rest.defaultAccountId ?? rest.accounts[0]!.id }
   }

@@ -26,6 +26,10 @@ the capability flag:
 | trading         | `placeOrder?`, `closePosition?`                                      | `OrderResult`               | OANDA/Alpaca   |
 | SQL database    | `query?`                                                            | `QueryResult` (columns/rows)| **ClickHouse** |
 | vector database | `vectorSearch?` (+ `vectorRetrieve?`/`vectorScroll?`/`vectorCount?`/`vectorUpsert?`/`vectorDelete?`/`listCollections?`/`getCollection?`) | `VectorPoint[]` / `DbScrollResult` / `CollectionInfo` | **Qdrant** |
+| social feed     | `fetchFeed?`                                                         | `SocialPost[]`              | Telegram/X     |
+| options chain   | `fetchOptionsChain?`                                                 | `OptionContract[]`          | **Massive**    |
+| economic series | `fetchEconomic?`                                                     | `EconomicRow[]`             | **Massive**    |
+| venue REST      | `restGet?` (raw read-only GET, long-tail escape hatch)               | venue's raw JSON            | **Massive**    |
 
 All shapes live in `app/connectors/contract.ts`. `query`/`vectorSearch` were added when
 ClickHouse and Qdrant were actually wired — the interface was shaped by a real adapter,
@@ -71,8 +75,10 @@ book, options chain, fundamentals, news, …):
 
 ## Deliberately NOT seamed yet
 
-`fetchQuote`/`subscribeQuote`, `fetchOrderBook`, `fetchOptionsChain`, and
-`fetchFundamentals` are **not** added, on purpose. Every venue that would need them is
+`fetchQuote`/`subscribeQuote`, `fetchOrderBook`, and
+`fetchFundamentals` are **not** added, on purpose. (`fetchOptionsChain` WAS seamed
+when Massive — ex Polygon.io — shipped its options-reference adapter, following
+exactly this process.) Every venue that would need them is
 still `status: 'coming_soon'` in the catalog (browsable ahead of an adapter). Adding
 them now would be speculative interface surface with no adapter to validate the shape;
 per #62 the seam should be introduced by the first real non-candle venue that ships, so

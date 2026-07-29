@@ -1,8 +1,8 @@
-// Massive REST proxy. The API key transits this route as a query parameter but
-// is never persisted server-side. Massive (the 2025 rebrand of Polygon.io) is
-// keyed by a single `apiKey` query param across all endpoints; this proxy
-// validates the requested path against an allow-list of prefixes so only the
-// read-only aggregate endpoints the adapter uses are reachable.
+// Massive (ex Polygon.io) REST proxy. The API key transits this route as a query
+// parameter but is never persisted server-side. Massive is keyed by a single
+// `apiKey` query param across all endpoints; this proxy forwards GET-only requests
+// whose path sits under a known read family (see ALLOWED_PREFIXES below) — both
+// the typed adapter calls and the generic venueGet surface go through here.
 
 interface MassiveProxyBody {
   apiKey?: string
@@ -12,8 +12,30 @@ interface MassiveProxyBody {
 
 const BASE_URL = 'https://api.massive.com'
 
-// Only the read-only aggregate (bars / previous-close) endpoints the adapter uses.
-const ALLOWED_PREFIXES = ['/v2/aggs/']
+// The security boundary here is HOST + METHOD: every request is a GET against
+// api.massive.com with the user's own key — Massive is a data-only venue with no
+// write or account-management API on this host. The prefixes below therefore
+// document its READ families (they gate typos and path probing, not privileges):
+//   /v1 /v2 /v3      — legacy-numbered families: aggregates, snapshots, last
+//                      trade/quote, reference (tickers, news, options contracts),
+//                      market status, indicators, currency conversion
+//   /stocks          — newer stocks families: corporate actions (/stocks/v1/*),
+//                      fundamentals (/stocks/financials/v1/*), filings
+//   /futures         — futures aggregates, contracts, products, schedules
+//   /fed             — macro-economic series (yields, inflation, labor)
+//   /benzinga /etf-global /tmx /alternative — partner & alternative datasets
+const ALLOWED_PREFIXES = [
+  '/v1/',
+  '/v2/',
+  '/v3/',
+  '/stocks/',
+  '/futures/',
+  '/fed/',
+  '/benzinga/',
+  '/etf-global/',
+  '/tmx/',
+  '/alternative/'
+]
 
 import { proxyErrorResponse } from '../../utils/proxyError'
 

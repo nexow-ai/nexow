@@ -180,6 +180,37 @@ onMounted(() => {
 
 onUnmounted(() => stopWalletWatch?.())
 
+// OAuth venues (e.g. Strava) mint their long-lived token through a consent
+// POPUP instead of asking the user to paste one: the provider opens the venue's
+// approval page, our /oauth/<venue> landing page hands the one-time code back,
+// the venue proxy exchanges it, and the resolved fields (e.g. refreshToken)
+// fill the form — then the normal add-connection flow runs, like pairWallet.
+const canOAuth = !!provider?.authorizeOAuth
+const oauthDomain = computed(() => (import.meta.client ? window.location.hostname : ''))
+
+async function onOAuthAuthorize() {
+  if (!provider?.authorizeOAuth) return
+  busy.value = true
+  error.value = ''
+  try {
+    const minted = await provider.authorizeOAuth({ credentials: { ...credentials } })
+    for (const [k, v] of Object.entries(minted)) credentials[k] = v
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+    busy.value = false
+    return
+  }
+  busy.value = false
+  await onAdd()
+  if (!error.value) {
+    toast.add({
+      title: t('connections.detail.oauthToastConnected', { name: props.venue.name }),
+      icon: 'i-lucide-check',
+      color: 'primary'
+    })
+  }
+}
+
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
     error.value = t('connections.apiKeyRequired')
@@ -516,6 +547,22 @@ async function onAdd() {
             size="xs"
             class="w-full"
           />
+        </template>
+
+        <template v-if="canOAuth">
+          <UButton
+            icon="i-lucide-shield-check"
+            color="primary"
+            size="xs"
+            block
+            :loading="busy"
+            @click="onOAuthAuthorize"
+          >
+            {{ t('connections.detail.oauthAuthorize', { name: venue.name }) }}
+          </UButton>
+          <p class="text-[10px] leading-4 text-dimmed">
+            {{ t('connections.detail.oauthHint', { name: venue.name, domain: oauthDomain }) }}
+          </p>
         </template>
 
         <a
