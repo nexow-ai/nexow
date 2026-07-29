@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Badge unlock queue helpers: TierUnlock → modal item mapping for celebrations.
 import { describe, it, expect } from 'vitest'
 import { unlockToModalItem } from '~/composables/account/useBadgeModal'

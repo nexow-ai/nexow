@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Reputation math: tier boundaries are inclusive, progress tracks the current
 // band, points combine weighted activity + tier bonuses, and levels bucket
 // points with progress toward the next.

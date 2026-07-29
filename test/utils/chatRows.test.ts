@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Thread layout: the 1:1 and group chats both render whatever this returns, so
 // the run-grouping rules (which bubble gets the tail, which gets tucked) and
 // the body parsing (image URLs lifted out of the text) are pinned here rather

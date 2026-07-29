@@ -1,3 +1,4 @@
+// @vitest-environment node
 // One formatter now backs nine surfaces that each used to carry their own copy,
 // so the rungs of the ladder and the two options that were genuinely different
 // between those copies (localised fallback date, and whether days are shown at

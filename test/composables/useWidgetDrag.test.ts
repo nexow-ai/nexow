@@ -303,6 +303,39 @@ describe('useWidgetDrag', () => {
     expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 301 / 1000 })
   })
 
+  describe('cancel (long-press takeover)', () => {
+    it('abandons a drag without committing, and stops listening', async () => {
+      const { api, spies } = await mountDrag()
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
+
+      api().cancel()
+      expect(api().interacting.value).toBe(false)
+
+      // Anything after the takeover belongs to the menu, not the box.
+      fireMove(100, 100)
+      await flushFrame()
+      fireUp()
+      expect(spies.onUpdate).not.toHaveBeenCalled()
+    })
+
+    it('closes an in-flight resize rather than leaving the gesture open', async () => {
+      const { api, spies } = await mountDrag()
+      api().start(pointerDown({ clientX: 0, clientY: 0 }), 'resize', 'bottom-right')
+      expect(spies.onResizeStart).toHaveBeenCalled()
+
+      api().cancel()
+      expect(spies.onResizeEnd).toHaveBeenCalled()
+      expect(api().interacting.value).toBe(false)
+    })
+
+    it('is a no-op when nothing is in progress', async () => {
+      const { api, spies } = await mountDrag()
+      api().cancel()
+      expect(spies.onResizeEnd).not.toHaveBeenCalled()
+      expect(spies.onUpdate).not.toHaveBeenCalled()
+    })
+  })
+
   describe('reflow gestures', () => {
     // Distinct widget id: earlier tests deliberately leave a drag un-released, and
     // their leaked window listeners would clear the shared swap state for 'w-1'.

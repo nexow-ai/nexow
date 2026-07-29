@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Stickers in the DM chat are just emoji-only message bodies, so `jumboBody` is
 // the whole feature: it decides whether a message drops its bubble and gets
 // painted large. Getting it wrong in either direction is visible — a plain "42"
