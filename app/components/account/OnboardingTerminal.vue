@@ -28,7 +28,9 @@ const reduced = prefersReducedMotion()
 
 // ---- transcript ----------------------------------------------------------
 
-interface Line { id: number, who: 'bot' | 'user' | 'boot', text: string }
+// `text` is the animated copy (decorative). `full` is the whole line, known up
+// front — screen readers read that and never wait on the typewriter.
+interface Line { id: number, who: 'bot' | 'user' | 'boot', text: string, full: string }
 
 const lines = ref<Line[]>([])
 const scrollEl = ref<HTMLElement | null>(null)
@@ -61,7 +63,7 @@ function scrollToEnd() {
 
 /** Print a line the robot "speaks". Boot chatter scrolls faster than speech. */
 async function type(text: string, who: 'bot' | 'boot' = 'bot') {
-  const line = reactive<Line>({ id: ++seq, who, text: '' })
+  const line = reactive<Line>({ id: ++seq, who, text: '', full: text })
   lines.value.push(line)
   typing.value = true
 
@@ -80,7 +82,7 @@ async function type(text: string, who: 'bot' | 'boot' = 'bot') {
 }
 
 function say(text: string, who: Line['who'] = 'user') {
-  lines.value.push({ id: ++seq, who, text })
+  lines.value.push({ id: ++seq, who, text, full: text })
   scrollToEnd()
 }
 
@@ -119,6 +121,17 @@ function focusInput() {
 
 /** True while the robot holds the mic — the composer is disabled. */
 const busy = computed(() => typing.value || thinking.value)
+
+/** What the live region announces: the newest line the ROBOT spoke, in full. The
+ *  user's own echoed answers are skipped — they already know what they typed, and
+ *  re-announcing them would double every turn. */
+const lastSpoken = computed(() => {
+  for (let i = lines.value.length - 1; i >= 0; i--) {
+    const line = lines.value[i]!
+    if (line.who !== 'user') return line.full
+  }
+  return ''
+})
 
 async function runBoot() {
   await type(t('account.onboarding.terminal.boot1'), 'boot')
@@ -293,8 +306,38 @@ const placeholder = computed(() => {
   return ''
 })
 
-onMounted(() => { void runBoot() })
-onBeforeUnmount(() => { disposed = true })
+// Keep focus on whatever the user is meant to answer with. Chip steps have no
+// composer, so focus the first chip — and only once the robot has stopped talking,
+// since the chips are disabled (and therefore unfocusable) while it types.
+watch([step, busy], ([s, isBusy]) => {
+  if (isBusy) return
+  if (s === 'name' || s === 'color' || s === 'country') {
+    focusInput()
+    return
+  }
+  nextTick(() => {
+    const first = scrollEl.value?.querySelector<HTMLButtonElement>(
+      '.term-chips button:not(:disabled), .term-cta button:not(:disabled)'
+    )
+    first?.focus({ preventScroll: true })
+  })
+})
+
+/** Esc bails out of the interview, matching the tour and every modal in the app. */
+function onKey(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  e.preventDefault()
+  emit('done')
+}
+
+onMounted(() => {
+  void runBoot()
+  window.addEventListener('keydown', onKey)
+})
+onBeforeUnmount(() => {
+  disposed = true
+  window.removeEventListener('keydown', onKey)
+})
 </script>
 
 <template>
@@ -305,7 +348,13 @@ onBeforeUnmount(() => { disposed = true })
       <p class="term-bot-name">NEXO<span class="term-bot-ver">v1.0</span></p>
     </div>
 
-    <section class="term" :aria-busy="busy">
+    <section
+      class="term"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('account.onboarding.terminal.title')"
+      :aria-busy="busy"
+    >
       <header class="term-bar">
         <span class="term-dot" /><span class="term-dot" /><span class="term-dot" />
         <span class="term-title">{{ t('account.onboarding.terminal.title') }}</span>
@@ -315,10 +364,19 @@ onBeforeUnmount(() => { disposed = true })
       </header>
 
       <div ref="scrollEl" class="term-screen" @click="rush">
-        <p v-for="line in lines" :key="line.id" class="term-line" :class="`term-line--${line.who}`">
-          <span class="term-gutter" aria-hidden="true">{{ line.who === 'user' ? '$' : '>' }}</span>
+        <!-- The visible transcript animates, so it's decoration; the live region
+             below carries the same content in full for assistive tech. -->
+        <p
+          v-for="line in lines"
+          :key="line.id"
+          class="term-line"
+          :class="`term-line--${line.who}`"
+          aria-hidden="true"
+        >
+          <span class="term-gutter">{{ line.who === 'user' ? '$' : '>' }}</span>
           <span class="term-text">{{ line.text }}</span>
         </p>
+        <p class="sr-only" aria-live="polite">{{ lastSpoken }}</p>
 
         <!-- Chip answers live inside the screen, under the live question. -->
         <div v-if="step === 'color'" class="term-chips">

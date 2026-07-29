@@ -755,7 +755,20 @@
       "finale": {
         "title": "You're all set, {name}",
         "body": "That's the tour. I've put everything back where you left it — the app is yours now. If you ever want me again, I'm in Settings.",
-        "cta": "Start building"
+        "cta": "Take me to my canvas",
+        "seedLabel": "YOUR FIRST WIDGET",
+        "buildCta": "Build this for me"
+      },
+      "starterTitle": "My first widget",
+      "starterSubjects": {
+        "crypto": "Bitcoin",
+        "stocks": "the S&P 500",
+        "data": "world population"
+      },
+      "starterPrompts": {
+        "charts": "A live chart of {subject} with candles, volume and a 24h change badge.",
+        "feeds": "A live headline feed about {subject}, newest first, with timestamps.",
+        "surprise": "Surprise me with something live and visually striking about {subject}."
       }
     },
     "auth": {

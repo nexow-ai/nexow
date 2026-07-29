@@ -13,7 +13,8 @@ import {
   isOnboardingAnswers,
   normalizeHex,
   panelAnchor,
-  parseColorInput
+  parseColorInput,
+  starterSeed
 } from '~/onboarding/script'
 import { typeInto } from '~/onboarding/typewriter'
 
@@ -68,6 +69,39 @@ describe('answers persistence guard', () => {
     for (const bad of [null, 42, 'x', {}, { name: 1 }, { ...emptyAnswers(), spoken: 'en' }]) {
       expect(isOnboardingAnswers(bad)).toBe(false)
     }
+  })
+
+  it('still accepts records saved before `picks` existed', () => {
+    const { picks: _dropped, ...legacy } = emptyAnswers()
+    expect(isOnboardingAnswers(legacy)).toBe(true)
+  })
+
+  it('rejects a picks field that is not a plain object', () => {
+    expect(isOnboardingAnswers({ ...emptyAnswers(), picks: [] })).toBe(false)
+    expect(isOnboardingAnswers({ ...emptyAnswers(), picks: null })).toBe(false)
+  })
+})
+
+describe('starterSeed', () => {
+  it('derives the first widget from the Library and Connections answers', () => {
+    expect(starterSeed({ library: 'feeds', connections: 'stocks' }))
+      .toEqual({ shape: 'feeds', subject: 'stocks' })
+  })
+
+  it('falls back for a user who skipped every question', () => {
+    expect(starterSeed({})).toEqual({ shape: 'charts', subject: 'crypto' })
+    expect(starterSeed(undefined)).toEqual({ shape: 'charts', subject: 'crypto' })
+  })
+
+  it('ignores unknown picks rather than building a nonsense i18n key', () => {
+    expect(starterSeed({ library: 'nope', connections: 'also-nope' }))
+      .toEqual({ shape: 'charts', subject: 'crypto' })
+  })
+
+  it('only reads the two stops that steer the widget', () => {
+    // Bots/Community answers are flavour — they must not leak into the seed.
+    expect(starterSeed({ bots: 'trade', community: 'share' }))
+      .toEqual({ shape: 'charts', subject: 'crypto' })
   })
 })
 

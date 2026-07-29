@@ -926,17 +926,23 @@ export function useDashboards() {
    * Add a widget. Prefers an empty slot; if the board is full, it makes room by
    * splitting the largest widget in half — so adding never fails. An optional
    * size preset (Copilot) aims for a content-shaped slot instead of the default.
+   *
+   * Returns the new widget's id, or null when the board refused it (missing or
+   * locked). Callers that only care whether it worked can still treat this as a
+   * boolean — null is falsy — but having the id lets a caller address the box it
+   * just made (onboarding seeds its composer draft; see useOnboardingStarter).
    */
-  function addWidget(dashboardId?: string, opts?: { size?: SizePreset }): boolean {
+  function addWidget(dashboardId?: string, opts?: { size?: SizePreset }): string | null {
     const d = getDashboard(dashboardId)
-    if (!d || d.locked) return false
+    if (!d || d.locked) return null
     snapshot()
     const title = defaultWidgetTitle(d.widgets.length + 1)
     const geom = opts?.size
       ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: avoidTinySlot() })
       : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
-    d.widgets.push({ id: uid(), title, ...geom })
-    return true
+    const id = uid()
+    d.widgets.push({ id, title, ...geom })
+    return id
   }
 
   /**

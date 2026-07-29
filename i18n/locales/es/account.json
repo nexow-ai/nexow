@@ -755,7 +755,20 @@
       "finale": {
         "title": "Todo listo, {name}",
         "body": "Fin del tour. He dejado todo como estaba: la app es tuya. Si me quieres de vuelta, estoy en Ajustes.",
-        "cta": "Empezar a construir"
+        "cta": "Llévame a mi lienzo",
+        "seedLabel": "TU PRIMER WIDGET",
+        "buildCta": "Constrúyemelo"
+      },
+      "starterTitle": "Mi primer widget",
+      "starterSubjects": {
+        "crypto": "Bitcoin",
+        "stocks": "el S&P 500",
+        "data": "la población mundial"
+      },
+      "starterPrompts": {
+        "charts": "Un gráfico en vivo de {subject} con velas, volumen y una insignia de cambio en 24 h.",
+        "feeds": "Un feed de titulares en vivo sobre {subject}, lo más reciente primero, con marcas de tiempo.",
+        "surprise": "Sorpréndeme con algo en vivo y visualmente llamativo sobre {subject}."
       }
     },
     "auth": {

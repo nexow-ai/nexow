@@ -10,6 +10,18 @@
 //
 // A stop whose anchor isn't on screen (panel button hidden from the strip, rail
 // undocked) still narrates: the bubble simply centres and no hole is drawn.
+//
+// PHONES get a different shape. There, the header's ten panel toggles collapse into
+// one merged trigger and the workspace rail is dropped entirely, so most anchors
+// don't exist — and the panel a stop opens fills the screen, which is the thing
+// worth looking at anyway. So on phones the bubble becomes a bottom sheet and the
+// darkening is dropped: the opened panel stays fully visible above the sheet, with
+// just an accent ring when an anchor does exist.
+//
+// Accessibility: the typewriter is decoration. The full line is exposed to assistive
+// tech immediately in a polite live region (so nobody waits for an animation to
+// finish), the animated copy is aria-hidden, and focus moves into the bubble on each
+// stop and is handed back on exit.
 
 import type { TourStop } from '~/onboarding/script'
 import { prefersReducedMotion, typeInto } from '~/onboarding/typewriter'
@@ -23,9 +35,10 @@ const props = defineProps<{
   accent: string | null
 }>()
 
-const emit = defineEmits<{ next: [], back: [], skip: [] }>()
+const emit = defineEmits<{ next: [], back: [], skip: [], pick: [choice: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { isPhone } = usePanelBehavior()
 const reduced = prefersReducedMotion()
 
 // ---- anchor tracking -----------------------------------------------------
@@ -68,7 +81,11 @@ function clearTimers() {
 
 // ---- narration -----------------------------------------------------------
 
+/** The animated copy — decoration, and aria-hidden in the template. */
 const body = ref('')
+/** The same line in full, the moment it's known. This is what assistive tech reads,
+ *  so a screen-reader user never waits on an animation to hear the content. */
+const spoken = ref('')
 const typing = ref(false)
 const rushing = ref(false)
 let disposed = false
@@ -90,12 +107,12 @@ const pointDir = computed<'left' | 'right'>(() => {
   return b.left + b.width / 2 >= p.left + bubbleSize.width / 2 ? 'right' : 'left'
 })
 
-async function narrate() {
-  body.value = ''
-  picked.value = null
+/** Type `line` into the bubble, announcing it to assistive tech up front. */
+async function speak(line: string) {
+  spoken.value = line
   typing.value = true
   await typeInto(
-    t(`account.onboarding.tour.${props.stop.id}.body`, { name: props.name }),
+    line,
     (partial) => { body.value = partial },
     { speed: reduced ? 0 : 16, rushed: () => rushing.value, disposed: () => disposed }
   )
@@ -103,17 +120,17 @@ async function narrate() {
   typing.value = false
 }
 
+async function narrate() {
+  body.value = ''
+  picked.value = null
+  await speak(t(`account.onboarding.tour.${props.stop.id}.body`, { name: props.name }))
+}
+
 /** The robot reacts to what the user picked, then Next unlocks. */
 async function pick(choice: string) {
   picked.value = choice
-  typing.value = true
-  await typeInto(
-    t(`account.onboarding.tour.${props.stop.id}.replies.${choice}`, { name: props.name }),
-    (partial) => { body.value = partial },
-    { speed: reduced ? 0 : 16, rushed: () => rushing.value, disposed: () => disposed }
-  )
-  if (disposed) return
-  typing.value = false
+  emit('pick', choice)
+  await speak(t(`account.onboarding.tour.${props.stop.id}.replies.${choice}`, { name: props.name }))
 }
 
 function rush() {
@@ -202,10 +219,18 @@ const holeStyle = computed(() => {
 // ---- lifecycle -----------------------------------------------------------
 
 let ro: ResizeObserver | null = null
+/** Where focus was before the tour took over, so it can be handed back. */
+let focusOrigin: HTMLElement | null = null
 
 function syncViewport() {
   viewport.w = window.innerWidth
   viewport.h = window.innerHeight
+}
+
+/** Move focus into the bubble so keyboard and screen-reader users land on the
+ *  narration rather than being left behind on whatever they last touched. */
+function focusBubble() {
+  nextTick(() => bubbleEl.value?.focus({ preventScroll: true }))
 }
 
 function onKey(e: KeyboardEvent) {
@@ -215,9 +240,11 @@ function onKey(e: KeyboardEvent) {
 }
 
 onMounted(() => {
+  focusOrigin = document.activeElement instanceof HTMLElement ? document.activeElement : null
   syncViewport()
   trackAnchor()
   void narrate()
+  focusBubble()
 
   window.addEventListener('resize', syncViewport, { passive: true })
   window.addEventListener('resize', trackAnchor, { passive: true })
@@ -238,6 +265,11 @@ onBeforeUnmount(() => {
   disposed = true
   clearTimers()
   ro?.disconnect()
+  // Hand focus back where it came from — but only if it's still ours to give, so
+  // we never yank it away from something the user has since clicked into.
+  if (focusOrigin?.isConnected && bubbleEl.value?.contains(document.activeElement)) {
+    focusOrigin.focus({ preventScroll: true })
+  }
   window.removeEventListener('resize', syncViewport)
   window.removeEventListener('resize', trackAnchor)
   window.removeEventListener('scroll', measure, { capture: true })
@@ -248,6 +280,7 @@ onBeforeUnmount(() => {
 watch(() => props.stop.id, () => {
   trackAnchor()
   void narrate()
+  focusBubble()
 })
 
 const isLast = computed(() => props.index === props.total - 1)
@@ -257,19 +290,23 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
 
 <template>
   <Teleport to="body">
-    <div class="tour" :style="accent ? { '--a': accent } : undefined">
+    <div class="tour" :class="{ 'tour--phone': isPhone }" :style="accent ? { '--a': accent } : undefined">
       <!-- Swallows clicks so the tour stays in sync with what it opened. -->
       <div class="tour-blocker" />
 
-      <!-- The darkness is this element's shadow; the element itself is the hole. -->
-      <div class="tour-hole" :style="holeStyle" />
+      <!-- The darkness is this element's shadow; the element itself is the hole.
+           Dropped on phones: the panel a stop opens fills the screen there, and
+           dimming the very thing we're describing would be self-defeating. -->
+      <div v-if="!isPhone" class="tour-hole" :style="holeStyle" />
       <div v-if="box" class="tour-ring" :style="holeStyle" />
 
       <aside
         ref="bubbleEl"
         class="tour-bubble"
-        :style="{ left: `${place.left}px`, top: `${place.top}px` }"
+        :style="isPhone ? undefined : { left: `${place.left}px`, top: `${place.top}px` }"
         role="dialog"
+        aria-modal="true"
+        tabindex="-1"
         :aria-label="t(`account.onboarding.tour.${stop.id}.title`)"
         @click="rush"
       >
@@ -282,9 +319,12 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
           <h3 class="tour-title">{{ t(`account.onboarding.tour.${stop.id}.title`) }}</h3>
         </header>
 
-        <p class="tour-body">
-          {{ body }}<span v-if="typing" class="tour-caret" aria-hidden="true" />
+        <!-- The animated copy is decoration; assistive tech reads the full line from
+             the live region below the moment it's known. -->
+        <p class="tour-body" aria-hidden="true">
+          {{ body }}<span v-if="typing" class="tour-caret" />
         </p>
+        <p class="sr-only" aria-live="polite">{{ spoken }}</p>
 
         <!-- Stops that hand the mic back. -->
         <div v-if="stop.ask && !picked" class="tour-choices">
@@ -406,6 +446,41 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
   pointer-events: none;
 }
 
+/* ── phone: a bottom sheet, no darkening ─────────────────────────────────────
+   The ten header toggles collapse into one merged trigger here and the workspace
+   rail is gone, so most anchors don't exist — and whatever panel the stop opened
+   is filling the screen behind us. Sit at the bottom and let the user see it. */
+.tour--phone .tour-bubble {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  border-radius: 20px 20px 0 0;
+  border-bottom: none;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  box-shadow: 0 -18px 50px -20px rgb(0 0 0 / 70%);
+  animation: tour-sheet-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* The robot shrinks and tucks beside the title rather than straddling the edge —
+   a 62px overhang on a sheet would eat the panel we just told them to look at. */
+.tour--phone .tour-robot {
+  position: absolute;
+  top: -34px;
+  right: 14px;
+  margin: 0;
+}
+.tour--phone .tour-robot :deep(svg) { width: 66px; }
+
+.tour--phone .tour-head { padding-right: 76px; }
+.tour--phone .tour-body { min-height: 0; }
+
+@keyframes tour-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
 .tour-head {
   display: flex;
   align-items: center;
@@ -521,7 +596,8 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
   .tour-hole,
   .tour-ring,
   .tour-bubble { transition: none; }
-  .tour-ring { animation: none; }
+  .tour-ring,
+  .tour--phone .tour-bubble { animation: none; }
   .tour-caret { animation: none; opacity: 1; }
   .tour-chip:hover:not(:disabled) { transform: none; }
 }

@@ -10,7 +10,7 @@
 // Copy lives in i18n (`account.onboarding.*`); identity, anchors and the panels a
 // stop drives live here so the script stays one readable thing.
 
-/** What the terminal collected. Persisted so a replayed tour can greet by name. */
+/** What the robot collected. Persisted so a replayed tour can greet by name. */
 export interface OnboardingAnswers {
   name: string
   /** Favorite color as a hex string — becomes the theme accent + profile accent. */
@@ -19,12 +19,15 @@ export interface OnboardingAnswers {
   countryCode: string | null
   /** App locale the robot switches to (must be one of the built locales). */
   locale: string | null
-  /** Other languages the user says they speak — remembered, not applied. */
+  /** Other languages the user says they speak. */
   spoken: string[]
+  /** What the user picked at the tour stops that ask something, keyed by stop id.
+   *  `library` and `connections` steer the starter widget (see starterPrompt). */
+  picks: Record<string, string>
 }
 
 export function emptyAnswers(): OnboardingAnswers {
-  return { name: '', color: null, countryCode: null, locale: null, spoken: [] }
+  return { name: '', color: null, countryCode: null, locale: null, spoken: [], picks: {} }
 }
 
 export function isOnboardingAnswers(v: unknown): v is OnboardingAnswers {
@@ -36,7 +39,29 @@ export function isOnboardingAnswers(v: unknown): v is OnboardingAnswers {
     && (o.countryCode === null || typeof o.countryCode === 'string')
     && (o.locale === null || typeof o.locale === 'string')
     && Array.isArray(o.spoken)
+    // `picks` was added after the first release — tolerate records saved without it
+    // rather than throwing the whole (still perfectly good) answer set away.
+    && (o.picks === undefined || (typeof o.picks === 'object' && o.picks !== null && !Array.isArray(o.picks)))
   )
+}
+
+// ---- the starter widget --------------------------------------------------
+
+/** i18n key parts for the widget prompt the finale offers to build, derived from
+ *  what the user said at the Library and Connections stops. Both fall back, so a
+ *  user who skipped every question still gets a sensible first widget. */
+export interface StarterSeed { shape: string, subject: string }
+
+const SHAPES = new Set(['charts', 'feeds', 'surprise'])
+const SUBJECTS = new Set(['crypto', 'stocks', 'data'])
+
+export function starterSeed(picks: Record<string, string> | undefined): StarterSeed {
+  const shape = picks?.library
+  const subject = picks?.connections
+  return {
+    shape: shape && SHAPES.has(shape) ? shape : 'charts',
+    subject: subject && SUBJECTS.has(subject) ? subject : 'crypto'
+  }
 }
 
 // ---- act 1: the color swatches -------------------------------------------

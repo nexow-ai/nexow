@@ -205,8 +205,13 @@ function confirmClear() {
           v-model:open="workspacesOpen"
           :content="{ side: 'bottom', align: 'start' }"
         >
+          <!-- data-tour="rail": on phones the rail is gone and THIS is the workspace
+               switcher, so the onboarding tour's rail stop points here instead. The
+               two are mutually exclusive (v-if isPhone), so one selector is right on
+               both layouts — see app/onboarding/script.ts. -->
           <button
             type="button"
+            data-tour="rail"
             class="flex h-full w-full items-center justify-center rounded-md transition-colors hover:bg-elevated"
             :class="workspacesOpen ? 'bg-elevated' : ''"
             :aria-label="t('workspaces.switch')"

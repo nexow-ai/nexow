@@ -26,10 +26,12 @@ const {
   beginTour,
   nextStop,
   prevStop,
+  setPick,
   dismiss
 } = useOnboarding()
 const { bootState } = useAppBoot()
 const stage = useOnboardingStage()
+const { starterPrompt, createStarterWidget } = useOnboardingStarter()
 
 const accent = computed(() => answers.value.color)
 const displayName = computed(() => answers.value.name || t('account.onboarding.terminal.friend'))
@@ -81,6 +83,18 @@ function finish() {
   dismiss()
 }
 
+/** The payoff: drop a box on the canvas with its composer already describing what
+ *  this user said they wanted, then get out of the way. If the canvas won't take it
+ *  (locked screen), close quietly rather than claiming we built something. */
+function buildFirstWidget() {
+  stage.restore()
+  createStarterWidget(answers.value.picks)
+  dismiss()
+}
+
+/** Shown on the send-off so the user sees what would be written before agreeing. */
+const firstWidgetPrompt = computed(() => starterPrompt(answers.value.picks))
+
 /** Bail out from anywhere. */
 function skip() {
   stage.restore()
@@ -108,6 +122,12 @@ const applied = computed<Applied[]>(() => {
     })
   }
   if (a.locale) out.push({ icon: 'i-lucide-languages', label: t(`account.onboarding.langNames.${a.locale}`) })
+  // The other languages they said they speak — shown so the question they answered
+  // visibly counted for something.
+  for (const code of a.spoken ?? []) {
+    if (code === a.locale) continue
+    out.push({ icon: 'i-lucide-message-circle', label: t(`account.onboarding.langNames.${code}`) })
+  }
   return out
 })
 </script>
@@ -133,6 +153,7 @@ const applied = computed<Applied[]>(() => {
     @next="nextStop"
     @back="prevStop"
     @skip="skip"
+    @pick="setPick(stop!.id, $event)"
   />
 
   <!-- Act 3: the send-off. -->
@@ -153,12 +174,28 @@ const applied = computed<Applied[]>(() => {
           </li>
         </ul>
 
+        <!-- The payoff: a box on the canvas with this user's own prompt already in
+             it. Shown verbatim so they know exactly what they're agreeing to — and
+             it's a draft, not a generation, so nothing is spent until they send. -->
+        <p class="ob-seed-label">{{ t('account.onboarding.finale.seedLabel') }}</p>
+        <p class="ob-seed">“{{ firstWidgetPrompt }}”</p>
+
         <UButton
           color="primary"
           size="lg"
           block
-          class="mt-5 justify-center rounded-xl font-medium"
+          class="mt-3 justify-center rounded-xl font-medium"
           trailing-icon="i-lucide-sparkles"
+          @click="buildFirstWidget"
+        >
+          {{ t('account.onboarding.finale.buildCta') }}
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          block
+          class="mt-1 justify-center rounded-xl"
           @click="finish"
         >
           {{ t('account.onboarding.finale.cta') }}
@@ -222,6 +259,28 @@ const applied = computed<Applied[]>(() => {
   justify-content: center;
   gap: 6px;
   margin-top: 16px;
+}
+
+.ob-seed-label {
+  margin-top: 18px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ui-text-dimmed);
+}
+
+.ob-seed {
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border: 1px dashed color-mix(in oklch, var(--a) 34%, transparent);
+  border-radius: 12px;
+  background: color-mix(in oklch, var(--a) 6%, transparent);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ui-text-highlighted);
+  text-wrap: pretty;
 }
 
 .ob-applied-item {
