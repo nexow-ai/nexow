@@ -34,7 +34,10 @@ export function useCopilotToolDeps() {
         trading: c.capabilities?.trading ?? false,
         query: c.capabilities?.query ?? false,
         vector: c.capabilities?.vector ?? false,
-        social: c.capabilities?.social ?? false
+        social: c.capabilities?.social ?? false,
+        options: c.capabilities?.options ?? false,
+        economy: c.capabilities?.economy ?? false,
+        rest: c.capabilities?.rest ?? false
       },
       spec: c.spec
     }))

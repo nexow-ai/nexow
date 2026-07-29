@@ -297,6 +297,11 @@ export interface SocialPost {
   url?: string
   /** Engagement counts, when the platform exposes them. */
   metrics?: SocialMetrics
+  /** Venue-specific NUMERIC facts about the item, when the platform provides
+   *  them — the machine-readable twin of what `text` narrates, so widgets can
+   *  filter/sort without parsing strings (e.g. Strava: distance meters,
+   *  movingTime seconds, elevationGain meters). */
+  stats?: Record<string, number>
   /** Media attachment URLs (images, video thumbnails), when present. */
   media?: string[]
 }
@@ -316,6 +321,94 @@ export interface SocialFeedParams {
   query?: string
   /** Max items to return; the adapter clamps to a safe maximum. */
   limit?: number
+}
+
+/** One listed option contract from a venue's options-reference chain. */
+export interface OptionContract {
+  /** The venue's symbol for the CONTRACT itself — chartable via history()/subscribe()
+   *  on the same venue (e.g. Massive's `O:AAPL250620C00190000`). */
+  symbol: string
+  /** Underlying ticker, e.g. 'AAPL'. */
+  underlying: string
+  type: 'call' | 'put'
+  strike: number
+  /** Expiration date, `YYYY-MM-DD`. */
+  expiration: string
+  /** Contract multiplier (typically 100 for US equity options). */
+  sharesPerContract?: number
+  /** 'american' | 'european' | 'bermudan' where the venue reports it. */
+  exerciseStyle?: string
+}
+
+/** Which venue/connection an options-chain listing targets, plus its filters.
+ *  Omitting every expiration filter means "currently listed (non-expired)"
+ *  contracts — the venue adapter enforces that default. */
+export interface OptionsChainParams {
+  /** Venue id (e.g. 'massive'). Omit to use the only options-capable connection. */
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Underlying ticker, e.g. 'AAPL'. */
+  underlying: string
+  /** Exact expiration date filter, `YYYY-MM-DD`. */
+  expiration?: string
+  /** Only expirations on/after this date, `YYYY-MM-DD`. */
+  expirationGte?: string
+  /** Only expirations on/before this date, `YYYY-MM-DD`. */
+  expirationLte?: string
+  type?: 'call' | 'put'
+  strikeGte?: number
+  strikeLte?: number
+  /** Max contracts to return; the adapter clamps to the venue maximum. */
+  limit?: number
+}
+
+/** Which venue/connection a macro-economic series request targets. `dataset` ids
+ *  are venue-defined (the venue's capability card / brief lists the valid ones —
+ *  e.g. Massive's 'treasury_yields' | 'inflation' | 'inflation_expectations' |
+ *  'labor_market'); the adapter rejects unknown ids with the valid list. */
+export interface EconomicParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  dataset: string
+  /** Only observations on/after this date, `YYYY-MM-DD`. */
+  dateGte?: string
+  /** Only observations on/before this date, `YYYY-MM-DD`. */
+  dateLte?: string
+  /** Max rows; the adapter clamps to the venue maximum. */
+  limit?: number
+  /** Date order; defaults to ascending (chart-friendly). */
+  sort?: 'asc' | 'desc'
+}
+
+/** One dated observation of a macro-economic series. */
+export interface EconomicRow {
+  /** Observation date, `YYYY-MM-DD`. */
+  date: string
+  /** Numeric indicator fields as reported by the venue (e.g. `yield_10_year`,
+   *  `cpi`, `unemployment_rate`). Non-numeric/null fields are dropped. */
+  values: Record<string, number>
+}
+
+/**
+ * A raw read-only GET against a connected venue's REST API — the long-tail escape
+ * hatch for venue features that have no typed ctx.data call (news, fundamentals,
+ * snapshots, reference listings…). The host attaches the connection's key and the
+ * venue proxy enforces GET-only + a read-only path allow-list, so generated code
+ * can reach the venue's full documented read surface without a bespoke seam per
+ * endpoint family. Returns the venue's raw parsed JSON (no normalization) — the
+ * venue's reference docs are the source of truth for paths, params and shapes.
+ */
+export interface VenueRestParams {
+  /** Venue id (e.g. 'massive'). Omit to use the only REST-capable connection. */
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Venue REST path, e.g. '/v2/reference/news'. Must be on the venue's allow-list. */
+  path: string
+  /** Query parameters appended to the request (the key is attached by the host). */
+  params?: Record<string, string | number | boolean>
 }
 
 /** The data surface handed to a widget; all calls are mediated by the host. */
@@ -361,6 +454,16 @@ export interface WidgetDataApi {
    *  Telegram, X, YouTube, Discord). Pass `channel` for a channel/handle feed or
    *  `query` for a keyword search (venues whose card lists `social search`). */
   feed(params: SocialFeedParams): Promise<SocialPost[]>
+  /** List real listed option contracts (expirations/strikes) for an underlying, from
+   *  a connected venue whose card lists the options-chain capability (e.g. Massive).
+   *  Each returned contract's `symbol` is chartable via history()/subscribe(). */
+  optionsChain(params: OptionsChainParams): Promise<OptionContract[]>
+  /** Macro-economic series (yields, inflation, labor…) from a connected venue
+   *  whose card lists the economic-series capability (e.g. Massive). */
+  economy(params: EconomicParams): Promise<EconomicRow[]>
+  /** Raw read-only GET on a connected venue's REST API (key attached host-side);
+   *  returns the venue's raw JSON. See VenueRestParams. */
+  venueGet(params: VenueRestParams): Promise<unknown>
   /** GET a public, keyless HTTP API and return the parsed body. See HttpParams. */
   http(params: HttpParams): Promise<HttpResult>
 }

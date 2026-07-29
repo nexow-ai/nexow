@@ -17,13 +17,17 @@ import type {
   HttpParams,
   OrderParams,
   QueryParams,
-  SocialFeedParams
+  EconomicParams,
+  OptionsChainParams,
+  SocialFeedParams,
+  VenueRestParams
 } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { deleteWidgetDataItem, getWidgetDataItem, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
 import { assertCredentialsAvailable } from '~/connections/credentials'
+import { canonicalVenueId } from '~/connections/connectionTypes'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
@@ -44,6 +48,9 @@ type BrokerCapability =
   | 'query'
   | 'vectorSearch'
   | 'fetchFeed'
+  | 'fetchOptionsChain'
+  | 'fetchEconomic'
+  | 'restGet'
 
 type EmbedRequestMessage = Extract<BridgeMessage, { type: 'embed:request' }>
 
@@ -99,7 +106,10 @@ export function useWidgetBridge(opts: {
     // actually has. Without it the old shape heuristic sent AAPL / SPY / EURUSD to Binance
     // whatever they had connected, and the failure surfaced as "invalid symbol" — blaming the
     // symbol for what was really a venue-selection bug.
-    const id = params.provider || defaultProviderFor(params.symbol, isVenueConnected)
+    // canonicalVenueId: installed widget code may still name a venue by a
+    // pre-rename id (e.g. 'polygon_io' → 'massive'); the stored connection is
+    // normalized to the new id, so the request must be too.
+    const id = canonicalVenueId(params.provider || defaultProviderFor(params.symbol, isVenueConnected))
     const provider = PROVIDERS[id]
     if (!provider) throw new Error(`Unknown data provider: ${id}`)
     const conn = runtimeConnFor(id, { connectionId: params.connectionId, account: params.account })
@@ -154,6 +164,9 @@ export function useWidgetBridge(opts: {
       capability === 'query' ? 'Connect a database (e.g. ClickHouse) to run queries'
       : capability === 'vectorSearch' ? 'Connect a vector database (e.g. Qdrant) for this operation'
       : capability === 'fetchFeed' ? 'Connect a social account (e.g. Telegram) for this operation'
+      : capability === 'fetchOptionsChain' ? 'Connect an options-capable data venue (e.g. Massive) for this operation'
+      : capability === 'fetchEconomic' ? 'Connect an economic-data venue (e.g. Massive) for this operation'
+      : capability === 'restGet' ? 'Connect a venue with a REST read surface (e.g. Massive) for this operation'
       : 'Connect a broker (e.g. OANDA) for this operation'
     )
   }
@@ -553,6 +566,40 @@ export function useWidgetBridge(opts: {
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'fetchFeed')
             return provider.fetchFeed!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'optionsChain') {
+        // List real listed option contracts (expirations/strikes) from a venue
+        // exposing an options-reference API (e.g. Massive).
+        const params = m.params as OptionsChainParams
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'fetchOptionsChain')
+            return provider.fetchOptionsChain!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'economy') {
+        // Macro-economic series (yields, inflation, labor…) from a venue exposing
+        // an economy API (e.g. Massive).
+        const params = m.params as EconomicParams
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'fetchEconomic')
+            return provider.fetchEconomic!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'venueGet') {
+        // Raw read-only GET on a venue's REST API (long-tail surfaces: news,
+        // fundamentals, snapshots…). GET-only + path allow-list enforced by the
+        // venue proxy server-side.
+        const params = m.params as VenueRestParams
+        Promise.resolve()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'restGet')
+            return provider.restGet!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
