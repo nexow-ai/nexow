@@ -202,7 +202,13 @@ export function useAuth() {
 
   async function updatePassword(password: string): Promise<{ error?: string }> {
     const { error } = await client.auth.updateUser({ password })
-    return error ? { error: msg(error, 'Could not update password') } : {}
+    if (error) return { error: msg(error, 'Could not update password') }
+    // Tell the security log. The change went straight from this browser to GoTrue,
+    // so no route of ours saw it — the endpoint corroborates the claim against
+    // auth.users.updated_at before writing, and a failure here is never worth
+    // failing a password change over.
+    void $fetch('/api/security/event', { method: 'POST', body: { kind: 'password_changed' } }).catch(() => {})
+    return {}
   }
 
   async function signOut(): Promise<void> {

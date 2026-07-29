@@ -124,14 +124,19 @@ export default defineNuxtPlugin((nuxtApp) => {
    * The teeth are server-side anyway — the vault step-up refuses an aal1 session on
    * its own, whatever the browser believes.
    */
-  async function owesSecondFactor(): Promise<boolean> {
-    try {
-      const mfa = useMfa()
-      await mfa.refresh()
-      return mfa.needsChallenge.value
-    } catch {
-      return false
-    }
+  function owesSecondFactor(): Promise<boolean> {
+    // runWithContext for the same reason bootWithContext needs it: this runs inside
+    // a `loadProfile().then(...)` continuation, where the Nuxt context is gone —
+    // and useMfa reaches for useSupabaseClient().
+    return nuxtApp.runWithContext(async () => {
+      try {
+        const mfa = useMfa()
+        await mfa.refresh()
+        return mfa.needsChallenge.value
+      } catch {
+        return false
+      }
+    })
   }
 
   /** Re-populate useSupabaseUser when a live session briefly lost its claims ref. */

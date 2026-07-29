@@ -133,7 +133,7 @@ breath as tripping it.
 
 ## The security activity log
 
-`user_security_events` (migration 0087) records new devices, sign-ins from new
+`user_security_events` (migration 0090) records new devices, sign-ins from new
 countries, refused connections, factor changes, revocations and policy edits.
 Rows are written **only** for an entitled account that has switched alerts on —
 nothing is stored for an account that cannot read it — and the realtime feed

@@ -1736,7 +1736,7 @@ export interface Database {
         }
         Relationships: []
       }
-      // Settings → Security (0087). Hashed single-use recovery codes; the owner
+      // Settings → Security (0090). Hashed single-use recovery codes; the owner
       // reads the bookkeeping, only the service role writes.
       user_mfa_recovery_codes: {
         Row: {

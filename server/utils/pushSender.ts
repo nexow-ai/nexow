@@ -138,7 +138,10 @@ async function deliver(
   // Bookkeeping is best-effort: the notification has already been delivered (or
   // not), and losing a failure counter is not worth surfacing an error to a
   // caller that only wanted to alert someone.
-  const writes: Promise<unknown>[] = []
+  // PromiseLike, not Promise: a PostgREST builder is a thenable that only
+  // executes when awaited — which is exactly what we want (build now, run all at
+  // once) but it is not a Promise instance.
+  const writes: PromiseLike<unknown>[] = []
   const dead = [...expired, ...retired]
   if (dead.length) {
     writes.push(supabase.from('user_push_subscriptions').delete().in('id', dead))
