@@ -130,6 +130,11 @@ const viewport = reactive({ w: 1280, h: 800 })
 
 const GAP = 18
 const EDGE = 14
+/** The robot straddles the bubble's top edge (see .tour-robot's negative margin),
+ *  so the bubble must keep this much clear above it or the robot gets guillotined
+ *  by the viewport — which is exactly what happens on header-button stops, where
+ *  the anchor sits ~14px from the top. */
+const ROBOT_OVERHANG = 62
 
 function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v))
@@ -139,9 +144,10 @@ function clamp(v: number, min: number, max: number) {
  *  a viewport-clamped position when that side has no room. */
 const place = computed<{ left: number, top: number }>(() => {
   const { width: bw, height: bh } = bubbleSize
+  const topLimit = EDGE + ROBOT_OVERHANG
   const b = box.value
   if (!b) {
-    return { left: (viewport.w - bw) / 2, top: (viewport.h - bh) / 2 }
+    return { left: (viewport.w - bw) / 2, top: Math.max(topLimit, (viewport.h - bh) / 2) }
   }
 
   const cx = b.left + b.width / 2
@@ -176,7 +182,7 @@ const place = computed<{ left: number, top: number }>(() => {
 
   return {
     left: clamp(left, EDGE, Math.max(EDGE, viewport.w - bw - EDGE)),
-    top: clamp(top, EDGE, Math.max(EDGE, viewport.h - bh - EDGE))
+    top: clamp(top, topLimit, Math.max(topLimit, viewport.h - bh - EDGE))
   }
 })
 
