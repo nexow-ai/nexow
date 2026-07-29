@@ -102,13 +102,28 @@ key, so a locked vault is the whole story.
 
 In **cloud mode** the working secrets come from the server vault, fetched with
 the Supabase session cookie — no device key is involved, so deviceVault's gating
-doesn't apply on that path by itself. Two things close it:
+doesn't apply on that path by itself. Four things close it:
 
 1. locking clears the tab's plaintext `vaultCache`, and
 2. the cloud read paths (`settingsDb.getSecret`, `connectionDb`'s listing, and
    both export paths) check `isVaultLockedSync()` and refuse while locked —
    `getSecret` reports absent, the exports throw, connections list as
-   credentials-unavailable.
+   credentials-unavailable, and
+3. `sync/vault.listVaultSecrets()` — the single door every plaintext fetch comes
+   through — throws `VaultLockedError` while locked, so nothing can *refill* the
+   cache locking just emptied, and
+4. locking blanks the two consumers that hold decrypted secrets in their own
+   state (`useApiKey`'s BYOK ref and `useConnections`' credential maps); unlocking
+   re-reads both.
+
+(3) is not redundant with (1). `syncVaultNow()` is wired to two **realtime
+appliers** — a remote `connection` doc and the vault-rev marker — so before the
+guard existed, any change made on another device handed a locked tab its whole
+plaintext vault straight back, and `openCloudConnection` served live credentials
+from behind the glass. The refusal lives in the vault client rather than in each
+caller precisely because the callers that matter are appliers nobody thinks to
+guard. `syncVaultNow()` also returns early while locked, so the refusal doesn't
+arm its retry backoff and leave a locked tab polling forever.
 
 Those checks **refuse rather than await** the unlock gate on purpose. Boot reads
 the BYOK key and lists connections through these same functions, and the lock UI
