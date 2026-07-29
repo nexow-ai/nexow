@@ -107,16 +107,10 @@ export function useDmGroupChat(groupId: string) {
     }
   }
 
-  async function appendRow(row: { id: string, sender_id: string, body: string, created_at: string }): Promise<void> {
+  async function appendRow(row: GroupRow): Promise<void> {
     if (messages.value.some((m) => m.id === row.id)) return
-    await resolveSenders([row.sender_id])
-    messages.value = [...messages.value, {
-      id: row.id,
-      senderId: row.sender_id,
-      body: row.body,
-      createdAt: row.created_at,
-      sender: senders.get(row.sender_id) ?? null
-    }]
+    const [mapped] = await toMessages([row])
+    if (mapped) messages.value = [...messages.value, mapped]
   }
 
   /** Send a message. Returns an i18n error code on failure. */
@@ -154,7 +148,7 @@ export function useDmGroupChat(groupId: string) {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'dm_group_messages', filter: `group_id=eq.${groupId}` },
         (payload) => {
-          void appendRow(payload.new as { id: string, sender_id: string, body: string, created_at: string })
+          void appendRow(payload.new as GroupRow)
         }
       )
       .subscribe()
