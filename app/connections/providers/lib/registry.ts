@@ -23,7 +23,7 @@ import { intrinio } from '../intrinio'
 import { iqfeed } from '../iqfeed'
 import { tradestation } from '../tradestation'
 import { rithmic } from '../rithmic'
-import { polygon } from '../polygon'
+import { massive } from '../massive'
 import { kalshi } from '../kalshi'
 import { polymarket } from '../polymarket'
 import { tradingEconomics } from '../trading-economics'
@@ -35,6 +35,7 @@ import { x } from '../x'
 import { youtube } from '../youtube'
 import { discord } from '../discord'
 import { spotify } from '../spotify'
+import { strava } from '../strava'
 import { browserbase } from '../browserbase'
 import { metamask } from '../metamask'
 import { phantom } from '../phantom'
@@ -70,7 +71,10 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   iqfeed,
   tradestation,
   rithmic,
-  polygon_io: polygon,
+  massive,
+  // Legacy alias: connections stored before the Polygon.io → Massive rebrand
+  // carry venue id `polygon_io`; they resolve to the same adapter.
+  polygon_io: massive,
   kalshi,
   polymarket,
   trading_economics: tradingEconomics,
@@ -82,6 +86,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   youtube,
   discord,
   spotify,
+  strava,
   browserbase,
   metamask,
   phantom,
@@ -117,7 +122,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   iqfeed,
   tradestation,
   rithmic,
-  polygon,
+  massive,
   kalshi,
   polymarket,
   tradingEconomics,
@@ -129,6 +134,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   youtube,
   discord,
   spotify,
+  strava,
   browserbase,
   metamask,
   phantom,

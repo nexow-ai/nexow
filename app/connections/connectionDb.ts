@@ -25,7 +25,7 @@
 // the IndexedDB code below runs byte-identically to before.
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { defaultConnectionLabel, normalizeConnection, type Connection, type ConnectionEnv } from './connectionTypes'
+import { defaultConnectionLabel, legacyVenueIdsFor, normalizeConnection, type Connection, type ConnectionEnv } from './connectionTypes'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 import { sealSecret, openSecret, isSealed, type SealedValue } from '~/utils/security/deviceVault'
 import { isCloudMode } from '~/sync/mode'
@@ -271,7 +271,13 @@ export async function listConnections(): Promise<Connection[]> {
 export async function getConnectionsByVenue(venueId: string): Promise<Connection[]> {
   if (isCloudMode()) return (await cloudListConnections()).filter((c) => c.venueId === venueId)
   autoSealLegacy()
-  const recs = await (await db()).getAllFromIndex(STORE, 'venueId', venueId)
+  const store = await db()
+  const recs = await store.getAllFromIndex(STORE, 'venueId', venueId)
+  // Records stored before a venue rename sit under the OLD id in this index
+  // (openConnection normalizes the id only on read) — sweep those rows too.
+  for (const legacyId of legacyVenueIdsFor(venueId)) {
+    recs.push(...(await store.getAllFromIndex(STORE, 'venueId', legacyId)))
+  }
   return Promise.all(recs.map(openConnection))
 }
 
