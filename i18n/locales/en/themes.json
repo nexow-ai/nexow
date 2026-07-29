@@ -84,7 +84,8 @@
       "logo": {
         "full": "Full",
         "short": "Icon",
-        "none": "None"
+        "none": "None",
+        "account": "Account"
       },
       "splashLoaderTitle": "Loader",
       "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
@@ -92,7 +93,10 @@
         "rounded": "Circular",
         "horizontal": "Horizontal",
         "fill": "Progress",
-        "background": "Background"
+        "background": "Background",
+        "pulse": "Pulse",
+        "orbit": "Orbit",
+        "shimmer": "Shimmer"
       },
       "fonts": {
         "title": "Fonts",
@@ -137,7 +141,19 @@
         "title": "Canvas",
         "background": "Background",
         "grid": "Grid dots",
-        "hint": "The dashboard canvas behind your widgets."
+        "hint": "The dashboard canvas behind your widgets.",
+        "patternTitle": "Pattern",
+        "patternScale": "Scale",
+        "patterns": {
+          "dots": "Dots",
+          "grid": "Grid",
+          "lines": "Lines",
+          "crosshatch": "Crosshatch",
+          "noise": "Grain",
+          "none": "Solid"
+        },
+        "aurora": "Aurora",
+        "auroraHint": "A slow accent glow drifting behind the canvas."
       },
       "panels": {
         "title": "Panels",
@@ -166,7 +182,13 @@
         "cardBorder": "Card border",
         "accent": "Accent",
         "hint": "How your public profile and your posts in the community feed render when this theme is your profile theme."
-      }
+      },
+      "premium": {
+        "badge": "Supporter",
+        "tooltip": "Included with the Supporter and Sponsor plans"
+      },
+      "logoHint": "Account shows your profile picture in the corner — click it to switch accounts.",
+      "logoLockedHint": "Your profile picture as the corner button, with one-click account switching, is a Supporter and Sponsor feature."
     },
     "io": {
       "importExportTheme": "Import / export theme",

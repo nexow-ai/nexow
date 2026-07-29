@@ -9,7 +9,10 @@
 import {
   useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, GRADIENT_ACCENTS, GRADIENT_ACCENT_DEFS,
   gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
-  PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, SPLASH_LOADER_COLOR_DEFAULTS,
+  CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS,
+  SPLASH_LOADER_COLOR_DEFAULTS, resolveSplashLoaderColors,
+  isPremiumCanvasPattern, isPremiumSplashLoader, isPremiumLogo,
+  type CanvasPatternKey, type SplashLoaderKey, type LogoMode,
   type SplashLoaderThemeColors, type ResettableSection, type ThemeDef
 } from '~/composables/settings/useAppearance'
 import { THEME_COLOR_DOMAINS, domainFieldKeys, type ColorDomainKey } from '~/themes/domains'
@@ -39,10 +42,56 @@ const densityItems = computed(() => (Object.keys(DENSITIES) as (keyof typeof DEN
 // Off is translated; the widths show their raw pixel value (like the radius rows).
 const minWidgetWidthItems = computed(() => (Object.entries(MIN_WIDGET_WIDTHS) as [keyof typeof MIN_WIDGET_WIDTHS, number][])
   .map(([value, px]) => ({ value, label: px === 0 ? t('themes.editor.minWidth.off') : String(px) })))
-const logoItems = computed(() => (Object.keys(LOGOS) as (keyof typeof LOGOS)[]).map(value => ({ value, label: t(`themes.editor.logo.${value}`) })))
-const splashLoaderItems = computed(() => (Object.keys(SPLASH_LOADERS) as (keyof typeof SPLASH_LOADERS)[]).map(value => ({
-  value, label: t(`themes.editor.splashLoader.${value}`)
+const logoItems = computed(() => (Object.keys(LOGOS) as LogoMode[]).map(value => ({ value, label: t(`themes.editor.logo.${value}`) })))
+const canvasScaleItems = computed(() => (Object.keys(CANVAS_PATTERN_SCALES) as (keyof typeof CANVAS_PATTERN_SCALES)[])
+  .map(value => ({ value, label: String(CANVAS_PATTERN_SCALES[value]) })))
+
+// ---- premium (Supporter / Sponsor) appearance --------------------------------
+// Locked controls stay VISIBLE and show what they'd do — the tiles animate, the
+// pattern swatches paint — but selecting one routes to the plans instead of
+// applying. Hiding them would make the feature undiscoverable; letting them apply
+// silently would be a lie, since the apply layer gates them anyway.
+const { entitled: premium, promptUpgrade } = usePremiumUi()
+
+const canvasPatternItems = computed(() => (Object.keys(CANVAS_PATTERNS) as CanvasPatternKey[]).map(value => ({
+  value,
+  label: t(`themes.editor.canvas.patterns.${value}`),
+  locked: isPremiumCanvasPattern(value) && !premium.value
 })))
+const splashLoaderItems = computed(() => (Object.keys(SPLASH_LOADERS) as SplashLoaderKey[]).map(value => ({
+  value,
+  label: t(`themes.editor.splashLoader.${value}`),
+  locked: isPremiumSplashLoader(value) && !premium.value
+})))
+const logoLocked = computed(() => !premium.value)
+const auroraLocked = computed(() => !premium.value)
+
+/** The splash fill the loader previews should paint with — the theme's override
+ *  if set, otherwise the built-in per-mode default. */
+const splashPreviewFill = computed(() =>
+  resolveSplashLoaderColors(prefs.value.splashLoaderColors, activeKey.value).fill
+)
+
+function pickCanvasPattern(value: CanvasPatternKey, locked: boolean) {
+  if (locked) return promptUpgrade()
+  prefs.value.canvasPattern = value
+  touched()
+}
+function pickSplashLoader(value: SplashLoaderKey, locked: boolean) {
+  if (locked) return promptUpgrade()
+  prefs.value.splashLoader = value
+  touched()
+}
+function pickLogo(value: LogoMode) {
+  if (isPremiumLogo(value) && !premium.value) return promptUpgrade()
+  prefs.value.logo = value
+  touched()
+}
+function toggleAurora(value: boolean) {
+  if (auroraLocked.value) return promptUpgrade()
+  prefs.value.canvasAurora = value
+  touched()
+}
 // `font` carries the family stack so each option can render in its own typeface.
 const sansItems = Object.entries(SANS_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
 const monoItems = Object.entries(MONO_FONTS).map(([value, v]) => ({ value, label: v.label, font: v.stack }))
@@ -138,6 +187,10 @@ function customized(section: ResettableSection): boolean {
     case 'minWidgetWidth': return p.minWidgetWidth !== d.minWidgetWidth
     case 'density': return p.density !== d.density
     case 'logo': return p.logo !== d.logo
+    case 'canvasPattern':
+      return p.canvasPattern !== d.canvasPattern
+        || p.canvasPatternScale !== d.canvasPatternScale
+        || p.canvasAurora !== d.canvasAurora
     case 'splashLoader':
       return p.splashLoader !== d.splashLoader
         || JSON.stringify(p.splashLoaderColors) !== JSON.stringify(d.splashLoaderColors)
@@ -344,13 +397,20 @@ function customized(section: ResettableSection): boolean {
         />
       </ThemesEditorSection>
 
-      <!-- Logo (header brand: full wordmark / square icon / hidden) -->
+      <!-- Logo (header brand: full wordmark / square icon / your avatar / hidden).
+           `Account` puts your profile picture in the corner as an account switcher. -->
       <ThemesEditorSection :title="t('themes.editor.logoTitle')" icon="i-lucide-badge" :customized="customized('logo')" @reset="resetSection('logo')">
+        <template #actions>
+          <ThemesPremiumBadge v-if="logoLocked" />
+        </template>
         <UiSegmentedControl
           :model-value="prefs.logo"
           :items="logoItems"
-          @update:model-value="prefs.logo = $event as keyof typeof LOGOS; touched()"
+          @update:model-value="pickLogo($event as LogoMode)"
         />
+        <p class="px-1 pt-1.5 text-xs text-dimmed">
+          {{ logoLocked ? t('themes.editor.logoLockedHint') : t('themes.editor.logoHint') }}
+        </p>
       </ThemesEditorSection>
 
       <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). -->
@@ -378,6 +438,57 @@ function customized(section: ResettableSection): boolean {
 
     <!-- ======================= Canvas ======================= -->
     <div v-else-if="tab === 'canvas'" class="p-2">
+      <!-- Backdrop pattern. Each tile previews with the real `.canvas-pattern--*`
+           CSS at a small cell, so the picker can't drift from the canvas. -->
+      <ThemesEditorSection
+        :title="t('themes.editor.canvas.patternTitle')"
+        icon="i-lucide-grid-2x2"
+        :customized="customized('canvasPattern')"
+        @reset="resetSection('canvasPattern')"
+      >
+        <template #actions>
+          <ThemesPremiumBadge v-if="!premium" />
+        </template>
+        <div class="grid grid-cols-3 gap-2 px-1">
+          <ThemesPatternSwatch
+            v-for="p in canvasPatternItems"
+            :key="p.value"
+            :pattern="p.value"
+            :label="p.label"
+            :selected="prefs.canvasPattern === p.value"
+            :locked="p.locked"
+            @select="pickCanvasPattern(p.value, p.locked)"
+          />
+        </div>
+
+        <div class="mt-3 flex items-center justify-between gap-2 px-1">
+          <span class="text-xs text-muted">{{ t('themes.editor.canvas.patternScale') }}</span>
+          <UiSegmentedControl
+            :model-value="prefs.canvasPatternScale"
+            :items="canvasScaleItems"
+            @update:model-value="prefs.canvasPatternScale = $event as keyof typeof CANVAS_PATTERN_SCALES; touched()"
+          />
+        </div>
+
+        <!-- Aurora: a slow accent glow drifting behind the pattern. -->
+        <div class="mt-2 flex items-start justify-between gap-3 px-1">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs text-muted">{{ t('themes.editor.canvas.aurora') }}</span>
+              <ThemesPremiumBadge v-if="auroraLocked" />
+            </div>
+            <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.canvas.auroraHint') }}</p>
+          </div>
+          <USwitch
+            :model-value="prefs.canvasAurora && !auroraLocked"
+            size="sm"
+            class="mt-0.5 shrink-0"
+            :aria-label="t('themes.editor.canvas.aurora')"
+            @update:model-value="toggleAurora($event)"
+          />
+        </div>
+      </ThemesEditorSection>
+
       <ThemesEditorSection :title="t('themes.editor.canvas.title')" icon="i-lucide-layout-dashboard" :customized="customized('canvas')" @reset="resetSection('canvas')">
         <div
           v-for="f in canvasFields"
@@ -459,11 +570,23 @@ function customized(section: ResettableSection): boolean {
     <!-- ======================= Loader ======================= -->
     <div v-else-if="tab === 'loader'" class="p-2">
       <ThemesEditorSection :title="t('themes.editor.splashLoaderTitle')" icon="i-lucide-loader-circle" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
-        <UiSegmentedControl
-          :model-value="prefs.splashLoader"
-          :items="splashLoaderItems"
-          @update:model-value="prefs.splashLoader = $event as keyof typeof SPLASH_LOADERS; touched()"
-        />
+        <template #actions>
+          <ThemesPremiumBadge v-if="!premium" />
+        </template>
+        <!-- Each tile runs a miniature of the real boot animation, in the theme's
+             own progress color, so the pick is made by watching rather than reading. -->
+        <div class="grid grid-cols-3 gap-2 px-1">
+          <ThemesLoaderSwatch
+            v-for="l in splashLoaderItems"
+            :key="l.value"
+            :loader="l.value"
+            :label="l.label"
+            :selected="prefs.splashLoader === l.value"
+            :locked="l.locked"
+            :fill="splashPreviewFill"
+            @select="pickSplashLoader(l.value, l.locked)"
+          />
+        </div>
         <div
           v-for="f in splashLoaderColorFields"
           :key="f.key"
