@@ -185,6 +185,21 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
   showTabMenu(`tab:${d.id}`, e.clientX, e.clientY)
 }
 
+// Touch has no right-click, and this menu is the only way to rename, LOCK or
+// close a screen — so on a phone the whole screen menu was unreachable. A long
+// press opens the same one (see useLongPress); the tab's own tap and the
+// drag-to-reorder both still win, since either moves or ends the press.
+const pressedTab = ref<Dashboard | null>(null)
+const tabLongPress = useLongPress((x, y) => {
+  const d = pressedTab.value
+  if (d) showTabMenu(`tab:${d.id}`, x, y)
+})
+
+function onTabPointerDown(e: PointerEvent, d: Dashboard) {
+  pressedTab.value = d
+  tabLongPress.start(e)
+}
+
 // "+N" overflow popover — freezes the layout while open (so widening the window
 // can't dissolve the chip under the pointer).
 const overflowOpen = ref(false)
@@ -298,6 +313,7 @@ onBeforeUnmount(() => {
           'cursor-grab active:cursor-grabbing'
         ]"
         @contextmenu.prevent.stop="onTabContextMenu($event, d)"
+        @pointerdown="onTabPointerDown($event, d)"
         @dragstart="onDragStart(d.id, $event)"
         @dragenter.prevent="onDragEnter(d.id)"
         @dragover.prevent
@@ -340,6 +356,7 @@ onBeforeUnmount(() => {
             :class="d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated'"
             @click="activateOverflow(d)"
             @contextmenu.prevent.stop="onTabContextMenu($event, d)"
+            @pointerdown="onTabPointerDown($event, d)"
           >
             <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
             <span class="flex-1 truncate">{{ d.name }}</span>

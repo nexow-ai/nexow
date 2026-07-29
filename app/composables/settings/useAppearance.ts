@@ -22,6 +22,7 @@ import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } fr
 import { rampFromHex, rampFromGradient, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
 import { profilePageThemeOverride, resolveProfileThemePrefs, profileSurfacePrefs } from '~/utils/profile/theme'
 import { MAX_THEMES, type UserTheme } from '~/themes/contract'
+import { premiumUi } from '~/billing/entitlements'
 import {
   THEME_COLOR_DOMAINS, COLOR_DOMAIN_KEYS, domainFieldKeys, emptyDomain,
   type ColorDomainKey, type ThemeDomainField
@@ -158,13 +159,73 @@ export const DENSITIES = {
 export type DensityKey = keyof typeof DENSITIES
 
 // Header brand: the full wordmark (logo-black/white.png), the square icon
-// (favicon.png), or no logo at all.
-export const LOGOS = { full: 'Full', short: 'Icon', none: 'None' } as const
+// (favicon.png), your account avatar (doubles as the account switcher), or nothing.
+export const LOGOS = { full: 'Full', short: 'Icon', account: 'Account', none: 'None' } as const
 export type LogoMode = keyof typeof LOGOS
 
-// Boot splash progress indicator: circular ring around the favicon, or a bar below it.
-export const SPLASH_LOADERS = { rounded: 'rounded', horizontal: 'horizontal' } as const
+// Boot splash progress indicator. `rounded` (ring around the mark) and `horizontal`
+// (bar below it) are the free pair; the animated three are premium (see PREMIUM_*).
+export const SPLASH_LOADERS = {
+  rounded: 'rounded', horizontal: 'horizontal',
+  pulse: 'pulse', orbit: 'orbit', shimmer: 'shimmer'
+} as const
 export type SplashLoaderKey = keyof typeof SPLASH_LOADERS
+
+// The dashboard canvas backdrop pattern. Every pattern paints from the Canvas
+// domain's `grid` color at `canvasPatternScale`; `dots` is the historical look.
+// `noise` and `aurora` are drawn by the canvas backdrop layer rather than the
+// element background (they need a mask / their own animated boxes).
+export const CANVAS_PATTERNS = {
+  dots: 'dots', grid: 'grid', lines: 'lines', crosshatch: 'crosshatch', noise: 'noise', none: 'none'
+} as const
+export type CanvasPatternKey = keyof typeof CANVAS_PATTERNS
+
+/** Pattern cell size in px — an enum (not a free slider) so it sanitizes and
+ *  resets like every other structural pref. `md` (22px) is the historical grid. */
+export const CANVAS_PATTERN_SCALES = { sm: 14, md: 22, lg: 34, xl: 48 } as const
+export type CanvasPatternScaleKey = keyof typeof CANVAS_PATTERN_SCALES
+
+// ---- premium (Supporter / Sponsor) appearance ------------------------------
+// The values below are only APPLIED for an entitled account. They are still saved,
+// exported and published verbatim — a lapsed subscription must not silently rewrite
+// someone's themes, and re-subscribing has to bring the look straight back. The
+// downgrade happens in `gatePremiumPrefs`, at the single point where prefs become
+// pixels, so installed marketplace themes and imported bundles are covered too.
+
+/** Canvas patterns beyond the default dot grid. */
+export const PREMIUM_CANVAS_PATTERNS: readonly CanvasPatternKey[] = ['grid', 'lines', 'crosshatch', 'noise']
+/** Animated boot loaders; the static ring + bar stay free. */
+export const PREMIUM_SPLASH_LOADERS: readonly SplashLoaderKey[] = ['pulse', 'orbit', 'shimmer']
+/** Brand-slot modes beyond the built-in Nexow mark / wordmark. */
+export const PREMIUM_LOGOS: readonly LogoMode[] = ['account']
+
+export function isPremiumCanvasPattern(v: CanvasPatternKey): boolean { return PREMIUM_CANVAS_PATTERNS.includes(v) }
+export function isPremiumSplashLoader(v: SplashLoaderKey): boolean { return PREMIUM_SPLASH_LOADERS.includes(v) }
+export function isPremiumLogo(v: LogoMode): boolean { return PREMIUM_LOGOS.includes(v) }
+
+/** Whether `p` asks for anything the free tier doesn't render — drives the
+ *  "this theme uses premium appearance" hint on locked themes. */
+export function usesPremiumAppearance(p: AppearancePrefs): boolean {
+  return isPremiumCanvasPattern(p.canvasPattern)
+    || isPremiumSplashLoader(p.splashLoader)
+    || isPremiumLogo(p.logo)
+    || p.canvasAurora
+}
+
+/** The prefs as they should actually be RENDERED. Entitled accounts get `p`
+ *  unchanged (identity, no clone); everyone else gets premium fields folded back
+ *  to their free defaults. Never persisted — see the note above. */
+export function gatePremiumPrefs(p: AppearancePrefs, entitled: boolean): AppearancePrefs {
+  if (entitled || !usesPremiumAppearance(p)) return p
+  const d = defaultAppearance()
+  return {
+    ...p,
+    canvasPattern: isPremiumCanvasPattern(p.canvasPattern) ? d.canvasPattern : p.canvasPattern,
+    canvasAurora: false,
+    splashLoader: isPremiumSplashLoader(p.splashLoader) ? d.splashLoader : p.splashLoader,
+    logo: isPremiumLogo(p.logo) ? d.logo : p.logo
+  }
+}
 
 /** Nullable overrides for the boot splash in each mode; null falls back to the
  *  built-in black-on-white / white-on-zinc defaults. */
@@ -305,6 +366,11 @@ export interface AppearancePrefs {
   density: DensityKey
   logo: LogoMode
   fonts: { sans: string, mono: string }
+  /** Canvas backdrop pattern + its cell size (colors live in ThemeDef.canvas). */
+  canvasPattern: CanvasPatternKey
+  canvasPatternScale: CanvasPatternScaleKey
+  /** Slow drifting accent glow behind the canvas pattern. */
+  canvasAurora: boolean
   splashLoader: SplashLoaderKey
   splashLoaderColors: { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors }
   activePreset: string | null
@@ -337,6 +403,9 @@ export function defaultAppearance(): AppearancePrefs {
     density: 'comfortable',
     logo: 'short',
     fonts: { sans: 'default', mono: 'default' },
+    canvasPattern: 'dots',
+    canvasPatternScale: 'md',
+    canvasAurora: false,
     splashLoader: 'rounded',
     splashLoaderColors: defaultSplashLoaderColors(),
     activePreset: null
@@ -348,7 +417,7 @@ export function defaultAppearance(): AppearancePrefs {
 export type ResettableSection =
   | ColorDomainKey
   | 'accent' | 'neutral' | 'radius' | 'minWidgetWidth'
-  | 'density' | 'logo' | 'splashLoader' | 'fonts'
+  | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'canvasPattern'
 
 // Deep merge of a partial onto a full prefs object (used by presets + migrate).
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -452,6 +521,9 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
       sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
       mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)
     },
+    canvasPattern: inEnum<CanvasPatternKey>(o.canvasPattern, CANVAS_PATTERNS, d.canvasPattern),
+    canvasPatternScale: inEnum<CanvasPatternScaleKey>(o.canvasPatternScale, CANVAS_PATTERN_SCALES, d.canvasPatternScale),
+    canvasAurora: typeof o.canvasAurora === 'boolean' ? o.canvasAurora : d.canvasAurora,
     splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
     splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
     activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
@@ -610,6 +682,10 @@ function emitGlobals(p: AppearancePrefs): string[] {
   if (p.radius !== 'md') out.push(`--ui-radius:${RADII[p.radius]};`)
   if (p.widgetRadius !== 'lg') out.push(`--nexow-widget-radius:${WIDGET_RADII[p.widgetRadius]};`)
   if (p.density !== 'comfortable') out.push(`font-size:${DENSITIES[p.density]};`)
+  // The canvas pattern's cell size. The pattern itself is a class on the canvas
+  // element (main.css `.canvas-pattern--*`) — only the scale is a token, so a
+  // pattern swap never has to regenerate CSS.
+  if (p.canvasPatternScale !== 'md') out.push(`--nexow-canvas-cell:${CANVAS_PATTERN_SCALES[p.canvasPatternScale]}px;`)
   if (p.fonts.sans !== 'default') out.push(`--font-sans:${SANS_FONTS[p.fonts.sans]?.stack ?? SANS_FONTS.default!.stack};`)
   if (p.fonts.mono !== 'default') out.push(`--font-mono:${MONO_FONTS[p.fonts.mono]?.stack ?? MONO_FONTS.default!.stack};`)
   return out
@@ -730,7 +806,7 @@ export function useAppearance() {
       const override = profilePageThemeOverride.value
       const p = override !== undefined
         ? profileSurfacePrefs(resolveProfileThemePrefs(override))
-        : prefs.value
+        : gatePremiumPrefs(prefs.value, premiumUi.value)
       const key: 'light' | 'dark' = colorMode.value === 'dark' ? 'dark' : 'light'
       const t = p.themes[key]
       // Named accent + neutral → Nuxt UI runtime config (regenerates --ui-color-*
@@ -758,6 +834,13 @@ export function useAppearance() {
       }, 200)
     }, { deep: true }))
   }
+
+  // What the app should actually RENDER: the saved prefs with any premium field
+  // the account isn't entitled to folded back to its free default. Chrome that
+  // paints from a pref (the header brand, the canvas backdrop) reads this; the
+  // theme EDITOR reads raw `prefs` so a lapsed subscriber still sees their real
+  // saved choices (shown locked) rather than silently-rewritten ones.
+  const effectivePrefs = computed(() => gatePremiumPrefs(prefs.value, premiumUi.value))
 
   // The theme the user is currently looking at (and therefore editing). When the
   // mode is `system` we resolve via the live color-mode value.
@@ -793,6 +876,11 @@ export function useAppearance() {
       case 'minWidgetWidth': prefs.value.minWidgetWidth = d.minWidgetWidth; break
       case 'density': prefs.value.density = d.density; break
       case 'logo': prefs.value.logo = d.logo; break
+      case 'canvasPattern':
+        prefs.value.canvasPattern = d.canvasPattern
+        prefs.value.canvasPatternScale = d.canvasPatternScale
+        prefs.value.canvasAurora = d.canvasAurora
+        break
       case 'splashLoader':
         prefs.value.splashLoader = d.splashLoader
         prefs.value.splashLoaderColors = d.splashLoaderColors
@@ -922,7 +1010,7 @@ export function useAppearance() {
   }
 
   return {
-    prefs, activeKey, activeTheme,
+    prefs, effectivePrefs, activeKey, activeTheme,
     setMode, toggleMode, touched,
     resetSection, resetAll, isDefault,
     userThemes, editingThemeId, editingTheme, isEditingDirty,

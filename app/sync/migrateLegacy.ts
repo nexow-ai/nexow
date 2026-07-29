@@ -151,15 +151,16 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
   // vault that would not hold these rows yet, leaving every migrated connection
   // flagged `credentialsUnavailable` on that device with nothing to clear it.
   await setVaultSecrets([...secrets.entries()].map(([name, value]) => ({ name, value })))
+  // setVaultSecrets writes rows directly (not via vaultCacheSet), so nothing has bumped
+  // the marker other devices listen on. Announce it here so it rides the SAME batch as
+  // the docs below — one flush, and a peer never sees the connections without also
+  // being told the vault moved.
+  announceVaultChange()
 
   // Marker LAST: batches flush in order, so it only reaches the cloud when every
   // data row before it did.
   enqueueDocs([...writes, migratedMarker()])
   const flushed = await flushOutbox()
   if (!flushed) throw new Error('legacy migration could not reach the cloud')
-  // setVaultSecrets writes rows directly, so nothing has bumped the marker other
-  // devices listen on — say it explicitly.
-  announceVaultChange()
-  void flushOutbox()
   return true
 }

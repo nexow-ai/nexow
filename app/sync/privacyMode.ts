@@ -528,18 +528,18 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     ...byokSecrets
   ])
 
+  // Tell the account's other devices the vault moved: setVaultSecrets writes rows
+  // directly (not through vaultCacheSet), so nothing has bumped the marker they
+  // listen on. Without it a peer that already listed these connections keeps its
+  // pre-write vault snapshot. Announced here so it rides the same batch as the docs.
+  announceVaultChange()
+
   // 4. Upload. A failed flush aborts with the local copy untouched.
   onProgress?.('upload')
   enqueueDocs(docWrites)
   if (!(await flushOutbox())) {
     throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
   }
-  // Tell the account's other devices the vault moved: setVaultSecrets writes rows
-  // directly (not through vaultCacheSet), so nothing has bumped the marker they
-  // listen on. Without it a peer that already listed these connections keeps its
-  // pre-write vault snapshot.
-  announceVaultChange()
-  void flushOutbox()
 
   // 5. Bots and agent deployments come back paused. Best-effort: a failed insert
   //    must not strand the user in privacy mode — the stashes are kept (and
