@@ -602,24 +602,160 @@
     },
     "viewProfile": "View your profile",
     "onboarding": {
-      "skip": "Skip tour",
+      "robotAlt": "NEXO, your onboarding robot",
+      "skip": "Skip",
       "next": "Next",
       "back": "Back",
       "start": "Start exploring",
       "stepLabel": "Step {n} of {total}",
-      "steps": {
-        "workspace": {
-          "title": "Your workspace",
-          "description": "Add AI-built widgets — charts, feeds, anything you can describe — and arrange them freely across your workspaces."
+      "replay": {
+        "title": "Guided tour",
+        "hint": "Meet NEXO again and get walked around the app.",
+        "action": "Replay the tour"
+      },
+      "colors": {
+        "emerald": "emerald",
+        "teal": "teal",
+        "sky": "sky",
+        "indigo": "indigo",
+        "violet": "violet",
+        "fuchsia": "fuchsia",
+        "rose": "rose",
+        "amber": "amber",
+        "lime": "lime"
+      },
+      "langNames": {
+        "en": "English",
+        "es": "Spanish",
+        "fr": "French",
+        "de": "German",
+        "pt": "Portuguese",
+        "it": "Italian",
+        "ca": "Catalan",
+        "nl": "Dutch",
+        "zh": "Chinese",
+        "ja": "Japanese",
+        "ko": "Korean",
+        "ar": "Arabic",
+        "hi": "Hindi",
+        "ru": "Russian"
+      },
+      "terminal": {
+        "title": "nexo — setup",
+        "send": "Send",
+        "friend": "friend",
+        "boot1": "booting nexo v1.0 …",
+        "boot2": "loading workspace, widgets, connections … ok",
+        "boot3": "warming up personality core … ok",
+        "greet": "Hi! I'm NEXO. I keep this place tidy and I'm going to get you set up.",
+        "qName": "First things first — what should I call you?",
+        "replyName": "{name}. Got it. Noting that down.",
+        "qColor": "Now pick a favourite colour and I'll repaint the whole app around it. Tap one, or type a name or a hex code.",
+        "colorUnknown": "Hmm, that one's not in my paint box. Try a name like \"teal\", or a hex code like #10b981.",
+        "replyColor": "Repainting … done. Look around — that colour is yours now, everywhere.",
+        "qCountry": "Where are you running this from? Start typing and I'll find it.",
+        "replyCountry": "{flag} {country} — nice. That flag now rides on your profile.",
+        "replyCountrySkipped": "Fair enough, I'll keep that to myself.",
+        "qLanguage": "Which language should I speak?",
+        "replyLanguage": "Switched. I'll keep going in this one.",
+        "qSpoken": "Any others you speak? Pick as many as you like — I'll remember for later.",
+        "replySpoken": "{n} more noted. Impressive.",
+        "replySpokenNone": "Noted — keeping it simple.",
+        "noneSpoken": "That's all",
+        "spokenDone": "That's me",
+        "outro": "All set, {name}. Want me to show you around? It takes about a minute and I'll open things as we go.",
+        "tourCta": "Show me around",
+        "exploreCta": "I'll explore myself",
+        "phName": "type your name and hit enter",
+        "phColor": "teal, #10b981, …",
+        "phCountry": "start typing a country",
+        "skipCountry": "Rather not say"
+      },
+      "tour": {
+        "finish": "Finish",
+        "canvas": {
+          "title": "Your canvas",
+          "body": "This is the canvas, {name}. Widgets live here and you drag them anywhere you like — nothing snaps to a grid you didn't choose. Describe what you want and the AI builds it."
+        },
+        "workspaces": {
+          "title": "Workspaces",
+          "body": "This rail down the side holds your workspaces. Each one is a separate world of screens — trading in one, research in another. Click a square to fly between them."
+        },
+        "library": {
+          "title": "Library",
+          "body": "Everything you build lands in the Library — widgets, screens, whole workspaces. Drag one back onto the canvas whenever you want it.",
+          "choices": {
+            "charts": "Charts and markets",
+            "feeds": "News and feeds",
+            "surprise": "Surprise me"
+          },
+          "replies": {
+            "charts": "Charts it is. The AI is good at those — candles, depth, whatever you describe.",
+            "feeds": "Good call. Feeds keep a screen alive without you touching it.",
+            "surprise": "Ha. I like you. Ask the Copilot for \"something cool\" and see what happens."
+          }
+        },
+        "connections": {
+          "title": "Connections",
+          "body": "This is where you plug in exchanges, brokers, databases and public data. Plenty of them need no key at all — you can start pulling live data in seconds.",
+          "choices": {
+            "crypto": "Crypto",
+            "stocks": "Stocks & futures",
+            "data": "Just data"
+          },
+          "replies": {
+            "crypto": "Then start with a keyless one — public market data, no signup, live in one click.",
+            "stocks": "There's a whole shelf of those. Some need an account, some don't.",
+            "data": "Perfect — the keyless venues give you real numbers without handing over anything."
+          }
+        },
+        "copilot": {
+          "title": "Copilot",
+          "body": "I'm the welcome committee; the Copilot is the one that actually works. Ask it to build a widget, wire a bot or explain what it just did — it can reach into the app and do it."
         },
         "bots": {
-          "title": "Bots & connections",
-          "description": "Connect your exchanges and wallets, then let bots watch the markets and act for you — on a schedule or on a signal."
+          "title": "Bots",
+          "body": "Bots run in the cloud whether or not this tab is open. They watch markets, fire signals at your widgets and drop alerts in your inbox.",
+          "choices": {
+            "watch": "Watch and alert me",
+            "trade": "Actually trade",
+            "later": "Later"
+          },
+          "replies": {
+            "watch": "Sensible. Watch-only bots are the best way to start — all signal, no risk.",
+            "trade": "Bold. That needs a broker connection and an explicit opt-in — nothing trades by accident.",
+            "later": "No rush. They'll be here."
+          }
+        },
+        "agents": {
+          "title": "Agents",
+          "body": "Agents are the bigger cousins of bots — they carry memory, tools and a model, and they keep working while you're away."
+        },
+        "marketplace": {
+          "title": "Marketplace",
+          "body": "Widgets, screens, themes, bots and agents that other people built. Install one and it drops straight into your workspace — some are free, some are paid."
         },
         "community": {
-          "title": "Community & marketplace",
-          "description": "Share your widgets and themes, follow other builders, and install what they publish — one click, straight into your workspace."
+          "title": "Community",
+          "body": "The social side: follow builders, share what you make, and save things you like to boards.",
+          "choices": {
+            "share": "I'll share stuff",
+            "lurk": "I'll just watch"
+          },
+          "replies": {
+            "share": "Excellent. Anything on your canvas can be published in two clicks.",
+            "lurk": "Lurking is a respected tradition. Everything public is browsable without posting."
+          }
+        },
+        "themes": {
+          "title": "Themes",
+          "body": "Remember that colour you picked? It lives here. Build a whole look, save it, and publish it if you're proud of it."
         }
+      },
+      "finale": {
+        "title": "You're all set, {name}",
+        "body": "That's the tour. I've put everything back where you left it — the app is yours now. If you ever want me again, I'm in Settings.",
+        "cta": "Start building"
       }
     },
     "auth": {

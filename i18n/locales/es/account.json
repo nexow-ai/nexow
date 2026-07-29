@@ -602,24 +602,160 @@
     },
     "viewProfile": "Ver tu perfil",
     "onboarding": {
-      "skip": "Saltar el tour",
+      "robotAlt": "NEXO, tu robot de bienvenida",
+      "skip": "Saltar",
       "next": "Siguiente",
       "back": "Atrás",
       "start": "Empezar a explorar",
       "stepLabel": "Paso {n} de {total}",
-      "steps": {
-        "workspace": {
-          "title": "Tu espacio de trabajo",
-          "description": "Añade widgets creados con IA — gráficos, feeds, lo que puedas describir — y organízalos libremente en tus espacios."
+      "replay": {
+        "title": "Tour guiado",
+        "hint": "Vuelve a conocer a NEXO y recorre la app con él.",
+        "action": "Repetir el tour"
+      },
+      "colors": {
+        "emerald": "esmeralda",
+        "teal": "turquesa",
+        "sky": "cielo",
+        "indigo": "índigo",
+        "violet": "violeta",
+        "fuchsia": "fucsia",
+        "rose": "rosa",
+        "amber": "ámbar",
+        "lime": "lima"
+      },
+      "langNames": {
+        "en": "Inglés",
+        "es": "Español",
+        "fr": "Francés",
+        "de": "Alemán",
+        "pt": "Portugués",
+        "it": "Italiano",
+        "ca": "Catalán",
+        "nl": "Neerlandés",
+        "zh": "Chino",
+        "ja": "Japonés",
+        "ko": "Coreano",
+        "ar": "Árabe",
+        "hi": "Hindi",
+        "ru": "Ruso"
+      },
+      "terminal": {
+        "title": "nexo — configuración",
+        "send": "Enviar",
+        "friend": "amigo",
+        "boot1": "arrancando nexo v1.0 …",
+        "boot2": "cargando espacio, widgets, conexiones … ok",
+        "boot3": "calentando el núcleo de personalidad … ok",
+        "greet": "¡Hola! Soy NEXO. Mantengo esto en orden y voy a dejarte todo listo.",
+        "qName": "Lo primero: ¿cómo te llamo?",
+        "replyName": "{name}. Anotado.",
+        "qColor": "Ahora elige un color favorito y repinto la app entera con él. Toca uno, o escribe un nombre o un código hex.",
+        "colorUnknown": "Mmm, ese no está en mi caja de pinturas. Prueba con un nombre como «turquesa» o un hex como #10b981.",
+        "replyColor": "Repintando … listo. Mira alrededor: ese color ya es tuyo, en todas partes.",
+        "qCountry": "¿Desde dónde te conectas? Empieza a escribir y lo encuentro.",
+        "replyCountry": "{flag} {country} — genial. Esa bandera ya viaja en tu perfil.",
+        "replyCountrySkipped": "Me parece bien, me lo guardo para mí.",
+        "qLanguage": "¿En qué idioma te hablo?",
+        "replyLanguage": "Cambiado. Sigo en este.",
+        "qSpoken": "¿Hablas alguno más? Elige los que quieras, los recuerdo para después.",
+        "replySpoken": "{n} más anotados. Impresionante.",
+        "replySpokenNone": "Anotado, lo dejamos sencillo.",
+        "noneSpoken": "Ninguno más",
+        "spokenDone": "Ya está",
+        "outro": "Todo listo, {name}. ¿Te enseño la casa? Es cosa de un minuto y voy abriendo cosas por el camino.",
+        "tourCta": "Enséñame la app",
+        "exploreCta": "Exploro por mi cuenta",
+        "phName": "escribe tu nombre y pulsa enter",
+        "phColor": "turquesa, #10b981, …",
+        "phCountry": "empieza a escribir un país",
+        "skipCountry": "Prefiero no decirlo"
+      },
+      "tour": {
+        "finish": "Terminar",
+        "canvas": {
+          "title": "Tu lienzo",
+          "body": "Este es el lienzo, {name}. Aquí viven los widgets y los arrastras donde quieras: nada se ajusta a una rejilla que no hayas elegido. Describe lo que quieres y la IA lo construye."
+        },
+        "workspaces": {
+          "title": "Espacios",
+          "body": "Esta barra lateral guarda tus espacios de trabajo. Cada uno es un mundo aparte de pantallas: trading en uno, investigación en otro. Pulsa un cuadro para volar entre ellos."
+        },
+        "library": {
+          "title": "Biblioteca",
+          "body": "Todo lo que creas acaba en la Biblioteca: widgets, pantallas y espacios enteros. Arrastra uno de vuelta al lienzo cuando lo necesites.",
+          "choices": {
+            "charts": "Gráficos y mercados",
+            "feeds": "Noticias y feeds",
+            "surprise": "Sorpréndeme"
+          },
+          "replies": {
+            "charts": "Gráficos, pues. La IA se da muy bien con ellos: velas, profundidad, lo que describas.",
+            "feeds": "Buena elección. Los feeds mantienen una pantalla viva sin que la toques.",
+            "surprise": "Ja. Me caes bien. Pídele al Copilot «algo chulo» y mira qué pasa."
+          }
+        },
+        "connections": {
+          "title": "Conexiones",
+          "body": "Aquí enchufas exchanges, brókers, bases de datos y datos públicos. Muchos no necesitan ninguna clave: puedes tener datos en vivo en segundos.",
+          "choices": {
+            "crypto": "Cripto",
+            "stocks": "Acciones y futuros",
+            "data": "Solo datos"
+          },
+          "replies": {
+            "crypto": "Empieza por uno sin clave: datos públicos de mercado, sin registro, en vivo con un clic.",
+            "stocks": "Hay un estante entero. Algunos piden cuenta, otros no.",
+            "data": "Perfecto: las fuentes sin clave te dan números reales sin entregar nada."
+          }
+        },
+        "copilot": {
+          "title": "Copilot",
+          "body": "Yo soy el comité de bienvenida; el Copilot es el que de verdad trabaja. Pídele que construya un widget, monte un bot o te explique qué acaba de hacer: puede meter mano en la app."
         },
         "bots": {
-          "title": "Bots y conexiones",
-          "description": "Conecta tus exchanges y wallets, y deja que los bots vigilen los mercados y actúen por ti — por horario o por señal."
+          "title": "Bots",
+          "body": "Los bots se ejecutan en la nube, con esta pestaña abierta o cerrada. Vigilan mercados, disparan señales a tus widgets y dejan avisos en tu bandeja.",
+          "choices": {
+            "watch": "Que vigilen y me avisen",
+            "trade": "Que operen de verdad",
+            "later": "Más tarde"
+          },
+          "replies": {
+            "watch": "Sensato. Los bots de solo vigilancia son la mejor forma de empezar: toda la señal, ningún riesgo.",
+            "trade": "Valiente. Eso pide una conexión de bróker y un permiso explícito: nada opera por accidente.",
+            "later": "Sin prisa. Aquí estarán."
+          }
+        },
+        "agents": {
+          "title": "Agentes",
+          "body": "Los agentes son los primos mayores de los bots: llevan memoria, herramientas y un modelo, y siguen trabajando mientras no estás."
+        },
+        "marketplace": {
+          "title": "Mercado",
+          "body": "Widgets, pantallas, temas, bots y agentes creados por otras personas. Instala uno y cae directo en tu espacio: unos son gratis, otros de pago."
         },
         "community": {
-          "title": "Comunidad y marketplace",
-          "description": "Comparte tus widgets y temas, sigue a otros creadores e instala lo que publican — un clic, directo a tu espacio."
+          "title": "Comunidad",
+          "body": "El lado social: sigue a creadores, comparte lo que haces y guarda en tableros lo que te gusta.",
+          "choices": {
+            "share": "Compartiré cosas",
+            "lurk": "Solo miraré"
+          },
+          "replies": {
+            "share": "Excelente. Cualquier cosa de tu lienzo se publica en dos clics.",
+            "lurk": "Mirar es una tradición respetable. Todo lo público se puede curiosear sin publicar nada."
+          }
+        },
+        "themes": {
+          "title": "Temas",
+          "body": "¿Recuerdas el color que elegiste? Vive aquí. Monta un look entero, guárdalo y publícalo si estás orgulloso."
         }
+      },
+      "finale": {
+        "title": "Todo listo, {name}",
+        "body": "Fin del tour. He dejado todo como estaba: la app es tuya. Si me quieres de vuelta, estoy en Ajustes.",
+        "cta": "Empezar a construir"
       }
     },
     "auth": {
