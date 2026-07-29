@@ -73,11 +73,24 @@ export function parseBody(body: string): BubbleContent {
   }
   if (last < body.length) segments.push({ type: 'text', value: body.slice(last) })
 
-  // Whitespace left stranded by a lifted image URL.
-  while (segments.length && segments[segments.length - 1]!.type === 'text' && !segments[segments.length - 1]!.value.trim()) segments.pop()
-  while (segments.length && segments[0]!.type === 'text' && !segments[0]!.value.trim()) segments.shift()
+  // Whitespace left stranded by a lifted image URL. Only tidied when something
+  // was actually lifted, so plain text keeps whatever spacing it was sent with.
+  if (images.length) {
+    trimEdge(segments, 'end')
+    trimEdge(segments, 'start')
+  }
 
   return { jumbo: null, segments, images }
+}
+
+/** Drop, or right/left-trim, the text segment at one end of the list. */
+function trimEdge(segments: BodySegment[], side: 'start' | 'end'): void {
+  const index = side === 'end' ? segments.length - 1 : 0
+  const segment = segments[index]
+  if (!segment || segment.type !== 'text') return
+  const value = side === 'end' ? segment.value.trimEnd() : segment.value.trimStart()
+  if (value) segment.value = value
+  else segments.splice(index, 1)
 }
 
 export function buildChatRows<T>(

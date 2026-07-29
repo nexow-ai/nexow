@@ -37,6 +37,12 @@ const headline = computed(() => {
   return t('account.reputation.badgeModal.unlocked')
 })
 
+const subhead = computed(() => {
+  const item = current.value
+  if (!item?.celebrating) return undefined
+  return t(`account.reputation.achievements.${item.id}.title`)
+})
+
 function howParams(item: BadgeModalItem): Record<string, string | number> {
   const achievement = ACHIEVEMENTS.find((a) => a.id === item.id)
   if (achievement) {
@@ -96,7 +102,7 @@ const primaryLabel = computed(() =>
   <UiModal
     :open="open"
     :title="headline"
-    :description="current ? t(`account.reputation.achievements.${current.id}.title`) : undefined"
+    :description="subhead"
     :ui="{
       content: 'sm:max-w-md overflow-hidden',
       body: 'p-0',
@@ -139,7 +145,7 @@ const primaryLabel = computed(() =>
             {{ t(`account.reputation.achievements.${current.id}.title`) }}
           </p>
           <UBadge
-            :color="current.legendary || current.rare ? 'primary' : current.tier > 0 ? 'primary' : 'neutral'"
+            :color="current.tier > 0 || current.celebrating ? 'primary' : 'neutral'"
             variant="subtle"
             size="sm"
           >

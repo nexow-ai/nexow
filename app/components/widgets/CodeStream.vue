@@ -180,9 +180,13 @@ const chips = computed(() => [
 </script>
 
 <template>
-  <div class="code-stream" role="log" aria-live="polite" aria-readonly="true">
+  <!-- Deliberately NOT a live region as a whole: hundreds of lines land per build,
+       and announcing each one would make the panel unusable with a screen reader.
+       The status strip below is the live part — it says what's happening in one
+       sentence, which is the useful summary. -->
+  <div class="code-stream" aria-readonly="true">
     <!-- Status strip: what it's doing, and how much it has written. -->
-    <div class="code-stream-bar">
+    <div class="code-stream-bar" role="status" aria-live="polite">
       <UIcon
         :name="busy ? 'i-lucide-loader-circle' : 'i-lucide-check'"
         :class="['size-3 shrink-0', busy ? 'animate-spin text-primary' : 'text-primary']"
