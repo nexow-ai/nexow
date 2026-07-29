@@ -16,6 +16,14 @@ import type { TileSpan } from '~/utils/community/tileSpan'
 import { parseBoardLinkMeta } from '~/utils/community/boardLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import type { LibraryEntry } from '~/widgets/db'
+import { startLiveChannel, type LiveChannel } from '~/sync/liveChannel'
+
+// One subscription per tab: the You tab, the board picker, BoardView and the /share
+// page all open this composable over the same useState singletons, so they share the
+// feed rather than opening one channel each.
+let boardsChannel: LiveChannel | null = null
+let boardsChannelUserId: string | null = null
+let boardsRefreshTimer: ReturnType<typeof setTimeout> | null = null
 
 /** Live sandboxes are real iframes — bound how many one board can hold. */
 export const MAX_BOARD_WIDGETS = 12
@@ -52,6 +60,10 @@ export function useProfileBoards() {
   const itemsByBoard = useState<Record<string, ProfileBoardItem[]>>('nexow-profile-board-items', () => ({}))
   /** Every saved link across every board, newest first — the "Saved" surface. */
   const savedLinks = useState<ProfileBoardItem[]>('nexow-saved-links', () => [])
+  /** Has this tab ever loaded the Saved feed? An empty list is not the same as an
+   *  unloaded one, and the live refresh below must not resurrect it for a surface
+   *  nobody opened — nor skip it because the last read found nothing. */
+  const savedLinksLoaded = useState<boolean>('nexow-saved-links-loaded', () => false)
   const loading = ref(false)
 
   function requireUid(): string | null {
@@ -61,13 +73,15 @@ export function useProfileBoards() {
     return uid
   }
 
-  async function loadOwnBoards(): Promise<{ error?: string }> {
+  /** `silent` skips the spinner flag: a realtime refresh repaints in place, and
+   *  flipping `loading` under a board the user is looking at flashes its skeleton. */
+  async function loadOwnBoards(opts?: { silent?: boolean }): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) {
       boards.value = []
       return {}
     }
-    loading.value = true
+    if (!opts?.silent) loading.value = true
     try {
       const { data, error: err } = await supabase
         .from('profile_boards')
@@ -79,7 +93,7 @@ export function useProfileBoards() {
       boards.value = data ?? []
       return {}
     } finally {
-      loading.value = false
+      if (!opts?.silent) loading.value = false
     }
   }
 
@@ -103,13 +117,13 @@ export function useProfileBoards() {
    *  Boards answer "what did I collect about X"; this answers "what did I save
    *  last night", which is the question you actually have after a week of
    *  sharing reels in. Bounded — this is a recent feed, not an archive view. */
-  async function loadSavedLinks(limit = 200): Promise<{ error?: string }> {
+  async function loadSavedLinks(limit = 200, opts?: { silent?: boolean }): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) {
       savedLinks.value = []
       return {}
     }
-    loading.value = true
+    if (!opts?.silent) loading.value = true
     try {
       const { data, error: err } = await supabase
         .from('profile_board_items')
@@ -120,9 +134,89 @@ export function useProfileBoards() {
         .limit(limit)
       if (err) return { error: message(err, 'Could not load saved links') }
       savedLinks.value = (data ?? []).map(parseItem)
+      savedLinksLoaded.value = true
       return {}
     } finally {
-      loading.value = false
+      if (!opts?.silent) loading.value = false
+    }
+  }
+
+  /**
+   * Re-read exactly what this tab is showing: the board list, the items of every
+   * board it has opened, and the Saved feed if it was ever loaded. Silent, because
+   * this runs behind the user's back.
+   */
+  async function refreshBoardsNow(): Promise<void> {
+    if (!auth.userId.value) return
+    const openBoards = Object.keys(itemsByBoard.value)
+    await Promise.all([
+      loadOwnBoards({ silent: true }),
+      savedLinksLoaded.value ? loadSavedLinks(200, { silent: true }) : Promise.resolve({}),
+      ...openBoards.map((id) => loadItems(id))
+    ])
+  }
+
+  /** Coalesce bursts — dropping three links from a phone lands as three inserts, and
+   *  a board delete cascades its items. */
+  function scheduleBoardsRefresh() {
+    if (boardsRefreshTimer) return
+    boardsRefreshTimer = setTimeout(() => {
+      boardsRefreshTimer = null
+      void refreshBoardsNow()
+    }, 300)
+  }
+
+  /**
+   * Subscribe the owner's boards + items.
+   *
+   * Migration 0070 put both tables in the realtime publication and left the client
+   * for later ("live boards are a migration-free follow-up") — this is that client.
+   * Without it a link saved from the phone's share sheet, a board created on the
+   * laptop, or a tile resized on either sat invisible on every other device until the
+   * panel was reopened, which is the one flow (share on phone → look on desktop)
+   * boards exist for.
+   *
+   * Payloads are ignored: an item's `artifact` can be 200 KB and truncate at the
+   * realtime record cap, so every event means "re-read what's on screen".
+   */
+  function startBoardsFeed(userId: string) {
+    if (!userId) return
+    if (boardsChannel && boardsChannelUserId === userId) return
+    if (boardsChannel) stopBoardsFeed()
+    boardsChannelUserId = userId
+    boardsChannel = startLiveChannel({
+      name: `profile-boards:${userId}`,
+      client: supabase as unknown as Parameters<typeof startLiveChannel>[0]['client'],
+      bind: (ch) =>
+        ch
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'profile_boards', filter: `profile_id=eq.${userId}` },
+            () => scheduleBoardsRefresh()
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'profile_board_items', filter: `profile_id=eq.${userId}` },
+            () => scheduleBoardsRefresh()
+          ),
+      // Realtime replays nothing a dead socket missed, so the rejoin has to ASK. This
+      // is also what converges a database that predates 0085, where a DELETE's old
+      // record has no profile_id to match the filter with.
+      onResync: () => {
+        if (boardsChannelUserId === userId) scheduleBoardsRefresh()
+      }
+    })
+  }
+
+  function stopBoardsFeed() {
+    if (boardsRefreshTimer) {
+      clearTimeout(boardsRefreshTimer)
+      boardsRefreshTimer = null
+    }
+    if (boardsChannel) {
+      boardsChannel.stop()
+      boardsChannel = null
+      boardsChannelUserId = null
     }
   }
 
@@ -398,6 +492,9 @@ export function useProfileBoards() {
     pinPost,
     removeItem,
     updateItemSpan,
-    hydratePinnedPosts
+    hydratePinnedPosts,
+    startBoardsFeed,
+    stopBoardsFeed,
+    refreshBoardsNow
   }
 }

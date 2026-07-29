@@ -252,6 +252,7 @@ const minWidgetWidthPx = computed(() => MIN_WIDGET_WIDTHS[prefs.value.minWidgetW
 // Supporter/Sponsor features, and this is where they turn into pixels.
 const canvasPattern = computed(() => effectivePrefs.value.canvasPattern)
 const canvasAurora = computed(() => effectivePrefs.value.canvasAurora)
+const canvasVignette = computed(() => effectivePrefs.value.canvasVignette)
 
 // Phones ALWAYS reflow, whatever the width pref says. Screens are overwhelmingly
 // authored on a desktop, and projecting one of those onto a handset as a free
@@ -793,7 +794,7 @@ function confirmRemoveWidget() {
       <!-- Decorative back layer (grain / aurora). First child so it paints under
            every widget, and inside this wrapper — which is sized to the scroll
            content — so it covers the whole canvas, not just the first screenful. -->
-      <DashboardCanvasBackdrop :pattern="canvasPattern" :aurora="canvasAurora" />
+      <DashboardCanvasBackdrop :pattern="canvasPattern" :aurora="canvasAurora" :vignette="canvasVignette" />
 
       <!-- Reflow scroll spacer: absolutely-positioned boxes don't grow the scroll
            height, so this in-flow block sizes the scroller to the wrapped content.

@@ -89,6 +89,11 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   onFocus: () => emit('focus')
 })
 
+// A group is a canvas-level box too, so it glides with the same lit edge when the
+// screen is being re-composed (see useLayoutChoreography / WidgetBox).
+const { arranging } = useLayoutChoreography()
+const isArranging = computed(() => !interacting.value && arranging.value.includes(props.group.id))
+
 // Reflow swap drag: highlight this group while it's the pending drop target.
 const reflowSwap = useReflowSwap()
 const swapTarget = computed(() => reflowSwap.targetId.value === props.group.id)
@@ -318,7 +323,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         : active
           ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
           : 'border-default hover:shadow-md',
-      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,transform,box-shadow] duration-300 ease-in-out'
+      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,transform,box-shadow] duration-300 ease-in-out',
+      isArranging ? 'group-box--arranging' : ''
     ]"
     :style="{
       left: `${box.x}px`,
@@ -490,3 +496,23 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+/* Gliding to a composed slot during an Arrange / Copilot layout pass — the same
+   lit edge and springier easing WidgetBox uses, so a screen mixing groups and
+   free widgets re-composes as one motion. */
+.group-box--arranging {
+  transition-duration: 560ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  border-color: color-mix(in oklch, var(--ui-primary) 55%, var(--ui-border));
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--ui-primary) 30%, transparent),
+    0 10px 34px -18px color-mix(in oklch, var(--ui-primary) 70%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-box--arranging {
+    transition-duration: 0ms !important;
+  }
+}
+</style>

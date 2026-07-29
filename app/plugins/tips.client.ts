@@ -1,10 +1,10 @@
-// Periodic product tips as toasts. Starts once the workspace is ready, fires
-// the first tip after 1 minute, then each next tip after a fresh random 1–5
-// minute gap. Skips when the tab is hidden, and avoids repeating the last tip.
-// Titles/descriptions come from the `tips` i18n namespace.
+// Periodic product tips as toasts. Starts once the workspace is ready (and tips
+// are enabled), fires the first tip after 1 minute, then each next tip after a
+// fresh random 1–5 minute gap. Skips when the tab is hidden, and avoids
+// repeating the last tip. Titles/descriptions come from the `tips` i18n namespace.
 import { h } from 'vue'
 import type { Composer } from 'vue-i18n'
-import UBadge from '@nuxt/ui/components/Badge.vue'
+import TipToastBody from '~/components/tips/TipToastBody.vue'
 import {
   TIP_CATALOG,
   TIP_FIRST_INTERVAL_MS,
@@ -12,10 +12,16 @@ import {
   nextTipIntervalMs
 } from '~/tips/catalog'
 import { bootState } from '~/composables/account/useAppBoot'
+import { useTips } from '~/composables/ui-chrome/useTips'
 
 export default defineNuxtPlugin((nuxtApp) => {
   const toast = useToast()
   const { t } = nuxtApp.$i18n as Composer
+  const { tipsEnabled, requestDeactivate } = useTips()
+  // Tips render a custom toast body, so they never pass through notify()'s sink —
+  // they have to record themselves or the history would be missing a whole category
+  // of what the platform said.
+  const history = useNoticeHistory()
 
   let lastTipId: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -33,6 +39,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   }
 
   function showTip() {
+    if (!tipsEnabled.value) return
     if (bootState() !== 'ready') return
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
 
@@ -40,20 +47,51 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (!tip) return
     lastTipId = tip.id
 
-    toast.add({
-      title: h('div', { class: 'flex items-center justify-between gap-2' }, [
-        h('span', { class: 'min-w-0' }, t(`tips.items.${tip.id}.title`)),
-        h(UBadge, {
-          label: t('tips.badge'),
-          color: 'primary',
-          variant: 'soft',
-          size: 'xs',
-          class: 'shrink-0 uppercase tracking-wider'
-        })
-      ]),
+    const toastId = `tip-${tip.id}-${Date.now()}`
+
+    history.record({
+      level: 'info',
+      kind: 'tip',
+      source: 'tips',
+      title: t(`tips.items.${tip.id}.title`),
       description: t(`tips.items.${tip.id}.description`),
-      icon: tip.icon,
+      meta: { tip: tip.id, category: tip.category }
+    })
+
+    toast.add({
+      id: toastId,
+      // Custom body replaces icon + title + description: bigger TIP chip in the
+      // leading position (with category tooltip), tip icon before the title.
+      title: h(TipToastBody, {
+        badge: t('tips.badge'),
+        category: t(`tips.categories.${tip.category}`),
+        icon: tip.icon,
+        title: t(`tips.items.${tip.id}.title`),
+        description: t(`tips.items.${tip.id}.description`)
+      }),
       color: 'neutral',
+      orientation: 'vertical',
+      actions: [
+        {
+          label: t('tips.understood'),
+          icon: 'i-lucide-check',
+          color: 'primary' as const,
+          variant: 'soft' as const,
+          onClick: () => toast.remove(toastId)
+        },
+        {
+          icon: 'i-lucide-bell-off',
+          color: 'neutral' as const,
+          variant: 'ghost' as const,
+          square: true,
+          'aria-label': t('tips.deactivate.action'),
+          title: t('tips.deactivate.action'),
+          onClick: () => {
+            toast.remove(toastId)
+            requestDeactivate()
+          }
+        }
+      ],
       duration: TIP_TOAST_DURATION_MS
     })
   }
@@ -64,11 +102,12 @@ export default defineNuxtPlugin((nuxtApp) => {
       timer = null
       showTip()
       // Always arm the next tip, even if this one was skipped (hidden tab).
-      schedule(nextTipIntervalMs())
+      if (tipsEnabled.value && bootState() === 'ready') schedule(nextTipIntervalMs())
     }, delayMs)
   }
 
   function start() {
+    if (!tipsEnabled.value) return
     schedule(TIP_FIRST_INTERVAL_MS)
   }
 
@@ -79,12 +118,12 @@ export default defineNuxtPlugin((nuxtApp) => {
   }
 
   // Wait until the workspace is ready so tips never fire on the auth wall /
-  // splash. Re-check on boot transitions (sign-out → wall stops the timer).
+  // splash. Re-check on boot + tips-enabled transitions.
   watch(
-    () => bootState(),
-    (state) => {
-      if (state === 'ready') start()
-      else stop()
+    [() => bootState(), tipsEnabled],
+    ([state, enabled]) => {
+      stop()
+      if (state === 'ready' && enabled) start()
     },
     { immediate: true }
   )

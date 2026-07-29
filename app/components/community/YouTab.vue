@@ -125,9 +125,17 @@ watch(
     if (!import.meta.client || !authed || !id) return
     void boardsStore.loadOwnBoards()
     void activity.loadInitial(id, null)
+    // Boards are the one surface whose writes usually happen on the OTHER device
+    // (the phone's share sheet → /share), so keep them live while this tab is up.
+    // Filtered on the id the board QUERIES use, not the profile row's — they are the
+    // same value, and a channel filtered on a different one delivers nothing.
+    if (auth.userId.value) boardsStore.startBoardsFeed(auth.userId.value)
   },
   { immediate: true }
 )
+// Panel-scoped like every other community feed: the channel exists while the tab
+// that renders boards does.
+onBeforeUnmount(() => boardsStore.stopBoardsFeed())
 
 // Opening a board tab loads its items; a deleted board falls back to the feed.
 watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {

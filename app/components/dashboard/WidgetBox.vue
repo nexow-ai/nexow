@@ -151,6 +151,15 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   onFocus: () => emit('focus')
 })
 
+// Layout choreography: a box the Copilot just built MATERIALIZES onto the canvas,
+// and a box the composer is re-tiling GLIDES with a lit edge, so an AI-composed
+// dashboard is something you watch being arranged rather than a screen that
+// silently re-shuffles. Both marks expire on their own; a live drag/resize wins
+// over either (the gesture must never fight an animation).
+const { arriving, arranging } = useLayoutChoreography()
+const isArriving = computed(() => !interacting.value && arriving.value.includes(props.widget.id))
+const isArranging = computed(() => !interacting.value && arranging.value.includes(props.widget.id))
+
 // Reflow swap drag: this box floats over the stack while dragged, and the box
 // currently under the pointer shows the "drop here" ring.
 const reflowSwap = useReflowSwap()
@@ -571,7 +580,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   <div
     :data-widget-id="widget.id"
     class="group absolute"
-    :class="interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out'"
+    :class="[
+      interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
+      isArranging ? 'widget-box--arranging' : '',
+      isArriving ? 'widget-box--arriving' : ''
+    ]"
     :style="{
       left: `${box.x}px`,
       top: `${box.y}px`,
@@ -590,7 +603,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
          port (below) lives OUTSIDE this so it can straddle the bottom edge. -->
     <div
       style="border-radius: var(--nexow-widget-radius, 0.75rem)"
-      class="relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
+      class="widget-shell relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
       :class="
         teleporting
           ? 'widget-box--leaving border-primary ring-2 ring-primary'
@@ -813,6 +826,50 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   }
 }
 
+/* ---- Layout choreography ---------------------------------------------------
+   Two marks the store sets while something (the Copilot, the Arrange tool) is
+   composing the screen. They are pure paint: the geometry itself still moves on
+   the box's own left/top/width/height transition, so a drag can interrupt at any
+   frame. Both auto-expire — see useLayoutChoreography. */
+
+/* Gliding to a composed slot: a soft accent edge travels with the box, so the
+   eye can follow which cards the arrangement is moving. The longer, springier
+   easing here overrides the default glide for exactly this moment. */
+.widget-box--arranging {
+  transition-duration: 560ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.widget-box--arranging > :first-child {
+  border-color: color-mix(in oklch, var(--ui-primary) 55%, var(--ui-border));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--ui-primary) 30%, transparent),
+    0 10px 34px -18px color-mix(in oklch, var(--ui-primary) 70%, transparent);
+}
+
+/* Just built: the box condenses into place — the canvas-scale mirror of the
+   composer's vanish-on-send and of the code window's line materialize. */
+.widget-box--arriving > :first-child {
+  animation: widget-box-arrive 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes widget-box-arrive {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+    filter: blur(6px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.005);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
 /* Parked over a screen tab / workspace square: the box pulls back and dims, so
    the destination's highlight is what the eye follows. */
 .widget-box--leaving {
@@ -825,6 +882,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   .widget-box--leaving {
     transform: none;
     transition: none;
+  }
+
+  .widget-box--arriving > :first-child {
+    animation: none;
+  }
+
+  .widget-box--arranging {
+    transition-duration: 0ms !important;
   }
 
   .grip-pill,

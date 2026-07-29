@@ -49,9 +49,11 @@ describe('useDashboards', () => {
     setCanvasSize(1000, 800)
     const d = addDashboard()
     expect(activeDashboard.value.id).toBe(d.id)
-    const ok = addWidget()
-    expect(ok).toBe(true)
+    // addWidget returns the new widget's id (null when refused), so a caller can
+    // address the box it just made.
+    const newId = addWidget()
     expect(d.widgets.length).toBe(1)
+    expect(newId).toBe(d.widgets[0]!.id)
     const w = d.widgets[0]!
     for (const f of [w.fx, w.fy, w.fw, w.fh]) {
       expect(typeof f).toBe('number')
@@ -68,7 +70,7 @@ describe('useDashboards', () => {
     setCanvasSize(1000, 800)
     const d = addDashboard()
     expect(activeDashboard.value.id).toBe(d.id)
-    expect(addWidget(d.id, { size: 'card' })).toBe(true)
+    expect(addWidget(d.id, { size: 'card' })).toBe(d.widgets[0]!.id)
     const w = d.widgets[0]!
     expect(w.fw).toBeCloseTo(0.28)
     expect(w.fh).toBeCloseTo(0.32)
@@ -99,6 +101,63 @@ describe('useDashboards', () => {
     expect(b!.fx).toBeCloseTo(0.5) // pulled back inside the viewport
     expect(b!.fy).toBe(0)
     expect(c).toMatchObject(cBefore) // untouched
+  })
+
+  it('arrangeWidgets { gapless } re-tiles the screen edge to edge from the request', () => {
+    // What the Copilot uses: a model's fractions are INTENT, so an approximate,
+    // gap-leaving, overlapping request still lands as a full-bleed composition.
+    const { addDashboard, addWidget, arrangeWidgets, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b, c] = d.widgets
+    const moved = arrangeWidgets(
+      [
+        // Deliberately sloppy: holes down the right edge and an overlap.
+        { id: a!.id, fx: 0.02, fy: 0.02, fw: 0.5, fh: 0.5 },
+        { id: b!.id, fx: 0.45, fy: 0.05, fw: 0.3, fh: 0.4 },
+        { id: c!.id, fx: 0.05, fy: 0.6, fw: 0.4, fh: 0.3 }
+      ],
+      d.id,
+      { gapless: true }
+    )
+    expect(moved).toBe(3)
+
+    const boxes = [a!, b!, c!]
+    // Full bleed: the union of the boxes covers the canvas on both axes.
+    expect(Math.min(...boxes.map((w) => w.fx))).toBeLessThan(0.02)
+    expect(Math.min(...boxes.map((w) => w.fy))).toBeLessThan(0.02)
+    expect(Math.max(...boxes.map((w) => w.fx + w.fw))).toBeGreaterThan(0.98)
+    expect(Math.max(...boxes.map((w) => w.fy + w.fh))).toBeGreaterThan(0.98)
+
+    // No overlaps beyond the 1px border-merge seam the drag magnet also uses.
+    const slack = 4 / 1440
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const p = boxes[i]!
+        const q = boxes[j]!
+        const overlapX = Math.min(p.fx + p.fw, q.fx + q.fw) - Math.max(p.fx, q.fx)
+        const overlapY = Math.min(p.fy + p.fh, q.fy + q.fh) - Math.max(p.fy, q.fy)
+        expect(Math.min(overlapX, overlapY)).toBeLessThan(slack)
+      }
+    }
+  })
+
+  it('tidyLayout fills the canvas with a single widget (applyAutoLayout refuses)', () => {
+    // The toolbar tool leaves a one-box screen alone; the Copilot's tidy is what
+    // stops a freshly generated widget sitting in a preset slot ringed by gaps.
+    const { addDashboard, addWidget, applyAutoLayout, arrangeWidgets, tidyLayout, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const [only] = d.widgets
+    arrangeWidgets([{ id: only!.id, fx: 0.05, fy: 0.05, fw: 0.3, fh: 0.3 }], d.id)
+    expect(applyAutoLayout('auto', d.id)).toBe(0)
+    expect(tidyLayout(d.id)).toBe(1)
+    expect(only!.fw).toBeGreaterThan(0.98)
+    expect(only!.fh).toBeGreaterThan(0.98)
   })
 
   it('applyAutoLayout tidies every top-level box into a full-bleed layout', async () => {
@@ -383,8 +442,8 @@ describe('useDashboards', () => {
 
     toggleLock(d.id)
     expect(d.locked).toBe(true)
-    // Locked: addWidget refuses and clearWidgets is a no-op.
-    expect(addWidget(d.id)).toBe(false)
+    // Locked: addWidget refuses (null, not an id) and clearWidgets is a no-op.
+    expect(addWidget(d.id)).toBeNull()
     clearWidgets(d.id)
     expect(d.widgets.length).toBe(1)
 

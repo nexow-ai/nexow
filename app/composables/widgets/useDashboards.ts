@@ -37,6 +37,7 @@ import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoHistory'
+import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
@@ -942,6 +943,8 @@ export function useDashboards() {
       : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
     const id = uid()
     d.widgets.push({ id, title, ...geom })
+    // A new box materializes onto the canvas rather than blinking into it.
+    markArriving(id)
     return id
   }
 
@@ -951,10 +954,20 @@ export function useDashboards() {
    * fractions are group-relative). Sizes are clamped to the widget minimum and,
    * unless the matching scroll axis is enabled, positions are clamped to the
    * viewport. Returns how many widgets were actually moved.
+   *
+   * `gapless` (what the Copilot passes) treats the requested fractions as INTENT
+   * rather than as final pixels: the reading order and the relative shapes are
+   * taken from them, and the whole screen — including boxes the caller never
+   * mentioned — is then re-tiled edge to edge by the same justified-rows engine
+   * the toolbar's Arrange tool uses. A generated dashboard therefore can never
+   * land with holes between the cards or one widget on top of another, however
+   * approximate the numbers a model produced were. Off by default, because a
+   * caller placing exact rects (a restore, a test fixture) means them literally.
    */
   function arrangeWidgets(
     items: { id: string; fx: number; fy: number; fw: number; fh: number }[],
-    dashboardId?: string
+    dashboardId?: string,
+    opts?: { gapless?: boolean }
   ): number {
     const d = getDashboard(dashboardId)
     if (!d || d.locked || !items.length) return 0
@@ -975,7 +988,23 @@ export function useDashboards() {
       w.fx = d.allowXScroll ? Math.max(it.fx, 0) : clamp(it.fx, 0, 1 - fw)
       w.fy = d.allowYScroll ? Math.max(it.fy, 0) : clamp(it.fy, 0, 1 - fh)
     }
+    // Re-tile from the intent just written. `snapshot: false` keeps the whole
+    // arrangement a single undo step.
+    if (opts?.gapless) applyAutoLayout('auto', d.id, { single: true, snapshot: false })
     return targets.length
+  }
+
+  /**
+   * Tidy a screen into a gapless, full-bleed composition — the Copilot's
+   * "compose the dashboard" step, run after it adds a widget so the canvas is
+   * always a designed layout instead of a pile of preset slots.
+   *
+   * Unlike the toolbar tool this also fills a screen holding a SINGLE box, which
+   * is the difference between one generated widget floating in a card-sized slot
+   * and one generated widget that owns the screen. Returns how many boxes moved.
+   */
+  function tidyLayout(dashboardId?: string, style: LayoutStyle = 'auto'): number {
+    return applyAutoLayout(style, dashboardId, { single: true })
   }
 
   /**
@@ -986,7 +1015,11 @@ export function useDashboards() {
    * locked boxes stay exactly where they are and the rest are packed around them.
    * One undo step, no cascade. Returns how many boxes actually moved.
    */
-  function applyAutoLayout(style: LayoutStyle = 'auto', dashboardId?: string): number {
+  function applyAutoLayout(
+    style: LayoutStyle = 'auto',
+    dashboardId?: string,
+    opts?: { single?: boolean; snapshot?: boolean }
+  ): number {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return 0
     const free = d.widgets.filter((w) => !w.groupId)
@@ -995,7 +1028,10 @@ export function useDashboards() {
       ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked, hidden: w.hidden })),
       ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked }))
     ]
-    if (boxes.length < 2) return 0
+    // The toolbar tool refuses a one-box screen (arranging it would just inflate a
+    // single card the user sized by hand). The Copilot's tidy WANTS that: a screen
+    // whose only widget it just generated should be filled by it, not framed by gaps.
+    if (boxes.length < (opts?.single ? 1 : 2)) return 0
 
     const byId = new Map<string, Widget | Group>()
     for (const w of free) byId.set(w.id, w)
@@ -1011,10 +1047,13 @@ export function useDashboards() {
     })
     if (!moved.length) return 0
 
-    snapshot()
+    if (opts?.snapshot !== false) snapshot()
     for (const p of moved) {
       Object.assign(byId.get(p.id)!, { fx: p.fx, fy: p.fy, fw: p.fw, fh: p.fh })
     }
+    // Tell the canvas these boxes are gliding to a composed position, so they can
+    // be painted as a choreographed arrangement rather than a silent jump.
+    markArranging(moved.map((p) => p.id))
     return moved.length
   }
 
@@ -1800,6 +1839,7 @@ export function useDashboards() {
     addImageWidget,
     arrangeWidgets,
     applyAutoLayout,
+    tidyLayout,
     swapBoxes,
     swapMobileOrder,
     setMobileHeight,
