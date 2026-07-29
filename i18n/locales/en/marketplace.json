@@ -76,7 +76,26 @@
         "agent": "Published agents are public. Your cloud connections, the agent’s memory and your unattended-trading consent never travel — installers wire in their own.",
         "theme": "Published themes are public. A theme carries only colours, fonts and spacing — nothing about your account."
       },
-      "savedCopy": "A copy was saved to your Library — that’s what keeps this listing’s version history."
+      "savedCopy": "A copy was saved to your Library — that’s what keeps this listing’s version history.",
+      "review": "Review",
+      "subcategoryLabel": "Subcategory",
+      "subcategoryPlaceholder": "e.g. options flow",
+      "mediaTitle": "How it looks",
+      "mediaHint": "Screenshots and a demo clip, by link. Up to 8 — the first one is the cover.",
+      "mediaLabel": "Image or video URL",
+      "mediaPlaceholder": "https://…",
+      "mediaAdd": "Add",
+      "mediaRemove": "Remove",
+      "mediaInvalid": "That needs to be an https link to an image or a video.",
+      "confirm": {
+        "listed": "It goes live in the Marketplace, where anyone can find and install it.",
+        "free": "It is free — anyone can install it at no cost.",
+        "price": "Buyers pay {price} straight to your wallet ({address}).",
+        "permanent": "Published versions are permanent: you can unlist one, but never edit or delete it.",
+        "feed": "A post announcing it goes to the community feed.",
+        "credit": "It is credited as a remake of {'@'}{name}’s work.",
+        "noEscrow": "Payments settle on Solana, wallet to wallet. There is no escrow and no refund button."
+      }
     },
     "history": {
       "title": "Asset history",
@@ -194,6 +213,66 @@
       "editNote": "Price and payout address are the only things you can change after publishing — everything else is frozen so history stays honest.",
       "saved": "Listing updated",
       "saveFailed": "Couldn’t update that listing"
+    },
+    "item": {
+      "title": "Listing",
+      "missing": "This listing isn’t available",
+      "missingHint": "It may have been removed, or the link may be incomplete.",
+      "unlisted": "The author has unlisted this version. It still works for anyone who already has it.",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied",
+      "livePreview": "Live",
+      "shot": "Screenshot {n}",
+      "lockedBadge": "Preview",
+      "install": "Install",
+      "installFailed": "Couldn’t install that",
+      "connects": "Connects to",
+      "viewCreator": "Creator",
+      "paysTo": "Your payment goes straight to {name}",
+      "explorer": "Explorer",
+      "published": "Published {date}",
+      "spec": {
+        "processor": "Strategy",
+        "schedule": "Runs",
+        "model": "Model",
+        "cadence": "Runs"
+      }
+    },
+    "seller": {
+      "title": "Set up selling",
+      "subtitle": "One signature, once — then you can price anything you publish.",
+      "needed": "Sign the seller terms first",
+      "neededHint": "Takes a moment, and only happens once.",
+      "setUp": "Set up",
+      "sign": "Sign with Phantom",
+      "showMessage": "Show what you’re signing",
+      "walletLabel": "Payout wallet",
+      "walletHint": "Every sale is paid to this address. You can point later listings somewhere else.",
+      "version": "Seller terms v{version}",
+      "terms": {
+        "direct": {
+          "title": "Buyers pay you directly",
+          "body": "USDC moves from their wallet to yours on Solana. Nexow never holds it."
+        },
+        "noCut": {
+          "title": "No cut, no fees",
+          "body": "You keep the full price. The buyer pays the network fee."
+        },
+        "final": {
+          "title": "Payments are final",
+          "body": "A settled transfer can’t be reversed. There is no chargeback and no refund button."
+        },
+        "public": {
+          "title": "Listings are public and permanent",
+          "body": "You can unlist a version, but published versions stay in the history that credits you."
+        }
+      },
+      "errors": {
+        "noWallet": "Phantom isn’t installed in this browser.",
+        "rejected": "You declined the signature.",
+        "notSignedIn": "Sign in to sell.",
+        "failed": "Couldn’t record that. Try again."
+      }
     }
   }
 }

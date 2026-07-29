@@ -45,6 +45,12 @@ function click(label: string) {
   button.dispatchEvent(new Event('click'))
 }
 
+/** The dialog is form → review → publish; tests target the final publish step. */
+function publishFromForm() {
+  click('Review')
+  click('Share')
+}
+
 function type(input: HTMLInputElement, value: string) {
   input.value = value
   input.dispatchEvent(new Event('input'))
@@ -98,7 +104,7 @@ describe('MarketplaceShareAssetModal', () => {
     type(inputs().find((i) => i.value.includes('btc'))!, ' #BTC, desk ; Desk, eth ')
     await wrapper.vm.$nextTick()
 
-    click('Share')
+    publishFromForm()
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
@@ -126,7 +132,7 @@ describe('MarketplaceShareAssetModal', () => {
     click('20')
     await wrapper.vm.$nextTick()
 
-    click('Share')
+    publishFromForm()
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
@@ -143,7 +149,7 @@ describe('MarketplaceShareAssetModal', () => {
     click('20')
     await wrapper.vm.$nextTick()
 
-    click('Share')
+    publishFromForm()
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('publish')).toBeFalsy()
@@ -165,7 +171,7 @@ describe('MarketplaceShareAssetModal', () => {
     type(walletInput, '0x71C7656EC7ab88b098defB751B7401B5f6d8976F')
     await wrapper.vm.$nextTick()
 
-    click('Share')
+    publishFromForm()
     await wrapper.vm.$nextTick()
 
     expect(wrapper.emitted('publish')).toBeFalsy()
