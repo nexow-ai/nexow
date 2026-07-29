@@ -266,6 +266,9 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
         </UTooltip>
       </div>
 
+      <!-- Unlock history: notice-backed chronological moments -->
+      <AccountAchievementTimeline :summary="summary" class="pt-1" />
+
       <p class="px-1 pb-2 text-center text-[11px] leading-snug text-dimmed">
         {{ t('account.reputation.hint') }}
       </p>
