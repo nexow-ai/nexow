@@ -5,7 +5,7 @@ import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
-import { useShareHost } from '~/composables/marketplace/useShareHost'
+import { shareHostState } from '~/composables/marketplace/useShareHost'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -89,7 +89,12 @@ beforeEach(() => {
   logs.value = []
   authUserId.value = 'user-1'
   saveWidgetToLibrary.mockResolvedValue(libraryEntry)
-  useShareHost().close()
+  // The share dialog is app-wide state, so one test's share must not leak into
+  // the next. (Read via shareHostState, not useShareHost — the latter calls
+  // useI18n and may only run inside a component setup.)
+  const share = shareHostState()
+  share.open.value = false
+  share.request.value = null
   vi.clearAllMocks()
 })
 
@@ -181,7 +186,7 @@ describe('WidgetBox', () => {
 
     await wrapper.find('[aria-label="Share to community"]').trigger('click')
 
-    const host = useShareHost()
+    const host = shareHostState()
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
       expect(host.open.value).toBe(true)
@@ -196,7 +201,7 @@ describe('WidgetBox', () => {
 
     await wrapper.find('[aria-label="Share to community"]').trigger('click')
 
-    const host = useShareHost()
+    const host = shareHostState()
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'Renamed widget')
       expect(host.request.value).toMatchObject({ title: 'Renamed widget' })
@@ -211,7 +216,7 @@ describe('WidgetBox', () => {
 
     expect(openAuth).toHaveBeenCalledWith('email')
     expect(saveWidgetToLibrary).not.toHaveBeenCalled()
-    expect(useShareHost().open.value).toBe(false)
+    expect(shareHostState().open.value).toBe(false)
   })
 
   it('shows the drag-to-link port only with other siblings', async () => {

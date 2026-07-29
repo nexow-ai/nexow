@@ -42,9 +42,22 @@ export interface ShareRequest {
   createdNote?: string
 }
 
+/**
+ * The dialog's raw state, with none of the i18n- or store-dependent helpers.
+ * Split out so it can be read outside a component setup — `useShareHost` calls
+ * `useI18n`, which may only be called during setup, and a test (or any non-setup
+ * caller) that just wants to know whether the dialog is open shouldn't have to
+ * stand up a component to ask.
+ */
+export function shareHostState() {
+  return {
+    request: useState<ShareRequest | null>('nexow-share-request', () => null),
+    open: useState<boolean>('nexow-share-open', () => false)
+  }
+}
+
 export function useShareHost() {
-  const request = useState<ShareRequest | null>('nexow-share-request', () => null)
-  const open = useState<boolean>('nexow-share-open', () => false)
+  const { request, open } = shareHostState()
 
   const { requireAccount, originIsMine } = useShareDialog()
   const { t } = useI18n({ useScope: 'global' })
