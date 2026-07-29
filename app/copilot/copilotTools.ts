@@ -103,6 +103,10 @@ export interface CopilotToolDeps {
    *  when the widget agent asked for clarification instead of building: the widget
    *  and its live conversation exist and must be kept — relay the question.
    *
+   *  `options` are the answers the widget agent offered with its question — the
+   *  timeline turns them into buttons, so the user answers with one tap instead of
+   *  retyping a choice the app already knows.
+   *
    *  `onShell` fires as soon as the (empty) widget box exists on the canvas, which is
    *  seconds before the code finishes streaming into it. That is what lets the Copilot
    *  timeline show the module being WRITTEN rather than a spinner and then a JSON blob. */
@@ -111,7 +115,7 @@ export interface CopilotToolDeps {
     title?: string,
     size?: CopilotSizePreset,
     onShell?: (shell: { id: string, title: string }) => void
-  ) => Promise<{ id: string, title: string, question?: string }>
+  ) => Promise<{ id: string, title: string, question?: string, options?: string[] }>
   /** Regenerate an existing widget from a refine prompt (previous code is kept as context). */
   refineWidget: (widgetId: string, prompt: string) => Promise<{ id: string, title: string }>
   /** Apply a declarative fractional layout to free widgets; returns how many moved.
@@ -120,8 +124,10 @@ export interface CopilotToolDeps {
    *  full-bleed composition. */
   arrangeWidgets: (items: { id: string, fx: number, fy: number, fw: number, fh: number }[]) => number
   /** Re-compose the active screen into a gapless, full-bleed layout. Called
-   *  automatically after every build so a generated dashboard never has holes. */
-  tidyLayout: () => number
+   *  automatically after every build so a generated dashboard never has holes —
+   *  except on a screen the user arranged by hand, which reports `skipped` and is
+   *  left exactly as they left it. */
+  tidyLayout: () => { moved: number, skipped: boolean }
   /** List existing inter-widget Links. */
   listLinks: () => Promise<CopilotLinkInfo[]>
   /** Create a Link between two widgets and generate its routing code. */
@@ -546,23 +552,41 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
           // widget shell and its thread are live on the canvas — say so, so the model
           // relays the question instead of reporting a finished widget.
           if (created.question) {
+            const options = (created.options ?? []).filter((o) => o.trim())
+            // Hand the answers to the UI so they render as buttons, and tell the
+            // model they are already on screen — otherwise it repeats them as a
+            // numbered list and the user answers a question twice.
+            if (options.length) {
+              hooks.onProgress?.(toolUseId, { ask: { question: created.question, options } })
+            }
             return {
-              content: `Added the widget "${created.title}" (id ${created.id}) on the active screen, but it needs more detail before it can build. It asked: ${created.question}`,
+              content: `Added the widget "${created.title}" (id ${created.id}) on the active screen, but it needs more detail before it can build. It asked: ${created.question}${
+                options.length
+                  ? `\nThe user is being shown these answers as buttons: ${options.map((o) => `"${o}"`).join(', ')} — relay the question in one short line and do NOT list the options again.`
+                  : ''
+              }`,
               meta: created
             }
           }
           // Compose the screen around the new box: a generated dashboard is always a
           // gapless, full-bleed layout, never a widget sitting in a preset slot with
           // holes around it. Purely visual, so a failure here must not fail the build.
-          let tidied = 0
+          let tidy = { moved: 0, skipped: false }
           try {
-            tidied = deps.tidyLayout()
+            tidy = deps.tidyLayout()
           } catch {
             /* layout is a finish, not a precondition */
           }
+          // Say WHY the screen wasn't recomposed, so the model can offer instead of
+          // the user wondering why their new widget landed in a gap.
+          const note = tidy.skipped
+            ? ' The screen was left exactly as the user arranged it (they moved boxes here by hand) — offer to re-compose it if the new widget looks out of place.'
+            : tidy.moved
+              ? ` The screen was re-composed (${tidy.moved} box(es) moved) so it fills the canvas with no gaps.`
+              : ''
           return {
-            content: `Created the widget "${created.title}" (id ${created.id}) on the active screen${tidied ? ` and re-composed the screen (${tidied} box(es) moved) so it fills the canvas with no gaps` : ''}.`,
-            meta: created
+            content: `Created the widget "${created.title}" (id ${created.id}) on the active screen.${note}`,
+            meta: { ...created, layout: tidy }
           }
         }
 

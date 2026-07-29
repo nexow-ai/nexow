@@ -168,10 +168,12 @@ async function onShare(meta: ShareMeta) {
     payload,
     description: meta.description,
     category: meta.category,
+    subcategory: meta.subcategory,
     tags: meta.tags,
     shareToFeed: false,
     priceUsdc: meta.priceUsdc,
-    sellerWallet: meta.sellerWallet
+    sellerWallet: meta.sellerWallet,
+    media: meta.media
   })
   if (error || !result) {
     notify({

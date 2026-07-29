@@ -833,6 +833,26 @@ export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
   }
 }
 
+/** The tab a venue lives on. The inverse of venueMatchesTab, for the paths that
+ *  have a venue and need the shelf it sits on — chiefly `/?connectors=binance`,
+ *  which has to select the venue AND switch to the tab that contains it (the
+ *  panel closes a detail its active tab does not include). */
+export function tabForVenue(v: CatalogVenue): ConnectionsTab {
+  if (v.id === PUBLIC_APIS_VENUE_ID) return 'apis'
+  switch (v.kind) {
+    case 'wallet':
+      return 'wallets'
+    case 'db':
+      return 'data'
+    case 'social':
+      return 'socials'
+    case 'service':
+      return 'services'
+    default:
+      return 'finance'
+  }
+}
+
 /** The connectivity/region options that actually occur among a tab's venues. A
  *  facet with fewer than two distinct values cannot narrow anything (every
  *  database is `global`), so the UI drops the group entirely rather than showing

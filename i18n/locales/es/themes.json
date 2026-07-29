@@ -279,7 +279,17 @@
       "panelGlowTitle": "Brillo del borde",
       "panelGlowHint": "Un halo de color en el borde del panel abierto.",
       "profileGlowTitle": "Aura del perfil",
-      "profileGlowHint": "Un resplandor lento de color tras tu perfil público; también lo ven las visitas."
+      "profileGlowHint": "Un resplandor lento de color tras tu perfil público; también lo ven las visitas.",
+      "preview": {
+        "title": "Vista previa",
+        "hint": "En vivo",
+        "heading": "Cartera",
+        "body": "Todo, de un vistazo.",
+        "action": "Abrir",
+        "chip": "En vivo",
+        "toast": "Guardado",
+        "gated": "Se muestra según tu plan; necesita {tier}"
+      }
     },
     "io": {
       "importExportTheme": "Importar / exportar tema",
@@ -301,6 +311,7 @@
     "shareSummary": "Comparte los colores, tipografías y espaciado de este tema",
     "discoverMovedTitle": "Los temas de la comunidad están en el Marketplace",
     "discoverMovedBody": "Los temas ahora están en el mismo catálogo que los widgets, pantallas, bots y agentes — con historial de versiones, crédito a su creador y la opción de ser gratuitos o tener precio en USDC.",
-    "browseMarketplace": "Explorar temas"
+    "browseMarketplace": "Explorar temas",
+    "needsTier": "Se ve completo con {tier}"
   }
 }

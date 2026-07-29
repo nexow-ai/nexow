@@ -74,7 +74,9 @@ export function useCopilotToolDeps() {
       getWidgetState,
       // Gapless: a model's fractions are read as intent and the whole screen is
       // re-tiled from them, so an AI-composed dashboard never has holes between
-      // cards or overlapping boxes (see useDashboards.arrangeWidgets).
+      // cards or overlapping boxes (see useDashboards.arrangeWidgets). An explicit
+      // arrange_widgets call IS the user asking, so it composes a hand-arranged
+      // screen too — and hands automatic tidying back on.
       arrangeWidgets: (items) =>
         dashboards.arrangeWidgets(items, dashboards.activeDashboard.value?.id, { gapless: true }),
       tidyLayout: () => dashboards.tidyLayout(dashboards.activeDashboard.value?.id),
@@ -182,7 +184,11 @@ export function useCopilotToolDeps() {
             return {
               id: created.id,
               title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title,
-              question: question?.content.trim()
+              question: question?.content.trim(),
+              // The widget agent already produced the answers (parseAssistantOptions
+              // splits them off the reply). Carrying them up is what lets the Copilot
+              // timeline offer buttons instead of a question the user must retype.
+              options: question?.options
             }
           }
           // On a disconnect this line never runs — the reload path leaves the shell

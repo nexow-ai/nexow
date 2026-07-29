@@ -4,7 +4,8 @@
 // per-theme actions. Selecting a theme APPLIES it — selection and "theme under
 // edit" are the same thing — so switching away from unsaved edits asks first
 // (save / discard / cancel). Creating a theme snapshots the current look.
-import { useAppearance, canonicalLook, type UserTheme } from '~/composables/settings/useAppearance'
+import { useAppearance, canonicalLook, requiredTier, type UserTheme } from '~/composables/settings/useAppearance'
+import { TIER_LOOKS } from '~/themes/tiers'
 import { MAX_THEMES } from '~/themes/contract'
 import { PRESETS, applyPreset, exportAppearance } from '~/utils/appearance/appearancePresets'
 import { themeAssetPayload } from '~/marketplace/themeAssets'
@@ -19,6 +20,17 @@ const {
 const { t } = useI18n()
 
 const atCap = computed(() => userThemes.value.length >= MAX_THEMES)
+
+// A saved theme can ask for more than the account currently has — it was authored
+// on a higher plan, installed from the marketplace, or the subscription lapsed.
+// The look is kept verbatim either way (gating is render-time), so the row says
+// which plan brings it back rather than pretending the theme changed.
+const { has, promptUpgrade } = usePremiumUi()
+function themeTier(theme: UserTheme) {
+  const needed = requiredTier(theme.prefs)
+  if (needed === 'free' || has(needed)) return null
+  return { tier: needed, accent: TIER_LOOKS[needed].accent }
+}
 
 // Presets resolve over the defaults (applyPreset), so the swatch previews
 // exactly what applying one produces.
@@ -173,10 +185,12 @@ async function onShare(meta: ShareMeta) {
     payload,
     description: meta.description,
     category: meta.category,
+    subcategory: meta.subcategory,
     tags: meta.tags,
     shareToFeed: false,
     priceUsdc: meta.priceUsdc,
-    sellerWallet: meta.sellerWallet
+    sellerWallet: meta.sellerWallet,
+    media: meta.media
   })
   if (error || !result) {
     notify({
@@ -319,6 +333,20 @@ function themeMenu(theme: UserTheme) {
           />
           <UIcon v-else-if="isThemeActive(theme.id)" name="i-lucide-check" class="size-4 shrink-0 text-primary" />
         </button>
+        <UTooltip
+          v-if="themeTier(theme)"
+          :text="t('themes.needsTier', { tier: t(`themes.editor.tier.${themeTier(theme)!.tier}`) })"
+        >
+          <button
+            type="button"
+            class="theme-tier-badge"
+            :style="{ '--tier': themeTier(theme)!.accent }"
+            :aria-label="t('themes.needsTier', { tier: t(`themes.editor.tier.${themeTier(theme)!.tier}`) })"
+            @click.stop="promptUpgrade()"
+          >
+            <ThemesTierMark :tier="themeTier(theme)!.tier" :size="10" :animated="false" />
+          </button>
+        </UTooltip>
         <UDropdownMenu :items="themeMenu(theme)" :content="{ align: 'end' }">
           <UButton
             icon="i-lucide-ellipsis-vertical"
@@ -440,3 +468,23 @@ function themeMenu(theme: UserTheme) {
     />
   </div>
 </template>
+
+<style scoped>
+/* The "needs a plan" marker on a saved theme row: quiet (the theme still applies,
+   it just renders folded back), but its own tier's colour so it matches the gate
+   the user will land on. */
+.theme-tier-badge {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--tier) 14%, transparent);
+  border: 1px solid color-mix(in oklch, var(--tier) 34%, transparent);
+  transition: background-color 0.15s;
+}
+.theme-tier-badge:hover {
+  background: color-mix(in oklch, var(--tier) 28%, transparent);
+}
+</style>

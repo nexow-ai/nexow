@@ -32,7 +32,7 @@ function makeDeps(over: Partial<CopilotToolDeps> = {}) {
     createWidget: async (_p, title) => ({ id: 'w2', title: title ?? 'New widget' }),
     refineWidget: vi.fn(async (widgetId: string) => ({ id: widgetId, title: 'BTC chart' })),
     arrangeWidgets: vi.fn(() => 1),
-    tidyLayout: vi.fn(() => 3),
+    tidyLayout: vi.fn(() => ({ moved: 3, skipped: false })),
     listLinks: vi.fn(async () => [
       { id: 'l1', title: 'Watchlist → chart', sourceWidgetId: 'w1', targetWidgetId: 'w2', bidirectional: false, enabled: true, hasCode: true }
     ]),
@@ -143,12 +143,58 @@ describe('makeCopilotExecutor dispatch', () => {
   })
 
   it('create_widget composes the screen gaplessly after a build', async () => {
-    const tidyLayout = vi.fn(() => 4)
+    const tidyLayout = vi.fn(() => ({ moved: 4, skipped: false }))
     const { deps } = makeDeps({ tidyLayout })
     const exec = makeCopilotExecutor(deps)
     const res = await exec('create_widget', { prompt: 'a kanban board' }, 'u1')
     expect(tidyLayout).toHaveBeenCalledTimes(1)
     expect(res.content).toContain('no gaps')
+  })
+
+  it('create_widget tells the model when it left a hand-arranged screen alone', async () => {
+    // Silence here is the failure mode: the user sees their new widget land in a
+    // gap and no explanation of why the screen wasn't recomposed.
+    const tidyLayout = vi.fn(() => ({ moved: 0, skipped: true }))
+    const { deps } = makeDeps({ tidyLayout })
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('create_widget', { prompt: 'a kanban board' }, 'u1')
+    expect(res.content).toContain('left exactly as the user arranged it')
+    expect(res.content).toContain('offer to re-compose')
+    expect((res.meta as { layout: unknown }).layout).toEqual({ moved: 0, skipped: true })
+  })
+
+  it('create_widget surfaces the widget agent’s answers as clickable options', async () => {
+    const onProgress = vi.fn()
+    const { deps } = makeDeps({
+      createWidget: async () => ({
+        id: 'w9',
+        title: 'Kanban',
+        question: 'Which columns should it start with?',
+        options: ['To do / Doing / Done', 'Backlog / This week / Shipped', '  ']
+      })
+    })
+    const exec = makeCopilotExecutor(deps, { onProgress })
+    const res = await exec('create_widget', { prompt: 'a kanban board' }, 'use-9')
+    // Blank options are dropped; the rest reach the UI.
+    expect(onProgress).toHaveBeenCalledWith('use-9', {
+      ask: {
+        question: 'Which columns should it start with?',
+        options: ['To do / Doing / Done', 'Backlog / This week / Shipped']
+      }
+    })
+    // …and the model is told they are already on screen, so it doesn't repeat them.
+    expect(res.content).toContain('do NOT list the options again')
+  })
+
+  it('create_widget relays a question with no options without an ask patch', async () => {
+    const onProgress = vi.fn()
+    const { deps } = makeDeps({
+      createWidget: async () => ({ id: 'w9', title: 'Kanban', question: 'What should it track?' })
+    })
+    const exec = makeCopilotExecutor(deps, { onProgress })
+    const res = await exec('create_widget', { prompt: 'a board' }, 'u1')
+    expect(onProgress).not.toHaveBeenCalledWith('u1', expect.objectContaining({ ask: expect.anything() }))
+    expect(res.content).toContain('What should it track?')
   })
 
   it('create_widget still succeeds when the layout pass throws', async () => {
@@ -165,7 +211,7 @@ describe('makeCopilotExecutor dispatch', () => {
   })
 
   it('create_widget skips the layout pass when the agent asked a question instead', async () => {
-    const tidyLayout = vi.fn(() => 2)
+    const tidyLayout = vi.fn(() => ({ moved: 2, skipped: false }))
     const { deps } = makeDeps({
       tidyLayout,
       createWidget: async () => ({ id: 'w9', title: 'Kanban', question: 'Which columns?' })

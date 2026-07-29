@@ -44,6 +44,7 @@
     "example3": "Query my database for the latest rows",
     "example4": "Build a widget charting BTC vs ETH",
     "tryOne": "Try one",
+    "answer": "Answer",
     "build": {
       "built": "Widget built",
       "updated": "Widget updated",

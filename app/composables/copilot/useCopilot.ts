@@ -396,7 +396,9 @@ export function useCopilot() {
     const pendingProgress = new Map<string, CopilotToolProgress>()
 
     function applyProgress(e: CopilotEvent | undefined, patch: CopilotToolProgress) {
-      if (e?.type === 'tool' && patch.build) e.build = patch.build
+      if (e?.type !== 'tool') return
+      if (patch.build) e.build = patch.build
+      if (patch.ask) e.ask = patch.ask
     }
 
     function push(ev: CopilotEvent) {

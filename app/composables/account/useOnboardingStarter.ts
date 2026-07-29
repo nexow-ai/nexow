@@ -41,6 +41,11 @@ export function useOnboardingStarter() {
     // Seed the composer. `set` also persists, so the draft survives a reload —
     // the user can come back to it tomorrow and it's still waiting.
     useWidgetDraft(() => widgetId).set(starterPrompt(picks))
+    // Open the box straight onto its composer rather than the blank-widget hero.
+    // The whole point is that the user READS their own sentence sitting in the
+    // input and presses send; landing on "Click to describe your widget" hides the
+    // one thing the send-off just promised them.
+    useWidgetView().set(widgetId, 'prompt')
     // Scroll/flash the new box so it's obvious where the thing they asked for went.
     dashboards.focusWidget(board.id, widgetId)
     return widgetId

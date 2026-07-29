@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { widgetTheme } from '~/widgets/theme'
+import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import type { WidgetLogEntry } from '~/widgets/db'
@@ -31,24 +31,14 @@ onMounted(ensureLoaded)
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
 
-// Tint the widget palette from the active appearance theme: explicit widget
-// colors win, then per-mode surfaces/text carry through so widgets match the app
-// — bg and body text directly, and the surface border as the grid color (grid
-// lines read as borders) unless the widget sets its own grid. Omitted fields fall
-// back to widgetTheme's built-in light/dark defaults.
+// Tint the widget palette from the active appearance theme. The precedence rules
+// live in widgetColorsFor (~/widgets/theme) so the running widget and the theme
+// editor's preview stage can't drift apart.
 const { activeTheme } = useAppearance()
-const theme = computed(() => {
-  const w = activeTheme.value.widgets
-  const sf = activeTheme.value.surfaces
-  return widgetTheme(dark.value, {
-    up: w.up ?? undefined,
-    down: w.down ?? undefined,
-    grid: w.grid ?? sf.border ?? undefined,
-    accent: w.accent ?? undefined,
-    background: w.bg ?? sf.bg ?? undefined,
-    text: w.text ?? activeTheme.value.text.body ?? undefined
-  })
-})
+const theme = computed<WidgetTheme>(() => ({
+  dark: dark.value,
+  colors: widgetColorsFor(activeTheme.value, dark.value)
+}))
 
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 const embeddedMedia = ref<EmbeddedMedia | null>(null)

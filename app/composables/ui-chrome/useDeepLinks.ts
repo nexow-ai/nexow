@@ -1,0 +1,366 @@
+// The engine behind the URL contract (app/deeplink/params.ts): it holds one
+// REGISTRY of every addressable surface and drives the query string off it in both
+// directions.
+//
+//   URL  → state   on boot, and whenever the browser's back/forward buttons move
+//   state → URL    on every change, so the address bar is always shareable
+//
+// Each surface is three functions — is it open, what sub-view is showing, and how
+// to put it there. Everything else (which keys exist, how names are matched, how a
+// query is merged) lives in the pure module, so this file is only the wiring.
+//
+// Two rules keep it from fighting the rest of the app:
+//
+//   * THE URL WINS ONCE. A link is applied exactly once, at boot, before the writer
+//     starts. After that, app state is the source of truth and the URL follows it —
+//     otherwise closing a panel would be undone by the link that opened it.
+//
+//   * IT ONLY TOUCHES ITS OWN KEYS. `?signup`, an OAuth `code`, a campaign tag: all
+//     survive untouched, because writeDeepLink merges rather than replaces. The one
+//     exception is the legacy `?panel=` pair, which is rewritten into a bare key.
+//
+// Community is a registered surface like the rest, but its sub-state is richer than
+// one value (tab + feed view + focused post), so CommunityPanel keeps writing the
+// `view` and `post` keys itself and publishes its tab through `communityUrlTab`.
+
+import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
+import {
+  MARKET_KEY,
+  SCREEN_KEY,
+  SURFACE_KEYS,
+  WORKSPACE_KEY,
+  nameParam,
+  readDeepLink,
+  resolveNamed,
+  sameQuery,
+  writeDeepLink,
+  type DeepLinkQuery,
+  type SurfaceKey
+} from '~/deeplink/params'
+import { getVenue, isConnectionsTab, tabForVenue } from '~/connections/connectionCatalog'
+import { isAccountTab } from '~/composables/ui-chrome/useAccount'
+import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
+import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
+import { isSettingsTab } from '~/composables/settings/useSettings'
+import { ASSET_KINDS } from '~/marketplace/assetTypes'
+import type { CommunityOpenTarget } from '~/composables/ui-chrome/useCommunity'
+
+/** One addressable surface: how to read its state and how to put it in a state. */
+interface Surface {
+  /** Whether it is showing right now. */
+  isOpen: () => boolean
+  /** Open it (with an optional sub-view) or close it. */
+  setOpen: (open: boolean, sub: string) => void
+  /** The sub-view to encode, or '' for none. Only read while open. */
+  readSub: () => string
+}
+
+/**
+ * How long the boot reader keeps waiting for the workspace list.
+ *
+ * `/?w=Forex&screen=Oanda` arrives before the layout does: in cloud mode the
+ * workspaces come from Supabase, which is several round trips away. The link is
+ * held until a workspace by that name EXISTS rather than being dropped on the
+ * default one — but not forever, because a link to a workspace that was deleted
+ * (or belongs to another account) would otherwise pin the reader open and block
+ * the URL writer for the rest of the session.
+ */
+const HYDRATE_GRACE_MS = 15000
+
+export function useDeepLinks() {
+  const route = useRoute()
+  const router = useRouter()
+
+  const account = useAccount()
+  const community = useCommunity()
+  const marketplace = useMarketplacePanel()
+  const copilot = useCopilotPanel()
+  const library = useWidgetLibrary()
+  const bots = useBotsPanel()
+  const agents = useAgentsPanel()
+  const connections = useConnectionsPanel()
+  const themes = useThemesPanel()
+  const settings = useSettings()
+  const notifications = useNotificationsPopup()
+  const messages = useMessagesPopup()
+  const dashboards = useDashboards()
+
+  const surfaces: Record<SurfaceKey, Surface> = {
+    account: {
+      isOpen: () => account.accountOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (account.accountOpen.value = false)
+        if (isAccountTab(sub)) account.openAccountTab(sub)
+        else account.accountOpen.value = true
+      },
+      readSub: () => account.accountTab.value
+    },
+
+    // Open + tab only. The feed view and the focused post stay with CommunityPanel,
+    // which knows when they are meaningful.
+    community: {
+      isOpen: () => community.communityOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return community.closeCommunity()
+        if (sub) community.openCommunityTab(sub as CommunityOpenTarget)
+        else community.communityOpen.value = true
+      },
+      readSub: () => community.communityUrlTab.value
+    },
+
+    marketplace: {
+      isOpen: () => marketplace.marketplaceOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (marketplace.marketplaceOpen.value = false)
+        const shelf = sub === 'mine' || (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
+        marketplace.openMarketplace(shelf || undefined)
+      },
+      readSub: () => marketplace.marketplaceKind.value
+    },
+
+    copilot: {
+      isOpen: () => copilot.copilotOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (copilot.copilotOpen.value = false)
+        if (isCopilotTab(sub)) copilot.copilotTab.value = sub
+        copilot.copilotOpen.value = true
+      },
+      readSub: () => copilot.copilotTab.value
+    },
+
+    library: {
+      isOpen: () => library.libraryOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (library.libraryOpen.value = false)
+        if (isLibraryTab(sub)) library.openLibraryTab(sub)
+        else library.libraryOpen.value = true
+      },
+      readSub: () => library.libraryTab.value
+    },
+
+    bots: {
+      isOpen: () => bots.botsOpen.value,
+      setOpen: (open) => void (bots.botsOpen.value = open),
+      readSub: () => ''
+    },
+
+    agents: {
+      isOpen: () => agents.agentsOpen.value,
+      setOpen: (open) => void (agents.agentsOpen.value = open),
+      readSub: () => ''
+    },
+
+    // `?connectors=binance` is the shape the goal is named after: a VENUE id opens
+    // that venue's detail (and switches to the shelf holding it, or the panel would
+    // close the detail it just opened); a tab name opens the shelf.
+    connectors: {
+      isOpen: () => connections.connectionsOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (connections.connectionsOpen.value = false)
+        const venue = sub ? getVenue(sub) : undefined
+        if (venue) {
+          connections.connectionsTab.value = tabForVenue(venue)
+          connections.selectedVenueId.value = venue.id
+        } else if (sub && isConnectionsTab(sub)) {
+          connections.selectedVenueId.value = null
+          connections.connectionsTab.value = sub
+        }
+        connections.connectionsOpen.value = true
+      },
+      readSub: () => connections.selectedVenueId.value || connections.connectionsTab.value
+    },
+
+    themes: {
+      isOpen: () => themes.themesOpen.value,
+      setOpen: (open) => void (themes.themesOpen.value = open),
+      readSub: () => ''
+    },
+
+    settings: {
+      isOpen: () => settings.settingsOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (settings.settingsOpen.value = false)
+        settings.openSettings(isSettingsTab(sub) ? sub : undefined)
+      },
+      readSub: () => settings.settingsTab.value
+    },
+
+    // The dock's two bubbles. They are mutually exclusive popovers, so opening one
+    // from a link is the same call the dock button makes.
+    notifications: {
+      isOpen: () => notifications.notificationsOpen.value,
+      setOpen: (open) => {
+        if (open) notifications.openNotifications()
+        else notifications.notificationsOpen.value = false
+      },
+      readSub: () => ''
+    },
+
+    messages: {
+      isOpen: () => messages.messagesOpen.value,
+      setOpen: (open) => {
+        if (open) messages.openMessages()
+        else messages.messagesOpen.value = false
+      },
+      readSub: () => ''
+    }
+  }
+
+  // ---- URL → state -------------------------------------------------------------
+
+  /**
+   * Apply one query. Returns true when the WORKSPACE part still needs the layout to
+   * arrive — the caller keeps retrying until it lands or the grace period lapses.
+   */
+  function applyQuery(query: DeepLinkQuery): boolean {
+    const wanted = readDeepLink(query)
+
+    for (const key of SURFACE_KEYS) {
+      const sub = wanted.surfaces[key]
+      if (sub === undefined) continue
+      surfaces[key].setOpen(true, sub)
+    }
+
+    if (wanted.market) marketplace.openMarketItem(wanted.market)
+
+    return applyLayout(wanted.workspace, wanted.screen)
+  }
+
+  /** Point the canvas at `?w=…&screen=…`. Returns true when the target is not (yet)
+   *  in the list — the workspaces may still be loading. */
+  function applyLayout(workspace?: string, screen?: string): boolean {
+    if (!workspace && !screen) return false
+
+    let target = dashboards.activeWorkspace.value
+    if (workspace) {
+      const found = resolveNamed(dashboards.workspaces.value, workspace)
+      if (!found) return true
+      if (found.id !== dashboards.activeWorkspaceId.value) dashboards.setActiveWorkspace(found.id)
+      target = found
+    }
+
+    if (screen) {
+      const found = resolveNamed(target?.dashboards ?? [], screen)
+      if (!found) return true
+      // setActive writes THIS window's active screen for the active workspace, so it
+      // has to run after the workspace swap above.
+      dashboards.setActive(found.id)
+    }
+
+    return false
+  }
+
+  // ---- state → URL -------------------------------------------------------------
+
+  /** The query this app state should be showing. */
+  function nextQuery(current: DeepLinkQuery): DeepLinkQuery {
+    const open: Partial<Record<SurfaceKey, string | null>> = {}
+    for (const key of SURFACE_KEYS) {
+      const surface = surfaces[key]
+      open[key] = surface.isOpen() ? surface.readSub() : null
+    }
+
+    const workspace = dashboards.activeWorkspace.value
+    const screen = dashboards.activeDashboard.value
+
+    return writeDeepLink(current, {
+      surfaces: open,
+      // The canvas is always showing SOMETHING, so these keys are always present on
+      // the dashboard — which is what makes the address bar copyable at any moment
+      // rather than only after you switch screens.
+      workspace: workspace ? nameParam(workspace.name) : null,
+      screen: screen ? nameParam(screen.name) : null,
+      market: marketplace.marketItemId.value
+    })
+  }
+
+  return { surfaces, applyQuery, applyLayout, nextQuery }
+}
+
+/**
+ * Bind the two directions for the lifetime of the app. Called once, from the
+ * client plugin.
+ *
+ * Ordering is the whole design: the incoming link is applied first (and kept
+ * applying while the layout hydrates), and only when that is settled does the
+ * writer start mirroring state back — so a link is never overwritten by the state
+ * it was about to set.
+ */
+export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Router) {
+  const links = useDeepLinks()
+
+  let applying = true
+  const startedAt = Date.now()
+
+  // The link, applied now and re-applied while the workspace it names has not
+  // arrived. `stop` is called from inside the watcher, so it is declared first.
+  let stopHydrateWatch: (() => void) | null = null
+  const settle = () => {
+    applying = false
+    stopHydrateWatch?.()
+    stopHydrateWatch = null
+  }
+
+  const pending = links.applyQuery(route.query)
+  if (!pending) {
+    settle()
+  } else {
+    const { workspaces } = useDashboards()
+    const wanted = readDeepLink(route.query)
+    stopHydrateWatch = watch(
+      workspaces,
+      () => {
+        if (!links.applyLayout(wanted.workspace, wanted.screen) || Date.now() - startedAt > HYDRATE_GRACE_MS) {
+          settle()
+        }
+      },
+      { deep: true }
+    )
+    // A layout that never arrives (deleted workspace, signed-out visitor) must not
+    // hold the writer hostage.
+    if (import.meta.client) setTimeout(settle, HYDRATE_GRACE_MS)
+  }
+
+  // The query this binding last pushed. The history watcher below compares against
+  // it so our own replace() — which of course changes the URL — is not mistaken for
+  // the user pressing Back.
+  let lastWritten: DeepLinkQuery | null = null
+
+  // state → URL. Deliberately not `immediate`: the first run would fire while the
+  // link is still being applied.
+  watch(
+    () => links.nextQuery(route.query),
+    (next) => {
+      if (applying) return
+      // Off the dashboard the app chrome isn't mounted, so its state says nothing
+      // about what the page is showing.
+      if (route.path !== '/') return
+      if (sameQuery(route.query, next)) return
+      lastWritten = next
+      // Cosmetic mirror: a redundant or aborted replace (a navigation already in
+      // flight, a torn-down test environment) must never surface as a rejection.
+      router.replace({ query: next as Record<string, string> }).catch(() => {})
+    },
+    { deep: true, flush: 'post' }
+  )
+
+  // Back / forward. The browser moving through history is the one case where the
+  // URL becomes authoritative again after boot.
+  watch(
+    () => route.fullPath,
+    () => {
+      if (route.path !== '/') return
+      if (lastWritten && sameQuery(route.query, lastWritten)) return
+      applying = true
+      links.applyQuery(route.query)
+      // Release on the next tick so the writer above (flush: 'post') doesn't
+      // immediately undo what the popstate just applied.
+      void nextTick(() => {
+        applying = false
+      })
+    }
+  )
+}
+
+/** Re-exported so the plugin doesn't need a second import for one call. */
+export { readDeepLink, MARKET_KEY, SCREEN_KEY, WORKSPACE_KEY }

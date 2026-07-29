@@ -20,9 +20,11 @@
 import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { clientIp, resolveGeo } from '../../utils/deviceGeo'
+import { clientIp, edgeCountryCode, resolveGeo } from '../../utils/deviceGeo'
 import { findBlockingRule } from '../../utils/ipBlocks'
 import { readIpBlocks, type ServiceClient } from '../../utils/deviceRows'
+import { readPolicyState, recordSecurityEvent } from '../../utils/securityRows'
+import { countryAllowed, normalizeCountryCode } from '~/utils/security/securityContract'
 import {
   isDeviceKey,
   normalizeHints,
@@ -70,11 +72,16 @@ export default defineEventHandler(async (event): Promise<HeartbeatResponse> => {
   const privateMode = profileRow?.storage_mode === 'local'
   const storedIp = privateMode ? null : ip
 
-  // ── 1. Deny list ───────────────────────────────────────────────────────────
-  // Read before anything is written: a blocked address must not get to refresh
-  // its own last_seen_at, and must not look "active" in the panel that blocked it.
+  // ── 1. Deny list + location guard ──────────────────────────────────────────
+  // Read before anything is written: a refused connection must not get to refresh
+  // its own last_seen_at, and must not look "active" in the panel that refused it.
+  //
+  // Both guards are read straight from the tables here, NOT from the caches the
+  // request middleware uses. This is the path that actually ends a session, so it
+  // fails closed on an unreadable list and never serves a stale allow.
   const blocks = await readIpBlocks(supabase, userId)
   const blocking = findBlockingRule(ip, blocks)
+  const { tier, effective: policy } = await readPolicyState(supabase, userId)
 
   const { data: existing } = await supabase
     .from('user_devices')
@@ -101,10 +108,57 @@ export default defineEventHandler(async (event): Promise<HeartbeatResponse> => {
         session_id: sessionIdOf(user)
       })
     }
+    await recordSecurityEvent(
+      supabase,
+      userId,
+      { kind: 'blocked_ip', ip: storedIp, subject: blocking.ip, deviceId: existing?.id ?? null },
+      { tier, policy }
+    )
     throw createError({
       statusCode: 403,
       statusMessage: 'This IP address is blocked for your account',
-      data: { blocked: true, rule: blocking.ip }
+      data: { blocked: true, reason: 'ip', rule: blocking.ip }
+    })
+  }
+
+  // The location guard (Sponsor). Read from the EDGE, like the middleware does, so
+  // both enforcement points judge the same country — and so the check costs nothing
+  // on the busiest authenticated route in the app. An unplaceable address passes
+  // (see countryAllowed): a VPN is not evidence of an intruder.
+  const edgeCountry = edgeCountryCode(event)
+  if (!countryAllowed(edgeCountry, policy.allowedCountries)) {
+    if (existing) {
+      await supabase
+        .from('user_devices')
+        .update({ revoked_at: existing.revoked_at ?? nowIso, revoked_reason: 'ip_blocked' })
+        .eq('id', existing.id)
+      await supabase.from('user_device_logins').insert({
+        user_id: userId,
+        device_id: existing.id,
+        occurred_at: nowIso,
+        kind: 'blocked',
+        ip: storedIp,
+        country_code: privateMode ? null : edgeCountry,
+        user_agent: hints.userAgent,
+        session_id: sessionIdOf(user)
+      })
+    }
+    await recordSecurityEvent(
+      supabase,
+      userId,
+      {
+        kind: 'blocked_country',
+        ip: storedIp,
+        countryCode: privateMode ? null : edgeCountry,
+        subject: edgeCountry,
+        deviceId: existing?.id ?? null
+      },
+      { tier, policy }
+    )
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'Your account only allows connections from its trusted countries',
+      data: { blocked: true, reason: 'country', rule: edgeCountry ?? '??' }
     })
   }
 
@@ -264,6 +318,55 @@ export default defineEventHandler(async (event): Promise<HeartbeatResponse> => {
       .then(({ error }) => {
         if (error) console.warn('[devices] login history write failed:', error.message)
       })
+
+    // ── 6. Security alerts (Supporter) ───────────────────────────────────────
+    // Only the two things worth waking someone up for. An ordinary sign-in on a
+    // device you use every day is not an event; a browser this account has never
+    // seen, or a familiar browser suddenly in another country, is.
+    //
+    // The device label comes from the same self-reported hints the panel renders,
+    // and is clamped by the writer — it is a caption, never a fact.
+    const label = [hints.browser, hints.platform !== 'unknown' ? hints.platform : null]
+      .filter(Boolean)
+      .join(' · ')
+    if (!existing) {
+      await recordSecurityEvent(
+        supabase,
+        userId,
+        {
+          kind: 'new_device',
+          ip: storedIp,
+          city: privateMode ? null : (geo?.city ?? null),
+          country: privateMode ? null : (geo?.country ?? null),
+          countryCode: privateMode ? null : (geo?.countryCode ?? edgeCountry),
+          subject: label || null,
+          deviceId
+        },
+        { tier, policy }
+      )
+    } else {
+      // A country change on a KNOWN device. Compared against what the row said
+      // BEFORE this request updated it, and skipped when either side is unknown —
+      // "unplaceable → Spain" is a CDN detail, not a journey.
+      const was = normalizeCountryCode(existing.last_country_code)
+      const now = normalizeCountryCode(privateMode ? null : (geo?.countryCode ?? edgeCountry))
+      if (was && now && was !== now) {
+        await recordSecurityEvent(
+          supabase,
+          userId,
+          {
+            kind: 'new_location',
+            ip: storedIp,
+            city: geo?.city ?? null,
+            country: geo?.country ?? null,
+            countryCode: now,
+            subject: label || null,
+            deviceId
+          },
+          { tier, policy }
+        )
+      }
+    }
   }
 
   // `ip` mirrors what was RECORDED, not what was seen — in privacy mode that is

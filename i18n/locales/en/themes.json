@@ -279,7 +279,17 @@
       "panelGlowTitle": "Edge glow",
       "panelGlowHint": "An accent bloom along the open panel’s edge.",
       "profileGlowTitle": "Profile aura",
-      "profileGlowHint": "A slow accent glow behind your public profile — visitors see it too."
+      "profileGlowHint": "A slow accent glow behind your public profile — visitors see it too.",
+      "preview": {
+        "title": "Preview",
+        "hint": "Live",
+        "heading": "Portfolio",
+        "body": "Everything, at a glance.",
+        "action": "Open",
+        "chip": "Live",
+        "toast": "Saved",
+        "gated": "Shown at your plan — needs {tier}"
+      }
     },
     "io": {
       "importExportTheme": "Import / export theme",
@@ -301,6 +311,7 @@
     "shareSummary": "Shares this theme’s colours, fonts and spacing",
     "discoverMovedTitle": "Community themes live in the Marketplace",
     "discoverMovedBody": "Themes now sit in the same catalogue as widgets, screens, bots and agents — with version history, credit to their creator, and the option to be free or priced in USDC.",
-    "browseMarketplace": "Browse themes"
+    "browseMarketplace": "Browse themes",
+    "needsTier": "Renders fully on {tier}"
   }
 }

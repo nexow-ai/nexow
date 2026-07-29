@@ -53,9 +53,22 @@ export interface CopilotBuildRef {
   title?: string
 }
 
+/**
+ * A question a tool came back with instead of a result, plus the answers it
+ * offers. The widget creator legitimately replies with a clarifying question
+ * rather than building ("candlesticks or a line?"), and it already produces the
+ * answer options — they used to die inside the tool's text, leaving the one
+ * moment the Copilot is actually waiting on the user with nothing to click.
+ */
+export interface CopilotAsk {
+  question: string
+  options: string[]
+}
+
 /** A live patch the executor pushes onto a running tool step (see makeCopilotExecutor). */
 export interface CopilotToolProgress {
   build?: CopilotBuildRef
+  ask?: CopilotAsk
 }
 
 /**
@@ -84,6 +97,9 @@ export type CopilotEvent =
       /** Set while this step is generating a widget — the card renders the code
        *  window instead of the raw tool input. */
       build?: CopilotBuildRef
+      /** The step came back with a question; the timeline renders its answers as
+       *  buttons under the card. */
+      ask?: CopilotAsk
     }
   | {
       id: string

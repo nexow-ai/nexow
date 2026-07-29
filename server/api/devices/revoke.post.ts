@@ -18,6 +18,7 @@ import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { isDeviceKey } from '~/devices/deviceContract'
 import { readOwnedDevice, type ServiceClient } from '../../utils/deviceRows'
+import { recordSecurityEvent } from '../../utils/securityRows'
 
 interface RevokeBody {
   /** Revoke exactly this device. */
@@ -49,7 +50,14 @@ export default defineEventHandler(async (event) => {
     if (keep) query = query.neq('device_key', keep)
     const { data, error } = await query.select('id')
     if (error) throw createError({ statusCode: 500, statusMessage: 'Could not sign those devices out' })
-    return { revoked: data?.length ?? 0 }
+    const revoked = data?.length ?? 0
+    if (revoked) {
+      await recordSecurityEvent(supabase, userId, {
+        kind: 'device_revoked',
+        subject: `${revoked} other device(s)`
+      })
+    }
+    return { revoked }
   }
 
   const deviceId = body?.deviceId
@@ -66,6 +74,16 @@ export default defineEventHandler(async (event) => {
     .update({ revoked_at: nowIso, revoked_reason: 'user' })
     .eq('id', device.id)
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not sign that device out' })
+
+  await recordSecurityEvent(supabase, userId, {
+    kind: 'device_revoked',
+    ip: device.last_ip,
+    city: device.last_city,
+    country: device.last_country,
+    countryCode: device.last_country_code,
+    subject: [device.browser, device.platform].filter(Boolean).join(' · ') || null,
+    deviceId: device.id
+  })
 
   return { revoked: 1 }
 })

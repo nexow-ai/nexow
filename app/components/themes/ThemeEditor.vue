@@ -377,6 +377,10 @@ function customized(section: ResettableSection): boolean {
       </div>
     </div>
 
+    <!-- A miniature of the app, painted by the real stylesheet (see the
+         component header) — every edit below lands here first. -->
+    <ThemesPreviewStage />
+
     <!-- Domain tabs -->
     <div class="px-2 pt-2">
       <UiSegmentedControl

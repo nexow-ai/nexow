@@ -17,6 +17,11 @@ export function useCommunity() {
   // dashboard; CommunityPanel renders the slide-over.
   const profilePeekHandle = useState<string | null>('nexow-community-profile-peek', () => null)
   const communityActiveTab = useState<CommunityOpenTarget>('nexow-community-active-tab', () => 'discover')
+  // What the `community` query key should say — the active tab, except a narrowed
+  // Discover feed, which encodes its SCOPE ('following' / 'contacts'). CommunityPanel
+  // owns the value (only it knows the scope); the deep-link engine owns the URL, so
+  // there is exactly one writer per key.
+  const communityUrlTab = useState<string>('nexow-community-url-tab', () => 'discover')
   // Immersive mode: the open panel stretches over the whole app area instead of
   // the sidebar column so the media feed gets room to breathe.
   const communityExpanded = usePersistedBooleanState('nexow-community-expanded')
@@ -106,6 +111,7 @@ export function useCommunity() {
   return {
     communityOpen,
     communityActiveTab,
+    communityUrlTab,
     communityExpanded,
     composeRequested,
     targetTabRequest: readonly(targetTabRequest),

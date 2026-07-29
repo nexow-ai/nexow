@@ -4,6 +4,7 @@ import { defineComponent, h } from 'vue'
 import { useOnboardingStarter } from '~/composables/account/useOnboardingStarter'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
 type Starter = ReturnType<typeof useOnboardingStarter>
 
@@ -62,6 +63,10 @@ describe('useOnboardingStarter', () => {
       const draft = useWidgetDraft(() => id!).draft.value
       expect(draft).toContain('headline feed')
       expect(draft).toContain('Bitcoin')
+
+      // …and it must be VISIBLE: the box opens on its composer, not on the
+      // blank-widget hero, which would hide the prompt the send-off promised.
+      expect(useWidgetView().get(id!)).toBe('prompt')
     })
   })
 

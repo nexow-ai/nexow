@@ -145,6 +145,19 @@ export function hasLocation(geo: GeoLocation): boolean {
   return !!(geo.city || geo.countryCode || geo.country || geo.latitude !== null)
 }
 
+/**
+ * Just the country the edge attached to this request, or null.
+ *
+ * Deliberately the EDGE only, never the optional geo-IP lookup: this is what the
+ * location guard consults on every authenticated request, so it has to be free —
+ * no round trip, no third party learning an address on every page load. An address
+ * the edge won't place returns null, and the guard treats that as "allow" (see
+ * countryAllowed).
+ */
+export function edgeCountryCode(event: H3Event): string | null {
+  return edgeGeo(event).countryCode
+}
+
 /** Shape returned by the common geo-IP services (ipapi.co, ip-api.com, ipinfo.io). */
 interface GeoLookupResponse {
   city?: unknown

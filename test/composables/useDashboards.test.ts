@@ -169,9 +169,71 @@ describe('useDashboards', () => {
       d.id
     )
     expect(arranging.value).toEqual([]) // a literal placement is not a composition
-    expect(tidyLayout(d.id)).toBeGreaterThan(0)
+    expect(tidyLayout(d.id).moved).toBeGreaterThan(0)
     expect(arranging.value).toEqual(expect.arrayContaining([a!.id, b!.id]))
     clearChoreography()
+  })
+
+  it('tidyLayout refuses a screen the user arranged by hand, until it is composed again', () => {
+    // The guard that stops the Copilot re-tiling somebody's own layout. Without it,
+    // adding one widget to a hand-built screen silently rebuilds the whole thing.
+    const { addDashboard, addWidget, applyAutoLayout, tidyLayout, updateWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+
+    // A fresh screen composes freely.
+    expect(tidyLayout(d.id).skipped).toBe(false)
+
+    // Renaming/locking is not arranging…
+    updateWidget(d.id, a!.id, { title: 'Chart' })
+    expect(d.handArranged).toBeFalsy()
+    // …dragging is.
+    updateWidget(d.id, a!.id, { fx: 0.2, fy: 0.2 })
+    expect(d.handArranged).toBe(true)
+
+    const pinned = { fx: b!.fx, fy: b!.fy, fw: b!.fw, fh: b!.fh }
+    expect(tidyLayout(d.id)).toEqual({ moved: 0, skipped: true })
+    expect(b).toMatchObject(pinned) // nothing moved
+
+    // `force` is the explicit ask, and composing hands automatic tidying back.
+    expect(tidyLayout(d.id, { force: true }).moved).toBeGreaterThan(0)
+    expect(d.handArranged).toBe(false)
+    expect(tidyLayout(d.id).skipped).toBe(false)
+
+    // The toolbar's Arrange is the other way back: it clears the flag too.
+    updateWidget(d.id, a!.id, { fw: 0.2 })
+    expect(d.handArranged).toBe(true)
+    applyAutoLayout('grid', d.id)
+    expect(d.handArranged).toBe(false)
+
+    // …even when it has nothing to move: a screen that already matches the
+    // composition IS composed, and must not stay flagged as hand-arranged.
+    updateWidget(d.id, a!.id, { fx: a!.fx })
+    d.handArranged = true
+    expect(applyAutoLayout('grid', d.id)).toBe(0)
+    expect(d.handArranged).toBe(false)
+  })
+
+  it('a resize or a phone swap also counts as arranging the screen', () => {
+    const { addDashboard, addWidget, resizeWidget, swapBoxes, tidyLayout, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+
+    const d1 = addDashboard()
+    addWidget(d1.id)
+    addWidget(d1.id)
+    resizeWidget(d1.id, d1.widgets[0]!.id, 400, 300)
+    expect(d1.handArranged).toBe(true)
+
+    const d2 = addDashboard()
+    addWidget(d2.id)
+    addWidget(d2.id)
+    tidyLayout(d2.id)
+    expect(d2.handArranged).toBe(false)
+    swapBoxes(d2.id, d2.widgets[0]!.id, d2.widgets[1]!.id)
+    expect(d2.handArranged).toBe(true)
   })
 
   it('tidyLayout fills the canvas with a single widget (applyAutoLayout refuses)', () => {
@@ -184,7 +246,7 @@ describe('useDashboards', () => {
     const [only] = d.widgets
     arrangeWidgets([{ id: only!.id, fx: 0.05, fy: 0.05, fw: 0.3, fh: 0.3 }], d.id)
     expect(applyAutoLayout('auto', d.id)).toBe(0)
-    expect(tidyLayout(d.id)).toBe(1)
+    expect(tidyLayout(d.id)).toEqual({ moved: 1, skipped: false })
     expect(only!.fw).toBeGreaterThan(0.98)
     expect(only!.fh).toBeGreaterThan(0.98)
   })

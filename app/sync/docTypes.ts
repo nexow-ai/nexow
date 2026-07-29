@@ -244,6 +244,10 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-toolbar-offset',
   'nexow-header-autohide',
   'nexow-resize-neighbors',
+  // Newest device sign-in this account has already been alerted about (Settings →
+  // Devices). Replicated ON PURPOSE and not device-local: it is what stops every
+  // device the account owns from independently announcing the same new phone.
+  'nexow-devices-seen-at',
   'nexow-widget-chat-prefs',
   'nexow-ai-mode',
   'nexow-ai-model',

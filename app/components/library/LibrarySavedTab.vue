@@ -162,13 +162,15 @@ async function onPublish(meta: ShareMeta) {
     },
     description: meta.description,
     category: meta.category,
+    subcategory: meta.subcategory,
     tags: meta.tags,
     connectors,
     parentAssetId: entry.origin?.assetId ?? null,
     body: meta.body,
     shareToFeed: meta.shareToFeed,
     priceUsdc: meta.priceUsdc,
-    sellerWallet: meta.sellerWallet
+    sellerWallet: meta.sellerWallet,
+    media: meta.media
   })
   if (error || !result) {
     if (error === 'notSignedIn') openAuth('email')

@@ -87,13 +87,15 @@ async function onPublish(meta: ShareMeta) {
     payload: { kind: 'screen', ...entry.screen, title: entry.title },
     description: meta.description,
     category: meta.category,
+    subcategory: meta.subcategory,
     tags: meta.tags,
     connectors: detectPayloadConnectors([entry.screen]),
     parentAssetId: entry.origin?.assetId ?? null,
     body: meta.body,
     shareToFeed: meta.shareToFeed,
     priceUsdc: meta.priceUsdc,
-    sellerWallet: meta.sellerWallet
+    sellerWallet: meta.sellerWallet,
+    media: meta.media
   })
   if (error || !result) {
     if (error === 'notSignedIn') openAuth('email')

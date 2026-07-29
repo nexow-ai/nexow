@@ -1,6 +1,6 @@
 export type SettingsTab = 'general' | 'shortcuts' | 'security' | 'devices'
 
-function isSettingsTab(s: string): s is SettingsTab {
+export function isSettingsTab(s: string): s is SettingsTab {
   return s === 'general' || s === 'shortcuts' || s === 'security' || s === 'devices'
 }
 

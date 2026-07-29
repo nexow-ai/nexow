@@ -15,7 +15,7 @@ import type { CommunityFeedItem } from '~/types/profileFeed'
 
 type CommunityTab = 'discover' | 'you' | 'dao'
 
-const { communityOpen, communityActiveTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
+const { communityOpen, communityActiveTab, communityUrlTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
 // The Widgets filter chip links out to the Marketplace panel (the browsable
 // widget catalogue) instead of filtering the feed in place.
 const { openMarketplace } = useMarketplacePanel()
@@ -95,13 +95,16 @@ const view = ref<FeedView>('explore')
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
-// Deep-link: /?panel=community&tab=<tab>[&view=<filter>][&post=<id>] mirrors
-// the open panel, active tab, content view and Explore anchor so a refresh, a
-// shared link, or coming BACK from a full profile/post page lands on the same
-// view — without this, leaving the feed for a profile page loses your place.
-// The URL is read once at setup — before the writer below runs — so a shared
-// link wins over the persisted closed state; afterwards state is the source of
-// truth.
+// Deep-link: /?community=<tab>[&view=<filter>][&post=<id>] mirrors the open
+// panel, active tab, content view and Explore anchor so a refresh, a shared link,
+// or coming BACK from a full profile/post page lands on the same view — without
+// this, leaving the feed for a profile page loses your place.
+//
+// The panel key and the tab belong to the shared deep-link engine (which owns one
+// key per surface for the whole app); what stays HERE is `view` and `post`, which
+// only mean something while the feed is showing. The tab is published to the
+// engine through `communityUrlTab` below, so the key still has exactly one writer.
+// The pre-bare-key form (/?panel=community&tab=…) is still read.
 const route = useRoute()
 const router = useRouter()
 const URL_TABS: readonly CommunityTab[] = ['discover', 'you', 'dao']
@@ -130,9 +133,16 @@ function applyRequestedTab(requested: string) {
   }
 }
 
-if (import.meta.client && route.path === '/' && route.query.panel === 'community') {
+const linkedCommunity = computed(() => {
+  if (route.path !== '/') return null
+  if ('community' in route.query) return String(route.query.community ?? '')
+  if (route.query.panel === 'community') return String(route.query.tab ?? '')
+  return null
+})
+
+if (import.meta.client && linkedCommunity.value !== null) {
   communityOpen.value = true
-  applyRequestedTab(String(route.query.tab ?? ''))
+  applyRequestedTab(linkedCommunity.value)
   const requestedView = String(route.query.view ?? '')
   if ((URL_VIEWS as readonly string[]).includes(requestedView)) view.value = requestedView as FeedView
   const requestedPost = String(route.query.post ?? '')
@@ -150,9 +160,14 @@ const urlTab = computed(() =>
   tab.value === 'discover' && scope.value !== 'discover' ? scope.value : tab.value
 )
 
+// Publish the tab to the deep-link engine, which writes the `community` key.
+watch(urlTab, (current) => {
+  communityUrlTab.value = current
+}, { immediate: true })
+
 watch(
-  () => [communityOpen.value, urlTab.value, route.path, view.value, exploreFocus.value] as const,
-  ([open, current, path, currentView, focusedPost]) => {
+  () => [communityOpen.value, route.path, view.value, exploreFocus.value] as const,
+  ([open, path, currentView, focusedPost]) => {
     if (!import.meta.client) return
     if (path !== '/') {
       if (open) closeCommunity()
@@ -161,28 +176,14 @@ watch(
     const feedTab = tab.value === 'discover'
     // 'explore' is the default view → only non-default views hit the URL; the
     // Explore anchor only makes sense while the mosaic view is active.
-    const nextView = feedTab && currentView !== 'explore' ? currentView : undefined
-    const nextPost = feedTab && currentView === 'explore' && focusedPost ? focusedPost : undefined
+    const nextView = open && feedTab && currentView !== 'explore' ? currentView : undefined
+    const nextPost = open && feedTab && currentView === 'explore' && focusedPost ? focusedPost : undefined
     const query = { ...route.query }
-    if (open) {
-      if (
-        query.panel === 'community' && query.tab === current
-        && (query.view ?? undefined) === nextView && (query.post ?? undefined) === nextPost
-      ) return
-      query.panel = 'community'
-      query.tab = current
-      if (nextView) query.view = nextView
-      else delete query.view
-      if (nextPost) query.post = nextPost
-      else delete query.post
-    } else if (query.panel === 'community') {
-      delete query.panel
-      delete query.tab
-      delete query.view
-      delete query.post
-    } else {
-      return
-    }
+    if ((query.view ?? undefined) === nextView && (query.post ?? undefined) === nextPost) return
+    if (nextView) query.view = nextView
+    else delete query.view
+    if (nextPost) query.post = nextPost
+    else delete query.post
     // The URL is a cosmetic mirror of panel state — a failed/aborted replace
     // (redundant navigation, torn-down test environment) must never surface
     // as an unhandled rejection.

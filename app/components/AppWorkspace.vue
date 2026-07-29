@@ -125,4 +125,9 @@ watch(
        are transient and numerous, so they hand a request to this host instead of
        each carrying a modal. -->
   <MarketplaceShareHost />
+
+  <!-- One listing as its own page (`/?market=<asset-id>`). Mounted at the root,
+       not inside the Marketplace panel: the link has to open over whatever you
+       were doing — including a closed panel, and a signed-out visit. -->
+  <MarketplaceAssetPage />
 </template>

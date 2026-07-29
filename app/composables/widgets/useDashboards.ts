@@ -131,6 +131,13 @@ export interface Dashboard {
   // that aren't listed (a box added later, or on another device) fall in behind
   // the arranged ones in reading order; see orderFlowItems.
   mobileOrder?: string[]
+  // The user has personally arranged this screen — they dragged, resized or
+  // swapped a box on it. It exists so the Copilot's automatic composition can
+  // STOP: adding a widget to a screen someone laid out by hand must not re-tile
+  // their work, and locking every box one by one is not a discoverable opt-out.
+  // Cleared by an explicit compose (the toolbar's Arrange, or asking the Copilot
+  // to arrange), which is the user handing the layout back.
+  handArranged?: boolean
 }
 
 /**
@@ -222,6 +229,11 @@ function projectMemberToCanvas(group: Group, member: Widget): FracGeom {
 
 /** Canvas-level occupancy for placement: free widgets (real, so the "split the
  *  largest" fallback can shrink one) plus group boxes (copies, never mutated). */
+/** Does this patch move or resize a box? (Renames, locks and hides do not.) */
+function touchesGeometry(patch: Partial<FracGeom>): boolean {
+  return patch.fx !== undefined || patch.fy !== undefined || patch.fw !== undefined || patch.fh !== undefined
+}
+
 function occupancy(d: Dashboard): FracGeom[] {
   return [
     ...d.widgets.filter((w) => !w.groupId),
@@ -1001,10 +1013,21 @@ export function useDashboards() {
    *
    * Unlike the toolbar tool this also fills a screen holding a SINGLE box, which
    * is the difference between one generated widget floating in a card-sized slot
-   * and one generated widget that owns the screen. Returns how many boxes moved.
+   * and one generated widget that owns the screen.
+   *
+   * And unlike the toolbar tool it REFUSES a screen the user arranged by hand:
+   * an automatic tidy is a helpful default on a screen nobody has composed, and
+   * vandalism on one somebody did. `skipped` says which happened, so the Copilot
+   * can tell the user their layout was left alone rather than silently adding a
+   * widget into a gap. `force` is the explicit ask ("arrange my dashboard").
    */
-  function tidyLayout(dashboardId?: string, style: LayoutStyle = 'auto'): number {
-    return applyAutoLayout(style, dashboardId, { single: true })
+  function tidyLayout(
+    dashboardId?: string,
+    opts?: { style?: LayoutStyle, force?: boolean }
+  ): { moved: number, skipped: boolean } {
+    const d = getDashboard(dashboardId)
+    if (d?.handArranged && !opts?.force) return { moved: 0, skipped: true }
+    return { moved: applyAutoLayout(opts?.style ?? 'auto', dashboardId, { single: true }), skipped: false }
   }
 
   /**
@@ -1045,6 +1068,13 @@ export function useDashboards() {
       const target = byId.get(p.id)
       return !!target && !same(target, p)
     })
+    // Composing the screen hands the layout back: whatever the user had arranged
+    // by hand is gone now, so automatic tidies are welcome again until they move
+    // something themselves. This is the ONLY way to clear the flag, which makes
+    // "Arrange layout" (or asking the Copilot to arrange) the discoverable reset.
+    // Cleared BEFORE the no-op bail: a screen that already matches the composition
+    // is composed, whether or not this call had to move anything to prove it.
+    d.handArranged = false
     if (!moved.length) return 0
 
     if (opts?.snapshot !== false) snapshot()
@@ -1074,6 +1104,7 @@ export function useDashboards() {
     const b = find(bId)
     if (!a || !b || a.locked || b.locked) return
     snapshot()
+    d.handArranged = true
     const tmp = { fx: a.fx, fy: a.fy, fw: a.fw, fh: a.fh }
     Object.assign(a, { fx: b.fx, fy: b.fy, fw: b.fw, fh: b.fh })
     Object.assign(b, tmp)
@@ -1434,6 +1465,9 @@ export function useDashboards() {
     const w = d.widgets.find((w) => w.id === widgetId)
     if (!w) return
     snapshot()
+    // A drag lands here as a geometry patch; a rename/lock/hide does not. Only the
+    // former means "I arranged this screen" (see Dashboard.handArranged).
+    if (touchesGeometry(patch)) d.handArranged = true
     Object.assign(w, patch)
   }
 
@@ -1466,6 +1500,8 @@ export function useDashboards() {
     if (!d || d.locked) return
     const b = bounds()
     if (!b.w || !b.h) return
+    // A hand resize is an arrangement (see Dashboard.handArranged).
+    d.handArranged = true
     const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
     // Compute against the gesture's starting layout so the cascade is stable
     // across frames (the "fixed" far edges don't drift as items move).
@@ -1718,6 +1754,7 @@ export function useDashboards() {
     const group = (d.groups ?? []).find((g) => g.id === groupId)
     if (!group) return
     snapshot()
+    if (touchesGeometry(patch)) d.handArranged = true
     Object.assign(group, patch)
   }
 

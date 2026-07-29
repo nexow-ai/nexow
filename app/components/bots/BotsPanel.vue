@@ -494,11 +494,13 @@ async function onPublishBot(meta: ShareMeta) {
     payload,
     description: meta.description,
     category: meta.category,
+    subcategory: meta.subcategory,
     tags: meta.tags,
     connectors: [payload.source.provider],
     shareToFeed: false,
     priceUsdc: meta.priceUsdc,
-    sellerWallet: meta.sellerWallet
+    sellerWallet: meta.sellerWallet,
+    media: meta.media
   })
   if (error || !result) {
     toast.add({ title: t('marketplace.publish.failed'), icon: 'i-lucide-triangle-alert', color: 'error' })

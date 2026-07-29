@@ -146,3 +146,29 @@ export function nextTipIntervalMs(): number {
 }
 
 export const TIP_TOAST_DURATION_MS = 10_000
+
+/** The conditions the tips plugin checks before surfacing a tip. */
+export interface TipGateInput {
+  /** The user's tips preference. */
+  tipsEnabled: boolean
+  /** Workspace mounted — tips must never fire on the splash or the auth wall. */
+  bootReady: boolean
+  /** Tab is on screen; a tip nobody sees is a tip wasted. */
+  visible: boolean
+  /** The onboarding robot is mid-interview or mid-tour and owns the screen. */
+  onboardingActive: boolean
+}
+
+/**
+ * Whether a tip may be shown right now. Pure so the rules are testable without
+ * driving the plugin's timer loop.
+ *
+ * The onboarding clause is the subtle one: the first tip is armed 1 minute after
+ * boot, but a new account's interview plus tour is ~50s of TYPING before any human
+ * reading or clicking — so without it, virtually every new user gets tips landing
+ * on top of the robot mid-sentence, and another every 1–5 minutes after that.
+ * A blocked tip is re-armed by the caller, so this defers rather than discards.
+ */
+export function canShowTip(s: TipGateInput): boolean {
+  return s.tipsEnabled && s.bootReady && s.visible && !s.onboardingActive
+}
