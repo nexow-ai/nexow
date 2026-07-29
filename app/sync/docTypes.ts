@@ -30,6 +30,9 @@ export type DocCollection =
   | 'widget-data'
   | 'thumbnail' // rendered preview (small JPEG data URL)
   | 'usage' // token-usage events (append-only)
+  // Platform notices (append-only): every badge unlock, promo, tip, alert and error the
+  // platform surfaced. Account history, not chrome — see app/account/noticeDb.ts.
+  | 'notice'
   | 'settings' // one doc per durable localStorage settings key ({ v: string })
   | 'agent' // Agent records
   | 'agent-memory' // per-agent persistent memory (doc_id = agent id, { text, updatedAt })
@@ -136,6 +139,10 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   state: 3000,
   thumbnail: 5000,
   usage: 3000,
+  // Rare (a handful per session) and each row is a fact about the account's history, so
+  // there is nothing to coalesce and little to save by waiting — but it is never
+  // interactive-urgent either: nobody is watching for it to land.
+  notice: 1000,
   'bots-stash': 500,
   meta: 500
 }
@@ -171,6 +178,10 @@ export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCol
   'copilot',
   'connection',
   'bots-stash',
+  // Notices look telemetry-shaped but are not: a badge unlock the user was told about
+  // once and never again is unrecoverable if its write dies with the tab, and the
+  // volume (a few rows a session) makes journalling them free.
+  'notice',
   'meta'
 ])
 
@@ -203,8 +214,33 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-shortcut-overrides',
   'nexow-panels-hidden',
   'nexow-panel-button-labels',
+  // Panel BEHAVIOUR (Settings → General: the switcher, overlay mode, resize handles)
+  // and the rail's auto-hide. Per-account preferences that windowScope.ts already
+  // documents as "stay in localStorage and keep syncing" — they were only ever half
+  // of that, because nothing listed them here. Panel WIDTHS stay per-window.
+  'nexow-panels-switcher',
+  'nexow-panels-overlay',
+  'nexow-panels-resizable',
+  'nexow-workspace-rail-autohide',
+  // The dock pill, whose own docstring calls it "a per-account preference": which
+  // shortcuts it hosts, its button size, its position fraction along the edge,
+  // whether it folds when idle and whether it renders at all. The toolbar's
+  // equivalents below have replicated since the rewrite; the dock replaced the
+  // floating action dock after it and was never added.
+  'nexow-dock-items',
+  'nexow-dock-pos',
+  'nexow-dock-size',
+  'nexow-dock-autohide',
+  'nexow-dock-visible',
   'nexow-toolbar-hidden',
   'nexow-toolbar-tray-visible',
+  // The tray's ring position ({ edge, pos } — a fraction of the travel, so it means
+  // the same thing on any screen). The key was renamed '-offset' → '-pos' when the
+  // tray gained the four-edge ring, and only the device-local half of the inventory
+  // was updated: the replicated entry kept pointing at a key nothing writes any more,
+  // so the position quietly stopped following the account while the applier below
+  // still had a live re-apply hook for it. LEGACY '-offset' stays so old docs drain.
+  'nexow-toolbar-pos',
   'nexow-toolbar-offset',
   'nexow-header-autohide',
   'nexow-resize-neighbors',
@@ -216,10 +252,15 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-copilot-crt',
   'nexow-copilot-active',
   'nexow-copilot-tab',
+  // The open thread tabs. Replicated for the same reason as the active pointer (a
+  // fresh device opens where you left off) and, like it, deliberately NOT re-applied
+  // live — see the applier in supabase-auth.client.ts.
+  'nexow-copilot-tabs',
   // Once-per-account flags (not once-per-device): the post-signup tour, and what
   // the robot's interview collected (so a replay greets you by name).
   'nexow-onboarding-seen',
-  'nexow-onboarding-answers'
+  'nexow-onboarding-answers',
+  'nexow-tips-enabled'
 ])
 
 /** Per-venue browser-direct flags ('nexow:<key>-direct') and per-theme records
