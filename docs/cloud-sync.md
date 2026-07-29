@@ -80,6 +80,7 @@ cache.ts      in-memory working set (cloud mode's "IndexedDB"), watermark
 outbox.ts     debounced batched upserts; per-write account stamp; retry/backoff
 replicator.ts hydration, the realtime feed, delta pulls, remote-apply fan-out
 layoutSync.ts the workspace layout's DEDICATED path (see Layout below)
+liveChannel.ts the per-user realtime channel survival kit (see Wake recovery)
 localMirror.ts the localStorage interception seam (see below)
 shred.ts      workspaces blob ↔ tree+screen docs; BackupBundle ↔ docs
 cloudDb.ts    the cloud driver behind app/widgets/db's 40-function surface
@@ -215,6 +216,43 @@ immediately. Auth itself needs no help — GoTrueClient refreshes on visibility 
 supabase-js hands the fresh token to realtime. Delta pulls that FAIL now also retry
 on capped backoff instead of stranding the rows their event announced.
 
+**Every per-user channel gets the same four properties** — unique topic per
+subscribe, generation guard, capped-backoff resubscribe, and gap recovery on rejoin
+and on wake. `app/sync/liveChannel.ts` packages them for the feeds that had none
+(`bot_runs`, `agent_deployments`, `agent_runs`); the replicator, layout sync,
+bot-signals and build-jobs channels hand-roll the same shape because each has extra
+state to guard. The rule for a new channel: realtime does not replay what it missed,
+so rejoining is only half the job — something has to go and ASK.
+
+**A new widget is two halves on two channels.** Creating a widget writes a layout
+entry (`workspace_layouts`) and, once the user talks to it, `widget` / `widget-chat`
+/ `widget-version` docs (`user_docs`). Those travel over independent channels with
+different debounce tiers, so a second device routinely holds one before the other.
+The consequences are handled explicitly:
+
+- **Docs before layout** used to be *destructive*, not merely invisible. Orphan
+  recovery (Library panel) archives and then DELETES every widget record whose id the
+  current layout doesn't mention — so sweeping in that window tombstoned the widget
+  another device had just built, and the tombstones replicated back and emptied it
+  there too. `recoverOrphanWidgets` now refuses to run unless the doc cache is fully
+  hydrated, no gesture is parking an adoption, and a **fresh** read of the
+  authoritative layout row succeeded (`ensureLayoutFresh`). A failed read means do
+  nothing: a missed orphan costs a stray record, a wrong sweep costs the user's work.
+- **Layout before docs** renders the welcome hero until the docs land, then repairs
+  through the per-id `widgets` store ping → `hydrateWidgetThread` (the
+  `widget-applier` plugin drives this even when no panel is mounted). Revealing a
+  conversation is no longer gated on `isLocked` — the lock is a *layout* lock, and
+  gating it left a locked widget showing an empty hero forever.
+- **Build state** rides `widget_build_jobs` on its own channel, which now has the
+  same survival kit (unique topic per subscribe, generation guard, backoff
+  resubscribe, refetch on rejoin, wake). Bare, it froze on a backgrounded phone:
+  either every later build was invisible or a finished one span forever.
+- **The build ack waits for durability.** `ackTurn` marks the job done and the sweep
+  only rescues queued/expired jobs — so acking while the docs were still in the
+  outbox meant a tab that died in that window lost the turn with the server believing
+  it was safe. The ack now flushes first and is skipped entirely if the flush fails,
+  letting the lease expire so the sweep re-runs the turn.
+
 **Widget chat merge semantics.** The thread is per-message docs, but `setWidgetChat`
 receives the caller's WHOLE thread — and a stale local copy (reconcile is blocked
 while a local turn is generating) must not delete turns another device appended.
@@ -283,6 +321,29 @@ byte-identical payloads, and the replicator drops rows whose data is unchanged �
 the marker carries the writing tab's `origin` too. A vault write that FAILED
 announces nothing. A listing whose vault fetch failed keeps the credentials the tab
 already holds rather than blanking a working venue on one flaky request.
+
+**The refresh must be newer than the news.** `refreshVaultCache` is single-flight, but
+joining an in-flight request is only sound when that request was ISSUED after the
+caller's need arose. A listing already on the wire cannot contain a credential another
+device committed while it was in flight — and adopting its answer marked the brand-new
+connection `credentialsUnavailable`, a flag nothing re-clears once the marker that
+triggered the refresh has been consumed. That is precisely "I added the key on my phone
+and the desktop never got it". Requests now carry an issue timestamp: a caller arriving
+after the current request left CHAINS a fresh one instead of joining it (bursts still
+coalesce onto that follow-up).
+
+**And somebody has to ask again.** The vault was the one sync surface with no recovery
+path — a failed refresh was logged and forgotten. `syncVaultNow()` owns refresh +
+consumer reload + capped-backoff retry, is what both the `connection` and
+`meta/vault-rev` appliers call, and is registered on the wake hook so a thawed device
+re-reads a vault whose marker was delivered to a dead socket.
+
+**Bulk writers announce explicitly.** Privacy-mode deactivation and the legacy
+migration write secrets through `setVaultSecrets` rather than `vaultCacheSet`, so
+nothing would bump the marker. Both now write the secrets BEFORE the `connection` docs
+(a peer applying the docs refreshes immediately, and would otherwise snapshot a vault
+that did not hold them yet — flagging every connection unusable, permanently) and call
+`announceVaultChange()` so the marker rides the same batch.
 
 ## Account switching
 

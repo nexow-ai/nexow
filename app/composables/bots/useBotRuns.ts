@@ -14,8 +14,8 @@
 // no always-on channel for users who never open the cockpit. Backed by useState so
 // the bridge and the UI share one list; the channel is a module-level singleton.
 
-import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
+import { startLiveChannel, type LiveChannel } from '~/sync/liveChannel'
 import type { FleetCounts } from '~/bots/fleetStats'
 
 export type RunRow = Database['public']['Tables']['bot_runs']['Row']
@@ -28,7 +28,7 @@ const MAX_RUNS = 500
  *  and every bot's sparkline without pulling the whole history. */
 const LOAD_LIMIT = 200
 
-let channel: RealtimeChannel | null = null
+let channel: LiveChannel | null = null
 // Which user the live channel is FILTERED on. An account switch moves the user straight
 // from A to B without passing through null, so a bare `if (channel) return` would leave
 // the channel bound to `user_id=eq.<A>` and Mission Control opened after the switch would
@@ -84,19 +84,26 @@ export function useBotRuns() {
     if (channel && channelUserId === userId) return
     if (channel) stop() // switching accounts — the old channel is filtered on the old user
     channelUserId = userId
-    channel = supabase
-      .channel(`bot-runs:${userId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'bot_runs', filter: `user_id=eq.${userId}` },
-        (payload) => add(payload.new as RunRow)
-      )
-      .subscribe()
+    channel = startLiveChannel({
+      name: `bot-runs:${userId}`,
+      client: supabase as unknown as Parameters<typeof startLiveChannel>[0]['client'],
+      bind: (ch) =>
+        ch.on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'bot_runs', filter: `user_id=eq.${userId}` },
+          (payload) => add(payload.new as RunRow)
+        ),
+      // Runs are append-only and this feed only ever ADDS, so a dropped socket loses
+      // rows outright — re-read the recent window on every rejoin and on wake.
+      onResync: () => {
+        if (channelUserId === userId) void load()
+      }
+    })
   }
 
   function stop() {
     if (channel) {
-      void supabase.removeChannel(channel)
+      channel.stop()
       channel = null
       channelUserId = null
     }
