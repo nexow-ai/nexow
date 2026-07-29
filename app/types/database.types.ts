@@ -1538,6 +1538,146 @@ export interface Database {
         }
         Relationships: []
       }
+      // Settings → Devices (0086). Owner-readable, service-role-written: every
+      // location/IP column is derived from the request, so no client Update shape.
+      user_devices: {
+        Row: {
+          id: string
+          user_id: string
+          device_key: string
+          platform: string | null
+          device_type: string | null
+          os_version: string | null
+          browser: string | null
+          browser_version: string | null
+          user_agent: string | null
+          last_ip: string | null
+          last_city: string | null
+          last_region: string | null
+          last_country: string | null
+          last_country_code: string | null
+          last_latitude: number | null
+          last_longitude: number | null
+          last_timezone: string | null
+          last_org: string | null
+          first_seen_at: string
+          last_seen_at: string
+          last_login_at: string
+          login_count: number
+          revoked_at: string | null
+          revoked_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          device_key: string
+          platform?: string | null
+          device_type?: string | null
+          os_version?: string | null
+          browser?: string | null
+          browser_version?: string | null
+          user_agent?: string | null
+          last_ip?: string | null
+          last_city?: string | null
+          last_region?: string | null
+          last_country?: string | null
+          last_country_code?: string | null
+          last_latitude?: number | null
+          last_longitude?: number | null
+          last_timezone?: string | null
+          last_org?: string | null
+          first_seen_at?: string
+          last_seen_at?: string
+          last_login_at?: string
+          login_count?: number
+          revoked_at?: string | null
+          revoked_reason?: string | null
+        }
+        Update: {
+          platform?: string | null
+          device_type?: string | null
+          os_version?: string | null
+          browser?: string | null
+          browser_version?: string | null
+          user_agent?: string | null
+          last_ip?: string | null
+          last_city?: string | null
+          last_region?: string | null
+          last_country?: string | null
+          last_country_code?: string | null
+          last_latitude?: number | null
+          last_longitude?: number | null
+          last_timezone?: string | null
+          last_org?: string | null
+          last_seen_at?: string
+          last_login_at?: string
+          login_count?: number
+          revoked_at?: string | null
+          revoked_reason?: string | null
+        }
+        Relationships: []
+      }
+      user_device_logins: {
+        Row: {
+          id: string
+          user_id: string
+          device_id: string
+          occurred_at: string
+          kind: string
+          ip: string | null
+          city: string | null
+          region: string | null
+          country: string | null
+          country_code: string | null
+          latitude: number | null
+          longitude: number | null
+          timezone: string | null
+          org: string | null
+          user_agent: string | null
+          session_id: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          device_id: string
+          occurred_at?: string
+          kind?: string
+          ip?: string | null
+          city?: string | null
+          region?: string | null
+          country?: string | null
+          country_code?: string | null
+          latitude?: number | null
+          longitude?: number | null
+          timezone?: string | null
+          org?: string | null
+          user_agent?: string | null
+          session_id?: string | null
+        }
+        // Append-only: the trim trigger is the only thing that ever removes a row.
+        Update: never
+        Relationships: []
+      }
+      user_ip_blocks: {
+        Row: {
+          id: string
+          user_id: string
+          ip: string
+          note: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          ip: string
+          note?: string | null
+          created_at?: string
+        }
+        Update: never
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
