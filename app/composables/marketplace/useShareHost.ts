@@ -15,7 +15,7 @@
 // would otherwise be a small mystery.
 
 import type { AssetKind, AssetOrigin, AssetPayload } from '~/marketplace/assetTypes'
-import { captureScreen, captureWorkspacePayload, countWidgets } from '~/marketplace/capture'
+import { countWidgets } from '~/marketplace/capture'
 import { detectPayloadConnectors, detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
@@ -62,8 +62,8 @@ export function useShareHost() {
   const { requireAccount, originIsMine } = useShareDialog()
   const { t } = useI18n({ useScope: 'global' })
   const { saveWidgetToLibrary } = useWidgetLibrary()
-  const { saveScreen } = useScreenLibrary()
-  const { saveWorkspace } = useWorkspaceLibrary()
+  const { saveScreen, stampScreenOrigin } = useScreenLibrary()
+  const { saveWorkspace, stampWorkspaceOrigin } = useWorkspaceLibrary()
 
   /** Open the dialog on an already-built request. */
   function share(next: ShareRequest) {
@@ -72,16 +72,18 @@ export function useShareHost() {
     open.value = true
   }
 
+  /** Close the dialog. The request is deliberately LEFT in place: clearing it would
+   *  unmount the modal mid-transition and the dialog would vanish rather than close.
+   *  The next `share()` overwrites it. */
   function close() {
     open.value = false
-    request.value = null
   }
 
   /**
-   * Share a widget that is live on the canvas. Archives it to the library first
-   * (the same call the canvas already makes when sharing to the feed), because the
-   * library entry is what carries the widget's version history and its origin
-   * stamp.
+   * Share a widget that is live on the canvas. Archives it to the library first,
+   * because the library entry — not the canvas box — is what carries the widget's
+   * version history and its origin stamp. (The canvas already archived on its way
+   * into the old feed-post flow, for the same reason.)
    */
   async function shareCanvasWidget(widget: { id: string; title: string }) {
     if (!requireAccount()) return
@@ -124,72 +126,73 @@ export function useShareHost() {
     })
   }
 
-  /** Share a screen straight off its tab. Files a library copy to hold provenance. */
+  /**
+   * Share a screen straight off its tab. The library copy is made FIRST and its
+   * payload is what gets shared — capturing a screen walks every widget's code out
+   * of IndexedDB, and doing it once for the record and again for the listing would
+   * read the whole screen twice for no reason. A failed save stops the share
+   * rather than falling back to a provenance-less one: silently forking a new
+   * lineage every time is worse than saying the save failed.
+   */
   async function shareLiveScreen(dashboard: Dashboard) {
     if (!requireAccount()) return
-    const captured = await captureScreen(dashboard).catch(() => null)
-    if (!captured) {
+    const entry = await saveScreen(dashboard).catch(() => null)
+    if (!entry) {
       notify({ level: 'info', title: t('library.screens.nothingToSave') })
       return
     }
-    const entry = await saveScreen(dashboard).catch(() => null)
-    const { stampScreenOrigin } = useScreenLibrary()
     share({
       kind: 'screen',
       title: dashboard.name,
-      widgetCount: captured.widgets.length,
-      origin: entry?.origin ?? null,
+      widgetCount: entry.screen.widgets.length,
+      origin: entry.origin ?? null,
       build: () => ({
-        payload: { kind: 'screen', ...captured, title: dashboard.name } as AssetPayload,
-        connectors: detectPayloadConnectors([captured])
+        payload: { kind: 'screen', ...entry.screen, title: dashboard.name } as AssetPayload,
+        connectors: detectPayloadConnectors([entry.screen])
       }),
-      ...(entry
-        ? {
-            stamp: async (origin, meta) => {
-              await stampScreenOrigin(entry.id, origin, {
-                description: meta.description,
-                category: meta.category,
-                tags: meta.tags
-              }).catch(() => {})
-            },
-            createdNote: t('marketplace.publish.savedCopy')
-          }
-        : {})
+      stamp: async (origin, meta) => {
+        await stampScreenOrigin(entry.id, origin, {
+          description: meta.description,
+          category: meta.category,
+          tags: meta.tags
+        }).catch(() => {})
+      },
+      createdNote: t('marketplace.publish.savedCopy')
     })
   }
 
-  /** Share a whole workspace — every screen in it — from the rail. */
+  /** Share a whole workspace — every screen in it — from the rail. Same
+   *  save-first-then-share-that reasoning as a screen, times N screens. */
   async function shareLiveWorkspace(workspace: Workspace) {
     if (!requireAccount()) return
-    const captured = await captureWorkspacePayload(workspace).catch(() => null)
-    if (!captured) {
+    const entry = await saveWorkspace(workspace).catch(() => null)
+    if (!entry) {
       notify({ level: 'info', title: t('library.workspaces.nothingToSave') })
       return
     }
-    const entry = await saveWorkspace(workspace).catch(() => null)
-    const { stampWorkspaceOrigin } = useWorkspaceLibrary()
     share({
       kind: 'workspace',
       title: workspace.name,
-      widgetCount: countWidgets(captured.screens),
-      screenCount: captured.screens.length,
-      origin: entry?.origin ?? null,
+      widgetCount: countWidgets(entry.screens),
+      screenCount: entry.screens.length,
+      origin: entry.origin ?? null,
       build: () => ({
-        payload: { kind: 'workspace', ...captured } as AssetPayload,
-        connectors: detectPayloadConnectors(captured.screens)
+        payload: {
+          kind: 'workspace',
+          title: workspace.name,
+          ...(workspace.icon ? { icon: workspace.icon } : {}),
+          screens: entry.screens
+        } as AssetPayload,
+        connectors: detectPayloadConnectors(entry.screens)
       }),
-      ...(entry
-        ? {
-            stamp: async (origin, meta) => {
-              await stampWorkspaceOrigin(entry.id, origin, {
-                description: meta.description,
-                category: meta.category,
-                tags: meta.tags
-              }).catch(() => {})
-            },
-            createdNote: t('marketplace.publish.savedCopy')
-          }
-        : {})
+      stamp: async (origin, meta) => {
+        await stampWorkspaceOrigin(entry.id, origin, {
+          description: meta.description,
+          category: meta.category,
+          tags: meta.tags
+        }).catch(() => {})
+      },
+      createdNote: t('marketplace.publish.savedCopy')
     })
   }
 
