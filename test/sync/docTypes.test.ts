@@ -28,7 +28,8 @@ describe('isSettingsDocKey', () => {
       'nexow-copilot-prefs',
       'nexow-copilot-crt',
       'nexow-copilot-active',
-      'nexow-onboarding-seen'
+      'nexow-onboarding-seen',
+      'nexow-onboarding-answers'
     ]) {
       expect(isSettingsDocKey(k), k).toBe(true)
       expect(SETTINGS_DOC_KEYS.has(k), k).toBe(true)

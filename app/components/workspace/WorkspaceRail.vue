@@ -382,7 +382,9 @@ const railVisible = computed(
     :class="docked ? 'w-(--nexow-chrome-bar-size)' : 'w-0'"
   />
 
+  <!-- data-tour: the onboarding spotlight anchors here (app/onboarding/script.ts). -->
   <aside
+    data-tour="rail"
     class="chrome-rail absolute inset-y-0 left-0 z-40 w-(--nexow-chrome-bar-size) overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
     :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
     @contextmenu.prevent.stop="onRailContextMenu"

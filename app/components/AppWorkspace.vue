@@ -62,7 +62,8 @@ watch(
       <div class="relative flex min-h-0 flex-1">
         <WorkspaceRail v-if="!isPhone" />
 
-        <main class="relative min-w-0 flex-1 overflow-hidden">
+        <!-- data-tour: the onboarding spotlight anchors here (app/onboarding/script.ts). -->
+        <main data-tour="canvas" class="relative min-w-0 flex-1 overflow-hidden">
           <!-- Vertical track of workspaces; slides between them. Each workspace
                pane is itself a horizontal track of its screens. Keyed by session
                revision so account switches remount widget runtimes without reload. -->

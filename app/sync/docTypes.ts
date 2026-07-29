@@ -216,8 +216,10 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-copilot-crt',
   'nexow-copilot-active',
   'nexow-copilot-tab',
-  // Once-per-account flags (not once-per-device): the post-signup tour.
-  'nexow-onboarding-seen'
+  // Once-per-account flags (not once-per-device): the post-signup tour, and what
+  // the robot's interview collected (so a replay greets you by name).
+  'nexow-onboarding-seen',
+  'nexow-onboarding-answers'
 ])
 
 /** Per-venue browser-direct flags ('nexow:<key>-direct') and per-theme records
