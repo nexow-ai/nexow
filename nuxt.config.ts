@@ -336,7 +336,71 @@ export default defineNuxtConfig({
         method: 'GET',
         enctype: 'application/x-www-form-urlencoded',
         params: { title: 'title', text: 'text', url: 'url' }
-      }
+      },
+      // Long-press the installed icon (Android launcher, Windows taskbar, macOS
+      // dock) for the four places people actually go. Each is a plain deep link
+      // the existing query-param router already understands (app/deeplink), so
+      // there is no separate entry path to keep working.
+      shortcuts: [
+        {
+          name: 'Copilot',
+          short_name: 'Copilot',
+          description: 'Ask Copilot to build or explain something',
+          url: '/?copilot',
+          icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+        },
+        {
+          name: 'Bots',
+          short_name: 'Bots',
+          description: 'Check your automations and their alerts',
+          url: '/?bots',
+          icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+        },
+        {
+          name: 'Library',
+          short_name: 'Library',
+          description: 'Browse your saved widgets',
+          url: '/?library',
+          icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+        },
+        {
+          name: 'Community',
+          short_name: 'Community',
+          description: 'See what people are building',
+          url: '/?community',
+          icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+        }
+      ],
+      // Open a .json backup or theme WITH Nexow from the OS file manager. The
+      // launch is consumed by app/plugins/native-launch.client.ts, which decides
+      // which importer it belongs to. Chromium desktop only.
+      file_handlers: [
+        {
+          action: '/',
+          accept: { 'application/json': ['.json'] }
+        }
+      ],
+      // web+nexow://?panel=bots — lets a link anywhere on the machine open the
+      // installed app on the right surface. The scheme prefix is mandatory for
+      // non-standard protocols; the query is handed to the same deep-link reader.
+      protocol_handlers: [
+        {
+          protocol: 'web+nexow',
+          url: '/?%s'
+        }
+      ],
+      // Reuse the window that is already open instead of stacking a second copy
+      // every time a shortcut, share or file launch fires.
+      launch_handler: {
+        client_mode: 'navigate-existing'
+      },
+      // A dashboard is usable in both orientations — a phone turned sideways to
+      // read a chart must not be fought. (usePhoneLayout is rotation-stable.)
+      orientation: 'any',
+      id: '/',
+      scope: '/',
+      lang: 'en',
+      categories: ['finance', 'productivity', 'utilities']
     },
     workbox: {
       // Push + notificationclick + pushsubscriptionchange listeners, bolted onto

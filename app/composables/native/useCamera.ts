@@ -33,6 +33,19 @@ export function useCamera() {
   const { isSupported } = useNativeCapabilities()
 
   const cameraSupported = computed(() => isSupported('camera'))
+  /**
+   * Is this a device whose camera the user actually wants pointed at things —
+   * a phone or tablet, rather than a laptop webcam aimed at their face?
+   *
+   * Decides whether "take a photo" is offered at all. A coarse pointer with a
+   * camera is the honest proxy: touch-first hardware essentially always has a
+   * rear camera, and desktops essentially never do.
+   */
+  const handheld = computed(() =>
+    cameraSupported.value
+    && import.meta.client
+    && window.matchMedia?.('(pointer: coarse)').matches === true
+  )
   const cameraActive = ref(false)
   const cameraError = ref<CameraError | null>(null)
   /** Bind to a <video> with ref="videoEl"; start() attaches the stream to it. */
@@ -115,6 +128,7 @@ export function useCamera() {
   return {
     videoEl,
     cameraSupported,
+    handheld,
     cameraActive,
     cameraError,
     startCamera,
