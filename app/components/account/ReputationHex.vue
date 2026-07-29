@@ -38,6 +38,19 @@ const iconClass = computed(() => SIZE_CLASSES[props.size][1])
   clip-path: polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
   background: color-mix(in oklch, var(--ui-bg-elevated) 85%, transparent);
   color: var(--ui-text-dimmed);
+  transition: filter 0.2s ease;
+}
+
+@media (hover: hover) {
+  button:hover > .hex,
+  .group:hover .hex {
+    filter: brightness(1.06);
+  }
+
+  button:active > .hex,
+  .group:active .hex {
+    filter: brightness(0.96);
+  }
 }
 
 .hex--bronze {

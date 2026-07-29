@@ -22,20 +22,6 @@ export interface AchievementTimelineEntry {
   legendary?: boolean
 }
 
-/** Closest locked (or in-progress) badge the wall can tease as "up next". */
-export interface UpcomingBadgeHint {
-  badgeId: string
-  icon: string
-  tier: AchievementTier
-  rare?: boolean
-  legendary?: boolean
-  /** 0..1 toward the next unlock. */
-  progress: number
-  /** Remaining units until the next threshold (display). */
-  remaining: number
-  nextThreshold: number
-}
-
 function lookupIcon(badgeId: string): string {
   return ACHIEVEMENTS.find((a) => a.id === badgeId)?.icon
     ?? RARE_ACHIEVEMENTS.find((a) => a.id === badgeId)?.icon

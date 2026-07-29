@@ -296,7 +296,7 @@ const emptyHint = computed(() => {
     >
       <AccountReputationHex
         :icon="upcoming.icon"
-        :variant="upcoming.legendary ? 'locked' : upcoming.rare ? 'locked' : 'locked'"
+        variant="locked"
         size="sm"
         class="opacity-70 transition-transform duration-200 group-hover:scale-105"
       />

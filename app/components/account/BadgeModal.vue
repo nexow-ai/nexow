@@ -130,6 +130,7 @@ const primaryLabel = computed(() =>
           <button
             type="button"
             class="hex-press relative z-[1] rounded-full p-1 transition-transform duration-200 hover:scale-105 active:scale-95"
+            :class="{ 'hex-press--pop': current.celebrating }"
             :aria-label="t(`account.reputation.achievements.${current.id}.title`)"
           >
             <AccountReputationHex
@@ -256,5 +257,21 @@ const primaryLabel = computed(() =>
 .hex-press:focus-visible {
   outline: 2px solid color-mix(in oklch, var(--ui-primary) 70%, transparent);
   outline-offset: 4px;
+}
+
+.hex-press--pop {
+  animation: hex-pop 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes hex-pop {
+  0% { transform: scale(0.72); opacity: 0.4; }
+  55% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hex-press--pop {
+    animation: none;
+  }
 }
 </style>
