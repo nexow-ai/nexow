@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.7.5](https://github.com/nexow-ai/nexow/compare/v0.7.4...v0.7.5) (2026-07-29)
+
+
+### Bug Fixes
+
+* **account:** restart layout sync after reload-free account switches ([c3d167e](https://github.com/nexow-ai/nexow/commit/c3d167e91151b184345e44f23eac743c4987b566))
+* **community:** open notification posts in a modal instead of navigating ([79c433d](https://github.com/nexow-ai/nexow/commit/79c433d289e7852b8bd2368a3b6e500d3e4ec755))
+* **widgets:** await the connections load before resolving widget data ([026b509](https://github.com/nexow-ai/nexow/commit/026b5094bce188f14fd2b8c1256017bb7e143a88))
+
+
+### Features
+
+* **connections:** add Strava social connector with OAuth pairing ([c91728b](https://github.com/nexow-ai/nexow/commit/c91728b6d8816015dc6323954b3d790ba7da9bef))
+* **connections:** migrate the Polygon.io connector to Massive ([46b2080](https://github.com/nexow-ai/nexow/commit/46b2080bbeeb551763b8c357cf0c4edc02aa4583))
+* **widgets:** options chain, economy and venue REST data surfaces ([71758e2](https://github.com/nexow-ai/nexow/commit/71758e23472013105cf6ebf382bf31dfd638abd2))
+
 ## [0.7.4](https://github.com/nexow-ai/nexow/compare/v0.7.3...v0.7.4) (2026-07-28)
 
 
