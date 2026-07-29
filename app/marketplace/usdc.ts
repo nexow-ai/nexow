@@ -109,3 +109,14 @@ export function explorerTxUrl(signature: string, cluster: 'mainnet-beta' | 'devn
   const suffix = cluster === 'mainnet-beta' ? '' : `?cluster=${cluster}`
   return `https://solscan.io/tx/${signature}${suffix}`
 }
+
+/** Explorer link for a WALLET. A listing page names the address a purchase pays;
+ *  being able to look it up is what makes that claim checkable rather than a
+ *  string on a page. */
+export function explorerAddressUrl(
+  address: string,
+  cluster: 'mainnet-beta' | 'devnet' = 'mainnet-beta'
+): string {
+  const suffix = cluster === 'mainnet-beta' ? '' : `?cluster=${cluster}`
+  return `https://solscan.io/account/${address}${suffix}`
+}

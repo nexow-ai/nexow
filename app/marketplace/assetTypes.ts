@@ -276,6 +276,79 @@ export function isLockedPreview(preview: unknown): boolean {
 }
 
 // ---------------------------------------------------------------------------------
+// Media — what a listing SHOWS
+// ---------------------------------------------------------------------------------
+
+/**
+ * One item of a listing's gallery: a screenshot or a demo clip.
+ *
+ * URLs, not uploads. The payload boundary this whole module exists to keep ("code
+ * only, never prompts") is narrow and well-defended precisely because nothing large
+ * or opaque travels through it; letting authors push binaries into the same table
+ * would be a second, much wider boundary. The server additionally refuses anything
+ * that isn't https — these render straight into <img>/<video>.
+ */
+export interface AssetMedia {
+  type: 'image' | 'video'
+  url: string
+  caption?: string
+}
+
+/** Most items an author may attach (mirrors the server sanitizer's cap). */
+export const MAX_ASSET_MEDIA = 8
+
+/** True for a URL a listing page may safely render. https only — the one input
+ *  here that could otherwise become script. */
+export function isMediaUrl(value: string): boolean {
+  return /^https:\/\/[^\s<>"']{3,1000}$/.test((value ?? '').trim())
+}
+
+/** Guess an item's kind from its URL, so pasting a link is the whole interaction.
+ *  Extension first, then the handful of hosts that serve video without one. */
+export function mediaTypeOf(url: string): 'image' | 'video' {
+  const clean = (url ?? '').trim().toLowerCase().split(/[?#]/)[0] ?? ''
+  if (/\.(mp4|webm|mov|m4v|ogv)$/.test(clean)) return 'video'
+  if (/(youtube\.com|youtu\.be|vimeo\.com|loom\.com)/.test(clean)) return 'video'
+  return 'image'
+}
+
+/** Narrow a media array off the wire, dropping anything unusable rather than
+ *  failing the whole page for one bad entry. */
+export function parseAssetMedia(value: unknown): AssetMedia[] {
+  if (!Array.isArray(value)) return []
+  const out: AssetMedia[] = []
+  for (const raw of value) {
+    if (!isObject(raw)) continue
+    const url = str(raw.url).trim()
+    if (!isMediaUrl(url)) continue
+    const caption = str(raw.caption).trim()
+    out.push({
+      type: raw.type === 'video' ? 'video' : 'image',
+      url,
+      ...(caption ? { caption } : {})
+    })
+    if (out.length >= MAX_ASSET_MEDIA) break
+  }
+  return out
+}
+
+/**
+ * A watchable embed URL for the players that only work in an iframe. YouTube,
+ * Vimeo and Loom links are what people actually have for a demo, and none of them
+ * play in a <video> tag; everything else stays a direct file the tag can handle.
+ */
+export function videoEmbedUrl(url: string): string | null {
+  const raw = (url ?? '').trim()
+  const youtube = raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,20})/)
+  if (youtube?.[1]) return `https://www.youtube.com/embed/${youtube[1]}`
+  const vimeo = raw.match(/vimeo\.com\/(?:video\/)?(\d{6,12})/)
+  if (vimeo?.[1]) return `https://player.vimeo.com/video/${vimeo[1]}`
+  const loom = raw.match(/loom\.com\/(?:share|embed)\/([\da-f]{16,40})/i)
+  if (loom?.[1]) return `https://www.loom.com/embed/${loom[1]}`
+  return null
+}
+
+// ---------------------------------------------------------------------------------
 // Provenance
 // ---------------------------------------------------------------------------------
 

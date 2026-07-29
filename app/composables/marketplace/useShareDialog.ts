@@ -6,12 +6,14 @@
 // address lookup — and drift. There is exactly one right answer to each, so it
 // lives here and every surface asks for it.
 
-import type { AssetOrigin } from '~/marketplace/assetTypes'
+import type { AssetMedia, AssetOrigin } from '~/marketplace/assetTypes'
 
 /** What the share dialog emits — the same shape whatever is being shared. */
 export interface ShareMeta {
   description: string
   category: string
+  /** Free text under the category — what this is, in the author's words. */
+  subcategory: string
   tags: string[]
   body: string
   shareToFeed: boolean
@@ -19,6 +21,8 @@ export interface ShareMeta {
   priceUsdc: number
   /** Empty on a free listing. */
   sellerWallet: string
+  /** Screenshots / demo clips shown on the listing page. */
+  media: AssetMedia[]
 }
 
 export function useShareDialog() {

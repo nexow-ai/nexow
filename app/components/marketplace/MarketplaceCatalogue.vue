@@ -46,6 +46,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { browse, connectors: browseConnectors } = useMarketplaceAssets()
 const { installOrPrice } = useAssetInstall()
 const { userId } = useAuth()
+const entitlements = useEntitlements()
 
 const PAGE = 24
 
@@ -134,7 +135,7 @@ watch(kind, () => {
 // Another surface can send someone straight to a shelf ("browse themes" from the
 // Themes panel, "my sales" from a toast). The request is consumed once so it does
 // not re-hijack the tab on every reopen.
-const { marketplaceTab } = useMarketplacePanel()
+const { marketplaceTab, marketplaceKind, openMarketItem } = useMarketplacePanel()
 watch(
   marketplaceTab,
   (requested) => {
@@ -147,9 +148,31 @@ watch(
   { immediate: true }
 )
 
+// Publish the visible shelf so the URL can mirror it (`/?marketplace=theme`).
+watch(kind, (next) => {
+  marketplaceKind.value = next
+}, { immediate: true })
+
 onMounted(() => {
   void fetchPage(true)
   void loadConnectors()
+  entitlements.bind()
+})
+
+// A purchase settled anywhere — another tab, another device, the listing page in
+// front of this one — unlocks its card here without a reload. Entitlement is per
+// LINEAGE, so a bought root unlocks every one of that author's versions on screen.
+watch(entitlements.rev, () => {
+  let touched = false
+  for (const row of rows.value) {
+    if (row.owned || !entitlements.owns(row.rootId)) continue
+    row.owned = true
+    previewCache.delete(row.assetId)
+    touched = true
+  }
+  // The locked cards were showing a stripped preview; only a refetch has the real
+  // one (a widget's code, a theme's look) to put in its place.
+  if (touched) void fetchPage(true)
 })
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
@@ -508,10 +531,19 @@ const addLabel = computed<Record<AssetKind, string>>(() => ({
               v-if="isLocked(row)"
               class="flex items-center gap-2.5 border-b border-default bg-primary/5 p-2.5"
             >
+              <!-- The author's own cover shot, when they gave one: the whole point
+                   of a locked card is to show what you would be buying, and a
+                   screenshot does that without shipping the product. -->
+              <span
+                v-if="row.cover?.type === 'image'"
+                class="size-9 shrink-0 overflow-hidden rounded-full border border-default"
+              >
+                <img :src="row.cover.url" alt="" class="size-full object-cover" loading="lazy">
+              </span>
               <!-- A theme still shows its swatch: four colours identify it without
                    giving away the look. -->
               <span
-                v-if="themePreview(row)?.swatch?.length"
+                v-else-if="themePreview(row)?.swatch?.length"
                 class="flex size-9 shrink-0 overflow-hidden rounded-full border border-default"
                 aria-hidden="true"
               >
@@ -651,9 +683,16 @@ const addLabel = computed<Record<AssetKind, string>>(() => ({
             <div class="p-2">
               <div class="flex items-start gap-2">
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-xs font-semibold text-highlighted">
+                  <!-- The title is the way to the listing's own page — the same
+                       thing a `?market=<id>` link opens, so a card and a shared
+                       link never lead anywhere different. -->
+                  <button
+                    type="button"
+                    class="block max-w-full truncate text-left text-xs font-semibold text-highlighted transition-colors hover:text-primary"
+                    @click="openMarketItem(row.assetId)"
+                  >
                     {{ row.title || t(`marketplace.kinds.${row.kind}`) }}
-                  </p>
+                  </button>
                   <p class="truncate text-[10px] text-dimmed">{{ contents(row) }}</p>
                   <p v-if="row.description" class="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted">
                     {{ row.description }}
@@ -674,6 +713,12 @@ const addLabel = computed<Record<AssetKind, string>>(() => ({
                     class="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary"
                   >
                     {{ categoryLabel(row.category) }}
+                  </span>
+                  <span
+                    v-if="row.subcategory"
+                    class="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-muted"
+                  >
+                    {{ row.subcategory }}
                   </span>
                 </div>
               </div>

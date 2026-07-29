@@ -29,6 +29,9 @@ export interface CheckoutQuote {
   sellerWallet: string
   sellerName: string
   expiresAt: string
+  /** The lineage the purchase entitles you to — buying any version of it includes
+   *  that author's later ones. What the live-entitlement stream keys on. */
+  rootId: string
 }
 
 /** A payment that was signed but whose settlement never completed. */
@@ -93,6 +96,7 @@ interface ConfirmResponse {
 export function useMarketplaceCheckout() {
   const supabase = useSupabaseClient<Database>()
   const wallet = useSolanaWallet()
+  const entitlements = useEntitlements()
 
   const step = ref<CheckoutStep>('idle')
   const quote = ref<CheckoutQuote | null>(null)
@@ -140,7 +144,8 @@ export function useMarketplaceCheckout() {
       currency: String(row.currency ?? 'USDC'),
       sellerWallet: String(row.sellerWallet ?? ''),
       sellerName: String(row.sellerName ?? ''),
-      expiresAt: String(row.expiresAt ?? '')
+      expiresAt: String(row.expiresAt ?? ''),
+      rootId: String(row.rootId ?? '')
     }
     if (!quote.value.orderId || !quote.value.sellerWallet) {
       fail('orderFailed')
@@ -217,6 +222,10 @@ export function useMarketplaceCheckout() {
       }
       if (response.status === 'paid') {
         forgetReceipt(current.orderId)
+        // Tell the surfaces around this dialog immediately rather than waiting for
+        // the settlement to travel back through realtime — the catalogue behind it
+        // is often the very next thing the buyer looks at.
+        if (current.rootId) entitlements.markPaid(current.rootId)
         step.value = 'done'
         return true
       }

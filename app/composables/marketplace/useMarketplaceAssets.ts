@@ -5,14 +5,15 @@
 // a PREVIEW (layout wireframe + counts). Code arrives only when someone installs, via
 // marketplace_asset_install, which is also what counts the download.
 
-import type { Database } from '~/types/database.types'
+import type { Database, Json } from '~/types/database.types'
 import type {
   AssetHistoryNode,
   AssetInstallResult,
   AssetKind,
+  AssetMedia,
   PaymentRequired
 } from '~/marketplace/assetTypes'
-import { parseInstallResult, parsePaymentRequired } from '~/marketplace/assetTypes'
+import { parseAssetMedia, parseInstallResult, parsePaymentRequired } from '~/marketplace/assetTypes'
 
 /** A catalogue row, flattened (deep Database index types blow up template inference). */
 export interface CatalogueAsset {
@@ -24,6 +25,8 @@ export interface CatalogueAsset {
   title: string
   description: string
   category: string
+  /** The author's own words for what it is inside its category ("options flow"). */
+  subcategory: string
   tags: unknown
   connectors: unknown
   installCount: number
@@ -43,6 +46,19 @@ export interface CatalogueAsset {
   sellerWallet: string
   /** The viewer may install it: free, theirs, or already bought. */
   owned: boolean
+  /** The gallery's FIRST item, which is all a card draws. The rest arrives with
+   *  the listing page. */
+  cover: AssetMedia | null
+}
+
+/** One listing as its own page (`/?market=<asset-id>`): everything a card shows,
+ *  plus the gallery, the author's blurb, and whether this version is still listed. */
+export interface AssetDetail extends CatalogueAsset {
+  media: AssetMedia[]
+  authorAbout: string
+  /** The author retracted THIS version. It still opens — somebody's link points at
+   *  it, and they may already own it — but the page says so. */
+  unlisted: boolean
 }
 
 export interface BrowseOptions {
@@ -113,6 +129,7 @@ export function useMarketplaceAssets() {
       title: row.title,
       description: row.description,
       category: row.category,
+      subcategory: row.subcategory ?? '',
       tags: row.tags,
       connectors: row.connectors,
       installCount: row.install_count,
@@ -128,8 +145,57 @@ export function useMarketplaceAssets() {
       postId: row.post_id,
       priceUsdc: Number(row.price_usdc ?? 0),
       sellerWallet: row.seller_wallet ?? '',
-      owned: row.owned !== false
+      owned: row.owned !== false,
+      // The cover comes back as the raw first gallery entry — reuse the array
+      // parser so one bad URL is dropped here exactly as it would be on the page.
+      cover: parseAssetMedia([row.cover])[0] ?? null
     }))
+  }
+
+  /**
+   * One listing, by id — what `/?market=<asset-id>` renders.
+   *
+   * Public: no session required, because a link posted anywhere has to open for a
+   * stranger, and the page's whole job is to convince one. The paywall is the
+   * server's, not the page's: a priced asset the caller hasn't bought comes back
+   * with a locked preview and `owned: false`.
+   */
+  async function detail(assetId: string): Promise<AssetDetail | null> {
+    const { data, error } = await supabase.rpc('marketplace_asset_detail', { p_asset_id: assetId })
+    if (error || !data) return null
+    const row = Array.isArray(data) ? data[0] : null
+    if (!row) return null
+    return {
+      assetId: row.asset_id,
+      kind: row.kind as AssetKind,
+      rootId: row.root_id,
+      parentId: row.parent_id,
+      version: row.version,
+      title: row.title,
+      description: row.description,
+      category: row.category,
+      subcategory: row.subcategory ?? '',
+      tags: row.tags,
+      connectors: row.connectors,
+      media: parseAssetMedia(row.media),
+      installCount: row.install_count,
+      publishedAt: row.published_at,
+      unlisted: row.unlisted === true,
+      authorId: row.author_id,
+      authorUsername: row.author_username,
+      authorDisplayName: row.author_display_name,
+      authorAvatarUrl: row.author_avatar_url,
+      authorAbout: row.author_about ?? '',
+      originAuthorUsername: row.origin_author_username,
+      isRemake: row.is_remake,
+      lineageSize: row.lineage_size,
+      preview: row.preview,
+      postId: row.post_id,
+      priceUsdc: Number(row.price_usdc ?? 0),
+      sellerWallet: row.seller_wallet ?? '',
+      owned: row.owned !== false,
+      cover: parseAssetMedia(row.media)[0] ?? null
+    }
   }
 
   /** Venue facets for the connector filter, scoped to one kind. */
@@ -201,18 +267,29 @@ export function useMarketplaceAssets() {
   }
 
   /**
-   * Reprice (or repoint) one of the caller's own listings. Only these two columns
-   * are mutable — the freeze trigger rejects any attempt to rewrite what the asset
-   * IS, and RLS confines the update to rows the caller authored.
+   * Reprice, repoint, retract or re-dress one of the caller's own listings. Only
+   * these columns are mutable — the freeze trigger rejects any attempt to rewrite
+   * what the asset IS, and RLS confines the update to rows the caller authored.
+   * Media and subcategory are on this side of the line for the same reason price
+   * is: they describe how the listing is PRESENTED, and adding a screenshot to last
+   * month's work should not require republishing its code.
    */
   async function updateListing(
     assetId: string,
-    patch: { priceUsdc?: number; sellerWallet?: string; unlisted?: boolean }
+    patch: {
+      priceUsdc?: number
+      sellerWallet?: string
+      unlisted?: boolean
+      media?: AssetMedia[]
+      subcategory?: string
+    }
   ): Promise<boolean> {
     const update: Database['public']['Tables']['marketplace_assets']['Update'] = {
       ...(patch.priceUsdc !== undefined ? { price_usdc: patch.priceUsdc } : {}),
       ...(patch.sellerWallet !== undefined ? { seller_wallet: patch.sellerWallet } : {}),
-      ...(patch.unlisted !== undefined ? { unlisted: patch.unlisted } : {})
+      ...(patch.unlisted !== undefined ? { unlisted: patch.unlisted } : {}),
+      ...(patch.media !== undefined ? { media: patch.media as unknown as Json } : {}),
+      ...(patch.subcategory !== undefined ? { subcategory: patch.subcategory.slice(0, 40) } : {})
     }
     if (!Object.keys(update).length) return true
     const { error } = await supabase.from('marketplace_assets').update(update).eq('id', assetId)
@@ -243,6 +320,7 @@ export function useMarketplaceAssets() {
   return {
     browse,
     connectors,
+    detail,
     fetchForInstall,
     fetchForInstallOrPrice,
     history,

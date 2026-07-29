@@ -44,6 +44,9 @@ interface PhantomProvider {
   connect(options?: { onlyIfTrusted?: boolean }): Promise<{ publicKey: { toBase58(): string } }>
   disconnect(): Promise<void>
   signAndSendTransaction(tx: unknown): Promise<{ signature: string }>
+  /** Sign arbitrary bytes. Costs nothing and touches no chain — used for consent
+   *  (the seller terms), never for value. */
+  signMessage?(message: Uint8Array, encoding?: string): Promise<{ signature: Uint8Array }>
   on?(event: string, handler: (...args: unknown[]) => void): void
 }
 
@@ -95,6 +98,55 @@ export async function disconnectPhantom(): Promise<void> {
   } catch {
     // Disconnecting is best-effort: the UI drops the address either way.
   }
+}
+
+/**
+ * Sign a plain-text message with the connected wallet and return the signature,
+ * base58-encoded.
+ *
+ * This is CONSENT, not a transaction: no chain is touched, no fee is paid and
+ * nothing moves. It is how the seller terms are accepted — a checkbox proves a
+ * click happened in some browser, whereas this proves the holder of the payout key
+ * agreed to be paid at it, which is the actual claim.
+ *
+ * bs58 is not a dependency, and pulling one in for a single encode would be
+ * absurd, so the (short, well-defined) base58 encoder is inline below.
+ */
+export async function signMessageWithPhantom(message: string): Promise<string> {
+  const provider = phantomProvider()
+  if (!provider) throw new PayError('noWallet')
+  if (typeof provider.signMessage !== 'function') throw new PayError('failed', 'signMessage unsupported')
+
+  const address = await connectPhantom()
+  if (!address) throw new PayError('rejected')
+
+  try {
+    const { signature } = await provider.signMessage(new TextEncoder().encode(message), 'utf8')
+    return base58(signature)
+  } catch (err) {
+    throw new PayError(isUserRejection(err) ? 'rejected' : 'failed', errorText(err))
+  }
+}
+
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+
+/** Bytes → base58, the encoding every Solana signature is read in. Leading zero
+ *  bytes become leading '1's, which is what makes the encoding round-trip. */
+function base58(bytes: Uint8Array): string {
+  let value = 0n
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte)
+
+  let out = ''
+  while (value > 0n) {
+    const remainder = Number(value % 58n)
+    out = BASE58_ALPHABET[remainder] + out
+    value /= 58n
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break
+    out = `1${out}`
+  }
+  return out || '1'
 }
 
 function errorText(err: unknown): string {
