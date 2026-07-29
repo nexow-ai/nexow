@@ -175,8 +175,16 @@ export default defineNuxtConfig({
     // [object Module]`). Its only user is the Interactive Brokers connector,
     // which targets a localhost gateway a Worker can't reach — so swap in an inert
     // Workers stub. See server/utils/undiciStub.ts.
+    // The `mongodb` driver lazily requires `@aws-sdk/credential-providers` — an
+    // OPTIONAL dependency used only by the MONGODB-AWS auth mechanism (IAM roles
+    // against Atlas), which the connector never selects: it authenticates with the
+    // user's connection URI. Rollup resolves that require statically and, with
+    // externals disallowed on Workers, fails the whole build over a code path that
+    // never runs. Stub it like pg-native; the driver already degrades to a clear
+    // "optional module not found" error if MONGODB-AWS is ever requested.
     alias: {
       'pg-native': 'unenv/mock/empty',
+      '@aws-sdk/credential-providers': 'unenv/mock/empty',
       undici: fileURLToPath(new URL('./server/utils/undiciStub.ts', import.meta.url))
     },
     // pg uses pg-cloudflare on Workers, which imports the runtime builtin
