@@ -20,7 +20,7 @@
 // alert is for.
 
 import { notify } from '~/utils/notify'
-import { EVENT_ICONS, type SecurityEventKind, type SecurityEventRecord } from '~/utils/security/securityContract'
+import type { SecurityEventKind, SecurityEventRecord } from '~/utils/security/securityContract'
 
 /** Recorded, but not worth interrupting anyone for. See the header. */
 const SILENT: readonly SecurityEventKind[] = ['new_device', 'policy_changed', 'recovery_generated']

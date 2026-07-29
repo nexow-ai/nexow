@@ -165,11 +165,17 @@ async function toggleStepUp(next: boolean): Promise<void> {
           </li>
         </ul>
 
+        <!-- Same shape as the profile's country picker: filter on the code as well
+             as the name (people type "ES", not "Spain"), and virtualize — this list
+             is ~200 rows. -->
         <USelectMenu
           :model-value="picking"
           :items="options"
           value-key="value"
-          searchable
+          label-key="label"
+          :filter-fields="['label', 'value']"
+          :search-input="{ placeholder: t('account.security.location.searchPlaceholder'), icon: 'i-lucide-search' }"
+          virtualize
           size="xs"
           class="w-full"
           :disabled="saving || atCap || !entitled || !mfa.enrolled.value"

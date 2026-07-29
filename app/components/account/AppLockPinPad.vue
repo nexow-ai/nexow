@@ -9,6 +9,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const { t } = useI18n({ useScope: 'global' })
+// A PIN pad is the one place in the app where the user is typing blind — the dots
+// hide what they entered — so key feedback is worth more here than anywhere else.
+const { haptic } = useHaptics()
 
 const props = withDefaults(
   defineProps<{
@@ -40,6 +43,7 @@ const locked = computed(() => props.disabled || props.verifying)
 function push(d: string): void {
   if (locked.value || shaking.value || digits.value.length >= 4) return
   digits.value += d
+  haptic('tap')
   if (digits.value.length === 4) {
     // Let the 4th dot paint before the parent starts the (CPU-heavy) verify.
     submitTimer = setTimeout(() => emit('submit', digits.value), 140)
@@ -49,6 +53,7 @@ function push(d: string): void {
 function pop(): void {
   if (locked.value || shaking.value) return
   digits.value = digits.value.slice(0, -1)
+  haptic('tap')
 }
 
 /** Route one keyboard event into the pad. Returns true when consumed, so the
@@ -87,6 +92,7 @@ function reset(): void {
 /** Wrong-PIN choreography: shake the dots, then clear for the next try. */
 function shake(): void {
   shaking.value = true
+  haptic('error')
   if (shakeTimer) clearTimeout(shakeTimer)
   shakeTimer = setTimeout(() => {
     shaking.value = false

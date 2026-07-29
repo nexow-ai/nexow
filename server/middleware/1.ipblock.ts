@@ -104,12 +104,14 @@ export default defineEventHandler(async (event) => {
   const country = edgeCountryCode(event)
   if (countryAllowed(country, allowed)) return
 
-  // The escape hatch, and the reason arming the guard requires two-factor: a
-  // session that has CLEARED the second factor may still reach the policy route, so
-  // an unplanned trip is one TOTP code away from being fixed rather than a permanent
-  // lockout. Everything else stays refused, so a stolen password on its own buys
-  // nothing — which is the only thing the exemption must not give away.
-  if (path.startsWith('/api/security/policy') && hasClearedSecondFactor(user)) return
+  // The escape hatch, and the reason arming the guard requires two-factor: a session
+  // that has CLEARED the second factor may still reach the Security surface, so an
+  // unplanned trip is one TOTP code away from being fixed rather than a permanent
+  // lockout. The whole `/api/security/` prefix, not just the write: editing the
+  // trusted list blind — with no way to read which countries are on it — is not a
+  // usable escape hatch. Everything else stays refused, so a stolen password on its
+  // own still buys nothing, which is the only thing this exemption must not give away.
+  if (path.startsWith('/api/security/') && hasClearedSecondFactor(user)) return
 
   throw createError({
     statusCode: 403,

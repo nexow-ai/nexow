@@ -61,6 +61,91 @@ There is no PIN recovery by design. The forgot-PIN path destroys the wrapped key
 (making every envelope under it permanently unreadable) and signs the device out;
 it is never a bypass.
 
+## Two-factor authentication (TOTP)
+
+`app/composables/account/useMfa.ts` wraps Supabase's `auth.mfa` API: one TOTP
+factor per account, enrolled from Settings → Security, challenged on every
+sign-in path (the modal's own handler for password sign-ins, and
+`supabase-auth.client.ts` for the OAuth redirect, which never touches that
+handler). A session that owes a code sits at `aal1`; clearing the factor raises
+it to `aal2`, and that claim is signed, so a server route can gate on it without
+a round trip (`server/utils/sessionAal.ts`).
+
+**What is enforced where, precisely.** The RLS policies on the data tables are
+*not* keyed on `aal`, so an `aal1` session can still read the account's own
+workspace — the sign-in prompt is a UI gate on that surface. What *is* gated
+server-side is the thing worth gating: with the Sponsor **vault step-up**
+control on, `server/middleware/2.vaultstepup.ts` refuses `/api/vault/{list,set,
+delete}` for any session below `aal2`. A stolen password (or a stolen refresh
+token) then yields a signed-in browser that cannot read a single stored API key.
+Stating the split rather than implying a stronger one: closing the remaining gap
+means `aal2` policies across every table, which is a schema-wide change, not a
+setting.
+
+### Recovery codes
+
+Supabase issues factors but no recovery codes, and an authenticator lives on one
+droppable device — without a way back, enabling 2FA is a bet. So we mint them:
+ten 50-bit codes from a Crockford-style alphabet, generated server-side
+(`/api/auth/mfa/recovery`, which itself requires `aal2` — issuing codes from an
+`aal1` session would hand a stolen password a permanent bypass of the factor it
+can't pass), returned exactly once, stored only as SHA-256 hashes.
+
+A plain hash rather than a KDF is deliberate: these are server-generated
+entropy, not human-chosen secrets, so there is no dictionary to run and
+stretching would only add latency to the one path someone uses while already
+locked out. What does the work is that a code is **single-use** and that
+`/api/auth/mfa/recover` is rate-limited per *account* (10/hour), not just per IP.
+
+Spending a code **removes the account's factors** — it never mints a session and
+never raises assurance. A static string that could grant `aal2` would be a second
+password with the security of whatever it was written on. Deleting a verified
+factor also ends the account's other GoTrue sessions, which is the right blast
+radius: someone using a recovery code no longer knows which sessions are theirs.
+
+## Connection guards: IP deny list and trusted countries
+
+`server/middleware/1.ipblock.ts` applies both per-account connection guards to
+every authenticated `/api/` request: the deny list (Settings → Devices) and the
+Sponsor **location guard** (Settings → Security), an allow-list of ISO country
+codes. Both also run in the device heartbeat, which reads the tables directly and
+fails *closed*; the middleware reads a 30-second cache and fails *open*, so a
+database hiccup cannot 403 the whole site while the heartbeat still ends the
+session within a tick.
+
+Three properties worth recording because each one is a decision, not an accident:
+
+- **Fails open on an unplaceable address.** Corporate VPNs, Tor and un-CDN'd dev
+  machines have no country. Refusing them would lock people out for using a VPN.
+  The guard narrows where a session can *appear* from; it is not the only lock.
+- **Lapse-safe.** `effectivePolicy()` intersects the stored policy with the tier
+  the account holds *today*, so a cancelled subscription stops the guard instead
+  of leaving an ex-subscriber refused by a control they can no longer edit.
+- **Cannot be armed into a lockout.** Arming requires a verified factor (the only
+  exemption from a refused country is the `/api/security/` prefix on an `aal2`
+  session — the read as well as the write, because editing the trusted list blind
+  is not a usable escape hatch), and arming from a country left off the list is
+  refused with a 409 naming that country.
+
+The policy table itself is service-role-written (owner-readable only): a session
+that could `UPDATE` its own policy row could switch the guard off in the same
+breath as tripping it.
+
+## The security activity log
+
+`user_security_events` (migration 0087) records new devices, sign-ins from new
+countries, refused connections, factor changes, revocations and policy edits.
+Rows are written **only** for an entitled account that has switched alerts on —
+nothing is stored for an account that cannot read it — and the realtime feed
+turns each insert into a live notice.
+
+Two client-observed events (factor changes, password changes) have no server
+route of ours in the middle, so `/api/security/event` **corroborates** before it
+writes: MFA claims are checked against the GoTrue admin API, and a
+`password_changed` claim only lands if `auth.users.updated_at` moved in the last
+two minutes. The worst a replay achieves is writing a true statement into the
+caller's own log.
+
 ## `v-html` sinks are fed trusted, bundled content only
 
 There are exactly two `v-html` sinks, both fed app-controlled input:

@@ -50,6 +50,7 @@ const error = ref<string | null>(null)
 let channel: RealtimeChannel | null = null
 let liveUid: string | null = null
 let channelSeq = 0
+let inflight: Promise<void> | null = null
 
 /** Fired for every event that arrives live (not for the initial page of history),
  *  so the alert plugin can toast without re-deriving "is this new?". */
@@ -104,22 +105,38 @@ export function useSecurityCenter() {
     })
   )
 
+  /**
+   * Fetch the overview. Coalesced (the useCredits idiom), because two callers race
+   * at boot by design: the alerts plugin loads it the moment a session appears, and
+   * the panel loads it on mount — which is the same instant for anyone whose
+   * Settings tab was left open on Security.
+   */
   async function load(): Promise<void> {
-    if (!import.meta.client || !auth.userId.value) return
+    if (!import.meta.client) return
+    const uid = auth.userId.value
+    if (!uid) return
+    if (inflight) return inflight
     loading.value = true
     error.value = null
-    try {
-      const data = await $fetch<SecurityOverviewResponse>('/api/security/overview')
-      policy.value = data.policy
-      events.value = data.events
-      recovery.value = data.recovery
-      serverTier.value = data.tier
-      loaded.value = true
-    } catch (e) {
-      error.value = errorText(e)
-    } finally {
-      loading.value = false
-    }
+    inflight = (async () => {
+      try {
+        const data = await $fetch<SecurityOverviewResponse>('/api/security/overview')
+        // A sign-out or account switch landed while this was in the air. Adopting
+        // it now would paint the PREVIOUS account's policy over a reset panel.
+        if (auth.userId.value !== uid) return
+        policy.value = data.policy
+        events.value = data.events
+        recovery.value = data.recovery
+        serverTier.value = data.tier
+        loaded.value = true
+      } catch (e) {
+        if (auth.userId.value === uid) error.value = errorText(e)
+      } finally {
+        loading.value = false
+        inflight = null
+      }
+    })()
+    return inflight
   }
 
   /**

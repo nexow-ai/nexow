@@ -254,18 +254,35 @@ const showPostQuote = computed(() =>
         :title="t('community.you.inbox.openPost')"
         @click="postModalId = item.post_id"
       >{{ item.post_body }}</p>
-      <button
+      <!-- Quoted widget post: the widget itself, running. A title chip said
+           nothing about what was shared — the whole point of a widget is what
+           it renders, so the sandbox goes here too, just smaller. -->
+      <div
         v-if="widgetArtifact"
-        type="button"
-        class="flex max-w-full items-center gap-1 text-xs text-muted transition-colors hover:text-highlighted"
-        :class="{ 'mt-1': item.post_body }"
-        :aria-label="t('account.profile.community.viewWidget')"
-        @click="widgetModalOpen = true"
+        class="overflow-hidden rounded-md border border-[color-mix(in_oklch,gray_40%,transparent)]"
+        :class="{ 'mt-1.5': item.post_body }"
       >
-        <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-primary" />
-        <span class="min-w-0 truncate">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
-        <UIcon name="i-lucide-maximize-2" class="size-3 shrink-0 text-dimmed" />
-      </button>
+        <div class="flex items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2 py-1">
+          <UIcon name="i-lucide-box" class="size-3 shrink-0 text-primary" />
+          <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
+          <UButton
+            icon="i-lucide-maximize-2"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            square
+            :aria-label="t('account.profile.community.viewWidget')"
+            :title="t('account.profile.community.viewWidget')"
+            @click="widgetModalOpen = true"
+          />
+        </div>
+        <CommunityWidgetPreview
+          :post-id="`quote:${item.activity_id}`"
+          :artifact="widgetArtifact"
+          class="h-[160px]"
+          compact
+        />
+      </div>
       <p v-else-if="isWidget && !item.post_body" class="flex items-center gap-1 text-xs text-muted">
         <UIcon name="i-lucide-box" class="size-3.5 text-primary" />{{ $t('account.profile.community.widget') }}
       </p>

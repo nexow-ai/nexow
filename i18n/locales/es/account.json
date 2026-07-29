@@ -1230,7 +1230,8 @@
         "needsMfaTitle": "Antes hace falta la verificación en dos pasos",
         "lockoutTitle": "Añade antes {country}",
         "saveFailed": "No se pudo guardar la guardia de ubicación",
-        "dormant": "Tu plan ya no incluye estas protecciones, así que no se están aplicando. Guardamos tus ajustes para cuando vuelva a incluirlas."
+        "dormant": "Tu plan ya no incluye estas protecciones, así que no se están aplicando. Guardamos tus ajustes para cuando vuelva a incluirlas.",
+        "searchPlaceholder": "Buscar países…"
       },
       "stepUp": {
         "label": "Pedir un código para abrir el baúl",

@@ -1230,7 +1230,8 @@
         "needsMfaTitle": "Two-factor authentication is needed first",
         "lockoutTitle": "Add {country} first",
         "saveFailed": "Could not save the location guard",
-        "dormant": "Your plan no longer covers these guards, so they are not being enforced. Your settings are kept for when it does."
+        "dormant": "Your plan no longer covers these guards, so they are not being enforced. Your settings are kept for when it does.",
+        "searchPlaceholder": "Search countries…"
       },
       "stepUp": {
         "label": "Require a code to open the vault",
