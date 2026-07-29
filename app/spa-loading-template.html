@@ -394,14 +394,56 @@
       return { fill: fallback.fill, bg }
     }
 
+    // Premium (Supporter/Sponsor) loader styles. This runs before auth exists, so
+    // it trusts a cached flag written by useCredits on the last balance load —
+    // advisory only, and purely cosmetic: the worst case is a paid user seeing the
+    // free ring for one boot after subscribing. Keep in sync with
+    // PREMIUM_SPLASH_LOADERS / PREMIUM_UI_CACHE_KEY in the app.
+    const FREE_LOADERS = ['rounded', 'horizontal']
+    const PREMIUM_LOADERS = ['pulse', 'orbit', 'shimmer']
+    const isEntitled = () => {
+      try { return localStorage.getItem('nexow-premium-ui') === '1' }
+      catch { return false }
+    }
+
     const prefs = readAppearancePrefs()
-    const loaderStyle = prefs?.splashLoader === 'horizontal' ? 'horizontal' : 'rounded'
+    const wanted = prefs?.splashLoader
+    let loaderStyle = 'rounded'
+    if (FREE_LOADERS.indexOf(wanted) !== -1) loaderStyle = wanted
+    else if (PREMIUM_LOADERS.indexOf(wanted) !== -1 && isEntitled()) loaderStyle = wanted
     const colors = resolveSplashColors(prefs)
 
-    splash.classList.remove('nexow-splash--rounded', 'nexow-splash--horizontal')
+    FREE_LOADERS.concat(PREMIUM_LOADERS).forEach((k) => splash.classList.remove(`nexow-splash--${k}`))
     splash.classList.add(`nexow-splash--${loaderStyle}`)
     splash.style.setProperty('--nexow-splash-fill', colors.fill)
     splash.style.setProperty('--nexow-splash-bg', colors.bg)
+
+    // Mirror the canvas pattern so the boot screen reads as the same surface the
+    // app paints onto (main.css `.canvas-pattern--*`). Only the element-background
+    // patterns are mirrored — the aurora and the grain need the app's DOM layer.
+    const CELL_BY_SCALE = { sm: 14, md: 22, lg: 34, xl: 48 }
+    const FREE_PATTERNS = ['dots', 'none']
+    const cell = CELL_BY_SCALE[prefs?.canvasPatternScale] || 22
+    const ink = `color-mix(in oklch, ${colors.fill} 16%, transparent)`
+    let pattern = prefs?.canvasPattern || 'dots'
+    if (FREE_PATTERNS.indexOf(pattern) === -1 && !isEntitled()) pattern = 'dots'
+    const PATTERN_CSS = {
+      dots: { image: `radial-gradient(${ink} 1px, transparent 1px)`, size: `${cell}px ${cell}px` },
+      grid: {
+        image: `linear-gradient(to right, ${ink} 1px, transparent 1px),linear-gradient(to bottom, ${ink} 1px, transparent 1px)`,
+        size: `${cell}px ${cell}px`
+      },
+      lines: { image: `repeating-linear-gradient(45deg, ${ink} 0 1px, transparent 1px ${cell}px)`, size: 'auto' },
+      crosshatch: {
+        image: `repeating-linear-gradient(45deg, ${ink} 0 1px, transparent 1px ${cell}px),repeating-linear-gradient(-45deg, ${ink} 0 1px, transparent 1px ${cell}px)`,
+        size: 'auto'
+      },
+      noise: { image: 'none', size: 'auto' },
+      none: { image: 'none', size: 'auto' }
+    }
+    const chosen = PATTERN_CSS[pattern] || PATTERN_CSS.dots
+    splash.style.backgroundImage = chosen.image
+    splash.style.backgroundSize = chosen.size
 
     const ringRadius = 46
     const circumference = 2 * Math.PI * ringRadius
@@ -434,7 +476,9 @@
       const ctx = field?.getContext?.('2d')
       if (!field || !ctx || prefersReducedMotion) return
 
-      const SPACING = 22
+      // Track the chosen pattern's cell so the lit dots land on the static
+      // pattern (grid intersections, dot centres) instead of beside it.
+      const SPACING = cell
       const ORIGIN = 10
       const R = 150
       const rgb = hexToRgb(colors.fill)
