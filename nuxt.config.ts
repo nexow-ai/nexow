@@ -304,6 +304,12 @@ export default defineNuxtConfig({
       // pathname + search); the carve-out is what saves a bare /share.
       navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+      // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
+      // NOT precached: the connector imports it lazily, so only someone who adds a
+      // CCXT connection should ever pay for it — precaching would push it to every
+      // install instead. It is fetched on demand and served network-first like any
+      // uncached asset. `manualChunks` above is what makes this name stable.
+      globIgnores: ['**/ccxt*.js'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL
       // the whole build (`nuxt build`). A failed build means a stale/partial deploy
@@ -347,6 +353,20 @@ export default defineNuxtConfig({
     }
   },
   vite: {
+    build: {
+      rollupOptions: {
+        output: {
+          // Pin the CCXT bundle to a predictable chunk NAME (the hash still
+          // varies). ccxt is ~5 MB — it ships one adapter for every exchange it
+          // supports — and the connector imports it lazily so only a user with a
+          // CCXT connection ever downloads it. The service worker's precache
+          // manifest doesn't know that and would fetch it for everyone at install
+          // time, so the workbox config below excludes it BY NAME; that exclusion
+          // needs a name that doesn't change build to build.
+          manualChunks: (id: string) => (id.includes('node_modules/ccxt/') ? 'ccxt' : undefined)
+        }
+      }
+    },
     optimizeDeps: {
       include: [
         '@anthropic-ai/sdk',
