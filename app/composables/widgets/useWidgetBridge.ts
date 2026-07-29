@@ -90,7 +90,20 @@ export function useWidgetBridge(opts: {
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   dispose(): void
 } {
-  const { connections, runtimeConnFor, isVenueConnected } = useConnections()
+  const { connections, ensureLoaded, runtimeConnFor, isVenueConnected } = useConnections()
+
+  /**
+   * Every data request resolves against connections.value — which a freshly opened
+   * tab populates ASYNCHRONOUSLY (store read + vault decrypt). Runtime.vue fires
+   * ensureLoaded() on mount but doesn't await it, so a widget's first ctx.data call
+   * could race the load and see NO connections: keyed venues then failed with
+   * "Connect <venue> to use this data" on every fresh tab until a reload, while the
+   * long-lived tab worked. Awaiting the (single-flight, memoized) load first closes
+   * the race; once loaded it resolves synchronously.
+   */
+  function connectionsReady(): Promise<void> {
+    return Promise.resolve(ensureLoaded())
+  }
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
   const orderConfirm = useOrderConfirm()
@@ -488,7 +501,7 @@ export function useWidgetBridge(opts: {
     'data:request'(m) {
       if (m.method === 'history') {
         const params = m.params as DataParams
-        Promise.resolve()
+        connectionsReady()
           .then(() => {
             const { provider, conn } = resolve(params)
             // Route history through the shared hub: coalesces concurrent identical
@@ -500,7 +513,7 @@ export function useWidgetBridge(opts: {
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
       } else if (m.method === 'account' || m.method === 'positions') {
         const params = m.params as AccountSelector | undefined
-        Promise.resolve()
+        connectionsReady()
           .then((): Promise<unknown> => {
             if (m.method === 'account') {
               const { provider, conn } = resolveCapable(params, 'fetchAccount')
@@ -513,7 +526,7 @@ export function useWidgetBridge(opts: {
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
       } else if (m.method === 'order' || m.method === 'closePosition') {
         const params = m.params as (OrderParams & ClosePositionParams) | undefined
-        Promise.resolve()
+        connectionsReady()
           .then(async (): Promise<unknown> => {
             // Untrusted (LLM-authored) widget code reached a REAL broker action. Gate it
             // behind an explicit host-side confirmation (SCALABILITY_BACKLOG #6) before
@@ -551,7 +564,7 @@ export function useWidgetBridge(opts: {
       } else if (m.method === 'query') {
         // Read-only SQL against a connected DATABASE venue (e.g. ClickHouse).
         const params = m.params as QueryParams
-        Promise.resolve()
+        connectionsReady()
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'query')
             return provider.query!(params, conn)
@@ -562,7 +575,7 @@ export function useWidgetBridge(opts: {
         // Read a feed of posts/messages/videos from a connected SOCIAL venue
         // (e.g. Telegram, X, YouTube, Discord).
         const params = m.params as SocialFeedParams
-        Promise.resolve()
+        connectionsReady()
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'fetchFeed')
             return provider.fetchFeed!(params, conn)
@@ -573,7 +586,7 @@ export function useWidgetBridge(opts: {
         // List real listed option contracts (expirations/strikes) from a venue
         // exposing an options-reference API (e.g. Massive).
         const params = m.params as OptionsChainParams
-        Promise.resolve()
+        connectionsReady()
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'fetchOptionsChain')
             return provider.fetchOptionsChain!(params, conn)
@@ -584,7 +597,7 @@ export function useWidgetBridge(opts: {
         // Macro-economic series (yields, inflation, labor…) from a venue exposing
         // an economy API (e.g. Massive).
         const params = m.params as EconomicParams
-        Promise.resolve()
+        connectionsReady()
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'fetchEconomic')
             return provider.fetchEconomic!(params, conn)
@@ -596,7 +609,7 @@ export function useWidgetBridge(opts: {
         // fundamentals, snapshots…). GET-only + path allow-list enforced by the
         // venue proxy server-side.
         const params = m.params as VenueRestParams
-        Promise.resolve()
+        connectionsReady()
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'restGet')
             return provider.restGet!(params, conn)
@@ -613,7 +626,7 @@ export function useWidgetBridge(opts: {
         // vector venue implements the full set.
         const method = m.method
         const sel = m.params as AccountSelector | undefined
-        Promise.resolve()
+        connectionsReady()
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(sel, 'vectorSearch')
             switch (method) {
@@ -649,7 +662,7 @@ export function useWidgetBridge(opts: {
         // enforced SERVER-side in server/utils/openHttp — never here, where model-authored
         // params could influence it.
         const params = m.params as HttpParams
-        Promise.resolve()
+        connectionsReady()
           .then((): Promise<unknown> => $fetch('/api/connections/http', { method: 'POST', body: params }))
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({
@@ -667,7 +680,7 @@ export function useWidgetBridge(opts: {
     },
     'data:subscribe'(m) {
       const subId = m.subId as number
-      try {
+      connectionsReady().then(() => {
         const params = m.params as DataParams
         const { provider, conn } = resolve(params)
         // Register the subscription, then open it through the shared hub — the first
@@ -688,13 +701,13 @@ export function useWidgetBridge(opts: {
         }
         hostSubs.set(subId, entry)
         openSub(entry)
-      } catch (err) {
+      }).catch((err) => {
         // Unresolvable subscription (e.g. provider not connected). subscribe() is
         // fire-and-forget with no reqId to reject, so surface the error as a
         // subId-keyed error tick — otherwise a subscribe-only widget silently
         // shows no data and no error (SCALABILITY_FINDINGS #34).
         post({ type: 'data:tick', subId, error: String((err as { message?: string })?.message ?? err) })
-      }
+      })
     },
     'data:unsubscribe'(m) {
       const entry = hostSubs.get(m.subId as number)
