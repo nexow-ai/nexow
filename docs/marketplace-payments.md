@@ -19,17 +19,27 @@ under the same label and the same share-arrow icon:
 | `agent` | Agents panel → footer → **Share** |
 | `theme` | Themes panel → My themes → a theme's menu |
 
-The dialog asks three questions, in the order people actually ask them:
+The dialog asks four questions, in the order people actually ask them:
 
 1. **Where does it go?** Always listed in the Marketplace. The community-feed
    announcement is a separate, opt-in act — and the dialog says *why* when the feed
    isn't available (bots/agents/themes have no feed card; paid listings skip it
    because a feed attachment installs in one tap, which is the wrong affordance for
    something people pay for). It never promises a post the server will silently drop.
-2. **What does it cost?** Free (default) or a USDC price. Setting a price reveals
+2. **What does it cost?** Free (default) or a USDC price. Choosing *Paid* for the
+   first time opens the [seller terms](#setting-up-to-sell); after that it reveals
    the payout wallet, because a price with nowhere to send the money is refused
    server-side — better to make it part of the same step than a later surprise.
-3. **How is it found?** Description, category, tags.
+3. **How is it found?** Description, category, **subcategory**, tags.
+4. **How does it look?** Screenshots and a demo clip, by link — the gallery the
+   [listing page](#a-listing-is-a-page) leads with. Up to 8; the first is the cover.
+
+…and then it **stops and asks**. Publishing is append-only and public, the lineage
+records it forever, and a price points real money at a real wallet, so the last
+step is a plain-words summary — what ships, to whom, at what price, into which
+wallet — and a button that confirms it. Media are URLs rather than uploads: the
+payload boundary below stays narrow precisely because nothing large or opaque
+travels through it, and the server refuses anything that isn't `https`.
 
 Above all three sits the **lineage banner**: if this copy came from the marketplace,
 publishing it is a remake, and the dialog names whose work it descends from *before*
@@ -123,12 +133,59 @@ offers **Finish purchase** instead of asking for money again. Settlement also
 accepts an order whose one-hour window lapsed mid-payment — the money is on the
 chain, and refusing to deliver over a timer would be taking it for nothing.
 
-### Repricing
+### Repricing and re-dressing
 
-Price and payout address are the only columns an author may change after publishing
-(Marketplace → **Mine**). Everything describing what the asset *is* stays frozen by
-the immutability trigger, so history can't be rewritten. Anyone who already bought a
-version keeps it.
+Price, payout address, media and subcategory are the only columns an author may
+change after publishing (Marketplace → **Mine**). They are all *presentation* —
+everything describing what the asset **is** stays frozen by the immutability
+trigger, so history can't be rewritten. Adding a screenshot to last month's listing
+should not require republishing its code. Anyone who already bought a version
+keeps it.
+
+### Entitlement arrives live
+
+`marketplace_orders` is published to Supabase Realtime, and RLS scopes the stream to
+rows where the caller is the buyer or the seller. A settled order therefore
+announces itself to every one of the buyer's sessions: the catalogue behind the
+checkout dialog, the same listing open on a phone, a second tab left on the shelf —
+all flip from **Buy** to **Install** without a poll or a refresh.
+`useEntitlements()` holds that as ONE subscription for the whole app (a dozen cards
+each opening a websocket would be a dozen websockets), and the checkout also marks
+its own settlement locally so the surface behind it updates without waiting for the
+round trip.
+
+## Setting up to sell
+
+Listing something for money is a different act from sharing it, and it used to be
+the same one: a price field, and no moment where anyone said what selling here
+means. It means the buyer's wallet pays yours **directly**, on chain, with no
+escrow, no cut, no chargeback and no refund button. `MarketplaceSellerSetupModal`
+says exactly that, once, the first time someone chooses *Paid*.
+
+The acceptance is a **wallet signature**, not a checkbox: Phantom signs a short
+plain-text message naming the terms version and the payout address, and the
+signature is what gets stored (`accept_marketplace_terms`). It costs nothing,
+touches no chain and moves nothing — but unlike a checkbox it proves the holder of
+the payout key agreed to be paid at it, which is the actual claim being made. The
+message is deterministic (no timestamp, no nonce) so the signed text can be
+reconstructed and checked years later, and bumping `TERMS_VERSION` requires
+everyone to sign again.
+
+## A listing is a page
+
+Every published asset is addressable at **`/?market=<asset-id>`**
+(`MarketplaceAssetPage`). A card in a scrolling catalogue and a link someone posted
+are not the same object: the card is a glance among fifty, the link is the *only*
+thing its recipient will see, usually with no Nexow account. So the page carries the
+whole pitch — the gallery, a live preview (a widget really runs there), the
+description, category · subcategory, tags, the venues it connects to, the price,
+one button that buys or installs, the creator with a link to their profile, and — on
+a paid listing — the payout address with a block-explorer link, so the "pays you
+directly" claim is checkable rather than merely stated.
+
+`marketplace_asset_detail` is public, so the page loads for a stranger; the paywall
+is the server's, exactly as it is for the catalogue. Unlisted versions still open
+(somebody's link points at them, and they may already own it) and say so.
 
 ## Configuration
 
@@ -159,4 +216,8 @@ they cost is paid only by someone actually at checkout.
 | Wallet, shared by seller and buyer surfaces | `app/composables/marketplace/useSolanaWallet.ts` |
 | On-chain verification | `server/utils/solana.ts`, `server/api/marketplace/confirm.post.ts` |
 | Agent / theme capture + install | `app/marketplace/agentAssets.ts`, `app/marketplace/themeAssets.ts` |
-| Schema, entitlement, locked previews, orders | `supabase/migrations/20260729090000_marketplace_paid_assets.sql` |
+| Live entitlement (one shared realtime subscription) | `app/composables/marketplace/useEntitlements.ts` |
+| The listing page + its loader | `app/components/marketplace/AssetPage.vue`, `app/composables/marketplace/useMarketItem.ts` |
+| Seller terms (message, signature, acceptance) | `app/composables/marketplace/useSellerSetup.ts`, `app/components/marketplace/SellerSetupModal.vue` |
+| Schema, entitlement, locked previews, orders | `supabase/migrations/0081_marketplace_paid_assets.sql` |
+| Media, subcategory, public detail RPC, orders realtime, seller terms | `supabase/migrations/0087_marketplace_listing_pages.sql` |

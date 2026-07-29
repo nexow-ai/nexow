@@ -16,8 +16,54 @@ import { normalizeDbSink, normalizeDeliveries, normalizeWebhookSink } from '~/bo
 import { openCloudConnection } from './cloudConnections'
 import { fetchOpenTrades } from './venueAccount'
 import { toSinkRows, writeSinkRows } from './botSink'
+import { pushToUser } from './pushSender'
+import type { EmittedSignal } from '~/bots/contract'
 
 type BotRow = Database['public']['Tables']['bots']['Row']
+
+/**
+ * Render a run's signals as one lock-screen line.
+ *
+ * Deliberately shallow: a signal payload is arbitrary processor output, and a
+ * notification body is not the place to unpack it. The topic plus a couple of
+ * scalar fields is enough to tell the user WHICH bot fired and roughly why —
+ * the inbox and the widget have the detail. clampPushText in the payload
+ * builder does the final trimming.
+ */
+export function summarizeSignalsForPush(signals: EmittedSignal[]): string {
+  const first = signals[0]
+  if (!first) return ''
+  const scalars = Object.entries(first.payload)
+    .filter(([, v]) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
+    .slice(0, 3)
+    .map(([k, v]) => `${k}: ${v}`)
+  const head = scalars.length ? `${first.topic} — ${scalars.join(', ')}` : first.topic
+  return signals.length > 1 ? `${head} (+${signals.length - 1} more)` : head
+}
+
+/** Push one summary line for a run's notify-signals. Never throws: an alert that
+ *  couldn't be pushed must not fail the run that produced it — the signal rows
+ *  are already written, so the inbox has it either way. */
+async function notifyByPush(
+  supabase: SupabaseClient<Database>,
+  row: BotRow,
+  signals: EmittedSignal[]
+): Promise<void> {
+  try {
+    await pushToUser(supabase, row.user_id, {
+      title: row.title || 'Bot alert',
+      body: summarizeSignalsForPush(signals),
+      topic: 'alerts',
+      // Collapse per bot: the phone shows this bot's LATEST alert, not a stack
+      // of every run it has ever made.
+      tag: `bot:${row.id}`,
+      url: '/?panel=bots',
+      data: { botId: row.id }
+    })
+  } catch {
+    /* push is best-effort */
+  }
+}
 
 /** Build the account fetcher for a user: load the referenced cloud connection
  *  (owner-scoped), decrypt its credentials, and pull the venue's open trades. The
@@ -212,6 +258,16 @@ export async function runAndPersistBot(
         }))
       )
     )
+  }
+
+  // Web Push is what makes 'notify' delivery worth anything: the alert inbox and
+  // the Realtime bridge both need a tab open, and the whole point of a bot that
+  // watches a market at 3am is that nobody is watching it. Fired only for
+  // 'notify' (a 'bus' signal is for widgets, not for a human), and only for the
+  // FIRST signal of a run — a processor that emits twenty rows should light up
+  // the phone once, and the inbox holds the rest.
+  if (signalTargets.includes('notify') && outcome.signals.length) {
+    await notifyByPush(supabase, row, outcome.signals)
   }
 
   return { outcome, runId: runRow?.id ?? null, durationMs, logs }

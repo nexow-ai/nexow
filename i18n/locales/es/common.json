@@ -5,6 +5,8 @@
     "reportBug": "Reportar un error",
     "share": "Compartir",
     "save": "Guardar",
-    "back": "Atrás"
+    "back": "Atrás",
+    "copyLink": "Copiar enlace",
+    "linkCopied": "Enlace copiado"
   }
 }

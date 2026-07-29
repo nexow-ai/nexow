@@ -131,8 +131,11 @@ export async function signMessageWithPhantom(message: string): Promise<string> {
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
 /** Bytes → base58, the encoding every Solana signature is read in. Leading zero
- *  bytes become leading '1's, which is what makes the encoding round-trip. */
-function base58(bytes: Uint8Array): string {
+ *  bytes become leading '1's, which is what makes the encoding round-trip.
+ *
+ *  Exported for its tests: what is stored as proof of a seller's consent is only
+ *  worth anything if it is the signature the wallet actually produced. */
+export function base58(bytes: Uint8Array): string {
   let value = 0n
   for (const byte of bytes) value = (value << 8n) | BigInt(byte)
 

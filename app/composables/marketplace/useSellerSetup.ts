@@ -52,8 +52,14 @@ export function useSellerSetup() {
   const wallet = useSolanaWallet()
 
   const open = useState<boolean>('nexow-seller-setup-open', () => false)
-  const working = ref(false)
-  const error = ref<SellerSetupError | null>(null)
+  // Shared, not local: the modal is mounted ONCE at the app root, so the surface
+  // that sent someone here (the share dialog, say) is a different component and
+  // needs to see the same working/error state and the same outcome.
+  const working = useState<boolean>('nexow-seller-setup-working', () => false)
+  const error = useState<SellerSetupError | null>('nexow-seller-setup-error', () => null)
+  /** The wallet the terms were last signed with, so whoever asked for the setup can
+   *  adopt it without an event travelling between unrelated components. */
+  const lastAccepted = useState<string | null>('nexow-seller-setup-accepted', () => null)
 
   /** Whether this account has accepted the CURRENT terms. A stale acceptance
    *  (older version) counts as not accepted — that is what versioning is for. */
@@ -112,6 +118,7 @@ export function useSellerSetup() {
       // Reload the profile so `accepted` and the prefilled payout address are true
       // immediately, rather than after the next reload of the app.
       await auth.loadProfile()
+      lastAccepted.value = address
       open.value = false
       return address
     } catch (err) {
@@ -124,5 +131,5 @@ export function useSellerSetup() {
     }
   }
 
-  return { open, openSetup, close, accept, accepted, payoutWallet, working, error }
+  return { open, openSetup, close, accept, accepted, lastAccepted, payoutWallet, working, error }
 }

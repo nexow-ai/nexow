@@ -5,6 +5,7 @@
 // notice history surfaced in Account → Notices.
 import { registerNotifySink, type AppNotice, type NotifyLevel } from '~/utils/notify'
 import type { NoticeKind } from '~/account/noticeEvent'
+import type { HapticPattern } from '~/composables/native/useHaptics'
 
 const COLOR: Record<NotifyLevel, 'error' | 'warning' | 'success' | 'info'> = {
   error: 'error',
@@ -19,10 +20,21 @@ function kindForLevel(level: NotifyLevel): NoticeKind {
   return level === 'error' ? 'error' : level === 'warn' ? 'alert' : 'system'
 }
 
+/** Only the notices that carry consequence get a buzz. Routine info/success
+ *  chatter stays silent — a phone that vibrates on every toast is a phone the
+ *  user turns haptics off on. */
+const HAPTIC_FOR: Partial<Record<NotifyLevel, HapticPattern>> = {
+  error: 'error',
+  warn: 'warn'
+}
+
 export default defineNuxtPlugin(() => {
   const toast = useToast()
   const history = useNoticeHistory()
+  const { haptic } = useHaptics()
   registerNotifySink((n: AppNotice) => {
+    const buzz = HAPTIC_FOR[n.level]
+    if (buzz) haptic(buzz)
     if (n.record !== false) {
       history.record({
         level: n.level,

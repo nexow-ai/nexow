@@ -198,10 +198,11 @@ watch(pricing, (mode) => {
   if (mode === 'paid' && !seller.accepted.value) seller.openSetup()
 })
 
-/** The terms were just signed: adopt the wallet they were signed with. */
-function onSellerReady(address: string) {
-  walletText.value = address
-}
+// The terms were just signed (in the root-mounted setup modal): adopt the wallet
+// they were signed with, so the payout field is already right.
+watch(seller.lastAccepted, (address) => {
+  if (address) walletText.value = address
+})
 
 const priceHint = computed(() =>
   price.value && price.value > 0
@@ -708,9 +709,4 @@ function onPublish() {
       </div>
     </template>
   </UiModal>
-
-  <!-- The seller terms. Sits beside the share dialog rather than inside it: the
-       same setup is reached from other surfaces, and it must survive this dialog
-       being closed mid-signature. -->
-  <MarketplaceSellerSetupModal @ready="onSellerReady" />
 </template>

@@ -46,6 +46,9 @@ export function useLongPress(
   const delayMs = opts.delayMs ?? DEFAULT_DELAY_MS
   const tolerance = opts.moveTolerance ?? DEFAULT_MOVE_TOLERANCE
   const pressing = ref(false)
+  // Through the shared vocabulary rather than navigator.vibrate directly, so the
+  // Settings → Device haptics switch actually turns this off.
+  const { haptic } = useHaptics()
 
   let timer: ReturnType<typeof setTimeout> | null = null
   let startX = 0
@@ -89,7 +92,7 @@ export function useLongPress(
       opts.onTakeOver?.()
       // A short tick where the platform has one, so a menu doesn't simply appear
       // under a finger that hasn't moved. Absent on iOS; never worth failing over.
-      try { navigator.vibrate?.(8) } catch { /* unsupported / blocked */ }
+      haptic('pick')
       open(x, y)
     }, delayMs)
   }

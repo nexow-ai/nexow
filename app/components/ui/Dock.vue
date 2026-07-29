@@ -35,6 +35,7 @@ const { dockVisible } = useDockVisibility()
 const { edge: toolbarEdge } = useToolbarPosition()
 const { trayVisible: toolbarTrayVisible } = useToolbar()
 const { setPanelOpen, isPanelOpen } = usePanelBehavior()
+const { haptic } = useHaptics()
 const menu = useScopedOverlayContextMenu('dock')
 
 // Sit above the fast-action toolbar when it docks to the window floor (same
@@ -176,12 +177,32 @@ watch(notifications.items, (list, prev) => {
 })
 
 function openCopilot() {
+  haptic('tap')
   if (copilotOpen.value) {
     copilotOpen.value = false
     return
   }
   copilotTab.value = 'chat'
   copilotOpen.value = true
+}
+
+// The dock is the app's primary touch furniture — on a phone it's often the only
+// chrome on screen — so every one of its buttons confirms the hit. The wrappers
+// exist because the toggles themselves are shared composable state used from
+// keyboard shortcuts too, where a buzz would be wrong.
+function tapNotifications() {
+  haptic('tap')
+  toggleNotifications()
+}
+
+function tapMessages() {
+  haptic('tap')
+  toggleMessages()
+}
+
+function tapPanel(id: DockItemId) {
+  haptic('tap')
+  setPanelOpen(id, !isPanelOpen(id))
 }
 
 // The pill is width-driven so folding can animate: the container gets an
@@ -469,7 +490,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
             ? 'bg-primary text-inverted hover:bg-primary/90'
             : 'text-highlighted hover:bg-elevated/70']"
           :aria-label="panelLabel(id)"
-          @click="setPanelOpen(id, !isPanelOpen(id))"
+          @click="tapPanel(id)"
         >
           <UIcon :name="PANEL_DEFS.get(id)!.icon" :class="iconSize" />
         </button>
@@ -490,7 +511,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
               ? 'bg-primary text-inverted hover:bg-primary/90'
               : 'text-highlighted hover:bg-elevated/70']"
             :aria-label="t('community.notifications.title')"
-            @click="toggleNotifications"
+            @click="tapNotifications"
           >
             <UIcon name="i-lucide-bell" :class="iconSize" />
           </button>
@@ -512,7 +533,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
               ? 'bg-primary text-inverted hover:bg-primary/90'
               : 'text-highlighted hover:bg-elevated/70']"
             :aria-label="t('account.messages.title')"
-            @click="toggleMessages"
+            @click="tapMessages"
           >
             <UIcon name="i-lucide-message-circle" :class="iconSize" />
           </button>

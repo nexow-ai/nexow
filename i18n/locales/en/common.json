@@ -5,6 +5,8 @@
     "reportBug": "Report a bug",
     "share": "Share",
     "save": "Save",
-    "back": "Back"
+    "back": "Back",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied"
   }
 }

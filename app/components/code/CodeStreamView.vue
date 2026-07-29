@@ -59,6 +59,10 @@ function escapeHtml(s: string): string {
 }
 
 async function render() {
+  // A throttled pass is scheduled on a bare timer, so it can still fire after this
+  // component (or the whole environment, under a test teardown) has gone away.
+  // Nothing below has anyone to reject to, so bail rather than throw into the void.
+  if (!alive) return
   const code = props.code ?? ''
   // Empty buffer = no code yet (or a fresh turn). Bail before highlighting: an
   // empty string still yields one `<span class="line">`, which would render as a
@@ -80,7 +84,7 @@ async function render() {
   lines.value = next
   emit('lines', next.length)
   await nextTick()
-  followBottom()
+  if (alive) followBottom()
 }
 
 async function tick() {
@@ -126,6 +130,13 @@ const viewport = ref<HTMLElement | null>(null)
 const pinned = ref(true)
 const PIN_SLACK = 48
 let followRaf: number | null = null
+/** False once unmounted — see render(). */
+let alive = true
+
+/** rAF is absent outside a browser frame loop (SSR, and a test whose environment
+ *  has already been torn down when a late throttle tick lands). The camera then
+ *  degrades to the same instant jump reduced-motion asks for, instead of throwing. */
+const canAnimate = () => typeof requestAnimationFrame === 'function'
 
 const reducedMotion = computed(
   () => import.meta.client && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -140,7 +151,7 @@ function onViewportScroll() {
 function step() {
   followRaf = null
   const el = viewport.value
-  if (!el || !pinned.value) return
+  if (!el || !pinned.value || !alive) return
   const target = el.scrollHeight - el.clientHeight
   const delta = target - el.scrollTop
   if (Math.abs(delta) < 0.6) {
@@ -154,7 +165,7 @@ function step() {
 function followBottom() {
   const el = viewport.value
   if (!el || !pinned.value) return
-  if (reducedMotion.value) {
+  if (reducedMotion.value || !canAnimate()) {
     el.scrollTop = el.scrollHeight
     return
   }
@@ -168,8 +179,9 @@ function resumeFollow() {
 }
 
 onBeforeUnmount(() => {
+  alive = false
   if (renderTimer) clearTimeout(renderTimer)
-  if (followRaf != null) cancelAnimationFrame(followRaf)
+  if (followRaf != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(followRaf)
 })
 
 const hasCode = computed(() => lines.value.length > 0)

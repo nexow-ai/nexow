@@ -14,17 +14,18 @@
 // stored. It costs nothing, touches no chain and moves nothing — but unlike a
 // checkbox it proves the holder of the payout key agreed to be paid at it, which is
 // exactly the claim being made.
+//
+// Mounted ONCE at the app root, not inside whatever asked for it. Two reasons: the
+// same setup is reached from more than one surface, and it has to survive the
+// dialog that opened it being closed mid-signature (a wallet popup takes as long as
+// it takes). The outcome travels back through `lastAccepted` rather than an event,
+// so the asking surface never has to be this one's parent.
 import { TERMS_VERSION, termsMessage } from '~/composables/marketplace/useSellerSetup'
 import { shortAddress } from '~/marketplace/usdc'
 
-const emit = defineEmits<{
-  /** The terms were signed with this wallet — the caller can proceed to price. */
-  ready: [wallet: string]
-}>()
-
 const { t } = useI18n({ useScope: 'global' })
 const wallet = useSolanaWallet()
-const setup = useSellerSetup()
+const seller = useSellerSetup()
 
 const address = computed(() => wallet.address.value ?? '')
 const showMessage = ref(false)
@@ -33,18 +34,17 @@ const showMessage = ref(false)
 const TERMS = ['direct', 'noCut', 'final', 'public'] as const
 
 async function onAccept() {
-  const accepted = await setup.accept()
-  if (accepted) emit('ready', accepted)
+  await seller.accept()
 }
 </script>
 
 <template>
   <UiModal
-    :open="setup.open.value"
+    :open="seller.open.value"
     :title="t('marketplace.seller.title')"
     :description="t('marketplace.seller.subtitle')"
-    :dismissible="!setup.working.value"
-    @update:open="(v: boolean) => { if (!v) setup.close() }"
+    :dismissible="!seller.working.value"
+    @update:open="(v: boolean) => { if (!v) seller.close() }"
   >
     <template #body>
       <div class="flex flex-col gap-3">
@@ -107,7 +107,7 @@ async function onAccept() {
               color="neutral"
               variant="ghost"
               size="3xs"
-              :disabled="setup.working.value"
+              :disabled="seller.working.value"
               @click="wallet.disconnect()"
             />
           </div>
@@ -134,10 +134,10 @@ async function onAccept() {
         </div>
 
         <p
-          v-if="setup.error.value"
+          v-if="seller.error.value"
           class="rounded-lg bg-error/10 px-2.5 py-2 text-[11px] leading-4 text-error"
         >
-          {{ t(`marketplace.seller.errors.${setup.error.value}`, t('marketplace.seller.errors.failed')) }}
+          {{ t(`marketplace.seller.errors.${seller.error.value}`, t('marketplace.seller.errors.failed')) }}
         </p>
 
         <p class="text-[10px] text-dimmed">{{ t('marketplace.seller.version', { version: TERMS_VERSION }) }}</p>
@@ -150,14 +150,14 @@ async function onAccept() {
           :label="t('common.cancel')"
           color="neutral"
           variant="soft"
-          :disabled="setup.working.value"
-          @click="setup.close()"
+          :disabled="seller.working.value"
+          @click="seller.close()"
         />
         <UButton
           :label="t('marketplace.seller.sign')"
           icon="i-lucide-pen-line"
           color="primary"
-          :loading="setup.working.value"
+          :loading="seller.working.value"
           :disabled="!wallet.installed.value"
           @click="onAccept"
         />

@@ -752,6 +752,8 @@ flowchart LR
 | Doc | Topic |
 |---|---|
 | [cloud-sync.md](./cloud-sync.md) | Sync engine, outbox, replicator, privacy mode |
+| [deep-links.md](./deep-links.md) | The URL contract: panels, workspace/screen, listings |
+| [marketplace-payments.md](./marketplace-payments.md) | Sharing, listing pages, USDC checkout |
 | [PRIVACY.md](./PRIVACY.md) | User-facing data handling |
 | [SECURITY.md](./SECURITY.md) | BYOK, proxy hardening, v-html sinks |
 | [browser-direct-connectors.md](./browser-direct-connectors.md) | CORS-direct venue calls |
