@@ -1097,8 +1097,8 @@
       }
     },
     {
-      "id": "polygon_io",
-      "name": "Polygon.io",
+      "id": "massive",
+      "name": "Massive (ex Polygon.io)",
       "venue_type": "data_provider",
       "region": [
         "US",
@@ -1112,43 +1112,45 @@
         "equities",
         "indices",
         "fx",
-        "crypto"
+        "crypto",
+        "commodities"
       ],
       "instrument_types": [
         "spot",
         "option",
+        "future",
         "etp"
       ],
-      "notes": "Market data only. Strong US equities/options coverage; good for backtesting feeds.",
+      "notes": "Market data only, formerly known as Polygon.io. Strong US equities/options coverage; good for backtesting feeds.",
       "news": true,
       "status": "available",
-      "logo": "polygon/polygon-icon.jpg",
-      "bannerLogo": "polygon/polygon-banner.jpeg",
+      "logo": "massive/massive-icon.png",
+      "bannerLogo": "massive/massive-banner.jpg",
       "logoFit": "cover",
       "docs": [
-        "polygon/POLYGON.md"
+        "massive/MASSIVE.md"
       ],
       "links": {
         "apiKey": {
-          "url": "https://polygon.io/dashboard/api-keys",
-          "label": "Create a Polygon.io API key"
+          "url": "https://massive.com/dashboard/api-keys",
+          "label": "Get a Massive API key"
         },
         "officialDocs": {
-          "url": "https://polygon.io/docs/rest/quickstart",
-          "label": "Official Polygon.io API documentation"
+          "url": "https://massive.com/docs",
+          "label": "Massive API documentation"
         },
         "website": {
-          "url": "https://polygon.io/",
-          "label": "Polygon.io"
+          "url": "https://massive.com/",
+          "label": "Massive"
         }
       },
       "auth": {
         "fields": [
           {
             "key": "apiKey",
-            "label": "API Key",
+            "label": "API key",
             "type": "password",
-            "placeholder": "Paste your Polygon.io API key"
+            "placeholder": "Paste your Massive API key"
           }
         ]
       },
@@ -2411,62 +2413,6 @@
           }
         ]
       }
-    },
-    {
-      "id": "massive",
-      "name": "Massive",
-      "venue_type": "data_provider",
-      "region": [
-        "global"
-      ],
-      "connectivity": [
-        "rest",
-        "websocket"
-      ],
-      "asset_classes": [
-        "equities",
-        "indices",
-        "fx",
-        "crypto",
-        "commodities"
-      ],
-      "instrument_types": [
-        "spot",
-        "option",
-        "future",
-        "etp"
-      ],
-      "notes": "Financial market data API formerly known as Polygon.io, covering stocks, options, indices, forex, crypto, and futures through REST and WebSocket endpoints.",
-      "status": "coming_soon",
-      "logo": "massive/massive-icon.png",
-      "bannerLogo": "massive/massive-banner.jpg",
-      "logoFit": "cover",
-      "docs": [],
-      "links": {
-        "apiKey": {
-          "url": "https://massive.com/dashboard/api-keys",
-          "label": "Get a Massive API key"
-        },
-        "officialDocs": {
-          "url": "https://massive.com/docs",
-          "label": "Massive API documentation"
-        },
-        "website": {
-          "url": "https://massive.com/",
-          "label": "Massive"
-        }
-      },
-      "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Massive API key"
-          }
-        ]
-      },
-      "trading": false
     },
     {
       "id": "milvus",
@@ -3816,6 +3762,63 @@
             "label": "Client Secret",
             "type": "password",
             "placeholder": "Your Spotify app Client Secret"
+          }
+        ]
+      }
+    },
+    {
+      "id": "strava",
+      "name": "Strava",
+      "kind": "social",
+      "venue_type": "fitness_platform",
+      "search": false,
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Athlete activity feed via the Strava API v3. Read your recent runs, rides, and workouts from a widget with ctx.data.feed({ provider: 'strava' }); query filters by activity name or sport, and each post carries stats { distance (m), movingTime (s), elevationGain (m) } for numeric filtering. Add the Client ID, Client Secret, and a Refresh Token from your Strava API application.",
+      "status": "available",
+      "logo": "strava/strava-icon.png",
+      "bannerLogo": "strava/strava-banner.svg",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "apiKey": {
+          "url": "https://www.strava.com/settings/api",
+          "label": "Create a Strava API application"
+        },
+        "officialDocs": {
+          "url": "https://developers.strava.com/docs/reference/",
+          "label": "Strava API documentation"
+        },
+        "website": {
+          "url": "https://www.strava.com/",
+          "label": "Strava"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "text",
+            "placeholder": "Your Strava app Client ID"
+          },
+          {
+            "key": "secret",
+            "label": "Client Secret",
+            "type": "password",
+            "placeholder": "Your Strava app Client Secret"
+          },
+          {
+            "key": "refreshToken",
+            "label": "Refresh Token",
+            "type": "password",
+            "placeholder": "Filled by Authorize with Strava — or paste your own"
           }
         ]
       }

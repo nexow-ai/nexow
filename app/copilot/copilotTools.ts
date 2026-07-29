@@ -38,7 +38,7 @@ export interface CopilotProviderCard {
   name: string
   connected: boolean
   description?: string
-  capabilities: { data: boolean, account: boolean, trading: boolean, query: boolean, vector: boolean, social: boolean }
+  capabilities: { data: boolean, account: boolean, trading: boolean, query: boolean, vector: boolean, social: boolean, options: boolean, economy: boolean, rest: boolean }
   spec?: unknown
 }
 

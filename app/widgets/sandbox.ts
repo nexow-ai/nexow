@@ -237,6 +237,9 @@ const data = {
   upsert: (params) => request('upsert', params),
   delete: (params) => request('delete', params),
   feed: (params) => request('feed', params),
+  optionsChain: (params) => request('optionsChain', params),
+  economy: (params) => request('economy', params),
+  venueGet: (params) => request('venueGet', params),
   http: (params) => request('http', typeof params === 'string' ? { url: params } : params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);

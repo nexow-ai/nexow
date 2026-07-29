@@ -298,7 +298,11 @@ export function useConnections() {
         trading: !!p.placeOrder,
         query: !!p.query,
         vector: !!p.vectorSearch,
-        social: !!p.fetchFeed
+        social: !!p.fetchFeed,
+        // Coexist with candle `data`: an options-reference / economy venue still charts.
+        options: !!p.fetchOptionsChain,
+        economy: !!p.fetchEconomic,
+        rest: !!p.restGet
       },
       environments: p.environments?.map((e) => e.value) ?? [],
       multiAccount: !!p.multiAccount,

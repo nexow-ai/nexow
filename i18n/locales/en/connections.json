@@ -62,6 +62,7 @@
         "video_platform": "Video",
         "community": "Community",
         "music_platform": "Music",
+        "fitness_platform": "Fitness",
         "browser_service": "Browser service",
         "scraping_service": "Scraping service",
         "search_service": "Search service",
@@ -123,6 +124,7 @@
           "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
           "community": "Community server whose channels a bot can read (e.g. Discord).",
           "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
+          "fitness_platform": "Fitness / activity platform serving the athlete's own workout feed (e.g. Strava).",
           "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly.",
           "scraping_service": "Web scraping / crawling API that turns pages into structured data for agents and apps.",
           "search_service": "Web search API for agent research, retrieval, and grounded answers.",
@@ -191,7 +193,11 @@
       "directBlockedX": "Not available for X. The X API sends no CORS headers for our origin, so your browser can't call it directly. And your app bearer token must never reach the widget — so every read routes through the Nexow server, which keeps the token off the wire to anyone but X.",
       "directBlockedYoutube": "Not available for YouTube. The Data API key must never reach the widget — a leaked key can be abused against your quota — so every read routes through the Nexow server, which keeps the key off the wire to anyone but Google.",
       "directBlockedDiscord": "Not available for Discord. The Discord API sends no CORS headers for our origin, so your browser can't call it directly. And your bot token must never reach the widget — anyone holding it can act as your bot — so every read routes through the Nexow server, which keeps the token off the wire to anyone but Discord.",
-      "directBlockedSpotify": "Not available for Spotify. Spotify signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Spotify."
+      "directBlockedSpotify": "Not available for Spotify. Spotify signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Spotify.",
+      "oauthAuthorize": "Authorize with {name}",
+      "oauthHint": "Fill in the Client ID and Client Secret, then authorize: {name}'s approval page opens in a popup, and the token fills in and connects automatically. Your {name} app's Authorization Callback Domain must be set to {domain}.",
+      "oauthToastConnected": "{name} authorized and connected",
+      "directBlockedStrava": "Not available for Strava. Strava signs in with OAuth2 — your Client ID, Secret, and Refresh Token are exchanged for a short-lived token — so those secrets must never reach the widget. Every read routes through the Nexow server, which keeps them off the wire to anyone but Strava."
     }
   }
 }

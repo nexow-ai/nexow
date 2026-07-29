@@ -38,6 +38,7 @@
         "social_network": "Public social network posts and search (e.g. X).",
         "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
         "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
+        "fitness_platform": "Fitness / activity platform serving the athlete's own workout feed (e.g. Strava).",
         "community": "Community server whose channels a bot can read (e.g. Discord).",
         "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly.",
         "scraping_service": "Web scraping / crawling API that turns pages into structured data for agents and apps.",

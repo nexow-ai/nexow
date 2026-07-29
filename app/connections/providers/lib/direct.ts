@@ -13,7 +13,7 @@
  *  `nexow:<key>-direct`. Venues that can't (or shouldn't) go direct are absent
  *  here; the ones that still surface a locked-off toggle with a plain-language
  *  reason — for transparency — live in DIRECT_BLOCKED_VENUES below. */
-export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', polygon_io: 'polygon', trading_economics: 'te' } as const
+export const DIRECT_FLAG_KEYS = { oanda: 'oanda', alpaca: 'alpaca', alpha_vantage: 'av', intrinio: 'intrinio', massive: 'massive', trading_economics: 'te' } as const
 export type DirectFlagKey = (typeof DIRECT_FLAG_KEYS)[keyof typeof DIRECT_FLAG_KEYS]
 
 /** The single source of truth for the `nexow:<key>-direct` localStorage key. Both
@@ -147,6 +147,7 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   youtube: 'connections.detail.directBlockedYoutube',
   discord: 'connections.detail.directBlockedDiscord',
   spotify: 'connections.detail.directBlockedSpotify',
+  strava: 'connections.detail.directBlockedStrava',
   coinbase: 'connections.detail.directBlockedCoinbase',
   kalshi: 'connections.detail.directBlockedKalshi',
   kraken: 'connections.detail.directBlockedKraken',

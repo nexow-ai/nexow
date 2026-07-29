@@ -29,6 +29,7 @@ vi.mock('~/connections', () => ({
 vi.mock('~/composables/connections/useConnections', () => ({
   useConnections: () => ({
     connections: { value: {} },
+    ensureLoaded: async () => {},
     runtimeConnFor: () => ({ providerId: 'fake' })
   })
 }))

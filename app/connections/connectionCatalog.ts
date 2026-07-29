@@ -351,6 +351,7 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   social_network: 'i-lucide-at-sign',
   video_platform: 'i-lucide-play',
   music_platform: 'i-lucide-music',
+  fitness_platform: 'i-lucide-activity',
   community: 'i-lucide-users',
   browser_service: 'i-lucide-globe-2',
   scraping_service: 'i-lucide-radar',
@@ -378,6 +379,7 @@ const VENUE_TYPE_ORDER = [
   'social_network',
   'video_platform',
   'music_platform',
+  'fitness_platform',
   'community',
   'browser_service',
   'scraping_service',
@@ -572,7 +574,14 @@ export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
 }
 
 /** Provider types that belong to the Socials tab. */
-const SOCIAL_VENUE_TYPE_IDS = new Set(['messaging', 'social_network', 'video_platform', 'music_platform', 'community'])
+const SOCIAL_VENUE_TYPE_IDS = new Set([
+  'messaging',
+  'social_network',
+  'video_platform',
+  'music_platform',
+  'fitness_platform',
+  'community'
+])
 
 /** Provider types that belong to the Services tab. */
 const SERVICE_VENUE_TYPE_IDS = new Set([

@@ -30,6 +30,10 @@ import type {
   DbSelector,
   DbUpsertParams,
   DbWriteResult,
+  EconomicParams,
+  EconomicRow,
+  OptionContract,
+  OptionsChainParams,
   OrderParams,
   OrderResult,
   Position,
@@ -38,7 +42,8 @@ import type {
   QueryResult,
   SocialFeedParams,
   SocialPost,
-  VectorPoint
+  VectorPoint,
+  VenueRestParams
 } from '~/connections/contract'
 import type { ConnectionAccount, ConnectionScope } from '~/connections/connectionTypes'
 
@@ -106,6 +111,15 @@ export interface MarketProvider {
    *  address (and current chain), NEVER for signatures or transactions. Throws
    *  with guidance when no wallet is detected or the user declines. */
   pairWallet?: () => Promise<WalletPairing>
+  /** Mint long-lived credentials through the venue's OAuth consent POPUP: build
+   *  the authorize URL from the fields already typed into the connect form (e.g.
+   *  the Client ID), collect the one-time code on /oauth/<venue>, and exchange
+   *  it server-side via the venue's proxy route. Resolves with the credential
+   *  fields to merge back into the form (e.g. { refreshToken }). Present only
+   *  for OAuth venues; its presence drives the "Authorize with <venue>" button
+   *  in the connect form (see lib/oauthPopup). Throws with guidance when
+   *  prerequisites are missing or the user denies access. */
+  authorizeOAuth?: (input: { credentials: Record<string, string> }) => Promise<Record<string, string>>
   fetchHistory: (params: DataParams, conn: ProviderConnection | null) => Promise<Candle[]>
   subscribe: (
     params: DataParams,
@@ -152,4 +166,18 @@ export interface MarketProvider {
    *  instead of candles, so a widget reads them with ctx.data.feed() rather than
    *  history()/subscribe(). Its presence IS the social capability marker. */
   fetchFeed?: (params: SocialFeedParams, conn: ProviderConnection | null) => Promise<SocialPost[]>
+  /** List real listed option contracts (expirations/strikes) for an underlying.
+   *  Present only for venues exposing an options-reference API (e.g. Massive);
+   *  its presence IS the options-chain capability marker. Coexists with candle
+   *  `data` — each returned contract symbol is chartable via fetchHistory. */
+  fetchOptionsChain?: (params: OptionsChainParams, conn: ProviderConnection | null) => Promise<OptionContract[]>
+  /** Macro-economic series (yields, inflation, labor…) keyed by venue-defined
+   *  dataset ids. Present only for venues exposing an economy API (e.g. Massive);
+   *  its presence IS the economic-series capability marker. */
+  fetchEconomic?: (params: EconomicParams, conn: ProviderConnection | null) => Promise<EconomicRow[]>
+  /** Raw read-only GET on the venue's REST API, for read surfaces that have no
+   *  typed capability yet (news, fundamentals, snapshots…). The venue proxy
+   *  enforces GET-only + a path allow-list; returns the venue's raw JSON. Its
+   *  presence IS the venue-REST capability marker. */
+  restGet?: (params: VenueRestParams, conn: ProviderConnection | null) => Promise<unknown>
 }
