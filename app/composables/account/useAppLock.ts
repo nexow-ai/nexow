@@ -35,21 +35,42 @@ import {
   type UnlockAttempt
 } from '~/utils/security/appLock'
 import { resetVaultSecretsCache } from '~/sync/vaultCache'
-import { isCloudMode } from '~/sync/mode'
 
 /**
- * Cloud mode reads secrets from the SERVER vault, so locking clears that cache
- * and the read paths refuse while locked (see deviceVault.isVaultLockedSync).
- * Anything already rendered from the empty cache — connections listed as
- * "credentials unavailable" — has to be re-read once the vault opens again, or
- * the UI stays degraded until something else happens to reload it.
+ * Blank the two places decrypted secrets outlive their cache: useApiKey holds the
+ * BYOK key in a module ref and useConnections holds credential maps in its store.
+ * Emptying the vault caches doesn't touch either — both were filled while unlocked
+ * and neither re-reads until something asks it to. Locking without this leaves the
+ * keys one `useApiKey().apiKey` away in a tab that is supposedly sealed.
+ *
+ * Runs in BOTH modes and only after the gate is armed, so each reload re-reads
+ * through a refusing (cloud) or waiting (privacy) vault and settles on empty.
  */
-async function rehydrateAfterUnlock(): Promise<void> {
-  if (!isCloudMode()) return
+async function dropPlaintextConsumers(): Promise<void> {
   try {
+    useApiKey().reloadFromStorage()
     await useConnections().reloadFromStorage()
   } catch (err) {
-    console.warn('[nexow] could not reload connections after unlocking', err)
+    console.warn('[nexow] could not clear decrypted secrets after locking', err)
+  }
+}
+
+/**
+ * The mirror image: everything dropPlaintextConsumers emptied has to be re-read
+ * once the vault opens, or the UI stays degraded — connections listed as
+ * "credentials unavailable", private-mode AI missing its key — until something
+ * else happens to reload it.
+ *
+ * Not gated on isCloudMode(): a privacy-mode read issued while locked parks on the
+ * unlock gate rather than failing, so re-reading here is redundant but harmless,
+ * and skipping it would strand any consumer whose read resolved empty instead.
+ */
+async function rehydrateAfterUnlock(): Promise<void> {
+  try {
+    useApiKey().reloadFromStorage()
+    await useConnections().reloadFromStorage()
+  } catch (err) {
+    console.warn('[nexow] could not reload secrets after unlocking', err)
   }
 }
 
@@ -170,6 +191,7 @@ async function onMessage(msg: LockMessage): Promise<void> {
     await lockVault()
     resetVaultSecretsCache()
     await refresh()
+    void dropPlaintextConsumers()
     return
   }
   if (msg?.t === 'active') {
@@ -315,6 +337,8 @@ async function lockNow(): Promise<void> {
   resetVaultSecretsCache()
   _status.value = 'locked'
   post({ t: 'locked' })
+  // Fire-and-forget: the glass must go up on this tick, not after a vault re-read.
+  void dropPlaintextConsumers()
 }
 
 /** Change the inactivity timeout (ms; 0 = manual only). */

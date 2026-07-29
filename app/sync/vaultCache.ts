@@ -26,6 +26,7 @@ import { cacheGet } from '~/sync/cache'
 import { enqueueDoc, originId } from '~/sync/outbox'
 import { onWake } from '~/sync/wake'
 import { notify } from '~/utils/notify'
+import { isVaultLockedSync } from '~/utils/security/deviceVault'
 
 /** Server truth as of the last completed hydration; null until hydrated. */
 let _server: Map<string, string> | null = null
@@ -315,6 +316,11 @@ export function registerVaultConsumersReload(fn: () => Promise<void> | void): vo
  * metadata half of a remote change (a relabel, a delete) still deserves to land.
  */
 export async function syncVaultNow(): Promise<void> {
+  // App Lock: listVaultSecrets would refuse anyway, but letting it throw here would
+  // arm the backoff retry and have a locked tab poll the vault every 30s forever.
+  // Nothing is lost by skipping — unlocking re-reads the vault from scratch (the
+  // lock emptied this cache), so a marker missed while locked still lands.
+  if (isVaultLockedSync()) return
   try {
     await refreshVaultCache()
     _retryAttempt = 0
