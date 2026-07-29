@@ -13,6 +13,8 @@ export type AuthStep =
   | 'check-email' // post sign-up: confirm your email
   | 'set-password' // password-recovery deep link → choose a new password
   | 'google-only' // email exists but only via Google
+  | 'mfa' // password accepted, account has 2FA → enter the 6-digit code
+  | 'mfa-recovery' // authenticator lost → spend a recovery code to remove it
 
 const _open = ref(false)
 const _step = ref<AuthStep>('email')

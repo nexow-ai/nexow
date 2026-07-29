@@ -55,10 +55,14 @@ export interface HeartbeatResponse {
   ip: string | null
 }
 
-/** 403 body when the caller's IP is on the account's deny list. */
+/** 403 body when a connection is refused. Two guards can produce it, and the UI
+ *  has to tell them apart: an IP on the account's deny list, or a country outside
+ *  the (Sponsor) location guard's allow-list. */
 export interface HeartbeatBlocked {
   blocked: true
-  /** The rule that matched ('203.0.113.9' or '203.0.113.0/24'). */
+  reason: 'ip' | 'country'
+  /** The rule that matched: an address/CIDR for 'ip', an ISO country code for
+   *  'country'. */
   rule: string
 }
 

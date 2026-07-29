@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security'
 
 export interface RateRule {
   limit: number
@@ -52,7 +52,12 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // Device heartbeats + the Devices tab's actions. The heartbeat is the busiest of
   // them (one per tab at boot, on wake, and every few minutes), and several tabs on
   // one machine share an IP, so the budget is per-tab-ish rather than tight.
-  device: { limit: 120, windowMs: 60_000 }
+  device: { limit: 120, windowMs: 60_000 },
+  // Settings → Security: the overview read, policy saves and the corroborated
+  // event reports. All user-initiated and infrequent, so an auth-like budget. The
+  // recovery-code endpoints are guarded twice — this per-IP budget plus their own
+  // per-ACCOUNT attempt limit, which is the one that matters against guessing.
+  security: { limit: 30, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -82,7 +87,10 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // transaction signature — all tiny.
   market: 16 * 1024,
   // A device key plus user-agent labels, or an id and an IP string.
-  device: 8 * 1024
+  device: 8 * 1024,
+  // A policy patch (a couple of booleans + up to 24 two-letter country codes), a
+  // recovery code, or an event kind — all tiny.
+  security: 8 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -142,9 +150,15 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/billing/')) return 'billing'
   if (p.startsWith('/api/vault/')) return 'vault'
   if (p.startsWith('/api/devices/')) return 'device'
+  if (p.startsWith('/api/security/')) return 'security'
+  // The MFA recovery routes sit under /api/auth/ but are security surface, not the
+  // email-lookup oracle the `auth` budget is sized for — match them first.
+  if (p.startsWith('/api/auth/mfa/')) return 'security'
   if (p.startsWith('/api/marketplace/')) return 'market'
   if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
+  // Marketing-site newsletter signup.
+  if (p === '/api/newsletter') return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'
   return null
 }

@@ -56,9 +56,33 @@ async function lockNow(): Promise<void> {
       </div>
     </div>
 
+    <!-- What the PIN actually is. Four digits sounds like a screen saver, so the
+         card says outright that it is a KEY: while locked, the secrets on this
+         device are ciphertext with nothing on disk that can open them. Without
+         that sentence people either dismiss the feature or over-trust it. -->
+    <ol class="flex flex-col gap-1.5 rounded-md border border-default bg-default/40 p-2.5">
+      <li v-for="n in 3" :key="n" class="flex items-start gap-2 text-[11px] leading-relaxed text-dimmed">
+        <span class="mt-px grid size-4 shrink-0 place-items-center rounded-full bg-elevated text-[9px] font-semibold text-muted">
+          {{ n }}
+        </span>
+        <span>{{ t(`account.appLock.how.step${n}`) }}</span>
+      </li>
+    </ol>
+
+    <!-- And what it is not. Both lines matter: the first stops someone treating the
+         PIN as an account password, the second is the trade-off they must accept
+         BEFORE choosing four digits they might forget. -->
+    <p class="flex items-start gap-1.5 text-[11px] text-dimmed">
+      <UIcon name="i-lucide-minus" class="mt-0.5 size-3 shrink-0 text-dimmed" />
+      <span>{{ t('account.appLock.scope') }}</span>
+    </p>
     <p class="flex items-start gap-1.5 text-[11px] text-dimmed">
       <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3 shrink-0 text-warning" />
       <span>{{ t('account.appLock.forgetWarning') }}</span>
+    </p>
+    <p class="flex items-start gap-1.5 text-[11px] text-dimmed">
+      <UIcon name="i-lucide-timer" class="mt-0.5 size-3 shrink-0 text-muted" />
+      <span>{{ t('account.appLock.throttle') }}</span>
     </p>
 
     <!-- Auto-lock: the case the lock actually exists for (a walked-away device). -->

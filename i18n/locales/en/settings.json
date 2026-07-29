@@ -52,7 +52,13 @@
         "revokedTitle": "This device was signed out",
         "revokedBody": "Someone signed this device out from your account settings.",
         "blockedTitle": "This network is blocked for your account",
-        "blockedBody": "Your account blocks connections from this IP address."
+        "blockedBody": "Your account blocks connections from this IP address.",
+        "countryTitle": "This country is not on your trusted list",
+        "countryBody": "Your account only allows connections from its trusted countries. Sign in from one of them, or add this one after entering your authenticator code."
+      },
+      "newDevice": {
+        "title": "New sign-in on a device you have not used before",
+        "review": "Review devices"
       }
     },
     "reset": {

@@ -882,6 +882,22 @@
           "long": "Use at most 24 characters.",
           "charset": "Only lowercase letters, numbers and _"
         }
+      },
+      "mfaTitle": "Enter your code",
+      "mfaDescription": "Open your authenticator app and type the 6 digits it shows for Nexow.",
+      "mfaRecoveryTitle": "Lost your authenticator?",
+      "mfaRecoveryDescription": "Enter one of the recovery codes you saved when you turned two-factor authentication on.",
+      "mfa": {
+        "codeLabel": "6-digit code",
+        "lost": "Lost your authenticator?",
+        "verify": "Verify",
+        "useCode": "Use recovery code",
+        "recoveryLabel": "Recovery code",
+        "recoveryPlaceholder": "XXXXX-XXXXX",
+        "recoveryHint": "Each code works once. Using one removes two-factor authentication from your account — it does not sign you in past it.",
+        "recovered": "Two-factor authentication was removed",
+        "recoveredBody": "Your recovery code was accepted. Set two-factor authentication up again from Settings, Security as soon as you have your new device.",
+        "backToCode": "Back to the code"
       }
     },
     "profile": {
@@ -1139,7 +1155,100 @@
         "dismissAll": "Clear all",
         "tornTitle": "A restore was interrupted",
         "tornBody": "This device may hold half-replaced data. Restoring a copy below will put it back into a known-good state.",
-        "flushFailed": "The restored data could not reach the cloud, so nothing was restored. Check your connection and try again."
+        "flushFailed": "The restored data could not reach the cloud, so nothing was restored. Check your connection and try again.",
+        "empty": "Nothing to undo. Restores and imports that replace this device's data are saved here first."
+      },
+      "oauthOnly": "This account signs in with a provider, so there is no password to change here.",
+      "sections": {
+        "signIn": "Signing in",
+        "device": "This device",
+        "data": "Your data and AI",
+        "advanced": "Advanced guards",
+        "advancedHint": "Enforced on our servers, not in this browser — a session that trips one of these is refused before it reaches your data.",
+        "recovery": "Recovery"
+      },
+      "posture": {
+        "level": {
+          "exposed": "Exposed",
+          "basic": "Basic",
+          "solid": "Solid",
+          "hardened": "Hardened"
+        },
+        "next": "Best next step: {control}.",
+        "allSet": "Every control available to you is on.",
+        "check": {
+          "mfa": "Two-factor authentication",
+          "recovery": "Recovery codes",
+          "appLock": "App Lock PIN",
+          "storage": "Device-only storage",
+          "alerts": "Security alerts",
+          "locationGuard": "Location guard",
+          "vaultStepUp": "Vault step-up"
+        }
+      },
+      "ai": {
+        "title": "Where your data and prompts go",
+        "description": "Two separate choices: which AI processes your prompts, and where your workspace is stored. You can pick either combination.",
+        "privateTitle": "Private AI — your own key",
+        "privateBody": "Prompts go straight from this browser to Anthropic using your key. Our servers never see them and never bill you for them.",
+        "platformTitle": "Platform AI — our key",
+        "platformBody": "Prompts pass through our server, which calls Anthropic with our key and meters the cost in credits.",
+        "noKey": "No Anthropic key saved yet — generation will not run until you add one.",
+        "keyHomeDevice": "Your key is encrypted at rest on this device and never leaves it.",
+        "keyHomeVault": "Your key is encrypted in your account vault so it reaches your other devices.",
+        "localTitle": "Device-only storage",
+        "localBody": "Your widgets, screens and credentials live on this device. Nothing replicates, so bots, agents and your other devices are paused.",
+        "cloudTitle": "Cloud storage",
+        "cloudBody": "Your workspace replicates to your account so every device, bot and agent sees the same thing. Credentials are stored encrypted in the vault.",
+        "privateLimit": "Private mode keeps prompts away from us — it does not hide them from Anthropic, who still receives and processes every request.",
+        "platformLimit": "Platform mode means your prompt text passes through our server on its way to Anthropic. Switch to private mode with your own key if that matters to you.",
+        "pinNudge": "Whichever you pick, the key is only as safe as the browser holding it — turn on App Lock to seal it behind a PIN.",
+        "manage": "Change these in General"
+      },
+      "alerts": {
+        "title": "Security alerts",
+        "description": "Record what happens to your account and tell you the moment it does: a browser you have never used, a familiar one suddenly in another country, a refused connection, two-factor turned on or off.",
+        "switchLabel": "Record and alert",
+        "switchHint": "Alerts reach every screen you have open, and stay in the log below.",
+        "empty": "Nothing recorded yet. The log starts from the moment you switch this on — earlier activity was never stored.",
+        "showAll": "Show all {n}",
+        "showLess": "Show less",
+        "saveFailed": "Could not save that",
+        "dormant": "Your plan no longer covers alerts, so nothing is being recorded. Your setting is kept for when it does."
+      },
+      "location": {
+        "title": "Location guard",
+        "description": "Name the countries your account may connect from. Anything else is refused on our servers and the device is signed out.",
+        "armed": "Allowed countries",
+        "off": "Allowed from anywhere",
+        "disarm": "Allow everywhere",
+        "remove": "Remove {country}",
+        "addPlaceholder": "Add a country…",
+        "atCap": "You have reached the limit of {n} countries",
+        "failOpen": "Connections we cannot place — a VPN, a corporate proxy, Tor — are allowed through. This guard narrows where a session can appear from; it is not the only lock on the door.",
+        "needsMfa": "Turn on two-factor authentication first. If you ever travel somewhere unlisted, a code is your only way to lift the guard.",
+        "needsMfaTitle": "Two-factor authentication is needed first",
+        "lockoutTitle": "Add {country} first",
+        "saveFailed": "Could not save the location guard",
+        "dormant": "Your plan no longer covers these guards, so they are not being enforced. Your settings are kept for when it does."
+      },
+      "stepUp": {
+        "label": "Require a code to open the vault",
+        "hint": "Your stored API keys and connection credentials stay sealed until this session has entered an authenticator code — even if it is otherwise signed in."
+      },
+      "events": {
+        "review": "Review security",
+        "new_device": "New device signed in",
+        "new_location": "Sign-in from a new country",
+        "blocked_ip": "Connection refused — blocked address",
+        "blocked_country": "Connection refused — untrusted country",
+        "device_revoked": "Device signed out",
+        "mfa_enabled": "Two-factor authentication turned on",
+        "mfa_disabled": "Two-factor authentication turned off",
+        "mfa_recovered": "Recovery code used to remove two-factor",
+        "recovery_generated": "New recovery codes generated",
+        "password_changed": "Password changed",
+        "policy_changed": "Security settings changed"
       }
     },
     "appLock": {
@@ -1191,7 +1300,14 @@
         "failed": "Something went wrong — try again",
         "securing": "Securing your keys…",
         "cancel": "Cancel"
-      }
+      },
+      "how": {
+        "step1": "Your API keys, connection credentials and saved sessions are encrypted on this device with a key the browser keeps for you.",
+        "step2": "Turning App Lock on re-wraps that key under your 4-digit PIN, so the key itself is no longer usable without you.",
+        "step3": "While locked, everything sealed under it is just ciphertext — the lock screen is not a curtain over the app, it is the missing key."
+      },
+      "scope": "It covers this device only. Your account password and two-factor code are what protect the cloud copy; the PIN protects the browser someone is sitting in front of.",
+      "throttle": "Wrong PINs are throttled with a growing cooldown that survives a reload, so the keypad cannot be hammered."
     },
     "privacy": {
       "title": "Privacy",
@@ -1267,6 +1383,60 @@
       "errorSubtitle": "Nexow could not reach the cloud to load your account. Check your connection and try again.",
       "retry": "Try again",
       "hydrating": "Loading your workspace…"
+    },
+    "mfa": {
+      "title": "Two-factor authentication",
+      "statusOn": "On",
+      "statusOff": "Off",
+      "description": "Ask for a 6-digit code from your authenticator app on top of your password. It is the only control here that a stolen password cannot get past on its own.",
+      "codePlaceholder": "000000",
+      "covers": {
+        "signIn": "Every sign-in on every device asks for a code — including sign-ins with Google.",
+        "vault": "With vault step-up on, your stored API keys stay sealed until a code is entered.",
+        "notDevice": "It does not cover someone already sitting at your unlocked browser — that is what App Lock is for."
+      },
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "disableTitle": "Turn off two-factor authentication?",
+      "disableBody": "Your password alone will be enough to sign in again. Any unused recovery codes stop working, and guards that depend on a second factor (the location guard, vault step-up) stop being available.",
+      "disableConfirm": "Turn it off",
+      "disableFailed": "Could not turn off two-factor authentication",
+      "enabledToast": "Two-factor authentication is on",
+      "disabledToast": "Two-factor authentication is off",
+      "enrol": {
+        "title": "Set up two-factor authentication",
+        "description": "Scan the code with your authenticator app, then type the 6 digits it shows.",
+        "preparing": "Preparing your setup code…",
+        "step1": "1. Scan this with your authenticator app",
+        "step2": "2. Enter the 6-digit code it shows",
+        "manual": "Cannot scan? Enter this key in your app instead.",
+        "copySecret": "Copy the setup key",
+        "qrAlt": "QR code for your authenticator app",
+        "verify": "Verify and turn on",
+        "cancel": "Cancel",
+        "failed": "Could not start two-factor setup"
+      },
+      "recovery": {
+        "title": "Recovery codes",
+        "remaining": "{n} of {total} still unused.",
+        "none": "No codes left. Generate a new set — without one, losing your authenticator locks you out.",
+        "generate": "Generate codes",
+        "regenerate": "New codes",
+        "explainer": "When you turn this on we will hand you one-time recovery codes. They are your way back in if you lose the device your authenticator lives on.",
+        "failed": "Could not generate recovery codes",
+        "dialogTitle": "Save your recovery codes",
+        "dialogBody": "Keep these somewhere you can reach without this device — a password manager, or printed and put away.",
+        "onceWarning": "This is the only time these codes are shown. We store a one-way hash of each one, so nobody — including us — can read them back to you later.",
+        "copy": "Copy all",
+        "copied": "Copied",
+        "download": "Download .txt",
+        "done": "I have saved them",
+        "saveFirst": "Copy or download them to continue.",
+        "savedHint": "Stored somewhere safe? Good.",
+        "whatTheyDo": "Each code works once, and spending one removes two-factor authentication from your account rather than signing you in. You can then set it up again on your new device.",
+        "fileHeader": "Nexow recovery codes — each one works once. Spending a code removes two-factor authentication from your account.",
+        "fileFooter": "Generating a new set makes every code above stop working."
+      }
     }
   }
 }

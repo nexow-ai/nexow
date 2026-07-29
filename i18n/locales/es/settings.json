@@ -52,7 +52,13 @@
         "revokedTitle": "Se cerró la sesión de este dispositivo",
         "revokedBody": "Alguien cerró la sesión de este dispositivo desde los ajustes de tu cuenta.",
         "blockedTitle": "Esta red está bloqueada para tu cuenta",
-        "blockedBody": "Tu cuenta bloquea las conexiones desde esta dirección IP."
+        "blockedBody": "Tu cuenta bloquea las conexiones desde esta dirección IP.",
+        "countryTitle": "Este país no está en tu lista de confianza",
+        "countryBody": "Tu cuenta solo permite conexiones desde sus países de confianza. Inicia sesión desde uno de ellos o añade este tras introducir tu código del autenticador."
+      },
+      "newDevice": {
+        "title": "Nuevo inicio de sesión en un dispositivo que no habías usado",
+        "review": "Revisar dispositivos"
       }
     },
     "reset": {

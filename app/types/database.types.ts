@@ -37,6 +37,10 @@ export interface Database {
           profile_theme: unknown
           storage_mode: string
           payout_wallet: string | null
+          marketplace_terms_version: number | null
+          marketplace_terms_wallet: string | null
+          marketplace_terms_signature: string | null
+          marketplace_terms_signed_at: string | null
           updated_at: string
         }
         Insert: {
@@ -55,6 +59,10 @@ export interface Database {
           profile_theme?: Json | null
           storage_mode?: string
           payout_wallet?: string | null
+          marketplace_terms_version?: number | null
+          marketplace_terms_wallet?: string | null
+          marketplace_terms_signature?: string | null
+          marketplace_terms_signed_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -73,6 +81,10 @@ export interface Database {
           profile_theme?: Json | null
           storage_mode?: string
           payout_wallet?: string | null
+          marketplace_terms_version?: number | null
+          marketplace_terms_wallet?: string | null
+          marketplace_terms_signature?: string | null
+          marketplace_terms_signed_at?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -1447,9 +1459,11 @@ export interface Database {
           title: string
           description: string
           category: string
+          subcategory: string
           tags: Json
           connectors: Json
           payload: Json
+          media: Json
           install_count: number
           unlisted: boolean
           post_id: string | null
@@ -1470,9 +1484,11 @@ export interface Database {
           title?: string
           description?: string
           category?: string
+          subcategory?: string
           tags?: Json
           connectors?: Json
           payload: Json
+          media?: Json
           install_count?: number
           unlisted?: boolean
           post_id?: string | null
@@ -1480,12 +1496,14 @@ export interface Database {
           price_usdc?: number
           seller_wallet?: string
         }
-        // The freeze trigger rejects everything else; price and payout address are
-        // the two things an author may change after publishing.
+        // The freeze trigger rejects everything else. What stays mutable is how a
+        // listing is PRESENTED and priced — never what it is.
         Update: {
           unlisted?: boolean
           price_usdc?: number
           seller_wallet?: string
+          media?: Json
+          subcategory?: string
         }
         Relationships: []
       }
@@ -1676,6 +1694,84 @@ export interface Database {
           created_at?: string
         }
         Update: never
+        Relationships: []
+      }
+      // Settings → Security (0087). Hashed single-use recovery codes; the owner
+      // reads the bookkeeping, only the service role writes.
+      user_mfa_recovery_codes: {
+        Row: {
+          id: string
+          user_id: string
+          code_hash: string
+          batch_id: string
+          created_at: string
+          used_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          code_hash: string
+          batch_id: string
+          created_at?: string
+          used_at?: string | null
+        }
+        Update: {
+          used_at?: string | null
+        }
+        Relationships: []
+      }
+      user_security_events: {
+        Row: {
+          id: string
+          user_id: string
+          occurred_at: string
+          kind: string
+          severity: string
+          ip: string | null
+          city: string | null
+          country: string | null
+          country_code: string | null
+          subject: string | null
+          device_id: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          occurred_at?: string
+          kind: string
+          severity?: string
+          ip?: string | null
+          city?: string | null
+          country?: string | null
+          country_code?: string | null
+          subject?: string | null
+          device_id?: string | null
+        }
+        // Append-only: the trim trigger is the only thing that rewrites rows.
+        Update: never
+        Relationships: []
+      }
+      user_security_policy: {
+        Row: {
+          user_id: string
+          alerts_enabled: boolean
+          allowed_countries: string[]
+          require_mfa_for_vault: boolean
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          alerts_enabled?: boolean
+          allowed_countries?: string[]
+          require_mfa_for_vault?: boolean
+          updated_at?: string
+        }
+        Update: {
+          alerts_enabled?: boolean
+          allowed_countries?: string[]
+          require_mfa_for_vault?: boolean
+          updated_at?: string
+        }
         Relationships: []
       }
     }
@@ -1885,6 +1981,8 @@ export interface Database {
           p_share_to_feed?: boolean
           p_price_usdc?: number
           p_seller_wallet?: string | null
+          p_media?: Json
+          p_subcategory?: string
         }
         Returns: {
           asset_id: string
@@ -1914,6 +2012,7 @@ export interface Database {
           title: string
           description: string
           category: string
+          subcategory: string
           tags: Json
           connectors: Json
           install_count: number
@@ -1930,11 +2029,49 @@ export interface Database {
           price_usdc: number
           seller_wallet: string
           owned: boolean
+          cover: Json
+        }[]
+      }
+      marketplace_asset_detail: {
+        Args: { p_asset_id: string }
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          title: string
+          description: string
+          category: string
+          subcategory: string
+          tags: Json
+          connectors: Json
+          media: Json
+          install_count: number
+          published_at: string
+          unlisted: boolean
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          author_about: string | null
+          origin_author_username: string
+          is_remake: boolean
+          lineage_size: number
+          preview: Json
+          post_id: string | null
+          price_usdc: number
+          seller_wallet: string
+          owned: boolean
         }[]
       }
       create_marketplace_order: {
         Args: { p_asset_id: string }
         Returns: Json
+      }
+      accept_marketplace_terms: {
+        Args: { p_version: number; p_wallet: string; p_signature: string }
+        Returns: boolean
       }
       marketplace_has_asset_access: {
         Args: { p_asset_id: string }

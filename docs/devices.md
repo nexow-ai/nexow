@@ -97,6 +97,25 @@ the server refuses a rule covering the address the request itself came from.
 Locking yourself out of your own account with one click is not a decision to
 honour silently.
 
+### Where the deny list is enforced
+
+Two places, deliberately, with opposite failure directions:
+
+| Point | Reads | On a read failure |
+|---|---|---|
+| `server/middleware/1.ipblock.ts` — **every** authenticated `/api/` request | a 30-second per-user cache (`ipBlockCache.ts`) | **open** — a flaky database must not 403 the whole site |
+| `/api/devices/heartbeat` — the path that actually ends the session | the table, directly | **closed** — never serve a stale allow on the eviction path |
+
+Without the middleware, "blocked" only bit at the next heartbeat (up to 5 minutes)
+and never at all for a client that doesn't heartbeat — so a session someone had
+just disowned could still read their vault. The middleware costs nothing on
+anonymous traffic (it short-circuits on the absence of an auth cookie) and one
+indexed read per user per 30 seconds otherwise.
+
+TTL, not invalidation, is the real staleness bound: `invalidateIpBlocks()` clears
+the isolate that handled the mutation, and on Workers every isolate holds its own
+map.
+
 ---
 
 ## Client
@@ -119,6 +138,33 @@ shouldn't leave the workspace on it. In privacy mode the device holds the *only*
 copy, so the session ends and the data stays; destroying it over a revoke that
 might be a mistake is unrecoverable, and App Lock is the tool for a device that
 left your hands.
+
+---
+
+## New-device alerts
+
+A device list nobody opens is not an alert, so a device the account has never seen
+raises a notice: a toast that stays until dismissed, with a "Review devices"
+action, recorded durably in Account → Notices.
+
+**Raised client-side, not by the server.** A notice is display text and this app is
+localized — a server-authored row would be English on a Spanish account forever.
+The precedent is the same shape: marketplace install notifications store a *type*
+and let the client render it (migration 0075). So the server records the device,
+Realtime carries the row, and whichever device is online turns it into a localized
+notice. The notice collection is itself replicated, so the history row reaches
+every device regardless of which one wrote it.
+
+**The watermark** (`nexow-devices-seen-at`, in `SETTINGS_DOC_KEYS`, so it syncs) is
+what keeps three devices from raising three notices for the same new phone. It is
+monotonic — a row arriving late can't rewind it — and on first run it is *seeded*
+above every known device rather than announcing them, so shipping the feature
+doesn't fire a burst of alarming notices about the laptop you've used for months.
+
+The cost of the client-side choice: if no device of the account is online when a
+stranger signs in, nobody toasts at that moment. The alert is raised on the next
+boot instead — deferred, not lost. The decision logic is pure and table-tested in
+`test/devices/newDeviceAlert.test.ts`.
 
 ---
 
@@ -156,3 +202,5 @@ NEXOW_GEOIP_URL=https://ipapi.co/{ip}/json/   # optional, off by default
 | `test/server/deviceGeo.test.ts` | Which header is trusted; unresolvable → null, never a guess |
 | `test/server/devices.test.ts` | The handlers against an in-memory PostgREST: block enforcement, user-scoped authorization, privacy mode, one login entry per session |
 | `test/components/settings/SettingsDevices.test.ts` | The panel: this-device marking, live vs last-seen, deny list |
+| `test/server/ipBlockMiddleware.test.ts` | Enforcement on non-device routes, anonymous short-circuit, exemptions, fail-open, cache TTL + invalidation |
+| `test/devices/newDeviceAlert.test.ts` | Watermark seeding, monotonicity, never announcing your own device, catch-up ordering |

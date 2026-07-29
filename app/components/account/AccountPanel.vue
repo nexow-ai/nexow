@@ -2,13 +2,12 @@
 // The account side panel shell: header + Reputation / Usage / Notices / Packs /
 // Plans tab bar and the active tab body (mirrors LibraryPanel). Security lives
 // in Settings; the editable profile lives in Community → You.
-import type { AccountPanelTab } from '~/composables/ui-chrome/useAccount'
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
 
-const { accountOpen, accountTabRequest } = useAccount()
+const { accountOpen, accountTab, accountTabRequest } = useAccount()
 const { openCommunityTab } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
@@ -17,7 +16,8 @@ const auth = useAuth()
 
 // Messages (DMs + relations) moved to Community → Messages; its singletons are
 // wired by CommunityPanel now.
-const tab = ref<AccountPanelTab>('reputation')
+// Shared with useAccount so `/?account=plans` can both drive and read it.
+const tab = accountTab
 
 // Outside surfaces can request a specific tab while opening the panel.
 watch(accountTabRequest, (req) => {

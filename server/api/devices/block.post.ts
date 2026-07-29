@@ -15,6 +15,7 @@ import { serviceRoleClient } from '../../utils/supabaseService'
 import { findBlockingRule, normalizeIpRule, parseIpRule } from '../../utils/ipBlocks'
 import { clientIp } from '../../utils/deviceGeo'
 import { readDevices, toBlockRecord, type ServiceClient } from '../../utils/deviceRows'
+import { invalidateIpBlocks } from '../../utils/ipBlockCache'
 import { clampLabel, DEVICE_FIELD_CAPS, isDeviceKey } from '~/devices/deviceContract'
 
 interface BlockBody {
@@ -60,6 +61,10 @@ export default defineEventHandler(async (event) => {
     .select('*')
     .single()
   if (error || !data) throw createError({ statusCode: 500, statusMessage: 'Could not block that address' })
+
+  // The request-path guard reads a cached copy — drop it so the very next request
+  // from the blocked address is refused rather than waiting out the TTL.
+  invalidateIpBlocks(userId)
 
   // Retroactive: end every session currently on the blocked address. The realtime
   // feed delivers the revocation to those devices immediately; the heartbeat

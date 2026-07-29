@@ -11,6 +11,7 @@
 import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
+import { invalidateIpBlocks } from '../../utils/ipBlockCache'
 import type { ServiceClient } from '../../utils/deviceRows'
 
 interface UnblockBody {
@@ -38,6 +39,10 @@ export default defineEventHandler(async (event) => {
     .select('id')
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not unblock that address' })
   if (!data?.length) throw createError({ statusCode: 404, statusMessage: 'That address is not blocked' })
+
+  // Unblocking must take effect at least as fast as blocking did — otherwise the
+  // address stays locked out for the rest of the cache TTL after the row is gone.
+  invalidateIpBlocks(userId)
 
   return { removed: data.length }
 })

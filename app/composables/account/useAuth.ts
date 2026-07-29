@@ -34,6 +34,13 @@ export interface Profile {
   /** Solana address the marketplace pays this author's sales into. Remembered on
    *  the first paid listing so later share dialogs prefill it. */
   payout_wallet: string | null
+  /** Seller terms: which version this account signed, with which wallet, and the
+   *  wallet signature proving it. Null until they set up selling — a stale version
+   *  means they have to sign again (see useSellerSetup). */
+  marketplace_terms_version: number | null
+  marketplace_terms_wallet: string | null
+  marketplace_terms_signature: string | null
+  marketplace_terms_signed_at: string | null
   updated_at: string
 }
 

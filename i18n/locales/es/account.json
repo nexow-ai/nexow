@@ -882,6 +882,22 @@
           "long": "Usa como máximo 24 caracteres.",
           "charset": "Solo minúsculas, números y _"
         }
+      },
+      "mfaTitle": "Introduce tu código",
+      "mfaDescription": "Abre tu app de autenticación y escribe los 6 dígitos que muestre para Nexow.",
+      "mfaRecoveryTitle": "¿Has perdido tu autenticador?",
+      "mfaRecoveryDescription": "Introduce uno de los códigos de recuperación que guardaste al activar la verificación en dos pasos.",
+      "mfa": {
+        "codeLabel": "Código de 6 dígitos",
+        "lost": "¿Has perdido tu autenticador?",
+        "verify": "Verificar",
+        "useCode": "Usar código de recuperación",
+        "recoveryLabel": "Código de recuperación",
+        "recoveryPlaceholder": "XXXXX-XXXXX",
+        "recoveryHint": "Cada código sirve una vez. Usarlo elimina la verificación en dos pasos de tu cuenta; no te hace pasar por encima de ella.",
+        "recovered": "Se ha eliminado la verificación en dos pasos",
+        "recoveredBody": "Tu código de recuperación se aceptó. Vuelve a configurar la verificación en dos pasos desde Ajustes, Seguridad en cuanto tengas tu nuevo dispositivo.",
+        "backToCode": "Volver al código"
       }
     },
     "profile": {
@@ -1139,7 +1155,100 @@
         "dismissAll": "Borrar todo",
         "tornTitle": "Se interrumpió una restauración",
         "tornBody": "Este dispositivo puede tener datos reemplazados a medias. Restaurar una copia lo devolverá a un estado correcto.",
-        "flushFailed": "Los datos restaurados no pudieron llegar a la nube, así que no se restauró nada. Comprueba tu conexión e inténtalo de nuevo."
+        "flushFailed": "Los datos restaurados no pudieron llegar a la nube, así que no se restauró nada. Comprueba tu conexión e inténtalo de nuevo.",
+        "empty": "No hay nada que deshacer. Las restauraciones e importaciones que reemplazan los datos de este dispositivo se guardan aquí primero."
+      },
+      "oauthOnly": "Esta cuenta entra con un proveedor, así que aquí no hay contraseña que cambiar.",
+      "sections": {
+        "signIn": "Inicio de sesión",
+        "device": "Este dispositivo",
+        "data": "Tus datos y la IA",
+        "advanced": "Protecciones avanzadas",
+        "advancedHint": "Se aplican en nuestros servidores, no en este navegador: una sesión que incumpla una de ellas se rechaza antes de llegar a tus datos.",
+        "recovery": "Recuperación"
+      },
+      "posture": {
+        "level": {
+          "exposed": "Expuesta",
+          "basic": "Básica",
+          "solid": "Sólida",
+          "hardened": "Reforzada"
+        },
+        "next": "Mejor siguiente paso: {control}.",
+        "allSet": "Todos los controles a tu alcance están activados.",
+        "check": {
+          "mfa": "Verificación en dos pasos",
+          "recovery": "Códigos de recuperación",
+          "appLock": "PIN de Bloqueo de app",
+          "storage": "Almacenamiento solo en el dispositivo",
+          "alerts": "Alertas de seguridad",
+          "locationGuard": "Guardia de ubicación",
+          "vaultStepUp": "Verificación del baúl"
+        }
+      },
+      "ai": {
+        "title": "Adónde van tus datos y tus prompts",
+        "description": "Dos decisiones distintas: qué IA procesa tus prompts y dónde se guarda tu espacio de trabajo. Puedes elegir cualquier combinación.",
+        "privateTitle": "IA privada: tu propia clave",
+        "privateBody": "Los prompts van directos de este navegador a Anthropic con tu clave. Nuestros servidores nunca los ven ni te los cobran.",
+        "platformTitle": "IA de la plataforma: nuestra clave",
+        "platformBody": "Los prompts pasan por nuestro servidor, que llama a Anthropic con nuestra clave y mide el coste en créditos.",
+        "noKey": "Todavía no hay ninguna clave de Anthropic guardada: la generación no funcionará hasta que añadas una.",
+        "keyHomeDevice": "Tu clave se guarda cifrada en este dispositivo y nunca sale de él.",
+        "keyHomeVault": "Tu clave se guarda cifrada en el baúl de tu cuenta para que llegue a tus otros dispositivos.",
+        "localTitle": "Solo en este dispositivo",
+        "localBody": "Tus widgets, pantallas y credenciales viven en este dispositivo. No se replica nada, así que los bots, los agentes y tus otros dispositivos están en pausa.",
+        "cloudTitle": "Almacenamiento en la nube",
+        "cloudBody": "Tu espacio de trabajo se replica en tu cuenta para que cada dispositivo, bot y agente vea lo mismo. Las credenciales se guardan cifradas en el baúl.",
+        "privateLimit": "El modo privado mantiene tus prompts lejos de nosotros; no los oculta a Anthropic, que sigue recibiendo y procesando cada petición.",
+        "platformLimit": "En modo plataforma el texto de tus prompts pasa por nuestro servidor camino de Anthropic. Cambia al modo privado con tu propia clave si eso te importa.",
+        "pinNudge": "Elijas lo que elijas, la clave está tan segura como el navegador que la guarda: activa el Bloqueo de app para sellarla tras un PIN.",
+        "manage": "Cámbialo en General"
+      },
+      "alerts": {
+        "title": "Alertas de seguridad",
+        "description": "Registra lo que le pasa a tu cuenta y te avisa en el momento: un navegador que nunca has usado, uno conocido de pronto en otro país, una conexión rechazada, la verificación en dos pasos activada o desactivada.",
+        "switchLabel": "Registrar y avisar",
+        "switchHint": "Las alertas llegan a todas las pantallas que tengas abiertas y quedan en el registro de abajo.",
+        "empty": "Todavía no hay nada registrado. El registro empieza en el momento en que lo activas: la actividad anterior nunca se guardó.",
+        "showAll": "Ver los {n}",
+        "showLess": "Ver menos",
+        "saveFailed": "No se pudo guardar",
+        "dormant": "Tu plan ya no incluye las alertas, así que no se está registrando nada. Guardamos tu ajuste para cuando vuelva a incluirlas."
+      },
+      "location": {
+        "title": "Guardia de ubicación",
+        "description": "Indica desde qué países puede conectarse tu cuenta. Cualquier otro se rechaza en nuestros servidores y el dispositivo se cierra sesión.",
+        "armed": "Países permitidos",
+        "off": "Permitido desde cualquier lugar",
+        "disarm": "Permitir en todas partes",
+        "remove": "Quitar {country}",
+        "addPlaceholder": "Añadir un país…",
+        "atCap": "Has llegado al límite de {n} países",
+        "failOpen": "Las conexiones que no podemos ubicar — una VPN, un proxy corporativo, Tor — se dejan pasar. Esta guardia acota desde dónde puede aparecer una sesión; no es el único cerrojo de la puerta.",
+        "needsMfa": "Activa antes la verificación en dos pasos. Si algún día viajas a un país no listado, un código será tu única forma de levantar la guardia.",
+        "needsMfaTitle": "Antes hace falta la verificación en dos pasos",
+        "lockoutTitle": "Añade antes {country}",
+        "saveFailed": "No se pudo guardar la guardia de ubicación",
+        "dormant": "Tu plan ya no incluye estas protecciones, así que no se están aplicando. Guardamos tus ajustes para cuando vuelva a incluirlas."
+      },
+      "stepUp": {
+        "label": "Pedir un código para abrir el baúl",
+        "hint": "Tus claves de API y credenciales guardadas siguen selladas hasta que esta sesión introduzca un código del autenticador, aunque por lo demás haya iniciado sesión."
+      },
+      "events": {
+        "review": "Revisar seguridad",
+        "new_device": "Nuevo dispositivo con sesión iniciada",
+        "new_location": "Inicio de sesión desde un país nuevo",
+        "blocked_ip": "Conexión rechazada: dirección bloqueada",
+        "blocked_country": "Conexión rechazada: país no autorizado",
+        "device_revoked": "Sesión cerrada en un dispositivo",
+        "mfa_enabled": "Verificación en dos pasos activada",
+        "mfa_disabled": "Verificación en dos pasos desactivada",
+        "mfa_recovered": "Código de recuperación usado para quitar la verificación",
+        "recovery_generated": "Nuevos códigos de recuperación generados",
+        "password_changed": "Contraseña cambiada",
+        "policy_changed": "Ajustes de seguridad modificados"
       }
     },
     "appLock": {
@@ -1191,7 +1300,14 @@
         "failed": "Algo salió mal: inténtalo de nuevo",
         "securing": "Protegiendo tus claves…",
         "cancel": "Cancelar"
-      }
+      },
+      "how": {
+        "step1": "Tus claves de API, credenciales de conexión y sesiones guardadas se cifran en este dispositivo con una clave que guarda el navegador.",
+        "step2": "Activar el Bloqueo de app envuelve esa clave bajo tu PIN de 4 dígitos, de modo que la clave ya no sirve sin ti.",
+        "step3": "Mientras está bloqueado, todo lo sellado bajo ella es solo texto cifrado: la pantalla de bloqueo no es una cortina sobre la app, es la llave que falta."
+      },
+      "scope": "Cubre solo este dispositivo. Tu contraseña y tu código de dos pasos protegen la copia en la nube; el PIN protege el navegador ante el que alguien se sienta.",
+      "throttle": "Los PIN incorrectos se limitan con una espera creciente que sobrevive a recargar la página, así que no se puede probar a lo bruto."
     },
     "privacy": {
       "title": "Privacidad",
@@ -1267,6 +1383,60 @@
       "errorSubtitle": "Nexow no pudo conectarse a la nube para cargar tu cuenta. Revisa tu conexión e inténtalo de nuevo.",
       "retry": "Reintentar",
       "hydrating": "Cargando tu espacio de trabajo…"
+    },
+    "mfa": {
+      "title": "Verificación en dos pasos",
+      "statusOn": "Activada",
+      "statusOff": "Desactivada",
+      "description": "Pide un código de 6 dígitos de tu app de autenticación además de la contraseña. Es el único control de esta página que una contraseña robada no puede superar por sí sola.",
+      "codePlaceholder": "000000",
+      "covers": {
+        "signIn": "Cada inicio de sesión en cada dispositivo pide un código, también los que usan Google.",
+        "vault": "Con la verificación adicional del baúl activada, tus claves guardadas siguen selladas hasta que introduzcas un código.",
+        "notDevice": "No protege frente a quien ya está sentado ante tu navegador abierto: para eso está el Bloqueo de app."
+      },
+      "enable": "Activar",
+      "disable": "Desactivar",
+      "disableTitle": "¿Desactivar la verificación en dos pasos?",
+      "disableBody": "Bastará con tu contraseña para volver a entrar. Los códigos de recuperación sin usar dejarán de funcionar y las protecciones que dependen de un segundo factor (guardia de ubicación, verificación del baúl) dejarán de estar disponibles.",
+      "disableConfirm": "Desactivar",
+      "disableFailed": "No se pudo desactivar la verificación en dos pasos",
+      "enabledToast": "Verificación en dos pasos activada",
+      "disabledToast": "Verificación en dos pasos desactivada",
+      "enrol": {
+        "title": "Configurar la verificación en dos pasos",
+        "description": "Escanea el código con tu app de autenticación y escribe los 6 dígitos que muestre.",
+        "preparing": "Preparando tu código…",
+        "step1": "1. Escanea esto con tu app de autenticación",
+        "step2": "2. Introduce el código de 6 dígitos que muestre",
+        "manual": "¿No puedes escanear? Introduce esta clave en tu app.",
+        "copySecret": "Copiar la clave",
+        "qrAlt": "Código QR para tu app de autenticación",
+        "verify": "Verificar y activar",
+        "cancel": "Cancelar",
+        "failed": "No se pudo iniciar la configuración"
+      },
+      "recovery": {
+        "title": "Códigos de recuperación",
+        "remaining": "{n} de {total} sin usar.",
+        "none": "No quedan códigos. Genera un juego nuevo: sin ellos, perder tu autenticador te deja fuera.",
+        "generate": "Generar códigos",
+        "regenerate": "Códigos nuevos",
+        "explainer": "Al activarla te daremos códigos de recuperación de un solo uso. Son tu vía de vuelta si pierdes el dispositivo donde vive tu autenticador.",
+        "failed": "No se pudieron generar los códigos",
+        "dialogTitle": "Guarda tus códigos de recuperación",
+        "dialogBody": "Guárdalos donde puedas acceder sin este dispositivo: un gestor de contraseñas, o impresos y a buen recaudo.",
+        "onceWarning": "Esta es la única vez que se muestran. Guardamos solo un hash irreversible de cada uno, así que nadie — nosotros incluidos — puede volver a leértelos.",
+        "copy": "Copiar todos",
+        "copied": "Copiados",
+        "download": "Descargar .txt",
+        "done": "Ya los he guardado",
+        "saveFirst": "Cópialos o descárgalos para continuar.",
+        "savedHint": "¿Guardados en lugar seguro? Perfecto.",
+        "whatTheyDo": "Cada código sirve una vez, y usarlo elimina la verificación en dos pasos de tu cuenta en lugar de iniciar sesión. Después puedes volver a configurarla en tu nuevo dispositivo.",
+        "fileHeader": "Códigos de recuperación de Nexow: cada uno sirve una vez. Usar un código elimina la verificación en dos pasos de tu cuenta.",
+        "fileFooter": "Generar un juego nuevo invalida todos los códigos anteriores."
+      }
     }
   }
 }

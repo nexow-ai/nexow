@@ -116,6 +116,24 @@ export default defineNuxtPlugin((nuxtApp) => {
     }, PKCE_SETTLE_TIMEOUT_MS)
   }
 
+  /**
+   * Does this fresh session still owe a second factor?
+   *
+   * Never blocks the boot on the answer: an unreachable auth server must not strand
+   * someone on a code prompt they may not even owe, so a failure here reads as "no".
+   * The teeth are server-side anyway — the vault step-up refuses an aal1 session on
+   * its own, whatever the browser believes.
+   */
+  async function owesSecondFactor(): Promise<boolean> {
+    try {
+      const mfa = useMfa()
+      await mfa.refresh()
+      return mfa.needsChallenge.value
+    } catch {
+      return false
+    }
+  }
+
   /** Re-populate useSupabaseUser when a live session briefly lost its claims ref. */
   function recoverClaimsFromSession(): void {
     void client.auth.getClaims().then(async ({ data }) => {
@@ -432,7 +450,13 @@ export default defineNuxtPlugin((nuxtApp) => {
           accounts.clearSwitchNotice()
           toast.remove(ACCOUNT_SWITCH_TOAST_ID)
 
-          if (!isReset && profile.value && !profile.value.username) {
+          // The second factor comes first, and applies to every sign-in path —
+          // including OAuth, which returns through a redirect and never touches the
+          // modal's own sign-in handler. A session that owes a code is not finished
+          // signing in, so this gate outranks the pick-a-handle one.
+          if (await owesSecondFactor()) {
+            openAuth('mfa')
+          } else if (!isReset && profile.value && !profile.value.username) {
             openAuth('claim-username')
           }
 
