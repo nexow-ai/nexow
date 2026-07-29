@@ -6,7 +6,8 @@
       "general": "General",
       "shortcuts": "Atajos",
       "security": "Seguridad",
-      "devices": "Dispositivos"
+      "devices": "Dispositivos",
+      "device": "Este dispositivo"
     },
     "devices": {
       "intro": "Todos los navegadores con sesión iniciada en tu cuenta. Cierra la sesión de uno o bloquea la dirección desde la que se conecta.",

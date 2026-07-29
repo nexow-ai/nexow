@@ -6,7 +6,8 @@
       "general": "General",
       "shortcuts": "Shortcuts",
       "security": "Security",
-      "devices": "Devices"
+      "devices": "Devices",
+      "device": "This device"
     },
     "devices": {
       "intro": "Every browser signed in to your account. Sign one out, or block the address it connects from.",

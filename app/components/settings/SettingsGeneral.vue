@@ -246,8 +246,8 @@ async function test() {
       </div>
     </section>
 
-    <!-- Install PWA -->
-    <SettingsInstall />
+    <!-- Install PWA moved to the "This device" tab, where it sits next to the
+         capabilities installing actually unlocks (push and badging on iOS). -->
 
     <!-- AI provider -->
     <section class="mb-3">

@@ -11,6 +11,7 @@ const tabItems = computed(() => [
   { value: 'general', label: t('settings.tabs.general'), icon: 'i-lucide-sliders-horizontal' },
   { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' },
   { value: 'security', label: t('settings.tabs.security'), icon: 'i-lucide-shield' },
+  { value: 'device', label: t('settings.tabs.device'), icon: 'i-lucide-smartphone' },
   { value: 'devices', label: t('settings.tabs.devices'), icon: 'i-lucide-monitor-smartphone' }
 ])
 
@@ -68,6 +69,9 @@ watch(tab, () => { recording.value = null })
 // The persisted tab preference means it can be true on the very first render.
 const devicesSeen = ref(tab.value === 'devices')
 watch(tab, (v) => { if (v === 'devices') devicesSeen.value = true }, { immediate: true })
+
+const deviceSeen = ref(tab.value === 'device')
+watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: true })
 </script>
 
 <template>
@@ -133,6 +137,11 @@ watch(tab, (v) => { if (v === 'devices') devicesSeen.value = true }, { immediate
              nobody has opened must not pull that. Once opened it stays mounted, so
              it keeps the siblings' scroll/Teleport behaviour. -->
         <SettingsDevices v-if="devicesSeen" v-show="tab === 'devices'" />
+
+        <!-- This device: native capabilities. Lazy for the same reason as its
+             neighbour — opening it queries permissions and reads the push
+             subscription, which a tab nobody visits has no business doing. -->
+        <SettingsDevice v-if="deviceSeen" v-show="tab === 'device'" />
 
         <!-- Shortcuts -->
         <div v-show="tab === 'shortcuts'" class="p-2">
