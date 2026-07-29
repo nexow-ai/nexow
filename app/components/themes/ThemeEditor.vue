@@ -9,14 +9,22 @@
 import {
   useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, GRADIENT_ACCENTS, GRADIENT_ACCENT_DEFS,
   gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
-  CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS,
-  SPLASH_LOADER_COLOR_DEFAULTS, resolveSplashLoaderColors,
-  isPremiumCanvasPattern, isPremiumSplashLoader, isPremiumLogo,
-  type CanvasPatternKey, type SplashLoaderKey, type LogoMode,
-  type SplashLoaderThemeColors, type ResettableSection, type ThemeDef
+  CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, CANVAS_VIGNETTES, AURORA_MOTIONS, LETTER_SPACINGS,
+  ELEVATIONS, GLASS_LEVELS, PANEL_GLASS, WIDGET_SURFACES, WIDGET_HOVERS,
+  PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, GRADIENT_ANGLES, DEFAULT_GRADIENT_ANGLE,
+  SPLASH_LOADER_COLOR_DEFAULTS, resolveSplashLoaderColors, accentGradientDef,
+  type CanvasPatternKey, type SplashLoaderKey, type LogoMode, type AuroraMotionKey,
+  type LetterSpacingKey, type ElevationKey, type GlassLevelKey, type PanelGlassKey,
+  type WidgetSurfaceKey, type WidgetHoverKey, type CanvasVignetteKey,
+  type SplashLoaderThemeColors, type ResettableSection, type ThemeDef, type AppearancePrefs
 } from '~/composables/settings/useAppearance'
 import { THEME_COLOR_DOMAINS, domainFieldKeys, type ColorDomainKey } from '~/themes/domains'
-import { widgetTheme } from '~/widgets/theme'
+import {
+  CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, LOGO_TIER, FEATURE_TIER
+} from '~/themes/tiers'
+import { rollAppearance } from '~/themes/generator'
+import { widgetTheme, type WidgetTheme } from '~/widgets/theme'
+import type { AppearanceTier } from '~/billing/entitlements'
 
 const { prefs, activeKey, activeTheme, toggleMode, resetSection, touched } = useAppearance()
 const { t } = useI18n()
@@ -51,20 +59,78 @@ const canvasScaleItems = computed(() => (Object.keys(CANVAS_PATTERN_SCALES) as (
 // pattern swatches paint — but selecting one routes to the plans instead of
 // applying. Hiding them would make the feature undiscoverable; letting them apply
 // silently would be a lie, since the apply layer gates them anyway.
-const { entitled: premium, promptUpgrade } = usePremiumUi()
+//
+// Which plan each control needs is declared once in ~/themes/tiers; nothing here
+// decides a price, it only asks whether this account reaches one.
+const { tier: myTier, has, promptUpgrade } = usePremiumUi()
 
-const canvasPatternItems = computed(() => (Object.keys(CANVAS_PATTERNS) as CanvasPatternKey[]).map(value => ({
-  value,
-  label: t(`themes.editor.canvas.patterns.${value}`),
-  locked: isPremiumCanvasPattern(value) && !premium.value
-})))
-const splashLoaderItems = computed(() => (Object.keys(SPLASH_LOADERS) as SplashLoaderKey[]).map(value => ({
-  value,
-  label: t(`themes.editor.splashLoader.${value}`),
-  locked: isPremiumSplashLoader(value) && !premium.value
-})))
-const logoLocked = computed(() => !premium.value)
-const auroraLocked = computed(() => !premium.value)
+/** Tile list for a per-option-priced picker: label + its tier + whether that
+ *  tier is out of reach right now. */
+function tieredItems<K extends string>(
+  keys: readonly K[], tiers: Record<K, AppearanceTier>, label: (k: K) => string
+) {
+  return keys.map(value => ({
+    value,
+    label: label(value),
+    tier: tiers[value],
+    locked: !has(tiers[value])
+  }))
+}
+
+const canvasPatternItems = computed(() => tieredItems(
+  Object.keys(CANVAS_PATTERNS) as CanvasPatternKey[],
+  CANVAS_PATTERN_TIER,
+  k => t(`themes.editor.canvas.patterns.${k}`)
+))
+const splashLoaderItems = computed(() => tieredItems(
+  Object.keys(SPLASH_LOADERS) as SplashLoaderKey[],
+  SPLASH_LOADER_TIER,
+  k => t(`themes.editor.splashLoader.${k}`)
+))
+const logoLocked = computed(() => !has(FEATURE_TIER.logo))
+const auroraLocked = computed(() => !has(FEATURE_TIER.canvasAurora))
+const gradientLocked = computed(() => !has(FEATURE_TIER.gradientAccent))
+
+// Enum rows rendered as segmented controls. Each is gated as a WHOLE by its
+// TierGate wrapper, so the items themselves carry no per-option lock.
+const letterSpacingItems = computed(() => (Object.keys(LETTER_SPACINGS) as LetterSpacingKey[])
+  .map(value => ({ value, label: t(`themes.editor.letterSpacing.${value}`) })))
+const elevationItems = computed(() => (Object.keys(ELEVATIONS) as ElevationKey[])
+  .map(value => ({ value, label: t(`themes.editor.elevation.${value}`) })))
+const glassItems = computed(() => (Object.keys(GLASS_LEVELS) as GlassLevelKey[])
+  .map(value => ({ value, label: t(`themes.editor.glass.${value}`) })))
+const vignetteItems = computed(() => (Object.keys(CANVAS_VIGNETTES) as CanvasVignetteKey[])
+  .map(value => ({ value, label: t(`themes.editor.vignette.${value}`) })))
+const auroraMotionItems = computed(() => (Object.keys(AURORA_MOTIONS) as AuroraMotionKey[])
+  .map(value => ({ value, label: t(`themes.editor.canvas.auroraMotions.${value}`) })))
+const widgetSurfaceItems = computed(() => (Object.keys(WIDGET_SURFACES) as WidgetSurfaceKey[])
+  .map(value => ({ value, label: t(`themes.editor.widgetSurface.${value}`) })))
+const widgetHoverItems = computed(() => (Object.keys(WIDGET_HOVERS) as WidgetHoverKey[])
+  .map(value => ({ value, label: t(`themes.editor.widgetHover.${value}`) })))
+const panelGlassItems = computed(() => (Object.keys(PANEL_GLASS) as PanelGlassKey[])
+  .map(value => ({ value, label: t(`themes.editor.panelGlass.${value}`) })))
+
+/** Write a structural pref, but only if the account reaches `feature` — the
+ *  TierGate's shield already intercepts the click, so this is the second of two
+ *  independent guards (and the one that survives a stale render). */
+function setGated<K extends keyof AppearancePrefs>(
+  key: K, value: AppearancePrefs[K], feature: keyof typeof FEATURE_TIER
+) {
+  if (!has(FEATURE_TIER[feature])) return promptUpgrade()
+  prefs.value[key] = value
+  touched()
+}
+
+// ---- Surprise me -------------------------------------------------------------
+// Rolls a whole coherent look from one hue (see ~/themes/generator). Tier-aware:
+// the roll only proposes what this account can render, so the button doubles as
+// an honest demo of what the next plan up would add.
+function surpriseMe() {
+  const next = rollAppearance(prefs.value, { tier: myTier.value })
+  next.mode = prefs.value.mode
+  prefs.value = next
+  touched()
+}
 
 /** The splash fill the loader previews should paint with — the theme's override
  *  if set, otherwise the built-in per-mode default. */
@@ -83,7 +149,7 @@ function pickSplashLoader(value: SplashLoaderKey, locked: boolean) {
   touched()
 }
 function pickLogo(value: LogoMode) {
-  if (isPremiumLogo(value) && !premium.value) return promptUpgrade()
+  if (!has(LOGO_TIER[value])) return promptUpgrade()
   prefs.value.logo = value
   touched()
 }
@@ -130,8 +196,13 @@ const splashLoaderColorFields = computed(() => ([
 function modeFallback(f: { light: string, dark: string }): string {
   return activeKey.value === 'dark' ? f.dark : f.light
 }
+// The domain names a widget's surface `bg`/`text` (the language of the editor's
+// other colour rows); the runtime palette calls the first one `background`.
+const WIDGET_COLOR_SOURCE: Record<keyof ThemeDef['widgets'], keyof WidgetTheme['colors']> = {
+  bg: 'background', text: 'text', up: 'up', down: 'down', grid: 'grid', accent: 'accent'
+}
 function widgetFallback(key: keyof ThemeDef['widgets']): string {
-  return widgetDefaults[activeKey.value][key]
+  return widgetDefaults[activeKey.value][WIDGET_COLOR_SOURCE[key]]
 }
 
 // --- accent / neutral ---
@@ -149,12 +220,57 @@ const customHex = computed({
 const isCustomAccent = computed(() => activeTheme.value.accent.type === 'custom')
 
 function pickGradient(name: typeof GRADIENT_ACCENTS[number]) {
+  if (gradientLocked.value) return promptUpgrade()
   activeTheme.value.accent = { type: 'gradient', name }
   touched()
 }
 function isGradient(name: string) {
   return activeTheme.value.accent.type === 'gradient' && activeTheme.value.accent.name === name
 }
+
+// --- custom gradient builder (Sponsor) ---
+// The three stops and the angle are edited in place on the accent itself, so the
+// preview IS the accent — there's no separate draft to commit. Switching into
+// the builder seeds from whatever gradient is already showing, so it opens on the
+// look being edited rather than resetting it.
+const isCustomGradient = computed(() => activeTheme.value.accent.type === 'customGradient')
+const customGradient = computed(() => (
+  activeTheme.value.accent.type === 'customGradient' ? activeTheme.value.accent : null
+))
+const customGradientCss = computed(() => {
+  const def = accentGradientDef(activeTheme.value.accent)
+  return def ? gradientAccentCss(def) : undefined
+})
+
+function startCustomGradient() {
+  if (!has(FEATURE_TIER.customGradient)) return promptUpgrade()
+  if (isCustomGradient.value) return
+  const seed = accentGradientDef(activeTheme.value.accent)
+  activeTheme.value.accent = {
+    type: 'customGradient',
+    from: seed?.from ?? PALETTE_HEX[defaultAccentPalette(activeKey.value)],
+    to: seed?.to ?? PALETTE_HEX.violet,
+    mid: seed?.mid ?? null,
+    angle: seed?.angle ?? DEFAULT_GRADIENT_ANGLE
+  }
+  touched()
+}
+function setGradientStop(stop: 'from' | 'to' | 'mid', hex: string | null) {
+  const a = customGradient.value
+  if (!a) return
+  if (stop === 'mid') a.mid = hex
+  else if (hex) a[stop] = hex
+  touched()
+}
+function setGradientAngle(angle: number) {
+  const a = customGradient.value
+  if (!a) return
+  a.angle = angle
+  touched()
+}
+// Widened to `number`: the accent stores a plain angle, and a literal-union
+// model would refuse to bind to it.
+const gradientAngleItems = GRADIENT_ANGLES.map(v => ({ value: v as number, label: `${v}°` }))
 
 function pickNeutral(name: typeof NEUTRALS[number]) {
   activeTheme.value.neutral = name
@@ -187,10 +303,17 @@ function customized(section: ResettableSection): boolean {
     case 'minWidgetWidth': return p.minWidgetWidth !== d.minWidgetWidth
     case 'density': return p.density !== d.density
     case 'logo': return p.logo !== d.logo
+    case 'letterSpacing': return p.letterSpacing !== d.letterSpacing
+    case 'elevation': return p.elevation !== d.elevation
+    case 'glass': return p.glass !== d.glass
+    case 'profileGlow': return p.profileGlow !== d.profileGlow
+    case 'panelSurface': return p.panelGlass !== d.panelGlass || p.panelGlow !== d.panelGlow
     case 'canvasPattern':
       return p.canvasPattern !== d.canvasPattern
         || p.canvasPatternScale !== d.canvasPatternScale
         || p.canvasAurora !== d.canvasAurora
+        || p.auroraMotion !== d.auroraMotion
+        || p.canvasVignette !== d.canvasVignette
     case 'splashLoader':
       return p.splashLoader !== d.splashLoader
         || JSON.stringify(p.splashLoaderColors) !== JSON.stringify(d.splashLoaderColors)
@@ -198,11 +321,18 @@ function customized(section: ResettableSection): boolean {
     case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
     case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral || p.themes[k].neutralCustom !== d.themes[k].neutralCustom
-    default:
+    default: {
       // Color domains default to all-null — any set field means customized.
-      // Widgets also owns the widget radius (its reset restores both).
-      return Object.values(p.themes[k][section]).some(v => v !== null)
-        || (section === 'widgets' && p.widgetRadius !== d.widgetRadius)
+      // Widgets also owns the shell prefs (its reset restores all of them).
+      // The groups are interfaces (no index signature), hence the unknown hop.
+      const domain = p.themes[k][section as ColorDomainKey] as unknown as Record<string, string | null>
+      return Object.values(domain).some(v => v !== null)
+        || (section === 'widgets' && (
+          p.widgetRadius !== d.widgetRadius
+          || p.widgetSurface !== d.widgetSurface
+          || p.widgetHover !== d.widgetHover
+        ))
+    }
   }
 }
 </script>
@@ -219,17 +349,32 @@ function customized(section: ResettableSection): boolean {
           </template>
         </i18n-t>
       </p>
-      <UTooltip :text="t('themes.editor.switchMode')">
-        <UButton
-          :icon="activeKey === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          square
-          :aria-label="t('themes.editor.switchMode')"
-          @click="toggleMode()"
-        />
-      </UTooltip>
+      <div class="flex shrink-0 items-center gap-1">
+        <!-- Surprise me: one hue, rolled out across the whole look. -->
+        <UTooltip :text="t('themes.editor.surprise.tooltip')">
+          <UButton
+            icon="i-lucide-dices"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            class="surprise-btn"
+            :aria-label="t('themes.editor.surprise.label')"
+            @click="surpriseMe()"
+          />
+        </UTooltip>
+        <UTooltip :text="t('themes.editor.switchMode')">
+          <UButton
+            :icon="activeKey === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            :aria-label="t('themes.editor.switchMode')"
+            @click="toggleMode()"
+          />
+        </UTooltip>
+      </div>
     </div>
 
     <!-- Domain tabs -->
@@ -279,20 +424,80 @@ function customized(section: ResettableSection): boolean {
             </template>
           </UPopover>
         </div>
-        <p class="px-1 pt-2 text-xs text-dimmed">{{ t('themes.editor.gradientAccents') }}</p>
-        <div class="flex flex-wrap gap-1.5 px-1 pt-1">
-          <UTooltip v-for="name in GRADIENT_ACCENTS" :key="name" :text="name">
+        <!-- Second accent colour — the Supporter line on the plans card. -->
+        <ThemesTierGate feature="gradientAccent" :title="t('themes.editor.gradientAccents')" class="mt-3">
+          <div class="flex flex-wrap gap-1.5">
+            <UTooltip v-for="name in GRADIENT_ACCENTS" :key="name" :text="name">
+              <button
+                type="button"
+                class="h-5 w-8 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                :class="isGradient(name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
+                :style="{ background: gradientAccentCss(GRADIENT_ACCENT_DEFS[name]) }"
+                :aria-label="name"
+                :aria-pressed="isGradient(name)"
+                @click="pickGradient(name)"
+              />
+            </UTooltip>
+          </div>
+        </ThemesTierGate>
+
+        <!-- Build your own — Sponsor. The stops edit the live accent, so the app
+             behind the panel repaints as each one moves. -->
+        <ThemesTierGate feature="customGradient" :title="t('themes.editor.customGradient.title')" class="mt-3">
+          <div class="flex flex-col gap-2">
             <button
               type="button"
-              class="h-5 w-8 rounded-full ring-offset-2 ring-offset-default transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-              :class="isGradient(name) ? 'ring-1 ring-primary' : 'hover:scale-110'"
-              :style="{ background: gradientAccentCss(GRADIENT_ACCENT_DEFS[name]) }"
-              :aria-label="name"
-              :aria-pressed="isGradient(name)"
-              @click="pickGradient(name)"
-            />
-          </UTooltip>
-        </div>
+              class="h-7 w-full rounded-lg border transition focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+              :class="isCustomGradient ? 'border-primary ring-1 ring-primary' : 'border-dashed border-default hover:border-accented'"
+              :style="isCustomGradient ? { background: customGradientCss } : undefined"
+              :aria-pressed="isCustomGradient"
+              :aria-label="t('themes.editor.customGradient.build')"
+              @click="startCustomGradient()"
+            >
+              <span v-if="!isCustomGradient" class="text-[10px] text-dimmed">
+                {{ t('themes.editor.customGradient.build') }}
+              </span>
+            </button>
+
+            <template v-if="customGradient">
+              <div class="flex items-center justify-between gap-2 text-xs text-muted">
+                <span>{{ t('themes.editor.customGradient.from') }}</span>
+                <ThemesColorPopover
+                  :model-value="customGradient.from"
+                  :fallback="customGradient.from"
+                  @update:model-value="setGradientStop('from', $event)"
+                />
+              </div>
+              <div class="flex items-center justify-between gap-2 text-xs text-muted">
+                <span>{{ t('themes.editor.customGradient.mid') }}</span>
+                <ThemesColorPopover
+                  :model-value="customGradient.mid"
+                  :fallback="customGradient.from"
+                  clearable
+                  @update:model-value="setGradientStop('mid', $event)"
+                />
+              </div>
+              <div class="flex items-center justify-between gap-2 text-xs text-muted">
+                <span>{{ t('themes.editor.customGradient.to') }}</span>
+                <ThemesColorPopover
+                  :model-value="customGradient.to"
+                  :fallback="customGradient.to"
+                  @update:model-value="setGradientStop('to', $event)"
+                />
+              </div>
+              <div class="flex items-center justify-between gap-2 text-xs text-muted">
+                <span>{{ t('themes.editor.customGradient.angle') }}</span>
+                <USelect
+                  :model-value="customGradient.angle"
+                  :items="gradientAngleItems"
+                  size="xs"
+                  class="w-24"
+                  @update:model-value="setGradientAngle(Number($event))"
+                />
+              </div>
+            </template>
+          </div>
+        </ThemesTierGate>
       </ThemesEditorSection>
 
       <!-- Neutral (page background, surfaces, borders and text tone) -->
@@ -397,6 +602,18 @@ function customized(section: ResettableSection): boolean {
         />
       </ThemesEditorSection>
 
+      <!-- Depth: one multiplier every floating surface folds into its own shadow. -->
+      <ThemesEditorSection :title="t('themes.editor.elevationTitle')" icon="i-lucide-layers-2" :customized="customized('elevation')" @reset="resetSection('elevation')">
+        <ThemesTierGate feature="elevation" dense>
+          <UiSegmentedControl
+            :model-value="prefs.elevation"
+            :items="elevationItems"
+            @update:model-value="setGated('elevation', $event as ElevationKey, 'elevation')"
+          />
+        </ThemesTierGate>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.elevationHint') }}</p>
+      </ThemesEditorSection>
+
       <!-- Logo (header brand: full wordmark / square icon / your avatar / hidden).
            `Account` puts your profile picture in the corner as an account switcher. -->
       <ThemesEditorSection :title="t('themes.editor.logoTitle')" icon="i-lucide-badge" :customized="customized('logo')" @reset="resetSection('logo')">
@@ -434,6 +651,25 @@ function customized(section: ResettableSection): boolean {
           </div>
         </div>
       </ThemesEditorSection>
+
+      <!-- Tracking: free, and the one typographic knob that changes the app's
+           whole texture without touching the layout geometry. -->
+      <ThemesEditorSection
+        :title="t('themes.editor.letterSpacingTitle')"
+        icon="i-lucide-between-horizontal-end"
+        :customized="customized('letterSpacing')"
+        @reset="resetSection('letterSpacing')"
+      >
+        <UiSegmentedControl
+          :model-value="prefs.letterSpacing"
+          :items="letterSpacingItems"
+          @update:model-value="prefs.letterSpacing = $event as LetterSpacingKey; touched()"
+        />
+        <p
+          class="px-1 pt-1.5 text-xs text-dimmed"
+          :style="{ letterSpacing: LETTER_SPACINGS[prefs.letterSpacing] }"
+        >{{ t('themes.editor.letterSpacingHint') }}</p>
+      </ThemesEditorSection>
     </div>
 
     <!-- ======================= Canvas ======================= -->
@@ -446,15 +682,15 @@ function customized(section: ResettableSection): boolean {
         :customized="customized('canvasPattern')"
         @reset="resetSection('canvasPattern')"
       >
-        <template #actions>
-          <ThemesPremiumBadge v-if="!premium" />
-        </template>
+        <!-- Every tile paints, whatever it costs; each carries its own tier's
+             lock, so a Sponsor pattern never looks like a Supporter one. -->
         <div class="grid grid-cols-3 gap-2 px-1">
           <ThemesPatternSwatch
             v-for="p in canvasPatternItems"
             :key="p.value"
             :pattern="p.value"
             :label="p.label"
+            :tier="p.tier"
             :selected="prefs.canvasPattern === p.value"
             :locked="p.locked"
             @select="pickCanvasPattern(p.value, p.locked)"
@@ -470,23 +706,41 @@ function customized(section: ResettableSection): boolean {
           />
         </div>
 
-        <!-- Aurora: a slow accent glow drifting behind the pattern. -->
-        <div class="mt-2 flex items-start justify-between gap-3 px-1">
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs text-muted">{{ t('themes.editor.canvas.aurora') }}</span>
-              <ThemesPremiumBadge v-if="auroraLocked" />
-            </div>
-            <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.canvas.auroraHint') }}</p>
-          </div>
-          <USwitch
-            :model-value="prefs.canvasAurora && !auroraLocked"
-            size="sm"
-            class="mt-0.5 shrink-0"
-            :aria-label="t('themes.editor.canvas.aurora')"
-            @update:model-value="toggleAurora($event)"
+        <!-- Vignette: free, and the cheapest way to make a busy canvas readable. -->
+        <div class="mt-3 flex items-center justify-between gap-2 px-1">
+          <span class="text-xs text-muted">{{ t('themes.editor.vignetteTitle') }}</span>
+          <UiSegmentedControl
+            :model-value="prefs.canvasVignette"
+            :items="vignetteItems"
+            @update:model-value="prefs.canvasVignette = $event as CanvasVignetteKey; touched()"
           />
         </div>
+
+        <!-- Aurora: a slow accent glow drifting behind the pattern. -->
+        <ThemesTierGate feature="canvasAurora" class="mx-1 mt-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <span class="text-xs text-muted">{{ t('themes.editor.canvas.aurora') }}</span>
+              <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.canvas.auroraHint') }}</p>
+            </div>
+            <USwitch
+              :model-value="prefs.canvasAurora && !auroraLocked"
+              size="sm"
+              class="mt-0.5 shrink-0"
+              :aria-label="t('themes.editor.canvas.aurora')"
+              @update:model-value="toggleAurora($event)"
+            />
+          </div>
+        </ThemesTierGate>
+
+        <!-- …and how hard it blows. Sponsor. -->
+        <ThemesTierGate feature="auroraMotion" :title="t('themes.editor.canvas.auroraMotion')" class="mx-1 mt-2">
+          <UiSegmentedControl
+            :model-value="prefs.auroraMotion"
+            :items="auroraMotionItems"
+            @update:model-value="setGated('auroraMotion', $event as AuroraMotionKey, 'auroraMotion')"
+          />
+        </ThemesTierGate>
       </ThemesEditorSection>
 
       <ThemesEditorSection :title="t('themes.editor.canvas.title')" icon="i-lucide-layout-dashboard" :customized="customized('canvas')" @reset="resetSection('canvas')">
@@ -544,6 +798,24 @@ function customized(section: ResettableSection): boolean {
             <div class="size-6 shrink-0 border border-accented bg-elevated" :style="{ borderRadius: WIDGET_RADII[prefs.widgetRadius] }" />
           </div>
         </div>
+
+        <!-- The box shell itself: solid, frosted, or outline-only. -->
+        <ThemesTierGate feature="widgetSurface" :title="t('themes.editor.widgetSurfaceTitle')" class="mx-1 mt-3">
+          <UiSegmentedControl
+            :model-value="prefs.widgetSurface"
+            :items="widgetSurfaceItems"
+            @update:model-value="setGated('widgetSurface', $event as WidgetSurfaceKey, 'widgetSurface')"
+          />
+        </ThemesTierGate>
+
+        <!-- …and what it does under the pointer. -->
+        <ThemesTierGate feature="widgetHover" :title="t('themes.editor.widgetHoverTitle')" class="mx-1 mt-2">
+          <UiSegmentedControl
+            :model-value="prefs.widgetHover"
+            :items="widgetHoverItems"
+            @update:model-value="setGated('widgetHover', $event as WidgetHoverKey, 'widgetHover')"
+          />
+        </ThemesTierGate>
       </ThemesEditorSection>
     </div>
 
@@ -565,14 +837,44 @@ function customized(section: ResettableSection): boolean {
         </div>
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.panels.hint') }}</p>
       </ThemesEditorSection>
+
+      <ThemesEditorSection
+        :title="t('themes.editor.panelSurfaceTitle')"
+        icon="i-lucide-blinds"
+        :customized="customized('panelSurface')"
+        @reset="resetSection('panelSurface')"
+      >
+        <!-- Frosted panels — the canvas shows through the chrome. -->
+        <ThemesTierGate feature="panelGlass" :title="t('themes.editor.panelGlassTitle')">
+          <UiSegmentedControl
+            :model-value="prefs.panelGlass"
+            :items="panelGlassItems"
+            @update:model-value="setGated('panelGlass', $event as PanelGlassKey, 'panelGlass')"
+          />
+        </ThemesTierGate>
+
+        <!-- Accent bloom along the open panel's edge. -->
+        <ThemesTierGate feature="panelGlow" class="mt-2">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <span class="text-xs text-muted">{{ t('themes.editor.panelGlowTitle') }}</span>
+              <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.panelGlowHint') }}</p>
+            </div>
+            <USwitch
+              :model-value="prefs.panelGlow"
+              size="sm"
+              class="mt-0.5 shrink-0"
+              :aria-label="t('themes.editor.panelGlowTitle')"
+              @update:model-value="setGated('panelGlow', $event, 'panelGlow')"
+            />
+          </div>
+        </ThemesTierGate>
+      </ThemesEditorSection>
     </div>
 
     <!-- ======================= Loader ======================= -->
     <div v-else-if="tab === 'loader'" class="p-2">
       <ThemesEditorSection :title="t('themes.editor.splashLoaderTitle')" icon="i-lucide-loader-circle" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
-        <template #actions>
-          <ThemesPremiumBadge v-if="!premium" />
-        </template>
         <!-- Each tile runs a miniature of the real boot animation, in the theme's
              own progress color, so the pick is made by watching rather than reading. -->
         <div class="grid grid-cols-3 gap-2 px-1">
@@ -581,6 +883,7 @@ function customized(section: ResettableSection): boolean {
             :key="l.value"
             :loader="l.value"
             :label="l.label"
+            :tier="l.tier"
             :selected="prefs.splashLoader === l.value"
             :locked="l.locked"
             :fill="splashPreviewFill"
@@ -606,6 +909,22 @@ function customized(section: ResettableSection): boolean {
 
     <!-- ======================= Modal (+ toasts) ======================= -->
     <div v-else-if="tab === 'modal'" class="p-2">
+      <!-- Glass strength is free: it drives modals, toasts AND the dock, so it's
+           the one control here that changes the app's texture rather than a colour. -->
+      <ThemesEditorSection
+        :title="t('themes.editor.glassTitle')"
+        icon="i-lucide-square-dashed-bottom"
+        :customized="customized('glass')"
+        @reset="resetSection('glass')"
+      >
+        <UiSegmentedControl
+          :model-value="prefs.glass"
+          :items="glassItems"
+          @update:model-value="prefs.glass = $event as GlassLevelKey; touched()"
+        />
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.glassHint') }}</p>
+      </ThemesEditorSection>
+
       <ThemesEditorSection :title="t('themes.editor.modal.title')" icon="i-lucide-app-window" :customized="customized('modal')" @reset="resetSection('modal')">
         <div
           v-for="f in modalFields"
@@ -658,6 +977,49 @@ function customized(section: ResettableSection): boolean {
         </div>
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.profile.hint') }}</p>
       </ThemesEditorSection>
+
+      <ThemesEditorSection
+        :title="t('themes.editor.profileGlowTitle')"
+        icon="i-lucide-sparkles"
+        :customized="customized('profileGlow')"
+        @reset="resetSection('profileGlow')"
+      >
+        <!-- Travels with the theme snapshot, so visitors see the owner's aura —
+             the same rule the rest of the profile theme already follows. -->
+        <ThemesTierGate feature="profileGlow" dense>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <span class="text-xs text-muted">{{ t('themes.editor.profileGlowTitle') }}</span>
+              <p class="pt-0.5 text-xs text-dimmed">{{ t('themes.editor.profileGlowHint') }}</p>
+            </div>
+            <USwitch
+              :model-value="prefs.profileGlow"
+              size="sm"
+              class="mt-0.5 shrink-0"
+              :aria-label="t('themes.editor.profileGlowTitle')"
+              @update:model-value="setGated('profileGlow', $event, 'profileGlow')"
+            />
+          </div>
+        </ThemesTierGate>
+      </ThemesEditorSection>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* The dice tumble on hover — the roller is the one control here that isn't a
+   setting, so it gets the one flourish. */
+.surprise-btn :deep(span) {
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.surprise-btn:hover :deep(span) {
+  transform: rotate(-18deg) scale(1.12);
+}
+.surprise-btn:active :deep(span) {
+  transform: rotate(180deg) scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surprise-btn :deep(span) { transition: none; transform: none; }
+}
+</style>

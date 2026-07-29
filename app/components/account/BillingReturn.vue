@@ -16,6 +16,7 @@ const route = useRoute()
 const router = useRouter()
 const credits = useCredits()
 const margin = useCreditMargin()
+const history = useNoticeHistory()
 const plans = computed(() => buildPlans(margin))
 
 const open = ref(false)
@@ -82,7 +83,7 @@ onMounted(async () => {
   void router.replace({ query })
 
   if (val === 'cancelled') {
-    notify({ level: 'info', title: t('account.billing.cancelledTitle'), description: t('account.billing.cancelledBody') })
+    notify({ level: 'info', source: 'billing', title: t('account.billing.cancelledTitle'), description: t('account.billing.cancelledBody') })
     return
   }
 
@@ -103,16 +104,28 @@ onMounted(async () => {
       if (!creditsAdded.value) {
         notify({
           level: 'info',
+          source: 'billing',
           title: t('account.billing.creditsPendingTitle'),
           description: t('account.billing.creditsPendingBody')
         })
         return
       }
+      // The celebration is a modal, so nothing would reach the notice history on the
+      // happy path — record the top-up ourselves (same reason badge unlocks do).
+      history.record({
+        level: 'success',
+        kind: 'system',
+        source: 'billing',
+        title: t('account.billing.creditsAddedTitle'),
+        description: t('account.billing.creditsAddedBody'),
+        meta: { credits: creditsAdded.value }
+      })
       open.value = true
     } catch {
       await credits.load()
       notify({
         level: 'error',
+        source: 'billing',
         title: t('account.billing.creditsAddedTitle'),
         description: t('account.credits.checkoutError')
       })
@@ -126,6 +139,14 @@ onMounted(async () => {
   await credits.load()
   if (val === 'portal') return
   kind.value = 'plan'
+  history.record({
+    level: 'success',
+    kind: 'system',
+    source: 'billing',
+    title: t('account.billing.upgradedTitle', { plan: t(`account.plans.items.${planMeta.value.key}.name`) }),
+    description: t('account.billing.upgradedBody'),
+    meta: { plan: planMeta.value.key }
+  })
   open.value = true
 })
 </script>

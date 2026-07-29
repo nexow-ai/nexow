@@ -11,14 +11,18 @@
 //
 // Everything here is premium appearance — the caller passes already-gated values
 // (useAppearance's `effectivePrefs`), so a free account simply renders nothing.
-import type { CanvasPatternKey } from '~/composables/settings/useAppearance'
+import type { CanvasPatternKey, CanvasVignetteKey } from '~/composables/settings/useAppearance'
 
 const props = defineProps<{
   pattern: CanvasPatternKey
   aurora: boolean
+  vignette: CanvasVignetteKey
 }>()
 
 const showNoise = computed(() => props.pattern === 'noise')
+// The vignette's opacity rides on --nexow-vignette (emitted by the apply layer);
+// this only decides whether the layer exists at all.
+const showVignette = computed(() => props.vignette !== 'off')
 
 // Park the drift while the tab is hidden. Browsers already skip compositing for
 // background tabs, so this is mostly about coming BACK: a paused animation
@@ -39,7 +43,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="showNoise || aurora"
+    v-if="showNoise || aurora || showVignette"
     class="pointer-events-none absolute inset-0 overflow-hidden"
     aria-hidden="true"
   >
@@ -53,5 +57,8 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="showNoise" class="canvas-noise absolute inset-0" />
+
+    <!-- Last, so the edge falloff darkens the pattern and the aurora alike. -->
+    <div v-if="showVignette" class="canvas-vignette absolute inset-0" />
   </div>
 </template>

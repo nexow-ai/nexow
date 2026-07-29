@@ -5,7 +5,7 @@ import { countryFlagEmoji, countryName, countrySelectOptions } from '~/utils/pro
 import { profileAccentRingStyle } from '~/utils/profile/accent'
 import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
 import { hasProfileThemeSnapshot, type ProfileThemeSelection } from '~/utils/profile/theme'
-import { useAppearance, canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { useAppearance, canonicalLook, sanitizePrefs, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import type { Database, Json } from '~/types/database.types'
 import {
@@ -164,10 +164,20 @@ if (props.editable) {
 // scoped vars — a panel must never retheme the whole app (that's the public
 // page's job, via useProfilePageTheme). Own editable profile keeps the viewer's
 // theme; the full-page preview while editing runs through the global override.
-const { activeKey } = useAppearance()
+const { activeKey, effectivePrefs } = useAppearance()
 const rootThemeVars = computed(() =>
   props.editable ? undefined : scopedThemeVarsFromSnapshot(profile.value?.profile_theme, activeKey.value, { surface: 'profile' })
 )
+
+// Profile aura (Sponsor): a slow accent glow behind the whole profile. It travels
+// with the OWNER's theme snapshot, like every other profile-theme choice — so a
+// visitor sees the owner's aura, not their own. Editing your own profile previews
+// it live from your prefs (already tier-gated by effectivePrefs).
+const profileAura = computed(() => {
+  if (props.editable) return effectivePrefs.value.profileGlow
+  const snapshot = profile.value?.profile_theme
+  return hasProfileThemeSnapshot(snapshot) ? sanitizePrefs(snapshot).profileGlow : false
+})
 
 const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))
 const profileCountryEmoji = computed(() => countryFlagEmoji(profile.value?.country_code))
@@ -412,7 +422,14 @@ async function setPinned(post: ProfileFeedPost, pinned: boolean) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3" :class="panel ? '' : 'mx-auto w-full max-w-3xl'" :style="rootThemeVars">
+  <div class="relative flex flex-col gap-3" :class="panel ? '' : 'mx-auto w-full max-w-3xl'" :style="rootThemeVars">
+    <!-- Profile aura: the canvas aurora's own blobs, reused at profile scale.
+         Behind everything (-z-10) and inert, so it can't touch a single hit box. -->
+    <div v-if="profileAura" class="pointer-events-none absolute -inset-10 -z-10 overflow-hidden" aria-hidden="true">
+      <div class="canvas-aurora__blob canvas-aurora__blob--a" />
+      <div class="canvas-aurora__blob canvas-aurora__blob--b" />
+    </div>
+
     <div v-if="feed.loading.value" class="flex flex-col gap-3">
       <USkeleton class="h-40 w-full rounded-lg" />
       <USkeleton class="h-24 w-full rounded-lg" />

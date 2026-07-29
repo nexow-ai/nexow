@@ -61,6 +61,7 @@ export function profileSurfacePrefs(prefs: AppearancePrefs): AppearancePrefs {
   for (const k of ['light', 'dark'] as const) {
     const t = next.themes[k]
     if (t.profile.bg) t.surfaces = { ...t.surfaces, bg: t.profile.bg }
+    if (t.profile.heading) t.text = { ...t.text, heading: t.profile.heading }
   }
   return next
 }

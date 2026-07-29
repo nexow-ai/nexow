@@ -127,6 +127,19 @@ html.dark .shiki span,
   text-decoration: var(--shiki-dark-text-decoration) !important;
 }
 
+/* ── Appearance knobs the whole chrome reads ──────────────────────────────────
+   Three tokens set by the appearance apply layer (emitGlobals), each emitted only
+   when its pref moves off the shipped default — so every fallback below IS the
+   historical value and an untouched theme produces byte-identical CSS:
+
+     --nexow-glass-blur / --nexow-glass-tint   Themes → Modal → Glass
+     --nexow-elevation                          Themes → General → Depth
+     --nexow-vignette                           Themes → Canvas → Vignette
+
+   Elevation is a MULTIPLIER folded into each surface's own shadow alpha rather
+   than a shadow of its own, so every surface keeps its own shape and only the
+   depth scales together. */
+
 /* Glass surface for modals — translucent, blurred panel. Requires `bg-transparent`
    on the same element so Nuxt UI's merged `bg-default` slot doesn't paint an opaque
    surface over this (tv `extend` concatenates slots instead of replacing them). */
@@ -145,13 +158,13 @@ html.dark .shiki span,
         rgb(255 255 255 / 0.02) 100%
       )
       padding-box,
-    color-mix(in oklch, var(--ui-bg) 58%, transparent)
+    color-mix(in oklch, var(--ui-bg) var(--nexow-glass-tint, 58%), transparent)
   );
-  backdrop-filter: blur(48px) saturate(200%);
-  -webkit-backdrop-filter: blur(48px) saturate(200%);
+  backdrop-filter: blur(var(--nexow-glass-blur, 48px)) saturate(200%);
+  -webkit-backdrop-filter: blur(var(--nexow-glass-blur, 48px)) saturate(200%);
   border: 1px solid var(--nexow-modal-border, rgb(255 255 255 / 0.14));
   box-shadow:
-    0 28px 90px -28px rgb(0 0 0 / 0.45),
+    0 28px 90px -28px rgb(0 0 0 / calc(0.45 * var(--nexow-elevation, 1))),
     inset 0 1px 0 rgb(255 255 255 / 0.22),
     inset 0 -1px 0 rgb(255 255 255 / 0.06);
 }
@@ -166,7 +179,7 @@ html.dark .shiki span,
         rgb(255 255 255 / 0.015) 100%
       )
       padding-box,
-    color-mix(in oklch, var(--ui-bg-elevated) 52%, transparent)
+    color-mix(in oklch, var(--ui-bg-elevated) calc(var(--nexow-glass-tint, 58%) - 6%), transparent)
   );
   border-color: var(--nexow-modal-border, rgb(255 255 255 / 0.1));
 }
@@ -175,8 +188,8 @@ html.dark .shiki span,
 @media (max-width: 639px) {
   .modal-glass {
     background: var(--nexow-modal-bg, color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent));
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    backdrop-filter: blur(calc(var(--nexow-glass-blur, 48px) / 2)) saturate(150%);
+    -webkit-backdrop-filter: blur(calc(var(--nexow-glass-blur, 48px) / 2)) saturate(150%);
   }
 
   .dark .modal-glass {
@@ -197,13 +210,13 @@ html.dark .shiki span,
       rgb(255 255 255 / 0.16) 42%,
       rgb(255 255 255 / 0.1) 100%
     ),
-    color-mix(in oklch, var(--ui-bg-elevated) 82%, transparent)
+    color-mix(in oklch, var(--ui-bg-elevated) calc(var(--nexow-glass-tint, 58%) + 24%), transparent)
   );
-  backdrop-filter: blur(48px) saturate(200%);
-  -webkit-backdrop-filter: blur(48px) saturate(200%);
+  backdrop-filter: blur(var(--nexow-glass-blur, 48px)) saturate(200%);
+  -webkit-backdrop-filter: blur(var(--nexow-glass-blur, 48px)) saturate(200%);
   border: 1px solid var(--nexow-toast-border, rgb(255 255 255 / 0.2));
   box-shadow:
-    0 16px 48px -20px rgb(0 0 0 / 0.4),
+    0 16px 48px -20px rgb(0 0 0 / calc(0.4 * var(--nexow-elevation, 1))),
     inset 0 1px 0 rgb(255 255 255 / 0.28),
     inset 0 -1px 0 rgb(255 255 255 / 0.08);
 }
@@ -217,7 +230,7 @@ html.dark .shiki span,
       rgb(255 255 255 / 0.08) 42%,
       rgb(255 255 255 / 0.05) 100%
     ),
-    color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent)
+    color-mix(in oklch, var(--ui-bg-elevated) calc(var(--nexow-glass-tint, 58%) + 30%), transparent)
   );
   border-color: var(--nexow-toast-border, rgb(255 255 255 / 0.14));
 }
@@ -233,11 +246,11 @@ html.dark .shiki span,
     rgb(255 255 255 / 0.04) 42%,
     rgb(255 255 255 / 0.02) 100%
   );
-  backdrop-filter: blur(48px) saturate(200%);
-  -webkit-backdrop-filter: blur(48px) saturate(200%);
+  backdrop-filter: blur(var(--nexow-glass-blur, 48px)) saturate(200%);
+  -webkit-backdrop-filter: blur(var(--nexow-glass-blur, 48px)) saturate(200%);
   border: 1px solid rgb(255 255 255 / 0.14);
   box-shadow:
-    0 16px 48px -20px rgb(0 0 0 / 0.4),
+    0 16px 48px -20px rgb(0 0 0 / calc(0.4 * var(--nexow-elevation, 1))),
     inset 0 1px 0 rgb(255 255 255 / 0.22),
     inset 0 -1px 0 rgb(255 255 255 / 0.06);
 }
@@ -296,11 +309,77 @@ html.dark .shiki span,
     repeating-linear-gradient(-45deg, var(--nexow-canvas-ink) 0 1px, transparent 1px var(--nexow-canvas-step));
 }
 
+/* Iso — a triangular (isometric) mesh: two 60° rule sets plus the horizontals
+   they meet on. The horizontal step is the cell × sin(60°) so the triangles come
+   out equilateral instead of stretched. */
+.canvas-pattern--iso {
+  background-image:
+    repeating-linear-gradient(60deg, var(--nexow-canvas-ink) 0 1px, transparent 1px var(--nexow-canvas-step)),
+    repeating-linear-gradient(-60deg, var(--nexow-canvas-ink) 0 1px, transparent 1px var(--nexow-canvas-step)),
+    repeating-linear-gradient(0deg, var(--nexow-canvas-ink) 0 1px, transparent 1px calc(var(--nexow-canvas-step) * 0.866));
+}
+
+/* Rings — concentric hairlines, tiled so the canvas reads as a field of ripples
+   rather than one enormous bullseye. */
+.canvas-pattern--rings {
+  background-image: repeating-radial-gradient(
+    circle at 50% 50%,
+    transparent 0 calc(var(--nexow-canvas-step) - 1px),
+    var(--nexow-canvas-ink) calc(var(--nexow-canvas-step) - 1px) var(--nexow-canvas-step)
+  );
+  background-size: calc(var(--nexow-canvas-step) * 12) calc(var(--nexow-canvas-step) * 12);
+}
+
+/* Diamonds — the classic argyle: one 45° wedge pair, offset by half a cell. */
+.canvas-pattern--diamonds {
+  background-image:
+    linear-gradient(45deg, var(--nexow-canvas-ink) 25%, transparent 25% 75%, var(--nexow-canvas-ink) 75%),
+    linear-gradient(45deg, var(--nexow-canvas-ink) 25%, transparent 25% 75%, var(--nexow-canvas-ink) 75%);
+  background-size: var(--nexow-canvas-step) var(--nexow-canvas-step);
+  background-position: 0 0, calc(var(--nexow-canvas-step) / 2) calc(var(--nexow-canvas-step) / 2);
+  opacity: 1;
+}
+
+/* Topo — contour lines. Three repeating-radial fields at different centres and
+   spacings interfere into something that reads as terrain; the outer tile is
+   large and prime-ish relative to the cell so the repeat isn't obvious. */
+.canvas-pattern--topo {
+  background-image:
+    repeating-radial-gradient(circle at 18% 22%, transparent 0 calc(var(--nexow-canvas-step) * 1.6), var(--nexow-canvas-ink) calc(var(--nexow-canvas-step) * 1.6) calc(var(--nexow-canvas-step) * 1.6 + 1px)),
+    repeating-radial-gradient(circle at 76% 64%, transparent 0 calc(var(--nexow-canvas-step) * 2.1), var(--nexow-canvas-ink) calc(var(--nexow-canvas-step) * 2.1) calc(var(--nexow-canvas-step) * 2.1 + 1px)),
+    repeating-radial-gradient(circle at 44% 92%, transparent 0 calc(var(--nexow-canvas-step) * 1.3), var(--nexow-canvas-ink) calc(var(--nexow-canvas-step) * 1.3) calc(var(--nexow-canvas-step) * 1.3 + 1px));
+  background-size: calc(var(--nexow-canvas-step) * 29) calc(var(--nexow-canvas-step) * 29);
+}
+
+/* Circuit — a coarse trace grid with a solder node at every junction. */
+.canvas-pattern--circuit {
+  background-image:
+    radial-gradient(circle at 0 0, var(--nexow-canvas-ink) 1.8px, transparent 2.2px),
+    linear-gradient(to right, var(--nexow-canvas-ink) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--nexow-canvas-ink) 1px, transparent 1px);
+  background-size:
+    calc(var(--nexow-canvas-step) * 4) calc(var(--nexow-canvas-step) * 4),
+    calc(var(--nexow-canvas-step) * 4) calc(var(--nexow-canvas-step) * 4),
+    calc(var(--nexow-canvas-step) * 4) calc(var(--nexow-canvas-step) * 4);
+}
+
 /* Noise and None paint no element background — noise is drawn by the backdrop
    layer (it needs a mask so the grain takes the pattern color). */
 .canvas-pattern--noise,
 .canvas-pattern--none {
   background-image: none;
+}
+
+/* Vignette — edge darkening that pushes the widgets forward. Painted by the
+   backdrop layer (it needs to sit above the pattern and below the boxes); the
+   element only renders at all when --nexow-vignette is set. */
+.canvas-vignette {
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    transparent 42%,
+    rgb(0 0 0 / calc(var(--nexow-vignette, 0) * 0.55)) 78%,
+    rgb(0 0 0 / var(--nexow-vignette, 0)) 100%
+  );
 }
 
 /* ── Canvas backdrop layer (DashboardCanvasBackdrop) ────────────────────────
@@ -324,10 +403,13 @@ html.dark .shiki span,
    the whole thing stays on the compositor. The tints mix with `transparent`
    (premultiplied), never with a surface color: oklch interpolates the HUE ANGLE,
    so mixing an accent toward the background walks it through unrelated hues. */
+/* Strength, pace and softness are Sponsor-tunable (Themes → Canvas → Aurora);
+   the fallbacks are the shipped `balanced` motion, so an untuned aurora is
+   pixel-identical to what it always was. */
 .canvas-aurora__blob {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(72px);
+  filter: blur(var(--nexow-aurora-blur, 72px));
   will-change: transform;
 }
 .canvas-aurora__blob--a {
@@ -335,16 +417,16 @@ html.dark .shiki span,
   top: -18%;
   width: 62%;
   height: 68%;
-  background: color-mix(in oklch, var(--ui-primary) 42%, transparent);
-  animation: nexow-aurora-a 44s ease-in-out infinite alternate;
+  background: color-mix(in oklch, var(--ui-primary) var(--nexow-aurora-a, 42%), transparent);
+  animation: nexow-aurora-a var(--nexow-aurora-pace-a, 44s) ease-in-out infinite alternate;
 }
 .canvas-aurora__blob--b {
   right: -14%;
   bottom: -20%;
   width: 58%;
   height: 62%;
-  background: color-mix(in oklch, var(--nexow-accent-secondary, var(--ui-primary)) 34%, transparent);
-  animation: nexow-aurora-b 58s ease-in-out infinite alternate;
+  background: color-mix(in oklch, var(--nexow-accent-secondary, var(--ui-primary)) var(--nexow-aurora-b, 34%), transparent);
+  animation: nexow-aurora-b var(--nexow-aurora-pace-b, 58s) ease-in-out infinite alternate;
 }
 
 @keyframes nexow-aurora-a {

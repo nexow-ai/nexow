@@ -115,9 +115,9 @@ async function onCta(p: PlanMeta): Promise<void> {
       ?? (err as { response?: { status?: number } })?.response?.status
     if (status === 503) {
       // Billing backend isn't configured on this deploy — keep the friendly nudge.
-      notify({ level: 'info', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+      notify({ level: 'info', kind: 'promo', source: 'plans', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
     } else {
-      notify({ level: 'error', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+      notify({ level: 'error', source: 'plans', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
     }
   } finally {
     busy.value = null
@@ -146,7 +146,7 @@ async function onCta(p: PlanMeta): Promise<void> {
         :title="t('account.plans.currentPlan')"
         :aria-label="t('account.plans.currentPlan')"
       >
-        <UIcon :name="currentPlanMeta.icon" class="size-3" />
+        <ThemesTierMark :tier="currentPlanMeta.key" :size="12" />
         {{ t(`account.plans.items.${currentPlanMeta.key}.name`) }}
       </span>
       <div class="relative flex flex-col items-center gap-2 text-center">
@@ -162,7 +162,7 @@ async function onCta(p: PlanMeta): Promise<void> {
               :style="{ '--a': p.accent }"
               :aria-label="t(`account.plans.items.${p.key}.name`)"
             >
-              <UIcon :name="p.icon" class="size-3" />
+              <ThemesTierMark :tier="p.key" :size="13" />
             </span>
           </UTooltip>
         </div>
@@ -214,7 +214,7 @@ async function onCta(p: PlanMeta): Promise<void> {
         <!-- Header -->
         <div class="flex items-center gap-2.5">
           <span class="plan-ico flex size-9 shrink-0 items-center justify-center rounded-xl">
-            <UIcon :name="c.meta.icon" class="size-4" />
+            <ThemesTierMark :tier="c.meta.key" :size="19" />
           </span>
           <div class="min-w-0 flex-1">
             <h4 class="text-sm font-semibold text-highlighted">{{ t(`account.plans.items.${c.meta.key}.name`) }}</h4>

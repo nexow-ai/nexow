@@ -5,6 +5,7 @@
 // paint before any bundle parses), so these previews are a deliberate re-creation
 // — keep the two in step when either changes.
 import type { SplashLoaderKey } from '~/composables/settings/useAppearance'
+import type { AppearanceTier } from '~/billing/entitlements'
 
 defineProps<{
   loader: SplashLoaderKey
@@ -13,6 +14,8 @@ defineProps<{
   locked: boolean
   /** Progress fill color — the theme's resolved splash fill. */
   fill: string
+  /** Which plan this loader belongs to — drives the lock's colour and mark. */
+  tier: AppearanceTier
 }>()
 
 defineEmits<{ select: [] }>()
@@ -45,9 +48,26 @@ defineEmits<{ select: [] }>()
         <span class="lp-pulse__core" />
       </span>
 
-      <!-- Orbit: a static track with a comet running it. -->
-      <span v-else-if="loader === 'orbit'" class="lp-ring lp-ring--track">
-        <span class="lp-orbit"><span class="lp-orbit__dot" /></span>
+      <!-- Ripple: three rings going out in sequence, no core. -->
+      <span v-else-if="loader === 'ripple'" class="lp-pulse">
+        <span class="lp-pulse__wave lp-pulse__wave--1" />
+        <span class="lp-pulse__wave lp-pulse__wave--2" />
+        <span class="lp-pulse__wave lp-pulse__wave--3" />
+      </span>
+
+      <!-- Orbit / Comet: a static track with a dot running it; the comet trails. -->
+      <span v-else-if="loader === 'orbit' || loader === 'comet'" class="lp-ring lp-ring--track">
+        <span class="lp-orbit">
+          <span v-if="loader === 'comet'" class="lp-orbit__tail" />
+          <span class="lp-orbit__dot" />
+        </span>
+      </span>
+
+      <!-- Bars: three columns bouncing out of phase. -->
+      <span v-else-if="loader === 'bars'" class="lp-bars">
+        <span class="lp-bars__bar" />
+        <span class="lp-bars__bar" />
+        <span class="lp-bars__bar" />
       </span>
 
       <!-- Bar-based. -->
@@ -55,7 +75,7 @@ defineEmits<{ select: [] }>()
         <span class="lp-bar__fill" :class="loader === 'shimmer' ? 'lp-bar__fill--shimmer' : ''" />
       </span>
 
-      <ThemesPremiumBadge v-if="locked" variant="corner" />
+      <ThemesPremiumBadge v-if="locked" variant="corner" :tier="tier" />
     </span>
     <span
       class="text-[10px] leading-none transition"
@@ -106,12 +126,52 @@ defineEmits<{ select: [] }>()
   animation: lp-pulse 2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
 }
 
+/* Ripple: the same wave element as Pulse, three of them a third of a cycle apart. */
+.lp-pulse__wave--1 { animation-delay: 0s; }
+.lp-pulse__wave--2 { animation-delay: 0.66s; }
+.lp-pulse__wave--3 { animation-delay: 1.32s; }
+
 /* Orbit ------------------------------------------------------------------ */
 .lp-orbit {
   position: absolute;
   inset: -2px;
   animation: lp-spin 1.4s linear infinite;
 }
+/* Comet's trail: a quarter-turn arc fading out behind the head, drawn as a
+   conic gradient masked to the ring's stroke. */
+.lp-orbit__tail {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    var(--swatch-fill) 0deg,
+    color-mix(in oklch, var(--swatch-fill) 22%, transparent) 55deg,
+    transparent 90deg
+  );
+  transform: rotate(-90deg);
+  -webkit-mask: radial-gradient(circle, transparent 8px, #000 8px, #000 11px, transparent 11px);
+  mask: radial-gradient(circle, transparent 8px, #000 8px, #000 11px, transparent 11px);
+}
+
+/* Bars ------------------------------------------------------------------- */
+.lp-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 20px;
+}
+.lp-bars__bar {
+  display: block;
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--swatch-fill);
+  transform-origin: bottom center;
+  animation: lp-bars 1.1s ease-in-out infinite;
+}
+.lp-bars__bar:nth-child(2) { animation-delay: 0.16s; }
+.lp-bars__bar:nth-child(3) { animation-delay: 0.32s; }
 .lp-orbit__dot {
   position: absolute;
   left: 50%;
@@ -168,16 +228,23 @@ defineEmits<{ select: [] }>()
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
 }
+@keyframes lp-bars {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
 
 /* Honour the motion preference: the tiles freeze at a readable resting state. */
 @media (prefers-reduced-motion: reduce) {
   .lp-ring__arc,
   .lp-orbit,
   .lp-bar__fill,
+  .lp-bars__bar,
   .lp-bar__fill--shimmer::after {
     animation: none;
   }
   .lp-pulse__wave { animation: none; opacity: 0.5; }
   .lp-bar__fill { transform: scaleX(0.66); }
+  .lp-bars__bar:nth-child(2) { height: 60%; }
+  .lp-bars__bar:nth-child(3) { height: 80%; }
 }
 </style>

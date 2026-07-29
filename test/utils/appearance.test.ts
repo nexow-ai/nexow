@@ -28,7 +28,7 @@ describe('theme domains (canvas / panels / modal / toast / profile)', () => {
     expect(t.panels).toEqual({ bg: null, border: null, header: null })
     expect(t.modal).toEqual({ bg: null, border: null, overlay: null })
     expect(t.toast).toEqual({ bg: null, border: null, text: null })
-    expect(t.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, accent: null })
+    expect(t.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, heading: null, accent: null })
   })
 
   it('sanitizes legacy prefs (no domain groups) into well-formed ones — additive schema', () => {
@@ -43,7 +43,7 @@ describe('theme domains (canvas / panels / modal / toast / profile)', () => {
     }
     const next = sanitizePrefs(legacy)
     expect(next.themes.light.canvas).toEqual({ bg: null, grid: null })
-    expect(next.themes.dark.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, accent: null })
+    expect(next.themes.dark.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, heading: null, accent: null })
     expect(sameLook(next, defaultAppearance())).toBe(true)
   })
 

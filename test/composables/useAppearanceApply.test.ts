@@ -58,6 +58,9 @@ describe('useAppearance apply layer lifecycle', () => {
   })
 
   it('toggles nexow-gradient-accent on <html> when a gradient accent is selected', async () => {
+    // Gradients are a Supporter feature (the "second accent colour" on the plans
+    // card), so the apply layer only paints one for an entitled account.
+    setPremiumUi(true)
     await mountSuspended(Harness)
     api.prefs.value.themes.light.accent = { type: 'gradient', name: 'aurora' }
     await nextTick()

@@ -17,6 +17,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 const { themesOpen } = useThemesPanel()
 const { restart: replayOnboarding } = useOnboarding()
 const { settingsOpen } = useSettings()
+const { tipsEnabled } = useTips()
 
 /** Replaying the tour needs the chrome to itself — the robot opens and closes the
  *  panels as it goes, and it would immediately close this one anyway. */
@@ -135,6 +136,20 @@ async function test() {
           class="shrink-0"
           @click="replayTour"
         />
+      </div>
+    </section>
+
+    <!-- Product tips: periodic toasts; can be turned off from a tip, reactivated here -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.tips.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <div class="min-w-0">
+          <span class="text-xs text-muted">{{ t('settings.general.tips.enabled') }}</span>
+          <p class="text-xs text-dimmed">
+            {{ tipsEnabled ? t('settings.general.tips.hint') : t('settings.general.tips.reactivate') }}
+          </p>
+        </div>
+        <USwitch v-model="tipsEnabled" size="sm" class="mt-0.5 shrink-0" />
       </div>
     </section>
 

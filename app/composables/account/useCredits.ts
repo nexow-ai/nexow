@@ -9,7 +9,7 @@
 // real zero balance, so the UI can hide the credit chip rather than show a scary 0.
 
 import { ref, computed } from 'vue'
-import { hasPremiumUi, setPremiumUi } from '~/billing/entitlements'
+import { appearanceTier, setPremiumTier } from '~/billing/entitlements'
 
 interface BalanceResponse {
   balance: number
@@ -56,9 +56,10 @@ export function useCredits() {
         _periodEnd.value = data.current_period_end ?? null
         _cancelAtPeriodEnd.value = !!data.cancel_at_period_end
         _loaded.value = true
-        // Plan state is also the premium-UI entitlement — publish it here so the
-        // appearance apply layer picks up an upgrade / lapse without its own fetch.
-        setPremiumUi(hasPremiumUi(_plan.value, _status.value))
+        // Plan state is also the premium-UI entitlement — publish the resolved
+        // TIER here so the appearance apply layer picks up an upgrade / lapse (and
+        // the Supporter↔Sponsor step between them) without its own fetch.
+        setPremiumTier(appearanceTier(_plan.value, _status.value))
         queueReconcile()
       } catch {
         // 401 (signed out) / 500 (billing off) — keep defaults, stay "unknown".
@@ -95,7 +96,7 @@ export function useCredits() {
     _cancelAtPeriodEnd.value = false
     _loaded.value = false
     _reconcileQueued = false
-    setPremiumUi(false)
+    setPremiumTier('free')
   }
 
   return {

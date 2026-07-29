@@ -78,6 +78,7 @@ export function scopedThemeVars(t: ThemeDef, mode: 'light' | 'dark', opts?: Scop
     if (pf.bg) vars['--ui-bg'] = pf.bg
     if (pf.cardBg) { vars['--ui-bg-elevated'] = pf.cardBg; vars['--ui-bg-muted'] = pf.cardBg }
     if (pf.cardBorder) vars['--ui-border'] = pf.cardBorder
+    if (pf.heading) vars['--ui-text-highlighted'] = pf.heading
     if (pf.accent) vars['--ui-primary'] = pf.accent
   }
 

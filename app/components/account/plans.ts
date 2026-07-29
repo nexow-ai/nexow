@@ -1,8 +1,12 @@
 // Visual metadata for the Account → Plans cards. Copy (names, taglines, feature
 // bullets, stat labels) lives in i18n under `account.plans.*`; this file holds only
-// the non-localised bits: icon, accent hue, quotas, and which plan each builds on.
-// Dollar amounts come from ~/billing/plans (Stripe sync source of truth).
+// the non-localised bits: quotas and which plan each builds on.
+// Dollar amounts come from ~/billing/plans (Stripe sync source of truth); each
+// tier's ICON and ACCENT HUE come from ~/themes/tiers, the same table the theme
+// editor's gates and badges read — so a Supporter control in the Themes panel and
+// the Supporter card here are the same violet, always.
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
+import { TIER_LOOKS } from '~/themes/tiers'
 import {
   planCredits,
   SIGNUP_BONUS_CREDITS,
@@ -47,8 +51,8 @@ export function buildPlans(marginPct: number): PlanMeta[] {
   return [
     {
       key: 'free',
-      icon: 'i-lucide-rocket',
-      accent: '#22d3ee',
+      icon: TIER_LOOKS.free.icon,
+      accent: TIER_LOOKS.free.accent,
       monthly: null,
       cta: 'signup',
       stats: [
@@ -60,8 +64,8 @@ export function buildPlans(marginPct: number): PlanMeta[] {
     },
     {
       key: 'supporter',
-      icon: 'i-lucide-heart',
-      accent: '#b072ff',
+      icon: TIER_LOOKS.supporter.icon,
+      accent: TIER_LOOKS.supporter.accent,
       monthly: subscriptionMonthlyUsd('supporter'),
       cta: 'upgrade',
       inherits: 'free',
@@ -74,8 +78,8 @@ export function buildPlans(marginPct: number): PlanMeta[] {
     },
     {
       key: 'sponsor',
-      icon: 'i-lucide-gem',
-      accent: '#22c55e',
+      icon: TIER_LOOKS.sponsor.icon,
+      accent: TIER_LOOKS.sponsor.accent,
       monthly: subscriptionMonthlyUsd('sponsor'),
       cta: 'upgrade',
       featured: true,
@@ -89,8 +93,8 @@ export function buildPlans(marginPct: number): PlanMeta[] {
     },
     {
       key: 'partner',
-      icon: 'i-lucide-handshake',
-      accent: '#f6c25a',
+      icon: TIER_LOOKS.partner.icon,
+      accent: TIER_LOOKS.partner.accent,
       monthly: null,
       cta: 'contact',
       stats: [],

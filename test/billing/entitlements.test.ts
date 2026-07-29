@@ -9,12 +9,18 @@
 // saved themes, and re-subscribing has to bring the look straight back.
 
 import { describe, it, expect } from 'vitest'
-import { hasPremiumUi, ENTITLED_SUBSCRIPTION_STATUSES, PREMIUM_UI_PLANS } from '~/billing/entitlements'
 import {
-  gatePremiumPrefs, usesPremiumAppearance, defaultAppearance, sanitizePrefs,
+  hasPremiumUi, appearanceTier, meetsTier, ENTITLED_SUBSCRIPTION_STATUSES, PREMIUM_UI_PLANS
+} from '~/billing/entitlements'
+import {
+  gatePremiumPrefs, usesPremiumAppearance, requiredTier, defaultAppearance, sanitizePrefs,
   isPremiumCanvasPattern, isPremiumSplashLoader, isPremiumLogo,
   CANVAS_PATTERNS, SPLASH_LOADERS, LOGOS
 } from '~/composables/settings/useAppearance'
+import {
+  CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, LOGO_TIER, ELEVATION_TIER,
+  WIDGET_SURFACE_TIER, WIDGET_HOVER_TIER, PANEL_GLASS_TIER, AURORA_MOTION_TIER
+} from '~/themes/tiers'
 
 describe('hasPremiumUi', () => {
   it('entitles the paid plans on an active subscription', () => {
@@ -64,10 +70,78 @@ describe('premium appearance classification', () => {
   it('classifies every canvas pattern, loader and logo mode', () => {
     // Guards against a new enum value silently landing on the wrong side.
     expect(Object.keys(CANVAS_PATTERNS).filter(k => isPremiumCanvasPattern(k as never)).sort())
-      .toEqual(['crosshatch', 'grid', 'lines', 'noise'])
+      .toEqual(['circuit', 'crosshatch', 'diamonds', 'grid', 'iso', 'lines', 'noise', 'rings', 'topo'])
     expect(Object.keys(SPLASH_LOADERS).filter(k => isPremiumSplashLoader(k as never)).sort())
-      .toEqual(['orbit', 'pulse', 'shimmer'])
+      .toEqual(['comet', 'orbit', 'pulse', 'ripple', 'shimmer'])
     expect(Object.keys(LOGOS).filter(k => isPremiumLogo(k as never))).toEqual(['account'])
+  })
+
+  // Every enum member must carry a price. A key added to the enum without an
+  // entry in the tier table would read as `undefined` and quietly become free.
+  it('prices every member of every tiered enum', () => {
+    const tables = [
+      [CANVAS_PATTERNS, CANVAS_PATTERN_TIER],
+      [SPLASH_LOADERS, SPLASH_LOADER_TIER],
+      [LOGOS, LOGO_TIER]
+    ] as const
+    for (const [members, tiers] of tables) {
+      for (const key of Object.keys(members)) {
+        expect(['free', 'supporter', 'sponsor']).toContain((tiers as Record<string, string>)[key])
+      }
+    }
+    // …and the structural tables keep their shipped value on the free tier, so a
+    // lapsed account never has its DEFAULT look downgraded to something else.
+    expect(ELEVATION_TIER.raised).toBe('free')
+    expect(WIDGET_SURFACE_TIER.default).toBe('free')
+    expect(WIDGET_HOVER_TIER.default).toBe('free')
+    expect(PANEL_GLASS_TIER.off).toBe('free')
+    expect(AURORA_MOTION_TIER.balanced).toBe('free')
+  })
+
+  it('reports the tier a look needs, at its most expensive part', () => {
+    const p = defaultAppearance()
+    expect(requiredTier(p)).toBe('free')
+
+    p.canvasPattern = 'grid' // Supporter
+    expect(requiredTier(p)).toBe('supporter')
+
+    p.splashLoader = 'comet' // Sponsor — the maximum wins
+    expect(requiredTier(p)).toBe('sponsor')
+  })
+
+  it('prices a gradient accent at Supporter and a hand-built one at Sponsor', () => {
+    const named = defaultAppearance()
+    named.themes.light.accent = { type: 'gradient', name: 'aurora' }
+    expect(requiredTier(named)).toBe('supporter')
+
+    const built = defaultAppearance()
+    built.themes.dark.accent = { type: 'customGradient', from: '#112233', to: '#445566', mid: null, angle: 135 }
+    expect(requiredTier(built)).toBe('sponsor')
+  })
+})
+
+describe('appearanceTier', () => {
+  it('separates Supporter from Sponsor', () => {
+    expect(appearanceTier('supporter', 'active')).toBe('supporter')
+    expect(appearanceTier('sponsor', 'active')).toBe('sponsor')
+  })
+
+  it('lands Partner on the top tier, with or without a subscription row', () => {
+    expect(appearanceTier('partner', null)).toBe('sponsor')
+    expect(appearanceTier('partner', 'canceled')).toBe('sponsor')
+  })
+
+  it('drops to free on a terminal status or an unknown plan', () => {
+    expect(appearanceTier('sponsor', 'canceled')).toBe('free')
+    expect(appearanceTier('enterprise', 'active')).toBe('free')
+    expect(appearanceTier(null, null)).toBe('free')
+  })
+
+  it('is ORDERED — Sponsor is a superset of Supporter, never an alternative', () => {
+    expect(meetsTier('sponsor', 'supporter')).toBe(true)
+    expect(meetsTier('supporter', 'sponsor')).toBe(false)
+    expect(meetsTier('free', 'free')).toBe(true)
+    expect(meetsTier('free', 'supporter')).toBe(false)
   })
 })
 
@@ -83,18 +157,18 @@ describe('gatePremiumPrefs', () => {
 
   it('is the identity for an entitled account', () => {
     const p = premiumPrefs()
-    expect(gatePremiumPrefs(p, true)).toBe(p)
+    expect(gatePremiumPrefs(p, 'sponsor')).toBe(p)
   })
 
   it('returns the same object untouched when nothing premium is asked for', () => {
     const p = defaultAppearance()
     p.radius = 'lg'
-    expect(gatePremiumPrefs(p, false)).toBe(p)
+    expect(gatePremiumPrefs(p, 'free')).toBe(p)
   })
 
   it('folds every premium field back to its free default when unentitled', () => {
     const d = defaultAppearance()
-    const gated = gatePremiumPrefs(premiumPrefs(), false)
+    const gated = gatePremiumPrefs(premiumPrefs(), 'free')
     expect(gated.canvasPattern).toBe(d.canvasPattern)
     expect(gated.canvasAurora).toBe(false)
     expect(gated.splashLoader).toBe(d.splashLoader)
@@ -103,23 +177,56 @@ describe('gatePremiumPrefs', () => {
 
   it('does NOT mutate the source — the saved look survives a lapsed plan', () => {
     const p = premiumPrefs()
-    gatePremiumPrefs(p, false)
+    gatePremiumPrefs(p, 'free')
     expect(p.canvasPattern).toBe('crosshatch')
     expect(p.canvasAurora).toBe(true)
     expect(p.splashLoader).toBe('orbit')
     expect(p.logo).toBe('account')
     // …and re-subscribing brings it straight back.
-    expect(gatePremiumPrefs(p, true)).toBe(p)
+    expect(gatePremiumPrefs(p, 'sponsor')).toBe(p)
   })
 
   it('keeps free choices that happen to sit alongside premium ones', () => {
     const p = premiumPrefs()
     p.canvasPatternScale = 'xl'
     p.splashLoader = 'horizontal' // free loader + premium pattern
-    const gated = gatePremiumPrefs(p, false)
+    const gated = gatePremiumPrefs(p, 'free')
     expect(gated.splashLoader).toBe('horizontal')
     expect(gated.canvasPatternScale).toBe('xl')
     expect(gated.canvasPattern).toBe('dots')
+  })
+
+  // The whole point of an ORDERED tier: a Supporter keeps everything their plan
+  // buys while only the Sponsor-priced parts of the same theme fold back.
+  it('gates per-tier, not all-or-nothing', () => {
+    const p = defaultAppearance()
+    p.canvasPattern = 'topo'        // Sponsor
+    p.canvasAurora = true           // Supporter
+    p.splashLoader = 'shimmer'      // Supporter
+    p.widgetSurface = 'glass'       // Supporter
+    p.widgetHover = 'glow'          // Sponsor
+
+    const supporter = gatePremiumPrefs(p, 'supporter')
+    expect(supporter.canvasAurora).toBe(true)
+    expect(supporter.splashLoader).toBe('shimmer')
+    expect(supporter.widgetSurface).toBe('glass')
+    expect(supporter.canvasPattern).toBe('dots')      // folded: Sponsor
+    expect(supporter.widgetHover).toBe('default')     // folded: Sponsor
+
+    expect(gatePremiumPrefs(p, 'sponsor')).toBe(p)
+  })
+
+  // A gradient is someone's chosen COLOUR as much as it is an effect, so the
+  // downgrade keeps the colour and drops only the gradient.
+  it('flattens a gradient accent to its first stop rather than to the default palette', () => {
+    const p = defaultAppearance()
+    p.themes.light.accent = { type: 'customGradient', from: '#ff0044', to: '#0044ff', mid: null, angle: 135 }
+    const gated = gatePremiumPrefs(p, 'free')
+    expect(gated.themes.light.accent).toEqual({ type: 'custom', hex: '#ff0044' })
+    // Supporter bought gradients; only the BUILDER is Sponsor, so it survives.
+    expect(gatePremiumPrefs(p, 'supporter').themes.light.accent).toEqual(p.themes.light.accent)
+    // …and the source is untouched either way.
+    expect(p.themes.light.accent.type).toBe('customGradient')
   })
 })
 
