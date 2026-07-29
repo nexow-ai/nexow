@@ -177,7 +177,8 @@
           "tooLarge": "{name} is too large to attach.",
           "tooMany": "{name} wasn't attached — a turn can carry 4 files.",
           "readFailed": "Couldn't read {name}."
-        }
+        },
+        "camera": "Take a photo"
       },
       "connections": {
         "title": "Connections",

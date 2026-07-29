@@ -29,6 +29,14 @@ const copilotPlaceholders = computed(() => [
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 
+/** Append one dictated phrase, spaced off whatever is already typed. Appending
+ *  rather than replacing is what lets the user dictate, read it back, then
+ *  dictate a correction. */
+function appendDictated(phrase: string) {
+  const current = input.value
+  input.value = current && !/\s$/.test(current) ? `${current} ${phrase}` : `${current}${phrase}`
+}
+
 function onSubmit() {
   const text = input.value
   input.value = ''
@@ -376,6 +384,9 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
           />
           <div class="flex items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-1">
+              <!-- Dictation, next to the attach button: both are ways to get
+                   something INTO the turn that isn't typing. -->
+              <NativeVoiceButton :disabled="isStreaming" @text="appendDictated" />
               <UTooltip :text="$t('copilot.attach')">
                 <UButton
                   icon="i-lucide-paperclip"

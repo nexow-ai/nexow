@@ -90,11 +90,30 @@ const attachItems = computed(() => [
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const fileAccept = ref<string>(ATTACHMENT_ACCEPT.image)
+const fileCapture = ref<'environment' | undefined>(undefined)
+const { handheld: canCapturePhoto } = useCamera()
 
 /** Open the OS picker filtered to one kind — the menu item IS the filter, so the
  *  user never lands in a file dialog showing files the model can't read. */
 async function pickFiles(kind: AttachmentPicker) {
   fileAccept.value = ATTACHMENT_ACCEPT[kind]
+  fileCapture.value = undefined
+  plusOpen.value = false
+  await nextTick()
+  fileInput.value?.click()
+}
+
+/** Shoot a photo straight into the turn.
+ *
+ *  Deliberately the `capture` attribute rather than getUserMedia + a custom
+ *  preview: this hands the whole interaction to the OS camera app, which means
+ *  it works identically on iOS and Android, needs no permission choreography of
+ *  ours, and gives the user the shutter, flash and focus controls they already
+ *  know. useCamera exists for the case where the app must stay in the loop
+ *  (scanning); attaching a photo is not that case. */
+async function capturePhoto() {
+  fileAccept.value = ATTACHMENT_ACCEPT.image
+  fileCapture.value = 'environment'
   plusOpen.value = false
   await nextTick()
   fileInput.value?.click()
@@ -502,6 +521,14 @@ async function copyMessageContent(text: string) {
   }
 }
 
+/** Append one dictated phrase to the draft, spacing it off whatever is already
+ *  there. Appending (not replacing) is what lets a user dictate, look at it,
+ *  then dictate the correction. */
+function appendDictated(phrase: string) {
+  const current = draft.value
+  setDraft(current && !/\s$/.test(current) ? `${current} ${phrase}` : `${current}${phrase}`)
+}
+
 async function onEditLastPrompt() {
   const text = chat.editLastPrompt()
   if (!text) return
@@ -883,6 +910,12 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                       <UIcon :name="item.icon" class="size-3.5 shrink-0 text-muted" />
                       <span class="flex-1 text-left">{{ item.label }}</span>
                     </button>
+                    <!-- Phones and tablets only: on a desktop "take a photo"
+                         opens a webcam nobody wants pointed at their face. -->
+                    <button v-if="canCapturePhoto" type="button" class="plus-row" @click="capturePhoto">
+                      <UIcon name="i-lucide-camera" class="size-3.5 shrink-0 text-muted" />
+                      <span class="flex-1 text-left">{{ $t('widget.chat.attach.camera') }}</span>
+                    </button>
                     <span class="plus-sep" aria-hidden="true" />
                     <button type="button" class="plus-row" @click="plusView = 'connections'">
                       <UIcon name="i-lucide-plug" class="size-3.5 shrink-0 text-muted" />
@@ -921,6 +954,11 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 <UIcon :name="b.icon" class="size-3.5" />
                 <span class="composer-toggle-label">{{ b.label }}</span>
               </button>
+
+              <!-- Dictation. Renders only where the browser has speech
+                   recognition; describing a widget out loud beats typing it on a
+                   phone by a wide margin. -->
+              <NativeVoiceButton :disabled="disabled || busy" @text="appendDictated" />
             </div>
             <div
               v-else
@@ -965,13 +1003,17 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
         </div>
       </div>
 
-      <!-- One input for every picker; `accept` is set by the menu item that opened it. -->
+      <!-- One input for every picker; `accept` is set by the menu item that opened it.
+           `capture` is set only by the camera item — present at all (even empty)
+           it makes some Android builds skip the gallery, which is wrong for the
+           plain image picker. -->
       <input
         ref="fileInput"
         type="file"
         multiple
         class="hidden"
         :accept="fileAccept"
+        :capture="fileCapture"
         @change="onFilesPicked"
       >
     </div>

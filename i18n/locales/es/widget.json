@@ -177,7 +177,8 @@
           "tooLarge": "{name} es demasiado grande para adjuntarlo.",
           "tooMany": "{name} no se adjuntó — un turno admite 4 archivos.",
           "readFailed": "No se pudo leer {name}."
-        }
+        },
+        "camera": "Hacer una foto"
       },
       "connections": {
         "title": "Conexiones",
