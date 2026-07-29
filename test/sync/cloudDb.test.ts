@@ -57,6 +57,13 @@ import {
 } from '~/widgets/db'
 import { addLink, getAllLinks, getLinksForWidget } from '~/widgets/db/linkDb'
 import { addUsageEvent, clearUsageEvents, getUsageEvents, type UsageEvent } from '~/account/usageDb'
+import {
+  addNoticeEvent,
+  clearNoticeEvents,
+  getNoticeEvents,
+  MAX_NOTICE_EVENTS,
+  type NoticeInput
+} from '~/account/noticeDb'
 
 // ---------------------------------------------------------------------------------
 // Harness: cloud mode + a signed-in claims ref. The client is null on purpose —
@@ -423,6 +430,70 @@ describe('usage events (cloud dispatch)', () => {
 
     await clearUsageEvents()
     expect(await getUsageEvents()).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// Platform notices
+// ---------------------------------------------------------------------------------
+
+const noticeInput = (over: Partial<NoticeInput> = {}): NoticeInput => ({
+  level: 'info',
+  kind: 'system',
+  source: 'app',
+  title: 'Something happened',
+  ...over
+})
+
+describe('platform notices (cloud dispatch)', () => {
+  it('writes one doc per notice into the notice collection', async () => {
+    const event = await addNoticeEvent(noticeInput({
+      level: 'success',
+      kind: 'achievement',
+      source: 'reputation',
+      title: 'Badge unlocked',
+      meta: { badge: 'architect', tier: 2 }
+    }))
+    expect(hasPendingWrite('notice' as DocCollection, event.id)).toBe(true)
+    expect(cacheGetAll('notice')).toHaveLength(1)
+    expect((await getNoticeEvents())[0]).toMatchObject({
+      kind: 'achievement',
+      source: 'reputation',
+      meta: { badge: 'architect', tier: 2 }
+    })
+  })
+
+  it('reads newest-first with an optional limit', async () => {
+    await addNoticeEvent(noticeInput({ title: 'one' }))
+    tick()
+    await addNoticeEvent(noticeInput({ title: 'two' }))
+    tick()
+    await addNoticeEvent(noticeInput({ title: 'three' }))
+
+    expect((await getNoticeEvents()).map((e) => e.title)).toEqual(['three', 'two', 'one'])
+    expect((await getNoticeEvents(2)).map((e) => e.title)).toEqual(['three', 'two'])
+  })
+
+  it('prunes oldest-first at the cap — unlike usage, notices ARE capped on write', async () => {
+    for (let i = 0; i < MAX_NOTICE_EVENTS + 3; i++) {
+      tick()
+      await addNoticeEvent(noticeInput({ title: `n${i}` }))
+    }
+    // Tombstones removed the overflow from the cache, so the row count is bounded.
+    expect(cacheGetAll('notice')).toHaveLength(MAX_NOTICE_EVENTS)
+    const events = await getNoticeEvents()
+    expect(events[0]!.title).toBe(`n${MAX_NOTICE_EVENTS + 2}`)
+    expect(events.at(-1)!.title).toBe('n3')
+
+    await clearNoticeEvents()
+    expect(await getNoticeEvents()).toEqual([])
+  })
+
+  it('clones reads, so a caller cannot mutate the cache behind the outbox', async () => {
+    await addNoticeEvent(noticeInput({ title: 'original' }))
+    const first = (await getNoticeEvents())[0]!
+    first.title = 'tampered'
+    expect((await getNoticeEvents())[0]!.title).toBe('original')
   })
 })
 

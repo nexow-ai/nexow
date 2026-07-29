@@ -165,6 +165,7 @@ export function bundleToDocs(bundle: BackupBundle): {
   }
   for (const r of w.groups ?? []) push('group', idOf(r, 'id'), r)
   for (const r of w.usage ?? []) push('usage', idOf(r as Record<string, unknown>, 'id'), r)
+  for (const r of w.notices ?? []) push('notice', idOf(r as Record<string, unknown>, 'id'), r)
   for (const r of w.thumbnails ?? []) push('thumbnail', idOf(r, 'id'), r)
   for (const r of w.screenLibrary ?? []) push('screen-lib', idOf(r, 'id'), r)
   for (const r of w.workspaceLibrary ?? []) push('workspace-lib', idOf(r, 'id'), r)
@@ -301,6 +302,7 @@ export function docsToBundle(snapshot: DocSnapshot, exportedAt: number): BackupB
     data: snapshot.getAll('widget-data') as WidgetDbDump['data'],
     groups: snapshot.getAll('group') as WidgetDbDump['groups'],
     usage: snapshot.getAll('usage'),
+    notices: snapshot.getAll('notice'),
     thumbnails: snapshot.getAll('thumbnail') as WidgetDbDump['thumbnails'],
     screenLibrary: snapshot.getAll('screen-lib') as WidgetDbDump['screenLibrary'],
     workspaceLibrary: snapshot.getAll('workspace-lib') as WidgetDbDump['workspaceLibrary']

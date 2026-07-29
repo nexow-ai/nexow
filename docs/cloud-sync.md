@@ -57,10 +57,13 @@ operations stay atomic and two monitors editing different screens never clobber 
 other), `widget` (full record: versions + chat), `library`, `group`, `screen-lib` /
 `workspace-lib` (SAVED screens/workspaces — publishable copies of a dashboard setup,
 named `-lib` because `screen`/`workspaces` above are the LIVE tree), `link`, `state`
-(ctx.setState), `thumbnail`, `usage`, `settings` (one doc per durable localStorage
-key), `agent`, `copilot` (attachments stripped), `connection` (metadata only, no
-credentials), `bots-stash` (privacy-mode parking). Widget **logs** are deliberately
-not replicated — they are device telemetry (the old checksum-vs-telemetry lesson).
+(ctx.setState), `thumbnail`, `usage`, `notice` (every platform notice the account was
+shown — badge unlocks, promos, tips, alerts, errors; append-only, capped at 1000),
+`settings` (one doc per durable localStorage key), `agent`, `copilot` (attachments
+stripped), `connection` (metadata only, no credentials), `bots-stash` (privacy-mode
+parking). Widget **logs** are deliberately not replicated — they are device telemetry
+(the old checksum-vs-telemetry lesson). Notices look like telemetry but are NOT: a
+badge you were told about once is unrecoverable, so they replicate and are journalled.
 
 Key properties:
 
@@ -219,10 +222,58 @@ on capped backoff instead of stranding the rows their event announced.
 **Every per-user channel gets the same four properties** — unique topic per
 subscribe, generation guard, capped-backoff resubscribe, and gap recovery on rejoin
 and on wake. `app/sync/liveChannel.ts` packages them for the feeds that had none
-(`bot_runs`, `agent_deployments`, `agent_runs`); the replicator, layout sync,
-bot-signals and build-jobs channels hand-roll the same shape because each has extra
-state to guard. The rule for a new channel: realtime does not replay what it missed,
-so rejoining is only half the job — something has to go and ASK.
+(`bot_runs`, `agent_deployments`, `agent_runs`, `bots`, `profile_boards`); the
+replicator, layout sync, bot-signals and build-jobs channels hand-roll the same shape
+because each has extra state to guard. The rule for a new channel: realtime does not
+replay what it missed, so rejoining is only half the job — something has to go and
+ASK.
+
+### Surface by surface
+
+Live sync is three things, and a surface needs all three: a cloud home, a delivery
+channel, and something on the receiving device that re-reads. A missing third leg is
+invisible in testing — the data IS on the device, in a cache nothing told the UI
+about — so this is the inventory.
+
+| Surface | Durable home | Delivery | Applied by |
+|---|---|---|---|
+| Dashboards (workspaces, screens, frames, groups) | `workspace_layouts` (CAS + history) | own channel | `layoutSync` → `useDashboards` in-place adopt (gesture-parked) |
+| Widgets (head / versions / chat / ctx.store) | `user_docs` | doc feed | `widget-applier` plugin → `hydrateWidgetThread`; `View.vue` reloads code |
+| Library, groups, saved screens/workspaces, links | `user_docs` | doc feed | store pings (`emitStoreChangeLocally`) |
+| Widget build state | `widget_build_jobs` | own channel | `useWidgetBuildJobs` |
+| Connections (metadata) | `user_docs` | doc feed | `connections-applier` plugin → `syncVaultNow` |
+| Credentials / BYOK key | `user_secrets` (server-encrypted) | `meta/vault-rev` marker on the doc feed | `syncVaultNow` → `useConnections` + `useApiKey` |
+| Copilot conversations | `user_docs` | doc feed | `useCopilot` applier (never mid-run) |
+| Agents (records + memory) | `user_docs` | doc feed | `useAgents` / `useAgentMemory` appliers |
+| Agent deployments + runs + signals | `agent_deployments` / `agent_runs` / `agent_signals` | own channels | `useAgentDeployments` / `useAgentRuns` / inbox bridge |
+| Bots (the fleet: config, enabled, run bookkeeping) | `bots` | own channel (0084) | `useBots.start` → re-read, wired app-wide by `bots-live` |
+| Bot runs + signals | `bot_runs` / `bot_signals` | own channels | `useBotRuns` / `useBotSignals` → widget bus + inbox |
+| Theme + appearance | `settings` docs (`nexow-appearance*`, per-theme keys) | doc feed | settings applier → `useAppearance().reloadPrefsFromStorage` |
+| Settings + chrome (locale, shortcuts, panels, toolbar, dock, AI/Copilot prefs) | `settings` docs | doc feed | settings applier (per-key reloads) |
+| Token usage | `user_docs` | doc feed | `useUsage` applier |
+| Platform notices (Account → Notices) | `user_docs` | doc feed | `useNoticeHistory` applier |
+| Community feed, comments, contacts, notifications, DMs, profile | public social tables | per-surface channels | the owning composable |
+| Community boards (moodboards, saved links) | `profile_boards` / `profile_board_items` | own channel (0070 + 0085) | `useProfileBoards.startBoardsFeed`, held by the You tab |
+
+Deliberately NOT replicated, and why: widget **logs** and **thumbnails** are device
+telemetry / a regenerable cache; `state` (ctx.setState) is re-derivable by the widget
+on its next run and is the highest-churn collection in the app; per-window view state
+(open panels, panel widths, the active workspace/screen) is the windowScope split;
+the App Lock PIN wrap, the device vault and the sync device id are per-device by
+construction; the reputation "seen tiers" baseline silently on each device on
+purpose (so a new one doesn't replay every badge); the Explore mosaic's tile spans
+are a viewer preference; a marketplace checkout receipt belongs to the device that
+started it. Known stale and NOT by design: the credit balance, which only re-reads
+after a local generation or a panel load — `credit_accounts` is outside the
+publication, so a phone's spend is invisible on the desktop until something asks.
+
+Two smells worth remembering, because both shipped: a table can sit in the realtime
+publication for a year with no subscriber (boards — published by 0070, subscribed
+only now), and a settings key can be renamed out from under the inventory
+(`nexow-toolbar-offset` → `nexow-toolbar-pos`: the replicated entry kept naming the
+dead key, so the tray's position silently stopped following the account while its
+live re-apply hook stayed in the applier, unreachable). Publication membership is not
+sync, and neither is a `localStorage.setItem`.
 
 **A new widget is two halves on two channels.** Creating a widget writes a layout
 entry (`workspace_layouts`) and, once the user talks to it, `widget` / `widget-chat`
@@ -404,6 +455,11 @@ Steady state for an idle device: the realtime socket and nothing else — no pol
 no hashing ticks. An edit costs one batched upsert after its debounce tier; a peer's
 edit costs one notification + one delta pull. Heavy blobs (widget code) never ride
 the realtime channel.
+
+The channels multiplex over that one socket, so an extra subscription is cheap — but
+the REFETCH behind it is not, which is why the feeds that re-read on every event
+(bots, boards) only do so once something has actually loaded the surface. A device
+whose owner never opens the Bots panel pays for the subscription and nothing else.
 
 ## Tests
 

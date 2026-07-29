@@ -15,7 +15,8 @@
 //  * LOGS are not replicated — they are device telemetry (the old sync checksums
 //    deliberately ignored them). In cloud mode they live in tab memory only.
 //  * usage events are not cap-pruned at write time (2000 tombstones for telemetry
-//    would be absurd); the read path caps instead.
+//    would be absurd); the read path caps instead. NOTICES are (rare enough that the
+//    tombstones are nothing, and the row count shouldn't grow forever unseen).
 //
 // Reads CLONE what they return: the cache holds the canonical objects, and callers
 // (and Vue reactivity) must never mutate them in place behind the outbox's back.
@@ -38,6 +39,7 @@ import type {
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { UsageEvent } from '~/account/usageDb'
+import { buildNoticeEvent, MAX_NOTICE_EVENTS, type NoticeEvent, type NoticeInput } from '~/account/noticeEvent'
 import type { TokenUsage } from '~/codegen/usage'
 import { MAX_CHAT_MESSAGES, MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { plainWidgetChat } from '~/widgets/db/plainChat'
@@ -828,6 +830,40 @@ export async function clearUsageEvents(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------
+// Platform notices
+// ---------------------------------------------------------------------------------
+
+export async function addNoticeEvent(input: NoticeInput): Promise<NoticeEvent> {
+  const event = buildNoticeEvent(input, newId(), Date.now())
+  enqueueDoc('notice', event.id, event)
+  // Cap on WRITE here, unlike usage: notices are rare enough that tombstoning the
+  // overflow costs nothing, and the account's row count should not grow forever just
+  // because the read path hides the tail.
+  const all = cacheGetAll<NoticeEvent>('notice')
+  if (all.length > MAX_NOTICE_EVENTS) {
+    const oldestFirst = [...all].sort((a, b) => a.at - b.at)
+    for (const e of oldestFirst.slice(0, all.length - MAX_NOTICE_EVENTS)) {
+      enqueueDoc('notice', e.id, null)
+    }
+  }
+  return event
+}
+
+export async function putNoticeEvents(events: NoticeEvent[]): Promise<void> {
+  for (const e of events) enqueueDoc('notice', e.id, e)
+}
+
+export async function getNoticeEvents(limit?: number): Promise<NoticeEvent[]> {
+  const events = clone(cacheGetAll<NoticeEvent>('notice')).sort((a, b) => b.at - a.at)
+  const cap = Math.min(limit ?? MAX_NOTICE_EVENTS, MAX_NOTICE_EVENTS)
+  return events.length > cap ? events.slice(0, cap) : events
+}
+
+export async function clearNoticeEvents(): Promise<void> {
+  for (const e of cacheGetAll<NoticeEvent>('notice')) enqueueDoc('notice', e.id, null)
+}
+
+// ---------------------------------------------------------------------------------
 // Whole-store dump/replace — manual backup export/import while in cloud mode
 // ---------------------------------------------------------------------------------
 
@@ -847,7 +883,8 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     usage: clone(cacheGetAll<UsageEvent>('usage')),
     thumbnails: clone(cacheGetAll<WidgetThumbnail>('thumbnail')),
     screenLibrary: clone(cacheGetAll<ScreenLibraryEntry>('screen-lib')),
-    workspaceLibrary: clone(cacheGetAll<WorkspaceLibraryEntry>('workspace-lib'))
+    workspaceLibrary: clone(cacheGetAll<WorkspaceLibraryEntry>('workspace-lib')),
+    notices: clone(cacheGetAll<NoticeEvent>('notice'))
   }
 }
 
@@ -855,7 +892,7 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
  *  tombstone every doc the dump doesn't contain, upsert everything it does. */
 export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void> {
   const replace = (
-    collection: 'library' | 'link' | 'state' | 'widget-data' | 'group' | 'usage' | 'thumbnail' | 'screen-lib' | 'workspace-lib',
+    collection: 'library' | 'link' | 'state' | 'widget-data' | 'group' | 'usage' | 'notice' | 'thumbnail' | 'screen-lib' | 'workspace-lib',
     rows: { id: string; data: unknown }[]
   ) => {
     const incoming = new Set(rows.map((r) => r.id))
@@ -920,6 +957,7 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     .filter((r): r is { id: string; data: unknown } => !!r))
   replace('group', byId(dump.groups, 'id'))
   replace('usage', byId(dump.usage, 'id'))
+  replace('notice', byId(dump.notices, 'id'))
   replace('thumbnail', byId(dump.thumbnails, 'id'))
   replace('screen-lib', byId(dump.screenLibrary, 'id'))
   replace('workspace-lib', byId(dump.workspaceLibrary, 'id'))

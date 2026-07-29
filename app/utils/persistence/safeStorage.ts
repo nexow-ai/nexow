@@ -19,6 +19,7 @@ export function surfaceStorageError(context: string, err: unknown): void {
   console.error(`[nexow] ${context} failed — data not persisted`, err)
   notify({
     level: 'error',
+    source: 'storage',
     title: `Couldn't save ${context}`,
     description: quota
       ? 'Browser storage is full. Export a backup from Settings and free up space, or recent changes may be lost.'
