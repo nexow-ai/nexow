@@ -45,8 +45,8 @@ const theme = computed(() => {
     down: w.down ?? undefined,
     grid: w.grid ?? sf.border ?? undefined,
     accent: w.accent ?? undefined,
-    background: sf.bg ?? undefined,
-    text: activeTheme.value.text.body ?? undefined
+    background: w.bg ?? sf.bg ?? undefined,
+    text: w.text ?? activeTheme.value.text.body ?? undefined
   })
 })
 

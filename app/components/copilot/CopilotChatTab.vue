@@ -277,17 +277,14 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
           <p class="text-sm font-semibold text-highlighted">{{ $t('copilot.emptyTitle') }}</p>
           <p class="text-xs text-muted">{{ $t('copilot.emptyBody') }}</p>
         </div>
-        <div class="flex flex-wrap justify-center gap-1.5">
-          <UButton
-            v-for="(ex, i) in examples"
-            :key="i"
-            :label="ex"
-            color="neutral"
-            variant="subtle"
-            size="xs"
-            @click="useExample(ex)"
-          />
-        </div>
+        <CommonChoiceOptions
+          class="w-full max-w-xs text-left"
+          variant="example"
+          :options="examples"
+          :label="$t('copilot.tryOne')"
+          icon="i-lucide-sparkles"
+          @select="useExample"
+        />
       </div>
 
       <!-- Transcript -->

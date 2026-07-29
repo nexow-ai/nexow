@@ -72,7 +72,12 @@ export function useCopilotToolDeps() {
         geom: w.groupId ? undefined : { fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh }
       })),
       getWidgetState,
-      arrangeWidgets: (items) => dashboards.arrangeWidgets(items, dashboards.activeDashboard.value?.id),
+      // Gapless: a model's fractions are read as intent and the whole screen is
+      // re-tiled from them, so an AI-composed dashboard never has holes between
+      // cards or overlapping boxes (see useDashboards.arrangeWidgets).
+      arrangeWidgets: (items) =>
+        dashboards.arrangeWidgets(items, dashboards.activeDashboard.value?.id, { gapless: true }),
+      tidyLayout: () => dashboards.tidyLayout(dashboards.activeDashboard.value?.id),
       listLinks: async () => {
         await linksStore.load()
         return linksStore.links.value.map((l) => ({
@@ -137,7 +142,7 @@ export function useCopilotToolDeps() {
       // the widgets:build sweep finishes it server-side and it lands on the canvas on
       // reload. Each build is id-isolated (its own useWidgetChat/useWidgetGeneration
       // state), so parallel conversations build without racing — no shared lock needed.
-      createWidget: async (prompt, title, size) => {
+      createWidget: async (prompt, title, size, onShell) => {
         const text = prompt.trim()
         if (!text) throw new Error('A widget prompt is required')
         const d = dashboards.activeDashboard.value
@@ -147,6 +152,14 @@ export function useCopilotToolDeps() {
         if (!added) throw new Error('Could not add a widget to the current dashboard')
         const created = [...d.widgets].reverse().find((w) => !before.has(w.id))
         if (!created) throw new Error('Could not create the widget')
+        // The shell is on the canvas — hand its id back NOW so the Copilot step can
+        // start showing the code as it is written, instead of a spinner and then a
+        // finished JSON result. Everything below is the (slow) build itself.
+        onShell?.({ id: created.id, title: created.title })
+        // Compose the screen around it immediately, so the widget is WRITTEN at the
+        // size it will keep — the boxes glide apart while the code streams in,
+        // instead of the whole screen jumping once the build lands.
+        dashboards.tidyLayout(d.id)
         const chat = useWidgetChat(() => created.id)
         // Name the box up front so it doesn't read "Untitled" while it builds.
         if (title) dashboards.updateWidget(d.id, created.id, { title })

@@ -37,6 +37,28 @@ export interface CopilotSearchResult {
 export type CopilotStepStatus = 'running' | 'done' | 'error'
 
 /**
+ * A widget build a tool step is driving. Set the moment the widget SHELL exists —
+ * long before the step resolves — so the timeline can show the module being
+ * written line by line instead of the tool's input JSON.
+ *
+ * Deliberately just a pointer: the code itself is never copied onto the
+ * conversation (it would double every build in IndexedDB and in the cloud
+ * replication of the thread). The card reads the live stream from the widget's own
+ * generation state, and after a reload falls back to that widget's saved version.
+ */
+export interface CopilotBuildRef {
+  widgetId: string
+  /** 'create' — a brand-new widget; 'refine' — a rewrite of an existing one. */
+  mode: 'create' | 'refine'
+  title?: string
+}
+
+/** A live patch the executor pushes onto a running tool step (see makeCopilotExecutor). */
+export interface CopilotToolProgress {
+  build?: CopilotBuildRef
+}
+
+/**
  * One node in an assistant turn's timeline — the GitHub-thread of everything the
  * Copilot did: its reasoning, each web search, each tool/connection/action, the
  * answer prose, and any refusal/error.
@@ -59,6 +81,9 @@ export type CopilotEvent =
       meta?: unknown
       startedAt: number
       durationMs?: number
+      /** Set while this step is generating a widget — the card renders the code
+       *  window instead of the raw tool input. */
+      build?: CopilotBuildRef
     }
   | {
       id: string

@@ -720,19 +720,14 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
             {{ turnMetaById[m.id] }}
           </p>
 
-          <!-- Quick-reply options -->
-          <div v-if="m.options?.length && !m.pending" class="flex flex-wrap gap-1.5">
-            <button
-              v-for="(opt, i) in m.options"
-              :key="i"
-              type="button"
-              :disabled="busy || disabled"
-              class="chat-option"
-              @click="onSend(opt)"
-            >
-              {{ opt }}
-            </button>
-          </div>
+          <!-- Quick-reply options: the answers to the question just asked. -->
+          <CommonChoiceOptions
+            v-if="m.options?.length && !m.pending"
+            :options="m.options"
+            :label="$t('widget.chat.replyWith')"
+            :disabled="busy || disabled"
+            @select="onSend"
+          />
         </div>
       </template>
     </div>
@@ -1016,23 +1011,6 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   to {
     opacity: 0;
   }
-}
-
-.chat-option {
-  border-radius: 9999px;
-  border: 1px solid color-mix(in oklch, var(--ui-primary) 40%, transparent);
-  background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
-  padding: 0.2rem 0.7rem;
-  font-size: 11px;
-  font-weight: 550;
-  color: var(--ui-text-highlighted);
-  cursor: pointer;
-  transition: background 0.15s, transform 0.15s;
-}
-
-.chat-option:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--ui-primary) 20%, transparent);
-  transform: translateY(-1px);
 }
 
 /* Git-style "Widget updated" chip button */
