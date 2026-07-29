@@ -1,0 +1,67 @@
+// The number on the app icon (Badging API).
+//
+// This is the one native affordance that pays off while the app is CLOSED: an
+// installed Nexow on a phone home screen or a macOS dock shows "3" when three
+// things want the user. Supported on iOS 16.4+ (installed only) and desktop
+// Chromium; Chrome Android has no launcher badge, where it is a silent no-op.
+//
+// The count is the union of everything already surfaced as an unread dot inside
+// the app — bot/agent alerts, community notifications, DMs — so the icon can
+// never disagree with the dock. One source, three renderers.
+
+export function useAppBadge() {
+  const badgeEnabled = usePersistedBooleanState('nexow-app-badge', true)
+  const { isSupported } = useNativeCapabilities()
+
+  const badgeSupported = computed(() => isSupported('badge'))
+  /** Last value we pushed to the OS — so the manager only writes on change. */
+  const badgeCount = useState<number>('native-badge-count', () => 0)
+
+  let bound = false
+
+  async function setBadge(count: number): Promise<void> {
+    if (!import.meta.client || !badgeSupported.value) return
+    try {
+      if (count > 0) await navigator.setAppBadge?.(count)
+      else await navigator.clearAppBadge?.()
+      badgeCount.value = count
+    } catch {
+      // Denied or unsupported at call time (some platforms only allow it for
+      // installed apps). Nothing else in the app depends on the badge.
+    }
+  }
+
+  async function clearBadge(): Promise<void> {
+    await setBadge(0)
+  }
+
+  /**
+   * Follow the app's unread counters, once per app load (called from the native
+   * plugin). Sources are read lazily inside the effect: they are auth-gated
+   * composables, and a signed-out visitor must not pay for their subscriptions.
+   */
+  function startAppBadgeSync(): void {
+    if (!import.meta.client || bound) return
+    bound = true
+
+    const inbox = useBotInbox()
+    const notifications = useCommunityNotifications()
+    const contacts = useCommunityContacts()
+    const dmGroups = useDmGroups()
+
+    const total = computed(() =>
+      inbox.unread.value
+      + notifications.unreadCount.value
+      + contacts.totalUnread.value
+      + dmGroups.unreadGroupCount.value
+    )
+
+    watch(
+      [total, badgeEnabled, badgeSupported],
+      ([count, enabled]) => { void setBadge(enabled ? count : 0) },
+      { immediate: true }
+    )
+  }
+
+  return { badgeEnabled, badgeSupported, badgeCount, setBadge, clearBadge, startAppBadgeSync }
+}

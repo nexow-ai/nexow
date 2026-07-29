@@ -1696,6 +1696,46 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      // Web Push endpoints per browser (0089). endpoint is globally unique — a
+      // subscription belongs to a service-worker registration, not an account —
+      // so subscribe() re-owns the row rather than inserting a second one.
+      user_push_subscriptions: {
+        Row: {
+          id: string
+          user_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          device_key: string | null
+          user_agent: string | null
+          topics: string[]
+          created_at: string
+          last_used_at: string | null
+          last_failure_at: string | null
+          failure_count: number
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          device_key?: string | null
+          user_agent?: string | null
+          topics?: string[]
+          created_at?: string
+          last_used_at?: string | null
+          last_failure_at?: string | null
+          failure_count?: number
+        }
+        Update: {
+          topics?: string[]
+          last_used_at?: string | null
+          last_failure_at?: string | null
+          failure_count?: number
+        }
+        Relationships: []
+      }
       // Settings → Security (0087). Hashed single-use recovery codes; the owner
       // reads the bookkeeping, only the service role writes.
       user_mfa_recovery_codes: {

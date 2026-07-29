@@ -262,6 +262,19 @@ export default defineNuxtConfig({
       priceSponsorMonthly: '',
       priceSponsorYearly: ''
     },
+    // Web Push (VAPID). Generate a pair with `bun run push:keys`, then set
+    // VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (raw names, read by
+    // server/utils/webPush.ts) or these NUXT_VAPID_* fallbacks. The PUBLIC key is
+    // served by /api/push/key rather than public runtimeConfig on purpose:
+    // ssr:false inlines public config at BUILD time, so a Workers runtime secret
+    // would reach the bundle empty. When either is missing, push is simply absent
+    // — every route and sweep degrades to "no push", never to an error.
+    vapid: {
+      publicKey: '',
+      privateKey: '',
+      // RFC 8292 §2.1 contact for the push service operator.
+      subject: 'mailto:support@nexow.ai'
+    },
     public: {
       // Profit margin (%) on AI credits over real provider cost. Override with
       // NUXT_PUBLIC_CREDIT_MARGIN_PCT. Read by app/billing/pricing.ts (resolveMarginPct)
@@ -326,6 +339,12 @@ export default defineNuxtConfig({
       }
     },
     workbox: {
+      // Push + notificationclick + pushsubscriptionchange listeners, bolted onto
+      // the worker workbox generates. `generateSW` gives us no source file to add
+      // them to, and switching to `injectManifest` would mean hand-owning all the
+      // caching rules below; importScripts is the seam for exactly this. The file
+      // is served verbatim from public/ — see public/sw-push.js.
+      importScripts: ['/sw-push.js'],
       // SPA shell + precached build assets; API routes stay network-first.
       navigateFallback: '/',
       // Never hijack server-rendered public routes with the SPA shell: post
