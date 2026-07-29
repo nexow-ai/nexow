@@ -299,7 +299,11 @@ export default defineNuxtConfig({
       // cold launch resolves toward the app instead of flashing brand green; the
       // meta pair in app.head takes over from the first paint on.
       theme_color: '#18181b',
-      background_color: '#ffffff',
+      // The Android launch splash. Matched to theme_color so the whole cold
+      // start is one surface instead of a white flash under a dark title bar —
+      // and pwa-512x512.png is a WHITE glyph on transparency, which was
+      // effectively invisible on the previous white splash.
+      background_color: '#18181b',
       display: 'standalone',
       start_url: '/',
       icons: [

@@ -107,8 +107,10 @@ describe('ThemesTierMark', () => {
       ])
     })
     const wrapper = await mountSuspended(Pair)
+    // The gem also derives its clip-path id from the same base, so two marks
+    // contribute four ids — all of which have to be distinct.
     const ids = [...wrapper.html().matchAll(/id="(tier-grad-[^"]+)"/g)].map(m => m[1])
-    expect(ids.length).toBe(2)
-    expect(new Set(ids).size).toBe(2)
+    expect(ids.length).toBe(4)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 })

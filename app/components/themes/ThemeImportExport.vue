@@ -4,7 +4,10 @@
 // it as a named theme, cap permitting). A theme's JSON is one self-contained
 // config — both light + dark ThemeDefs plus the structural settings.
 import {
-  useAppearance, canonicalLook, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS
+  useAppearance, canonicalLook, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES,
+  GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS, LETTER_SPACINGS, ELEVATIONS, GLASS_LEVELS,
+  CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, CANVAS_VIGNETTES, AURORA_MOTIONS,
+  WIDGET_SURFACES, WIDGET_HOVERS, PANEL_GLASS, SPLASH_LOADERS
 } from '~/composables/settings/useAppearance'
 import { MAX_THEMES } from '~/themes/contract'
 import { exportAppearance, importAppearance } from '~/utils/appearance/appearancePresets'
@@ -102,7 +105,8 @@ function isValidAccent(a: any): boolean {
   return !!a && typeof a === 'object'
     && ((a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name))
       || (a.type === 'custom' && isHex(a.hex))
-      || (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name)))
+      || (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name))
+      || (a.type === 'customGradient' && isHex(a.from) && isHex(a.to)))
 }
 // Count fields present in the file but not a legal value (what the importer had
 // to drop), so the note above is honest about what changed.
@@ -117,6 +121,17 @@ function countInvalid(parsed: any): number {
   if (bad(parsed.logo, LOGOS)) n++
   if (bad(parsed.fonts?.sans, SANS_FONTS)) n++
   if (bad(parsed.fonts?.mono, MONO_FONTS)) n++
+  if (bad(parsed.letterSpacing, LETTER_SPACINGS)) n++
+  if (bad(parsed.elevation, ELEVATIONS)) n++
+  if (bad(parsed.glass, GLASS_LEVELS)) n++
+  if (bad(parsed.canvasPattern, CANVAS_PATTERNS)) n++
+  if (bad(parsed.canvasPatternScale, CANVAS_PATTERN_SCALES)) n++
+  if (bad(parsed.canvasVignette, CANVAS_VIGNETTES)) n++
+  if (bad(parsed.auroraMotion, AURORA_MOTIONS)) n++
+  if (bad(parsed.widgetSurface, WIDGET_SURFACES)) n++
+  if (bad(parsed.widgetHover, WIDGET_HOVERS)) n++
+  if (bad(parsed.panelGlass, PANEL_GLASS)) n++
+  if (bad(parsed.splashLoader, SPLASH_LOADERS)) n++
   for (const k of ['light', 'dark'] as const) {
     const t = parsed.themes?.[k]
     if (!t || typeof t !== 'object') continue
