@@ -3,7 +3,8 @@
 // the device vault key. This card only opens the flows — all PIN entry happens
 // in AccountAppLockPinDialog so every entry surface shares one keypad and one
 // attempt throttle.
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { AUTO_LOCK_CHOICES } from '~/utils/security/appLock'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -11,6 +12,18 @@ const appLock = useAppLock()
 
 const dialogOpen = ref(false)
 const dialogMode = ref<'enable' | 'change' | 'disable'>('enable')
+
+const autoLockItems = computed(() =>
+  AUTO_LOCK_CHOICES.map((ms) => ({
+    value: ms,
+    label: ms === 0 ? t('account.appLock.autoLock.never') : t('account.appLock.autoLock.after', { m: ms / 60_000 })
+  }))
+)
+
+const autoLock = computed({
+  get: () => appLock.autoLockMs.value,
+  set: (ms: number) => void appLock.setAutoLock(ms)
+})
 
 function openDialog(mode: 'enable' | 'change' | 'disable'): void {
   dialogMode.value = mode
@@ -47,6 +60,21 @@ async function lockNow(): Promise<void> {
       <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3 shrink-0 text-warning" />
       <span>{{ t('account.appLock.forgetWarning') }}</span>
     </p>
+
+    <!-- Auto-lock: the case the lock actually exists for (a walked-away device). -->
+    <div v-if="appLock.enabled.value" class="flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <p class="text-[11px] font-medium text-highlighted">{{ t('account.appLock.autoLock.label') }}</p>
+        <p class="text-[11px] text-dimmed">{{ t('account.appLock.autoLock.hint') }}</p>
+      </div>
+      <USelect
+        v-model="autoLock"
+        :items="autoLockItems"
+        size="xs"
+        class="w-32 shrink-0"
+        :disabled="appLock.busy.value"
+      />
+    </div>
 
     <div class="flex flex-wrap items-center gap-1.5">
       <UButton

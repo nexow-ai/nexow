@@ -76,6 +76,50 @@ screen. Note that `tryUnlockVault()` re-tests the active record even when its ke
 is already in memory — otherwise a cached key would make a wrong PIN read as
 correct for an unlocked-vault verification.
 
+## Auto-lock
+
+A lock that only engages when you remember to ask misses the case it exists for,
+so turning App Lock on starts with a **15-minute** inactivity timeout (Settings →
+Security, or "Never" for manual-only). One mechanism covers both idling at the
+keyboard and leaving the tab in the background: a pointer/key/wheel/touch gesture
+stamps a timestamp and a coarse 15s timer locks once the gap exceeds the timeout.
+A hidden tab simply stops stamping, so coming back to it after too long locks on
+the next tick.
+
+Tabs share a lock but not their input, so activity is broadcast (throttled to one
+post per 30s). Without that, a forgotten background tab would idle out and lock
+the session out from under the tab you're actually using.
+
+`Cmd/Ctrl+Shift+L` locks on demand. It is in `CHROME_TOGGLES`, so it still works
+with a panel open — which is exactly when you'd reach for it, with keys on screen
+in Connections. It is a no-op when App Lock is off, so a stray press can't strand
+you behind a PIN you never set.
+
+## Cloud mode: what the PIN does and doesn't cover
+
+In **privacy mode** every secret is device-resident and sealed under the wrapped
+key, so a locked vault is the whole story.
+
+In **cloud mode** the working secrets come from the server vault, fetched with
+the Supabase session cookie — no device key is involved, so deviceVault's gating
+doesn't apply on that path by itself. Two things close it:
+
+1. locking clears the tab's plaintext `vaultCache`, and
+2. the cloud read paths (`settingsDb.getSecret`, `connectionDb`'s listing, and
+   both export paths) check `isVaultLockedSync()` and refuse while locked —
+   `getSecret` reports absent, the exports throw, connections list as
+   credentials-unavailable.
+
+Those checks **refuse rather than await** the unlock gate on purpose. Boot reads
+the BYOK key and lists connections through these same functions, and the lock UI
+only exists inside the app tree; a blocking read would hang the app before the
+keypad could render. (`isVaultLockedSync` is seeded from the localStorage hint so
+it can't answer "unlocked" during the boot window.)
+
+What remains outside the PIN's reach: the live session cookie itself. Someone who
+got past the UI could still call the vault API directly. Closing that needs the
+server to require something PIN-derived — a much larger change than this feature.
+
 ## Cross-tab behaviour
 
 `app/composables/account/useAppLock.ts` coordinates tabs over a `BroadcastChannel`:

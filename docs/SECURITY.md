@@ -45,6 +45,18 @@ so a reload doesn't reset it) is what bounds *online* guessing. App Lock is a
 defence against someone who picks up an unlocked device, not against a
 well-resourced attacker holding the disk.
 
+Cloud mode needs one more step, because there the working secrets come from the
+server vault under the session cookie rather than from a device key: locking
+clears the tab's plaintext cache, and the cloud read paths check
+`isVaultLockedSync()` and refuse while locked. They refuse rather than wait —
+boot reads secrets through those same functions, and a blocking read would hang
+the app before the keypad could render. The live session cookie itself stays
+outside the PIN's reach; someone past the UI could still call the vault API
+directly, and closing that needs server-side involvement.
+
+Turning App Lock on also starts a 15-minute inactivity auto-lock (configurable,
+including off), and `Cmd/Ctrl+Shift+L` locks on demand.
+
 There is no PIN recovery by design. The forgot-PIN path destroys the wrapped key
 (making every envelope under it permanently unreadable) and signs the device out;
 it is never a bypass.

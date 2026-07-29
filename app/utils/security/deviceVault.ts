@@ -45,6 +45,12 @@ import { openDB, type IDBPDatabase } from 'idb'
 
 const KEY_DB = 'nexow-keyring'
 const KEY_STORE = 'keys'
+/** Device-local hint that App Lock is on, so `isVaultLockedSync()` has a truthful
+ *  answer from the very first import — before the async keyring read lands. It
+ *  lives here (not in appLock) because the cloud read paths need it synchronously
+ *  and must not import the orchestration layer. The keyring stays the authority;
+ *  a stale hint self-corrects on the first `armVaultGateIfLocked()`. */
+export const APP_LOCK_HINT_KEY = 'nexow-applock'
 /** Pre-registry key id: a BARE non-extractable CryptoKey stored under this id
  *  (not a KeyRecord envelope). Kept readable forever so old installs just work. */
 const LEGACY_KEY_ID = 'device-aesgcm-v1'
@@ -88,6 +94,8 @@ export interface VaultLockMeta {
   failCount: number
   /** unix ms before which unlock attempts are refused (0 = no cooldown). */
   lockedUntil: number
+  /** Auto-lock after this many ms of inactivity. 0/absent = only lock manually. */
+  autoLockMs?: number
 }
 
 export interface VaultMeta {
@@ -131,6 +139,33 @@ let metaPromise: Promise<VaultMeta> | null = null
 const keyCache = new Map<string, { key: CryptoKey; wrapped: boolean }>()
 let gate: { promise: Promise<void>; resolve: () => void } | null = null
 
+/** Synchronous mirror of "the active key is wrapped and not in memory", seeded
+ *  from the hint so it can't read `false` during the boot window. */
+let lockedNow = readLockHint()
+
+function readLockHint(): boolean {
+  if (!import.meta.client) return false
+  try {
+    return localStorage.getItem(APP_LOCK_HINT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Is the vault locked, answered WITHOUT awaiting IndexedDB?
+ *
+ * The cloud-mode secret readers need this: they fetch from the server vault with
+ * the session cookie and never touch a device key, so nothing else would stop
+ * them re-filling the plaintext cache while the glass is up. They must not
+ * *await* the unlock gate either — boot runs through those same readers, and the
+ * lock UI only exists inside the app tree, so a blocking read would deadlock the
+ * app before the keypad could render.
+ */
+export function isVaultLockedSync(): boolean {
+  return lockedNow
+}
+
 function keyDb(): Promise<IDBPDatabase> {
   if (!import.meta.client) return Promise.reject(new Error('deviceVault is client-only'))
   if (!dbPromise) {
@@ -156,6 +191,7 @@ function keyDb(): Promise<IDBPDatabase> {
 }
 
 function armGate(): void {
+  lockedNow = true
   if (!gate) {
     let resolve!: () => void
     const promise = new Promise<void>((r) => {
@@ -166,6 +202,7 @@ function armGate(): void {
 }
 
 function releaseGate(): void {
+  lockedNow = false
   gate?.resolve()
   gate = null
 }
@@ -487,6 +524,7 @@ export async function lockVault(): Promise<void> {
     if (entry.wrapped) keyCache.delete(id)
   }
   if (await vaultLocked()) armGate()
+  else lockedNow = false
 }
 
 /** Arm the gate at boot when the persisted registry says the active key is

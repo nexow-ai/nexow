@@ -19,8 +19,19 @@
 // wrapped key (making every envelope under it permanently unreadable), re-arms a
 // fresh plain key so the app itself keeps working, and the caller signs the
 // device out — an intruder gets an empty vault and an auth wall, never the keys.
+//
+// AUTO-LOCK: the timeout lives in the lock metadata (so it survives reloads and
+// is shared by every tab); the idle machinery that acts on it is in useAppLock.
+// Enabling starts at DEFAULT_AUTO_LOCK_MS — a lock that only ever engages when
+// you remember to ask misses the walked-away-device case it exists for.
+//
+// CLOUD MODE: these primitives only gate DEVICE keys. Cloud secrets come from the
+// server vault under the session cookie, so the cloud read paths additionally
+// check deviceVault.isVaultLockedSync() and refuse while locked — see
+// docs/app-lock.md for why they refuse rather than await the unlock gate.
 
 import {
+  APP_LOCK_HINT_KEY,
   createPlainActiveKey,
   createWrappedActiveKey,
   deleteVaultKeys,
@@ -39,10 +50,15 @@ import { resealRecoveryCredentialsAtRest } from '~/backup/recovery'
 /** Exactly four digits — enforced here so every entry surface agrees. */
 export const APP_LOCK_PIN_RE = /^\d{4}$/
 
-/** localStorage hint so the glass can cover the very first paint of a locked
- *  boot without waiting for IndexedDB. A stale hint only affects that flash —
- *  the keyring is the source of truth and reconciles it right after. */
-export const APP_LOCK_HINT_KEY = 'nexow-applock'
+/** The device-local "App Lock is on" hint. Defined by deviceVault (which seeds
+ *  its synchronous locked flag from it) and re-exported here as the name the rest
+ *  of the app uses. */
+export { APP_LOCK_HINT_KEY }
+
+/** Auto-lock choices offered in Settings, in ms. 0 = never (manual only). */
+export const AUTO_LOCK_CHOICES = [0, 60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000] as const
+/** What turning App Lock on starts with. */
+export const DEFAULT_AUTO_LOCK_MS = 15 * 60_000
 
 /** Free attempts before the cooldown starts, then 15s doubling per failure,
  *  capped at 10 minutes. Persisted (vault meta) so a reload doesn't reset it. */
@@ -70,6 +86,7 @@ export interface AppLockState {
   locked: boolean
   failCount: number
   retryAt: number
+  autoLockMs: number
 }
 
 /** What the UI needs to render lock state, straight from the keyring. */
@@ -80,8 +97,17 @@ export async function appLockState(): Promise<AppLockState> {
     enabled,
     locked: enabled && (await vaultLocked()),
     failCount: meta.lock?.failCount ?? 0,
-    retryAt: meta.lock?.lockedUntil ?? 0
+    retryAt: meta.lock?.lockedUntil ?? 0,
+    autoLockMs: meta.lock?.autoLockMs ?? 0
   }
+}
+
+/** Set the inactivity timeout (0 = manual locking only). No-op when App Lock is
+ *  off — the setting only means something alongside a PIN. */
+export async function setAutoLockMs(ms: number): Promise<void> {
+  const meta = await getVaultMeta()
+  if (!meta.lock) return
+  await putVaultMeta({ ...meta, lock: { ...meta.lock, autoLockMs: Math.max(0, Math.floor(ms)) } })
 }
 
 /**
@@ -118,12 +144,15 @@ export async function finishVaultRotation(): Promise<void> {
   if (await resealAllStores()) await deleteVaultKeys(retired)
 }
 
-/** Turn App Lock on: rotate onto a PIN-wrapped key. The tab stays unlocked. */
+/** Turn App Lock on: rotate onto a PIN-wrapped key. The tab stays unlocked.
+ *  Starts with a 15-minute auto-lock — a lock that only ever engages when you
+ *  remember to ask misses the case it exists for (a walked-away-from device). */
 export async function enableAppLock(pin: string): Promise<void> {
   if (!APP_LOCK_PIN_RE.test(pin)) throw new Error('PIN must be 4 digits')
   const meta = await getVaultMeta()
   if (meta.lock) throw new Error('app lock is already enabled')
   await createWrappedActiveKey(pin)
+  await setAutoLockMs(DEFAULT_AUTO_LOCK_MS)
   await finishVaultRotation()
   setAppLockHint(true)
 }
@@ -167,7 +196,8 @@ export async function attemptUnlock(pin: string): Promise<UnlockAttempt> {
   const retryAt = ok ? 0 : failCount >= FREE_ATTEMPTS ? now + cooldownFor(failCount) : 0
   // Only persist bookkeeping while App Lock is actually on — a stray attempt on a
   // plain-key vault must not write `lock` meta and make the vault look enabled.
-  if (meta.lock) await putVaultMeta({ ...meta, lock: { failCount, lockedUntil: retryAt } })
+  // Spread `lock` so recording an attempt can't drop the auto-lock setting.
+  if (meta.lock) await putVaultMeta({ ...meta, lock: { ...lock, failCount, lockedUntil: retryAt } })
   if (ok) {
     // Crash-recovery: a rotation that died mid-sweep left retired keys behind;
     // now that the vault is open again, finish it in the background.

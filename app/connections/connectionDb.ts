@@ -27,7 +27,15 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { defaultConnectionLabel, legacyVenueIdsFor, normalizeConnection, type Connection, type ConnectionEnv } from './connectionTypes'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
-import { sealSecret, openSecret, isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
+import {
+  sealSecret,
+  openSecret,
+  isSealed,
+  resealToActive,
+  isVaultLockedSync,
+  VaultLockedError,
+  type SealedValue
+} from '~/utils/security/deviceVault'
 import { isCloudMode } from '~/sync/mode'
 import { cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
@@ -124,6 +132,14 @@ function openCloudConnection(doc: ConnectionMetaDoc): Connection {
 /** Best-effort vault hydration for list reads: a dead vault degrades to
  *  metadata-with-empty-credentials (and warns), never to a missing/wiped list. */
 async function hydrateVaultForListing(): Promise<void> {
+  // App Lock: cloud credentials come from the SERVER vault under the session
+  // cookie, so no device key gates them — skipping the fetch while locked is
+  // what stops a locked app re-filling the plaintext cache the lock just
+  // cleared. Connections still LIST (openCloudConnection marks them
+  // credentialsUnavailable), exactly as on a vault that couldn't be reached.
+  // Deliberately not an await on the unlock gate: boot lists connections, and
+  // blocking here would hang the app before the keypad could render.
+  if (isVaultLockedSync()) return
   try {
     await hydrateVaultCache()
   } catch (err) {
@@ -305,7 +321,9 @@ export async function exportConnections(): Promise<Connection[]> {
   if (isCloudMode()) {
     // Unlike listing, an export THROWS on a dead vault: a backup / privacy-mode
     // move that silently dropped every credential must abort, not masquerade as
-    // a complete safety copy.
+    // a complete safety copy. A locked vault aborts for the same reason — an
+    // export is the one path that hands plaintext credentials straight out.
+    if (isVaultLockedSync()) throw new VaultLockedError()
     await hydrateVaultCache()
     return cacheGetAll<ConnectionMetaDoc>('connection').map(openCloudConnection)
   }

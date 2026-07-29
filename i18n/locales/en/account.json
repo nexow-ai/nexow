@@ -1107,6 +1107,12 @@
       "disable": "Turn off",
       "changePin": "Change PIN",
       "lockNow": "Lock now",
+      "autoLock": {
+        "label": "Auto-lock",
+        "hint": "Lock again after a spell of inactivity.",
+        "never": "Never",
+        "after": "After {m} min"
+      },
       "enabledToast": "App Lock is on — your stored keys are sealed under your PIN",
       "changedToast": "PIN updated",
       "disabledToast": "App Lock is off",

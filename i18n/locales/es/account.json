@@ -1107,6 +1107,12 @@
       "disable": "Desactivar",
       "changePin": "Cambiar PIN",
       "lockNow": "Bloquear ahora",
+      "autoLock": {
+        "label": "Bloqueo automático",
+        "hint": "Vuelve a bloquear tras un rato de inactividad.",
+        "never": "Nunca",
+        "after": "Tras {m} min"
+      },
       "enabledToast": "Bloqueo activado: tus claves quedan selladas bajo tu PIN",
       "changedToast": "PIN actualizado",
       "disabledToast": "Bloqueo desactivado",

@@ -14,7 +14,7 @@
 // first keyring read; the hint lets the glass cover a locked boot's very first
 // paint instead of flashing the workspace.
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   adoptUnlockedKey,
   armVaultGateIfLocked,
@@ -30,10 +30,28 @@ import {
   enableAppLock,
   readAppLockHint,
   setAppLockHint,
+  setAutoLockMs,
   wipeAppLock,
   type UnlockAttempt
 } from '~/utils/security/appLock'
 import { resetVaultSecretsCache } from '~/sync/vaultCache'
+import { isCloudMode } from '~/sync/mode'
+
+/**
+ * Cloud mode reads secrets from the SERVER vault, so locking clears that cache
+ * and the read paths refuse while locked (see deviceVault.isVaultLockedSync).
+ * Anything already rendered from the empty cache — connections listed as
+ * "credentials unavailable" — has to be re-read once the vault opens again, or
+ * the UI stays degraded until something else happens to reload it.
+ */
+async function rehydrateAfterUnlock(): Promise<void> {
+  if (!isCloudMode()) return
+  try {
+    await useConnections().reloadFromStorage()
+  } catch (err) {
+    console.warn('[nexow] could not reload connections after unlocking', err)
+  }
+}
 
 export type AppLockStatus = 'unknown' | 'disabled' | 'locked' | 'unlocked'
 
@@ -41,14 +59,91 @@ type LockMessage =
   | { t: 'hello' }
   | { t: 'locked' }
   | { t: 'config' }
+  | { t: 'active' }
   | { t: 'unlocked'; id: string; key: CryptoKey }
 
 const _status = ref<AppLockStatus>('unknown')
 const _failCount = ref(0)
 const _cooldownUntil = ref(0)
+const _autoLockMs = ref(0)
 const _busy = ref(false)
 let _wired = false
 let _bc: BroadcastChannel | null = null
+
+// ---- auto-lock ---------------------------------------------------------------
+// One mechanism covers both "idle at the keyboard" and "tab left in the
+// background": activity stamps a timestamp, a coarse timer locks once the gap
+// exceeds the timeout. A hidden tab simply stops stamping, so returning to it
+// after too long locks on the next tick.
+const IDLE_TICK_MS = 15_000
+/** Don't spend a BroadcastChannel post on every mousemove. */
+const ACTIVITY_BROADCAST_MS = 30_000
+// pointermove included on purpose: someone reading a dashboard without clicking
+// is still present, and locking them out mid-read would be the feature's most
+// annoying failure. It only stamps a timestamp; the broadcast is throttled.
+const ACTIVITY_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+
+let _lastActivity = Date.now()
+let _lastActivityPost = 0
+let _idleTimer: ReturnType<typeof setInterval> | null = null
+
+function noteActivity(broadcast = true): void {
+  _lastActivity = Date.now()
+  // Tabs share one lock, so they must share one idea of "the user is here" —
+  // otherwise a forgotten background tab idles out and locks the tab being
+  // actively used.
+  if (broadcast && _lastActivity - _lastActivityPost > ACTIVITY_BROADCAST_MS) {
+    _lastActivityPost = _lastActivity
+    post({ t: 'active' })
+  }
+}
+
+function onActivity(): void {
+  noteActivity()
+}
+
+/**
+ * Re-check the moment the tab comes back, BEFORE any input can reset the clock.
+ * Background timers are throttled (and a frozen tab's may not run at all), so a
+ * tab hidden past its timeout could otherwise be revived by the returning user's
+ * first pointermove and never lock at all.
+ */
+function onVisibility(): void {
+  if (document.visibilityState === 'visible') idleTick()
+}
+
+function idleTick(): void {
+  const timeout = _autoLockMs.value
+  if (!timeout || _status.value !== 'unlocked') return
+  if (Date.now() - _lastActivity < timeout) return
+  void lockNow()
+}
+
+function startIdleWatch(): void {
+  if (_idleTimer) return
+  _lastActivity = Date.now()
+  if (typeof window !== 'undefined') {
+    for (const e of ACTIVITY_EVENTS) window.addEventListener(e, onActivity, { passive: true, capture: true })
+    document.addEventListener('visibilitychange', onVisibility)
+  }
+  _idleTimer = setInterval(idleTick, IDLE_TICK_MS)
+}
+
+function stopIdleWatch(): void {
+  if (_idleTimer) clearInterval(_idleTimer)
+  _idleTimer = null
+  if (typeof window !== 'undefined') {
+    for (const e of ACTIVITY_EVENTS) window.removeEventListener(e, onActivity, true)
+    document.removeEventListener('visibilitychange', onVisibility)
+  }
+}
+
+/** Watch only while there's something to auto-lock. */
+function syncIdleWatch(): void {
+  if (!import.meta.client) return
+  if (_status.value === 'unlocked' && _autoLockMs.value > 0) startIdleWatch()
+  else stopIdleWatch()
+}
 
 function post(msg: LockMessage): void {
   try {
@@ -68,12 +163,18 @@ async function onMessage(msg: LockMessage): Promise<void> {
     await adoptUnlockedKey(msg.id, msg.key)
     invalidateVaultCaches()
     await refresh()
+    if (_status.value === 'unlocked') void rehydrateAfterUnlock()
     return
   }
   if (msg?.t === 'locked') {
     await lockVault()
     resetVaultSecretsCache()
     await refresh()
+    return
+  }
+  if (msg?.t === 'active') {
+    // A sibling tab saw the user; don't re-broadcast or tabs would ping-pong.
+    noteActivity(false)
     return
   }
   if (msg?.t === 'config') {
@@ -90,8 +191,10 @@ async function refresh(): Promise<void> {
     const st = await appLockState()
     _failCount.value = st.failCount
     _cooldownUntil.value = st.retryAt
+    _autoLockMs.value = st.autoLockMs
     _status.value = !st.enabled ? 'disabled' : st.locked ? 'locked' : 'unlocked'
     setAppLockHint(st.enabled)
+    syncIdleWatch()
   } catch (err) {
     // An unreadable keyring must fail OPEN for the UI (there is nothing a PIN
     // could decrypt anyway) — the sealed stores still won't open without keys.
@@ -111,6 +214,8 @@ function initAppLock(): void {
   } catch {
     _bc = null
   }
+  // One place decides whether the idle watch should be running.
+  watch([_status, _autoLockMs], syncIdleWatch)
   void (async () => {
     const locked = await armVaultGateIfLocked()
     await refresh()
@@ -126,9 +231,13 @@ async function unlock(pin: string): Promise<UnlockAttempt> {
     _failCount.value = res.failCount
     _cooldownUntil.value = res.retryAt
     if (res.ok) {
+      // Optimistic so the glass drops immediately; refresh() then reconciles
+      // with the keyring (and picks up the auto-lock setting).
       _status.value = 'unlocked'
       const active = await grabUnlockedActiveKey()
       if (active) post({ t: 'unlocked', ...active })
+      void rehydrateAfterUnlock()
+      await refresh()
     }
     return res
   } finally {
@@ -149,7 +258,7 @@ async function enable(pin: string): Promise<void> {
   _busy.value = true
   try {
     await enableAppLock(pin)
-    _status.value = 'unlocked'
+    await refresh()
     post({ t: 'config' })
     const active = await grabUnlockedActiveKey()
     if (active) post({ t: 'unlocked', ...active })
@@ -167,9 +276,7 @@ async function disable(pin: string): Promise<UnlockAttempt> {
     _cooldownUntil.value = res.retryAt
     if (!res.ok) return res
     await disableAppLock()
-    _status.value = 'disabled'
-    _failCount.value = 0
-    _cooldownUntil.value = 0
+    await refresh()
     post({ t: 'config' })
     return res
   } finally {
@@ -195,15 +302,25 @@ async function changePin(current: string, next: string): Promise<UnlockAttempt> 
   }
 }
 
-/** Drop the keys from memory everywhere — the glass comes up on every tab. */
+/** Drop the keys from memory everywhere — the glass comes up on every tab.
+ *  No-op unless App Lock is on, so a stray shortcut press can't strand a user
+ *  behind a PIN they never set. */
 async function lockNow(): Promise<void> {
+  if (_status.value !== 'unlocked') return
   await lockVault()
-  // Also drop the tab's plaintext view of the CLOUD vault; it re-hydrates from
-  // the server after unlock. (The live session itself is out of App Lock's
-  // scope — see docs/app-lock.md.)
+  // Also drop the tab's plaintext view of the CLOUD vault. Those secrets have no
+  // device key gating them, so this — plus the read paths refusing while locked
+  // (deviceVault.isVaultLockedSync) — is what keeps them unreachable. The live
+  // SESSION is still out of App Lock's scope; see docs/app-lock.md.
   resetVaultSecretsCache()
   _status.value = 'locked'
   post({ t: 'locked' })
+}
+
+/** Change the inactivity timeout (ms; 0 = manual only). */
+async function setAutoLock(ms: number): Promise<void> {
+  await setAutoLockMs(ms)
+  await refresh()
 }
 
 /** The forgotten-PIN escape hatch: erase the wrapped key (and with it every
@@ -229,6 +346,7 @@ export function useAppLock() {
     enabled: computed(() => _status.value === 'locked' || _status.value === 'unlocked'),
     failCount: _failCount,
     cooldownUntil: _cooldownUntil,
+    autoLockMs: _autoLockMs,
     busy: _busy,
     initAppLock,
     refresh,
@@ -238,14 +356,22 @@ export function useAppLock() {
     disable,
     changePin,
     lockNow,
+    setAutoLock,
     wipeAndDisable
   }
 }
 
+/** Test hook: stand in for a real user gesture (node tests have no window). */
+export function __noteAppLockActivityForTests(): void {
+  noteActivity()
+}
+
 /** Test hook: unwire the singleton (channel included) between suites. */
 export function __resetAppLockForTests(): void {
+  stopIdleWatch()
   _wired = false
   _status.value = 'unknown'
+  _autoLockMs.value = 0
   _failCount.value = 0
   _cooldownUntil.value = 0
   _busy.value = false

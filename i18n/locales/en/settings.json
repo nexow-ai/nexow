@@ -64,6 +64,7 @@
         "toggle-header-autohide": "Autohide the header",
         "toggle-workspace-autohide": "Autohide the workspace sidebar",
         "toggle-toolbar": "Show toolbar",
+        "lock-app": "Lock the app",
         "add-widget": "Add widget",
         "toggle-edit": "Toggle prompt editor",
         "toggle-widget-lock": "Lock / unlock widget",

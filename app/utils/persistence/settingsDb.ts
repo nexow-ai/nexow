@@ -17,7 +17,15 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
-import { sealSecret, openSecret, isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
+import {
+  sealSecret,
+  openSecret,
+  isSealed,
+  resealToActive,
+  isVaultLockedSync,
+  VaultLockedError,
+  type SealedValue
+} from '~/utils/security/deviceVault'
 import { isCloudMode } from '~/sync/mode'
 import {
   hydrateVaultCache,
@@ -72,6 +80,13 @@ function db(): Promise<IDBPDatabase> {
 
 export async function getSecret(name: string): Promise<string | undefined> {
   if (isCloudMode()) {
+    // App Lock: cloud secrets come from the SERVER vault under the session
+    // cookie, so no device key gates them — this check is what stops a locked
+    // app from re-fetching plaintext keys (and re-filling the cache the lock
+    // just cleared). It refuses rather than awaiting the unlock gate: boot runs
+    // through here, and a blocking read would hang the app before the keypad
+    // could render. Absent-while-locked matches the dead-vault behavior below.
+    if (isVaultLockedSync()) return undefined
     // A dead vault reads as absent (matching the undecryptable-key behavior
     // below) — never throw up through the AI init path, never wipe anything.
     try {
@@ -187,6 +202,9 @@ export async function resealSecretsAtRest(): Promise<void> {
 // (passphrase for a backup file, server vault for cloud sync) re-protects it.
 export async function exportSecrets(): Promise<{ name: string; value: string }[]> {
   if (isCloudMode()) {
+    // Exporting is the one path that would hand plaintext keys straight out, so
+    // a locked vault aborts LOUDLY here rather than quietly returning none.
+    if (isVaultLockedSync()) throw new VaultLockedError()
     // THROWS on a dead vault (unlike getSecret): a backup / privacy-mode move
     // that silently dropped the BYOK key must abort, not pose as complete.
     await hydrateVaultCache()
