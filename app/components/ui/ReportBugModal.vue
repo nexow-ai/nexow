@@ -22,10 +22,10 @@ function reset() {
 
 watch(open, (isOpen) => { if (isOpen) reset() })
 
-function validate(s: ReportState): FormError[] {
+function validate(s: Partial<ReportState>): FormError[] {
   const errors: FormError[] = []
-  if (!s.title.trim()) errors.push({ name: 'title', message: t('settings.general.report.titleRequired') })
-  if (!s.description.trim()) errors.push({ name: 'description', message: t('settings.general.report.descriptionRequired') })
+  if (!String(s.title ?? '').trim()) errors.push({ name: 'title', message: t('settings.general.report.titleRequired') })
+  if (!String(s.description ?? '').trim()) errors.push({ name: 'description', message: t('settings.general.report.descriptionRequired') })
   return errors
 }
 

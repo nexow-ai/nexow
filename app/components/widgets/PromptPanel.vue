@@ -126,16 +126,11 @@ watch(
   }
 )
 
-// Auto-switch to Code once the first line of widget source streams in — stay on
-// Prompt while the assistant's chat reply (and thinking / doc reads) play out.
-const autoSwitchedToCode = ref(false)
-watch(generating, (busy) => { if (busy) autoSwitchedToCode.value = false })
-watch(streamedCode, (code) => {
-  if (autoSwitchedToCode.value || !generating.value || tab.value !== 'prompt') return
-  if (!code.trim()) return
-  autoSwitchedToCode.value = true
-  tab.value = 'code'
-})
+// The Prompt tab NO LONGER yanks the user over to Code when source starts
+// streaming: the composer itself grows into a live code stage (WidgetsCodeStream),
+// so the build is visible right where the conversation is. The tab switch used to
+// be the only way to see the code arrive, and it cost the user their place in the
+// thread every single build.
 
 async function refresh() {
   codeDraft.value = await versions.refresh()

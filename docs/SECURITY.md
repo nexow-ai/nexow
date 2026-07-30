@@ -1,29 +1,150 @@
 # Security notes
 
-Scope of the current phase: Nexow runs **locally in a single browser with no
-authentication**. BYOK API keys, generated widget code, and layout all live in the
-browser; in private mode, codegen goes browser→Anthropic directly. The notes below
-record the security decisions that follow from that model — what is intentional, and
-what changes when a hosted / multi-user phase lands.
+Scope of the current phase: Nexow is **cloud-default behind an auth wall**, with an
+opt-in per-account **privacy mode** that keeps everything on one device. Cloud
+secrets live in the server-encrypted vault (`user_secrets`); device-resident
+secrets — the BYOK Anthropic key, connection credentials, banked account sessions,
+recovery-snapshot credentials — are sealed at rest in IndexedDB. The notes below
+record the security decisions that follow from that model.
 
-## BYOK credentials are plaintext-at-rest in IndexedDB (intentional)
+## Device-resident secrets are AES-GCM sealed at rest
 
-Venue API keys/secrets and the Anthropic key (private mode) are persisted as
-plaintext in origin-isolated IndexedDB (`app/connectors/connectorDb.ts`,
-`app/utils/persistence/settingsDb.ts`). This is **intentional** under the single-user
-BYOK model, and encryption-at-rest is **deliberately not implemented**:
+`app/utils/security/deviceVault.ts` seals every device-resident secret under a
+per-device AES-GCM key. Stores never hold plaintext on disk:
+`app/utils/persistence/settingsDb.ts`, `app/connections/connectionDb.ts`,
+`app/accounts/db.ts`, `app/backup/recovery.ts`. Each envelope records which key
+sealed it, so a key rotation can proceed row by row without a flag day.
 
-- IndexedDB is already origin-isolated. At-rest encryption would only defend against
-  *other origins* / disk forensics — not the actual threat (below).
-- The cited threat is same-origin script (XSS / a malicious extension). Any script on
-  the origin can invoke the very code paths that read/use the credentials, or hook the
-  provider/Anthropic client to exfiltrate keys *in use*. A WebCrypto non-extractable
-  key gives near-zero protection against that, so it would be security theater.
+By default the key is a **non-extractable** `CryptoKey` — script can ask it to
+encrypt/decrypt, but WebCrypto never hands the raw bytes back, so it can't be
+copied off disk. With **App Lock** on (below) the key is instead stored only as
+ciphertext wrapped under a PIN-derived KEK, so a device at rest holds *no usable
+key at all*.
 
-The real mitigation for a multi-user / hosted phase is to move signed-endpoint venue
-secrets **server-side per authenticated user**, so they never sit in the browser at
-all. That is a large architectural change gated on the auth system and is out of scope
-while the app is local-first BYOK.
+What this buys: a stolen browser profile, an offline disk image, or a DevTools
+poke at IndexedDB yields ciphertext. What it does **not** buy: protection from
+active same-origin script while the vault is open — XSS can call `openSecret()`
+exactly like the app does. That remains a CSP / dependency / input-sanitisation
+problem, and the structural fix for signed-endpoint venue secrets is the
+server-side vault, which is where cloud-mode credentials already live.
+
+## App Lock: a 4-digit PIN that seals the device vault
+
+App Lock (`app/utils/security/appLock.ts`, `docs/app-lock.md`) rotates the device
+vault onto a key whose raw bytes are AES-GCM-wrapped under PBKDF2-SHA256(PIN,
+800k iterations). While locked, the unwrapped key exists nowhere — not on disk,
+not in memory — so "locked" is a cryptographic state rather than a UI one, and
+tearing the glass out of the DOM gets an attacker an app whose stored secrets are
+still ciphertext.
+
+Its limits are deliberate and worth stating plainly: a 4-digit PIN is a ~10,000
+guess space, so an attacker who copies the profile can brute-force the KDF
+offline — the iteration count buys time, not safety. The in-app throttle
+(5 free attempts, then 15s doubling to a 10-minute cap, persisted in the keyring
+so a reload doesn't reset it) is what bounds *online* guessing. App Lock is a
+defence against someone who picks up an unlocked device, not against a
+well-resourced attacker holding the disk.
+
+Cloud mode needs one more step, because there the working secrets come from the
+server vault under the session cookie rather than from a device key: locking
+clears the tab's plaintext cache, and the cloud read paths check
+`isVaultLockedSync()` and refuse while locked. They refuse rather than wait —
+boot reads secrets through those same functions, and a blocking read would hang
+the app before the keypad could render. The live session cookie itself stays
+outside the PIN's reach; someone past the UI could still call the vault API
+directly, and closing that needs server-side involvement.
+
+Turning App Lock on also starts a 15-minute inactivity auto-lock (configurable,
+including off), and `Cmd/Ctrl+Shift+L` locks on demand.
+
+There is no PIN recovery by design. The forgot-PIN path destroys the wrapped key
+(making every envelope under it permanently unreadable) and signs the device out;
+it is never a bypass.
+
+## Two-factor authentication (TOTP)
+
+`app/composables/account/useMfa.ts` wraps Supabase's `auth.mfa` API: one TOTP
+factor per account, enrolled from Settings → Security, challenged on every
+sign-in path (the modal's own handler for password sign-ins, and
+`supabase-auth.client.ts` for the OAuth redirect, which never touches that
+handler). A session that owes a code sits at `aal1`; clearing the factor raises
+it to `aal2`, and that claim is signed, so a server route can gate on it without
+a round trip (`server/utils/sessionAal.ts`).
+
+**What is enforced where, precisely.** The RLS policies on the data tables are
+*not* keyed on `aal`, so an `aal1` session can still read the account's own
+workspace — the sign-in prompt is a UI gate on that surface. What *is* gated
+server-side is the thing worth gating: with the Sponsor **vault step-up**
+control on, `server/middleware/2.vaultstepup.ts` refuses `/api/vault/{list,set,
+delete}` for any session below `aal2`. A stolen password (or a stolen refresh
+token) then yields a signed-in browser that cannot read a single stored API key.
+Stating the split rather than implying a stronger one: closing the remaining gap
+means `aal2` policies across every table, which is a schema-wide change, not a
+setting.
+
+### Recovery codes
+
+Supabase issues factors but no recovery codes, and an authenticator lives on one
+droppable device — without a way back, enabling 2FA is a bet. So we mint them:
+ten 50-bit codes from a Crockford-style alphabet, generated server-side
+(`/api/auth/mfa/recovery`, which itself requires `aal2` — issuing codes from an
+`aal1` session would hand a stolen password a permanent bypass of the factor it
+can't pass), returned exactly once, stored only as SHA-256 hashes.
+
+A plain hash rather than a KDF is deliberate: these are server-generated
+entropy, not human-chosen secrets, so there is no dictionary to run and
+stretching would only add latency to the one path someone uses while already
+locked out. What does the work is that a code is **single-use** and that
+`/api/auth/mfa/recover` is rate-limited per *account* (10/hour), not just per IP.
+
+Spending a code **removes the account's factors** — it never mints a session and
+never raises assurance. A static string that could grant `aal2` would be a second
+password with the security of whatever it was written on. Deleting a verified
+factor also ends the account's other GoTrue sessions, which is the right blast
+radius: someone using a recovery code no longer knows which sessions are theirs.
+
+## Connection guards: IP deny list and trusted countries
+
+`server/middleware/1.ipblock.ts` applies both per-account connection guards to
+every authenticated `/api/` request: the deny list (Settings → Devices) and the
+Sponsor **location guard** (Settings → Security), an allow-list of ISO country
+codes. Both also run in the device heartbeat, which reads the tables directly and
+fails *closed*; the middleware reads a 30-second cache and fails *open*, so a
+database hiccup cannot 403 the whole site while the heartbeat still ends the
+session within a tick.
+
+Three properties worth recording because each one is a decision, not an accident:
+
+- **Fails open on an unplaceable address.** Corporate VPNs, Tor and un-CDN'd dev
+  machines have no country. Refusing them would lock people out for using a VPN.
+  The guard narrows where a session can *appear* from; it is not the only lock.
+- **Lapse-safe.** `effectivePolicy()` intersects the stored policy with the tier
+  the account holds *today*, so a cancelled subscription stops the guard instead
+  of leaving an ex-subscriber refused by a control they can no longer edit.
+- **Cannot be armed into a lockout.** Arming requires a verified factor (the only
+  exemption from a refused country is the `/api/security/` prefix on an `aal2`
+  session — the read as well as the write, because editing the trusted list blind
+  is not a usable escape hatch), and arming from a country left off the list is
+  refused with a 409 naming that country.
+
+The policy table itself is service-role-written (owner-readable only): a session
+that could `UPDATE` its own policy row could switch the guard off in the same
+breath as tripping it.
+
+## The security activity log
+
+`user_security_events` (migration 0090) records new devices, sign-ins from new
+countries, refused connections, factor changes, revocations and policy edits.
+Rows are written **only** for an entitled account that has switched alerts on —
+nothing is stored for an account that cannot read it — and the realtime feed
+turns each insert into a live notice.
+
+Two client-observed events (factor changes, password changes) have no server
+route of ours in the middle, so `/api/security/event` **corroborates** before it
+writes: MFA claims are checked against the GoTrue admin API, and a
+`password_changed` claim only lands if `auth.users.updated_at` moved in the last
+two minutes. The worst a replay achieves is writing a true statement into the
+caller's own log.
 
 ## `v-html` sinks are fed trusted, bundled content only
 

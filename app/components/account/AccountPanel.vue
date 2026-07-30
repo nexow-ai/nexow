@@ -1,14 +1,14 @@
 <script setup lang="ts">
-// The account side panel shell: header + the Reputation / Usage / Plans tab bar
-// and the active tab body (mirrors LibraryPanel). Security lives in Settings;
-// the editable profile lives in Community → You.
-import type { AccountPanelTab } from '~/composables/ui-chrome/useAccount'
+// The account side panel shell: header + Reputation / Usage / Notices / Packs /
+// Plans tab bar and the active tab body (mirrors LibraryPanel). Security lives
+// in Settings; the editable profile lives in Community → You.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
 
-const { accountOpen, accountTabRequest } = useAccount()
+const { accountOpen, accountTab, accountTabRequest } = useAccount()
+const { openCommunityTab } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n({ useScope: 'global' })
@@ -16,7 +16,8 @@ const auth = useAuth()
 
 // Messages (DMs + relations) moved to Community → Messages; its singletons are
 // wired by CommunityPanel now.
-const tab = ref<AccountPanelTab>('reputation')
+// Shared with useAccount so `/?account=plans` can both drive and read it.
+const tab = accountTab
 
 // Outside surfaces can request a specific tab while opening the panel.
 watch(accountTabRequest, (req) => {
@@ -32,6 +33,13 @@ const signOutMode = computed(() => storageModeRef().value)
 
 function requestSignOut() {
   signOutOpen.value = true
+}
+
+// The header identity is the way to YOUR profile (feed, badges, editor) — it
+// lives in Community → You. Swap panels rather than stacking both.
+function openMyProfile() {
+  accountOpen.value = false
+  openCommunityTab('you')
 }
 
 // Cloud confirm AND privacy-mode erase: plain clean sign-out (no banking).
@@ -62,6 +70,7 @@ const tabItems = computed(() => [
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
+  { value: 'tokenPacks', label: t('account.tabTokenPacks'), icon: 'i-lucide-package' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
@@ -82,16 +91,24 @@ const tabItems = computed(() => [
     <UiPanelInfoMenu :panel-id="'account'" />
     <div class="flex h-full flex-col" :style="{ width: widthFor('account') + 'px' }">
       <header class="chrome-panel-header">
-        <div class="flex min-w-0 items-center gap-2">
-          <UAvatar
-            :src="auth.profile.value?.avatar_url ?? undefined"
-            :alt="auth.profile.value?.display_name ?? auth.email.value ?? 'account'"
-            size="2xs"
-          />
-          <span class="truncate text-sm font-semibold text-highlighted">
-            {{ auth.profile.value?.display_name || auth.email.value }}
-          </span>
-        </div>
+        <UTooltip :text="$t('account.viewProfile')" class="min-w-0">
+          <button
+            type="button"
+            class="-mx-1.5 flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left transition hover:bg-elevated"
+            :aria-label="$t('account.viewProfile')"
+            @click="openMyProfile"
+          >
+            <UAvatar
+              :src="auth.profile.value?.avatar_url ?? undefined"
+              :alt="auth.profile.value?.display_name ?? auth.email.value ?? 'account'"
+              size="2xs"
+            />
+            <span class="truncate text-sm font-semibold text-highlighted">
+              {{ auth.profile.value?.display_name || auth.email.value }}
+            </span>
+            <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 text-dimmed" />
+          </button>
+        </UTooltip>
         <div class="flex shrink-0 items-center gap-1">
           <UTooltip :text="$t('account.security.signOut')">
             <UButton
@@ -127,6 +144,7 @@ const tabItems = computed(() => [
         <AccountReputationTab v-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />
+        <AccountTokenPacksTab v-else-if="tab === 'tokenPacks'" />
         <AccountPlansTab v-else />
       </div>
     </div>

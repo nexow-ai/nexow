@@ -264,6 +264,37 @@ export function useConnections() {
    * refreshed the vault in place (refreshVaultCache): dropping the cache there would
    * only re-open the empty-credentials window the refresh exists to avoid.
    */
+  /**
+   * App Lock: drop every decrypted credential from the live store, synchronously,
+   * keeping the connections themselves listed.
+   *
+   * reloadFromStorage() cannot do this job in EITHER mode, which is why this exists:
+   *  - privacy mode: the local listing parks on the unlock gate (openSecret waits by
+   *    design), and `connections` is only reassigned after that await — so the
+   *    plaintext it is meant to drop would survive the whole locked period;
+   *  - cloud mode: a locked listing is `degraded` (the vault never hydrates), and
+   *    doLoad's degraded branch deliberately carries the PREVIOUS credentials over
+   *    and clears `credentialsUnavailable` — the anti-flap rule that stops one bad
+   *    request breaking a working venue. Locking is not a bad request, so going
+   *    through doLoad would hand the credentials straight back.
+   *
+   * Leaving them LISTED but credential-less is the same state a degraded cloud
+   * listing produces, so the widget bridge refuses venue calls through the existing
+   * `credentialsUnavailable` path instead of a lock-specific one.
+   */
+  function stripCredentialsForLock(): void {
+    const map: Record<string, Connection> = {}
+    for (const [id, c] of Object.entries(connections.value)) {
+      map[id] = { ...c, credentials: {}, credentialsUnavailable: true }
+    }
+    connections.value = map
+    // Retire any listing already on the wire — it read the vault before the lock,
+    // and a privacy-mode one is parked on the gate and will wake up post-unlock
+    // holding pre-lock plaintext.
+    _loadGen++
+    _loading = null
+  }
+
   async function reloadFromStorage(opts?: { keepSecretsCache?: boolean }): Promise<void> {
     if (isCloudMode() && !opts?.keepSecretsCache) resetConnectionSecretsCache()
     // Retire any listing already on the wire: it read the cache BEFORE the change
@@ -298,7 +329,11 @@ export function useConnections() {
         trading: !!p.placeOrder,
         query: !!p.query,
         vector: !!p.vectorSearch,
-        social: !!p.fetchFeed
+        social: !!p.fetchFeed,
+        // Coexist with candle `data`: an options-reference / economy venue still charts.
+        options: !!p.fetchOptionsChain,
+        economy: !!p.fetchEconomic,
+        rest: !!p.restGet
       },
       environments: p.environments?.map((e) => e.value) ?? [],
       multiAccount: !!p.multiAccount,
@@ -417,6 +452,7 @@ export function useConnections() {
     connectedVenueDocs,
     venueBriefs,
     venueDocs,
-    reloadFromStorage
+    reloadFromStorage,
+    stripCredentialsForLock
   }
 }

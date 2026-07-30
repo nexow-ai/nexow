@@ -1,0 +1,46 @@
+# Dependencies & build outputs
+node_modules
+.nuxt
+.output
+.data
+.nitro
+.cache
+.wrangler
+dist
+coverage
+test-results
+playwright-report
+
+# VCS / tooling
+.git
+.github
+.husky
+.claude
+.cursor
+.vscode
+.idea
+.fleet
+
+# Local env & secrets (pass via --build-arg / --env-file at runtime)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Tests & docs not needed for the production image
+test
+docs
+supabase/.temp
+*.md
+!CHANGELOG.md
+!README.md
+
+# Logs / OS junk
+logs
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini
+.tmp
+*.tsbuildinfo

@@ -5,10 +5,12 @@
 // contacts rule server-side too).
 import { notify } from '~/utils/notify'
 import type { DmGroup } from '~/composables/community/useDmGroups'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const emit = defineEmits<{ open: [group: DmGroup] }>()
 
 const { t, locale } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
 const { groups, loading, createGroup } = useDmGroups()
 const contacts = useCommunityContacts()
 
@@ -55,19 +57,6 @@ function preview(group: DmGroup): string {
   return group.lastMessageMine ? t('account.messages.youPrefix', { text: body }) : body
 }
 
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('account.messages.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString(locale.value)
-}
 </script>
 
 <template>

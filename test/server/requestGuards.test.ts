@@ -32,6 +32,8 @@ describe('guardScope', () => {
   })
   it('maps community routes to the community scope', () => {
     expect(guardScope('/api/community/report')).toBe('community')
+    expect(guardScope('/api/newsletter')).toBe('community')
+
   })
   it('maps auth routes to the auth scope', () => {
     expect(guardScope('/api/auth/exists')).toBe('auth')

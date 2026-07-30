@@ -10,13 +10,14 @@ import { notify } from '~/utils/notify'
 import type { ScreenLibraryEntry } from '~/widgets/db'
 import { screenBoxes } from '~/marketplace/assetTypes'
 import { detectPayloadConnectors } from '~/composables/marketplace/useAssetPublish'
+import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 
 const { t } = useI18n({ useScope: 'global' })
 const { dashboards, activeWorkspace, setActive, addWidget, activeDashboard } = useDashboards()
 const { screenLibrary, saveScreen, renameScreenEntry, removeScreenEntry, stampScreenOrigin } = useScreenLibrary()
 const { installScreen } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
-const { userId, profile } = useAuth()
+const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
 
 const busy = ref<string | null>(null)
@@ -70,24 +71,15 @@ const publishTarget = ref<ScreenLibraryEntry | null>(null)
 const publishOpen = ref(false)
 
 function openPublish(entry: ScreenLibraryEntry) {
-  if (!userId.value) return openAuth('email')
+  if (!requireAccount()) return
   publishTarget.value = entry
   publishOpen.value = true
 }
 
 /** True when the parent version is the viewer's own — an update, not a remake. */
-const originIsMine = computed(() => {
-  const origin = publishTarget.value?.origin
-  return !!origin && !!userId.value && origin.authorId === userId.value
-})
+const originIsMine = computed(() => isMine(publishTarget.value?.origin))
 
-async function onPublish(meta: {
-  description: string
-  category: string
-  tags: string[]
-  body: string
-  shareToFeed: boolean
-}) {
+async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
   const { result, error } = await publish({
@@ -95,22 +87,26 @@ async function onPublish(meta: {
     payload: { kind: 'screen', ...entry.screen, title: entry.title },
     description: meta.description,
     category: meta.category,
+    subcategory: meta.subcategory,
     tags: meta.tags,
     connectors: detectPayloadConnectors([entry.screen]),
     parentAssetId: entry.origin?.assetId ?? null,
     body: meta.body,
-    shareToFeed: meta.shareToFeed
+    shareToFeed: meta.shareToFeed,
+    priceUsdc: meta.priceUsdc,
+    sellerWallet: meta.sellerWallet,
+    media: meta.media
   })
   if (error || !result) {
     if (error === 'notSignedIn') openAuth('email')
-    else notify({ level: 'error', title: t('marketplace.publish.failed') })
+    else notify({ level: 'error', title: t(`marketplace.publish.error.${error ?? 'failed'}`, t('marketplace.publish.failed')) })
     return
   }
   // Stamp what we just published so the NEXT publish of this entry continues the
   // chain instead of starting a second lineage of the same thing.
   await stampScreenOrigin(
     entry.id,
-    originFromPublish('screen', result, profile.value?.username ?? '', entry.origin),
+    originFromPublish('screen', result, username.value, entry.origin),
     { description: meta.description, category: meta.category, tags: meta.tags }
   )
   publishOpen.value = false
@@ -270,7 +266,7 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
     @confirm="confirmDelete"
   />
 
-  <MarketplacePublishAssetModal
+  <MarketplaceShareAssetModal
     v-model:open="publishOpen"
     kind="screen"
     :title="publishTarget?.title ?? ''"
@@ -280,6 +276,7 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
     :tags="publishTarget?.meta?.tags"
     :origin="publishTarget?.origin ?? null"
     :origin-is-mine="originIsMine"
+    :saved-wallet="savedWallet"
     :publishing="publishing"
     @publish="onPublish"
   />

@@ -1,9 +1,15 @@
 <script setup lang="ts">
 // Public profile hero: banner, identity, social stats and the action row
-// (Follow / Message / Share / report-block menu). Presentational — the
+// (Connect / Follow / Message / Share / report-block menu). Presentational — the
 // page owns the state and handlers; report reasons mirror the post menu.
 // Share is self-contained: the menu (OS sheet / messengers / copy link)
 // derives its URL straight from the profile handle.
+//
+// Connect vs Follow are two different asks and both stay visible: following is
+// one-way and silent, connecting is a request the other person answers, and
+// accepting makes the pair mutual (so DMs open). `connectState` collapses the
+// whole handshake into the one button that makes sense right now — and
+// disappears once the pair is connected, because there is nothing left to ask.
 import { countryFlagEmoji, countryName } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
@@ -20,12 +26,19 @@ const props = defineProps<{
   following: boolean
   followPending: boolean
   canDm: boolean
+  /** 'none' → offer to connect · 'pendingOut' → we asked, waiting · 'pendingIn'
+   *  → they asked us · 'connected' → already mutual, nothing to ask. */
+  connectState?: 'none' | 'pendingOut' | 'pendingIn' | 'connected'
+  connectPending?: boolean
   avatarUploading?: boolean
   bannerUploading?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'follow'): void
+  (e: 'connect'): void
+  (e: 'withdraw-connect'): void
+  (e: 'accept-connect'): void
   (e: 'message'): void
   (e: 'report', reason: ReportReason): void
   (e: 'block'): void
@@ -46,6 +59,52 @@ const shareText = computed(() => t('community.share.profileTitle', {
 const countryEmoji = computed(() => countryFlagEmoji(props.profile.country_code))
 const countryTitle = computed(() => countryName(props.profile.country_code) ?? undefined)
 const accentStyle = computed(() => profileAccentRingStyle(props.profile.accent_color))
+
+// Signed-out visitors get no Connect button at all: a request needs an account
+// to come from, and a button that only ever opens the sign-in modal is noise on
+// a page people mostly reach from a shared link.
+const connect = computed(() => props.connectState ?? 'none')
+const showConnect = computed(() => !props.isSelf && props.authed && connect.value !== 'connected')
+
+const connectButton = computed(() => {
+  if (connect.value === 'pendingOut') {
+    return {
+      label: t('community.connect.requested'),
+      icon: 'i-lucide-clock',
+      color: 'neutral' as const,
+      variant: 'subtle' as const,
+      tooltip: t('community.connect.withdrawHint'),
+      event: 'withdraw-connect' as const
+    }
+  }
+  if (connect.value === 'pendingIn') {
+    return {
+      label: t('community.connect.requests.accept'),
+      icon: 'i-lucide-check',
+      color: 'primary' as const,
+      variant: 'solid' as const,
+      tooltip: t('community.connect.acceptHint'),
+      event: 'accept-connect' as const
+    }
+  }
+  return {
+    label: t('community.connect.action'),
+    icon: 'i-lucide-user-round-plus',
+    color: 'primary' as const,
+    variant: 'solid' as const,
+    tooltip: t('community.connect.actionHint'),
+    event: 'connect' as const
+  }
+})
+
+// Spelled out rather than emit(<union>): the typed emits are call signatures,
+// which can't be invoked with a union of their event names.
+function onConnectClick() {
+  const event = connectButton.value.event
+  if (event === 'withdraw-connect') emit('withdraw-connect')
+  else if (event === 'accept-connect') emit('accept-connect')
+  else emit('connect')
+}
 
 const overflowMenu = computed(() => [[
   {
@@ -104,13 +163,24 @@ const overflowMenu = computed(() => [[
             @click="emit('edit-avatar')"
           />
         </span>
-        <div class="flex shrink-0 items-center gap-1.5 pb-1">
+        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pb-1">
           <template v-if="!isSelf">
+            <UTooltip v-if="showConnect" :text="connectButton.tooltip">
+              <UButton
+                :label="connectButton.label"
+                :icon="connectButton.icon"
+                :color="connectButton.color"
+                :variant="connectButton.variant"
+                size="sm"
+                :loading="connectPending"
+                @click="onConnectClick"
+              />
+            </UTooltip>
             <UButton
               :label="following ? t('community.actions.following') : t('community.actions.follow')"
               :icon="following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
-              :color="following ? 'neutral' : 'primary'"
-              :variant="following ? 'subtle' : 'solid'"
+              :color="following ? 'neutral' : showConnect ? 'neutral' : 'primary'"
+              :variant="following || showConnect ? 'subtle' : 'solid'"
               size="sm"
               :loading="followPending"
               @click="emit('follow')"

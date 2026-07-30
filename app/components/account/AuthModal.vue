@@ -19,6 +19,8 @@ import type { AuthStep } from '~/composables/account/useAuthModal'
 const { t } = useI18n({ useScope: 'global' })
 const { open, step, presetEmail, wallMode, closeAuth } = useAuthModal()
 const auth = useAuth()
+const mfa = useMfa()
+const onboarding = useOnboarding()
 const { lastUsed: lastUsedAuth, markUsed: markLastAuth } = useLastOAuthProvider()
 
 const email = ref('')
@@ -52,6 +54,8 @@ watch(open, (isOpen) => {
     : ''
   password.value = ''
   confirmPassword.value = ''
+  totp.value = ''
+  recoveryCode.value = ''
   error.value = null
   busy.value = false
   oauthBusy.value = null
@@ -110,12 +114,14 @@ async function onContinue() {
   error.value = null
   try {
     const { exists, providers } = await auth.checkEmail(value)
+    // Remember the account's OAuth identities either way: a mixed account
+    // (password + Google) gets its provider buttons on the password step too.
+    registeredOAuthProviders.value = providers.filter(isOAuthProviderId)
     if (!exists) {
       step.value = 'signup'
     } else if (providers.includes('email') || providers.length === 0) {
       step.value = 'password'
     } else {
-      registeredOAuthProviders.value = providers.filter(isOAuthProviderId)
       step.value = 'google-only'
     }
   } catch (e) {
@@ -131,7 +137,68 @@ async function onSignIn() {
   const { error: err } = await auth.signInWithPassword(email.value, password.value)
   busy.value = false
   if (err) { error.value = err; return }
+  // The password only got this session to aal1. If the account carries a verified
+  // factor, Supabase reports nextLevel 'aal2' and the session stays half-signed-in
+  // until a code clears it — so the modal must NOT close here.
+  if (await needsSecondFactor()) {
+    step.value = 'mfa'
+    return
+  }
   notify({ level: 'success', title: t('account.auth.welcome') })
+  closeAuth()
+}
+
+// ---- second factor ---------------------------------------------------------
+// The code step is part of SIGNING IN, not a thing that happens afterwards: an
+// aal1 session can't read the vault (with step-up on) and shouldn't be treated as
+// "in". Closing the modal from here without a code leaves the session where it is;
+// the Security tab and the boot gate both read the same needsChallenge state.
+
+const totp = ref('')
+const recoveryCode = ref('')
+
+async function needsSecondFactor(): Promise<boolean> {
+  try {
+    await mfa.refresh()
+    return mfa.needsChallenge.value
+  } catch {
+    // If we can't tell, don't strand the user on a code prompt they may not owe.
+    return false
+  }
+}
+
+const canSubmitTotp = computed(() => /^\d{6}$/.test(totp.value.replace(/\D/g, '')))
+
+async function onVerifyTotp() {
+  if (!canSubmitTotp.value) return
+  busy.value = true
+  error.value = null
+  const { error: err } = await mfa.verifySignIn(totp.value)
+  busy.value = false
+  if (err) { error.value = err; totp.value = ''; return }
+  notify({ level: 'success', title: t('account.auth.welcome') })
+  closeAuth()
+}
+
+/**
+ * The lost-authenticator path. A recovery code does not raise this session's
+ * assurance level — it REMOVES the factor, which is all a static string should
+ * ever buy. So on success the modal closes into a signed-in, 2FA-off account and
+ * says so, rather than pretending the second factor was satisfied.
+ */
+async function onSpendRecovery() {
+  busy.value = true
+  error.value = null
+  const { error: err } = await mfa.spendRecoveryCode(recoveryCode.value)
+  busy.value = false
+  if (err) { error.value = err; return }
+  notify({
+    level: 'warn',
+    title: t('account.auth.mfa.recovered'),
+    description: t('account.auth.mfa.recoveredBody'),
+    duration: 0,
+    force: true
+  })
   closeAuth()
 }
 
@@ -165,6 +232,8 @@ async function onSignUp() {
   const { error: err, needsConfirmation } = await auth.signUp(email.value, password.value, normalizeUsername(username.value))
   busy.value = false
   if (err) { error.value = err; return }
+  // A brand-new account: greet it with the tour once the workspace mounts.
+  onboarding.markNewAccount()
   if (needsConfirmation) {
     step.value = 'check-email'
   } else {
@@ -172,6 +241,98 @@ async function onSignUp() {
     closeAuth()
   }
 }
+
+// ---- check-email waiting room ---------------------------------------------
+// After sign-up the modal doesn't just echo the address: it polls the server for
+// the confirmation (the browser has no session yet, so it can't ask Supabase
+// directly) and signs the user straight in with the password still held in the
+// form refs. Works across devices: click the link on your phone, the desktop
+// tab notices within a poll tick.
+const RESEND_COOLDOWN_S = 60
+const CONFIRM_POLL_MS = 5_000
+const resendIn = ref(0)
+const resendBusy = ref(false)
+const confirmed = ref(false)
+let pollTimer: ReturnType<typeof setInterval> | null = null
+let cooldownTimer: ReturnType<typeof setInterval> | null = null
+let autoSignInStarted = false
+
+function stopWaitingRoom() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  if (cooldownTimer) { clearInterval(cooldownTimer); cooldownTimer = null }
+  resendIn.value = 0
+  confirmed.value = false
+  autoSignInStarted = false
+}
+
+function startResendCooldown() {
+  resendIn.value = RESEND_COOLDOWN_S
+  if (cooldownTimer) clearInterval(cooldownTimer)
+  cooldownTimer = setInterval(() => {
+    resendIn.value -= 1
+    if (resendIn.value <= 0 && cooldownTimer) {
+      clearInterval(cooldownTimer)
+      cooldownTimer = null
+    }
+  }, 1_000)
+}
+
+async function onResend() {
+  if (resendIn.value > 0 || resendBusy.value) return
+  resendBusy.value = true
+  error.value = null
+  const { error: err } = await auth.resendConfirmation(email.value)
+  resendBusy.value = false
+  if (err) { error.value = err; return }
+  notify({ level: 'success', title: t('account.auth.checkEmailResent'), force: true })
+  startResendCooldown()
+}
+
+async function onEmailConfirmed() {
+  if (autoSignInStarted) return
+  autoSignInStarted = true
+  confirmed.value = true
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  // The signup password is still in the form refs — sign in without re-asking.
+  if (password.value) {
+    const { error: err } = await auth.signInWithPassword(email.value, password.value)
+    if (!err) {
+      notify({ level: 'success', title: t('account.auth.welcome') })
+      closeAuth()
+      return
+    }
+  }
+  // Password ref gone (or rejected) — fall back to the ordinary sign-in step.
+  step.value = 'password'
+}
+
+watch([step, open], ([s, isOpen]) => {
+  if (s === 'check-email' && isOpen) {
+    if (pollTimer) return
+    // The sign-up just sent an email — the resend button starts on cooldown.
+    startResendCooldown()
+    pollTimer = setInterval(async () => {
+      try {
+        const { confirmed: ok } = await auth.checkEmailConfirmed(email.value)
+        if (ok) void onEmailConfirmed()
+      } catch {
+        /* transient network/rate-limit error — the next tick retries */
+      }
+    }, CONFIRM_POLL_MS)
+  } else {
+    stopWaitingRoom()
+  }
+})
+
+// The link may complete in another tab of THIS browser: the session syncs over,
+// so skip the poll round-trip and finish immediately.
+watch(auth.user, (u) => {
+  if (u && step.value === 'check-email' && open.value) {
+    stopWaitingRoom()
+    notify({ level: 'success', title: t('account.auth.welcome') })
+    closeAuth()
+  }
+})
 
 // The gate: a signed-in user with no handle yet (e.g. a Google sign-up) must
 // claim one before continuing. The modal is non-dismissible on this step; the
@@ -185,6 +346,9 @@ async function onClaimUsername() {
   busy.value = false
   if (err) { error.value = err; return }
   notify({ level: 'success', title: t('account.auth.username.claimed') })
+  // The handle gate only opens for accounts created THIS sign-in (e.g. a fresh
+  // Google sign-up) — claiming it is the OAuth path's "account created" moment.
+  onboarding.markNewAccount()
   closeAuth()
 }
 
@@ -242,6 +406,8 @@ function onPrimary() {
     case 'reset': return onReset()
     case 'set-password': return onSetPassword()
     case 'check-email': return closeAuth()
+    case 'mfa': return onVerifyTotp()
+    case 'mfa-recovery': return onSpendRecovery()
     default: return
   }
 }
@@ -255,6 +421,8 @@ const primaryLabel = computed(() => {
     case 'reset': return t('account.auth.sendReset')
     case 'set-password': return t('account.auth.updatePassword')
     case 'check-email': return t('account.auth.done')
+    case 'mfa': return t('account.auth.mfa.verify')
+    case 'mfa-recovery': return t('account.auth.mfa.useCode')
     default: return ''
   }
 })
@@ -265,7 +433,12 @@ const showPrimaryKbds = computed(() => step.value === 'password')
 // Steps that carry the @handle field. On these the primary button waits for a
 // definitely-free handle before it enables.
 const needsUsername = computed(() => step.value === 'signup' || step.value === 'claim-username')
-const primaryDisabled = computed(() => needsUsername.value && usernameStatus.value.state !== 'available')
+const primaryDisabled = computed(() => {
+  if (needsUsername.value) return usernameStatus.value.state !== 'available'
+  if (step.value === 'mfa') return !canSubmitTotp.value
+  if (step.value === 'mfa-recovery') return recoveryCode.value.replace(/[^0-9A-Za-z]/g, '').length < 10
+  return false
+})
 
 // Per-step visual identity: the hero glyph, its accent hue (drives the glowing
 // icon tile + the soft top glow) and an optional icon on the primary button.
@@ -280,7 +453,9 @@ const STEP_VISUALS: Record<AuthStep, StepVisual> = {
   'reset': { icon: 'i-lucide-key-round', accent: '#f6c25a', action: 'i-lucide-send' },
   'check-email': { icon: 'i-lucide-mail-check', accent: '#35e6b0', action: 'i-lucide-check' },
   'set-password': { icon: 'i-lucide-shield-check', accent: '#22d3ee', action: 'i-lucide-check' },
-  'google-only': { icon: 'i-lucide-fingerprint', accent: '#5b8cff' }
+  'google-only': { icon: 'i-lucide-fingerprint', accent: '#5b8cff' },
+  'mfa': { icon: 'i-lucide-smartphone', accent: '#35e6b0', action: 'i-lucide-shield-check' },
+  'mfa-recovery': { icon: 'i-lucide-life-buoy', accent: '#f6c25a', action: 'i-lucide-unlock' }
 }
 const visual = computed<StepVisual>(() => STEP_VISUALS[step.value] ?? STEP_VISUALS.email)
 
@@ -298,11 +473,12 @@ function onAuthKeyDown(e: KeyboardEvent) {
     return
   }
 
-  if (step.value !== 'email' && step.value !== 'google-only') return
+  if (step.value !== 'email' && step.value !== 'google-only' && step.value !== 'password') return
 
   for (const [provider, combo] of Object.entries(OAUTH_PROVIDER_SHORTCUTS) as [OAuthProviderId, string][]) {
     if (!matchesEvent(combo, e)) continue
-    if (step.value === 'google-only' && !registeredOAuthProviders.value.includes(provider)) continue
+    // Off the email step only the account's own providers are offered.
+    if (step.value !== 'email' && !registeredOAuthProviders.value.includes(provider)) continue
     e.preventDefault()
     onOAuth(provider)
     return
@@ -311,6 +487,7 @@ function onAuthKeyDown(e: KeyboardEvent) {
 
 onBeforeUnmount(() => {
   if (import.meta.client) document.removeEventListener('keydown', onAuthKeyDown)
+  stopWaitingRoom()
 })
 </script>
 
@@ -472,12 +649,74 @@ onBeforeUnmount(() => {
                 </UFormField>
               </template>
 
-              <!-- Check email (post sign-up): the emailed address, echoed back. -->
+              <!-- Second factor: the six digits that finish the sign-in. -->
+              <template v-else-if="step === 'mfa'">
+                <UFormField :label="$t('account.auth.mfa.codeLabel')" name="totp">
+                  <UInput
+                    v-model="totp"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    maxlength="7"
+                    autofocus
+                    :placeholder="$t('account.mfa.codePlaceholder')"
+                    size="md"
+                    class="w-full text-center font-mono tracking-[0.4em]"
+                  />
+                </UFormField>
+                <button type="button" class="w-fit text-xs text-primary hover:underline" @click="step = 'mfa-recovery'">
+                  {{ $t('account.auth.mfa.lost') }}
+                </button>
+              </template>
+
+              <!-- Lost the authenticator: spend a recovery code to remove it. -->
+              <template v-else-if="step === 'mfa-recovery'">
+                <UFormField :label="$t('account.auth.mfa.recoveryLabel')" name="recoveryCode">
+                  <UInput
+                    v-model="recoveryCode"
+                    autocomplete="off"
+                    autofocus
+                    :placeholder="$t('account.auth.mfa.recoveryPlaceholder')"
+                    size="md"
+                    class="w-full text-center font-mono tracking-widest uppercase"
+                  />
+                </UFormField>
+                <p class="flex items-start gap-1.5 text-[11px] text-dimmed">
+                  <UIcon name="i-lucide-info" class="mt-0.5 size-3 shrink-0" />
+                  <span>{{ $t('account.auth.mfa.recoveryHint') }}</span>
+                </p>
+              </template>
+
+              <!-- Check email (post sign-up): waiting room. Echo the address, show
+                   the live "waiting for the click" state, offer a resend. The poll
+                   signs the user in the moment the link is used. -->
               <template v-else-if="step === 'check-email'">
                 <div class="flex items-center gap-2 rounded-xl border border-default bg-elevated/40 px-3 py-2">
                   <UIcon name="i-lucide-mail" class="size-4 shrink-0 text-primary" />
                   <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ email }}</span>
                 </div>
+                <p class="flex items-center justify-center gap-1.5 text-xs" :class="confirmed ? 'text-success' : 'text-muted'">
+                  <UIcon
+                    :name="confirmed ? 'i-lucide-check-circle' : 'i-lucide-loader-circle'"
+                    class="size-3.5 shrink-0"
+                    :class="{ 'animate-spin': !confirmed }"
+                  />
+                  {{ confirmed ? $t('account.auth.checkEmailConfirmed') : $t('account.auth.checkEmailWaiting') }}
+                </p>
+                <UButton
+                  type="button"
+                  color="neutral"
+                  variant="soft"
+                  block
+                  icon="i-lucide-rotate-cw"
+                  class="justify-center rounded-xl"
+                  :disabled="resendIn > 0"
+                  :loading="resendBusy"
+                  @click="onResend"
+                >
+                  {{ resendIn > 0
+                    ? $t('account.auth.checkEmailResendIn', { s: resendIn })
+                    : $t('account.auth.checkEmailResend') }}
+                </UButton>
               </template>
             </div>
           </Transition>
@@ -525,15 +764,16 @@ onBeforeUnmount(() => {
             {{ $t('account.auth.username.signOutInstead') }}
           </button>
 
-          <!-- OAuth providers; shown on the email + oauth-only steps -->
-          <template v-if="step === 'email' || step === 'google-only'">
-            <div v-if="step === 'email'" class="flex items-center gap-3 py-0.5">
+          <!-- OAuth providers; shown on the email + oauth-only steps, and on the
+               password step when the account also has OAuth identities linked. -->
+          <template v-if="step === 'email' || step === 'google-only' || (step === 'password' && registeredOAuthProviders.length)">
+            <div v-if="step !== 'google-only'" class="flex items-center gap-3 py-0.5">
               <span class="h-px flex-1 bg-default" />
               <span class="text-[11px] uppercase tracking-wide text-dimmed">{{ $t('account.auth.or') }}</span>
               <span class="h-px flex-1 bg-default" />
             </div>
             <AccountOAuthProviders
-              :enabled="step === 'google-only' ? registeredOAuthProviders : undefined"
+              :enabled="step === 'email' ? undefined : registeredOAuthProviders"
               :loading="busy"
               :loading-provider="oauthBusy"
               @select="onOAuth"
@@ -550,6 +790,19 @@ onBeforeUnmount(() => {
           >
             <UIcon name="i-lucide-arrow-left" class="size-3.5" />
             {{ $t('account.auth.back') }}
+          </button>
+
+          <!-- Back from the recovery step goes to the CODE prompt, not the email
+               field: the password has already been accepted and re-entering it
+               would be a step backwards for no reason. -->
+          <button
+            v-if="step === 'mfa-recovery'"
+            type="button"
+            class="mx-auto flex w-fit items-center gap-1 text-xs text-muted transition hover:text-highlighted"
+            @click="step = 'mfa'"
+          >
+            <UIcon name="i-lucide-arrow-left" class="size-3.5" />
+            {{ $t('account.auth.mfa.backToCode') }}
           </button>
 
           <!-- Reassurance at the bottom of account-creation flows. -->

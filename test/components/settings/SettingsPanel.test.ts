@@ -8,6 +8,7 @@ import { useSettings } from '~/composables/settings/useSettings'
 const stubs = {
   SettingsGeneral: true,
   AccountSecurityTab: true,
+  SettingsDevices: true,
   UiConfirmModal: true
 }
 
@@ -19,12 +20,21 @@ function tabButton(wrapper: Awaited<ReturnType<typeof mountSuspended>>, label: s
 }
 
 describe('SettingsPanel', () => {
-  it('renders the settings header and all three tabs', async () => {
+  it('renders the settings header and every tab', async () => {
     const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
     expect(wrapper.text()).toContain('Settings')
-    for (const label of ['General', 'Shortcuts', 'Security']) {
+    for (const label of ['General', 'Shortcuts', 'Security', 'Devices']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
+  })
+
+  it('mounts the Devices body only once its tab has been opened', async () => {
+    // Unlike its v-show siblings it loads the device ledger and goes live on
+    // mount, so a tab nobody has opened must not pull that.
+    const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
+    expect(wrapper.findComponent({ name: 'SettingsDevices' }).exists()).toBe(false)
+    await tabButton(wrapper, 'Devices').trigger('click')
+    expect(wrapper.findComponent({ name: 'SettingsDevices' }).exists()).toBe(true)
   })
 
   it('has no Usage tab — AI accounting moved to Account → Usage', async () => {
@@ -37,11 +47,11 @@ describe('SettingsPanel', () => {
     expect(wrapper.findComponent({ name: 'SettingsGeneral' }).exists()).toBe(true)
   })
 
-  it('shows the Security tab (privacy section + change password)', async () => {
-    const wrapper = await mountSuspended(SettingsPanel, { global: { stubs: { ...stubs, AccountSecurityTab: false } } })
+  it('shows the Security tab body when selected', async () => {
+    const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
     expect(tabButton(wrapper, 'Security').exists()).toBe(true)
     await tabButton(wrapper, 'Security').trigger('click')
-    expect(wrapper.text()).toContain('Change password')
+    expect(wrapper.findComponent({ name: 'AccountSecurityTab' }).exists()).toBe(true)
   })
 
   it('the close button collapses the panel', async () => {

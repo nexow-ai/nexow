@@ -63,7 +63,11 @@ const exploreActive = computed(() => view.value === 'explore' && !searchActive.v
 
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
-  if (!uid) return openAuth('email')
+  if (!uid) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const next = !post.following_author
   const { error } = await feed.toggleFollow(post.profile_id, uid, post.following_author)
   if (error) {
@@ -77,7 +81,10 @@ async function onFollow(post: CommunityFeedItem) {
 }
 
 async function onFollowPerson(person: CommunityPerson) {
-  if (!auth.userId.value) return openAuth('email')
+  if (!auth.userId.value) {
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const { error } = await search.togglePersonFollow(person)
   if (error && error !== 'notSignedIn') notify({ level: 'error', title: t('community.people.followFailed') })
 }
@@ -147,6 +154,16 @@ useHead(() => ({
       </div>
 
       <div class="ml-auto flex shrink-0 items-center gap-2">
+        <UButton
+          to="/community/feed"
+          icon="i-lucide-layout-list"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="hidden sm:inline-flex"
+        >
+          {{ t('community.navigation.openFeedDiscover') }}
+        </UButton>
         <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
         <UButton
           v-else

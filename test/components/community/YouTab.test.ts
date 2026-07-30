@@ -146,7 +146,7 @@ describe('CommunityYouTab', () => {
     expect(wrapper.text()).toContain('No activity of this kind yet.')
   })
 
-  it('expands the profile editor in place — the feed tabs stay visible below', async () => {
+  it('expands the profile editor full-panel — reputation, tabs and feed hide until done', async () => {
     authMock.isAuthenticated.value = true
     authMock.userId.value = 'uid-1'
     authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
@@ -155,14 +155,18 @@ describe('CommunityYouTab', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
 
+    // Before editing, the inner tab row is there.
+    expect(wrapper.find('button[aria-label="Feed"]').exists()).toBe(true)
+
     const edit = wrapper.findAll('button').find((button) => button.text().includes('Edit profile'))
     expect(edit).toBeTruthy()
     await edit!.trigger('click')
     await nextTick()
 
-    // No separate window: the inner tab row (and the feed below) remain.
-    expect(wrapper.find('button[aria-label="Feed"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
+    // Editing gets the whole panel: reputation strip, tab row, composer and feed
+    // are hidden so nothing competes with the form.
+    expect(wrapper.find('button[aria-label="Feed"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(false)
     // The compact hero swapped for the expanded editor region.
     expect(wrapper.findAll('button').some((button) => button.text().includes('Edit profile'))).toBe(false)
   })

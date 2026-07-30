@@ -1,0 +1,102 @@
+// @vitest-environment node
+// Thread layout: the 1:1 and group chats both render whatever this returns, so
+// the run-grouping rules (which bubble gets the tail, which gets tucked) and
+// the body parsing (image URLs lifted out of the text) are pinned here rather
+// than re-derived in each component.
+
+import { describe, it, expect } from 'vitest'
+import { buildChatRows, parseBody, GROUP_GAP_MS, type ChatEntry } from '~/utils/community/chatRows'
+
+const T0 = Date.UTC(2026, 6, 29, 12, 0, 0)
+const at = (offsetMs: number) => new Date(T0 + offsetMs).toISOString()
+
+interface Msg { id: string, senderId: string, createdAt: string, body: string }
+const read = (m: Msg): ChatEntry => m
+
+function msg(id: string, senderId: string, offsetMs: number, body = 'hi'): Msg {
+  return { id, senderId, createdAt: at(offsetMs), body }
+}
+
+const OPTS = { viewerId: 'me', openedAt: T0 - 1000 }
+
+describe('buildChatRows', () => {
+  it('opens with a date separator and marks the viewer their own messages', () => {
+    const rows = buildChatRows([msg('a', 'me', 0)], read, OPTS)
+    expect(rows.map((r) => r.kind)).toEqual(['date', 'msg'])
+    expect(rows[1]).toMatchObject({ kind: 'msg', mine: true, firstOfGroup: true, lastOfGroup: true })
+  })
+
+  it('collapses a same-sender burst into one run', () => {
+    const rows = buildChatRows(
+      [msg('a', 'you', 0), msg('b', 'you', 1000), msg('c', 'you', 2000)],
+      read,
+      OPTS
+    )
+    const msgs = rows.filter((r) => r.kind === 'msg')
+    expect(msgs.map((m) => [m.firstOfGroup, m.lastOfGroup])).toEqual([
+      [true, false],
+      [false, false],
+      [false, true]
+    ])
+  })
+
+  it('breaks the run when the sender changes', () => {
+    const rows = buildChatRows([msg('a', 'you', 0), msg('b', 'me', 1000)], read, OPTS)
+    const msgs = rows.filter((r) => r.kind === 'msg')
+    expect(msgs.every((m) => m.firstOfGroup && m.lastOfGroup)).toBe(true)
+  })
+
+  it('breaks the run on a long pause', () => {
+    const rows = buildChatRows([msg('a', 'you', 0), msg('b', 'you', GROUP_GAP_MS + 1)], read, OPTS)
+    const msgs = rows.filter((r) => r.kind === 'msg')
+    expect(msgs.every((m) => m.firstOfGroup && m.lastOfGroup)).toBe(true)
+  })
+
+  it('starts a fresh run after a day separator', () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const rows = buildChatRows([msg('a', 'you', 0), msg('b', 'you', DAY)], read, OPTS)
+    expect(rows.map((r) => r.kind)).toEqual(['date', 'msg', 'date', 'msg'])
+    // Without the reset the second day's opener would read as a continuation.
+    expect(rows[3]).toMatchObject({ firstOfGroup: true, lastOfGroup: true })
+  })
+
+  it('only animates messages that arrived after the thread opened', () => {
+    const rows = buildChatRows([msg('a', 'you', -5000), msg('b', 'you', 5000)], read, {
+      viewerId: 'me',
+      openedAt: T0
+    })
+    const msgs = rows.filter((r) => r.kind === 'msg')
+    expect(msgs.map((m) => m.animate)).toEqual([false, true])
+  })
+})
+
+describe('parseBody', () => {
+  it('splits links out of the text', () => {
+    const out = parseBody('see https://example.com ok')
+    expect(out.segments).toEqual([
+      { type: 'text', value: 'see ' },
+      { type: 'link', value: 'https://example.com' },
+      { type: 'text', value: ' ok' }
+    ])
+    expect(out.images).toEqual([])
+  })
+
+  it('lifts image URLs into previews instead of leaving them as text', () => {
+    const out = parseBody('https://cdn.test/a.png')
+    expect(out.images).toEqual(['https://cdn.test/a.png'])
+    // Nothing left to print — the bubble would otherwise show the raw URL and
+    // the picture, reading as the message sent twice.
+    expect(out.segments).toEqual([])
+  })
+
+  it('keeps the caption when a message is text plus an image', () => {
+    const out = parseBody('look at this https://cdn.test/a.jpg')
+    expect(out.images).toEqual(['https://cdn.test/a.jpg'])
+    expect(out.segments).toEqual([{ type: 'text', value: 'look at this' }])
+  })
+
+  it('treats emoji-only bodies as sticker art', () => {
+    expect(parseBody('🚀🌕')).toEqual({ jumbo: '🚀🌕', segments: [], images: [] })
+    expect(parseBody('hey 🚀').jumbo).toBeNull()
+  })
+})

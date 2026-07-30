@@ -10,12 +10,29 @@ export type ProfileBoard = Database['public']['Tables']['profile_boards']['Row']
 export type ProfileBoardItemRow = Database['public']['Tables']['profile_board_items']['Row']
 
 export type BoardVisibility = 'public' | 'private'
-export type BoardItemKind = 'image' | 'video' | 'widget' | 'post'
+export type BoardItemKind = 'image' | 'video' | 'widget' | 'post' | 'link'
 
-/** An item row with its widget artifact parsed (null for non-widget kinds or
- *  an unparsable payload). */
-export interface ProfileBoardItem extends Omit<ProfileBoardItemRow, 'artifact'> {
+/** Preview snapshot for a kind='link' item — a TikTok/Instagram/YouTube (or any
+ *  web) page saved from a share sheet. Resolved server-side once, at save time:
+ *  third-party pages cannot be re-read on every render, and the source may
+ *  vanish. The tile always links back to `url`. */
+export interface BoardLinkMeta {
+  /** Detected source: 'youtube' | 'tiktok' | 'instagram' | … | 'web'. */
+  provider: string
+  title?: string
+  description?: string
+  thumbnailUrl?: string
+  authorName?: string
+  siteName?: string
+  /** The URL after redirects (short links like vm.tiktok.com resolve here). */
+  canonicalUrl?: string
+}
+
+/** An item row with its JSON payloads parsed: `artifact` for widgets, `meta`
+ *  for saved links (both null for the other kinds or an unparsable payload). */
+export interface ProfileBoardItem extends Omit<ProfileBoardItemRow, 'artifact' | 'meta'> {
   artifact: WidgetArtifact | null
+  meta: BoardLinkMeta | null
 }
 
 export interface BoardWithItems {

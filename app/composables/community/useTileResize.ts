@@ -1,10 +1,25 @@
-// Shared drag state for span-grid tile resizing (the Explore mosaic and
-// moodboards). The host wires a TileResizeGrip per tile: `start` measures the
-// tile and seeds the preview, `move` snaps the dragged size live (the dense
-// grid reflows in place), `end` commits through the host callback. The preview
-// span is what the host should RENDER for the resizing tile.
+// Shared sizing state for span-grid tiles (the Explore mosaic and moodboards).
+// The host wires a TileResizeGrip per tile and the grip offers three ways to
+// resize, because dragging alone can't reach every size — a tile in the last
+// column or the last visible row has its grip against the window edge, so the
+// half-track of pointer travel needed to grow it doesn't exist:
+//
+//   drag  — `start` measures the tile and seeds the preview, `move` snaps the
+//           dragged size live (the dense grid reflows in place), `end` commits.
+//   tap   — `cycle` steps small → medium → large → small, from anywhere.
+//   keys  — `step` nudges one axis a track at a time on the focused grip.
+//
+// The preview span is what the host should RENDER for the resizing tile.
 
-import { sameSpan, snapSpan, type TileSpan, type TileUnit } from '~/utils/community/tileSpan'
+import {
+  MAX_TILE_SPAN,
+  nextTileSize,
+  sameSpan,
+  snapSpan,
+  stepSpan,
+  type TileSpan,
+  type TileUnit
+} from '~/utils/community/tileSpan'
 
 export function useTileResize(opts: {
   /** The tile's committed span (what the grid renders when not resizing). */
@@ -14,8 +29,11 @@ export function useTileResize(opts: {
   /** CSS selector resolving the grip's tile root via closest(). */
   tileSelector: string
   gapPx?: number
+  /** Largest span per axis; defaults to the full grid width. */
+  max?: number
 }) {
   const gap = opts.gapPx ?? 2
+  const max = opts.max ?? MAX_TILE_SPAN
 
   const resizing = ref<{ id: string, preview: TileSpan } | null>(null)
   /** Briefly set after a commit so the host can pulse the tile. */
@@ -23,10 +41,24 @@ export function useTileResize(opts: {
   let settleTimer: ReturnType<typeof setTimeout> | null = null
   let dragUnit: TileUnit = { w: 0, h: 0 }
   let dragBase = { w: 0, h: 0 }
+  /** When the grip sits on the grid's right/bottom edge, grow inward instead. */
+  let dragAtRightEdge = false
+  let dragAtBottomEdge = false
 
   function spanFor(id: string): TileSpan {
     if (resizing.value?.id === id) return resizing.value.preview
     return opts.spanOf(id)
+  }
+
+  function apply(id: string, span: TileSpan) {
+    if (sameSpan(span, opts.spanOf(id))) return
+    opts.commit(id, span)
+    justResized.value = id
+    if (settleTimer) clearTimeout(settleTimer)
+    settleTimer = setTimeout(() => {
+      justResized.value = null
+      settleTimer = null
+    }, 500)
   }
 
   function start(id: string, origin: HTMLElement) {
@@ -34,6 +66,16 @@ export function useTileResize(opts: {
     if (!(tile instanceof HTMLElement)) return
     const rect = tile.getBoundingClientRect()
     const span = opts.spanOf(id)
+    dragAtRightEdge = false
+    dragAtBottomEdge = false
+    const grid = tile.parentElement
+    if (grid instanceof HTMLElement) {
+      const gridRect = grid.getBoundingClientRect()
+      dragAtRightEdge = rect.right >= gridRect.right - 6
+      const scroller = grid.closest('[data-explore-scroller]')
+      const bounds = scroller instanceof HTMLElement ? scroller.getBoundingClientRect() : gridRect
+      dragAtBottomEdge = rect.bottom >= bounds.bottom - 6
+    }
     dragUnit = {
       w: (rect.width - (span.x - 1) * gap) / span.x,
       h: (rect.height - (span.y - 1) * gap) / span.y
@@ -45,7 +87,9 @@ export function useTileResize(opts: {
   function move(delta: { dx: number, dy: number }) {
     const current = resizing.value
     if (!current) return
-    const preview = snapSpan(dragBase.w + delta.dx, dragBase.h + delta.dy, dragUnit, gap)
+    const dx = dragAtRightEdge ? -delta.dx : delta.dx
+    const dy = dragAtBottomEdge ? -delta.dy : delta.dy
+    const preview = snapSpan(dragBase.w + dx, dragBase.h + dy, dragUnit, gap, max)
     if (!sameSpan(preview, current.preview)) resizing.value = { id: current.id, preview }
   }
 
@@ -53,14 +97,19 @@ export function useTileResize(opts: {
     const current = resizing.value
     resizing.value = null
     if (!current || !commit) return
-    if (sameSpan(current.preview, opts.spanOf(id))) return
-    opts.commit(id, current.preview)
-    justResized.value = id
-    if (settleTimer) clearTimeout(settleTimer)
-    settleTimer = setTimeout(() => {
-      justResized.value = null
-      settleTimer = null
-    }, 500)
+    apply(id, current.preview)
+  }
+
+  /** Tap on the grip: small → medium → large → small. */
+  function cycle(id: string) {
+    resizing.value = null
+    apply(id, nextTileSize(opts.spanOf(id), max))
+  }
+
+  /** Keyboard nudge on the focused grip. */
+  function step(id: string, delta: { dx: number, dy: number }) {
+    resizing.value = null
+    apply(id, stepSpan(opts.spanOf(id), delta.dx, delta.dy, max))
   }
 
   function dispose() {
@@ -68,5 +117,5 @@ export function useTileResize(opts: {
     settleTimer = null
   }
 
-  return { resizing, justResized, spanFor, start, move, end, dispose }
+  return { resizing, justResized, spanFor, start, move, end, cycle, step, dispose }
 }

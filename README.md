@@ -64,6 +64,17 @@ Deeper architecture notes live in [`docs/`](docs/):
   how authenticated venue calls can bypass the Nitro proxy and run straight from
   the browser where CORS allows, the per-venue CORS matrix, the security model,
   and how to add a new direct-capable venue.
+- [Devices](docs/devices.md) — the account's session ledger (Settings → Devices):
+  why revocation is modelled in the app at all, what is server-derived vs
+  self-reported, how IP geolocation is resolved at the edge, the per-account IP
+  deny list, and what privacy mode does and doesn't record.
+- [Deep links](docs/deep-links.md) — the URL contract. Every panel, dock popup,
+  workspace, screen and marketplace listing is addressable (`/?connectors=binance`,
+  `/?w=Forex&screen=Oanda`, `/?market=<id>`) and round-trips: what you see is what a
+  shared link reopens.
+- [Sharing and selling](docs/marketplace-payments.md) — the one share dialog, what
+  travels per kind, listing pages, and the USDC-on-Solana payment rail (wallet to
+  wallet, no escrow, no cut).
 
 ## Branch promotion
 

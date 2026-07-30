@@ -19,10 +19,33 @@
 
 import type { WidgetArtifact } from '~/types/profileFeed'
 
-export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot'
+export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
 
 /** Every asset kind, for tab bars and filter chips (display order). */
-export const ASSET_KINDS: readonly AssetKind[] = ['widget', 'screen', 'workspace', 'bot'] as const
+export const ASSET_KINDS: readonly AssetKind[] = [
+  'widget',
+  'screen',
+  'workspace',
+  'bot',
+  'agent',
+  'theme'
+] as const
+
+/** The icon each kind wears everywhere it appears — catalogue tabs, share dialog,
+ *  receipts, listings. One map so a screen is never a different glyph in two
+ *  places. */
+export const ASSET_ICONS: Record<AssetKind, string> = {
+  widget: 'i-lucide-box',
+  screen: 'i-lucide-layout-dashboard',
+  workspace: 'i-lucide-layers',
+  bot: 'i-lucide-bot',
+  agent: 'i-lucide-brain-circuit',
+  theme: 'i-lucide-swatch-book'
+}
+
+/** Kinds that have no canvas/library split: installing them puts one thing in one
+ *  place (a bot in the fleet, an agent in the panel, a theme in the list). */
+export const SINGLE_TARGET_KINDS: readonly AssetKind[] = ['bot', 'agent', 'theme'] as const
 
 /** One widget inside a published screen. */
 export interface AssetWidget {
@@ -114,8 +137,41 @@ export interface BotAssetArtifact {
   delivery: string[]
 }
 
-/** Anything publishable. */
-export type AssetPayload = WidgetArtifact | ScreenArtifact | WorkspaceArtifact | BotAssetArtifact
+/**
+ * A published agent: the harness that DESCRIBES it, flattened. What identifies the
+ * author's account never appears — the cloud connection ids behind the db/broker
+ * tools, the unattended-trading consent, and the agent's accumulated memory (which
+ * lives in its own docs, not in the spec). See app/marketplace/agentAssets.ts.
+ */
+export interface AgentAssetArtifact {
+  kind: 'agent'
+  title: string
+  icon?: string
+  accent?: string
+  /** The system prompt — the substance of what the author built. */
+  instructions: string
+  model?: string
+  /** Trigger cadence ('manual' | '15m' | '1h' | '4h' | '1d'). */
+  cadence: string
+  skills: string[]
+  /** Enabled tool-family keys (ToolGrants). Nothing is granted on install without
+   *  the installer's own connections behind it. */
+  grants: string[]
+  /** Which of the six harnesses the author had switched on. */
+  harnesses: string[]
+  /** Per-harness free-text notes ({ memory: '…', knowledge: '…' }). */
+  notes?: Record<string, string>
+}
+
+/** Anything publishable. `ThemeAssetArtifact` lives in themeAssets.ts (it needs the
+ *  appearance types) and is structurally compatible with this union. */
+export type AssetPayload =
+  | WidgetArtifact
+  | ScreenArtifact
+  | WorkspaceArtifact
+  | BotAssetArtifact
+  | AgentAssetArtifact
+  | { kind: 'theme'; title: string; swatch: string[]; prefs?: unknown }
 
 // ---------------------------------------------------------------------------------
 // Previews — what the catalogue and feed render WITHOUT downloading any code.
@@ -184,9 +240,113 @@ export interface WorkspaceAssetPreview {
 /** A bot card's preview is its full payload — tiny and code-free by construction. */
 export interface BotAssetPreview extends BotAssetArtifact {
   assetId?: string
+  /** Set when the viewer hasn't bought this priced asset: params/signal are blanked. */
+  locked?: boolean
 }
 
-export type AssetPreview = WidgetArtifact | ScreenAssetPreview | WorkspaceAssetPreview | BotAssetPreview
+/** Same for agents — except a LOCKED one arrives without its instructions, which
+ *  are the part someone is paying for. */
+export interface AgentAssetPreview extends AgentAssetArtifact {
+  assetId?: string
+  locked?: boolean
+}
+
+/** A theme card's preview: the swatch always, the look only when it is unlocked. */
+export interface ThemeAssetPreview {
+  kind: 'theme'
+  title: string
+  swatch: string[]
+  prefs?: unknown
+  assetId?: string
+  locked?: boolean
+}
+
+export type AssetPreview =
+  | WidgetArtifact
+  | ScreenAssetPreview
+  | WorkspaceAssetPreview
+  | BotAssetPreview
+  | AgentAssetPreview
+  | ThemeAssetPreview
+
+/** True when a preview came back paywalled (the server stripped the product from
+ *  it). Every kind's locked preview carries the same flag. */
+export function isLockedPreview(preview: unknown): boolean {
+  return !!preview && typeof preview === 'object' && (preview as { locked?: unknown }).locked === true
+}
+
+// ---------------------------------------------------------------------------------
+// Media — what a listing SHOWS
+// ---------------------------------------------------------------------------------
+
+/**
+ * One item of a listing's gallery: a screenshot or a demo clip.
+ *
+ * URLs, not uploads. The payload boundary this whole module exists to keep ("code
+ * only, never prompts") is narrow and well-defended precisely because nothing large
+ * or opaque travels through it; letting authors push binaries into the same table
+ * would be a second, much wider boundary. The server additionally refuses anything
+ * that isn't https — these render straight into <img>/<video>.
+ */
+export interface AssetMedia {
+  type: 'image' | 'video'
+  url: string
+  caption?: string
+}
+
+/** Most items an author may attach (mirrors the server sanitizer's cap). */
+export const MAX_ASSET_MEDIA = 8
+
+/** True for a URL a listing page may safely render. https only — the one input
+ *  here that could otherwise become script. */
+export function isMediaUrl(value: string): boolean {
+  return /^https:\/\/[^\s<>"']{3,1000}$/.test((value ?? '').trim())
+}
+
+/** Guess an item's kind from its URL, so pasting a link is the whole interaction.
+ *  Extension first, then the handful of hosts that serve video without one. */
+export function mediaTypeOf(url: string): 'image' | 'video' {
+  const clean = (url ?? '').trim().toLowerCase().split(/[?#]/)[0] ?? ''
+  if (/\.(mp4|webm|mov|m4v|ogv)$/.test(clean)) return 'video'
+  if (/(youtube\.com|youtu\.be|vimeo\.com|loom\.com)/.test(clean)) return 'video'
+  return 'image'
+}
+
+/** Narrow a media array off the wire, dropping anything unusable rather than
+ *  failing the whole page for one bad entry. */
+export function parseAssetMedia(value: unknown): AssetMedia[] {
+  if (!Array.isArray(value)) return []
+  const out: AssetMedia[] = []
+  for (const raw of value) {
+    if (!isObject(raw)) continue
+    const url = str(raw.url).trim()
+    if (!isMediaUrl(url)) continue
+    const caption = str(raw.caption).trim()
+    out.push({
+      type: raw.type === 'video' ? 'video' : 'image',
+      url,
+      ...(caption ? { caption } : {})
+    })
+    if (out.length >= MAX_ASSET_MEDIA) break
+  }
+  return out
+}
+
+/**
+ * A watchable embed URL for the players that only work in an iframe. YouTube,
+ * Vimeo and Loom links are what people actually have for a demo, and none of them
+ * play in a <video> tag; everything else stays a direct file the tag can handle.
+ */
+export function videoEmbedUrl(url: string): string | null {
+  const raw = (url ?? '').trim()
+  const youtube = raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,20})/)
+  if (youtube?.[1]) return `https://www.youtube.com/embed/${youtube[1]}`
+  const vimeo = raw.match(/vimeo\.com\/(?:video\/)?(\d{6,12})/)
+  if (vimeo?.[1]) return `https://player.vimeo.com/video/${vimeo[1]}`
+  const loom = raw.match(/loom\.com\/(?:share|embed)\/([\da-f]{16,40})/i)
+  if (loom?.[1]) return `https://www.loom.com/embed/${loom[1]}`
+  return null
+}
 
 // ---------------------------------------------------------------------------------
 // Provenance
@@ -408,6 +568,33 @@ export function parseBotArtifact(value: unknown): BotAssetArtifact | null {
   }
 }
 
+/** Narrow a published agent payload. Only the descriptive fields are read, so a
+ *  hand-crafted payload can never plant a connection id — or an unattended-trading
+ *  consent — into the installer's fleet. */
+export function parseAgentArtifact(value: unknown): AgentAssetArtifact | null {
+  if (!isObject(value) || value.kind !== 'agent') return null
+  const notes = isObject(value.notes)
+    ? Object.fromEntries(
+        Object.entries(value.notes)
+          .filter(([, v]) => typeof v === 'string' && v)
+          .map(([k, v]) => [k, String(v).slice(0, 2000)])
+      )
+    : undefined
+  return {
+    kind: 'agent',
+    title: str(value.title),
+    ...(str(value.icon) ? { icon: str(value.icon) } : {}),
+    ...(str(value.accent) ? { accent: str(value.accent) } : {}),
+    instructions: str(value.instructions),
+    ...(str(value.model) ? { model: str(value.model) } : {}),
+    cadence: str(value.cadence) || 'manual',
+    skills: strings(value.skills),
+    grants: strings(value.grants),
+    harnesses: strings(value.harnesses),
+    ...(notes && Object.keys(notes).length ? { notes } : {})
+  }
+}
+
 function parseScreenPreview(value: unknown): ScreenPreview | null {
   if (!isObject(value)) return null
   const boxes: AssetBox[] = Array.isArray(value.boxes)
@@ -438,8 +625,33 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
   if (kind === 'bot') {
     const bot = parseBotArtifact(value)
     return bot
-      ? { ...bot, ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}) }
+      ? {
+          ...bot,
+          ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+          ...(isLockedPreview(value) ? { locked: true } : {})
+        }
       : null
+  }
+  if (kind === 'agent') {
+    const agent = parseAgentArtifact(value)
+    return agent
+      ? {
+          ...agent,
+          ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+          ...(isLockedPreview(value) ? { locked: true } : {})
+        }
+      : null
+  }
+  if (kind === 'theme') {
+    if (!isObject(value)) return null
+    return {
+      kind: 'theme',
+      title: str(value.title),
+      swatch: strings(value.swatch).slice(0, 4),
+      ...(isObject(value.prefs) ? { prefs: value.prefs } : {}),
+      ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+      ...(isLockedPreview(value) ? { locked: true } : {})
+    }
   }
   if (!isObject(value)) return null
   if (kind === 'screen') {
@@ -461,17 +673,43 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
   }
 }
 
+/** What the install RPC answers when a priced asset hasn't been bought: the facts
+ *  the checkout dialog needs, and no payload. */
+export interface PaymentRequired {
+  error: 'payment_required'
+  assetId: string
+  kind: AssetKind
+  title: string
+  priceUsdc: number
+  sellerWallet: string
+  authorUsername: string
+}
+
+/** Narrow the paywall answer, or null when this isn't one. */
+export function parsePaymentRequired(value: unknown): PaymentRequired | null {
+  if (!isObject(value) || value.error !== 'payment_required') return null
+  return {
+    error: 'payment_required',
+    assetId: str(value.assetId),
+    kind: (str(value.kind) || 'widget') as AssetKind,
+    title: str(value.title),
+    priceUsdc: num(value.priceUsdc, 0),
+    sellerWallet: str(value.sellerWallet),
+    authorUsername: str(value.authorUsername)
+  }
+}
+
 /** Narrow the install RPC's response (the runnable payload + its stamps). */
 export function parseInstallResult(value: unknown): AssetInstallResult | null {
   if (!isObject(value)) return null
   const kind = value.kind
-  if (kind !== 'widget' && kind !== 'screen' && kind !== 'workspace' && kind !== 'bot') return null
+  if (!(ASSET_KINDS as readonly string[]).includes(kind as string)) return null
   if (typeof value.assetId !== 'string') return null
   const payload = value.payload
   if (!isObject(payload)) return null
   return {
     assetId: value.assetId,
-    kind,
+    kind: kind as AssetKind,
     rootId: str(value.rootId) || value.assetId,
     parentId: typeof value.parentId === 'string' ? value.parentId : null,
     version: num(value.version, 1),

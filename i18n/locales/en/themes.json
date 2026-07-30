@@ -84,7 +84,8 @@
       "logo": {
         "full": "Full",
         "short": "Icon",
-        "none": "None"
+        "none": "None",
+        "account": "Account"
       },
       "splashLoaderTitle": "Loader",
       "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
@@ -92,7 +93,13 @@
         "rounded": "Circular",
         "horizontal": "Horizontal",
         "fill": "Progress",
-        "background": "Background"
+        "background": "Background",
+        "pulse": "Pulse",
+        "orbit": "Orbit",
+        "shimmer": "Shimmer",
+        "bars": "Bars",
+        "ripple": "Ripple",
+        "comet": "Comet"
       },
       "fonts": {
         "title": "Fonts",
@@ -104,10 +111,12 @@
         "up": "Up / bullish",
         "down": "Down / bearish",
         "grid": "Grid",
-        "accent": "Accent"
+        "accent": "Accent",
+        "bg": "Background",
+        "text": "Text"
       },
       "minWidthTitle": "Minimum widget width",
-      "minWidthHint": "On small screens, widgets stop shrinking at this width and wrap onto the next row.",
+      "minWidthHint": "On small screens, widgets stop shrinking at this width and wrap onto the next row. Phones always wrap, whatever you pick here.",
       "minWidth": {
         "off": "Off"
       },
@@ -137,7 +146,31 @@
         "title": "Canvas",
         "background": "Background",
         "grid": "Grid dots",
-        "hint": "The dashboard canvas behind your widgets."
+        "hint": "The dashboard canvas behind your widgets.",
+        "patternTitle": "Pattern",
+        "patternScale": "Scale",
+        "patterns": {
+          "dots": "Dots",
+          "grid": "Grid",
+          "lines": "Lines",
+          "crosshatch": "Crosshatch",
+          "noise": "Grain",
+          "none": "Solid",
+          "iso": "Isometric",
+          "rings": "Rings",
+          "diamonds": "Diamonds",
+          "topo": "Topography",
+          "circuit": "Circuit"
+        },
+        "aurora": "Aurora",
+        "auroraHint": "A slow accent glow drifting behind the canvas.",
+        "auroraMotion": "Aurora motion",
+        "auroraMotions": {
+          "calm": "Calm",
+          "balanced": "Balanced",
+          "vivid": "Vivid",
+          "storm": "Storm"
+        }
       },
       "panels": {
         "title": "Panels",
@@ -165,7 +198,97 @@
         "cardBg": "Card background",
         "cardBorder": "Card border",
         "accent": "Accent",
-        "hint": "How your public profile and your posts in the community feed render when this theme is your profile theme."
+        "hint": "How your public profile and your posts in the community feed render when this theme is your profile theme.",
+        "heading": "Headings"
+      },
+      "logoHint": "Account shows your profile picture in the corner — click it to switch accounts.",
+      "logoLockedHint": "Your profile picture as the corner button, with one-click account switching, is a Supporter feature.",
+      "tier": {
+        "free": "Free",
+        "supporter": "Supporter",
+        "sponsor": "Sponsor",
+        "partner": "Partner",
+        "lockedHint": "Unlock with {tier}",
+        "unlockedHint": "Included with your {tier} plan"
+      },
+      "surprise": {
+        "label": "Surprise me",
+        "tooltip": "Roll a whole new look — one colour, harmonised across the theme"
+      },
+      "customGradient": {
+        "title": "Build a gradient",
+        "build": "Build your own",
+        "from": "From",
+        "mid": "Middle",
+        "to": "To",
+        "angle": "Angle"
+      },
+      "letterSpacingTitle": "Letter spacing",
+      "letterSpacingHint": "Tracking across every label, title and paragraph.",
+      "letterSpacing": {
+        "tight": "Tight",
+        "normal": "Normal",
+        "wide": "Wide",
+        "wider": "Widest"
+      },
+      "elevationTitle": "Depth",
+      "elevationHint": "How far widgets, panels, modals and the dock lift off the page.",
+      "elevation": {
+        "flat": "Flat",
+        "soft": "Soft",
+        "raised": "Raised",
+        "dramatic": "Dramatic"
+      },
+      "glassTitle": "Glass",
+      "glassHint": "Blur and tint of the floating surfaces — modals, toasts and the dock.",
+      "glass": {
+        "off": "Off",
+        "light": "Light",
+        "medium": "Medium",
+        "heavy": "Heavy"
+      },
+      "vignetteTitle": "Vignette",
+      "vignette": {
+        "off": "Off",
+        "soft": "Soft",
+        "medium": "Medium",
+        "strong": "Strong"
+      },
+      "widgetSurfaceTitle": "Box surface",
+      "widgetSurface": {
+        "default": "Default",
+        "solid": "Solid",
+        "glass": "Glass",
+        "outline": "Outline"
+      },
+      "widgetHoverTitle": "Hover",
+      "widgetHover": {
+        "default": "Default",
+        "none": "None",
+        "lift": "Lift",
+        "glow": "Glow"
+      },
+      "panelSurfaceTitle": "Panel surface",
+      "panelGlassTitle": "Frosted panels",
+      "panelGlass": {
+        "off": "Off",
+        "soft": "Soft",
+        "medium": "Medium",
+        "heavy": "Heavy"
+      },
+      "panelGlowTitle": "Edge glow",
+      "panelGlowHint": "An accent bloom along the open panel’s edge.",
+      "profileGlowTitle": "Profile aura",
+      "profileGlowHint": "A slow accent glow behind your public profile — visitors see it too.",
+      "preview": {
+        "title": "Preview",
+        "hint": "Live",
+        "heading": "Portfolio",
+        "body": "Everything, at a glance.",
+        "action": "Open",
+        "chip": "Live",
+        "toast": "Saved",
+        "gated": "Shown at your plan — needs {tier}"
       }
     },
     "io": {
@@ -183,6 +306,12 @@
       "invalidJson": "Invalid JSON",
       "couldNotReadFile": "Could not read file",
       "invalidSettingsReset": "{count} invalid setting was reset to default. | {count} invalid settings were reset to default."
-    }
+    },
+    "shareUpdate": "Share update",
+    "shareSummary": "Shares this theme’s colours, fonts and spacing",
+    "discoverMovedTitle": "Community themes live in the Marketplace",
+    "discoverMovedBody": "Themes now sit in the same catalogue as widgets, screens, bots and agents — with version history, credit to their creator, and the option to be free or priced in USDC.",
+    "browseMarketplace": "Browse themes",
+    "needsTier": "Renders fully on {tier}"
   }
 }

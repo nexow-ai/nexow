@@ -8,8 +8,6 @@ const { t } = useI18n({ useScope: 'global' })
 const { themesOpen } = useThemesPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('themes')
-const store = useThemes()
-const { sharedThemes, sharedLoaded } = store
 
 const {
   prefs, editingTheme, isEditingDirty,
@@ -48,16 +46,9 @@ function saveChanges() {
   if (editingTheme.value) updateUserTheme(editingTheme.value.id, prefs.value)
 }
 
-// Discover tab: load shared themes lazily. The install/uninstall interaction is
-// shared with the Marketplace panel's Themes tab (useSharedThemeInstall).
-const { installing, install, uninstall } = useSharedThemeInstall()
-async function loadDiscover() {
-  if (!store.sharedLoaded.value) {
-    await store.loadSharedThemes()
-  }
-}
-
-watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
+// Discover sends people to the marketplace's Themes shelf — one catalogue for
+// everything shareable, rather than a second list that drifts.
+const { openMarketplace } = useMarketplacePanel()
 </script>
 
 <template>
@@ -130,25 +121,23 @@ watch(tab, (v) => { if (v === 'discover') void loadDiscover() })
         </div>
       </div>
 
-      <!-- Discover: community marketplace -->
-      <div v-else class="min-h-0 flex-1 overflow-y-auto">
-        <div v-if="!sharedLoaded" class="flex items-center justify-center py-10">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
-        </div>
-        <div v-else-if="!sharedThemes.length" class="flex flex-col items-center gap-2 px-4 py-10 text-center">
-          <UIcon name="i-lucide-sparkles" class="size-10 text-dimmed opacity-50" />
-          <p class="text-sm text-dimmed">{{ t('themes.discoverEmpty') }}</p>
-        </div>
-        <div v-else class="flex flex-col gap-2 p-2">
-          <ThemesSharedThemeCard
-            v-for="shared in sharedThemes"
-            :key="shared.id"
-            :shared="shared"
-            :installing="installing === shared.id"
-            @install="install(shared.id)"
-            @uninstall="uninstall(shared.id)"
-          />
-        </div>
+      <!-- Discover: community themes now live in the ONE catalogue with everything
+           else — same cards, same lineage, same option to carry a price — so this
+           tab points there instead of keeping a second, diverging shelf. -->
+      <div v-else class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+        <span class="flex size-14 items-center justify-center rounded-2xl bg-primary/10">
+          <UIcon name="i-lucide-store" class="size-7 text-primary" />
+        </span>
+        <p class="text-sm font-semibold text-highlighted">{{ t('themes.discoverMovedTitle') }}</p>
+        <p class="max-w-[24rem] text-[12px] leading-snug text-muted">{{ t('themes.discoverMovedBody') }}</p>
+        <UButton
+          :label="t('themes.browseMarketplace')"
+          icon="i-lucide-store"
+          color="primary"
+          variant="soft"
+          size="sm"
+          @click="openMarketplace('theme')"
+        />
       </div>
 
       <!-- Save / Revert bar for unsaved edits to the theme under edit -->

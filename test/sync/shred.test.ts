@@ -204,6 +204,7 @@ function makeBundle(local: Record<string, string>): BackupBundle {
       state: [{ widgetId: 'w-free', state: { count: 3 } }],
       groups: [{ id: 'glib-1', title: 'Pair', layout: 'mosaic', members: [], createdAt: 3, updatedAt: 4 }],
       usage: [{ id: 'u-1', tokens: 123 }],
+      notices: [{ id: 'n-1', at: 9, level: 'success', kind: 'achievement', source: 'reputation', title: 'Badge unlocked' }],
       thumbnails: [{ id: 'w-free', dataUrl: 'data:image/jpeg;base64,AAA', updatedAt: 5 }],
       screenLibrary: [
         {
@@ -282,6 +283,9 @@ describe('bundleToDocs', () => {
     expect(find('state', 'w-free')?.data).toEqual(bundle.widgets.state[0])
     expect(find('group', 'glib-1')?.data).toEqual(bundle.widgets.groups[0])
     expect(find('usage', 'u-1')?.data).toEqual(bundle.widgets.usage![0])
+    // The account's platform-notice history has to survive a privacy-mode move —
+    // it is the only copy of every badge and alert the user was ever shown.
+    expect(find('notice', 'n-1')?.data).toEqual(bundle.widgets.notices![0])
     expect(find('thumbnail', 'w-free')?.data).toEqual(bundle.widgets.thumbnails![0])
     expect(find('screen-lib', 'slib-1')?.data).toEqual(bundle.widgets.screenLibrary![0])
     expect(find('workspace-lib', 'wlib-1')?.data).toEqual(bundle.widgets.workspaceLibrary![0])
@@ -301,7 +305,7 @@ describe('bundleToDocs', () => {
     // widget logs are device telemetry: no collection carries them
     expect(new Set(writes.map((w) => w.collection))).toEqual(
       new Set([
-        'widget', 'library', 'link', 'state', 'group', 'usage', 'thumbnail',
+        'widget', 'library', 'link', 'state', 'group', 'usage', 'notice', 'thumbnail',
         'screen-lib', 'workspace-lib',
         'workspaces', 'screen', 'settings', 'connection'
       ])
@@ -343,6 +347,7 @@ describe('bundleToDocs', () => {
     expect(out.widgets.state).toEqual(bundle.widgets.state)
     expect(out.widgets.groups).toEqual(bundle.widgets.groups)
     expect(out.widgets.usage).toEqual(bundle.widgets.usage)
+    expect(out.widgets.notices).toEqual(bundle.widgets.notices)
     expect(out.widgets.thumbnails).toEqual(bundle.widgets.thumbnails)
     expect(out.widgets.screenLibrary).toEqual(bundle.widgets.screenLibrary)
     expect(out.widgets.workspaceLibrary).toEqual(bundle.widgets.workspaceLibrary)

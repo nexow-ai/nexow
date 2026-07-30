@@ -80,6 +80,8 @@ export interface PostCardPost {
   body: string | null
   kind: string
   artifact: unknown
+  /** Audience tier; absent on pre-0078 snapshots (treated as 'public'). */
+  visibility?: string | null
   like_count: number
   comment_count: number
   install_count: number
@@ -116,4 +118,14 @@ export type ProfileNotification = Database['public']['Tables']['profile_notifica
 // A notification joined to the acting user (fetched + merged, like comments).
 export interface CommunityNotification extends ProfileNotification {
   actor: CommentAuthor | null
+}
+
+// A connection request (0091) joined to the OTHER participant — the requester on
+// an incoming row, the recipient on an outgoing one — so a card renders without
+// the caller knowing which side of the pair it is looking at.
+export type ProfileConnectionRequestRow =
+  Database['public']['Tables']['profile_connection_requests']['Row']
+
+export interface ConnectionRequest extends ProfileConnectionRequestRow {
+  person: (CommentAuthor & { id: string }) | null
 }

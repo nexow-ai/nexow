@@ -10,6 +10,11 @@ import { backingStore } from '~/utils/persistence/windowScope'
 
 const initializedKeys = new Set<string>()
 
+/** Vitest-only: drop init guards so each case can re-bind and re-read storage. */
+export function __resetPersistedStateBindingsForTests(): void {
+  initializedKeys.clear()
+}
+
 function bindPersistence<T>(
   key: string,
   state: Ref<T>,

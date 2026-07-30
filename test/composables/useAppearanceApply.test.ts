@@ -14,6 +14,7 @@ const colorModeState = reactive({ value: 'light', preference: 'system' })
 mockNuxtImport('useColorMode', () => () => colorModeState)
 
 import { useAppearance, __resetAppearanceApplyLayer } from '~/composables/settings/useAppearance'
+import { setPremiumUi, PREMIUM_UI_CACHE_KEY } from '~/billing/entitlements'
 
 let api: ReturnType<typeof useAppearance>
 const Harness = defineComponent({
@@ -29,6 +30,7 @@ describe('useAppearance apply layer lifecycle', () => {
   beforeEach(() => {
     __resetAppearanceApplyLayer()
     localStorage.clear()
+    setPremiumUi(false)
   })
 
   it('injects a <style> element on init and keeps it in sync with prefs', async () => {
@@ -56,6 +58,9 @@ describe('useAppearance apply layer lifecycle', () => {
   })
 
   it('toggles nexow-gradient-accent on <html> when a gradient accent is selected', async () => {
+    // Gradients are a Supporter feature (the "second accent colour" on the plans
+    // card), so the apply layer only paints one for an entitled account.
+    setPremiumUi(true)
     await mountSuspended(Harness)
     api.prefs.value.themes.light.accent = { type: 'gradient', name: 'aurora' }
     await nextTick()
@@ -67,5 +72,60 @@ describe('useAppearance apply layer lifecycle', () => {
     await nextTick()
     expect(document.documentElement.classList.contains('nexow-gradient-accent')).toBe(false)
     expect(document.documentElement.dataset.nexowGradient).toBeUndefined()
+  })
+})
+
+// The apply layer is where prefs become pixels, so it's also where the premium
+// gate has to bite — including for looks that arrive from outside the editor
+// (an installed marketplace theme, an imported bundle).
+describe('useAppearance premium gating', () => {
+  beforeEach(() => {
+    __resetAppearanceApplyLayer()
+    localStorage.clear()
+    setPremiumUi(false)
+  })
+
+  it('effectivePrefs hides premium fields from an unentitled account', async () => {
+    await mountSuspended(Harness)
+    api.prefs.value.canvasPattern = 'crosshatch'
+    api.prefs.value.canvasAurora = true
+    api.prefs.value.logo = 'account'
+    await nextTick()
+
+    expect(api.effectivePrefs.value.canvasPattern).toBe('dots')
+    expect(api.effectivePrefs.value.canvasAurora).toBe(false)
+    expect(api.effectivePrefs.value.logo).toBe('short')
+    // The saved prefs are untouched — this is a render-time downgrade only.
+    expect(api.prefs.value.canvasPattern).toBe('crosshatch')
+    expect(api.prefs.value.logo).toBe('account')
+  })
+
+  it('reveals the same fields the moment the plan entitles them', async () => {
+    await mountSuspended(Harness)
+    api.prefs.value.canvasPattern = 'noise'
+    api.prefs.value.canvasAurora = true
+    await nextTick()
+    expect(api.effectivePrefs.value.canvasPattern).toBe('dots')
+
+    setPremiumUi(true)
+    await nextTick()
+    expect(api.effectivePrefs.value.canvasPattern).toBe('noise')
+    expect(api.effectivePrefs.value.canvasAurora).toBe(true)
+  })
+
+  it('mirrors the entitlement to localStorage for the pre-Vue boot splash', () => {
+    setPremiumUi(true)
+    expect(localStorage.getItem(PREMIUM_UI_CACHE_KEY)).toBe('1')
+    setPremiumUi(false)
+    expect(localStorage.getItem(PREMIUM_UI_CACHE_KEY)).toBe('0')
+  })
+
+  it('emits the canvas cell token only for a non-default scale (free for everyone)', async () => {
+    await mountSuspended(Harness)
+    expect(styleEl()!.textContent).not.toContain('--nexow-canvas-cell')
+
+    api.prefs.value.canvasPatternScale = 'xl'
+    await nextTick()
+    expect(styleEl()!.textContent).toContain('--nexow-canvas-cell:48px')
   })
 })

@@ -2,7 +2,7 @@
   "marketplace": {
     "title": "Marketplace",
     "close": "Close marketplace",
-    "searchPlaceholder": "Search widgets, tags, creators…",
+    "searchPlaceholder": "Search the marketplace, tags, creators…",
     "sortLabel": "Sort by",
     "connectorLabel": "Connector",
     "allConnectors": "All connectors",
@@ -15,11 +15,13 @@
       "widget": "No widgets match — try another category or search.",
       "screen": "No screens match — try another category or search.",
       "workspace": "No workspaces match — try another category or search.",
-      "bot": "No bots match — try another category or search."
+      "bot": "No bots match — try another category or search.",
+      "agent": "No agents match — try another category or search.",
+      "theme": "No themes match — try another category or search."
     },
-    "loadMore": "Show more widgets",
+    "loadMore": "Show more",
     "publish": {
-      "title": "Publish {name}",
+      "title": "Share {name}",
       "summaryScreen": "{widgets} widgets on this screen",
       "summaryWorkspace": "{screens} screens · {widgets} widgets",
       "summaryWidget": "Publishes this widget's active version",
@@ -37,10 +39,63 @@
       "bodyPlaceholder": "Optional note for the feed post…",
       "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
       "botPrivacyNote": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
-      "publish": "Publish",
-      "publishUpdate": "Publish update",
-      "failed": "Couldn’t publish that asset",
-      "published": "Published as v{version}"
+      "publish": "Share",
+      "publishUpdate": "Share update",
+      "failed": "Couldn’t share that",
+      "published": "Shared as v{version}",
+      "whereTitle": "Where it goes",
+      "priceTitle": "What it costs",
+      "detailsTitle": "How people find it",
+      "toMarketplace": "Listed in the Marketplace",
+      "toMarketplaceHint": "Anyone can find it, see who made it, and install it.",
+      "feedUnsupported": "The community feed has no card for this yet — it will still be listed in the Marketplace.",
+      "feedPaid": "Paid listings aren’t announced on the feed: a feed post installs in one tap, which is the wrong door for something people pay for.",
+      "free": "Free",
+      "paid": "Paid",
+      "freeHint": "Anyone can install it at no cost. You can add a price later from Marketplace → Mine.",
+      "priceLabel": "Price",
+      "priceHint": "Buyers pay {price} straight to your wallet. No escrow, no platform cut.",
+      "pricePlaceholderHint": "Set what one install costs. Most creators start between 5 and 50 USDC.",
+      "payoutLabel": "Paid to",
+      "payoutPlaceholder": "Your Solana address",
+      "payoutHint": "Connect Phantom or paste the Solana address that should receive your sales.",
+      "payoutInvalid": "That doesn’t look like a Solana address.",
+      "payoutReady": "Sales land at {address}.",
+      "payoutSummary": "{price} per install → {address}",
+      "connectWallet": "Connect Phantom",
+      "error": {
+        "failed": "Couldn’t share that",
+        "noWallet": "Add a payout wallet before setting a price",
+        "notSignedIn": "Sign in to share"
+      },
+      "privacy": {
+        "widget": "Published widgets are public. Your prompts and chat history are never included — only the active version’s code.",
+        "screen": "Published screens are public. Private credentials and chat history are never included.",
+        "workspace": "Published workspaces are public. Private credentials and chat history are never included.",
+        "bot": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
+        "agent": "Published agents are public. Your cloud connections, the agent’s memory and your unattended-trading consent never travel — installers wire in their own.",
+        "theme": "Published themes are public. A theme carries only colours, fonts and spacing — nothing about your account."
+      },
+      "savedCopy": "A copy was saved to your Library — that’s what keeps this listing’s version history.",
+      "review": "Review",
+      "subcategoryLabel": "Subcategory",
+      "subcategoryPlaceholder": "e.g. options flow",
+      "mediaTitle": "How it looks",
+      "mediaHint": "Screenshots and a demo clip, by link. Up to 8 — the first one is the cover.",
+      "mediaLabel": "Image or video URL",
+      "mediaPlaceholder": "https://…",
+      "mediaAdd": "Add",
+      "mediaRemove": "Remove",
+      "mediaInvalid": "That needs to be an https link to an image or a video.",
+      "confirm": {
+        "listed": "It goes live in the Marketplace, where anyone can find and install it.",
+        "free": "It is free — anyone can install it at no cost.",
+        "price": "Buyers pay {price} straight to your wallet ({address}).",
+        "permanent": "Published versions are permanent: you can unlist one, but never edit or delete it.",
+        "feed": "A post announcing it goes to the community feed.",
+        "credit": "It is credited as a remake of {'@'}{name}’s work.",
+        "noEscrow": "Payments settle on Solana, wallet to wallet. There is no escrow and no refund button."
+      }
     },
     "history": {
       "title": "Asset history",
@@ -63,7 +118,8 @@
       "workspace": "Workspaces",
       "bot": "Bots",
       "agent": "Agents",
-      "theme": "Themes"
+      "theme": "Themes",
+      "mine": "Mine"
     },
     "addScreen": "Add screen",
     "addWorkspace": "Add workspace",
@@ -72,12 +128,151 @@
     "botNeedsSetup": "Installs paused — add your own connection to run it",
     "botAdded": "Bot added to your fleet, paused — review it in the Bots panel",
     "botAddFailed": "Couldn't add that bot — sign in and try again",
-    "agentsSoon": {
-      "badge": "Coming soon",
-      "title": "The agent marketplace is on its way",
-      "body": "Soon you'll be able to publish your autonomous agents here and install ones the community shares — with the same lineage and credit trail as widgets and bots."
-    },
     "remakeOf": "Remake of {'@'}{name}",
-    "emptyLegacy": "No widgets match — try another category or search."
+    "emptyLegacy": "No widgets match — try another category or search.",
+    "free": "Free",
+    "priceAll": "Any price",
+    "priceOnlyPaid": "Paid",
+    "owned": "Owned",
+    "buyFor": "Buy · {price}",
+    "buyShort": "Buy",
+    "lockedHint": "Pay the creator directly in USDC to unlock and install",
+    "addAgent": "Add agent",
+    "addTheme": "Add theme",
+    "agentContents": "AI agent · {n} of 6 wired",
+    "agentNeedsSetup": "Installs undeployed — connect your own accounts to run it",
+    "agentAdded": "Agent added to your panel, undeployed — open Agents to review it",
+    "agentAddFailed": "Couldn’t add that agent — sign in and try again",
+    "themeContents": "Appearance theme",
+    "themeAdded": "Theme added to your library — apply it from the Themes panel",
+    "themeAddFailed": "Couldn’t add that theme — you may be at the theme limit",
+    "buy": {
+      "title": "Complete your purchase",
+      "by": "by {'@'}{name}",
+      "pay": "Pay {price}",
+      "finish": "Finish purchase",
+      "connect": "Connect",
+      "change": "Change",
+      "payingFrom": "Paying from",
+      "notConnected": "No wallet connected",
+      "needPhantom": "You’ll need a Solana wallet",
+      "needPhantomBody": "Purchases are paid in USDC from your own wallet. Phantom is free and takes about a minute to set up.",
+      "getPhantom": "Get Phantom",
+      "directPay": "{price} goes straight from your wallet to {address}.",
+      "noFees": "Nexow takes no cut and never holds your funds. You pay the Solana network fee (a fraction of a cent).",
+      "verifying": "Confirming on Solana — this usually takes a couple of seconds.",
+      "paidTitle": "Payment sent",
+      "paidBody": "Your money is safe: the transaction is signed and recorded here. Finish the purchase to unlock it — you won’t be charged twice.",
+      "doneTitle": "It’s yours",
+      "doneBody": "{title} is unlocked and installing now. Every future version from this creator is included.",
+      "viewTx": "View transaction",
+      "stage": {
+        "connect": "Wallet",
+        "pay": "Pay",
+        "verify": "Confirm",
+        "done": "Done"
+      },
+      "errors": {
+        "failed": "Something went wrong — nothing was charged.",
+        "noWallet": "No Solana wallet found. Install Phantom and try again.",
+        "rejected": "You cancelled the payment in your wallet — nothing was charged.",
+        "insufficient": "Not enough USDC in that wallet. Top it up and try again.",
+        "noTokenAccount": "That wallet has never held USDC. Add some and try again.",
+        "network": "Couldn’t reach Solana. Check your connection and try again.",
+        "notSignedIn": "Sign in to buy from the marketplace.",
+        "orderFailed": "Couldn’t open this purchase. The listing may have changed — reopen it.",
+        "verifyFailed": "Couldn’t confirm the payment yet. Your transaction is saved — press Finish purchase to retry.",
+        "stillPending": "Solana hasn’t confirmed it yet. Your transaction is saved — press Finish purchase in a moment.",
+        "memoMismatch": "That transaction doesn’t match this purchase.",
+        "wrongMint": "That payment wasn’t in USDC.",
+        "wrongRecipient": "That payment didn’t reach the creator’s wallet.",
+        "underpaid": "The amount sent was less than the price.",
+        "signatureUsed": "That transaction already paid for another purchase.",
+        "failedOnChain": "The transaction failed on Solana — nothing was charged."
+      }
+    },
+    "mine": {
+      "listings": "Listings",
+      "purchases": "Purchases",
+      "earned": "Earned",
+      "sales": "Sales",
+      "installs": "Installs",
+      "noListings": "You haven’t shared anything yet",
+      "noListingsHint": "Share a widget, screen, workspace, bot, agent or theme and it shows up here with its installs and earnings.",
+      "noPurchases": "Nothing bought yet.",
+      "unlisted": "Hidden",
+      "unlist": "Hide",
+      "relist": "List again",
+      "editPrice": "Price",
+      "soldN": "{n} sold",
+      "pending": "Pending",
+      "editTitle": "Price of {name}",
+      "editBody": "Change what this version costs, or make it free. Anyone who already bought it keeps it.",
+      "willCost": "New installs pay {price}.",
+      "willBeFree": "Anyone can install it at no cost.",
+      "editNote": "Price and payout address are the only things you can change after publishing — everything else is frozen so history stays honest.",
+      "saved": "Listing updated",
+      "saveFailed": "Couldn’t update that listing"
+    },
+    "item": {
+      "title": "Listing",
+      "missing": "This listing isn’t available",
+      "missingHint": "It may have been removed, or the link may be incomplete.",
+      "unlisted": "The author has unlisted this version. It still works for anyone who already has it.",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied",
+      "livePreview": "Live",
+      "shot": "Screenshot {n}",
+      "lockedBadge": "Preview",
+      "install": "Install",
+      "installFailed": "Couldn’t install that",
+      "connects": "Connects to",
+      "viewCreator": "Creator",
+      "paysTo": "Your payment goes straight to {name}",
+      "explorer": "Explorer",
+      "published": "Published {date}",
+      "spec": {
+        "processor": "Strategy",
+        "schedule": "Runs",
+        "model": "Model",
+        "cadence": "Runs"
+      }
+    },
+    "seller": {
+      "title": "Set up selling",
+      "subtitle": "One signature, once — then you can price anything you publish.",
+      "needed": "Sign the seller terms first",
+      "neededHint": "Takes a moment, and only happens once.",
+      "setUp": "Set up",
+      "sign": "Sign with Phantom",
+      "showMessage": "Show what you’re signing",
+      "walletLabel": "Payout wallet",
+      "walletHint": "Every sale is paid to this address. You can point later listings somewhere else.",
+      "version": "Seller terms v{version}",
+      "terms": {
+        "direct": {
+          "title": "Buyers pay you directly",
+          "body": "USDC moves from their wallet to yours on Solana. Nexow never holds it."
+        },
+        "noCut": {
+          "title": "No cut, no fees",
+          "body": "You keep the full price. The buyer pays the network fee."
+        },
+        "final": {
+          "title": "Payments are final",
+          "body": "A settled transfer can’t be reversed. There is no chargeback and no refund button."
+        },
+        "public": {
+          "title": "Listings are public and permanent",
+          "body": "You can unlist a version, but published versions stay in the history that credits you."
+        }
+      },
+      "errors": {
+        "noWallet": "Phantom isn’t installed in this browser.",
+        "rejected": "You declined the signature.",
+        "notSignedIn": "Sign in to sell.",
+        "failed": "Couldn’t record that. Try again."
+      }
+    }
   }
 }

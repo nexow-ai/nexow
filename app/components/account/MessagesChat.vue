@@ -2,16 +2,21 @@
 // The 1:1 DM thread — the centrepiece of the Messages surface. Owns one
 // useCommunityMessages instance for the peer and keeps it live over Realtime.
 //
-// Beyond plain bubbles it does the "complete DM" work: day separators,
-// consecutive-message grouping, live presence in the header, a peer "typing…"
-// indicator, read receipts (Sent / Delivered / Seen) under the viewer's last
-// message, emoji reactions, and inline link + image rendering. Sending is gated
-// by the server's asymmetric rule (you can only message people who follow you);
-// when disallowed the composer is replaced by an inline hint.
+// Layout (day separators, consecutive-run grouping, body parsing) comes from
+// the shared chatRows helpers so this and the group thread stay one chat;
+// scrolling comes from useChatScroll, which only sticks to the bottom when the
+// reader is already there. On top of that this adds the 1:1-only work: live
+// presence, a peer "typing…" indicator, read receipts, and emoji reactions.
+// Sending is gated by the server's asymmetric rule (you can only message people
+// who follow you); when disallowed the composer is replaced by an inline hint.
 import { notify } from '~/utils/notify'
 import { canDm, type RelationPerson } from '~/composables/community/useCommunityContacts'
 import type { DirectMessage } from '~/composables/community/useCommunityMessages'
 import { useDmPresence } from '~/composables/community/useDmPresence'
+import { useChatScroll } from '~/composables/community/useChatScroll'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
+import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
+import { buildChatRows, dayKey } from '~/utils/community/chatRows'
 
 const props = defineProps<{ peer: RelationPerson, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -20,15 +25,17 @@ const { t, locale } = useI18n()
 const auth = useAuth()
 const { isOnline } = useDmPresence()
 const {
-  messages, reactions, loading, sending, peerTyping,
-  loadFor, send, toggleReaction, notifyTyping, startRealtime, stopRealtime
+  messages, reactions, loading, loadingMore, hasMore, sending, peerTyping,
+  loadFor, loadOlder, send, toggleReaction, notifyTyping, startRealtime, stopRealtime
 } = useCommunityMessages()
-
-const REACTION_EMOJI = ['👍', '❤️', '😂', '🔥', '🙏', '😮']
+const { el: listEl, atBottom, onScroll, scrollToBottom, follow, prepend } = useChatScroll()
+const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
 
 const draft = ref('')
-const listEl = ref<HTMLElement | null>(null)
 const uid = computed(() => auth.userId.value)
+// Which bubble (if any) has its reaction picker open — keeps that bubble's
+// hover bar pinned while the popover is up and the pointer is away.
+const pickerFor = ref<string | null>(null)
 
 const allowed = computed(() => canDm(props.peer))
 const online = computed(() => isOnline(props.peer.id))
@@ -38,11 +45,17 @@ function peerName(): string {
   return props.peer.display_name || props.peer.username || t('account.messages.unnamed')
 }
 
-// ── Day + grouping ──────────────────────────────────────────────────────────
-function dayKey(iso: string): string {
-  const d = new Date(iso)
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
-}
+// ── Rows ────────────────────────────────────────────────────────────────────
+// History that predates the open shouldn't fly in — only lines that land while
+// the thread is on screen animate.
+const openedAt = Date.now()
+
+const rows = computed(() => buildChatRows<DirectMessage>(
+  messages.value,
+  (m) => ({ id: m.id, senderId: m.sender_id, createdAt: m.created_at, body: m.body }),
+  { viewerId: uid.value, openedAt }
+))
+
 function dayLabel(iso: string): string {
   const d = new Date(iso)
   const now = new Date()
@@ -53,34 +66,6 @@ function dayLabel(iso: string): string {
   if (key === dayKey(yst.toISOString())) return t('account.messages.yesterday')
   return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }).format(d)
 }
-
-const GROUP_GAP_MS = 5 * 60_000
-
-type Row =
-  | { kind: 'date', id: string, label: string }
-  | { kind: 'msg', id: string, m: DirectMessage, mine: boolean, firstOfGroup: boolean, lastOfGroup: boolean }
-
-const rows = computed<Row[]>(() => {
-  const out: Row[] = []
-  const list = messages.value
-  let lastDay = ''
-  for (let i = 0; i < list.length; i++) {
-    const m = list[i]!
-    const day = dayKey(m.created_at)
-    if (day !== lastDay) {
-      out.push({ kind: 'date', id: `d-${day}`, label: dayLabel(m.created_at) })
-      lastDay = day
-    }
-    const prev = list[i - 1]
-    const next = list[i + 1]
-    const samePrev = !!prev && prev.sender_id === m.sender_id && dayKey(prev.created_at) === day
-      && Date.parse(m.created_at) - Date.parse(prev.created_at) < GROUP_GAP_MS
-    const sameNext = !!next && next.sender_id === m.sender_id && dayKey(next.created_at) === day
-      && Date.parse(next.created_at) - Date.parse(m.created_at) < GROUP_GAP_MS
-    out.push({ kind: 'msg', id: m.id, m, mine: m.sender_id === uid.value, firstOfGroup: !samePrev, lastOfGroup: !sameNext })
-  }
-  return out
-})
 
 // ── Read receipt on the viewer's last sent message ──────────────────────────
 const lastMine = computed(() => {
@@ -100,81 +85,69 @@ const receipt = computed<{ label: string, seen: boolean } | null>(() => {
 
 // ── Reactions ───────────────────────────────────────────────────────────────
 interface ReactionChip { emoji: string, count: number, mine: boolean }
-function reactionsFor(id: string): ReactionChip[] {
-  const list = reactions.value[id] ?? []
-  const map = new Map<string, ReactionChip>()
-  for (const r of list) {
-    const chip = map.get(r.emoji) ?? { emoji: r.emoji, count: 0, mine: false }
-    chip.count += 1
-    if (r.user_id === uid.value) chip.mine = true
-    map.set(r.emoji, chip)
+
+/** Aggregated chips per message id, built once per reaction change. */
+const chipsByMessage = computed<Record<string, ReactionChip[]>>(() => {
+  const out: Record<string, ReactionChip[]> = {}
+  for (const [messageId, list] of Object.entries(reactions.value)) {
+    const map = new Map<string, ReactionChip>()
+    for (const r of list) {
+      const chip = map.get(r.emoji) ?? { emoji: r.emoji, count: 0, mine: false }
+      chip.count += 1
+      if (r.user_id === uid.value) chip.mine = true
+      map.set(r.emoji, chip)
+    }
+    if (map.size) out[messageId] = [...map.values()]
   }
-  return [...map.values()]
-}
+  return out
+})
+
 function onReact(id: string, emoji: string) {
   void toggleReaction(id, emoji)
 }
-
-// ── Inline link + image rendering ───────────────────────────────────────────
-interface Segment { type: 'text' | 'link', value: string }
-const URL_RE = /(https?:\/\/[^\s]+)/g
-function segments(body: string): Segment[] {
-  const out: Segment[] = []
-  let last = 0
-  for (const match of body.matchAll(URL_RE)) {
-    const start = match.index ?? 0
-    if (start > last) out.push({ type: 'text', value: body.slice(last, start) })
-    out.push({ type: 'link', value: match[0] })
-    last = start + match[0].length
-  }
-  if (last < body.length) out.push({ type: 'text', value: body.slice(last) })
-  return out.length ? out : [{ type: 'text', value: body }]
-}
-function imageUrls(body: string): string[] {
-  return [...body.matchAll(URL_RE)].map((m) => m[0]).filter((u) => /\.(png|jpe?g|gif|webp|avif)(\?[^\s]*)?$/i.test(u))
+function onPickReaction(id: string, emoji: string) {
+  onReact(id, emoji)
+  pickerFor.value = null
 }
 
-// ── Time ────────────────────────────────────────────────────────────────────
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('account.messages.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString(locale.value)
-}
 function clockTime(value: string): string {
   return new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
 // ── Compose ─────────────────────────────────────────────────────────────────
-function scrollToBottom() {
-  nextTick(() => {
-    const el = listEl.value
-    if (el) el.scrollTop = el.scrollHeight
-  })
+async function sendBody(body: string): Promise<boolean> {
+  const clean = body.trim()
+  if (!clean || sending.value) return false
+  const { error } = await send(clean)
+  if (error) {
+    notify({ level: 'error', title: t('account.messages.sendFailed') })
+    return false
+  }
+  // Your own message always pulls the view down, wherever you were reading.
+  scrollToBottom()
+  return true
 }
 
 async function onSend() {
   const body = draft.value.trim()
   if (!body || sending.value) return
   draft.value = ''
-  const { error } = await send(body)
-  if (error) {
-    draft.value = body
-    notify({ level: 'error', title: t('account.messages.sendFailed') })
-    return
-  }
-  scrollToBottom()
+  // Restore the draft so a failed send doesn't eat what was typed.
+  if (!await sendBody(body)) draft.value = body
+}
+
+/** Emoji land in the draft; a sticker IS the message, so it goes out at once. */
+function onPickCompose(value: string, kind: 'emoji' | 'sticker') {
+  if (kind === 'sticker') void sendBody(value)
+  else draft.value += value
 }
 
 function onInput() {
   notifyTyping()
+}
+
+function onLoadOlder() {
+  void prepend(() => loadOlder())
 }
 
 const statusText = computed(() => {
@@ -188,7 +161,9 @@ onMounted(async () => {
   scrollToBottom()
 })
 
-watch(() => [messages.value.length, peerTyping.value] as const, () => scrollToBottom())
+// New lines and typing pings follow the reader instead of yanking them down;
+// when they're up in the history the jump pill appears instead.
+watch(() => [messages.value.length, peerTyping.value] as const, () => follow())
 
 onBeforeUnmount(stopRealtime)
 </script>
@@ -236,133 +211,180 @@ onBeforeUnmount(stopRealtime)
       </NuxtLink>
     </div>
 
-    <!-- Messages -->
-    <div ref="listEl" class="dm-scanlines relative min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
-      <div class="relative z-[2]">
-        <p v-if="crt" class="dm-boot mb-2 font-mono text-[10px] text-dimmed">
-          {{ t('account.messages.secureChannel') }}
-        </p>
+    <!-- Messages. The scroller is absolutely filled inside a static wrapper so
+         the jump pill can hang over it without scrolling away. -->
+    <div class="relative min-h-0 flex-1">
+      <div
+        ref="listEl"
+        class="dm-scanlines absolute inset-0 overflow-y-auto px-3 pb-2.5 pt-8"
+        @scroll.passive="onScroll"
+      >
+        <div class="relative z-[2]">
+          <p v-if="crt" class="dm-boot mb-2 font-mono text-[10px] text-dimmed">
+            {{ t('account.messages.secureChannel') }}
+          </p>
 
-        <div v-if="loading && !messages.length" class="flex justify-center py-6">
-          <UIcon name="i-lucide-loader-circle" class="dm-glow size-5 animate-spin text-primary" />
-        </div>
+          <div v-if="loading && !messages.length" class="flex justify-center py-6">
+            <UIcon name="i-lucide-loader-circle" class="dm-glow size-5 animate-spin text-primary" />
+          </div>
 
-        <div v-else-if="!messages.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
-          <UIcon name="i-lucide-message-circle" class="dm-glow size-8 text-primary" />
-          <p class="text-sm text-muted">{{ t('account.messages.empty') }}</p>
-        </div>
+          <div v-else-if="!messages.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
+            <UIcon name="i-lucide-message-circle" class="dm-glow size-8 text-primary" />
+            <p class="text-sm text-muted">{{ t('account.messages.empty') }}</p>
+          </div>
 
-        <ul v-else class="flex flex-col gap-0.5">
-          <template v-for="row in rows" :key="row.id">
-            <!-- Day separator -->
-            <li v-if="row.kind === 'date'" class="my-2 flex items-center gap-2">
-              <span class="h-px flex-1 bg-border" />
-              <span class="dm-divider shrink-0">{{ row.label }}</span>
-              <span class="h-px flex-1 bg-border" />
-            </li>
+          <template v-else>
+            <!-- Older history. Without this the thread just began mid-sentence. -->
+            <div v-if="hasMore" class="mb-2 flex justify-center">
+              <UButton
+                icon="i-lucide-chevron-up"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                :loading="loadingMore"
+                @click="onLoadOlder"
+              >
+                {{ t('account.messages.loadOlder') }}
+              </UButton>
+            </div>
 
-            <!-- Message -->
-            <li
-              v-else
-              class="group/msg flex items-end gap-1.5"
-              :class="[row.mine ? 'justify-end' : 'justify-start', row.firstOfGroup ? 'mt-1.5' : '']"
-            >
-              <!-- Peer avatar rail (only on the last of a group) -->
-              <div v-if="!row.mine" class="w-6 shrink-0 self-end">
-                <UAvatar
-                  v-if="row.lastOfGroup"
-                  :src="peer.avatar_url ?? undefined"
-                  :alt="peerName()"
-                  size="3xs"
-                />
-              </div>
+            <ul class="flex flex-col gap-0.5">
+              <template v-for="row in rows" :key="row.id">
+                <!-- Day separator -->
+                <li v-if="row.kind === 'date'" class="my-2 flex items-center gap-2">
+                  <span class="h-px flex-1 bg-border" />
+                  <span class="dm-divider shrink-0">{{ dayLabel(row.at) }}</span>
+                  <span class="h-px flex-1 bg-border" />
+                </li>
 
-              <div class="relative flex max-w-[80%] flex-col" :class="row.mine ? 'items-end' : 'items-start'">
-                <!-- Reaction quick-bar (hover) -->
-                <div
-                  class="absolute -top-6 z-10 flex items-center gap-0.5 rounded-full border border-default bg-default/95 px-1 py-0.5 opacity-0 shadow-sm backdrop-blur transition group-hover/msg:opacity-100"
-                  :class="row.mine ? 'right-0' : 'left-0'"
+                <!-- Message -->
+                <li
+                  v-else
+                  class="group/msg flex items-end gap-1.5"
+                  :class="[row.mine ? 'justify-end' : 'justify-start', row.firstOfGroup ? 'mt-1.5' : '']"
                 >
-                  <button
-                    v-for="e in REACTION_EMOJI"
-                    :key="e"
-                    type="button"
-                    class="rounded-full px-0.5 text-sm leading-none transition hover:scale-125"
-                    :aria-label="t('account.messages.react', { emoji: e })"
-                    @click="onReact(row.m.id, e)"
-                  >{{ e }}</button>
-                </div>
+                  <!-- Peer avatar rail (only on the last of a group) -->
+                  <div v-if="!row.mine" class="flex w-6 shrink-0 justify-center self-end">
+                    <UAvatar
+                      v-if="row.lastOfGroup"
+                      :src="peer.avatar_url ?? undefined"
+                      :alt="peerName()"
+                      size="3xs"
+                    />
+                  </div>
 
-                <div class="dm-bubble dm-bubble-in" :class="row.mine ? 'dm-bubble-me' : 'dm-bubble-them'">
-                  <p class="whitespace-pre-wrap">
-                    <template v-for="(seg, i) in segments(row.m.body)" :key="i">
-                      <a
-                        v-if="seg.type === 'link'"
-                        :href="seg.value"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="underline decoration-current/40 underline-offset-2 hover:decoration-current"
-                      >{{ seg.value }}</a>
-                      <template v-else>{{ seg.value }}</template>
-                    </template>
-                  </p>
-                  <a
-                    v-for="img in imageUrls(row.m.body)"
-                    :key="img"
-                    :href="img"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="mt-1.5 block overflow-hidden rounded-lg border border-current/10"
-                  >
-                    <img :src="img" alt="" class="max-h-52 w-full object-cover" loading="lazy">
-                  </a>
-                </div>
+                  <div class="relative flex max-w-[80%] flex-col" :class="row.mine ? 'items-end' : 'items-start'">
+                    <!-- Reaction quick-bar. Hidden bars keep pointer-events off
+                         so they can't swallow clicks on the message above. -->
+                    <div
+                      class="absolute -top-6 z-20 flex items-center gap-0.5 rounded-full border border-default bg-default/95 px-1 py-0.5 shadow-sm backdrop-blur transition group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+                      :class="[
+                        row.mine ? 'right-0' : 'left-0',
+                        pickerFor === row.entry.id ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+                      ]"
+                    >
+                      <button
+                        v-for="e in QUICK_REACTIONS"
+                        :key="e"
+                        type="button"
+                        class="rounded-full px-0.5 text-sm leading-none transition hover:scale-125"
+                        :aria-label="t('account.messages.react', { emoji: e })"
+                        @click="onReact(row.entry.id, e)"
+                      >{{ e }}</button>
+                      <span class="mx-0.5 h-3.5 w-px bg-border" />
+                      <AccountMessagesEmojiPicker
+                        :open="pickerFor === row.entry.id"
+                        :stickers="false"
+                        side="top"
+                        :align="row.mine ? 'end' : 'start'"
+                        @update:open="pickerFor = $event ? row.entry.id : null"
+                        @select="onPickReaction(row.entry.id, $event)"
+                      >
+                        <button
+                          type="button"
+                          class="flex size-4 items-center justify-center rounded-full text-dimmed transition hover:text-default"
+                          :aria-label="t('account.messages.emoji.more')"
+                        >
+                          <UIcon name="i-lucide-smile-plus" class="size-3.5" />
+                        </button>
+                      </AccountMessagesEmojiPicker>
+                    </div>
 
-                <!-- Reaction chips -->
-                <div v-if="reactionsFor(row.m.id).length" class="mt-0.5 flex flex-wrap gap-0.5" :class="row.mine ? 'justify-end' : ''">
-                  <button
-                    v-for="chip in reactionsFor(row.m.id)"
-                    :key="chip.emoji"
-                    type="button"
-                    class="flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[11px] leading-tight transition"
-                    :class="chip.mine ? 'border-primary/60 bg-primary/10 text-primary' : 'border-default bg-elevated text-muted hover:text-default'"
-                    @click="onReact(row.m.id, chip.emoji)"
-                  >
-                    <span>{{ chip.emoji }}</span>
-                    <span class="tabular-nums">{{ chip.count }}</span>
-                  </button>
-                </div>
+                    <AccountMessagesBubble
+                      :content="row.content"
+                      :mine="row.mine"
+                      :tail="row.lastOfGroup"
+                      :mid="!row.firstOfGroup"
+                      :animate="row.animate"
+                      @media-load="follow"
+                    />
 
-                <!-- Timestamp on the last of a group -->
-                <span
-                  v-if="row.lastOfGroup"
-                  class="mt-0.5 font-mono text-[9.5px] tabular-nums text-dimmed"
-                >{{ clockTime(row.m.created_at) }}</span>
-              </div>
-            </li>
+                    <!-- Reaction chips, tucked over the bubble's bottom edge.
+                         `relative` is load-bearing: .dm-bubble is positioned, so
+                         a static chip row would paint under the bubble. -->
+                    <div
+                      v-if="chipsByMessage[row.entry.id]"
+                      class="relative -mt-1 flex flex-wrap gap-0.5"
+                      :class="row.mine ? 'justify-end' : ''"
+                    >
+                      <button
+                        v-for="chip in chipsByMessage[row.entry.id]"
+                        :key="chip.emoji"
+                        type="button"
+                        class="flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[11px] leading-tight shadow-sm transition"
+                        :class="chip.mine ? 'border-primary/60 bg-primary/10 text-primary' : 'border-default bg-default text-muted hover:text-default'"
+                        @click="onReact(row.entry.id, chip.emoji)"
+                      >
+                        <span>{{ chip.emoji }}</span>
+                        <span class="tabular-nums">{{ chip.count }}</span>
+                      </button>
+                    </div>
+
+                    <!-- Timestamp on the last of a group -->
+                    <span
+                      v-if="row.lastOfGroup"
+                      class="mt-0.5 font-mono text-[9.5px] tabular-nums text-dimmed"
+                    >{{ clockTime(row.entry.createdAt) }}</span>
+                  </div>
+                </li>
+              </template>
+
+              <!-- Read receipt -->
+              <li v-if="receipt" class="mt-0.5 flex justify-end pr-1">
+                <span class="flex items-center gap-0.5 font-mono text-[9.5px] uppercase tracking-wide" :class="receipt.seen ? 'text-primary' : 'text-dimmed'">
+                  <UIcon :name="receipt.seen ? 'i-lucide-check-check' : 'i-lucide-check'" class="size-3" />
+                  {{ receipt.label }}
+                </span>
+              </li>
+
+              <!-- Typing indicator -->
+              <li v-if="peerTyping" class="mt-1 flex items-end gap-1.5">
+                <div class="flex w-6 shrink-0 justify-center self-end">
+                  <UAvatar :src="peer.avatar_url ?? undefined" :alt="peerName()" size="3xs" />
+                </div>
+                <div class="dm-bubble dm-bubble-them dm-bubble-tail flex items-center gap-1 text-muted">
+                  <span class="dm-typing-dot" />
+                  <span class="dm-typing-dot" />
+                  <span class="dm-typing-dot" />
+                </div>
+              </li>
+            </ul>
           </template>
-
-          <!-- Read receipt -->
-          <li v-if="receipt" class="mt-0.5 flex justify-end pr-1">
-            <span class="flex items-center gap-0.5 font-mono text-[9.5px] uppercase tracking-wide" :class="receipt.seen ? 'text-primary' : 'text-dimmed'">
-              <UIcon :name="receipt.seen ? 'i-lucide-check-check' : 'i-lucide-check'" class="size-3" />
-              {{ receipt.label }}
-            </span>
-          </li>
-
-          <!-- Typing indicator -->
-          <li v-if="peerTyping" class="mt-1 flex items-end gap-1.5">
-            <div class="w-6 shrink-0 self-end">
-              <UAvatar :src="peer.avatar_url ?? undefined" :alt="peerName()" size="3xs" />
-            </div>
-            <div class="dm-bubble dm-bubble-them flex items-center gap-1 text-muted">
-              <span class="dm-typing-dot" />
-              <span class="dm-typing-dot" />
-              <span class="dm-typing-dot" />
-            </div>
-          </li>
-        </ul>
+        </div>
       </div>
+
+      <!-- Jump to latest — shown whenever the reader has scrolled away -->
+      <UButton
+        v-if="!atBottom && messages.length"
+        icon="i-lucide-arrow-down"
+        color="neutral"
+        variant="solid"
+        size="xs"
+        class="absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-full shadow-lg"
+        @click="scrollToBottom('smooth')"
+      >
+        {{ t('account.messages.jumpToLatest') }}
+      </UButton>
     </div>
 
     <!-- Composer -->
@@ -372,6 +394,16 @@ onBeforeUnmount(stopRealtime)
         {{ t('account.messages.needsMutual', { name: peerName() }) }}
       </p>
       <div v-else class="flex items-end gap-1.5">
+        <AccountMessagesEmojiPicker side="top" align="start" @select="onPickCompose">
+          <UButton
+            icon="i-lucide-smile-plus"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            square
+            :aria-label="t('account.messages.emoji.open')"
+          />
+        </AccountMessagesEmojiPicker>
         <UTextarea
           v-model="draft"
           :rows="1"

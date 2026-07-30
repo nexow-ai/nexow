@@ -15,6 +15,16 @@ const { prefs, setMode: setColorMode } = useAppearance()
 const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
 const { themesOpen } = useThemesPanel()
+const { restart: replayOnboarding } = useOnboarding()
+const { settingsOpen } = useSettings()
+const { tipsEnabled } = useTips()
+
+/** Replaying the tour needs the chrome to itself — the robot opens and closes the
+ *  panels as it goes, and it would immediately close this one anyway. */
+function replayTour() {
+  settingsOpen.value = false
+  replayOnboarding()
+}
 
 // --- color mode ---
 const colorModeItems = computed(() => [
@@ -112,6 +122,37 @@ async function test() {
       </div>
     </section>
 
+    <!-- Guided tour: meet NEXO again (AccountOnboardingTour hosts the flow) -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('account.onboarding.replay.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <p class="min-w-0 text-xs text-dimmed">{{ t('account.onboarding.replay.hint') }}</p>
+        <UButton
+          :label="t('account.onboarding.replay.action')"
+          icon="i-lucide-bot"
+          size="xs"
+          color="neutral"
+          variant="soft"
+          class="shrink-0"
+          @click="replayTour"
+        />
+      </div>
+    </section>
+
+    <!-- Product tips: periodic toasts; can be turned off from a tip, reactivated here -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.tips.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <div class="min-w-0">
+          <span class="text-xs text-muted">{{ t('settings.general.tips.enabled') }}</span>
+          <p class="text-xs text-dimmed">
+            {{ tipsEnabled ? t('settings.general.tips.hint') : t('settings.general.tips.reactivate') }}
+          </p>
+        </div>
+        <USwitch v-model="tipsEnabled" size="sm" class="mt-0.5 shrink-0" />
+      </div>
+    </section>
+
     <!-- Color mode; the full look (colors, fonts, radius, …) is themed in the Themes panel -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.mode') }}</div>
@@ -205,8 +246,8 @@ async function test() {
       </div>
     </section>
 
-    <!-- Install PWA -->
-    <SettingsInstall />
+    <!-- Install PWA moved to the "This device" tab, where it sits next to the
+         capabilities installing actually unlocks (push and badging on iOS). -->
 
     <!-- AI provider -->
     <section class="mb-3">

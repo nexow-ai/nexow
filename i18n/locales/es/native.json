@@ -1,0 +1,125 @@
+{
+  "native": {
+    "title": "Dispositivo",
+    "intro": "Lo que Nexow puede hacer con este dispositivo. Todo depende de tu navegador: la lista de abajo muestra exactamente qué admite.",
+    "notifications": {
+      "title": "Notificaciones",
+      "push": "Notificaciones push",
+      "pushHint": "Las alertas de bots y agentes llegan a este dispositivo aunque Nexow esté cerrado.",
+      "pushOn": "Este dispositivo está suscrito.",
+      "enable": "Activar",
+      "disable": "Desactivar",
+      "test": "Enviar una prueba",
+      "testSent": "Notificación de prueba enviada.",
+      "testFailed": "No se pudo entregar la notificación de prueba.",
+      "topics": "Enviarme",
+      "topic": {
+        "alerts": "Alertas de bots y agentes",
+        "messages": "Mensajes directos",
+        "community": "Me gusta, comentarios y seguidores",
+        "system": "Cuenta y facturación"
+      },
+      "blocked": {
+        "install": "Instala Nexow en tu pantalla de inicio primero: iOS solo permite notificaciones en apps instaladas.",
+        "denied": "Tu navegador está bloqueando las notificaciones de este sitio. Permítelas en la configuración del sitio y vuelve a intentarlo.",
+        "unsupported": "Este navegador no puede recibir notificaciones push.",
+        "unconfigured": "Este servidor de Nexow no tiene push configurado.",
+        "signedOut": "Inicia sesión para recibir notificaciones."
+      },
+      "local": "Avisos mientras Nexow está abierto",
+      "localHint": "Muestra una notificación cuando llega algo en una pestaña en segundo plano. Sin servidor de por medio."
+    },
+    "screen": {
+      "title": "Pantalla",
+      "keepAwake": "Mantener la pantalla encendida",
+      "keepAwakeHint": "Evita que la pantalla se atenúe con un panel abierto. Se apaga sola al salir.",
+      "keepAwakeActive": "Manteniendo la pantalla encendida.",
+      "landscape": "Fijar en horizontal",
+      "landscapeHint": "Fija la orientación para pantallas con muchos gráficos. Solo en apps instaladas.",
+      "lock": "Fijar",
+      "unlock": "Liberar",
+      "lockFailed": "Tu navegador solo lo permite en una app instalada o en pantalla completa."
+    },
+    "feedback": {
+      "title": "Respuesta táctil",
+      "haptics": "Vibración",
+      "hapticsHint": "Una vibración corta al tocar, mantener pulsado y en los errores.",
+      "shake": "Agitar para reportar un fallo",
+      "shakeHint": "Agita el teléfono para abrir el formulario de reporte.",
+      "shakeDenied": "Se denegó el acceso al sensor de movimiento. Permítelo en la configuración del sitio."
+    },
+    "tools": {
+      "title": "Herramientas",
+      "scan": "Escanear un código QR",
+      "scanHint": "Abre un enlace de Nexow apuntando la cámara.",
+      "invite": "Invitar desde contactos",
+      "inviteHint": "Elige a alguien de tu agenda: la invitación se redacta en tu propia app de correo.",
+      "inviteSubject": "Construyamos paneles juntos en Nexow",
+      "inviteBody": "Estoy usando Nexow para crear paneles de mercado en vivo. Creo que te gustará: {url}",
+      "inviteNoContact": "No se eligió ningún contacto.",
+      "nfc": "Compartir por NFC",
+      "nfcHint": "Escribe el enlace de tu perfil en una etiqueta NFC.",
+      "nfcWrite": "Escribir etiqueta",
+      "nfcWritten": "Etiqueta escrita.",
+      "nfcFailed": "No se pudo escribir esa etiqueta."
+    },
+    "voice": {
+      "start": "Dictar",
+      "stop": "Dejar de dictar",
+      "denied": "Se denegó el acceso al micrófono",
+      "network": "El dictado necesita conexión"
+    },
+    "scan": {
+      "title": "Escanear un código",
+      "hint": "Apunta la cámara a un código QR.",
+      "aim": "Mantén el código dentro del marco.",
+      "unsupported": "Este navegador no puede escanear códigos. Chrome en Android o Chrome de escritorio sí.",
+      "denied": "Se denegó el acceso a la cámara.",
+      "noCamera": "No se encontró ninguna cámara en este dispositivo.",
+      "inUse": "Otra app está usando la cámara.",
+      "external": "Este código apunta fuera de Nexow, así que no se abrió:",
+      "copy": "Copiar",
+      "again": "Escanear otra vez"
+    },
+    "capabilities": {
+      "title": "Qué admite este navegador",
+      "supported": "Disponible",
+      "unsupported": "No disponible",
+      "denied": "Bloqueado",
+      "prompt": "Preguntará",
+      "granted": "Permitido",
+      "installedOnly": "Instala primero",
+      "group": {
+        "alerts": "Alertas",
+        "capture": "Cámara y micrófono",
+        "sensors": "Sensores",
+        "data": "Archivos y compartir",
+        "system": "Sistema"
+      },
+      "cap": {
+        "push": "Notificaciones push",
+        "badge": "Insignia en el icono",
+        "haptics": "Vibración",
+        "motion": "Sensores de movimiento",
+        "geolocation": "Ubicación",
+        "orientationLock": "Bloqueo de orientación",
+        "nfc": "NFC",
+        "camera": "Cámara",
+        "microphone": "Micrófono",
+        "barcode": "Escaneo de QR y códigos de barras",
+        "speech": "Dictado por voz",
+        "fileSystem": "Guardar y abrir archivos",
+        "share": "Menú compartir",
+        "shareFiles": "Compartir archivos",
+        "clipboard": "Portapapeles",
+        "contacts": "Selector de contactos",
+        "storagePersist": "Almacenamiento protegido",
+        "wakeLock": "Mantener pantalla encendida",
+        "idle": "Detección de inactividad",
+        "network": "Tipo de conexión",
+        "backgroundSync": "Sincronización en segundo plano",
+        "periodicSync": "Sincronización periódica"
+      }
+    }
+  }
+}

@@ -6,6 +6,8 @@ export const COMMUNITY_ICON = 'i-lucide-share-2'
 // → Discover in following scope, 'people' → Discover with the search popover
 // open, 'messages'/'inbox' → the floating dock popups.
 export type CommunityOpenTarget = 'discover' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
+/** The You tab's fixed inner sections (boards add their own ids at runtime). */
+export type YouSection = 'feed' | 'inbox' | 'requests' | 'saved'
 
 let profileNavigationTimer: number | null = null
 
@@ -17,6 +19,11 @@ export function useCommunity() {
   // dashboard; CommunityPanel renders the slide-over.
   const profilePeekHandle = useState<string | null>('nexow-community-profile-peek', () => null)
   const communityActiveTab = useState<CommunityOpenTarget>('nexow-community-active-tab', () => 'discover')
+  // What the `community` query key should say — the active tab, except a narrowed
+  // Discover feed, which encodes its SCOPE ('following' / 'contacts'). CommunityPanel
+  // owns the value (only it knows the scope); the deep-link engine owns the URL, so
+  // there is exactly one writer per key.
+  const communityUrlTab = useState<string>('nexow-community-url-tab', () => 'discover')
   // Immersive mode: the open panel stretches over the whole app area instead of
   // the sidebar column so the media feed gets room to breathe.
   const communityExpanded = usePersistedBooleanState('nexow-community-expanded')
@@ -24,6 +31,13 @@ export function useCommunity() {
   // watches this to switch to Discover so the draft is visible.
   const composeRequested = useState('nexow-community-compose-request', () => 0)
   const targetTabRequest = useState<{ tab: CommunityOpenTarget, nonce: number } | null>('nexow-community-target-tab-request', () => null)
+  // "Open the You tab AT this section" intent. The You tab's inner tab is its own
+  // component state; this is the only channel outside surfaces (a notification
+  // row, a deep link) have to point at one. Nonce so repeat requests re-fire.
+  const youSectionRequest = useState<{ section: YouSection, nonce: number } | null>(
+    'nexow-community-you-section-request',
+    () => null
+  )
   const profileNavigationPending = useState('nexow-community-profile-navigation-pending', () => false)
   const profileNavigationHandle = useState<string | null>('nexow-community-profile-navigation-handle', () => null)
   const profileNavigation = {
@@ -41,6 +55,18 @@ export function useCommunity() {
     communityOpen.value = true
     communityActiveTab.value = tab
     targetTabRequest.value = { tab, nonce: Date.now() }
+  }
+
+  /** Open Community → You already scrolled to one of its sections. */
+  function openYouSection(section: YouSection) {
+    openCommunityTab('you')
+    youSectionRequest.value = { section, nonce: Date.now() }
+  }
+
+  /** The You tab clears the request once it has honoured it — otherwise the
+   *  next mount would replay a months-old intent and override the user's tab. */
+  function clearYouSectionRequest() {
+    youSectionRequest.value = null
   }
 
   function closeCommunity() {
@@ -106,13 +132,17 @@ export function useCommunity() {
   return {
     communityOpen,
     communityActiveTab,
+    communityUrlTab,
     communityExpanded,
     composeRequested,
     targetTabRequest: readonly(targetTabRequest),
+    youSectionRequest: readonly(youSectionRequest),
     profileNavigation,
     profilePeekHandle: readonly(profilePeekHandle),
     requestCompose,
     openCommunityTab,
+    openYouSection,
+    clearYouSectionRequest,
     closeCommunity,
     closeProfilePeek,
     clearProfileNavigation,

@@ -1,6 +1,34 @@
 {
   "tips": {
     "badge": "TIP",
+    "understood": "Understood",
+    "deactivate": {
+      "action": "Turn off tips",
+      "title": "Turn off tips?",
+      "description": "You won't see periodic product tips anymore. You can turn them back on anytime in Settings → General.",
+      "confirm": "Turn off",
+      "cancel": "Keep tips"
+    },
+    "categories": {
+      "canvas": "Canvas",
+      "widgets": "Widgets",
+      "panels": "Panels",
+      "chrome": "Chrome",
+      "screens": "Screens",
+      "library": "Library",
+      "marketplace": "Marketplace",
+      "community": "Community",
+      "bots": "Bots",
+      "agents": "Agents",
+      "copilot": "Copilot",
+      "connectors": "Connectors",
+      "themes": "Themes",
+      "shortcuts": "Shortcuts",
+      "privacy": "Privacy",
+      "settings": "Settings",
+      "developer": "Developer",
+      "fun": "Fun"
+    },
     "items": {
       "rightClick": {
         "title": "Right-click for more",

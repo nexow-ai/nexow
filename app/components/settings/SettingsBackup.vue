@@ -19,6 +19,8 @@ import {
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
+const { saveFile } = useFilePicker()
+const { launchedFile, claimLaunchedFile } = useLaunchedFile()
 
 const includeSecrets = ref(false)
 const passphrase = ref('')
@@ -53,12 +55,19 @@ async function exportNow() {
     if (includeSecrets.value) bundle = await sealBundleWithPassphrase(bundle, passphrase.value)
     const text = JSON.stringify(bundle, null, 2)
     const stamp = new Date(bundle.exportedAt).toISOString().slice(0, 10)
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `nexow-backup-${stamp}.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    // Real Save dialog where the browser has one (desktop Chromium), plain
+    // download everywhere else — see useFilePicker. A backup the user can put
+    // where they keep backups is worth more than one that lands in Downloads.
+    const outcome = await saveFile(text, {
+      suggestedName: `nexow-backup-${stamp}.json`,
+      mimeType: 'application/json',
+      extensions: ['.json'],
+      pickerId: 'nexow-backup'
+    })
+    // Cancelling the dialog is a decision, not an error — and the passphrase
+    // stays put so the user can hit Export again without retyping it.
+    if (outcome === 'cancelled') return
+    if (outcome === 'failed') throw new Error(t('settings.general.backup.exportFailed'))
     passphrase.value = ''
     passphrase2.value = ''
     notify({ level: 'success', title: t('settings.general.backup.exported') })
@@ -96,6 +105,27 @@ async function onFile(e: Event) {
     })
   }
 }
+
+// "Open with Nexow" on a backup file (manifest file_handlers → the launch
+// plugin) lands here: same confirm dialog as picking it by hand, so the restore
+// still costs a deliberate second click. Watched rather than read once, because
+// the OS can hand us a file while this tab is already open.
+watch(launchedFile, () => {
+  const file = claimLaunchedFile('backup')
+  if (!file) return
+  try {
+    pending.value = parseBundle(file.text)
+    importPassphrase.value = ''
+    importError.value = ''
+    confirmOpen.value = true
+  } catch (err) {
+    notify({
+      level: 'error',
+      title: t('settings.general.backup.importFailed'),
+      description: err instanceof Error ? err.message : String(err)
+    })
+  }
+}, { immediate: true })
 
 async function confirmImport() {
   if (!pending.value) return

@@ -6,9 +6,12 @@
 import { computed, ref } from 'vue'
 import { addUsageEvent, clearUsageEvents, getUsageEvents, type UsageEvent } from '~/account/usageDb'
 import { addUsage, zeroUsage } from '~/codegen/usage'
+import { registerCollectionApplier } from '~/sync/replicator'
 
 const _events = ref<UsageEvent[]>([])
 const _loaded = ref(false)
+// One registration per tab (the replicator keeps a single applier per collection).
+let _remoteApplierRegistered = false
 
 /**
  * Persist one generation's token spend. Fire-and-forget by design: accounting
@@ -30,6 +33,18 @@ export function useUsage() {
     if (!import.meta.client) return
     _events.value = await getUsageEvents()
     _loaded.value = true
+  }
+
+  // Cloud mode: usage events are per-account accounting, and the spend that matters
+  // most is often the OTHER device's (a phone generating a widget, or a background
+  // build). The events replicate as `usage` docs, but nothing re-read them — so an
+  // open Usage tab showed a total that stopped moving. Re-read only once something
+  // has loaded the list; the tab's own load() reads the fresh cache otherwise.
+  if (import.meta.client && !_remoteApplierRegistered) {
+    _remoteApplierRegistered = true
+    registerCollectionApplier('usage', () => {
+      if (_loaded.value) void load()
+    })
   }
 
   async function clear(): Promise<void> {

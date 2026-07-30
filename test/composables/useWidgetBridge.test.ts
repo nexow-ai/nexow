@@ -9,6 +9,7 @@ import { widgetTheme } from '~/widgets/theme'
 vi.mock('~/composables/connections/useConnections', () => ({
   useConnections: () => ({
     connections: { value: {} },
+    ensureLoaded: async () => {},
     runtimeConnFor: () => ({ providerId: 'binance', apiKey: 'k' })
   })
 }))
@@ -285,18 +286,22 @@ describe('useWidgetBridge', () => {
       hubUnsub.mockClear()
     })
 
-    const subscribe = (subId = 1) =>
+    // data:subscribe now awaits connectionsReady() before resolving (the fresh-tab
+    // race fix), so the hub opens on a following microtask — flush it before asserting.
+    const subscribe = async (subId = 1) => {
       h.bridge.onMessage(h.evt({ __nexow: true, type: 'data:subscribe', subId, params: { symbol: 'BTCUSDT', interval: '1h' } }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
 
-    it('opens one hub subscription per subscribe and tears it down on pause', () => {
-      subscribe(1)
+    it('opens one hub subscription per subscribe and tears it down on pause', async () => {
+      await subscribe(1)
       expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
       h.bridge.pauseData()
       expect(hubUnsub).toHaveBeenCalledTimes(1)
     })
 
-    it('re-subscribes and signals the widget (data:resume) on resume', () => {
-      subscribe(1)
+    it('re-subscribes and signals the widget (data:resume) on resume', async () => {
+      await subscribe(1)
       h.bridge.pauseData()
       hubSubscribeSpy.mockClear()
 
@@ -308,17 +313,17 @@ describe('useWidgetBridge', () => {
       )
     })
 
-    it('does not open an upstream for a subscribe that arrives while paused', () => {
+    it('does not open an upstream for a subscribe that arrives while paused', async () => {
       h.bridge.pauseData()
-      subscribe(1)
+      await subscribe(1)
       expect(hubSubscribeSpy).not.toHaveBeenCalled()
 
       h.bridge.resumeData()
       expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
     })
 
-    it('a double pause/resume is idempotent', () => {
-      subscribe(1)
+    it('a double pause/resume is idempotent', async () => {
+      await subscribe(1)
       h.bridge.pauseData()
       h.bridge.pauseData()
       expect(hubUnsub).toHaveBeenCalledTimes(1)

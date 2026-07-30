@@ -30,7 +30,7 @@ describe('connectionCatalog', () => {
 
   it('derives capabilities from trading boolean', () => {
     expect(getVenue('oanda')?.capabilities).toEqual(['trading', 'market_data'])
-    expect(getVenue('polygon_io')?.capabilities).toEqual(['market_data', 'economic_data', 'news'])
+    expect(getVenue('massive')?.capabilities).toEqual(['market_data', 'economic_data', 'news'])
     expect(getVenue('postgres')?.capabilities).toEqual(['db_sql'])
   })
 
@@ -46,26 +46,26 @@ describe('connectionCatalog', () => {
   it('the Trading filter shows tradeable venues only', () => {
     const trading = filterCatalog({ capabilities: ['trading'] })
     expect(trading.some((v) => v.id === 'oanda')).toBe(true)
-    expect(trading.some((v) => v.id === 'polygon_io')).toBe(false)
+    expect(trading.some((v) => v.id === 'massive')).toBe(false)
   })
 
   it('the Market data filter includes all data providers and trading venues', () => {
     const md = filterCatalog({ capabilities: ['market_data'] })
-    expect(md.some((v) => v.id === 'polygon_io')).toBe(true)
+    expect(md.some((v) => v.id === 'massive')).toBe(true)
     expect(md.some((v) => v.id === 'oanda')).toBe(true)
     expect(md.some((v) => v.id === 'postgres')).toBe(false)
   })
 
   it('the Economic data filter shows data-only feeds', () => {
     const data = filterCatalog({ capabilities: ['economic_data'] })
-    expect(data.some((v) => v.id === 'polygon_io')).toBe(true)
+    expect(data.some((v) => v.id === 'massive')).toBe(true)
     expect(data.some((v) => v.id === 'oanda')).toBe(false)
   })
 
   it('the News filter shows venues with news feeds', () => {
     const news = filterCatalog({ capabilities: ['news'], tab: 'finance' })
     expect(news.some((v) => v.id === 'alpha_vantage')).toBe(true)
-    expect(news.some((v) => v.id === 'polygon_io')).toBe(true)
+    expect(news.some((v) => v.id === 'massive')).toBe(true)
     expect(news.some((v) => v.id === 'finnhub')).toBe(true)
     expect(news.some((v) => v.id === 'eodhd')).toBe(true)
     expect(news.some((v) => v.id === 'oanda')).toBe(false)
@@ -110,7 +110,20 @@ describe('connectionCatalog', () => {
 
     it('the Socials tab includes social venues only', () => {
       const socials = filterCatalog({ tab: 'socials' })
-      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
+      for (const id of [
+        'telegram',
+        'twitter',
+        'youtube',
+        'discord',
+        'spotify',
+        'strava',
+        'reddit',
+        'hackernews',
+        'bluesky',
+        'mastodon',
+        'lemmy',
+        'devto'
+      ]) {
         expect(socials.some((v) => v.id === id), id).toBe(true)
       }
       expect(socials.some((v) => v.id === 'oanda')).toBe(false)
@@ -143,7 +156,7 @@ describe('connectionCatalog', () => {
       expect(getVenue('browserbase')?.capabilities).toEqual(['web_browser'])
     })
 
-    it('lists coming-soon browser, scraping, and search services with logos and banners', () => {
+    it('lists the browser, scraping, and search services available with logos and banners', () => {
       const expected: Array<{ id: string; capability: string }> = [
         { id: 'browser_use', capability: 'web_browser' },
         { id: 'steel', capability: 'web_browser' },
@@ -158,8 +171,8 @@ describe('connectionCatalog', () => {
       for (const { id, capability } of expected) {
         const v = getVenue(id)
         expect(v, id).toBeTruthy()
-        expect(v?.status, id).toBe('coming_soon')
-        expect(v?.available, id).toBe(false)
+        expect(v?.status, id).toBe('available')
+        expect(v?.available, id).toBe(true)
         expect(v?.capabilities, id).toEqual([capability])
         expect(v?.logoUrl, id).toBeTruthy()
         expect(v?.bannerLogoUrl, id).toBeTruthy()
@@ -178,24 +191,14 @@ describe('connectionCatalog', () => {
         'nager_date'
       ]
       const keyedAvailable = ['fred', 'nasa', 'openaq', 'guardian', 'data_gov']
-      const comingSoon = ['nominatim', 'opensky']
       const services = filterCatalog({ tab: 'services' })
 
-      for (const id of [...keylessAvailable, ...keyedAvailable]) {
+      for (const id of [...keylessAvailable, ...keyedAvailable, 'nominatim', 'opensky']) {
         const v = getVenue(id)
         expect(v, id).toBeTruthy()
         expect(v?.kind, id).toBe('service')
         expect(v?.status, id).toBe('available')
         expect(v?.available, id).toBe(true)
-        expect(v?.logoUrl, id).toBeTruthy()
-        expect(v?.bannerLogoUrl, id).toBeTruthy()
-        expect(services.some((s) => s.id === id), id).toBe(true)
-      }
-      for (const id of comingSoon) {
-        const v = getVenue(id)
-        expect(v, id).toBeTruthy()
-        expect(v?.status, id).toBe('coming_soon')
-        expect(v?.available, id).toBe(false)
         expect(v?.logoUrl, id).toBeTruthy()
         expect(v?.bannerLogoUrl, id).toBeTruthy()
         expect(services.some((s) => s.id === id), id).toBe(true)
@@ -219,14 +222,29 @@ describe('connectionCatalog', () => {
       expect(getVenue('youtube')?.capabilities).toEqual(['social_feed', 'social_search'])
       expect(getVenue('discord')?.capabilities).toEqual(['social_feed'])
       expect(getVenue('spotify')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('reddit')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('hackernews')?.capabilities).toEqual(['social_feed', 'social_search'])
+      // Bluesky's public AppView serves searchPosts to authenticated clients only,
+      // so it advertises the feed facet alone.
+      expect(getVenue('bluesky')?.capabilities).toEqual(['social_feed'])
+      expect(getVenue('mastodon')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('lemmy')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('devto')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('strava')?.capabilities).toEqual(['social_feed'])
     })
 
     it('marks the social venues available with a resolved logo and banner', () => {
-      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify']) {
+      for (const id of ['telegram', 'twitter', 'youtube', 'discord', 'spotify', 'strava']) {
         const v = getVenue(id)
         expect(v?.available, id).toBe(true)
         expect(v?.logoUrl, id).toBeTruthy()
         expect(v?.bannerLogoUrl, id).toBeTruthy()
+      }
+      // The keyless social venues ship an icon; the banner is optional by design.
+      for (const id of ['reddit', 'hackernews', 'bluesky', 'mastodon', 'lemmy', 'devto']) {
+        const v = getVenue(id)
+        expect(v?.available, id).toBe(true)
+        expect(v?.logoUrl, id).toBeTruthy()
       }
     })
 
@@ -238,9 +256,31 @@ describe('connectionCatalog', () => {
 
     it('the social feed/search filters select the right venues', () => {
       const feed = filterCatalog({ capabilities: ['social_feed'], tab: 'socials' })
-      expect(feed.map((v) => v.id).sort()).toEqual(['discord', 'spotify', 'telegram', 'twitter', 'youtube'])
+      expect(feed.map((v) => v.id).sort()).toEqual([
+        'bluesky',
+        'devto',
+        'discord',
+        'hackernews',
+        'lemmy',
+        'mastodon',
+        'reddit',
+        'spotify',
+        'strava',
+        'telegram',
+        'twitter',
+        'youtube'
+      ])
       const search = filterCatalog({ capabilities: ['social_search'], tab: 'socials' })
-      expect(search.map((v) => v.id).sort()).toEqual(['spotify', 'twitter', 'youtube'])
+      expect(search.map((v) => v.id).sort()).toEqual([
+        'devto',
+        'hackernews',
+        'lemmy',
+        'mastodon',
+        'reddit',
+        'spotify',
+        'twitter',
+        'youtube'
+      ])
     })
 
     it('renames X to just "X" and keeps the twitter venue id', () => {
@@ -250,21 +290,44 @@ describe('connectionCatalog', () => {
     it('matches venues by their primary AND extra provider types (deduped)', () => {
       const byType = (t: string) =>
         filterCatalog({ venueTypes: [t], tab: 'socials' }).map((v) => v.id).sort()
-      // primary types
-      expect(byType('social_network')).toEqual(['twitter'])
+      // primary types (+ extras: Reddit is community-first but also a social
+      // network; Bluesky/Mastodon/StockTwits are network-first but also
+      // communities).
+      expect(byType('social_network')).toEqual(['bluesky', 'lemmy', 'mastodon', 'reddit', 'twitter'])
       expect(byType('video_platform')).toEqual(['youtube'])
       expect(byType('music_platform')).toEqual(['spotify'])
+      expect(byType('fitness_platform')).toEqual(['strava'])
       // Telegram (messaging) + X (social_network) also surface under Community;
       // Discord (community) also surfaces under Messaging.
-      expect(byType('community')).toEqual(['discord', 'telegram', 'twitter'])
+      expect(byType('community')).toEqual([
+        'bluesky',
+        'devto',
+        'discord',
+        'hackernews',
+        'lemmy',
+        'mastodon',
+        'reddit',
+        'telegram',
+        'twitter'
+      ])
       expect(byType('messaging')).toEqual(['discord', 'telegram'])
     })
 
     it('does not double-list a venue matching several selected types', () => {
       const both = filterCatalog({ venueTypes: ['community', 'messaging'], tab: 'socials' })
       const ids = both.map((v) => v.id)
-      // union of {discord,telegram,twitter} and {discord,telegram} — each once
-      expect([...ids].sort()).toEqual(['discord', 'telegram', 'twitter'])
+      // union of the community and messaging sets — each venue once
+      expect([...ids].sort()).toEqual([
+        'bluesky',
+        'devto',
+        'discord',
+        'hackernews',
+        'lemmy',
+        'mastodon',
+        'reddit',
+        'telegram',
+        'twitter'
+      ])
       expect(new Set(ids).size).toBe(ids.length)
     })
   })

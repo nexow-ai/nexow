@@ -23,20 +23,41 @@ const emit = defineEmits<{
   toggleView: []
   minimize: []
   toggleMaximize: []
+  rerender: []
   share: []
   remove: []
   toggleLock: []
 }>()
 
 const { kbdsFor } = useShortcutConfig()
+
+// Rerender: spin the icon for one turn so the click reads as "it restarted",
+// even when the widget repaints identically.
+const spinning = ref(false)
+let spinTimer: ReturnType<typeof setTimeout> | null = null
+
+function onRerender() {
+  emit('rerender')
+  spinning.value = true
+  if (spinTimer) clearTimeout(spinTimer)
+  spinTimer = setTimeout(() => { spinning.value = false; spinTimer = null }, 620)
+}
+
+onBeforeUnmount(() => {
+  if (spinTimer) clearTimeout(spinTimer)
+})
 </script>
 
 <template>
   <div
-    class="flex shrink-0 touch-none select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
+    class="no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/40 px-2 transition-all duration-300 ease-in-out"
     :class="[
       headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
-      isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      // `touch-none` claims the touch so the drag isn't stolen by a scroll — but
+      // only when there IS a drag. On a locked (or maximized) box nothing can
+      // move, so the header stays a normal surface a finger can scroll the phone
+      // stack from, which on a locked screen is otherwise all iframe.
+      isLocked || maximized ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
   >
@@ -56,6 +77,22 @@ const { kbdsFor } = useShortcutConfig()
     <!-- Controls fade in only while the widget is hovered, keeping the header
          clean at rest. -->
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+      <!-- Re-boot the widget's sandbox with the same code: the fix for a stalled
+           stream or a render that threw, without touching the prompt. -->
+      <UTooltip :text="$t('widget.rerender')">
+        <UButton
+          icon="i-lucide-refresh-cw"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :class="spinning ? 'widget-rerender-spin' : ''"
+          :disabled="isPrompt"
+          :aria-label="$t('widget.rerenderWidget')"
+          @pointerdown.stop
+          @click="onRerender"
+        />
+      </UTooltip>
       <UTooltip :text="$t('widget.shareToCommunity')">
         <UButton
           icon="i-lucide-share-2"
@@ -122,3 +159,27 @@ const { kbdsFor } = useShortcutConfig()
     </div>
   </div>
 </template>
+
+<style scoped>
+/* One full turn on click — the visible receipt that the sandbox was re-booted. */
+.widget-rerender-spin :deep(.iconify),
+.widget-rerender-spin :deep(span[class*='i-lucide']) {
+  animation: widget-rerender-spin 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes widget-rerender-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-rerender-spin :deep(.iconify),
+  .widget-rerender-spin :deep(span[class*='i-lucide']) {
+    animation: none;
+  }
+}
+</style>

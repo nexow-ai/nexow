@@ -3,13 +3,20 @@
 // the card reuses the public-profile post renderer in read-only mode and links
 // back to the author's profile for the interactive surface.
 import type { PublicPostSnapshot } from '~/types/profileFeed'
+import type { Database } from '~/types/database.types'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicPostUrl } from '~/utils/community/postUrl'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
 
 const route = useRoute()
+const router = useRouter()
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const { isPhone } = usePhoneLayout()
 
 const postId = computed(() => String(route.params.id ?? ''))
 const postSnapshot = import.meta.server
@@ -25,9 +32,56 @@ const postSnapshot = import.meta.server
     )
 const { data, pending } = postSnapshot
 
-const post = computed(() => data.value?.post ?? null)
-const author = computed(() => data.value?.author ?? null)
+// The anonymous snapshot only ever serves public posts (its service-role query
+// filters to visibility = 'public'). When it comes back empty for a signed-in
+// viewer, retry through their own Supabase session: RLS knows whether they
+// follow / are a contact of the author, so restricted permalinks still resolve.
+const supabase = useSupabaseClient<Database>()
+const restricted = ref<PublicPostSnapshot | null>(null)
+
+watchEffect(async () => {
+  if (import.meta.server) return
+  const id = postId.value
+  if (!id || pending.value || data.value?.post || !auth.isAuthenticated.value) return
+  if (restricted.value?.post?.id === id) return
+  const { data: row } = await supabase.from('profile_posts').select('*').eq('id', id).maybeSingle()
+  if (!row || postId.value !== id) return
+  const [{ data: postAuthor }, { data: media }] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', row.profile_id).maybeSingle(),
+    supabase.from('profile_post_media').select('*').eq('post_id', row.id).order('position', { ascending: true })
+  ])
+  restricted.value = { post: { ...row, media: media ?? [] }, author: postAuthor ?? null }
+})
+
+const post = computed(() => data.value?.post ?? restricted.value?.post ?? null)
+const author = computed(() => data.value?.author ?? restricted.value?.author ?? null)
 const postLoading = computed(() => pending.value && !data.value)
+
+const postIds = computed(() => post.value ? [post.value.id] : [])
+provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(postIds))
+
+const fromSurface = computed(() => {
+  const from = String(route.query.from ?? '')
+  return from === 'discover' || from === 'feed' ? from : null
+})
+const showBack = computed(() => isPhone.value || !!fromSurface.value)
+
+function goBack() {
+  if (fromSurface.value === 'feed') {
+    void navigateTo({ path: '/community/feed', query: { post: postId.value } })
+    return
+  }
+  if (fromSurface.value === 'discover') {
+    if (import.meta.client && window.history.length > 1) {
+      router.back()
+      return
+    }
+    void navigateTo({ path: '/', query: { community: 'discover', view: 'explore', post: postId.value } })
+    return
+  }
+  if (import.meta.client && window.history.length > 1) router.back()
+  else void navigateTo('/community')
+}
 
 const authorName = computed(() =>
   author.value?.display_name || author.value?.username || t('community.post.unnamed')
@@ -67,6 +121,19 @@ useHead(() => ({
     <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
       <div class="flex min-w-0 items-center gap-3">
         <UButton
+          v-if="showBack"
+          icon="i-lucide-arrow-left"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="shrink-0 font-medium"
+          :aria-label="t('community.postPage.back')"
+          @click="goBack"
+        >
+          <span class="hidden sm:inline">{{ t('community.postPage.back') }}</span>
+        </UButton>
+        <UButton
+          v-else
           to="/"
           icon="i-lucide-layout-dashboard"
           color="neutral"
@@ -124,6 +191,9 @@ useHead(() => ({
           :author-country-code="author?.show_country_on_posts ? author?.country_code : null"
           :author-accent-color="author?.show_accent_on_posts ? author?.accent_color : null"
           :author-profile-theme="author?.profile_theme"
+          variant="card"
+          time-format="relative"
+          interactive
         />
         <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
           <CommunityShareMenu

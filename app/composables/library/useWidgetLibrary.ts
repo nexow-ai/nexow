@@ -27,6 +27,14 @@ let _libraryCrossTabBound = false
 /** Tabs of the widgets side panel (LibraryPanel). */
 export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' | 'links'
 
+const LIBRARY_TABS: readonly LibraryPanelTab[] = [
+  'on-canvas', 'library', 'groups', 'screens', 'workspaces', 'links'
+]
+
+export function isLibraryTab(value: string): value is LibraryPanelTab {
+  return (LIBRARY_TABS as readonly string[]).includes(value)
+}
+
 export function useWidgetLibrary() {
   /** Reactive mirror of the persisted widget library (loaded on demand). */
   const library = useState<LibraryEntry[]>('nexow-widget-library', () => [])
@@ -39,9 +47,13 @@ export function useWidgetLibrary() {
     'nexow-library-tab-request',
     () => null
   )
+  // The visible tab, shared rather than local to LibraryPanel so `/?library=screens`
+  // can drive it AND read it back for the URL mirror.
+  const libraryTab = useState<LibraryPanelTab>('nexow-library-tab', () => 'on-canvas')
 
   function openLibraryTab(tab: LibraryPanelTab) {
     libraryOpen.value = true
+    libraryTab.value = tab
     libraryTabRequest.value = { tab, nonce: Date.now() }
   }
 
@@ -204,6 +216,7 @@ export function useWidgetLibrary() {
   return {
     library,
     libraryOpen,
+    libraryTab,
     libraryTabRequest: readonly(libraryTabRequest),
     openLibraryTab,
     loadLibrary,

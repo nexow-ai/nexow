@@ -10,9 +10,11 @@
 //
 // While the canvas is in small-screen reflow, positions come from the flow layout
 // so the free gestures give way to two reflow-native ones: dragging floats the box
-// over the stack and drops it onto another box to SWAP their stored rects (see
-// useReflowSwap), and the bottom edge resizes the box's height (the flow's one
-// free axis) by committing `fh` against the shared flow reference height.
+// over the stack and drops it onto another box to swap their slots in that stack
+// (see useReflowSwap), and the bottom edge resizes the box's height (the flow's one
+// free axis). Both write PHONE-ONLY state — Dashboard.mobileOrder and the box's
+// `mobileFh` — never the canvas fractions, so editing a screen on a phone leaves
+// the desktop layout it was designed with exactly as it was.
 import type { Ref } from 'vue'
 import { flowRefHeight, MIN_PX, type Rect } from '~/utils/dashboard/layout'
 import type { Widget } from '~/composables/widgets/useDashboards'
@@ -21,6 +23,10 @@ import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
 
 const MAGNET_SNAP_PX = 3
 const BORDER_MERGE_PX = 1
+// Ceiling for a phone-side height, in flow reference heights. Generous (the stack
+// scrolls) but bounded, so a runaway drag can't leave a box taller than any
+// plausible screen and strand the rest of the stack below it.
+const MAX_FLOW_FH = 6
 export type WidgetResizeEdge =
   | 'top'
   | 'right'
@@ -57,6 +63,18 @@ export function useWidgetDrag(opts: {
   edgeAutoScroll?: (clientY: number) => void
   // Commit a reflow swap drop: trade rects with `targetId` (store action).
   onSwap?: (targetId: string) => void
+  // ---- Teleport gesture (free widgets only; see useWidgetTeleport) ------------
+  // Dragging the box over a screen tab / workspace square moves the widget there
+  // instead of repositioning it. While `hovering()` the box FREEZES where it is,
+  // so the gesture reads as "it's going over there", not "it's being flung away".
+  teleport?: {
+    begin: () => void
+    move: (clientX: number, clientY: number) => void
+    hovering: () => boolean
+    /** Commit the move; true when the widget left this screen. */
+    drop: () => boolean
+    cancel: () => void
+  }
   // When true, widgets can be placed beyond the viewport on that axis.
   allowXScroll?: () => boolean
   allowYScroll?: () => boolean
@@ -81,6 +99,8 @@ export function useWidgetDrag(opts: {
   // offset from its flow rect); null outside that gesture.
   dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
+  /** Abort the active gesture without committing anything. */
+  cancel: () => void
 } {
   // True only while the user is actively dragging/resizing, so we can animate the
   // maximize/minimize toggle without the geometry transition lagging live moves.
@@ -137,6 +157,12 @@ export function useWidgetDrag(opts: {
 
     // Resolve the hovered swap target by geometry against the flow rects.
     const self = opts.widgetId()
+    // Parked on a screen tab / workspace square: the drop moves the widget off
+    // this screen, so no sibling may claim it as a swap partner.
+    if (opts.teleport?.hovering()) {
+      swap.setSwap(self, null)
+      return
+    }
     let target: string | null = null
     if (pt) {
       for (const [id, r] of opts.reflowRects?.() ?? []) {
@@ -186,17 +212,17 @@ export function useWidgetDrag(opts: {
     if (!cw || !ch) return
 
     // Reflow height resize: the flow layout owns x/y/w, so the gesture only
-    // commits `fh`, measured against the shared flow reference height. Capped so
-    // the stored rect stays inside the classic canvas (fy + fh ≤ 1) unless the
-    // screen scrolls vertically — a phone edit must never push the box off a
-    // desktop viewport.
+    // commits a height, measured against the shared flow reference height. It
+    // lands in `mobileFh` — the phone's own override — never in the canvas `fh`,
+    // so making a box taller here can't reshape the desktop layout. That also
+    // means there is nothing to cap it against: the phone stack scrolls, so a box
+    // may be several viewports tall (MAX_FLOW_FH) without pushing anything off a
+    // desktop screen it no longer shares geometry with.
     if (reflowGesture) {
       const refH = flowRefHeight(ch)
       const minFh = MIN_PX.h / refH
-      const fy = opts.px().y / ch
-      const maxFh = opts.allowYScroll?.() ? 3 : Math.max(minFh, 1 - fy)
-      const fh = Math.min(Math.max((origH + pending.dy) / refH, minFh), maxFh)
-      opts.onUpdate({ fh })
+      const fh = Math.min(Math.max((origH + pending.dy) / refH, minFh), MAX_FLOW_FH)
+      opts.onUpdate({ mobileFh: fh })
       return
     }
 
@@ -242,6 +268,9 @@ export function useWidgetDrag(opts: {
     interacting.value = true
     cursor.value = cursorFor(next, edge)
     opts.onFocus()
+    // Arm the screen/workspace drop targets for the whole drag (free canvas AND
+    // reflow — moving a widget off a phone-sized screen matters more, not less).
+    if (next === 'drag') opts.teleport?.begin()
     if (next === 'resize') opts.onResizeStart()
     startX = e.clientX
     startY = e.clientY
@@ -451,11 +480,19 @@ export function useWidgetDrag(opts: {
     const dx = e.clientX - startX
     const dy = e.clientY - startY
 
+    if (mode === 'drag') opts.teleport?.move(e.clientX, e.clientY)
+
     if (mode === 'drag' && reflowGesture) {
       // Reflow swap drag: float the box + resolve the drop target per frame.
       pendingSwap = { clientX: e.clientX, clientY: e.clientY, dx, dy }
       if (swapRaf == null) swapRaf = requestAnimationFrame(flushSwap)
     } else if (mode === 'drag') {
+      // Over a teleport target the box holds its ground — the pending move is
+      // dropped rather than queued, so releasing there doesn't also shove it.
+      if (opts.teleport?.hovering()) {
+        pendingDrag = null
+        return
+      }
       pendingDrag = { x: origX + dx, y: origY + dy }
       if (dragRaf == null) dragRaf = requestAnimationFrame(flushDrag)
     } else if (mode === 'resize') {
@@ -482,11 +519,21 @@ export function useWidgetDrag(opts: {
     }
     if (mode === 'resize') opts.onResizeEnd()
     else if (mode === 'drag' && hasMoved) {
-      // Commit the swap before onDragEnd so the whole gesture (including the
-      // store swap) coalesces into the single undo entry the gesture opened.
-      if (reflowGesture && swap.targetId.value) opts.onSwap?.(swap.targetId.value)
+      // A teleport drop wins over every in-screen outcome: the widget leaves this
+      // screen entirely, so a swap with a sibling it no longer neighbours is moot.
+      // Commit both before onDragEnd so the whole gesture (including the store
+      // mutation) coalesces into the single undo entry the gesture opened.
+      const teleported = opts.teleport?.drop() ?? false
+      if (!teleported && reflowGesture && swap.targetId.value) opts.onSwap?.(swap.targetId.value)
       opts.onDragEnd?.()
+    } else if (mode === 'drag') {
+      // Released without moving (a plain click on the header) — disarm.
+      opts.teleport?.cancel()
     }
+    teardown()
+  }
+
+  function teardown() {
     mode = null
     reflowGesture = false
     interacting.value = false
@@ -504,7 +551,37 @@ export function useWidgetDrag(opts: {
     window.removeEventListener('pointercancel', onUp)
   }
 
+  /**
+   * Abort the active gesture, committing nothing. Used when a long press takes
+   * over a touch that had already armed a drag (see useLongPress): the menu it
+   * opens must not also leave the box mid-drag, with its pointer shield up over
+   * the menu it just opened.
+   */
+  function cancel() {
+    if (!mode) return
+    if (dragRaf != null) {
+      cancelAnimationFrame(dragRaf)
+      dragRaf = null
+    }
+    if (resizeRaf != null) {
+      cancelAnimationFrame(resizeRaf)
+      resizeRaf = null
+    }
+    if (swapRaf != null) {
+      cancelAnimationFrame(swapRaf)
+      swapRaf = null
+    }
+    // Close whatever start()/the first move opened — an undo gesture, the armed
+    // teleport targets — without letting any of them commit.
+    if (mode === 'resize') opts.onResizeEnd()
+    else {
+      opts.teleport?.cancel()
+      if (hasMoved) opts.onDragEnd?.()
+    }
+    teardown()
+  }
+
   onBeforeUnmount(onUp)
 
-  return { interacting, cursor, dragOffset, start }
+  return { interacting, cursor, dragOffset, start, cancel }
 }

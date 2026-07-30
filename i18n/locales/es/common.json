@@ -2,6 +2,11 @@
   "common": {
     "close": "Cerrar",
     "cancel": "Cancelar",
-    "reportBug": "Reportar un error"
+    "reportBug": "Reportar un error",
+    "share": "Compartir",
+    "save": "Guardar",
+    "back": "Atrás",
+    "copyLink": "Copiar enlace",
+    "linkCopied": "Enlace copiado"
   }
 }

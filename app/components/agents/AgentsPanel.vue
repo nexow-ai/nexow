@@ -20,10 +20,12 @@ import { buildDeploySpec, TOOL_GRANT_KEYS } from '~/agents/deployContract'
 import { AgentQuotaError } from '~/composables/agents/useAgentDeployments'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { isCloudMode } from '~/sync/mode'
+import { agentAssetPayload } from '~/marketplace/agentAssets'
+import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
-const { agentsOpen } = useAgentsPanel()
+const { agentsOpen, activeAgentId } = useAgentsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('agents')
 const store = useAgents()
@@ -31,7 +33,8 @@ const { agents, loaded } = store
 const auth = useAuth()
 const deployments = useAgentDeployments()
 
-const activeId = ref<string | null>(null)
+// Shared with useAgentsPanel so `/?agents=<id>` can both drive and read it.
+const activeId = activeAgentId
 const selectedHarness = ref<HarnessKey | null>(null)
 const newName = ref('')
 const creating = ref(false)
@@ -122,6 +125,66 @@ async function removeActive() {
   }
   await store.remove(activeId.value)
   selectedHarness.value = null
+}
+
+// ── Share to the marketplace ──
+// An agent ships as its DESCRIPTIVE harness (agentAssetPayload): model,
+// instructions, skills, which tool families it uses, cadence and the author's
+// notes. The author's cloud connections, their accumulated memory and their
+// unattended-trading consent never travel — installers wire in their own.
+const { publish, publishing } = useAssetPublish()
+const { savedWallet, requireAccount } = useShareDialog()
+const shareOpen = ref(false)
+
+function openShare() {
+  if (!activeAgent.value || !requireAccount()) return
+  shareOpen.value = true
+}
+
+/** One line describing what a published copy would contain. */
+const shareSummary = computed(() => {
+  const a = activeAgent.value
+  if (!a) return ''
+  const payload = agentAssetPayload(a)
+  if (!payload) return t('agents.share.nothing')
+  return t('agents.share.summary', {
+    harnesses: payload.harnesses.length,
+    total: HARNESSES.length,
+    tools: payload.grants.length
+  })
+})
+
+const canShare = computed(() => !!activeAgent.value && !!agentAssetPayload(activeAgent.value))
+
+async function onShare(meta: ShareMeta) {
+  const a = activeAgent.value
+  if (!a) return
+  const payload = agentAssetPayload(a)
+  if (!payload) {
+    notify({ level: 'error', title: t('agents.share.nothing') })
+    return
+  }
+  const { result, error } = await publish({
+    kind: 'agent',
+    payload,
+    description: meta.description,
+    category: meta.category,
+    subcategory: meta.subcategory,
+    tags: meta.tags,
+    shareToFeed: false,
+    priceUsdc: meta.priceUsdc,
+    sellerWallet: meta.sellerWallet,
+    media: meta.media
+  })
+  if (error || !result) {
+    notify({
+      level: 'error',
+      title: t(`marketplace.publish.error.${error ?? 'failed'}`, t('marketplace.publish.failed'))
+    })
+    return
+  }
+  shareOpen.value = false
+  notify({ level: 'success', title: t('marketplace.publish.published', { version: result.version }) })
 }
 
 // ── Deploy (real): validated snapshot → agent_deployments → agents:tick. ──
@@ -415,6 +478,19 @@ const demoAgent = (() => {
             @click="removeActive"
           />
 
+          <!-- Share: the same dialog every other shareable thing uses. -->
+          <UTooltip :text="canShare ? $t('agents.share.tooltip') : $t('agents.share.nothing')">
+            <UButton
+              icon="i-lucide-share-2"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              :label="$t('common.share')"
+              :disabled="!canShare"
+              @click="openShare"
+            />
+          </UTooltip>
+
           <!-- Deployed: status pill + management menu. -->
           <template v-if="deployInfo && deployStatus">
             <UBadge
@@ -501,6 +577,21 @@ const demoAgent = (() => {
             </div>
           </template>
         </UiModal>
+
+        <!-- Share this agent: the one dialog, with the harness summary as its
+             subtitle. Agents have no feed card, so it lists in the marketplace. -->
+        <MarketplaceShareAssetModal
+          v-model:open="shareOpen"
+          kind="agent"
+          :title="activeAgent.name"
+          :widget-count="0"
+          :summary="shareSummary"
+          :description="activeAgent.spec.instructions?.slice(0, 200) ?? ''"
+          category="productivity"
+          :saved-wallet="savedWallet"
+          :publishing="publishing"
+          @publish="onShare"
+        />
       </template>
     </div>
   </aside>

@@ -32,6 +32,7 @@ function makeDeps(over: Partial<CopilotToolDeps> = {}) {
     createWidget: async (_p, title) => ({ id: 'w2', title: title ?? 'New widget' }),
     refineWidget: vi.fn(async (widgetId: string) => ({ id: widgetId, title: 'BTC chart' })),
     arrangeWidgets: vi.fn(() => 1),
+    tidyLayout: vi.fn(() => ({ moved: 3, skipped: false })),
     listLinks: vi.fn(async () => [
       { id: 'l1', title: 'Watchlist → chart', sourceWidgetId: 'w1', targetWidgetId: 'w2', bidirectional: false, enabled: true, hasCode: true }
     ]),
@@ -121,8 +122,112 @@ describe('makeCopilotExecutor dispatch', () => {
     const { deps } = makeDeps({ createWidget })
     const exec = makeCopilotExecutor(deps)
     const res = await exec('create_widget', { prompt: '  chart BTC vs ETH  ', title: '  BTC board  ' }, 'u1')
-    expect(createWidget).toHaveBeenCalledWith('chart BTC vs ETH', 'BTC board', undefined)
+    expect(createWidget).toHaveBeenCalledWith('chart BTC vs ETH', 'BTC board', undefined, expect.any(Function))
     expect(res.content).toContain('BTC vs ETH')
+  })
+
+  it('create_widget binds the build to its step as soon as the shell exists', async () => {
+    // The shell callback fires long before the build resolves — that is what lets
+    // the timeline show the code streaming instead of a spinner then a JSON blob.
+    const createWidget = vi.fn(async (_p: string, _t?: string, _s?: string, onShell?: (s: { id: string, title: string }) => void) => {
+      onShell?.({ id: 'w9', title: 'BTC vs ETH' })
+      return { id: 'w9', title: 'BTC vs ETH' }
+    })
+    const onProgress = vi.fn()
+    const { deps } = makeDeps({ createWidget: createWidget as unknown as CopilotToolDeps['createWidget'] })
+    const exec = makeCopilotExecutor(deps, { onProgress })
+    await exec('create_widget', { prompt: 'chart BTC vs ETH' }, 'use-42')
+    expect(onProgress).toHaveBeenCalledWith('use-42', {
+      build: { widgetId: 'w9', mode: 'create', title: 'BTC vs ETH' }
+    })
+  })
+
+  it('create_widget composes the screen gaplessly after a build', async () => {
+    const tidyLayout = vi.fn(() => ({ moved: 4, skipped: false }))
+    const { deps } = makeDeps({ tidyLayout })
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('create_widget', { prompt: 'a kanban board' }, 'u1')
+    expect(tidyLayout).toHaveBeenCalledTimes(1)
+    expect(res.content).toContain('no gaps')
+  })
+
+  it('create_widget tells the model when it left a hand-arranged screen alone', async () => {
+    // Silence here is the failure mode: the user sees their new widget land in a
+    // gap and no explanation of why the screen wasn't recomposed.
+    const tidyLayout = vi.fn(() => ({ moved: 0, skipped: true }))
+    const { deps } = makeDeps({ tidyLayout })
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('create_widget', { prompt: 'a kanban board' }, 'u1')
+    expect(res.content).toContain('left exactly as the user arranged it')
+    expect(res.content).toContain('offer to re-compose')
+    expect((res.meta as { layout: unknown }).layout).toEqual({ moved: 0, skipped: true })
+  })
+
+  it('create_widget surfaces the widget agent’s answers as clickable options', async () => {
+    const onProgress = vi.fn()
+    const { deps } = makeDeps({
+      createWidget: async () => ({
+        id: 'w9',
+        title: 'Kanban',
+        question: 'Which columns should it start with?',
+        options: ['To do / Doing / Done', 'Backlog / This week / Shipped', '  ']
+      })
+    })
+    const exec = makeCopilotExecutor(deps, { onProgress })
+    const res = await exec('create_widget', { prompt: 'a kanban board' }, 'use-9')
+    // Blank options are dropped; the rest reach the UI.
+    expect(onProgress).toHaveBeenCalledWith('use-9', {
+      ask: {
+        question: 'Which columns should it start with?',
+        options: ['To do / Doing / Done', 'Backlog / This week / Shipped']
+      }
+    })
+    // …and the model is told they are already on screen, so it doesn't repeat them.
+    expect(res.content).toContain('do NOT list the options again')
+  })
+
+  it('create_widget relays a question with no options without an ask patch', async () => {
+    const onProgress = vi.fn()
+    const { deps } = makeDeps({
+      createWidget: async () => ({ id: 'w9', title: 'Kanban', question: 'What should it track?' })
+    })
+    const exec = makeCopilotExecutor(deps, { onProgress })
+    const res = await exec('create_widget', { prompt: 'a board' }, 'u1')
+    expect(onProgress).not.toHaveBeenCalledWith('u1', expect.objectContaining({ ask: expect.anything() }))
+    expect(res.content).toContain('What should it track?')
+  })
+
+  it('create_widget still succeeds when the layout pass throws', async () => {
+    // Composition is a finish, not a precondition: a widget the user can see must
+    // never be reported as a failed build because tidying it up went wrong.
+    const tidyLayout = vi.fn(() => {
+      throw new Error('canvas not measured')
+    })
+    const { deps } = makeDeps({ tidyLayout })
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('create_widget', { prompt: 'a kanban board' }, 'u1')
+    expect(res.isError).toBeFalsy()
+    expect(res.content).toContain('Created the widget')
+  })
+
+  it('create_widget skips the layout pass when the agent asked a question instead', async () => {
+    const tidyLayout = vi.fn(() => ({ moved: 2, skipped: false }))
+    const { deps } = makeDeps({
+      tidyLayout,
+      createWidget: async () => ({ id: 'w9', title: 'Kanban', question: 'Which columns?' })
+    })
+    const exec = makeCopilotExecutor(deps)
+    const res = await exec('create_widget', { prompt: 'a kanban board' }, 'u1')
+    expect(tidyLayout).not.toHaveBeenCalled()
+    expect(res.content).toContain('Which columns?')
+  })
+
+  it('refine_widget binds its step to the widget being rewritten', async () => {
+    const onProgress = vi.fn()
+    const { deps } = makeDeps()
+    const exec = makeCopilotExecutor(deps, { onProgress })
+    await exec('refine_widget', { widgetId: 'w1', prompt: 'add an EMA 200' }, 'use-7')
+    expect(onProgress).toHaveBeenCalledWith('use-7', { build: { widgetId: 'w1', mode: 'refine' } })
   })
 
   it('create_widget rejects an empty prompt before adding anything', async () => {
@@ -140,9 +245,9 @@ describe('makeCopilotExecutor dispatch', () => {
     const { deps } = makeDeps({ createWidget })
     const exec = makeCopilotExecutor(deps)
     await exec('create_widget', { prompt: 'a kanban board', size: 'hero' }, 'u1')
-    expect(createWidget).toHaveBeenCalledWith('a kanban board', undefined, 'hero')
+    expect(createWidget).toHaveBeenCalledWith('a kanban board', undefined, 'hero', expect.any(Function))
     await exec('create_widget', { prompt: 'a kanban board', size: 'gigantic' }, 'u2')
-    expect(createWidget).toHaveBeenLastCalledWith('a kanban board', undefined, undefined)
+    expect(createWidget).toHaveBeenLastCalledWith('a kanban board', undefined, undefined, expect.any(Function))
   })
 
   it('list_widgets renders geometry as canvas percentages', async () => {

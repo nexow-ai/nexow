@@ -38,6 +38,7 @@ import {
   setVaultSecrets,
   type VaultSecret
 } from '~/sync/vault'
+import { announceVaultChange } from '~/sync/vaultCache'
 import { installLocalMirrorReplication, withMirrorSuppressedAsync, WORKSPACES_KEY } from '~/sync/localMirror'
 import { liveUid, syncClient } from '~/sync/session'
 import { exportBundle, importBundle, wipeLocalData, type BackupBundle } from '~/backup'
@@ -508,15 +509,16 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     { collection: 'meta', docId: META_STORAGE_MODE_DOC_ID, data: { mode: 'cloud' } }
   ]
 
-  // 3. Upload. A failed flush aborts with the local copy untouched.
-  onProgress?.('upload')
-  enqueueDocs(docWrites)
-  if (!(await flushOutbox())) {
-    throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
-  }
-
-  // 4. Credentials into the server-encrypted vault (plaintext only in transit over
-  //    the auth-gated route; never into user_docs).
+  // 3. Credentials into the server-encrypted vault FIRST (plaintext only in transit
+  //    over the auth-gated route; never into user_docs).
+  //
+  //    Order matters across DEVICES, not just here. The connection docs are live the
+  //    instant they flush: another device's replicator applies them, refreshes its
+  //    vault — which at that moment still has no rows — and marks every one of those
+  //    connections `credentialsUnavailable`. That flag is only cleared by a later
+  //    reload, and this flow announced nothing afterwards, so the peer was left with a
+  //    full list of connections that could never authenticate. Writing the secrets
+  //    before the docs means the vault is already correct whenever a peer looks.
   onProgress?.('vault')
   await setVaultSecrets([
     ...connectionCredentials.map((c) => ({
@@ -525,6 +527,19 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     })),
     ...byokSecrets
   ])
+
+  // Tell the account's other devices the vault moved: setVaultSecrets writes rows
+  // directly (not through vaultCacheSet), so nothing has bumped the marker they
+  // listen on. Without it a peer that already listed these connections keeps its
+  // pre-write vault snapshot. Announced here so it rides the same batch as the docs.
+  announceVaultChange()
+
+  // 4. Upload. A failed flush aborts with the local copy untouched.
+  onProgress?.('upload')
+  enqueueDocs(docWrites)
+  if (!(await flushOutbox())) {
+    throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
+  }
 
   // 5. Bots and agent deployments come back paused. Best-effort: a failed insert
   //    must not strand the user in privacy mode — the stashes are kept (and
@@ -603,11 +618,32 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   // scoped version of the same intent — and it goes through the compare-and-set, so a
   // peer editing concurrently is merged against instead of overwritten.
   try {
-    const { queueLayoutPush, flushLayoutPush } = await import('~/sync/layoutSync')
+    const { startLayoutSync, queueLayoutPush, flushLayoutPush } = await import('~/sync/layoutSync')
+    const { adoptWorkspacesBlob } = await import('~/sync/replicator')
+    const { createDefaultState, cancelWorkspacesPersist } = await import('~/composables/widgets/useDashboards')
+    // Capture the carried-out layout BEFORE the reconcile below: startLayoutSync
+    // adopts an existing cloud row remote-wins, which rewrites the mirror this blob
+    // is read from.
     const raw = localStorage.getItem(WORKSPACES_KEY)
+    // This session booted down the privacy branch, so the layout sync was never
+    // started — without starting it here, queueLayoutPush silently no-ops (_uid
+    // unset, _reconciled false) and the carried layout never reaches its
+    // authoritative row: it lived in this device's localStorage only, and the next
+    // reconcile reverted every dashboard to the stale pre-privacy cloud layout.
+    await startLayoutSync(userId, adoptWorkspacesBlob, createDefaultState)
+    // The reconcile may have adopted the STALE pre-privacy cloud row into the live
+    // canvas, arming its debounced persist — which would push that stale tree right
+    // back over the blob we are about to publish. Kill the timer before queueing.
+    cancelWorkspacesPersist()
     if (raw) {
-      queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
-      await flushLayoutPush()
+      const carried = JSON.parse(raw) as WorkspacesBlob
+      queueLayoutPush(carried)
+      const outcome = await flushLayoutPush()
+      // Land the carried blob in the live canvas too, replacing any stale adoption:
+      // on 'pushed' it IS authoritative; on 'retry' it is still queued and will win
+      // the retry. Only 'adopted' means a peer's concurrent write beat us — the
+      // canvas already holds theirs, leave it.
+      if (outcome !== 'adopted') adoptWorkspacesBlob(carried)
     }
   } catch (err) {
     // Non-fatal: the mirror is correct, so the first canvas mutation pushes it instead.

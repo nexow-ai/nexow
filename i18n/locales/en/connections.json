@@ -6,6 +6,7 @@
     "tabWallets": "Wallets",
     "tabSocials": "Socials",
     "tabData": "Databases",
+    "tabApis": "APIs",
     "tabServices": "Services",
     "dataProviders": "Data providers",
     "connected": "Connected",
@@ -21,6 +22,10 @@
       "assetClass": "Asset class",
       "instrumentType": "Instrument type",
       "venueType": "Provider type",
+      "connectivity": "Connectivity",
+      "region": "Region",
+      "chain": "Network",
+      "walletType": "Wallet type",
       "capabilities": {
         "market_data": "Market data",
         "trading": "Trading",
@@ -47,7 +52,8 @@
       "accounts": "{count} connection | {count} connections",
       "publicData": "Public data",
       "connectedAccount": "Connected account",
-      "noResults": "No venues match these filters.",
+      "noResults": "No connectors match",
+      "noResultsHint": "Nothing fits these filters — loosen them or clear and browse again.",
       "venueTypes": {
         "broker": "Broker",
         "exchange": "Exchange",
@@ -62,6 +68,7 @@
         "video_platform": "Video",
         "community": "Community",
         "music_platform": "Music",
+        "fitness_platform": "Fitness",
         "browser_service": "Browser service",
         "scraping_service": "Scraping service",
         "search_service": "Search service",
@@ -123,6 +130,7 @@
           "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
           "community": "Community server whose channels a bot can read (e.g. Discord).",
           "music_platform": "Music streaming catalog, releases, and search (e.g. Spotify).",
+          "fitness_platform": "Fitness / activity platform serving the athlete's own workout feed (e.g. Strava).",
           "browser_service": "Remote browser runtime used to render websites that cannot be embedded directly.",
           "scraping_service": "Web scraping / crawling API that turns pages into structured data for agents and apps.",
           "search_service": "Web search API for agent research, retrieval, and grounded answers.",
@@ -132,7 +140,81 @@
           "knowledge_service": "Encyclopedic or knowledge-base APIs for articles, summaries, and reference lookups.",
           "news_service": "Public news and journalism APIs for headlines and article search.",
           "wallet": "Crypto wallet tracked watch-only through its public address."
+        },
+        "connectivity": {
+          "rest": "Request/response HTTP API — the baseline transport for history, snapshots, and orders.",
+          "websocket": "Persistent socket pushing live ticks, book updates, and fills without polling.",
+          "fix": "FIX protocol session — the institutional order-routing and market-data standard.",
+          "grpc": "gRPC / protobuf streaming transport (binary, schema-first).",
+          "socket": "Raw TCP socket to a local gateway or desktop terminal.",
+          "sql": "SQL wire protocol against a user-owned relational database.",
+          "mongodb": "MongoDB wire protocol for document collections.",
+          "driver": "Vendor SDK or native driver rather than a plain HTTP surface.",
+          "sdk": "Official client library wrapping the venue's own transport.",
+          "graphql": "GraphQL endpoint — one typed query per fetch.",
+          "oauth": "OAuth-authorized HTTP API acting on behalf of a signed-in account.",
+          "on_chain": "Reads blockchain state through an RPC or indexer rather than a venue API."
+        },
+        "regions": {
+          "global": "Reachable worldwide, with no market-specific residency requirement.",
+          "US": "United States coverage or a US-regulated entity.",
+          "EU": "European Union coverage or an EU-regulated entity.",
+          "UK": "United Kingdom coverage or a UK-regulated entity.",
+          "global_ex_us": "Worldwide except the United States — US residents are typically not accepted.",
+          "on_chain": "Not bound to a jurisdiction — the data lives on a public blockchain."
+        },
+        "chains": {
+          "ethereum": "Ethereum mainnet.",
+          "base": "Base — Coinbase's Ethereum L2.",
+          "arbitrum": "Arbitrum One — Ethereum L2 rollup.",
+          "optimism": "OP Mainnet — Ethereum L2 rollup.",
+          "polygon": "Polygon PoS.",
+          "gnosis": "Gnosis Chain.",
+          "zksync": "zkSync Era — zero-knowledge L2 rollup.",
+          "solana": "Solana mainnet."
+        },
+        "walletTypes": {
+          "extension": "Browser extension that injects a provider the page can ask for its public address.",
+          "mobile": "Mobile app whose in-app browser connects the same way as the extension.",
+          "hardware": "Hardware device, watched by pasting its public addresses — the device itself never connects."
         }
+      },
+      "connectivityTypes": {
+        "rest": "REST",
+        "websocket": "WebSocket",
+        "fix": "FIX",
+        "grpc": "gRPC",
+        "socket": "Socket",
+        "sql": "SQL",
+        "mongodb": "MongoDB",
+        "driver": "Driver",
+        "sdk": "SDK",
+        "graphql": "GraphQL",
+        "oauth": "OAuth",
+        "on_chain": "On-chain"
+      },
+      "regions": {
+        "global": "Global",
+        "US": "US",
+        "EU": "EU",
+        "UK": "UK",
+        "global_ex_us": "Global ex-US",
+        "on_chain": "On-chain"
+      },
+      "chains": {
+        "ethereum": "Ethereum",
+        "base": "Base",
+        "arbitrum": "Arbitrum",
+        "optimism": "OP Mainnet",
+        "polygon": "Polygon",
+        "gnosis": "Gnosis",
+        "zksync": "zkSync Era",
+        "solana": "Solana"
+      },
+      "walletTypes": {
+        "extension": "Extension",
+        "mobile": "Mobile",
+        "hardware": "Hardware"
       }
     },
     "detail": {
@@ -182,6 +264,23 @@
       "directBlockedIb": "Interactive Brokers already runs on your own machine through the Client Portal Gateway, so your login and data never leave your computer. There's nothing to route directly.",
       "directBlockedIqfeed": "Already local for IQFeed. Market data comes from the IQConnect client running on your own machine, so nothing leaves your computer either way. Turning this on would point your browser straight at IQConnect (localhost) and skip the Nexow server entirely — but browsers can't open the raw TCP sockets IQFeed uses. For now, calls hop through the Nexow server to your local IQConnect port; your DTN login and session never leave your machine.",
       "directBlockedTradestation": "Not available for TradeStation. TradeStation signs in with OAuth2: your refresh token plus client secret are exchanged for a short-lived access token. Routing every call — charts included — through the Nexow server keeps that long-lived secret and refresh token off the wire; going direct would require holding them in the browser to mint a token on every request.",
+      "directBlockedMysql": "Not available for MySQL. MySQL speaks a binary protocol over a raw TCP socket, which a browser cannot open at all, and the Nexow server is also the read-only boundary — it rejects writes and caps the result set before your query runs. So every query goes through the Nexow server, which keeps your database password off the wire to anyone but your own database.",
+      "directBlockedMongodb": "Not available for MongoDB. MongoDB speaks a binary wire protocol over a raw TCP socket, which a browser cannot open at all, and the Nexow server is also the read-only boundary — it allows only find, aggregate, count and distinct, and rejects write stages. So every query goes through the Nexow server, which keeps your connection URI off the wire to anyone but your own database.",
+      "directBlockedSnowflake": "Not available for Snowflake. Snowflake's SQL API sends no CORS headers for our origin, and your programmatic access token must never sit in browser JavaScript. The Nexow server is also the read-only boundary — it rejects anything but reads and caps the result set — so every query routes through it, keeping your token off the wire to anyone but Snowflake.",
+      "directBlockedBigquery": "Not available for BigQuery. Connecting signs a JWT with your service-account private key to mint a Google access token — a key that must never exist in browser JavaScript. The Nexow server does that exchange, requests a read-only scope, and caps the result set, so every query routes through it and your service-account key stays off the wire to anyone but Google.",
+      "directBlockedWeaviate": "Not available for Weaviate. A self-hosted Weaviate instance sits on localhost or a private network, and Weaviate Cloud sends no CORS headers for our origin, so your browser can't reach it directly. Routing through the Nexow server also keeps your Weaviate API key (when set) off the wire to anyone but your own instance. So every request — search included — goes through the Nexow server.",
+      "directBlockedPinecone": "Not available for Pinecone. Pinecone's data plane sends no CORS headers for our origin and every request must carry your API key, so your browser can't reach your index host directly. Routing through the Nexow server keeps your Pinecone API key off the wire to anyone but Pinecone. So every request — search included — goes through the Nexow server.",
+      "directBlockedMilvus": "Not available for Milvus. A self-hosted Milvus instance sits on localhost or a private network, and Zilliz Cloud sends no CORS headers for our origin, so your browser can't reach it directly. Routing through the Nexow server also keeps your Milvus token (when set) off the wire to anyone but your own instance. So every request — search included — goes through the Nexow server.",
+      "directBlockedSchwab": "Not available for Charles Schwab. Schwab signs in with OAuth2: your 7-day refresh token plus app secret are exchanged for a short-lived access token. Doing that exchange on the Nexow server keeps both out of browser-reachable JavaScript; going direct would require holding them in the browser to mint a token on every request.",
+      "directBlockedTastytrade": "Not available for tastytrade. tastytrade signs in with your real account password, which mints a 24-hour session token. Neither the password nor the session must ever exist in browser JavaScript, so the sign-in and every call stay on the Nexow server, which keeps them off the wire to anyone but tastytrade.",
+      "directBlockedTradovate": "Not available for Tradovate. Tradovate's token request carries your account password plus your API secret in a single call. Those secrets must never sit in browser JavaScript, so the exchange and every call route through the Nexow server, which keeps them off the wire to anyone but Tradovate.",
+      "directBlockedSaxo": "Not available for Saxo Bank. Saxo's API gateway sends no CORS headers for our origin at all — even error responses come back unreadable to a browser — so every call, charts included, routes through the Nexow server, which keeps your token off the wire to anyone but Saxo.",
+      "directBlockedRobinhood": "Not available for Robinhood. Every Robinhood Crypto request is signed with your raw Ed25519 private key, and signing in the browser would put that key in browser-reachable JavaScript (Robinhood's API also serves no CORS for our origin). Signing on the Nexow server keeps the key off the wire to anyone but Robinhood.",
+      "directBlockedOkx": "Partly available for OKX. Live market data already streams straight to your browser over OKX's public WebSocket — no key, no server. But signed account and trading calls are HMAC-signed with your raw secret on every request; routing them through the Nexow server keeps that secret out of browser-reachable JavaScript and off the wire to anyone but OKX.",
+      "directBlockedBybit": "Partly available for Bybit. Live market data already streams straight to your browser over Bybit's public WebSocket — no key, no server. But signed account and trading calls are HMAC-signed with your raw secret on every request; routing them through the Nexow server keeps that secret out of browser-reachable JavaScript and off the wire to anyone but Bybit.",
+      "directBlockedKucoin": "Not available for KuCoin. KuCoin's API sends no CORS headers at all — not even for keyless candles or the public WebSocket token — so every call routes through the Nexow server, and signed account and trading requests are HMAC-signed there, keeping your secret off the wire to anyone but KuCoin.",
+      "directBlockedEodhd": "Not available for EODHD. EODHD's API never sends the CORS header that would let a browser read a direct response, so every request — even keyless probes — routes through the Nexow server, which keeps your API token off the wire to anyone but EODHD.",
+      "directBlockedDatabento": "Not available for Databento. Databento authenticates every call with your API key inside an HTTP Basic Authorization header and serves no CORS headers at all; routing through the Nexow server keeps that key out of browser-reachable JavaScript and off the wire to anyone but Databento.",
       "directBlockedLmax": "Partly available for LMAX. Live market data already streams straight to your browser over LMAX's public Data API WebSocket — no key, no server. But trading and account calls are signed: LMAX mints a session token by HMAC-signing a challenge with your API secret, and signing that in the browser would expose the secret, so those calls route through the Nexow server, which keeps your secret off the wire to anyone but LMAX.",
       "directBlockedKalshi": "Not available for Kalshi. Kalshi's REST API sends no CORS headers, so even keyless candle history can't reach your browser directly. And every account and trading call is signed with your RSA private key — signing it in the browser would expose that key. So all calls — charts included — route through the Nexow server, which keeps your private key off the wire to anyone but Kalshi.",
       "directBlockedClickhouse": "Not available for ClickHouse. A self-hosted ClickHouse endpoint sends no CORS headers, so your browser can't query it directly. And the Nexow server is also where queries are enforced read-only — writes are rejected and the result set capped before the SQL is forwarded — which can't be done from the browser. So every query routes through the Nexow server, which keeps your database password off the wire to anyone but your database.",
@@ -191,7 +290,24 @@
       "directBlockedX": "Not available for X. The X API sends no CORS headers for our origin, so your browser can't call it directly. And your app bearer token must never reach the widget — so every read routes through the Nexow server, which keeps the token off the wire to anyone but X.",
       "directBlockedYoutube": "Not available for YouTube. The Data API key must never reach the widget — a leaked key can be abused against your quota — so every read routes through the Nexow server, which keeps the key off the wire to anyone but Google.",
       "directBlockedDiscord": "Not available for Discord. The Discord API sends no CORS headers for our origin, so your browser can't call it directly. And your bot token must never reach the widget — anyone holding it can act as your bot — so every read routes through the Nexow server, which keeps the token off the wire to anyone but Discord.",
-      "directBlockedSpotify": "Not available for Spotify. Spotify signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Spotify."
+      "directBlockedSpotify": "Not available for Spotify. Spotify signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Spotify.",
+      "directBlockedReddit": "Not available for Reddit. Reddit signs in with OAuth2 — your Client ID and Secret are exchanged for a short-lived app token — so the Secret must never reach the widget. Every read routes through the Nexow server, which keeps your Secret off the wire to anyone but Reddit.",
+      "oauthAuthorize": "Authorize with {name}",
+      "oauthHint": "Fill in the Client ID and Client Secret, then authorize: {name}'s approval page opens in a popup, and the token fills in and connects automatically. Your {name} app's Authorization Callback Domain must be set to {domain}.",
+      "oauthToastConnected": "{name} authorized and connected",
+      "directBlockedStrava": "Not available for Strava. Strava signs in with OAuth2 — your Client ID, Secret, and Refresh Token are exchanged for a short-lived token — so those secrets must never reach the widget. Every read routes through the Nexow server, which keeps them off the wire to anyone but Strava."
+    },
+    "apis": {
+      "keyless": "No key needed",
+      "corsOnly": "CORS",
+      "corsYes": "Sends CORS headers — callable straight from the browser.",
+      "search": "Search public APIs",
+      "category": "Category",
+      "showMore": "Show {count} more",
+      "noResults": "No API matches",
+      "loadError": "The API directory could not be loaded.",
+      "footnote": "{total} keyless public APIs, callable from widget code with ctx.data.http().",
+      "viewConnector": "Open connector docs"
     }
   }
 }

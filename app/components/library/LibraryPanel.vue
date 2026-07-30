@@ -4,11 +4,9 @@
 // file only loads the persisted stores when the panel opens and switches between them.
 // (Browsing community-published widgets used to be a Marketplace tab here — it is
 // its own top-level panel now, see components/marketplace/MarketplacePanel.vue.)
-import type { LibraryPanelTab } from '~/composables/library/useWidgetLibrary'
-
 import { notify } from '~/utils/notify'
 
-const { libraryOpen, loadLibrary, libraryTabRequest } = useWidgetLibrary()
+const { libraryOpen, loadLibrary, libraryTab, libraryTabRequest } = useWidgetLibrary()
 const { recoverOrphanWidgets } = useDashboards()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('library')
@@ -19,7 +17,8 @@ const { loadThumbnails } = useWidgetThumbnails()
 const { load: loadLinks } = useLinks()
 const { t } = useI18n({ useScope: 'global' })
 
-const tab = ref<LibraryPanelTab>('on-canvas')
+// Shared with useWidgetLibrary so `/?library=screens` can both drive and read it.
+const tab = libraryTab
 
 // Outside surfaces can request a specific tab while opening the panel.
 watch(libraryTabRequest, (req) => {

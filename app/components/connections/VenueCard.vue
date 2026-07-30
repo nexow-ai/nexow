@@ -15,12 +15,14 @@ import {
 } from '~/connections/connectionCatalog'
 import { PROVIDERS } from '~/connections'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   venue: CatalogVenue
   connectionCount: number
   /** Same definition as useConnections().isVenueConnected (stored account OR keyless). */
   connected: boolean
-}>()
+  /** `row` = list strip; `tile` = card cell for multi-column grids. */
+  layout?: 'row' | 'tile'
+}>(), { layout: 'row' })
 defineEmits<{ select: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -97,32 +99,51 @@ const traitIcons = computed(() => {
 <template>
   <button
     type="button"
-    class="venue-card flex w-full items-center gap-2.5 rounded-lg border p-2 text-left transition"
+    class="venue-card w-full rounded-lg border p-2 text-left transition"
     :class="[
+      layout === 'tile'
+        ? 'flex h-full flex-col items-stretch gap-2 p-2.5'
+        : 'flex items-center gap-2.5',
       venue.available ? '' : 'opacity-70',
       connected ? 'venue-card--connected' : ''
     ]"
     @click="$emit('select')"
   >
     <div
-      class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md"
-      :class="venue.logoUrl
-        ? venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
-        : 'bg-elevated'"
+      class="flex shrink-0 items-center"
+      :class="layout === 'tile' ? 'justify-between gap-2' : undefined"
     >
-      <img
-        v-if="venue.logoUrl"
-        :src="venue.logoUrl"
-        :alt="venue.name"
-        class="size-full object-center"
-        :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
+      <div
+        class="flex shrink-0 items-center justify-center overflow-hidden rounded-md"
+        :class="[
+          layout === 'tile' ? 'size-11' : 'size-9',
+          venue.logoUrl
+            ? venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+            : 'bg-elevated'
+        ]"
+      >
+        <img
+          v-if="venue.logoUrl"
+          :src="venue.logoUrl"
+          :alt="venue.name"
+          class="size-full object-center"
+          :class="venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-1'"
+        />
+        <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
+      </div>
+      <UIcon
+        v-if="layout === 'tile'"
+        name="i-lucide-chevron-right"
+        class="size-4 shrink-0 text-dimmed"
       />
-      <span v-else class="text-sm font-semibold text-muted">{{ venue.name.charAt(0) }}</span>
     </div>
 
-    <div class="min-w-0 flex-1">
+    <div class="min-w-0" :class="layout === 'tile' ? 'flex flex-1 flex-col gap-1.5' : 'flex-1'">
       <div class="flex min-w-0 flex-wrap items-center gap-1">
-        <span class="truncate text-sm font-medium text-highlighted">{{ venue.name }}</span>
+        <span
+          class="font-medium text-highlighted"
+          :class="layout === 'tile' ? 'line-clamp-2 text-[13px] leading-snug' : 'truncate text-sm'"
+        >{{ venue.name }}</span>
         <span
           v-if="venue.beta"
           class="mb-0.5 shrink-0 rounded bg-warning/15 px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-warning"
@@ -170,7 +191,10 @@ const traitIcons = computed(() => {
           </template>
         </UTooltip>
       </div>
-      <div class="mt-0.5 flex flex-wrap items-center gap-1">
+      <div
+        class="flex flex-wrap items-center gap-1"
+        :class="layout === 'tile' ? 'mt-auto' : 'mt-0.5'"
+      >
         <UTooltip
           v-for="trait in traitIcons"
           :key="trait.key"
@@ -193,7 +217,11 @@ const traitIcons = computed(() => {
       </div>
     </div>
 
-    <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
+    <UIcon
+      v-if="layout === 'row'"
+      name="i-lucide-chevron-right"
+      class="size-4 shrink-0 text-dimmed"
+    />
   </button>
 </template>
 

@@ -1,9 +1,11 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, nextTick } from 'vue'
+import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
 
 describe('usePersistedBooleanState', () => {
   beforeEach(() => {
+    __resetPersistedStateBindingsForTests()
     localStorage.clear()
     sessionStorage.clear()
   })
@@ -48,7 +50,7 @@ describe('usePersistedBooleanState', () => {
   it('writes a synced pref to localStorage', async () => {
     const Probe = defineComponent({
       setup() {
-        const crt = usePersistedBooleanState('nexow-copilot-crt')
+        const crt = usePersistedBooleanState('nexow-test-synced-boolean')
         function enable() {
           crt.value = true
         }
@@ -60,13 +62,15 @@ describe('usePersistedBooleanState', () => {
     const wrapper = await mountSuspended(Probe)
     await wrapper.find('button').trigger('click')
     await nextTick()
-    expect(localStorage.getItem('nexow-copilot-crt')).toBe('true')
-    expect(sessionStorage.getItem('nexow-copilot-crt')).toBeNull()
+    await nextTick()
+    expect(localStorage.getItem('nexow-test-synced-boolean')).toBe('true')
+    expect(sessionStorage.getItem('nexow-test-synced-boolean')).toBeNull()
   })
 })
 
 describe('usePersistedJsonState', () => {
   beforeEach(() => {
+    __resetPersistedStateBindingsForTests()
     localStorage.clear()
   })
 
@@ -143,6 +147,7 @@ describe('usePersistedJsonState', () => {
 
 describe('usePersistedNullableStringState', () => {
   beforeEach(() => {
+    __resetPersistedStateBindingsForTests()
     localStorage.clear()
   })
 

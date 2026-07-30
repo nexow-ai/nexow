@@ -7,8 +7,16 @@
 
 import type { Database, Json } from '~/types/database.types'
 import type { BotDbSink, BotSpec, BotWebhookSink, Delivery } from '~/bots/contract'
+import { startLiveChannel, type LiveChannel } from '~/sync/liveChannel'
 
 export type BotRow = Database['public']['Tables']['bots']['Row']
+
+// One subscription per tab, module-level like useBotRuns / useAgentDeployments: the
+// composable is opened by the panel, Mission Control and the inspector, and they must
+// share a single channel rather than one each.
+let channel: LiveChannel | null = null
+let channelUserId: string | null = null
+let reloadTimer: ReturnType<typeof setTimeout> | null = null
 
 /** Result of a manual run / dry-run (shape returned by /api/bots/run). */
 export interface RunResult {
@@ -49,6 +57,69 @@ export function useBots() {
     } finally {
       loading.value = false
       loaded.value = true
+    }
+  }
+
+  /** Coalesce bursts: one executor run rewrites state + last_status + next_run_at,
+   *  and a peer enabling three bots lands as three events. */
+  function scheduleReload() {
+    if (reloadTimer) return
+    reloadTimer = setTimeout(() => {
+      reloadTimer = null
+      // Nobody has asked for the fleet in this tab yet (the panel was never opened) —
+      // its first load() reads the fresh rows anyway, so don't spend a query here.
+      if (loaded.value) void load()
+    }, 250)
+  }
+
+  /**
+   * Subscribe the account's bot rows so the fleet stays live.
+   *
+   * The list has TWO remote writers and used to observe neither: the account's other
+   * devices (create / edit / enable / delete) and the server executor, which owns
+   * state/last_run_at/last_status/next_run_at. Without this the panel rendered a
+   * snapshot taken when it was last opened — a bot paused on the laptop still showed
+   * as running on the phone, and a run that finished server-side was invisible until
+   * something called load() by hand.
+   *
+   * The event payload is deliberately ignored (a spec can be large enough to hit the
+   * realtime record cap): every event means "re-read the fleet", which is also what
+   * makes DELETEs and the pre-0084 database converge.
+   */
+  function start(userId: string) {
+    if (!userId) return
+    if (channel && channelUserId === userId) return
+    if (channel) stop() // switching accounts — the old channel is filtered on the old user
+    channelUserId = userId
+    channel = startLiveChannel({
+      name: `bots:${userId}`,
+      client: supabase as unknown as Parameters<typeof startLiveChannel>[0]['client'],
+      bind: (ch) =>
+        ch.on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'bots', filter: `user_id=eq.${userId}` },
+          () => scheduleReload()
+        ),
+      // Realtime never replays what a dead socket missed, so the rejoin has to ASK.
+      // This is also the backstop for a database that predates migration 0084: with
+      // `bots` outside the publication (or without REPLICA IDENTITY FULL, which is
+      // what puts user_id in a DELETE's old record) no event arrives at all, and the
+      // re-read on every (re)SUBSCRIBE and on wake is what still converges.
+      onResync: () => {
+        if (channelUserId === userId) scheduleReload()
+      }
+    })
+  }
+
+  function stop() {
+    if (reloadTimer) {
+      clearTimeout(reloadTimer)
+      reloadTimer = null
+    }
+    if (channel) {
+      channel.stop()
+      channel = null
+      channelUserId = null
     }
   }
 
@@ -136,5 +207,5 @@ export function useBots() {
     return $fetch<RunResult>('/api/bots/run', { method: 'POST', body: { spec } })
   }
 
-  return { bots, loading, loaded, load, create, update, setEnabled, remove, runNow, dryRun }
+  return { bots, loading, loaded, load, create, update, setEnabled, remove, runNow, dryRun, start, stop }
 }

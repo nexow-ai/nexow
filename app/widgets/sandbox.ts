@@ -41,6 +41,19 @@ export interface RenderCtx {
   /** Shallow-merge `patch` into ctx.state and persist it (debounced host-side).
    *  Call whenever a runtime selection should survive a refresh. */
   setState: (patch: Record<string, unknown>) => void
+  /** Durable per-widget key/value items — for content the USER authored (todos,
+   *  notes, saved entries). Each key is its own synced record: writes are
+   *  journalled and survive tab closes and account switches, and two devices
+   *  editing different keys merge instead of overwriting each other. Use
+   *  ctx.state for ephemeral UI state (active tab, filter); use ctx.store for
+   *  anything whose loss the user would notice. Values must be JSON-serializable
+   *  (≤64 KB each). */
+  store: {
+    put: (key: string, value: unknown) => Promise<boolean>
+    get: (key: string) => Promise<unknown | null>
+    list: () => Promise<{ key: string; value: unknown; updatedAt: number }[]>
+    delete: (key: string) => Promise<boolean>
+  }
   onCleanup: (fn: () => void) => void
   /** Broadcast a semantic event so linked widgets can react (see Links). */
   emit: (topic: string, payload?: unknown) => void
@@ -194,6 +207,20 @@ function embedRequest(method, params){
     parent.postMessage({ __nexow:true, type:'embed:request', reqId, method, params }, '*');
   });
 }
+// Durable per-widget key/value items. Unlike setState (one ephemeral blob, may
+// drop the last write), every put/delete is journalled and synced per key.
+function storeRequest(method, key, value){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'store:request', reqId, method, key, value }, '*');
+  });
+}
+const store = {
+  put: (key, value) => storeRequest('put', key, value),
+  get: (key) => storeRequest('get', key),
+  list: () => storeRequest('list'),
+  delete: (key) => storeRequest('delete', key)
+};
 const data = {
   history: (params) => request('history', params),
   account: (params) => request('account', params),
@@ -210,6 +237,9 @@ const data = {
   upsert: (params) => request('upsert', params),
   delete: (params) => request('delete', params),
   feed: (params) => request('feed', params),
+  optionsChain: (params) => request('optionsChain', params),
+  economy: (params) => request('economy', params),
+  venueGet: (params) => request('venueGet', params),
   http: (params) => request('http', typeof params === 'string' ? { url: params } : params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);
@@ -347,7 +377,7 @@ async function boot(code, theme, mode, state){
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
       const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
@@ -358,7 +388,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response' || m.type === 'embed:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no
   // history() call) had no way to learn its stream had died: it rendered blank forever with

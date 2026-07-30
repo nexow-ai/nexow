@@ -1,8 +1,8 @@
 # Browser-direct connectors ("local mode")
 
-**Status:** experimental, flag-gated. Shipped for OANDA, Alpaca, Alpha Vantage.
+**Status:** experimental, flag-gated. Shipped for OANDA, Alpaca, Alpha Vantage, Intrinio, Polygon.io, Trading Economics, Finnhub, Twelve Data, Massive.
 **Branch:** `feat/connections`
-**Last CORS verification:** 2026-06-27 (re-verify before relying on the matrix — venue CORS policy is the venue's to change and is rarely contractual).
+**Last CORS verification:** 2026-07-28/29 for the venues added in the connectors-v2 wave (see the additions table); 2026-06-27 for the original set. Re-verify before relying on the matrix — venue CORS policy is the venue's to change and is rarely contractual.
 
 ---
 
@@ -157,10 +157,47 @@ partial. "Direct" assumes the auth header(s) listed.
 | Binance — Spot | ⚠️ | Public data ✅ (already). **Signed spot REST ❌** — preflight has `ACAO:*` but **no `allow-headers`**, so `X-MBX-APIKEY` is rejected. Use proxy, or the **WS API** (`ws-api.binance.com`). `listenKey` endpoint also ❌. |
 | Kalshi | ⚠️ | Public GETs ✅. **Private ❌** — `allow-headers` lists tracking headers but not `KALSHI-ACCESS-*` or `Authorization`. |
 | BitMEX | ⚠️ | **REST ❌** — returns *no* CORS headers at all. **WebSocket** (`wss://www.bitmex.com/realtime`) has no preflight → public **and** signed-subscribe both work browser-direct. |
-| Deribit | ⚠️ | **Wired.** Public data ✅ — candles + `chart.trades` WS stream browser-direct (keyless). **Private proxied by design (not by CORS):** REST *is* CORS-ok (ACAO reflected, allows `Authorization`), but auth is OAuth2 client-credentials, so the long-lived client secret is exchanged for a short-lived token **server-side** (`/api/connections/deribit`) rather than minting tokens in the browser. |
+| Deribit | ⚠️ | **Wired.** Public data is SPLIT (re-probed 2026-07-29): the `chart.trades` **WS** streams browser-direct (keyless) ✅, but candle **history** ❌ — `public/get_tradingview_chart_data` answers 200 with **no ACAO at all** (sibling `public/get_time` reflects the origin fine), so a browser gets the bytes and can't read them. That method rides a keyless passthrough in `/api/connections/deribit`. **Private proxied by design (not by CORS):** most REST *is* CORS-ok (ACAO reflected, allows `Authorization`), but auth is OAuth2 client-credentials, so the long-lived client secret is exchanged for a short-lived token **server-side** rather than minting tokens in the browser. |
 | Kraken | ❌ | OPTIONS → 404, no `ACAO` even on public REST → proxy. Public WS works; private WS needs a token from a CORS-blocked REST call. |
 | Coinbase (Advanced Trade) | ❌ | Returns `allow-headers`/`allow-methods` but **no `ACAO`** for third-party origins → proxy. WS may work (JWT computed client-side). |
 | FXCM | ❌ | **Fully proxy-only** (even charts). Every call needs `Authorization: Bearer <socket_id><token>`; the REST preflight doesn't whitelist `Authorization`, and the `socket_id` comes from a socket.io handshake that must be minted server-side per request. Wired via the Socket REST API (`api-demo.fxcm.com` / `api.fxcm.com`). |
+
+### 2026-07 connectors-v2 additions (probed 2026-07-28/29)
+
+Flag-gated direct toggles (keyed data, query-param keys, simple GETs):
+
+| Venue | Verdict | Detail |
+|---|---|---|
+| Finnhub | ✅ | `ACAO: *` on preflight + actual; `token` query param → simple GET, no preflight. Flag `nexow:finnhub-direct`. |
+| Twelve Data | ✅ | `ACAO: *` on preflight + actual; `apikey` query param. Flag `nexow:td-direct`. |
+| Massive | ✅ | ACAO reflects our origin on preflight + actual; `apiKey` query param. Flag `nexow:massive-direct`. |
+
+Keyless public data that goes browser-direct BY DEFAULT (no flag — the binance pattern; keyed calls, where they exist, stay on the proxy):
+
+| Venue | Public data | Detail |
+|---|---|---|
+| OKX | ✅ | REST candles ACAO reflected + public WS `candle{bar}`. Keyed = HMAC → proxy-only. |
+| Bybit | ✅ | REST kline ACAO reflected (GET-only allow-methods) + public WS `kline.*`. Keyed = HMAC → proxy-only. |
+| Hyperliquid | ✅ | `POST /info` serves `ACAO: *` + `allow-headers: *`; WS candle stream. Fully keyless (data + read-only portfolio by address). |
+| Jupiter | ✅ | lite-api + datapi echo our origin. Fully keyless. |
+| PancakeSwap | ✅ | explorer API echoes our origin on GET + preflight. Fully keyless. |
+| Curve | ✅ | `prices.curve.finance` + `api.curve.finance` serve `ACAO: *`. Fully keyless. |
+| CCXT (browser-side) | ⚠️ | Public OHLCV only, per-exchange allow-list re-probed with Origin headers: binance/bitget `ACAO: *`; okx/bybit/cryptocom reflect origin; kucoin/gateio/mexc send no ACAO → rejected. |
+
+Blocked / proxy-only additions:
+
+| Venue | Verdict | Detail |
+|---|---|---|
+| EODHD | ❌ | Sends allow-methods/headers but **no ACAO** (the Coinbase half-CORS shape) → proxy. |
+| Databento | ❌ | No CORS at all + API key rides an HTTP Basic `Authorization` header → proxy keeps it server-side. |
+| KuCoin | ❌ | **No ACAO on anything** — candles GET, OPTIONS, even the public WS-token POST → fully proxied; live candles are polled. |
+| Saxo Bank | ❌ | Gateway serves no CORS for our origin (even 401s unreadable) → fully proxied. |
+| PredictIt | ❌ | 200s carry no ACAO; rides the generic open-HTTP proxy with a 60s poll floor (their terms). |
+| Uniswap | ❌ | Gateway enforces an **Origin allow-list** (app.uniswap.org, localhost dev origins; `https://nexow.ai` → 409 ForbiddenException). Not wired — spoofing Origin server-side would circumvent their access control. Venue stays coming_soon. |
+| Dome | ❌ (unproven) | Error responses show `ACAO: *` but authenticated-success CORS unproven without a live key; keyed header `x-api-key` attached by the proxy. |
+| Schwab / tastytrade / Tradovate / Robinhood Crypto | ❌ | Credential-shape reasons (OAuth refresh-token exchange, password-minted sessions, password+secret token mint, raw Ed25519 signing) — all server-side by design. |
+| Weaviate / Pinecone / Milvus | ❌ | Same story as Qdrant: localhost/private hosts or clouds without CORS + key must stay off the wire → proxy-only. |
+| MySQL / MongoDB / Snowflake / BigQuery | ❌ | Database connectors: wire protocols a browser can't speak and/or server-enforced read-only boundary → proxy-only (postgres/clickhouse posture). |
 
 ### Not a CORS/browser story (different kind of "local")
 

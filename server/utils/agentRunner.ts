@@ -27,6 +27,8 @@ import {
   type AgentDeploySpec
 } from '~/agents/deployContract'
 import { AGENT_RUN_MAX_TOKENS, composeAgentSystemPrompt, type AgentRunEvent } from '~/agents/runContract'
+import { pushToUser } from './pushSender'
+import { summarizeSignalsForPush } from './botRunner'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '~/codegen/usage'
 import { makeServerDataExecutor } from './agentData'
@@ -380,6 +382,20 @@ async function runDeployment(db: Db, row: DeploymentRow): Promise<void> {
         delivery
       })
       if (error) throw new Error(`signal insert failed: ${error.message}`)
+      // A 'notify' signal is aimed at a person, and a deployed agent runs on the
+      // server whether or not the app is open — so it goes to the lock screen
+      // too. Best-effort by design: the row above IS the delivery; push is the
+      // extra that reaches a closed app, and it must not fail the run.
+      if (delivery === 'notify') {
+        await pushToUser(db, row.user_id, {
+          title: agent.name.trim() || 'Agent alert',
+          body: summarizeSignalsForPush([{ topic, payload }]),
+          topic: 'alerts',
+          tag: `agent:${row.id}`,
+          url: '/?panel=agents',
+          data: { agentId: row.id }
+        }).catch(() => {})
+      }
     }
   })
 

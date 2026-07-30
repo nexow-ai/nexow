@@ -17,6 +17,7 @@ import {
   fillGaps,
   MIN_PX,
   nextSlotGeometry,
+  orderFlowItems,
   presetSlotGeometry,
   resizeScreenBounds,
   tileMembers,
@@ -29,15 +30,18 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
-import { registerWorkspacesAdopter } from '~/sync/replicator'
+import { cloudHydrated, registerWorkspacesAdopter } from '~/sync/replicator'
+import { isCloudMode } from '~/sync/mode'
 import { queueLayoutPush } from '~/sync/layoutSync'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
-import { useUndoHistory } from '~/composables/widgets/useUndoHistory'
+import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoHistory'
+import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
+import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
 
 export interface Widget {
   id: string
@@ -52,6 +56,12 @@ export interface Widget {
   fy: number
   fw: number
   fh: number
+  // Height this widget takes in the small-screen flow layout, as a fraction of
+  // flowRefHeight — the ONE piece of geometry a phone edit is allowed to write.
+  // Absent = follow `fh`. Kept apart from the canvas fractions on purpose: a
+  // phone shows a wrapped single-column stack, so a resize there means "make this
+  // taller in my stack", not "rebuild the desktop layout" (see layout.ts).
+  mobileFh?: number
   title: string
   // Per-widget read-only lock (independent of the dashboard-wide lock): blocks
   // dragging and resizing of just this widget.
@@ -83,6 +93,8 @@ export interface Group {
   fy: number
   fw: number
   fh: number
+  // Small-screen flow height override — see Widget.mobileFh.
+  mobileFh?: number
   title: string
   // Three flavours:
   //  - 'group'  = "Group with…": a frozen layout box — members keep their
@@ -112,6 +124,20 @@ export interface Dashboard {
   // widgets can be placed beyond the initial screen bounds. Stored per screen.
   allowXScroll?: boolean
   allowYScroll?: boolean
+  // Stack order for the small-screen flow layout: canvas-level box ids (free
+  // widgets + groups) top to bottom. Written ONLY by the phone arrange gesture,
+  // read ONLY by the flow layout — the desktop canvas has no notion of order, so
+  // rearranging on a phone leaves the big-screen layout exactly as it was. Ids
+  // that aren't listed (a box added later, or on another device) fall in behind
+  // the arranged ones in reading order; see orderFlowItems.
+  mobileOrder?: string[]
+  // The user has personally arranged this screen — they dragged, resized or
+  // swapped a box on it. It exists so the Copilot's automatic composition can
+  // STOP: adding a widget to a screen someone laid out by hand must not re-tile
+  // their work, and locking every box one by one is not a discoverable opt-out.
+  // Cleared by an explicit compose (the toolbar's Arrange, or asking the Copilot
+  // to arrange), which is the user handing the layout back.
+  handArranged?: boolean
 }
 
 /**
@@ -203,6 +229,11 @@ function projectMemberToCanvas(group: Group, member: Widget): FracGeom {
 
 /** Canvas-level occupancy for placement: free widgets (real, so the "split the
  *  largest" fallback can shrink one) plus group boxes (copies, never mutated). */
+/** Does this patch move or resize a box? (Renames, locks and hides do not.) */
+function touchesGeometry(patch: Partial<FracGeom>): boolean {
+  return patch.fx !== undefined || patch.fy !== undefined || patch.fw !== undefined || patch.fh !== undefined
+}
+
 function occupancy(d: Dashboard): FracGeom[] {
   return [
     ...d.widgets.filter((w) => !w.groupId),
@@ -368,6 +399,80 @@ export function migrate(state: PersistedState): PersistedState {
   //   if (from < 2) { /* transform v1 -> v2 */ }
   if (from < SCHEMA_VERSION) state.schemaVersion = SCHEMA_VERSION
   return state
+}
+
+/**
+ * Re-apply the geometry a local gesture changed (relative to its base snapshot) on top
+ * of an adopted remote blob, so the peer's concurrent edit and the user's drag BOTH
+ * survive the replay of a gesture-deferred adoption. Only frames can change during a
+ * gesture — the canvas rect (fx/fy/fw/fh), plus the phone-layout height and stack
+ * order, which are what the small-screen gestures write instead — so that is all the
+ * overlay carries; an id missing from the remote blob (the peer deleted it mid-drag)
+ * is simply not restored — a delete beats a move. Mutates and returns `remote`.
+ */
+function overlayGestureFrames(
+  remote: PersistedState,
+  local: PersistedState,
+  baseSnap: string | null
+): PersistedState {
+  if (!baseSnap) return remote
+  let base: PersistedState
+  try {
+    base = JSON.parse(baseSnap) as PersistedState
+  } catch {
+    return remote
+  }
+  type Frame = { fx: number; fy: number; fw: number; fh: number; mobileFh?: number }
+  const sameFrame = (a: Frame, b: Frame) =>
+    a.fx === b.fx && a.fy === b.fy && a.fw === b.fw && a.fh === b.fh && a.mobileFh === b.mobileFh
+  const frames = (s: PersistedState) => {
+    const m = new Map<string, Frame>()
+    for (const ws of s.workspaces ?? []) {
+      for (const d of ws.dashboards ?? []) {
+        for (const w of d.widgets) m.set(`w:${w.id}`, { fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh })
+        for (const g of d.groups ?? []) m.set(`g:${g.id}`, { fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh })
+      }
+    }
+    return m
+  }
+  // Phone stack order is per-screen, not per-box, so it rides along separately.
+  const orders = (s: PersistedState) => {
+    const m = new Map<string, string | undefined>()
+    for (const ws of s.workspaces ?? []) {
+      for (const d of ws.dashboards ?? []) m.set(d.id, d.mobileOrder ? d.mobileOrder.join('|') : undefined)
+    }
+    return m
+  }
+  const before = frames(base)
+  const moved = new Map<string, Frame>()
+  for (const [id, now] of frames(local)) {
+    const was = before.get(id)
+    if (was && !sameFrame(was, now)) moved.set(id, now)
+  }
+  const orderBefore = orders(base)
+  const reordered = new Set<string>()
+  for (const [id, now] of orders(local)) {
+    if (orderBefore.has(id) && orderBefore.get(id) !== now) reordered.add(id)
+  }
+  if (!moved.size && !reordered.size) return remote
+  const localOrder = new Map<string, string[] | undefined>()
+  for (const ws of local.workspaces ?? []) {
+    for (const d of ws.dashboards ?? []) localOrder.set(d.id, d.mobileOrder)
+  }
+  for (const ws of remote.workspaces ?? []) {
+    for (const d of ws.dashboards ?? []) {
+      if (reordered.has(d.id)) d.mobileOrder = localOrder.get(d.id)
+      for (const w of d.widgets) {
+        const f = moved.get(`w:${w.id}`)
+        if (f) Object.assign(w, f)
+      }
+      for (const g of d.groups ?? []) {
+        const f = moved.get(`g:${g.id}`)
+        if (f) Object.assign(g, f)
+      }
+    }
+  }
+  return remote
 }
 
 /** Guarantee every workspace has ≥1 screen and a valid active screen/workspace. */
@@ -547,11 +652,22 @@ export function useDashboards() {
       // Persist CONTENT only — the active workspace/screen pointers are per-window
       // (sessionStorage), so they must not reach localStorage (shared + synced).
       const blob = contentBlob(persisted.value)
+      // The device write ALWAYS happens, gesture or not: it is synchronous, local and
+      // free, and it is what a crash/kill mid-drag recovers from. (Holding it too — an
+      // earlier version of this guard did — meant a gesture that never delivered its
+      // `dragend` silently stopped saving the canvas entirely.)
       safeLocalSet(STORAGE_KEY, JSON.stringify(blob))
       // Signed-in cloud mode: the DIRECT push to the workspace_layouts row is the
       // durable write (localStorage above is only the warm-boot cache). No-op when
       // the sync isn't started (privacy mode / signed out).
-      queueLayoutPush(blob)
+      //
+      // Held mid-gesture, and only mid-gesture: the tree is in transit frame-by-frame,
+      // so pushing would (a) burn a rev bump + account-wide realtime fan-out per
+      // debounce window of a multi-second drag, and (b) — when a remote adoption is
+      // parked behind this very gesture — overwrite the peer's NEWER row with a tree
+      // that never saw it, under a rev layoutSync has already advanced past. The
+      // gesture-settled hook below re-arms the flush, so the final state always lands.
+      if (!isGesturing()) queueLayoutPush(blob)
       // Other tabs adopt this via the `storage` event below; also nudge the realtime
       // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
       notifyLocalChange()
@@ -569,31 +685,74 @@ export function useDashboards() {
         { deep: true }
       )
     })
-    window.addEventListener('beforeunload', flushPersist)
+    // Leaving (tab close, backgrounding) SETTLES a live gesture first, then persists.
+    // Without the settle, flushPersist would hold the cloud push exactly when it is the
+    // last chance to make it — a drag interrupted by closing the tab would live on in
+    // localStorage and never reach the account. Settling also lands any adoption parked
+    // behind that gesture, so what gets pushed is the merged tree, not a pre-merge one.
+    const flushOnExit = () => {
+      if (isGesturing()) endGesture()
+      flushPersist()
+    }
+    window.addEventListener('beforeunload', flushOnExit)
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flushPersist()
+      if (document.visibilityState === 'hidden') flushOnExit()
+    })
+
+    // ---- Remote / cross-tab adoption, gesture-safe. ----
+    //
+    // A blob can arrive while a drag/resize is in flight. Adopting on the spot would
+    // yank the widget out from under the pointer — but DROPPING it (the old behavior)
+    // was silent data destruction: layoutSync records the remote rev as seen before
+    // the adopter runs, so the next local push would beat the CAS with a tree that
+    // never contained the peer's change and erase it account-wide. Park the NEWEST
+    // incoming blob instead and replay it when the gesture settles, overlaying the
+    // frames the gesture itself moved so neither side loses.
+    //
+    // Compare CONTENT only: a difference in the (inert) active pointers must not force
+    // a needless adopt + undo reset. Adopting incoming content leaves this window's
+    // `view` untouched, so a peer's edits arrive without yanking this window to
+    // another screen; the active-pointer getters re-validate against the new list.
+    let pendingAdoption: PersistedState | null = null
+
+    const adoptBlob = (incoming: PersistedState) => {
+      if (JSON.stringify(contentBlob(incoming)) === JSON.stringify(contentBlob(persisted.value))) return
+      persisted.value = incoming
+      resetUndo()
+    }
+    const adoptOrDefer = (incoming: PersistedState) => {
+      if (isGesturing()) {
+        pendingAdoption = incoming
+        return
+      }
+      pendingAdoption = null
+      adoptBlob(incoming)
+    }
+
+    onGestureSettled((baseSnap) => {
+      const parked = pendingAdoption
+      pendingAdoption = null
+      if (parked) {
+        adoptBlob(overlayGestureFrames(parked, persisted.value, baseSnap))
+      }
+      // The persist debounce may have fired (and been refused) while the gesture was
+      // held — re-arm it so the settled state always reaches disk and the cloud.
+      if (_persistTimer) clearTimeout(_persistTimer)
+      _persistTimer = setTimeout(flushPersist, 200)
     })
 
     // Cross-tab: another tab wrote the workspaces blob. Without this, two tabs hold
     // divergent in-memory copies and the last one to persist silently discards the
     // other's screens/widgets. We adopt the incoming blob (last-writer-wins, the
     // same model the localStorage persistence already uses) so this tab converges
-    // instead of diverging. Skipped mid-gesture so an in-progress drag/resize isn't
-    // clobbered; the adopted state invalidates the local undo history.
+    // instead of diverging. The adopted state invalidates the local undo history.
     window.addEventListener('storage', (e) => {
-      if (e.key !== STORAGE_KEY || e.newValue == null || isGesturing()) return
+      if (e.key !== STORAGE_KEY || e.newValue == null) return
       // Live cross-tab layout adoption is a Realtime-sync feature; skip while it's off
       // (the tab still keeps its own edits, just doesn't auto-adopt another tab's).
       if (!realtimeSyncEnabled()) return
       try {
-        const incoming = normalize(JSON.parse(e.newValue))
-        // Compare CONTENT only: a difference in the (inert) active pointers must not force
-        // a needless adopt + undo reset. Adopting incoming content leaves this window's
-        // `view` untouched, so the sibling tab's edits arrive without yanking this window
-        // to another screen; the active-pointer getters re-validate against the new list.
-        if (JSON.stringify(contentBlob(incoming)) === JSON.stringify(contentBlob(persisted.value))) return
-        persisted.value = incoming
-        resetUndo()
+        adoptOrDefer(normalize(JSON.parse(e.newValue)))
       } catch {
         /* ignore an unreadable cross-tab payload */
       }
@@ -601,16 +760,12 @@ export function useDashboards() {
 
     // Cloud mode: the replicator applies REMOTE layout changes (another device, or a
     // sibling tab converging through its own realtime feed) via this same adoption
-    // path — content-compare + gesture guard, in place, no reload. The blob arrives
+    // path — content-compare + gesture deferral, in place, no reload. The blob arrives
     // assembled from the doc cache, so it is cloned before entering the reactive
     // tree: canvas mutations must never write into the cache behind the outbox.
     registerWorkspacesAdopter((blob) => {
-      if (isGesturing()) return
       try {
-        const incoming = normalize(structuredClone(blob) as PersistedState)
-        if (JSON.stringify(contentBlob(incoming)) === JSON.stringify(contentBlob(persisted.value))) return
-        persisted.value = incoming
-        resetUndo()
+        adoptOrDefer(normalize(structuredClone(blob) as PersistedState))
       } catch {
         /* ignore an unreadable remote payload */
       }
@@ -642,9 +797,11 @@ export function useDashboards() {
    *  wide) would itself violate that minimum and flip the canvas straight into
    *  the flex-wrap reflow, where it renders as a ~100px sliver — the "tiny
    *  widget at the top" trap on phones. Placement skips that fallback and
-   *  splits the largest widget instead (see nextSlotGeometry's avoidTiny). */
+   *  splits the largest widget instead (see nextSlotGeometry's avoidTiny).
+   *  A phone is always reflowing whatever the pref says, so it falls into the
+   *  same trap with the pref off — hence the device check alongside it. */
   function avoidTinySlot(): boolean {
-    return (MIN_WIDGET_WIDTHS[appearancePrefs.value.minWidgetWidth] ?? 0) > MIN_PX.w
+    return (MIN_WIDGET_WIDTHS[appearancePrefs.value.minWidgetWidth] ?? 0) > MIN_PX.w || isPhoneViewport()
   }
 
   function getDashboard(id?: string) {
@@ -782,17 +939,25 @@ export function useDashboards() {
    * Add a widget. Prefers an empty slot; if the board is full, it makes room by
    * splitting the largest widget in half — so adding never fails. An optional
    * size preset (Copilot) aims for a content-shaped slot instead of the default.
+   *
+   * Returns the new widget's id, or null when the board refused it (missing or
+   * locked). Callers that only care whether it worked can still treat this as a
+   * boolean — null is falsy — but having the id lets a caller address the box it
+   * just made (onboarding seeds its composer draft; see useOnboardingStarter).
    */
-  function addWidget(dashboardId?: string, opts?: { size?: SizePreset }): boolean {
+  function addWidget(dashboardId?: string, opts?: { size?: SizePreset }): string | null {
     const d = getDashboard(dashboardId)
-    if (!d || d.locked) return false
+    if (!d || d.locked) return null
     snapshot()
     const title = defaultWidgetTitle(d.widgets.length + 1)
     const geom = opts?.size
       ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: avoidTinySlot() })
       : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
-    d.widgets.push({ id: uid(), title, ...geom })
-    return true
+    const id = uid()
+    d.widgets.push({ id, title, ...geom })
+    // A new box materializes onto the canvas rather than blinking into it.
+    markArriving(id)
+    return id
   }
 
   /**
@@ -801,10 +966,20 @@ export function useDashboards() {
    * fractions are group-relative). Sizes are clamped to the widget minimum and,
    * unless the matching scroll axis is enabled, positions are clamped to the
    * viewport. Returns how many widgets were actually moved.
+   *
+   * `gapless` (what the Copilot passes) treats the requested fractions as INTENT
+   * rather than as final pixels: the reading order and the relative shapes are
+   * taken from them, and the whole screen — including boxes the caller never
+   * mentioned — is then re-tiled edge to edge by the same justified-rows engine
+   * the toolbar's Arrange tool uses. A generated dashboard therefore can never
+   * land with holes between the cards or one widget on top of another, however
+   * approximate the numbers a model produced were. Off by default, because a
+   * caller placing exact rects (a restore, a test fixture) means them literally.
    */
   function arrangeWidgets(
     items: { id: string; fx: number; fy: number; fw: number; fh: number }[],
-    dashboardId?: string
+    dashboardId?: string,
+    opts?: { gapless?: boolean }
   ): number {
     const d = getDashboard(dashboardId)
     if (!d || d.locked || !items.length) return 0
@@ -825,7 +1000,34 @@ export function useDashboards() {
       w.fx = d.allowXScroll ? Math.max(it.fx, 0) : clamp(it.fx, 0, 1 - fw)
       w.fy = d.allowYScroll ? Math.max(it.fy, 0) : clamp(it.fy, 0, 1 - fh)
     }
+    // Re-tile from the intent just written. `snapshot: false` keeps the whole
+    // arrangement a single undo step.
+    if (opts?.gapless) applyAutoLayout('auto', d.id, { single: true, snapshot: false })
     return targets.length
+  }
+
+  /**
+   * Tidy a screen into a gapless, full-bleed composition — the Copilot's
+   * "compose the dashboard" step, run after it adds a widget so the canvas is
+   * always a designed layout instead of a pile of preset slots.
+   *
+   * Unlike the toolbar tool this also fills a screen holding a SINGLE box, which
+   * is the difference between one generated widget floating in a card-sized slot
+   * and one generated widget that owns the screen.
+   *
+   * And unlike the toolbar tool it REFUSES a screen the user arranged by hand:
+   * an automatic tidy is a helpful default on a screen nobody has composed, and
+   * vandalism on one somebody did. `skipped` says which happened, so the Copilot
+   * can tell the user their layout was left alone rather than silently adding a
+   * widget into a gap. `force` is the explicit ask ("arrange my dashboard").
+   */
+  function tidyLayout(
+    dashboardId?: string,
+    opts?: { style?: LayoutStyle, force?: boolean }
+  ): { moved: number, skipped: boolean } {
+    const d = getDashboard(dashboardId)
+    if (d?.handArranged && !opts?.force) return { moved: 0, skipped: true }
+    return { moved: applyAutoLayout(opts?.style ?? 'auto', dashboardId, { single: true }), skipped: false }
   }
 
   /**
@@ -836,7 +1038,11 @@ export function useDashboards() {
    * locked boxes stay exactly where they are and the rest are packed around them.
    * One undo step, no cascade. Returns how many boxes actually moved.
    */
-  function applyAutoLayout(style: LayoutStyle = 'auto', dashboardId?: string): number {
+  function applyAutoLayout(
+    style: LayoutStyle = 'auto',
+    dashboardId?: string,
+    opts?: { single?: boolean; snapshot?: boolean }
+  ): number {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return 0
     const free = d.widgets.filter((w) => !w.groupId)
@@ -845,7 +1051,10 @@ export function useDashboards() {
       ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked, hidden: w.hidden })),
       ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked }))
     ]
-    if (boxes.length < 2) return 0
+    // The toolbar tool refuses a one-box screen (arranging it would just inflate a
+    // single card the user sized by hand). The Copilot's tidy WANTS that: a screen
+    // whose only widget it just generated should be filled by it, not framed by gaps.
+    if (boxes.length < (opts?.single ? 1 : 2)) return 0
 
     const byId = new Map<string, Widget | Group>()
     for (const w of free) byId.set(w.id, w)
@@ -859,12 +1068,22 @@ export function useDashboards() {
       const target = byId.get(p.id)
       return !!target && !same(target, p)
     })
+    // Composing the screen hands the layout back: whatever the user had arranged
+    // by hand is gone now, so automatic tidies are welcome again until they move
+    // something themselves. This is the ONLY way to clear the flag, which makes
+    // "Arrange layout" (or asking the Copilot to arrange) the discoverable reset.
+    // Cleared BEFORE the no-op bail: a screen that already matches the composition
+    // is composed, whether or not this call had to move anything to prove it.
+    d.handArranged = false
     if (!moved.length) return 0
 
-    snapshot()
+    if (opts?.snapshot !== false) snapshot()
     for (const p of moved) {
       Object.assign(byId.get(p.id)!, { fx: p.fx, fy: p.fy, fw: p.fw, fh: p.fh })
     }
+    // Tell the canvas these boxes are gliding to a composed position, so they can
+    // be painted as a choreographed arrangement rather than a silent jump.
+    markArranging(moved.map((p) => p.id))
     return moved.length
   }
 
@@ -885,9 +1104,61 @@ export function useDashboards() {
     const b = find(bId)
     if (!a || !b || a.locked || b.locked) return
     snapshot()
+    d.handArranged = true
     const tmp = { fx: a.fx, fy: a.fy, fw: a.fw, fh: a.fh }
     Object.assign(a, { fx: b.fx, fy: b.fy, fw: b.fw, fh: b.fh })
     Object.assign(b, tmp)
+  }
+
+  /** Canvas-level boxes (free widgets + groups) in current phone-stack order. */
+  function mobileStack(d: Dashboard): string[] {
+    const items = [
+      ...d.widgets.filter((w) => !w.groupId).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh })),
+      ...(d.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }))
+    ]
+    return orderFlowItems(items, d.mobileOrder).map((it) => it.id)
+  }
+
+  /**
+   * The phone twin of {@link swapBoxes}: trade two boxes' slots in the SMALL-SCREEN
+   * stack only. Where swapBoxes rewrites canvas rects (and so changes what a
+   * desktop shows), this writes nothing but `mobileOrder` — so a rearrangement
+   * made on a phone survives, is visible on that phone, and leaves the desktop
+   * layout its author designed completely untouched. Locked screens and locked
+   * boxes refuse, exactly like the free-canvas gestures.
+   */
+  function swapMobileOrder(dashboardId: string, aId: string, bId: string) {
+    if (aId === bId) return
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const find = (id: string): Widget | Group | undefined =>
+      d.widgets.find((w) => w.id === id && !w.groupId) ?? (d.groups ?? []).find((g) => g.id === id)
+    const a = find(aId)
+    const b = find(bId)
+    if (!a || !b || a.locked || b.locked) return
+    const stack = mobileStack(d)
+    const ia = stack.indexOf(aId)
+    const ib = stack.indexOf(bId)
+    if (ia < 0 || ib < 0) return
+    snapshot()
+    stack[ia] = bId
+    stack[ib] = aId
+    d.mobileOrder = stack
+  }
+
+  /**
+   * Commit a phone-side height for a canvas-level box (see Widget.mobileFh).
+   * `null` clears the override so the box follows its canvas fraction again.
+   */
+  function setMobileHeight(dashboardId: string, boxId: string, fh: number | null) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const box: Widget | Group | undefined =
+      d.widgets.find((w) => w.id === boxId && !w.groupId) ?? (d.groups ?? []).find((g) => g.id === boxId)
+    if (!box || box.locked) return
+    snapshot()
+    if (fh === null || !(fh > 0)) delete box.mobileFh
+    else box.mobileFh = fh
   }
 
   async function addImageWidget(
@@ -998,25 +1269,58 @@ export function useDashboards() {
    * travels untouched; only the geometry entry changes owner, re-slotted into
    * the target's next free spot. Group members don't move (their group owns
    * their layout), and locked screens refuse on either end.
+   *
+   * Returns where it landed (so the caller can name the destination in a toast),
+   * or null when the move was refused.
    */
-  function moveWidgetToScreen(widgetId: string, targetDashboardId: string) {
+  function moveWidgetToScreen(
+    widgetId: string,
+    targetDashboardId: string
+  ): { screenName: string; workspaceName: string } | null {
     let source: Dashboard | null = null
     let target: Dashboard | null = null
+    let targetWorkspace: Workspace | null = null
     for (const ws of workspaces.value) {
       for (const d of ws.dashboards) {
         if (d.widgets.some((w) => w.id === widgetId)) source = d
-        if (d.id === targetDashboardId) target = d
+        if (d.id === targetDashboardId) {
+          target = d
+          targetWorkspace = ws
+        }
       }
     }
-    if (!source || !target || source.id === target.id) return
-    if (source.locked || target.locked) return
+    if (!source || !target || source.id === target.id) return null
+    if (source.locked || target.locked) return null
     const idx = source.widgets.findIndex((w) => w.id === widgetId)
     const w = source.widgets[idx]
-    if (!w || w.groupId) return
+    if (!w || w.groupId) return null
     snapshot()
     source.widgets.splice(idx, 1)
+    // Drop it from the source's phone stack order too — that array is a list of
+    // ids, so a departed widget would otherwise sit in it forever and silently
+    // re-claim its old slot if it ever came back.
+    if (source.mobileOrder?.includes(widgetId)) {
+      source.mobileOrder = source.mobileOrder.filter((id) => id !== widgetId)
+    }
     Object.assign(w, nextSlotGeometry(occupancy(target), bounds(), { avoidTiny: avoidTinySlot() }))
     target.widgets.push(w)
+    return { screenName: target.name, workspaceName: targetWorkspace?.name ?? '' }
+  }
+
+  /**
+   * MOVE a free widget to another WORKSPACE, landing on whichever of its screens
+   * this window last had open (its first, on a window that has never opened it).
+   * Thin wrapper over moveWidgetToScreen — the drag-onto-the-rail gesture names a
+   * workspace, not a screen, and picking the one the user will actually see when
+   * they switch is what makes the widget "still there" on arrival.
+   */
+  function moveWidgetToWorkspace(
+    widgetId: string,
+    targetWorkspaceId: string
+  ): { screenName: string; workspaceName: string } | null {
+    const screenId = activeScreenIdFor(targetWorkspaceId)
+    if (!screenId) return null
+    return moveWidgetToScreen(widgetId, screenId)
   }
 
   /**
@@ -1032,6 +1336,28 @@ export function useDashboards() {
    * workspace's screen is placed, and treating it as an orphan would archive a live widget.
    */
   async function recoverOrphanWidgets(): Promise<number> {
+    // A widget is an "orphan" only relative to the ACCOUNT's layout — and recovery
+    // DELETES the record it rescues. On a second device the two halves of a new
+    // widget arrive over different channels: the docs (chat, versions) can land
+    // seconds before the layout blob that places them. Sweeping in that window
+    // classifies a widget another device just built as an orphan, archives it, and
+    // tombstones its head + versions + chat + state + thumbnail + links — which
+    // replicates back and empties the widget on the device that made it. That is the
+    // "I built it on my phone and the desktop ate it" failure.
+    //
+    // So the layout must be provably current before anything is judged unplaced:
+    //  * the doc cache must hold a complete hydration (a partial one hides records
+    //    AND placements alike);
+    //  * no gesture may be in flight, since an adoption parked behind one leaves
+    //    `workspaces` deliberately stale;
+    //  * and the authoritative row is re-read here, not assumed. If that read fails
+    //    we do nothing: a missed orphan is a stray record, a wrong sweep is lost work.
+    if (isCloudMode()) {
+      if (!cloudHydrated().value) return 0
+      if (isGesturing()) return 0
+      const { ensureLayoutFresh } = await import('~/sync/layoutSync')
+      if (!(await ensureLayoutFresh())) return 0
+    }
     const placed = new Set<string>()
     for (const ws of workspaces.value) {
       for (const d of ws.dashboards) {
@@ -1139,6 +1465,9 @@ export function useDashboards() {
     const w = d.widgets.find((w) => w.id === widgetId)
     if (!w) return
     snapshot()
+    // A drag lands here as a geometry patch; a rename/lock/hide does not. Only the
+    // former means "I arranged this screen" (see Dashboard.handArranged).
+    if (touchesGeometry(patch)) d.handArranged = true
     Object.assign(w, patch)
   }
 
@@ -1171,6 +1500,8 @@ export function useDashboards() {
     if (!d || d.locked) return
     const b = bounds()
     if (!b.w || !b.h) return
+    // A hand resize is an arrangement (see Dashboard.handArranged).
+    d.handArranged = true
     const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
     // Compute against the gesture's starting layout so the cascade is stable
     // across frames (the "fixed" far edges don't drift as items move).
@@ -1423,6 +1754,7 @@ export function useDashboards() {
     const group = (d.groups ?? []).find((g) => g.id === groupId)
     if (!group) return
     snapshot()
+    if (touchesGeometry(patch)) d.handArranged = true
     Object.assign(group, patch)
   }
 
@@ -1544,7 +1876,10 @@ export function useDashboards() {
     addImageWidget,
     arrangeWidgets,
     applyAutoLayout,
+    tidyLayout,
     swapBoxes,
+    swapMobileOrder,
+    setMobileHeight,
     removeWidget,
     toggleLock,
     toggleAllowXScroll,
@@ -1553,6 +1888,7 @@ export function useDashboards() {
     toggleWidgetHeader,
     toggleWidgetHidden,
     moveWidgetToScreen,
+    moveWidgetToWorkspace,
     clearWidgets,
     updateWidget,
     startResize,
@@ -1583,6 +1919,9 @@ export function useDashboards() {
     snapshot,
     beginGesture,
     endGesture,
+    // Exposed alongside begin/end so a caller can ask whether a gesture is live —
+    // and because asking is what settles a stuck one (see useUndoHistory).
+    isGesturing,
     undo,
     redo,
     canUndo,

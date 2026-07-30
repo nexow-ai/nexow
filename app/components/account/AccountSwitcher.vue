@@ -48,13 +48,6 @@ const EMPTY_STATS: StoredAccountStats = {
   reputation: 0
 }
 
-const STAT_ITEMS = [
-  { key: 'contacts' as const, icon: 'i-lucide-contact', labelKey: 'account.switcher.stats.contacts' },
-  { key: 'followers' as const, icon: 'i-lucide-user-check', labelKey: 'account.switcher.stats.followers' },
-  { key: 'likes' as const, icon: 'i-lucide-heart', labelKey: 'account.switcher.stats.likes' },
-  { key: 'posts' as const, icon: 'i-lucide-file-text', labelKey: 'account.switcher.stats.posts' }
-]
-
 function accountLabel(a: StoredAccount): string {
   if (a.username) return `@${a.username}`
   return a.displayName || a.email || t('account.switcher.unnamed')
@@ -260,13 +253,15 @@ const removeLabel = computed(() => {
     >
       <div class="accounts-slot-inner">
         <div
-          class="accounts-body grid grid-cols-2 gap-1.5"
+          class="accounts-body flex flex-col gap-1"
           :class="embedded ? 'border-b border-default px-2 py-1.5' : ''"
         >
+          <!-- Compact rows (avatar · identity · reputation), not stat-heavy
+               cards: several parked accounts stay scannable. -->
           <div
             v-for="(a, i) in accounts"
             :key="a.userId"
-            class="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border transition-colors"
+            class="group relative min-w-0 overflow-hidden rounded-lg border transition-colors"
             :class="isActive(a.userId)
               ? 'border-primary/35 bg-primary/[0.06]'
               : 'border-default bg-elevated/25 hover:border-primary/30 hover:bg-elevated/50'"
@@ -274,7 +269,7 @@ const removeLabel = computed(() => {
           >
             <button
               type="button"
-              class="flex min-h-full w-full flex-col items-center gap-1.5 px-2 py-2.5 text-center disabled:opacity-60"
+              class="flex w-full items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-60"
               :disabled="busy || !expanded"
               :tabindex="expanded ? undefined : -1"
               :aria-current="isActive(a.userId) ? 'true' : undefined"
@@ -283,35 +278,36 @@ const removeLabel = computed(() => {
               <UAvatar
                 :src="a.avatarUrl ?? undefined"
                 :alt="accountLabel(a)"
-                size="md"
+                size="sm"
                 class="shrink-0"
               />
-              <span class="flex w-full min-w-0 flex-col items-center gap-0.5">
-                <span class="w-full truncate text-xs font-semibold text-highlighted">
-                  {{ accountTitle(a) }}
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="flex min-w-0 items-center gap-1">
+                  <span class="truncate text-xs font-semibold text-highlighted">
+                    {{ accountTitle(a) }}
+                  </span>
+                  <UIcon
+                    v-if="isActive(a.userId)"
+                    name="i-lucide-badge-check"
+                    class="size-3.5 shrink-0 text-primary"
+                    :title="t('account.switcher.active')"
+                  />
                 </span>
                 <span
                   v-if="accountSubtitle(a)"
-                  class="w-full truncate text-[10px] text-muted"
+                  class="truncate text-[10px] text-muted"
                 >
                   {{ accountSubtitle(a) }}
                 </span>
                 <span
                   v-else-if="a.email && accountTitle(a) !== a.email"
-                  class="w-full truncate text-[10px] text-muted"
+                  class="truncate text-[10px] text-muted"
                 >
                   {{ a.email }}
                 </span>
               </span>
-              <span
-                v-if="isActive(a.userId)"
-                class="inline-flex items-center gap-0.5 rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
-              >
-                <UIcon name="i-lucide-check" class="size-3" />
-                {{ t('account.switcher.active') }}
-              </span>
               <UTooltip :text="t('account.switcher.stats.reputation')">
-                <span class="inline-flex items-center gap-1 text-[10px] text-dimmed">
+                <span class="inline-flex shrink-0 items-center gap-1 text-[10px] text-dimmed">
                   <AccountReputationHex
                     icon="i-lucide-award"
                     :variant="reputationLevel(statsFor(a.userId).reputation)"
@@ -320,23 +316,8 @@ const removeLabel = computed(() => {
                   <span class="font-semibold tabular-nums text-highlighted">
                     {{ fmtCount(statsFor(a.userId).reputation) }}
                   </span>
-                  <span>{{ t('account.reputation.pts') }}</span>
                 </span>
               </UTooltip>
-              <span class="mt-0.5 grid w-full grid-cols-2 gap-x-1 gap-y-1">
-                <UTooltip
-                  v-for="item in STAT_ITEMS"
-                  :key="item.key"
-                  :text="t(item.labelKey)"
-                >
-                  <span class="inline-flex min-w-0 items-center justify-center gap-0.5 text-[10px] text-dimmed">
-                    <UIcon :name="item.icon" class="size-3 shrink-0" />
-                    <span class="truncate font-medium tabular-nums text-muted">
-                      {{ fmtCount(statsFor(a.userId)[item.key]) }}
-                    </span>
-                  </span>
-                </UTooltip>
-              </span>
             </button>
             <UButton
               v-if="accounts.length > 1"
@@ -345,7 +326,7 @@ const removeLabel = computed(() => {
               variant="ghost"
               size="xs"
               square
-              class="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              class="absolute right-1 top-1/2 -translate-y-1/2 bg-elevated opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
               :aria-label="t('account.switcher.removeFromDevice', { account: accountLabel(a) })"
               :disabled="busy || !expanded"
               :tabindex="expanded ? undefined : -1"
@@ -355,14 +336,16 @@ const removeLabel = computed(() => {
 
           <button
             type="button"
-            class="flex min-h-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-default px-2 py-2.5 text-muted transition-colors hover:border-primary/35 hover:bg-elevated/40 hover:text-highlighted disabled:opacity-60"
+            class="flex items-center gap-2.5 rounded-lg border border-dashed border-default px-2.5 py-2 text-muted transition-colors hover:border-primary/35 hover:bg-elevated/40 hover:text-highlighted disabled:opacity-60"
             :style="{ '--stagger': `${accounts.length * 40}ms` }"
             :disabled="busy || !expanded"
             :tabindex="expanded ? undefined : -1"
             @click="onAdd"
           >
-            <UIcon name="i-lucide-plus" class="size-5 shrink-0" />
-            <span class="text-center text-xs">{{ t('account.switcher.addAccount') }}</span>
+            <span class="flex size-8 shrink-0 items-center justify-center rounded-full border border-dashed border-default">
+              <UIcon name="i-lucide-plus" class="size-4" />
+            </span>
+            <span class="text-xs">{{ t('account.switcher.addAccount') }}</span>
           </button>
         </div>
       </div>

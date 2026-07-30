@@ -32,6 +32,11 @@ const inboxUnread = computed(() =>
     (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
   ).length
 )
+// Connection requests waiting on an answer — the Requests tab's chip. Loaded
+// (and kept live) with the tab ROW, not with the list it feeds: the chip has to
+// be right before anyone opens the tab.
+const connectionRequests = useConnectionRequests()
+useConnectionRequestsLive()
 
 const profile = computed(() => auth.profile.value)
 
@@ -47,6 +52,7 @@ const HERO_COLLAPSE_DISTANCE = 120
 const feedScroller = ref<HTMLElement | null>(null)
 const boardView = ref<{ $el?: HTMLElement } | null>(null)
 const inboxView = ref<{ $el?: HTMLElement } | null>(null)
+const requestsView = ref<{ $el?: HTMLElement } | null>(null)
 
 function collapseFromScrollTop(scrollTop: number) {
   heroCollapse.value = Math.min(1, Math.max(0, scrollTop / HERO_COLLAPSE_DISTANCE))
@@ -63,20 +69,59 @@ function syncHeroCollapse() {
     heroCollapse.value = 0
     return
   }
-  if (innerTab.value === 'feed') {
-    collapseFromScrollTop(feedScroller.value?.scrollTop ?? 0)
-    return
-  }
-  if (innerTab.value === 'inbox') {
-    collapseFromScrollTop(inboxView.value?.$el?.scrollTop ?? 0)
-    return
-  }
-  const scroller = boardView.value?.$el?.querySelector?.('.board-scroller')
-  collapseFromScrollTop(scroller instanceof HTMLElement ? scroller.scrollTop : 0)
+  collapseFromScrollTop(activeScrollerEl()?.scrollTop ?? 0)
 }
 
-// 'feed', 'inbox' or a board id.
+function activeScrollerEl(): HTMLElement | null {
+  if (innerTab.value === 'feed') return feedScroller.value
+  if (innerTab.value === 'inbox') {
+    return inboxView.value?.$el instanceof HTMLElement ? inboxView.value.$el : null
+  }
+  if (innerTab.value === 'requests') {
+    return requestsView.value?.$el instanceof HTMLElement ? requestsView.value.$el : null
+  }
+  const scroller = boardView.value?.$el?.querySelector?.('.board-scroller')
+  return scroller instanceof HTMLElement ? scroller : null
+}
+
+// Wheel over the fixed chrome (hero, reputation strip, tab rows, composer)
+// forwards to the active scroller, so the tab scrolls no matter where the
+// cursor sits — not only over the content list itself.
+function onChromeWheel(event: WheelEvent) {
+  // Shift+wheel is the browser's horizontal-scroll gesture (the tab rows
+  // overflow-x); only plain vertical wheel forwards.
+  if (!event.deltaY || event.shiftKey) return
+  const scroller = activeScrollerEl()
+  if (!scroller) return
+  // Let anything that scrolls on its own — the active scroller, the expanded
+  // profile editor, an overflowing textarea — keep handling its wheel natively.
+  const root = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  let node = event.target instanceof HTMLElement ? event.target : null
+  while (node && node !== root) {
+    if (node === scroller) return
+    if (node.scrollHeight > node.clientHeight + 1) {
+      const overflowY = getComputedStyle(node).overflowY
+      if (overflowY === 'auto' || overflowY === 'scroll') return
+    }
+    node = node.parentElement
+  }
+  event.preventDefault()
+  scroller.scrollTop += event.deltaY
+}
+
+// 'feed', 'inbox', 'requests', 'saved', or a board id.
 const innerTab = ref<string>('feed')
+
+// A notification row (or any other surface) can point straight at a section —
+// answering a connection request from the dock shouldn't land on the feed and
+// leave the user to find the tab.
+const { youSectionRequest, clearYouSectionRequest } = useCommunity()
+watch(youSectionRequest, (request) => {
+  if (!request) return
+  innerTab.value = request.section
+  editingProfile.value = false
+  clearYouSectionRequest()
+}, { immediate: true })
 
 // Re-read the active scroller after tab/editor swaps (scroll position may be
 // preserved on the feed while the board mounts fresh at 0).
@@ -100,13 +145,23 @@ watch(
     if (!import.meta.client || !authed || !id) return
     void boardsStore.loadOwnBoards()
     void activity.loadInitial(id, null)
+    // Boards are the one surface whose writes usually happen on the OTHER device
+    // (the phone's share sheet → /share), so keep them live while this tab is up.
+    // Filtered on the id the board QUERIES use, not the profile row's — they are the
+    // same value, and a channel filtered on a different one delivers nothing.
+    if (auth.userId.value) boardsStore.startBoardsFeed(auth.userId.value)
   },
   { immediate: true }
 )
+// Panel-scoped like every other community feed: the channel exists while the tab
+// that renders boards does.
+onBeforeUnmount(() => boardsStore.stopBoardsFeed())
 
 // Opening a board tab loads its items; a deleted board falls back to the feed.
 watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {
-  if (current === 'feed' || current === 'inbox') return
+  if (current === 'feed' || current === 'inbox' || current === 'requests') return
+  // 'saved' is a cross-board view, not a board — it loads itself.
+  if (current === 'saved') return
   if (!boards.some((board) => board.id === current)) {
     innerTab.value = 'feed'
     return
@@ -122,6 +177,13 @@ const tabItems = computed(() => [
     icon: 'i-lucide-at-sign',
     chip: { show: inboxUnread.value > 0 }
   },
+  {
+    value: 'requests',
+    label: t('community.connect.requests.tab'),
+    icon: 'i-lucide-user-round-plus',
+    chip: { show: connectionRequests.incomingCount.value > 0 }
+  },
+  { value: 'saved', label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' },
   ...boardsStore.boards.value.map((board) => ({
     value: board.id,
     label: board.title,
@@ -220,12 +282,13 @@ onBeforeUnmount(() => observer?.disconnect())
     />
   </div>
 
-  <div v-else class="flex h-full min-h-0 flex-col">
-    <!-- Top region: compact hero, or the profile editor expanded in place
-         (the feed/boards below stay mounted and visible). -->
+  <div v-else class="flex h-full min-h-0 flex-col" @wheel="onChromeWheel">
+    <!-- Top region: compact hero, or the profile editor expanded in place.
+         While editing, everything below (reputation, tabs, composer, feed) is
+         hidden so the editor has the whole panel and full focus. -->
     <div
       v-if="editingProfile"
-      class="max-h-[65%] min-h-0 shrink-0 overflow-y-auto border-b border-default p-2"
+      class="min-h-0 flex-1 overflow-y-auto p-2"
     >
       <AccountPublicProfile
         editable
@@ -244,18 +307,19 @@ onBeforeUnmount(() => observer?.disconnect())
     <!-- Reputation at a glance: level + points + earned badges → full wall.
          Compresses with the hero so the collapsed chrome is a single header. -->
     <div
+      v-if="!editingProfile"
       class="shrink-0 overflow-hidden"
       :style="{
-        maxHeight: editingProfile ? undefined : `${3 * (1 - heroCollapse)}rem`,
-        opacity: editingProfile ? 1 : String(1 - heroCollapse),
-        pointerEvents: !editingProfile && heroCollapse > 0.85 ? 'none' : undefined
+        maxHeight: `${3 * (1 - heroCollapse)}rem`,
+        opacity: String(1 - heroCollapse),
+        pointerEvents: heroCollapse > 0.85 ? 'none' : undefined
       }"
     >
       <AccountReputationStrip />
     </div>
 
     <!-- Feed + one tab per board + inline create -->
-    <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
+    <div v-if="!editingProfile" class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
       <div class="min-w-0 flex-1 overflow-x-auto">
         <UiSegmentedControl
           :model-value="innerTab"
@@ -300,7 +364,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
     <!-- Active board -->
     <CommunityBoardView
-      v-if="activeBoard"
+      v-if="!editingProfile && activeBoard"
       ref="boardView"
       :key="activeBoard.id"
       :board="activeBoard"
@@ -311,16 +375,31 @@ onBeforeUnmount(() => observer?.disconnect())
       @scroll="onContentScroll"
     />
 
+    <!-- Everything saved in from other platforms, across every board -->
+    <CommunitySavedLinksGrid
+      v-else-if="!editingProfile && innerTab === 'saved'"
+      class="min-h-0 flex-1"
+      @scroll="onContentScroll"
+    />
+
     <!-- Answer inbox: comments/replies/mentions with inline reply -->
     <CommunityYouInbox
-      v-else-if="innerTab === 'inbox'"
+      v-else-if="!editingProfile && innerTab === 'inbox'"
       ref="inboxView"
       class="min-h-0 flex-1"
       @scroll="onContentScroll"
     />
 
+    <!-- Connection requests: asks to answer, and asks still waiting -->
+    <CommunityConnectionRequests
+      v-else-if="!editingProfile && innerTab === 'requests'"
+      ref="requestsView"
+      class="min-h-0 flex-1"
+      @scroll="onContentScroll"
+    />
+
     <!-- Composer + merged activity feed -->
-    <template v-else>
+    <template v-else-if="!editingProfile">
     <CommunityComposer @posted="activity.refreshNewest()" />
     <div class="flex shrink-0 items-center overflow-x-auto border-b border-default px-2 py-1.5">
       <UiSegmentedControl

@@ -20,9 +20,11 @@ import { useWidgetConnectionRows, type VenueRow } from '~/composables/widgets/us
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 import { useConnections } from '~/composables/connections/useConnections'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const props = withDefaults(defineProps<{
   post: PostCardPost
@@ -63,6 +65,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const route = useRoute()
 const auth = useAuth()
 const { openCommunityProfile } = useCommunity()
@@ -79,6 +82,24 @@ const saving = ref(false)
 const isSelf = computed(() => !!auth.userId.value && auth.userId.value === props.post.profile_id)
 const isPinned = computed(() => !!props.post.pinned_at)
 const wasEdited = computed(() => !!props.post.updated_at && props.post.updated_at !== props.post.created_at)
+
+// Per-post audience. Older snapshots may lack the column → treated as public.
+const postVisibility = computed(() => asPostVisibility(props.post.visibility))
+
+async function changeVisibility(tier: PostVisibility) {
+  if (tier === postVisibility.value) return
+  const { error } = await supabase
+    .from('profile_posts')
+    .update({ visibility: tier })
+    .eq('id', props.post.id)
+  if (error) {
+    notify({ level: 'error', title: t('community.visibility.changeFailed') })
+    return
+  }
+  // Same in-place mutation pattern as the reaction bar's like_count.
+  props.post.visibility = tier
+  notify({ level: 'success', title: t('community.visibility.changed', { tier: t(`community.visibility.${tier}`) }) })
+}
 
 // Widget posts carry a (sanitized) artifact: live preview + import buttons.
 // Import bumps the install counter and re-resolves the sanitized payload
@@ -258,19 +279,6 @@ const rootStyle = computed(() => {
 })
 
 // Compact relative time ("5m", "2h", "3d"), falling back to a date past a week.
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString()
-}
 
 function formatTime(value: string): string {
   return props.timeFormat === 'relative' ? relativeTime(value) : new Date(value).toLocaleString()
@@ -289,7 +297,11 @@ async function copyPostLink() {
 }
 
 async function reportPost(reason: ReportReason) {
-  if (!auth.userId.value) return openAuth('email')
+  if (!auth.userId.value) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const { error } = await submitReport({ kind: 'post', postId: props.post.id }, reason)
   if (!error || error === 'duplicate') {
     notify({ level: 'success', title: t('community.report.sent') })
@@ -321,7 +333,20 @@ const overflowMenu = computed(() => {
     { label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink },
     { label: t('community.share.share'), icon: 'i-lucide-share-2', children: shareMenuItems(postSharePayload, { copyLink: false }) }
   ]
-  if (isSelf.value) return [share]
+  if (isSelf.value) {
+    const visibilityChildren = POST_VISIBILITIES.map((tier) => ({
+      label: t(`community.visibility.${tier}`),
+      icon: POST_VISIBILITY_ICONS[tier],
+      type: 'checkbox' as const,
+      checked: postVisibility.value === tier,
+      onSelect: () => { void changeVisibility(tier) }
+    }))
+    return [share, [{
+      label: t('community.visibility.menuLabel'),
+      icon: POST_VISIBILITY_ICONS[postVisibility.value],
+      children: visibilityChildren
+    }]]
+  }
   const report = [{
     label: t('community.report.post'),
     icon: 'i-lucide-flag',
@@ -536,6 +561,12 @@ function commentsLeave(el: Element) {
           {{ formatTime(post.created_at) }}
         </NuxtLink>
         <span v-if="wasEdited" class="shrink-0 text-[11px] italic text-dimmed">· {{ t('community.post.edited') }}</span>
+        <UIcon
+          v-if="postVisibility !== 'public'"
+          :name="POST_VISIBILITY_ICONS[postVisibility]"
+          class="size-3 shrink-0 text-dimmed"
+          :title="$t(`community.visibility.${postVisibility}`)"
+        />
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
         <UButton

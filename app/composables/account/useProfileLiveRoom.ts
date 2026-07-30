@@ -152,9 +152,11 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
     stop()
     currentProfileId = id
 
+    // self: false — sendReaction/sendSticker already pushFloating locally for
+    // instant feedback; echoing the broadcast to the sender doubles every emoji.
     channel = supabase.channel(`profile-room:${id}`, {
       config: {
-        broadcast: { self: true, ack: false },
+        broadcast: { self: false, ack: false },
         presence: { key: auth.userId.value ?? `anon-${++channelSeq}` }
       }
     })
@@ -247,7 +249,8 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
 
   function requireAuth(): boolean {
     if (auth.userId.value) return true
-    openAuth('email')
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
     return false
   }
 

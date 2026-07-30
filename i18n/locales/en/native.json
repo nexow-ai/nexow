@@ -1,0 +1,125 @@
+{
+  "native": {
+    "title": "Device",
+    "intro": "What Nexow can do with this device. Everything here depends on your browser — the list at the bottom shows exactly what it supports.",
+    "notifications": {
+      "title": "Notifications",
+      "push": "Push notifications",
+      "pushHint": "Bot and agent alerts reach this device even when Nexow is closed.",
+      "pushOn": "This device is subscribed.",
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "test": "Send a test",
+      "testSent": "Test notification sent.",
+      "testFailed": "The test notification could not be delivered.",
+      "topics": "Send me",
+      "topic": {
+        "alerts": "Bot and agent alerts",
+        "messages": "Direct messages",
+        "community": "Likes, comments and follows",
+        "system": "Account and billing"
+      },
+      "blocked": {
+        "install": "Install Nexow to your home screen first — iOS only allows notifications for installed apps.",
+        "denied": "Your browser is blocking notifications for this site. Allow them in the site settings, then try again.",
+        "unsupported": "This browser can't receive push notifications.",
+        "unconfigured": "Push isn't set up on this Nexow server.",
+        "signedOut": "Sign in to receive notifications."
+      },
+      "local": "Alerts while Nexow is open",
+      "localHint": "Shows a notification when something arrives in a background tab. No server involved."
+    },
+    "screen": {
+      "title": "Screen",
+      "keepAwake": "Keep the screen awake",
+      "keepAwakeHint": "Stops the display dimming while a dashboard is open. Turns itself off when you leave.",
+      "keepAwakeActive": "Holding the screen on.",
+      "landscape": "Lock to landscape",
+      "landscapeHint": "Pin the orientation for chart-heavy screens. Installed apps only.",
+      "lock": "Lock",
+      "unlock": "Unlock",
+      "lockFailed": "Your browser only allows this for an installed app or in fullscreen."
+    },
+    "feedback": {
+      "title": "Feedback",
+      "haptics": "Vibration",
+      "hapticsHint": "A short buzz on taps, long presses and errors.",
+      "shake": "Shake to report a bug",
+      "shakeHint": "Give the phone a shake to open the bug report form.",
+      "shakeDenied": "Motion access was denied. Allow it in your browser's site settings."
+    },
+    "tools": {
+      "title": "Tools",
+      "scan": "Scan a QR code",
+      "scanHint": "Open a Nexow link by pointing the camera at it.",
+      "invite": "Invite from contacts",
+      "inviteHint": "Pick someone from your address book — the invite is composed in your own mail app.",
+      "inviteSubject": "Come build dashboards with me on Nexow",
+      "inviteBody": "I've been using Nexow to build live market dashboards. Thought you'd like it: {url}",
+      "inviteNoContact": "No contact was chosen.",
+      "nfc": "Share by NFC",
+      "nfcHint": "Write your profile link to an NFC tag.",
+      "nfcWrite": "Write tag",
+      "nfcWritten": "Tag written.",
+      "nfcFailed": "That tag could not be written."
+    },
+    "voice": {
+      "start": "Dictate",
+      "stop": "Stop dictating",
+      "denied": "Microphone access was denied",
+      "network": "Dictation needs a connection"
+    },
+    "scan": {
+      "title": "Scan a code",
+      "hint": "Point the camera at a QR code.",
+      "aim": "Hold the code inside the frame.",
+      "unsupported": "This browser can't scan codes. Chrome on Android or a desktop Chrome can.",
+      "denied": "Camera access was denied.",
+      "noCamera": "No camera was found on this device.",
+      "inUse": "The camera is being used by another app.",
+      "external": "This code points somewhere outside Nexow, so it wasn't opened:",
+      "copy": "Copy",
+      "again": "Scan again"
+    },
+    "capabilities": {
+      "title": "What this browser supports",
+      "supported": "Available",
+      "unsupported": "Not available",
+      "denied": "Blocked",
+      "prompt": "Will ask",
+      "granted": "Allowed",
+      "installedOnly": "Install first",
+      "group": {
+        "alerts": "Alerts",
+        "capture": "Camera and microphone",
+        "sensors": "Sensors",
+        "data": "Files and sharing",
+        "system": "System"
+      },
+      "cap": {
+        "push": "Push notifications",
+        "badge": "Icon badge",
+        "haptics": "Vibration",
+        "motion": "Motion sensors",
+        "geolocation": "Location",
+        "orientationLock": "Orientation lock",
+        "nfc": "NFC",
+        "camera": "Camera",
+        "microphone": "Microphone",
+        "barcode": "QR and barcode scanning",
+        "speech": "Voice dictation",
+        "fileSystem": "Save and open files",
+        "share": "Share sheet",
+        "shareFiles": "Share files",
+        "clipboard": "Clipboard",
+        "contacts": "Contact picker",
+        "storagePersist": "Protected storage",
+        "wakeLock": "Keep screen awake",
+        "idle": "Idle detection",
+        "network": "Connection type",
+        "backgroundSync": "Background sync",
+        "periodicSync": "Periodic background sync"
+      }
+    }
+  }
+}

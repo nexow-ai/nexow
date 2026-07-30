@@ -20,143 +20,211 @@
       "earnedCount": "{earned}/{total} conseguidas",
       "progressOf": "{value}/{next}",
       "retry": "Reintentar",
-      "hint": "Gana puntos e insignias publicando, creando widgets, compartiendo en el mercado y participando en la comunidad.",
+      "hint": "Gana puntos e insignias publicando, creando widgets, compartiendo en el mercado y participando en la comunidad. Toca cualquier insignia para ver qué significa y cómo conseguirla.",
       "achievements": {
         "pioneer": {
           "title": "Pionero",
-          "desc": "Tiempo en Nexow: del primer día al año completo."
+          "desc": "Una insignia por quedarte: cuenta los días que tu cuenta lleva en Nexow.",
+          "how": "Solo sigue usando Nexow. Bronce a {bronze} día, plata a {silver} días, oro a {gold} días.",
+          "why": "La permanencia suma a tu reputación y demuestra que estás a largo plazo."
         },
         "storyteller": {
           "title": "Narrador",
-          "desc": "Comparte publicaciones con la comunidad."
+          "desc": "Compartes ideas, novedades y opiniones en el feed de la comunidad.",
+          "how": "Publica en tu perfil. Bronce a {bronze}, plata a {silver}, oro a {gold} publicaciones.",
+          "why": "Los posts son cómo te descubren — y cada uno suma puntos de reputación."
         },
         "crowdPleaser": {
           "title": "Favorito del público",
-          "desc": "Consigue me gusta en tus publicaciones."
+          "desc": "Tus publicaciones conectan. Esta insignia cuenta los me gusta que recibes.",
+          "how": "Comparte trabajo que la gente quiera apoyar. Bronce a {bronze}, plata a {silver}, oro a {gold} me gusta recibidos.",
+          "why": "Los me gusta significan que tu voz resuena — y pesan en tu puntuación."
         },
         "conversationalist": {
           "title": "Conversador",
-          "desc": "Escribe comentarios por toda la comunidad."
+          "desc": "Estás en las respuestas: escribes comentarios que mantienen vivos los hilos.",
+          "how": "Comenta en posts de la comunidad. Bronce a {bronze}, plata a {silver}, oro a {gold} comentarios escritos.",
+          "why": "Las respuestas atentas generan confianza y hacen el feed más humano."
         },
         "hypeTrain": {
           "title": "Tren del hype",
-          "desc": "Haz que la gente discuta (con educación) bajo tus posts."
+          "desc": "La gente habla bajo tus posts: cuenta los comentarios que recibes.",
+          "how": "Publica cosas que merezcan debate. Bronce a {bronze}, plata a {silver}, oro a {gold} comentarios en tus posts.",
+          "why": "La conversación bajo tu trabajo significa que has encendido algo."
         },
         "magnet": {
           "title": "Imán",
-          "desc": "Haz crecer tus seguidores."
+          "desc": "La gente eligió seguirte: tu audiencia crece.",
+          "how": "Gana seguidores con posts y un perfil útil. Bronce a {bronze}, plata a {silver}, oro a {gold} seguidores.",
+          "why": "Los seguidores amplifican lo que compartes y suben tu reputación."
         },
         "socialButterfly": {
           "title": "Mariposa social",
-          "desc": "Sigue a media internet. Sin remordimientos."
+          "desc": "Tienes curiosidad: sigues a otros para estar al día.",
+          "how": "Sigue a quien te inspire. Bronce a {bronze}, plata a {silver}, oro a {gold} siguiendo.",
+          "why": "Seguir construye tu feed y demuestra que estás en la comunidad."
         },
         "innerCircle": {
           "title": "Círculo íntimo",
-          "desc": "Consigue contactos de seguimiento mutuo."
+          "desc": "Los follows mutuos se vuelven contactos: tu círculo de confianza.",
+          "how": "Sigue a quien te siga de vuelta. Bronce a {bronze}, plata a {silver}, oro a {gold} contactos.",
+          "why": "Los contactos son tu gente: vínculos más cercanos en Nexow."
         },
         "architect": {
           "title": "Arquitecto",
-          "desc": "Crea widgets en tu biblioteca."
+          "desc": "Estás construyendo herramientas: widgets en tu biblioteca.",
+          "how": "Crea widgets en la biblioteca. Bronce a {bronze}, plata a {silver}, oro a {gold} widgets.",
+          "why": "Crear es el corazón de Nexow; cada widget da buenos puntos de reputación."
         },
         "shipwright": {
           "title": "Armador",
-          "desc": "Publica en el mercado."
+          "desc": "No solo construiste: publicaste activos para que otros los usen.",
+          "how": "Lista activos en el mercado. Bronce a {bronze}, plata a {silver}, oro a {gold} activos publicados.",
+          "why": "Publicar tiene mucho impacto: ayudas a otros y suma fuerte a la reputación."
         },
         "sensation": {
           "title": "Sensación",
-          "desc": "Consigue instalaciones de tu trabajo publicado."
+          "desc": "Tu trabajo publicado se instala en otros espacios.",
+          "how": "Publica activos útiles. Bronce a {bronze}, plata a {silver}, oro a {gold} instalaciones recibidas.",
+          "why": "Las instalaciones prueban que tu trabajo viaja — una señal fuerte de reputación."
         },
         "curator": {
           "title": "Curador",
-          "desc": "Crea tableros en tu perfil."
+          "desc": "Coleccionas y ordenas tableros en tu perfil.",
+          "how": "Crea tableros. Bronce a {bronze}, plata a {silver}, oro a {gold} tableros.",
+          "why": "Los tableros muestran gusto y contexto: la historia visual de lo que te importa."
         },
         "automator": {
           "title": "Automatizador",
-          "desc": "Despliega bots que trabajen por ti."
+          "desc": "Has puesto bots a trabajar para que las rutinas corran sin ti.",
+          "how": "Despliega bots. Bronce a {bronze}, plata a {silver}, oro a {gold} bots.",
+          "why": "La automatización es apalancamiento: construyes sistemas, no solo piezas sueltas."
         },
         "bugHunter": {
           "title": "Cazabichos",
-          "desc": "Envía reportes a la comunidad. Aplasta lo raro."
+          "desc": "Ayudas a mantener limpia la comunidad enviando reportes.",
+          "how": "Envía reportes cuando algo falle. Bronce a {bronze}, plata a {silver}, oro a {gold} reportes.",
+          "why": "Los guardianes hacen Nexow más seguro — y los reportes suman reputación."
         },
         "cheerleader": {
           "title": "Animador/a",
-          "desc": "Lanza me gusta como confeti. Alguien tiene que hacerlo."
+          "desc": "Eres generoso/a con los me gusta: celebras el trabajo de otros.",
+          "how": "Dale me gusta a posts que te gusten. Bronce a {bronze}, plata a {silver}, oro a {gold} me gusta dados.",
+          "why": "Esa energía hace la comunidad más cálida, y cada like también suma puntos."
         },
         "emojiSommelier": {
           "title": "Sumiller de emojis",
-          "desc": "Reacciona con estilo. Empareja 🔥 con el post correcto."
+          "desc": "Reaccionas con estilo: el emoji justo en el momento justo.",
+          "how": "Deja reacciones en posts. Bronce a {bronze}, plata a {silver}, oro a {gold} reacciones dadas.",
+          "why": "Las reacciones son pegamento social rápido: mantienen la conversación viva."
         },
         "nightOwl": {
           "title": "Búho nocturno",
-          "desc": "Publica mientras los gráficos duermen (00:00–05:00 UTC)."
+          "desc": "Publicas en las horas tranquilas, mientras el mundo duerme.",
+          "how": "Publica entre 00:00–04:59 UTC. Bronce a {bronze}, plata a {silver}, oro a {gold} posts nocturnos.",
+          "why": "Un toque de prestigio para el turno de noche — sabor de insignia sobre tus posts normales."
         },
         "penPal": {
           "title": "Amigo por carta",
-          "desc": "Abre DMs. Sé la energía del grupo de todos."
+          "desc": "Has abierto conversaciones reales: hilos de DM con otras personas.",
+          "how": "Inicia hilos de mensajes directos. Bronce a {bronze}, plata a {silver}, oro a {gold} hilos de DM.",
+          "why": "Los DMs convierten un feed en amistades: vínculos más profundos."
         },
         "immortal": {
           "title": "Inmortal",
-          "desc": "1.000 días en Nexow. El tiempo se rindió antes."
+          "desc": "Una medalla legendaria por lealtad extrema: años de presencia en Nexow.",
+          "how": "Mantén tu cuenta {threshold} días. Una sola barra dura, sin niveles.",
+          "why": "Pocos llegan. Un trofeo silencioso para quien nunca se fue."
         },
         "folkHero": {
           "title": "Héroe popular",
-          "desc": "Reúne 10.000 me gusta en tus publicaciones."
+          "desc": "Una medalla legendaria por ser favorito del público a gran escala.",
+          "how": "Reúne {threshold} me gusta en tus publicaciones.",
+          "why": "Prueba de que tu voz llega lejos — prestigio legendario y un gran salto de reputación."
         },
         "luminary": {
           "title": "Luminaria",
-          "desc": "Alcanza 1.000 seguidores. El público te encontró."
+          "desc": "Una medalla legendaria por atraer una verdadera audiencia.",
+          "how": "Llega a {threshold} seguidores.",
+          "why": "Eres un faro que otros orbitan — gravedad social rara en la plataforma."
         },
         "blockbuster": {
           "title": "Taquillazo",
-          "desc": "Llega a 10.000 instalaciones de tu trabajo publicado."
+          "desc": "Una medalla legendaria por trabajo de mercado que llega a todas partes.",
+          "how": "Alcanza {threshold} instalaciones de tus activos publicados.",
+          "why": "Tus creaciones son infraestructura para otros — impacto legendario."
         },
         "grandArchitect": {
           "title": "Gran arquitecto",
-          "desc": "Crea 250 widgets. La biblioteca se inclina ante ti."
+          "desc": "Una medalla legendaria por una biblioteca enorme de widgets.",
+          "how": "Crea {threshold} widgets en tu biblioteca.",
+          "why": "Volumen con oficio: has convertido el construir en una práctica a escala."
         },
         "overmind": {
           "title": "Mente maestra",
-          "desc": "Comanda una flota de 50 bots."
+          "desc": "Una medalla legendaria por comandar una flota seria de bots.",
+          "how": "Despliega {threshold} bots.",
+          "why": "Orquestas automatización como una sala de control — energía máxima de builder."
         },
         "oracle": {
           "title": "Oráculo",
-          "desc": "Publica 500 posts. La historia se escribió a tu alrededor."
+          "desc": "Una medalla rara por un archivo inmenso de publicaciones.",
+          "how": "Publica {threshold} posts — más allá del oro de Narrador.",
+          "why": "Tu feed es una crónica. Prestigio raro para voces que no se agotan."
         },
         "agora": {
           "title": "Ágora",
-          "desc": "Deja 5.000 comentarios. El foro te responde a ti."
+          "desc": "Una medalla rara por estar en todas las respuestas.",
+          "how": "Escribe {threshold} comentarios — más allá del oro de Conversador.",
+          "why": "Eres el tejido del foro — estatus raro para conversadores incansables."
         },
         "catalyst": {
           "title": "Catalizador",
-          "desc": "Provoca 5.000 comentarios en tus publicaciones."
+          "desc": "Una medalla rara por posts que encienden debate masivo.",
+          "how": "Recibe {threshold} comentarios en tus posts — más allá del oro de Tren del hype.",
+          "why": "No solo publicas: arrancas movimientos en el hilo."
         },
         "foundry": {
           "title": "Fundición",
-          "desc": "Publica 100 activos en el mercado. El catálogo es tuyo."
+          "desc": "Una medalla rara por un catálogo serio en el mercado.",
+          "how": "Publica {threshold} activos — más allá del oro de Armador.",
+          "why": "Eres un estudio, no un one-hit — prestigio raro de builder."
         },
         "pantheon": {
           "title": "Panteón",
-          "desc": "Organiza 75 tableros. Un museo con tu nombre."
+          "desc": "Una medalla rara por curar un museo de tableros.",
+          "how": "Crea {threshold} tableros — más allá del oro de Curador.",
+          "why": "Gusto a escala. Tu perfil se vuelve una galería que otros exploran."
         },
         "dynasty": {
           "title": "Dinastía",
-          "desc": "Forja 100 contactos mutuos. Tu círculo es una corte."
+          "desc": "Una medalla rara por una red enorme de contactos mutuos.",
+          "how": "Forja {threshold} contactos — más allá del oro de Círculo íntimo.",
+          "why": "Tu círculo es una corte — capital social raro en Nexow."
         },
         "warden": {
           "title": "Guardián",
-          "desc": "Presenta 100 reportes de comunidad. El orden mantiene la paz."
+          "desc": "Una medalla rara por una custodia comunitaria incansable.",
+          "how": "Presenta {threshold} reportes — más allá del oro de Cazabichos.",
+          "why": "El orden mantiene la paz. Respeto raro por quien cuida a todos."
         },
         "benefactor": {
           "title": "Benefactor",
-          "desc": "Da 10.000 me gusta. Generosidad a escala."
+          "desc": "Una medalla rara por dar me gusta a escala absurda.",
+          "how": "Da {threshold} me gusta — más allá del oro de Animador/a.",
+          "why": "La generosidad se multiplica. Levantas todo el feed."
         },
         "midnightSun": {
           "title": "Sol de medianoche",
-          "desc": "500 posts antes del alba. El turno de noche no termina."
+          "desc": "Una medalla rara por publicar a través de noches sin fin.",
+          "how": "Publica {threshold} posts entre 00:00–04:59 UTC — más allá del oro de Búho nocturno.",
+          "why": "La corona del turno de noche — flair raro para builders siempre activos."
         },
         "nexus": {
           "title": "Nexo",
-          "desc": "Abre 200 hilos de DM. Toda bandeja de entrada conduce aquí."
+          "desc": "Una medalla rara por abrir una red de conversaciones por DM.",
+          "how": "Abre {threshold} hilos de DM — más allá del oro de Amigo por carta.",
+          "why": "Toda bandeja parece conducir aquí — estatus raro de conector."
         }
       },
       "rare": "Raras",
@@ -164,20 +232,104 @@
       "legendary": "Legendarias",
       "legendaryUnlocked": "Conseguida",
       "maxTier": "Al máximo",
+      "maxTiers": "Al máximo",
       "stripEmpty": "Consigue tu primera insignia",
-      "unlockedTitle": "Insignia conseguida 🎉",
-      "unlockedBody": "{tier} · {title}"
+      "unlockedTitle": "Insignia conseguida",
+      "unlockedBody": "{tier} · {title}",
+      "badgeModal": {
+        "unlocked": "Insignia conseguida",
+        "tierUnlocked": "{tier} conseguido",
+        "rareUnlocked": "Insignia rara conseguida",
+        "legendaryUnlocked": "Insignia legendaria conseguida",
+        "what": "Qué significa",
+        "how": "Cómo la conseguiste",
+        "howEarn": "Cómo conseguirla",
+        "why": "Por qué importa",
+        "progress": "Tu progreso",
+        "tiersLabel": "Niveles",
+        "nice": "¡Genial!",
+        "next": "Siguiente insignia",
+        "viewWall": "Ver todas",
+        "remaining": "+{n} más",
+        "locked": "Aún no conseguida",
+        "earned": "Conseguida",
+        "tapHint": "Toca para ver detalles"
+      },
+      "timeline": {
+        "title": "Historial de logros",
+        "count": "{n} desbloqueos",
+        "today": "Hoy",
+        "yesterday": "Ayer",
+        "empty": "Tus desbloqueos se alinearán aquí — consigue una insignia para empezar la línea de tiempo.",
+        "emptyLegacy": "Los nuevos desbloqueos aparecerán aquí. Las insignias que ya tenías antes de este registro siguen en el muro de arriba.",
+        "loading": "Cargando tus desbloqueos…",
+        "upNext": "Siguiente"
+      }
     },
     "tabUsage": "Uso",
     "tabNotices": "Avisos",
+    "tabTokenPacks": "Packs",
     "tabPlans": "Planes",
     "tabSecurity": "Seguridad",
+    "tokenPacks": {
+      "heading": "Packs de tokens",
+      "subheading": "Elige un pack, potencia tu IA y sigue creando. Los créditos duran unos doce meses.",
+      "balance": "Tu botín",
+      "credits": "créditos",
+      "buy": "Reclamar pack",
+      "buying": "Abriendo…",
+      "perK": "{price} / 1K",
+      "bonus": "+{pct}% bonus",
+      "bestValue": "Mejor valor",
+      "footnote": "Pago seguro con Stripe. Los créditos aparecen en tu saldo en cuanto se complete el pago.",
+      "signIn": "Inicia sesión para comprar",
+      "tiers": {
+        "cr20k": {
+          "name": "Bolsa Inicial",
+          "tagline": "Para empezar."
+        },
+        "cr75k": {
+          "name": "Mochila Boost",
+          "tagline": "Espacio para experimentar."
+        },
+        "cr250k": {
+          "name": "Cofre Power",
+          "tagline": "Combustible de verdad."
+        },
+        "cr750k": {
+          "name": "Bóveda Legend",
+          "tagline": "A por todas."
+        }
+      }
+    },
     "notices": {
-      "hint": "Todas las notificaciones que la app ha mostrado en este dispositivo, las más recientes primero.",
+      "hint": "Todo lo que la plataforma le ha comunicado a esta cuenta, lo más reciente primero.",
       "empty": "Aún no hay avisos",
       "clear": "Borrar historial",
       "clearConfirm": "¿Seguro?",
-      "now": "ahora"
+      "now": "ahora",
+      "loading": "Cargando tu historial…",
+      "emptyFiltered": "No hay avisos de ese tipo",
+      "statAll": "Total",
+      "statAchievements": "Logros",
+      "statAttention": "Requiere atención",
+      "statTips": "Consejos",
+      "chartCount": "{n} avisos",
+      "range": {
+        "7d": "7d",
+        "30d": "30d",
+        "1y": "1a"
+      },
+      "kinds": {
+        "achievement": "Logro",
+        "tip": "Consejo",
+        "promo": "Oferta",
+        "alert": "Alerta",
+        "system": "Sistema",
+        "error": "Error"
+      },
+      "chartTitle": "Actividad",
+      "chartEmpty": "Nada en este periodo"
     },
     "messages": {
       "title": "Mensajes",
@@ -219,6 +371,31 @@
       "sendFailed": "No se pudo enviar tu mensaje.",
       "actionFailed": "Algo salió mal. Inténtalo de nuevo.",
       "react": "Reaccionar con {emoji}",
+      "emoji": {
+        "open": "Emojis y stickers",
+        "more": "Más reacciones",
+        "recent": "Recientes",
+        "stickers": "Stickers",
+        "sendSticker": "Enviar sticker {sticker}",
+        "groups": {
+          "smileys": "Caras",
+          "gestures": "Gestos",
+          "hearts": "Corazones",
+          "animals": "Animales y naturaleza",
+          "food": "Comida y bebida",
+          "activity": "Actividad",
+          "travel": "Viajes y lugares",
+          "objects": "Objetos",
+          "markets": "Mercados",
+          "symbols": "Símbolos"
+        },
+        "packs": {
+          "reactions": "Reacciones",
+          "markets": "Mercados",
+          "vibes": "Vibras",
+          "love": "Amor"
+        }
+      },
       "follow": "Seguir",
       "unfollow": "Dejar de seguir",
       "removeContact": "Eliminar contacto",
@@ -228,7 +405,9 @@
       "moreActions": "Más acciones para {name}",
       "crt": "Piel de terminal",
       "crtOn": "Piel de terminal activada",
-      "crtOff": "Piel de terminal desactivada"
+      "crtOff": "Piel de terminal desactivada",
+      "loadOlder": "Cargar mensajes anteriores",
+      "jumpToLatest": "Recientes"
     },
     "signIn": "Iniciar sesión",
     "signedInAs": "Sesión iniciada como",
@@ -259,7 +438,8 @@
       "removeConfirm": "Quitar",
       "removeCancel": "Cancelar",
       "removed": "Cuenta quitada de este dispositivo",
-      "removeFailed": "No se pudo quitar la cuenta"
+      "removeFailed": "No se pudo quitar la cuenta",
+      "openSwitcher": "Cambiar de cuenta — {name}"
     },
     "benefits": {
       "title": "Desbloquea todo Nexow",
@@ -452,6 +632,185 @@
         "otherModels": "Otros ({n})"
       }
     },
+    "viewProfile": "Ver tu perfil",
+    "onboarding": {
+      "robotAlt": "NEXO, tu robot de bienvenida",
+      "skip": "Saltar",
+      "next": "Siguiente",
+      "back": "Atrás",
+      "start": "Empezar a explorar",
+      "stepLabel": "Paso {n} de {total}",
+      "replay": {
+        "title": "Tour guiado",
+        "hint": "Vuelve a conocer a NEXO y recorre la app con él.",
+        "action": "Repetir el tour"
+      },
+      "colors": {
+        "emerald": "esmeralda",
+        "teal": "turquesa",
+        "sky": "celeste",
+        "indigo": "índigo",
+        "violet": "violeta",
+        "fuchsia": "fucsia",
+        "rose": "rosa",
+        "amber": "ámbar",
+        "lime": "lima"
+      },
+      "langNames": {
+        "en": "Inglés",
+        "es": "Español",
+        "fr": "Francés",
+        "de": "Alemán",
+        "pt": "Portugués",
+        "it": "Italiano",
+        "ca": "Catalán",
+        "nl": "Neerlandés",
+        "zh": "Chino",
+        "ja": "Japonés",
+        "ko": "Coreano",
+        "ar": "Árabe",
+        "hi": "Hindi",
+        "ru": "Ruso"
+      },
+      "terminal": {
+        "title": "nexo — configuración",
+        "send": "Enviar",
+        "friend": "amigo",
+        "boot1": "arrancando nexo v1.0 …",
+        "boot2": "cargando espacio de trabajo, widgets, conexiones … ok",
+        "boot3": "calentando el núcleo de personalidad … ok",
+        "greet": "¡Hola! Soy NEXO. Mantengo esto en orden y voy a dejarte todo listo.",
+        "qName": "Lo primero: ¿cómo te llamo?",
+        "replyName": "{name}. Anotado.",
+        "qColor": "Ahora elige un color favorito y te repinto la app entera con él. Elige uno, o escribe un nombre o un código hex.",
+        "colorUnknown": "Mmm, ese no está en mi caja de pinturas. Prueba con un nombre como «turquesa» o un hex como #10b981.",
+        "replyColor": "Repintando … listo. Mira alrededor: ese color ya es tuyo, en todas partes.",
+        "qCountry": "¿Desde dónde te conectas? Empieza a escribir y lo encuentro.",
+        "replyCountry": "{flag} {country} — genial. Esa bandera ya viaja en tu perfil.",
+        "replyCountrySkipped": "Me parece bien, me lo guardo para mí.",
+        "qLanguage": "¿En qué idioma te hablo?",
+        "replyLanguage": "Cambiado. Sigo en este.",
+        "qSpoken": "¿Hablas alguno más? Elige los que quieras, que me los apunto.",
+        "replySpoken": "{n} más anotados. Impresionante.",
+        "replySpokenNone": "Anotado, lo dejamos sencillo.",
+        "noneSpoken": "Ninguno más",
+        "spokenDone": "Ya está",
+        "outro": "Todo listo, {name}. ¿Te enseño la casa? Es cosa de un minuto y voy abriendo cosas por el camino.",
+        "tourCta": "Enséñame la app",
+        "exploreCta": "Exploro por mi cuenta",
+        "phName": "escribe tu nombre y pulsa enter",
+        "phColor": "turquesa, #10b981, …",
+        "phCountry": "empieza a escribir un país",
+        "skipCountry": "Prefiero no decirlo",
+        "status": {
+          "booting": "arrancando",
+          "listening": "escuchando",
+          "thinking": "pensando",
+          "talking": "hablando",
+          "ready": "listo",
+          "done": "todo listo"
+        }
+      },
+      "tour": {
+        "finish": "Terminar",
+        "canvas": {
+          "title": "Tu lienzo",
+          "body": "Este es el lienzo, {name}. Aquí viven los widgets y los arrastras donde quieras: nada se ajusta a una rejilla que no hayas elegido. Describe lo que quieres y la IA lo construye."
+        },
+        "workspaces": {
+          "title": "Espacios",
+          "body": "Esta barra lateral guarda tus espacios de trabajo. Cada uno es un mundo aparte de pantallas: trading en uno, investigación en otro. Pulsa un cuadro para volar entre ellos."
+        },
+        "library": {
+          "title": "Widgets",
+          "body": "Todo lo que creas acaba en el panel de Widgets: widgets, pantallas y espacios de trabajo enteros. Arrastra uno de vuelta al lienzo cuando lo necesites.",
+          "choices": {
+            "charts": "Gráficos y mercados",
+            "feeds": "Noticias y feeds",
+            "surprise": "Sorpréndeme"
+          },
+          "replies": {
+            "charts": "Gráficos, pues. La IA se da muy bien con ellos: velas, profundidad, lo que describas.",
+            "feeds": "Buena elección. Los feeds mantienen una pantalla viva sin que la toques.",
+            "surprise": "Ja. Me caes bien. Pídele al Copilot «algo chulo» y mira qué pasa."
+          }
+        },
+        "connections": {
+          "title": "Conectores",
+          "body": "Aquí enchufas exchanges, brókers, bases de datos y datos públicos. Muchos no necesitan ninguna clave: puedes tener datos en vivo en segundos.",
+          "choices": {
+            "crypto": "Cripto",
+            "stocks": "Acciones y futuros",
+            "data": "Solo datos"
+          },
+          "replies": {
+            "crypto": "Empieza por uno sin clave: datos públicos de mercado, sin registro, en vivo con un clic.",
+            "stocks": "Hay un estante entero. Algunos piden cuenta, otros no.",
+            "data": "Perfecto: las fuentes sin clave te dan números reales sin entregar nada."
+          }
+        },
+        "copilot": {
+          "title": "Copilot",
+          "body": "Yo soy el comité de bienvenida; el Copilot es el que de verdad trabaja. Pídele que construya un widget, monte un bot o te explique qué acaba de hacer: puede meter mano en la app."
+        },
+        "bots": {
+          "title": "Bots",
+          "body": "Los bots se ejecutan en la nube, con esta pestaña abierta o cerrada. Vigilan mercados, disparan señales a tus widgets y dejan avisos en tu bandeja.",
+          "choices": {
+            "watch": "Que vigilen y me avisen",
+            "trade": "Que operen de verdad",
+            "later": "Más tarde"
+          },
+          "replies": {
+            "watch": "Sensato. Los bots de solo vigilancia son la mejor forma de empezar: toda la señal, ningún riesgo.",
+            "trade": "Valiente. Eso pide una conexión de bróker y un permiso explícito: nada opera por accidente.",
+            "later": "Sin prisa. Aquí estarán."
+          }
+        },
+        "agents": {
+          "title": "Agentes",
+          "body": "Los agentes son los primos mayores de los bots: llevan memoria, herramientas y un modelo, y siguen trabajando mientras no estás."
+        },
+        "marketplace": {
+          "title": "Mercado",
+          "body": "Widgets, pantallas, temas, bots y agentes creados por otras personas. Instala uno y cae directo en tu espacio: unos son gratis, otros de pago."
+        },
+        "community": {
+          "title": "Comunidad",
+          "body": "El lado social: sigue a creadores, comparte lo que haces y guarda en tableros lo que te gusta.",
+          "choices": {
+            "share": "Compartiré cosas",
+            "lurk": "Solo miraré"
+          },
+          "replies": {
+            "share": "Excelente. Cualquier cosa de tu lienzo se publica en dos clics.",
+            "lurk": "Mirar es una tradición respetable. Todo lo público se puede curiosear sin publicar nada."
+          }
+        },
+        "themes": {
+          "title": "Temas",
+          "body": "¿Recuerdas el color que elegiste? Vive aquí. Monta un look entero, guárdalo y publícalo si estás orgulloso."
+        }
+      },
+      "finale": {
+        "title": "Todo listo, {name}",
+        "body": "Fin del tour. He dejado todo como estaba: la app es tuya. Si me quieres de vuelta, estoy en Ajustes.",
+        "cta": "Llévame a mi lienzo",
+        "seedLabel": "TU PRIMER WIDGET",
+        "buildCta": "Constrúyemelo"
+      },
+      "starterTitle": "Mi primer widget",
+      "starterSubjects": {
+        "crypto": "Bitcoin",
+        "stocks": "el S&P 500",
+        "data": "la población mundial"
+      },
+      "starterPrompts": {
+        "charts": "Un gráfico en vivo de {subject} con velas, volumen y una insignia de cambio en 24 h.",
+        "feeds": "Un feed de titulares en vivo sobre {subject}, lo más reciente primero, con marcas de tiempo.",
+        "surprise": "Sorpréndeme con algo en vivo y visualmente llamativo sobre {subject}."
+      }
+    },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",
       "emailDescription": "Introduce tu correo para continuar.",
@@ -492,7 +851,14 @@
       "sendReset": "Enviar enlace",
       "resetSent": "Revisa tu correo para el enlace de restablecimiento.",
       "checkEmailTitle": "Confirma tu correo",
-      "checkEmailDescription": "Enviamos un enlace de confirmación a {email}. Haz clic para activar tu cuenta y vuelve aquí.",
+      "checkEmailDescription": "Enviamos un enlace de confirmación a {email}. Haz clic para activar tu cuenta — iniciaremos tu sesión aquí automáticamente.",
+      "checkEmailWaiting": "Esperando a que hagas clic en el enlace…",
+      "checkEmailConfirmed": "Correo confirmado — iniciando sesión…",
+      "checkEmailResend": "Reenviar correo",
+      "checkEmailResendIn": "Reenviar disponible en {s}s",
+      "checkEmailResent": "Correo de confirmación reenviado.",
+      "linkExpired": "Este enlace no es válido o ha caducado. Inicia sesión de nuevo.",
+      "oauthFailed": "El inicio de sesión se canceló o no se completó.",
       "setPasswordTitle": "Establece una nueva contraseña",
       "setPasswordDescription": "Elige una nueva contraseña para tu cuenta.",
       "newPasswordLabel": "Nueva contraseña",
@@ -524,6 +890,22 @@
           "long": "Usa como máximo 24 caracteres.",
           "charset": "Solo minúsculas, números y _"
         }
+      },
+      "mfaTitle": "Introduce tu código",
+      "mfaDescription": "Abre tu app de autenticación y escribe los 6 dígitos que muestre para Nexow.",
+      "mfaRecoveryTitle": "¿Has perdido tu autenticador?",
+      "mfaRecoveryDescription": "Introduce uno de los códigos de recuperación que guardaste al activar la verificación en dos pasos.",
+      "mfa": {
+        "codeLabel": "Código de 6 dígitos",
+        "lost": "¿Has perdido tu autenticador?",
+        "verify": "Verificar",
+        "useCode": "Usar código de recuperación",
+        "recoveryLabel": "Código de recuperación",
+        "recoveryPlaceholder": "XXXXX-XXXXX",
+        "recoveryHint": "Cada código sirve una vez. Usarlo elimina la verificación en dos pasos de tu cuenta; no te hace pasar por encima de ella.",
+        "recovered": "Se ha eliminado la verificación en dos pasos",
+        "recoveredBody": "Tu código de recuperación se aceptó. Vuelve a configurar la verificación en dos pasos desde Ajustes, Seguridad en cuanto tengas tu nuevo dispositivo.",
+        "backToCode": "Volver al código"
       }
     },
     "profile": {
@@ -653,6 +1035,7 @@
         "error": "No se pudo cargar la actividad.",
         "end": "Estás al día.",
         "widget": "Widget",
+        "viewWidget": "Ver widget",
         "someone": "alguien",
         "filters": {
           "all": "Todo",
@@ -780,8 +1163,160 @@
         "dismissAll": "Borrar todo",
         "tornTitle": "Se interrumpió una restauración",
         "tornBody": "Este dispositivo puede tener datos reemplazados a medias. Restaurar una copia lo devolverá a un estado correcto.",
-        "flushFailed": "Los datos restaurados no pudieron llegar a la nube, así que no se restauró nada. Comprueba tu conexión e inténtalo de nuevo."
+        "flushFailed": "Los datos restaurados no pudieron llegar a la nube, así que no se restauró nada. Comprueba tu conexión e inténtalo de nuevo.",
+        "empty": "No hay nada que deshacer. Las restauraciones e importaciones que reemplazan los datos de este dispositivo se guardan aquí primero."
+      },
+      "oauthOnly": "Esta cuenta entra con un proveedor, así que aquí no hay contraseña que cambiar.",
+      "sections": {
+        "signIn": "Inicio de sesión",
+        "device": "Este dispositivo",
+        "data": "Tus datos y la IA",
+        "advanced": "Protecciones avanzadas",
+        "advancedHint": "Se aplican en nuestros servidores, no en este navegador: una sesión que incumpla una de ellas se rechaza antes de llegar a tus datos.",
+        "recovery": "Recuperación"
+      },
+      "posture": {
+        "level": {
+          "exposed": "Expuesta",
+          "basic": "Básica",
+          "solid": "Sólida",
+          "hardened": "Reforzada"
+        },
+        "next": "Mejor siguiente paso: {control}.",
+        "allSet": "Todos los controles a tu alcance están activados.",
+        "check": {
+          "mfa": "Verificación en dos pasos",
+          "recovery": "Códigos de recuperación",
+          "appLock": "PIN de Bloqueo de app",
+          "storage": "Almacenamiento solo en el dispositivo",
+          "alerts": "Alertas de seguridad",
+          "locationGuard": "Guardia de ubicación",
+          "vaultStepUp": "Verificación del baúl"
+        }
+      },
+      "ai": {
+        "title": "Adónde van tus datos y tus prompts",
+        "description": "Dos decisiones distintas: qué IA procesa tus prompts y dónde se guarda tu espacio de trabajo. Puedes elegir cualquier combinación.",
+        "privateTitle": "IA privada: tu propia clave",
+        "privateBody": "Los prompts van directos de este navegador a Anthropic con tu clave. Nuestros servidores nunca los ven ni te los cobran.",
+        "platformTitle": "IA de la plataforma: nuestra clave",
+        "platformBody": "Los prompts pasan por nuestro servidor, que llama a Anthropic con nuestra clave y mide el coste en créditos.",
+        "noKey": "Todavía no hay ninguna clave de Anthropic guardada: la generación no funcionará hasta que añadas una.",
+        "keyHomeDevice": "Tu clave se guarda cifrada en este dispositivo y nunca sale de él.",
+        "keyHomeVault": "Tu clave se guarda cifrada en el baúl de tu cuenta para que llegue a tus otros dispositivos.",
+        "localTitle": "Solo en este dispositivo",
+        "localBody": "Tus widgets, pantallas y credenciales viven en este dispositivo. No se replica nada, así que los bots, los agentes y tus otros dispositivos están en pausa.",
+        "cloudTitle": "Almacenamiento en la nube",
+        "cloudBody": "Tu espacio de trabajo se replica en tu cuenta para que cada dispositivo, bot y agente vea lo mismo. Las credenciales se guardan cifradas en el baúl.",
+        "privateLimit": "El modo privado mantiene tus prompts lejos de nosotros; no los oculta a Anthropic, que sigue recibiendo y procesando cada petición.",
+        "platformLimit": "En modo plataforma el texto de tus prompts pasa por nuestro servidor camino de Anthropic. Cambia al modo privado con tu propia clave si eso te importa.",
+        "pinNudge": "Elijas lo que elijas, la clave está tan segura como el navegador que la guarda: activa el Bloqueo de app para sellarla tras un PIN.",
+        "manage": "Cámbialo en General"
+      },
+      "alerts": {
+        "title": "Alertas de seguridad",
+        "description": "Registra lo que le pasa a tu cuenta y te avisa en el momento: un navegador que nunca has usado, uno conocido de pronto en otro país, una conexión rechazada, la verificación en dos pasos activada o desactivada.",
+        "switchLabel": "Registrar y avisar",
+        "switchHint": "Las alertas llegan a todas las pantallas que tengas abiertas y quedan en el registro de abajo.",
+        "empty": "Todavía no hay nada registrado. El registro empieza en el momento en que lo activas: la actividad anterior nunca se guardó.",
+        "showAll": "Ver los {n}",
+        "showLess": "Ver menos",
+        "saveFailed": "No se pudo guardar",
+        "dormant": "Tu plan ya no incluye las alertas, así que no se está registrando nada. Guardamos tu ajuste para cuando vuelva a incluirlas."
+      },
+      "location": {
+        "title": "Guardia de ubicación",
+        "description": "Indica desde qué países puede conectarse tu cuenta. Cualquier otro se rechaza en nuestros servidores y el dispositivo se cierra sesión.",
+        "armed": "Países permitidos",
+        "off": "Permitido desde cualquier lugar",
+        "disarm": "Permitir en todas partes",
+        "remove": "Quitar {country}",
+        "addPlaceholder": "Añadir un país…",
+        "atCap": "Has llegado al límite de {n} países",
+        "failOpen": "Las conexiones que no podemos ubicar — una VPN, un proxy corporativo, Tor — se dejan pasar. Esta guardia acota desde dónde puede aparecer una sesión; no es el único cerrojo de la puerta.",
+        "needsMfa": "Activa antes la verificación en dos pasos. Si algún día viajas a un país no listado, un código será tu única forma de levantar la guardia.",
+        "needsMfaTitle": "Antes hace falta la verificación en dos pasos",
+        "lockoutTitle": "Añade antes {country}",
+        "saveFailed": "No se pudo guardar la guardia de ubicación",
+        "dormant": "Tu plan ya no incluye estas protecciones, así que no se están aplicando. Guardamos tus ajustes para cuando vuelva a incluirlas.",
+        "searchPlaceholder": "Buscar países…"
+      },
+      "stepUp": {
+        "label": "Pedir un código para abrir el baúl",
+        "hint": "Tus claves de API y credenciales guardadas siguen selladas hasta que esta sesión introduzca un código del autenticador, aunque por lo demás haya iniciado sesión."
+      },
+      "events": {
+        "review": "Revisar seguridad",
+        "new_device": "Nuevo dispositivo con sesión iniciada",
+        "new_location": "Inicio de sesión desde un país nuevo",
+        "blocked_ip": "Conexión rechazada: dirección bloqueada",
+        "blocked_country": "Conexión rechazada: país no autorizado",
+        "device_revoked": "Sesión cerrada en un dispositivo",
+        "mfa_enabled": "Verificación en dos pasos activada",
+        "mfa_disabled": "Verificación en dos pasos desactivada",
+        "mfa_recovered": "Código de recuperación usado para quitar la verificación",
+        "recovery_generated": "Nuevos códigos de recuperación generados",
+        "password_changed": "Contraseña cambiada",
+        "policy_changed": "Ajustes de seguridad modificados"
       }
+    },
+    "appLock": {
+      "title": "Bloqueo de la app",
+      "statusOn": "Activado",
+      "statusOff": "Desactivado",
+      "description": "Cubre la app de este dispositivo con una pantalla de bloqueo de cristal esmerilado que solo tu PIN de 4 dígitos puede quitar. Mientras está bloqueada, la clave que cifra tus claves API, credenciales de conexión y sesiones guardadas queda sellada bajo el PIN: nada en este dispositivo puede descifrarlas.",
+      "forgetWarning": "No hay recuperación del PIN. Olvidarlo implica borrar las claves guardadas y cerrar la sesión de este dispositivo.",
+      "enable": "Activar",
+      "disable": "Desactivar",
+      "changePin": "Cambiar PIN",
+      "lockNow": "Bloquear ahora",
+      "autoLock": {
+        "label": "Bloqueo automático",
+        "hint": "Vuelve a bloquear tras un rato de inactividad.",
+        "never": "Nunca",
+        "after": "Tras {m} min"
+      },
+      "enabledToast": "Bloqueo activado: tus claves quedan selladas bajo tu PIN",
+      "changedToast": "PIN actualizado",
+      "disabledToast": "Bloqueo desactivado",
+      "pad": {
+        "backspace": "Borrar el último dígito"
+      },
+      "overlay": {
+        "title": "Nexow está bloqueado",
+        "subtitle": "Introduce tu PIN de 4 dígitos",
+        "wrong": "PIN incorrecto: inténtalo de nuevo",
+        "cooldown": "Demasiados intentos: vuelve a intentarlo en {s}s",
+        "forgot": "¿Olvidaste el PIN?",
+        "forgotTitle": "¿Olvidaste tu PIN?",
+        "forgotBody": "El PIN protege la clave de cifrado de todo lo guardado en este dispositivo. No hay recuperación: la única forma de pasar el bloqueo sin él es borrar lo que protege.",
+        "forgotLoseKeys": "Las claves API, credenciales de conexión y sesiones guardadas en este dispositivo se borran de forma permanente.",
+        "forgotSignOut": "Se cierra la sesión de este dispositivo. Tus datos en la nube siguen protegidos por la contraseña de tu cuenta.",
+        "forgotConfirm": "Borrar claves y cerrar sesión",
+        "forgotWiping": "Borrando…",
+        "forgotCancel": "Volver"
+      },
+      "dialog": {
+        "enableTitle": "Configura tu PIN",
+        "changeTitle": "Cambia tu PIN",
+        "disableTitle": "Desactivar el bloqueo",
+        "step": {
+          "current": "Introduce tu PIN actual",
+          "new": "Elige un PIN de 4 dígitos",
+          "confirm": "Repítelo para confirmar"
+        },
+        "mismatch": "Los PIN no coinciden: elige de nuevo",
+        "failed": "Algo salió mal: inténtalo de nuevo",
+        "securing": "Protegiendo tus claves…",
+        "cancel": "Cancelar"
+      },
+      "how": {
+        "step1": "Tus claves de API, credenciales de conexión y sesiones guardadas se cifran en este dispositivo con una clave que guarda el navegador.",
+        "step2": "Activar el Bloqueo de app envuelve esa clave bajo tu PIN de 4 dígitos, de modo que la clave ya no sirve sin ti.",
+        "step3": "Mientras está bloqueado, todo lo sellado bajo ella es solo texto cifrado: la pantalla de bloqueo no es una cortina sobre la app, es la llave que falta."
+      },
+      "scope": "Cubre solo este dispositivo. Tu contraseña y tu código de dos pasos protegen la copia en la nube; el PIN protege el navegador ante el que alguien se sienta.",
+      "throttle": "Los PIN incorrectos se limitan con una espera creciente que sobrevive a recargar la página, así que no se puede probar a lo bruto."
     },
     "privacy": {
       "title": "Privacidad",
@@ -841,7 +1376,12 @@
       },
       "error": "El traslado falló: {message}",
       "errorNothingLost": "No se perdió nada — tus datos siguen donde estaban.",
-      "errorBotsRemoved": "Tus bots ya fueron pausados y sus credenciales de bróker eliminadas de la nube (no se pueden recuperar). Todo lo demás está donde estaba antes."
+      "errorBotsRemoved": "Tus bots ya fueron pausados y sus credenciales de bróker eliminadas de la nube (no se pueden recuperar). Todo lo demás está donde estaba antes.",
+      "postDefault": {
+        "title": "Audiencia por defecto de las publicaciones",
+        "desc": "Quién puede ver tus nuevas publicaciones salvo que elijas otra audiencia al publicar.",
+        "saveFailed": "No se pudo guardar la audiencia por defecto"
+      }
     },
     "wall": {
       "title": "Bienvenido a Nexow",
@@ -852,6 +1392,60 @@
       "errorSubtitle": "Nexow no pudo conectarse a la nube para cargar tu cuenta. Revisa tu conexión e inténtalo de nuevo.",
       "retry": "Reintentar",
       "hydrating": "Cargando tu espacio de trabajo…"
+    },
+    "mfa": {
+      "title": "Verificación en dos pasos",
+      "statusOn": "Activada",
+      "statusOff": "Desactivada",
+      "description": "Pide un código de 6 dígitos de tu app de autenticación además de la contraseña. Es el único control de esta página que una contraseña robada no puede superar por sí sola.",
+      "codePlaceholder": "000000",
+      "covers": {
+        "signIn": "Cada inicio de sesión en cada dispositivo pide un código, también los que usan Google.",
+        "vault": "Con la verificación adicional del baúl activada, tus claves guardadas siguen selladas hasta que introduzcas un código.",
+        "notDevice": "No protege frente a quien ya está sentado ante tu navegador abierto: para eso está el Bloqueo de app."
+      },
+      "enable": "Activar",
+      "disable": "Desactivar",
+      "disableTitle": "¿Desactivar la verificación en dos pasos?",
+      "disableBody": "Bastará con tu contraseña para volver a entrar. Los códigos de recuperación sin usar dejarán de funcionar y las protecciones que dependen de un segundo factor (guardia de ubicación, verificación del baúl) dejarán de estar disponibles.",
+      "disableConfirm": "Desactivar",
+      "disableFailed": "No se pudo desactivar la verificación en dos pasos",
+      "enabledToast": "Verificación en dos pasos activada",
+      "disabledToast": "Verificación en dos pasos desactivada",
+      "enrol": {
+        "title": "Configurar la verificación en dos pasos",
+        "description": "Escanea el código con tu app de autenticación y escribe los 6 dígitos que muestre.",
+        "preparing": "Preparando tu código…",
+        "step1": "1. Escanea esto con tu app de autenticación",
+        "step2": "2. Introduce el código de 6 dígitos que muestre",
+        "manual": "¿No puedes escanear? Introduce esta clave en tu app.",
+        "copySecret": "Copiar la clave",
+        "qrAlt": "Código QR para tu app de autenticación",
+        "verify": "Verificar y activar",
+        "cancel": "Cancelar",
+        "failed": "No se pudo iniciar la configuración"
+      },
+      "recovery": {
+        "title": "Códigos de recuperación",
+        "remaining": "{n} de {total} sin usar.",
+        "none": "No quedan códigos. Genera un juego nuevo: sin ellos, perder tu autenticador te deja fuera.",
+        "generate": "Generar códigos",
+        "regenerate": "Códigos nuevos",
+        "explainer": "Al activarla te daremos códigos de recuperación de un solo uso. Son tu vía de vuelta si pierdes el dispositivo donde vive tu autenticador.",
+        "failed": "No se pudieron generar los códigos",
+        "dialogTitle": "Guarda tus códigos de recuperación",
+        "dialogBody": "Guárdalos donde puedas acceder sin este dispositivo: un gestor de contraseñas, o impresos y a buen recaudo.",
+        "onceWarning": "Esta es la única vez que se muestran. Guardamos solo un hash irreversible de cada uno, así que nadie — nosotros incluidos — puede volver a leértelos.",
+        "copy": "Copiar todos",
+        "copied": "Copiados",
+        "download": "Descargar .txt",
+        "done": "Ya los he guardado",
+        "saveFirst": "Cópialos o descárgalos para continuar.",
+        "savedHint": "¿Guardados en lugar seguro? Perfecto.",
+        "whatTheyDo": "Cada código sirve una vez, y usarlo elimina la verificación en dos pasos de tu cuenta en lugar de iniciar sesión. Después puedes volver a configurarla en tu nuevo dispositivo.",
+        "fileHeader": "Códigos de recuperación de Nexow: cada uno sirve una vez. Usar un código elimina la verificación en dos pasos de tu cuenta.",
+        "fileFooter": "Generar un juego nuevo invalida todos los códigos anteriores."
+      }
     }
   }
 }

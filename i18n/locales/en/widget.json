@@ -3,6 +3,7 @@
     "restore": "Restore",
     "maximize": "Maximize",
     "minimize": "Minimize",
+    "resetMobileHeight": "Reset height",
     "restoreWidget": "Restore widget",
     "maximizeWidget": "Maximize widget",
     "minimizeWidget": "Minimize widget",
@@ -19,6 +20,16 @@
     "showHeader": "Show header",
     "hideHeader": "Hide header",
     "hideFromCanvas": "Hide from canvas",
+    "rerender": "Rerender",
+    "rerenderWidget": "Rerender widget",
+    "rerenderGroup": "Rerender widgets",
+    "moveTo": "Move to…",
+    "movedToScreen": "“{name}” moved to {screen} · {workspace}",
+    "moveBlocked": "That screen is locked — unlock it to move widgets there.",
+    "resizeTop": "Resize from the top edge",
+    "resizeRight": "Resize from the right edge",
+    "resizeBottom": "Resize from the bottom edge",
+    "resizeLeft": "Resize from the left edge",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
@@ -135,6 +146,7 @@
       "crafting": "Crafting…",
       "built": "Widget updated",
       "versionGone": "That version is no longer in this widget’s history",
+      "replyWith": "Reply with",
       "versions": "Versions ({count})",
       "resizeComposer": "Resize prompt input",
       "errorTitle": "Couldn't reach the AI",
@@ -165,7 +177,8 @@
           "tooLarge": "{name} is too large to attach.",
           "tooMany": "{name} wasn't attached — a turn can carry 4 files.",
           "readFailed": "Couldn't read {name}."
-        }
+        },
+        "camera": "Take a photo"
       },
       "connections": {
         "title": "Connections",
@@ -253,6 +266,11 @@
       "utilities": "Utilities",
       "fun": "Fun",
       "other": "Other"
+    },
+    "stream": {
+      "lines": "{count} lines",
+      "waiting": "Waiting for the first line…",
+      "follow": "Follow"
     }
   }
 }

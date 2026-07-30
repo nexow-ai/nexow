@@ -15,7 +15,8 @@
 //  * LOGS are not replicated — they are device telemetry (the old sync checksums
 //    deliberately ignored them). In cloud mode they live in tab memory only.
 //  * usage events are not cap-pruned at write time (2000 tombstones for telemetry
-//    would be absurd); the read path caps instead.
+//    would be absurd); the read path caps instead. NOTICES are (rare enough that the
+//    tombstones are nothing, and the row count shouldn't grow forever unseen).
 //
 // Reads CLONE what they return: the cache holds the canonical objects, and callers
 // (and Vue reactivity) must never mutate them in place behind the outbox's back.
@@ -38,11 +39,12 @@ import type {
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { UsageEvent } from '~/account/usageDb'
+import { buildNoticeEvent, MAX_NOTICE_EVENTS, type NoticeEvent, type NoticeInput } from '~/account/noticeEvent'
 import type { TokenUsage } from '~/codegen/usage'
 import { MAX_CHAT_MESSAGES, MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { plainWidgetChat } from '~/widgets/db/plainChat'
 import { hashWidgetCode } from '~/widgets/db/codeHash'
-import type { AddVersionProvenance } from '~/widgets/db'
+import type { AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
@@ -92,7 +94,7 @@ interface WidgetChatDoc {
 /** Child docs of one widget, in stored order. Iterates a single collection bucket and
  *  prefix-matches; the buckets hold thousands of small entries at most, so this stays far
  *  cheaper than the whole-record re-upload the split replaced. */
-function childEntries<T>(collection: 'widget-version' | 'widget-chat', widgetId: string): [string, T][] {
+function childEntries<T>(collection: 'widget-version' | 'widget-chat' | 'widget-data', widgetId: string): [string, T][] {
   const prefix = widgetChildId(widgetId, '')
   return cacheEntries<T>(collection).filter(([docId]) => docId.startsWith(prefix))
 }
@@ -105,11 +107,14 @@ function versionsOf(widgetId: string): WidgetVersion[] {
 }
 
 function chatOf(widgetId: string): WidgetChatMessage[] {
+  // seq ties are REAL: two devices appending concurrently both compute "thread
+  // length" as the next seq. The doc-id tiebreak makes the interleave deterministic,
+  // so every device assembles the same order instead of falling back to cache
+  // iteration order (which differs per device and made threads visibly disagree).
   return childEntries<WidgetChatDoc>('widget-chat', widgetId)
-    .map(([, d]) => d)
-    .filter((d): d is WidgetChatDoc => !!d?.message)
-    .sort((a, b) => a.seq - b.seq)
-    .map((d) => d.message)
+    .filter((e): e is [string, WidgetChatDoc] => !!e[1]?.message)
+    .sort(([ida, a], [idb, b]) => a.seq - b.seq || (ida < idb ? -1 : ida > idb ? 1 : 0))
+    .map(([, d]) => d.message)
 }
 
 /**
@@ -276,7 +281,7 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
   enqueueDoc('widget', widgetId, { ...headOnly(rec), activeVersionId: versionId })
 }
 
-export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
+export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[], opts?: { replace?: boolean }): Promise<void> {
   decomposeLegacy(widgetId)
   const trimmed = chat.length > MAX_CHAT_MESSAGES ? chat.slice(chat.length - MAX_CHAT_MESSAGES) : chat
   // Sanitize with the SAME whitelist the IndexedDB driver uses. This path previously
@@ -299,10 +304,28 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[])
     if (prev && prev.seq === seq && JSON.stringify(prev.message) === JSON.stringify(message)) return
     putChatDoc(widgetId, message, seq)
   })
-  // Messages the caller dropped (Stop retracting a turn, editLastPrompt, reset) are
-  // tombstoned explicitly — otherwise they would reappear on the next assemble.
-  for (const docId of before.keys()) {
-    if (!keep.has(docId)) enqueueDoc('widget-chat', docId, null)
+  if (opts?.replace) {
+    // Messages the caller DELIBERATELY dropped (reset, editLastPrompt, retry, Stop
+    // retracting a turn) are tombstoned — otherwise they'd reappear on next assemble.
+    for (const docId of before.keys()) {
+      if (!keep.has(docId)) enqueueDoc('widget-chat', docId, null)
+    }
+  } else {
+    // MERGE (the default): a stored message absent from the caller's thread is NOT
+    // deletion intent — it is usually a turn another device (or the build sweep)
+    // appended while this tab's copy was stale, e.g. blocked from reconciling behind
+    // a local mid-generation persist. Tombstoning those here silently destroyed
+    // remote turns; leaving them lets the next assemble interleave both sides by
+    // (seq, id). Only the bounded cap still prunes, oldest first — cap semantics are
+    // deletion intent by definition.
+    const total = before.size + [...keep].filter((id) => !before.has(id)).length
+    if (total > MAX_CHAT_MESSAGES) {
+      const overflow = [...before.entries()]
+        .filter((e): e is [string, WidgetChatDoc] => !!e[1] && !keep.has(e[0]))
+        .sort(([ida, a], [idb, b]) => a.seq - b.seq || (ida < idb ? -1 : ida > idb ? 1 : 0))
+        .slice(0, total - MAX_CHAT_MESSAGES)
+      for (const [docId] of overflow) enqueueDoc('widget-chat', docId, null)
+    }
   }
 
   // Materialize a head so a chat-only widget (a conversation before its first build) is a
@@ -352,6 +375,7 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   enqueueDoc('widget', widgetId, null)
   for (const [docId] of childEntries('widget-version', widgetId)) enqueueDoc('widget-version', docId, null)
   for (const [docId] of childEntries('widget-chat', widgetId)) enqueueDoc('widget-chat', docId, null)
+  for (const [docId] of childEntries('widget-data', widgetId)) enqueueDoc('widget-data', docId, null)
   enqueueDoc('state', widgetId, null)
   enqueueDoc('thumbnail', widgetId, null)
   if (record) for (const v of record.versions) _logs.delete(v.id)
@@ -445,6 +469,32 @@ export async function setWidgetState(widgetId: string, state: Record<string, unk
 
 export async function deleteWidgetState(widgetId: string): Promise<void> {
   enqueueDoc('state', widgetId, null)
+}
+
+// ---------------------------------------------------------------------------------
+// Durable per-widget key/value items (ctx.store) — one doc per key, so items
+// authored on two devices merge instead of last-write-wins over one blob.
+// ---------------------------------------------------------------------------------
+
+export async function listWidgetData(widgetId: string): Promise<WidgetDataItem[]> {
+  return childEntries<WidgetDataItem>('widget-data', widgetId)
+    .map(([, d]) => d)
+    .filter((d): d is WidgetDataItem => !!d && typeof d.key === 'string')
+    .sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0))
+    .map((d) => clone(d))
+}
+
+export async function getWidgetDataItem(widgetId: string, key: string): Promise<WidgetDataItem | null> {
+  const doc = cacheGet<WidgetDataItem>('widget-data', widgetChildId(widgetId, key))
+  return doc && typeof doc.key === 'string' ? clone(doc) : null
+}
+
+export async function putWidgetDataItem(item: WidgetDataItem): Promise<void> {
+  enqueueDoc('widget-data', widgetChildId(item.widgetId, item.key), clone(item))
+}
+
+export async function deleteWidgetDataItem(widgetId: string, key: string): Promise<void> {
+  enqueueDoc('widget-data', widgetChildId(widgetId, key), null)
 }
 
 // ---------------------------------------------------------------------------------
@@ -780,6 +830,40 @@ export async function clearUsageEvents(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------
+// Platform notices
+// ---------------------------------------------------------------------------------
+
+export async function addNoticeEvent(input: NoticeInput): Promise<NoticeEvent> {
+  const event = buildNoticeEvent(input, newId(), Date.now())
+  enqueueDoc('notice', event.id, event)
+  // Cap on WRITE here, unlike usage: notices are rare enough that tombstoning the
+  // overflow costs nothing, and the account's row count should not grow forever just
+  // because the read path hides the tail.
+  const all = cacheGetAll<NoticeEvent>('notice')
+  if (all.length > MAX_NOTICE_EVENTS) {
+    const oldestFirst = [...all].sort((a, b) => a.at - b.at)
+    for (const e of oldestFirst.slice(0, all.length - MAX_NOTICE_EVENTS)) {
+      enqueueDoc('notice', e.id, null)
+    }
+  }
+  return event
+}
+
+export async function putNoticeEvents(events: NoticeEvent[]): Promise<void> {
+  for (const e of events) enqueueDoc('notice', e.id, e)
+}
+
+export async function getNoticeEvents(limit?: number): Promise<NoticeEvent[]> {
+  const events = clone(cacheGetAll<NoticeEvent>('notice')).sort((a, b) => b.at - a.at)
+  const cap = Math.min(limit ?? MAX_NOTICE_EVENTS, MAX_NOTICE_EVENTS)
+  return events.length > cap ? events.slice(0, cap) : events
+}
+
+export async function clearNoticeEvents(): Promise<void> {
+  for (const e of cacheGetAll<NoticeEvent>('notice')) enqueueDoc('notice', e.id, null)
+}
+
+// ---------------------------------------------------------------------------------
 // Whole-store dump/replace — manual backup export/import while in cloud mode
 // ---------------------------------------------------------------------------------
 
@@ -794,11 +878,13 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     library: clone(cacheGetAll<LibraryEntry>('library')),
     links: clone(cacheGetAll<Link>('link')),
     state: clone(cacheGetAll<WidgetStateRecord>('state')),
+    data: clone(cacheGetAll<WidgetDataItem>('widget-data')),
     groups: clone(cacheGetAll<GroupLibraryEntry>('group')),
     usage: clone(cacheGetAll<UsageEvent>('usage')),
     thumbnails: clone(cacheGetAll<WidgetThumbnail>('thumbnail')),
     screenLibrary: clone(cacheGetAll<ScreenLibraryEntry>('screen-lib')),
-    workspaceLibrary: clone(cacheGetAll<WorkspaceLibraryEntry>('workspace-lib'))
+    workspaceLibrary: clone(cacheGetAll<WorkspaceLibraryEntry>('workspace-lib')),
+    notices: clone(cacheGetAll<NoticeEvent>('notice'))
   }
 }
 
@@ -806,7 +892,7 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
  *  tombstone every doc the dump doesn't contain, upsert everything it does. */
 export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void> {
   const replace = (
-    collection: 'library' | 'link' | 'state' | 'group' | 'usage' | 'thumbnail' | 'screen-lib' | 'workspace-lib',
+    collection: 'library' | 'link' | 'state' | 'widget-data' | 'group' | 'usage' | 'notice' | 'thumbnail' | 'screen-lib' | 'workspace-lib',
     rows: { id: string; data: unknown }[]
   ) => {
     const incoming = new Set(rows.map((r) => r.id))
@@ -817,6 +903,10 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     for (const r of rows) enqueueDoc(collection, r.id, r.data)
   }
   const idFieldOf = (collection: string, record: Record<string, unknown>): string | null => {
+    if (collection === 'widget-data') {
+      const { widgetId, key } = record as Partial<WidgetDataItem>
+      return typeof widgetId === 'string' && typeof key === 'string' ? widgetChildId(widgetId, key) : null
+    }
     const field = collection === 'state' ? 'widgetId' : 'id'
     const v = record?.[field]
     return typeof v === 'string' ? v : null
@@ -857,8 +947,17 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
   replace('library', byId(dump.library, 'id'))
   replace('link', byId(dump.links, 'id'))
   replace('state', byId(dump.state, 'widgetId'))
+  replace('widget-data', (dump.data ?? [])
+    .map((d): { id: string; data: unknown } | null => {
+      const item = d as Partial<WidgetDataItem>
+      return typeof item?.widgetId === 'string' && typeof item?.key === 'string'
+        ? { id: widgetChildId(item.widgetId, item.key), data: d }
+        : null
+    })
+    .filter((r): r is { id: string; data: unknown } => !!r))
   replace('group', byId(dump.groups, 'id'))
   replace('usage', byId(dump.usage, 'id'))
+  replace('notice', byId(dump.notices, 'id'))
   replace('thumbnail', byId(dump.thumbnails, 'id'))
   replace('screen-lib', byId(dump.screenLibrary, 'id'))
   replace('workspace-lib', byId(dump.workspaceLibrary, 'id'))
