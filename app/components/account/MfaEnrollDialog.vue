@@ -28,10 +28,40 @@ const starting = ref(false)
 const verifying = ref(false)
 const copied = ref(false)
 
-/** Supabase hands back an <svg> document; a data: URI keeps it out of innerHTML. */
-const qrSrc = computed(() =>
-  enrolment.value ? `data:image/svg+xml;utf-8,${encodeURIComponent(enrolment.value.qrCode)}` : ''
-)
+/**
+ * The QR as an `<img>` source — never `v-html`, even though the payload is our own
+ * auth server's SVG.
+ *
+ * Two things bit here, both only visible in a real browser:
+ *
+ *   1. auth-js's JSDoc says to prepend `data:image/svg+xml;utf-8,` — but the server
+ *      ALREADY returns a complete data URI. Prepending a second one produced
+ *      `data:image/svg+xml;utf-8,data%3Aimage%2F…` and an image that silently failed
+ *      to decode (naturalWidth 0, alt text on a white box). So: strip whatever
+ *      prefix is there rather than trusting either the docs or the server.
+ *   2. `;utf-8` is not a valid media-type parameter (`;charset=utf-8` is), and a
+ *      percent-encoded SVG depends on the browser being lenient about it. Base64
+ *      has no charset or escaping ambiguity at all, so re-encode into that.
+ */
+const qrSrc = computed(() => {
+  const raw = enrolment.value?.qrCode
+  if (!raw) return ''
+  let svg = raw
+  if (raw.startsWith('data:')) {
+    const tail = raw.slice(raw.indexOf(',') + 1)
+    // A raw SVG can legitimately contain a bare '%' (width="100%"), which makes
+    // decodeURIComponent throw — in that case it was never encoded to begin with.
+    try {
+      svg = decodeURIComponent(tail)
+    } catch {
+      svg = tail
+    }
+  }
+  const bytes = new TextEncoder().encode(svg)
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return `data:image/svg+xml;base64,${btoa(binary)}`
+})
 
 /** Grouped 4-4 purely for reading it off the screen. */
 const prettySecret = computed(() => (enrolment.value?.secret ?? '').replace(/(.{4})/g, '$1 ').trim())
