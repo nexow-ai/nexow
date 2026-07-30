@@ -18,12 +18,18 @@ const PAYOUT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const DESKTOP_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
 
-function setAgent(userAgent: string, maxTouchPoints = 0) {
+/**
+ * Put the suite on a given device, then re-arm detection.
+ *
+ * The order is the whole point and it is not a test detail: the composable reads the
+ * device ONCE per app, on the first call, because in life a phone does not become a
+ * desktop halfway through a session. So a test that changes the user agent after
+ * detection has already run is describing a browser that cannot exist, and gets
+ * whatever the previous case latched.
+ */
+function useDevice(userAgent: string, maxTouchPoints = 0) {
   Object.defineProperty(window.navigator, 'userAgent', { value: userAgent, configurable: true })
   Object.defineProperty(window.navigator, 'maxTouchPoints', { value: maxTouchPoints, configurable: true })
-}
-
-function resetWallet() {
   useState('nexow-wallet-wired').value = false
   useState('nexow-wallet-bound').value = false
   useState('nexow-wallet-installed').value = false
@@ -35,8 +41,7 @@ function resetWallet() {
 
 beforeEach(() => {
   delete (window as unknown as { phantom?: unknown }).phantom
-  setAgent(DESKTOP_UA)
-  resetWallet()
+  useDevice(DESKTOP_UA)
 })
 
 afterEach(() => {
@@ -73,7 +78,7 @@ describe('MarketplaceWalletRow', () => {
   })
 
   it('offers a phone the in-app browser as a second route', async () => {
-    setAgent(IPHONE_UA)
+    useDevice(IPHONE_UA)
     history.replaceState({}, '', '/?market=listing-42')
     const wrapper = await mountSuspended(WalletRow, { props: { label: 'Paying from' } })
 
@@ -84,7 +89,7 @@ describe('MarketplaceWalletRow', () => {
   })
 
   it('does not offer the hand-off on a desktop, where it would go nowhere useful', async () => {
-    setAgent(DESKTOP_UA)
+    useDevice(DESKTOP_UA)
     const wrapper = await mountSuspended(WalletRow, { props: { label: 'Paying from' } })
 
     expect(wrapper.find('a[href^="https://phantom.app/ul/browse/"]').exists()).toBe(false)

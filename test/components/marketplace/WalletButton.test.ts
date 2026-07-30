@@ -16,9 +16,18 @@ const ADDRESS = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
 const DESKTOP_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
 
-function setAgent(userAgent: string, maxTouchPoints = 0) {
+/**
+ * Put the suite on a given device, then re-arm detection.
+ *
+ * The order is load-bearing: the composable reads the device ONCE per app, because in
+ * life a phone does not become a desktop halfway through a session. Changing the user
+ * agent after detection has already run describes a browser that cannot exist, and
+ * silently inherits whatever the previous case latched.
+ */
+function useDevice(userAgent: string, maxTouchPoints = 0) {
   Object.defineProperty(window.navigator, 'userAgent', { value: userAgent, configurable: true })
   Object.defineProperty(window.navigator, 'maxTouchPoints', { value: maxTouchPoints, configurable: true })
+  resetWallet()
 }
 
 function installProvider() {
@@ -49,8 +58,7 @@ function resetWallet() {
 beforeEach(() => {
   delete (window as unknown as { phantom?: unknown }).phantom
   delete (window as unknown as { solana?: unknown }).solana
-  setAgent(DESKTOP_UA)
-  resetWallet()
+  useDevice(DESKTOP_UA)
 })
 
 afterEach(() => {
@@ -71,7 +79,7 @@ describe('MarketplaceWalletButton', () => {
   // it just reaches the wallet by leaving for the Phantom app rather than by calling
   // an injected provider. What it must never get is an extension store.
   it('offers a phone the same one-click connect, never an extension store', async () => {
-    setAgent(IPHONE_UA)
+    useDevice(IPHONE_UA)
     const wrapper = await mountSuspended(WalletButton)
 
     expect(wrapper.text()).toContain('Connect Phantom')
@@ -82,7 +90,7 @@ describe('MarketplaceWalletButton', () => {
   })
 
   it('offers the extension on a desktop, where that really is the answer', async () => {
-    setAgent(DESKTOP_UA)
+    useDevice(DESKTOP_UA)
     const wrapper = await mountSuspended(WalletButton)
 
     expect(wrapper.text()).toContain('Get Phantom')
