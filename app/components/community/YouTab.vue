@@ -32,8 +32,11 @@ const inboxUnread = computed(() =>
     (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
   ).length
 )
-// Connection requests waiting on an answer — the Requests tab's chip.
+// Connection requests waiting on an answer — the Requests tab's chip. Loaded
+// (and kept live) with the tab ROW, not with the list it feeds: the chip has to
+// be right before anyone opens the tab.
 const connectionRequests = useConnectionRequests()
+useConnectionRequestsLive()
 
 const profile = computed(() => auth.profile.value)
 
@@ -147,19 +150,12 @@ watch(
     // Filtered on the id the board QUERIES use, not the profile row's — they are the
     // same value, and a channel filtered on a different one delivers nothing.
     if (auth.userId.value) boardsStore.startBoardsFeed(auth.userId.value)
-    // The Requests chip has to be right before the tab is opened, so the store
-    // loads with the tab row rather than with the list it feeds.
-    void connectionRequests.ensureLoaded()
-    connectionRequests.startRealtime()
   },
   { immediate: true }
 )
 // Panel-scoped like every other community feed: the channel exists while the tab
 // that renders boards does.
-onBeforeUnmount(() => {
-  boardsStore.stopBoardsFeed()
-  connectionRequests.stopRealtime()
-})
+onBeforeUnmount(() => boardsStore.stopBoardsFeed())
 
 // Opening a board tab loads its items; a deleted board falls back to the feed.
 watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {

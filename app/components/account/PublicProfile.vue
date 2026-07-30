@@ -210,6 +210,75 @@ const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned
 const regularPosts = computed(() => feed.posts.value.filter((post) => !post.pinned_at))
 let countsRequestSeq = 0
 
+// --- connect ----------------------------------------------------------------
+// This component is also the dashboard's profile peek, which is where an in-app
+// user actually meets someone. Without a Connect button here the only way to ask
+// would be to leave the dashboard for the public profile page, so the peek gets
+// the same handshake — Connect / Requested / Accept — reading the same shared
+// store as the page hero, and hidden once the pair is already connected.
+const viewedProfileId = computed(() => profile.value?.id ?? null)
+const connectFollowers = ref(0)
+const social = useProfileFollow(viewedProfileId, connectFollowers)
+const connectionRequests = useConnectionRequests()
+const connectModalOpen = ref(false)
+const connectPending = ref(false)
+useConnectionRequestsLive()
+
+const outgoingRequest = computed(() => connectionRequests.outgoingTo(viewedProfileId.value))
+const incomingRequest = computed(() => connectionRequests.incomingFrom(viewedProfileId.value))
+
+const connectState = computed<'none' | 'pendingOut' | 'pendingIn' | 'connected'>(() => {
+  // Mutual follow IS connected: `following` = viewer → them, canDm = them → viewer.
+  if (social.following.value && social.canDm.value) return 'connected'
+  if (outgoingRequest.value) return 'pendingOut'
+  if (incomingRequest.value) return 'pendingIn'
+  return 'none'
+})
+
+const showConnect = computed(() =>
+  !props.editable
+  && !social.isSelf.value
+  && auth.isAuthenticated.value
+  && !!profile.value
+  && connectState.value !== 'connected'
+)
+
+const connectLabel = computed(() => {
+  if (connectState.value === 'pendingOut') return t('community.connect.requested')
+  if (connectState.value === 'pendingIn') return t('community.connect.requests.accept')
+  return t('community.connect.action')
+})
+
+const connectIcon = computed(() => {
+  if (connectState.value === 'pendingOut') return 'i-lucide-clock'
+  if (connectState.value === 'pendingIn') return 'i-lucide-check'
+  return 'i-lucide-user-round-plus'
+})
+
+async function onConnectClick() {
+  if (connectPending.value) return
+  // Read the state ONCE: accepting flips it mid-call, and the branch that
+  // decides what to do must not disagree with the branch that reacts to it.
+  const state = connectState.value
+  if (state === 'none') {
+    connectModalOpen.value = true
+    return
+  }
+  const request = state === 'pendingOut' ? outgoingRequest.value : incomingRequest.value
+  if (!request) return
+  connectPending.value = true
+  const result = state === 'pendingOut'
+    ? await connectionRequests.cancel(request)
+    : await connectionRequests.respond(request, true)
+  connectPending.value = false
+  if (result.error && result.error !== 'notSignedIn') {
+    notify({ level: 'error', title: t(`community.connect.errors.${result.error}`) })
+    return
+  }
+  // Accepting just inserted both follows — re-read so the button disappears.
+  if (state === 'pendingIn') await social.reload()
+}
+
 async function loadProfileCounts(profileId: string) {
   const seq = ++countsRequestSeq
   try {
@@ -632,6 +701,17 @@ async function setPinned(post: ProfileFeedPost, pinned: boolean) {
                       {{ ' ' + t('account.profile.hero.following') }}
                     </span>
                   </div>
+                  <div v-if="showConnect" class="mt-3 flex flex-wrap gap-2">
+                    <UButton
+                      :icon="connectIcon"
+                      :label="connectLabel"
+                      :color="connectState === 'pendingOut' ? 'neutral' : 'primary'"
+                      :variant="connectState === 'pendingOut' ? 'subtle' : 'solid'"
+                      size="xs"
+                      :loading="connectPending"
+                      @click="onConnectClick"
+                    />
+                  </div>
                   <div v-if="editable" class="mt-3 flex flex-wrap gap-2">
                     <UButton
                       icon="i-lucide-send"
@@ -728,6 +808,15 @@ async function setPinned(post: ProfileFeedPost, pinned: boolean) {
       :confirm-label="$t('account.profile.feed.delete')"
       @update:open="(v) => { if (!v) pendingDeletePost = null }"
       @confirm="confirmDeletePost"
+    />
+
+    <CommunityConnectionRequestModal
+      v-if="profile && !editable"
+      v-model:open="connectModalOpen"
+      :profile-id="profile.id"
+      :name="displayName"
+      :username="profile.username"
+      :avatar-url="profile.avatar_url"
     />
   </div>
 </template>

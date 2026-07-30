@@ -11,7 +11,7 @@
 // over the panel's open state.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { CommentAuthor, ConnectionRequest, ProfileConnectionRequestRow } from '~/types/profileFeed'
 
@@ -65,6 +65,11 @@ let channelSeq = 0
 let loadedFor: string | null = null
 /** Whose realtime channel is live, for the same reason. */
 let channelFor: string | null = null
+/** How many mounted components currently want the channel up (see
+ *  useConnectionRequestsLive). Several surfaces can be alive at once — the
+ *  Requests tab, a profile peek, a profile page — and the one that unmounts
+ *  first must not take the channel away from the others. */
+let liveConsumers = 0
 
 const incomingCount = computed(() => incoming.value.length)
 
@@ -283,4 +288,37 @@ export function useConnectionRequests() {
     startRealtime,
     stopRealtime
   }
+}
+
+/** Keep the shared store loaded and live for as long as THIS component is
+ *  mounted, without stealing the channel from the others that also want it.
+ *
+ *  Every surface that reads the store calls this instead of driving
+ *  start/stopRealtime itself: the profile peek closing over an open Requests
+ *  tab used to take the tab's live updates with it, because the last stop wins
+ *  when the channel is shared and the lifecycle isn't counted. */
+export function useConnectionRequestsLive(): void {
+  const store = useConnectionRequests()
+  const auth = useAuth()
+  let counted = false
+
+  // Auth can settle after mount (cloud boot), so subscribe on the id, not on
+  // the mount — an account that arrives late still gets its channel.
+  watch(() => auth.userId.value, (uid) => {
+    if (!uid) return
+    void store.ensureLoaded()
+    store.startRealtime()
+  }, { immediate: true })
+
+  onMounted(() => {
+    liveConsumers++
+    counted = true
+  })
+
+  onBeforeUnmount(() => {
+    if (!counted) return
+    counted = false
+    liveConsumers = Math.max(0, liveConsumers - 1)
+    if (!liveConsumers) store.stopRealtime()
+  })
 }

@@ -78,13 +78,7 @@ async function onFollow() {
 const connectionRequests = useConnectionRequests()
 const connectModalOpen = ref(false)
 const connectPending = ref(false)
-
-watch(() => auth.userId.value, (uid) => {
-  if (!uid) return
-  void connectionRequests.ensureLoaded()
-  connectionRequests.startRealtime()
-}, { immediate: true })
-onBeforeUnmount(() => connectionRequests.stopRealtime())
+useConnectionRequestsLive()
 
 const outgoingRequest = computed(() => connectionRequests.outgoingTo(profileId.value))
 const incomingRequest = computed(() => connectionRequests.incomingFrom(profileId.value))

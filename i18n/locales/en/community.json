@@ -357,7 +357,7 @@
       "remaining": "{count} characters left",
       "emailLabel": "Share my email",
       "emailHint": "Only this person sees it, and only on this request.",
-      "emailPlaceholder": "you@example.com",
+      "emailPlaceholder": "you{'@'}example.com",
       "cancel": "Cancel",
       "send": "Send request",
       "sent": "Connection request sent to {name}.",

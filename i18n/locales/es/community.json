@@ -357,7 +357,7 @@
       "remaining": "Quedan {count} caracteres",
       "emailLabel": "Compartir mi correo",
       "emailHint": "Solo lo verá esta persona, y solo en esta solicitud.",
-      "emailPlaceholder": "tu@ejemplo.com",
+      "emailPlaceholder": "tu{'@'}ejemplo.com",
       "cancel": "Cancelar",
       "send": "Enviar solicitud",
       "sent": "Solicitud de conexión enviada a {name}.",
