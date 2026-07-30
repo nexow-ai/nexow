@@ -57,6 +57,12 @@ export function useCommunity() {
     targetTabRequest.value = { tab, nonce: Date.now() }
   }
 
+  /** Open Community → You already scrolled to one of its sections. */
+  function openYouSection(section: YouSection) {
+    openCommunityTab('you')
+    youSectionRequest.value = { section, nonce: Date.now() }
+  }
+
   function closeCommunity() {
     communityOpen.value = false
     communityExpanded.value = false
@@ -124,10 +130,12 @@ export function useCommunity() {
     communityExpanded,
     composeRequested,
     targetTabRequest: readonly(targetTabRequest),
+    youSectionRequest: readonly(youSectionRequest),
     profileNavigation,
     profilePeekHandle: readonly(profilePeekHandle),
     requestCompose,
     openCommunityTab,
+    openYouSection,
     closeCommunity,
     closeProfilePeek,
     clearProfileNavigation,
