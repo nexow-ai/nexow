@@ -108,7 +108,10 @@
         "chat": "Publicar la conversación ({n} mensajes)",
         "chatHint": "Las indicaciones y respuestas que construyeron este widget, para que se vea cómo se hizo — y se pueda continuar desde ahí.",
         "chatWarn": "Tus palabras pasan a ser públicas y permanentes. Revisa el hilo por si hay algo personal antes de publicar."
-      }
+      },
+      "summaryWidgetAll": "Publica las {n} versiones de este widget",
+      "summaryWidgetChat": "Publica la versión activa de este widget y la conversación",
+      "summaryWidgetAllChat": "Publica las {n} versiones y la conversación"
     },
     "history": {
       "title": "Historial del activo",

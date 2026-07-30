@@ -108,7 +108,10 @@
         "chat": "Publish the conversation ({n} messages)",
         "chatHint": "The prompts and replies that built this widget, so people can see how it was made — and carry on from there.",
         "chatWarn": "Your words become public and permanent. Check the thread for anything personal before you publish."
-      }
+      },
+      "summaryWidgetAll": "Publishes all {n} versions of this widget",
+      "summaryWidgetChat": "Publishes this widget’s active version and the conversation",
+      "summaryWidgetAllChat": "Publishes all {n} versions and the conversation"
     },
     "history": {
       "title": "Asset history",
