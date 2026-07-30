@@ -49,7 +49,7 @@ describe('useDashboards', () => {
     const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    expect(activeDashboard.value.id).toBe(d.id)
+    expect(activeDashboard.value!.id).toBe(d.id)
     // addWidget returns the new widget's id (null when refused), so a caller can
     // address the box it just made.
     const newId = addWidget()
@@ -70,7 +70,7 @@ describe('useDashboards', () => {
     const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    expect(activeDashboard.value.id).toBe(d.id)
+    expect(activeDashboard.value!.id).toBe(d.id)
     expect(addWidget(d.id, { size: 'card' })).toBe(d.widgets[0]!.id)
     const w = d.widgets[0]!
     expect(w.fw).toBeCloseTo(0.28)

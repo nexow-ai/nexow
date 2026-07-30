@@ -24,7 +24,7 @@ describe('createPlatformAnthropic', () => {
       { type: 'content_block_stop', index: 0 },
       { type: '__final', message: { content: [{ type: 'text', text: 'Hi' }], stop_reason: 'end_turn', usage: { input_tokens: 5, output_tokens: 2 } } }
     ]
-    const fetchMock = vi.fn(async () => new Response(ndjson(frames), { status: 200 }))
+    const fetchMock = vi.fn(async (..._args: any[]) => new Response(ndjson(frames), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
     const client = createPlatformAnthropic()
@@ -45,7 +45,7 @@ describe('createPlatformAnthropic', () => {
   })
 
   it('throws InsufficientCreditsError carrying the balance on a 402', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { balance: 7 } }), { status: 402 })))
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response(JSON.stringify({ data: { balance: 7 } }), { status: 402 })))
     const stream = createPlatformAnthropic().messages.stream({ messages: [] })
     let caught: unknown
     try { await drain(stream) } catch (e) { caught = e }
@@ -54,7 +54,7 @@ describe('createPlatformAnthropic', () => {
   })
 
   it('throws AuthRequiredError on a 401', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"statusCode":401}', { status: 401 })))
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response('{"statusCode":401}', { status: 401 })))
     const stream = createPlatformAnthropic().messages.stream({ messages: [] })
     await expect(drain(stream)).rejects.toBeInstanceOf(AuthRequiredError)
   })
@@ -63,7 +63,7 @@ describe('createPlatformAnthropic', () => {
   // as a 503. It must NOT reach the user as the provider's "your credit balance is too
   // low" — that's the operator's account, and the user was charged nothing.
   it('throws AiUnavailableError on a 503, with no provider billing wording', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response(
       JSON.stringify({ statusCode: 503, statusMessage: 'ai_provider_unavailable' }),
       { status: 503 }
     )))
@@ -76,7 +76,7 @@ describe('createPlatformAnthropic', () => {
   })
 
   it('flags a 429 as rate-limited', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response(
       JSON.stringify({ statusCode: 429, statusMessage: 'ai_provider_rate_limited' }),
       { status: 429 }
     )))
@@ -89,7 +89,7 @@ describe('createPlatformAnthropic', () => {
   // Nitro's error envelope (url, statusCode, stack, …) used to land in the chat verbatim
   // as "Something went wrong: {…}". Keep the message; drop the envelope.
   it('surfaces the server error MESSAGE on a non-ok response, not the raw envelope', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response(
       JSON.stringify({
         url: 'http://localhost:3000/api/copilot/stream',
         statusCode: 400,
@@ -117,7 +117,7 @@ describe('createPlatformAnthropic', () => {
         controller.close()
       }
     })
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response(body, { status: 200 })))
 
     const stream = createPlatformAnthropic().messages.stream({ messages: [] })
     const got = await drain(stream) as { delta: { text: string } }[]

@@ -111,7 +111,7 @@ describe('connectionDb at-rest', () => {
     expect(JSON.stringify(stored)).not.toContain('S-live')
 
     // Read path decrypts.
-    const [got] = await listConnections()
+    const got = (await listConnections())[0]!
     expect(got.credentials).toEqual({ apiKey: 'AK-live', secret: 'S-live' })
 
     // Export is plaintext; import re-seals.

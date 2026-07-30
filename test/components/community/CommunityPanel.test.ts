@@ -10,7 +10,9 @@ describe('CommunityPanel', () => {
     }
     const { communityOpen, communityActiveTab, communityExpanded } = useCommunity()
     communityOpen.value = false
-    communityActiveTab.value = 'dashboard'
+    // 'discover' is the composable's own default; the 'dashboard' tab this used to
+    // reset to stopped existing in the community redesign.
+    communityActiveTab.value = 'discover'
     communityExpanded.value = false
   })
 

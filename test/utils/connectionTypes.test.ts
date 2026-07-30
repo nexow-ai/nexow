@@ -64,8 +64,8 @@ describe('normalizeConnection', () => {
     const n = normalizeConnection(legacy)
     expect(n.accounts).toEqual([{ id: '001-001-9-001', label: 'Legacy' }])
     expect(n.defaultAccountId).toBe('001-001-9-001')
-    expect((n as Record<string, unknown>).accountId).toBeUndefined()
-    expect((n as Record<string, unknown>).accountLabel).toBeUndefined()
+    expect((n as unknown as Record<string, unknown>).accountId).toBeUndefined()
+    expect((n as unknown as Record<string, unknown>).accountLabel).toBeUndefined()
   })
 
   it('fills a missing defaultAccountId from the first account', () => {

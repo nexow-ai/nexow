@@ -15,7 +15,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 
 const executeBotMock = vi.hoisted(() => vi.fn())
-const writeSinkRowsMock = vi.hoisted(() => vi.fn(async () => 1))
+const writeSinkRowsMock = vi.hoisted(() => vi.fn(async (..._args: any[]) => 1))
 
 // botSink is loaded for real (toSinkRows stays honest), and it imports `pg` — whose
 // CJS/ESM interop blows up under vitest. Stub the driver; nothing here connects.
