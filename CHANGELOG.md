@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.7.7](https://github.com/nexow-ai/nexow/compare/v0.7.6...v0.7.7) (2026-07-30)
+
+
+### Bug Fixes
+
+* **sync:** prevent stale layout resurrection ([6347594](https://github.com/nexow-ai/nexow/commit/6347594954826904adb4b12bf19607e2f1415ad2))
+* **ui:** unblock first-run splash controls ([159e121](https://github.com/nexow-ai/nexow/commit/159e1214754f80689c877802dbe3bceeab34d8f6))
+
+
+### Features
+
+* **community:** add link cards and media viewer ([ac48c9f](https://github.com/nexow-ai/nexow/commit/ac48c9f992dbd38c85a211c14b30b1dee82e2608))
+* **connections:** search across catalog tabs ([69c7c8a](https://github.com/nexow-ai/nexow/commit/69c7c8a0d619a17b8391cf8b03c97937f64c401b))
+* **dashboard:** add shareable board elements ([565f52a](https://github.com/nexow-ai/nexow/commit/565f52a4d6a67ecd3046c09a045280318c31db62))
+* **share:** add public dashboard sharing ([a59fc41](https://github.com/nexow-ai/nexow/commit/a59fc41b238682aa3a3e2f5d29680ef19b6f00c2))
+* **widgets:** preserve shared widget traceability ([129cb41](https://github.com/nexow-ai/nexow/commit/129cb41146fb80ce24fee38f4dea5ddadd75fa9a))
+
 ## [0.7.6](https://github.com/nexow-ai/nexow/compare/v0.7.5...v0.7.6) (2026-07-30)
 
 
