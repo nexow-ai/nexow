@@ -100,7 +100,9 @@ async function idle(ms: number): Promise<void> {
 beforeEach(() => {
   vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
   FakeBroadcastChannel.groups.clear()
-  vi.stubGlobal('localStorage', {
+  // Typed so the methods' `this` resolves; in a bare object literal `this` is `{}`
+  // and every `this._v` read fails to compile.
+  const store: { _v: Map<string, string>, getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void } = {
     _v: new Map<string, string>(),
     getItem(k: string) {
       return this._v.get(k) ?? null
@@ -111,7 +113,8 @@ beforeEach(() => {
     removeItem(k: string) {
       this._v.delete(k)
     }
-  })
+  }
+  vi.stubGlobal('localStorage', store)
 })
 
 afterEach(() => {
