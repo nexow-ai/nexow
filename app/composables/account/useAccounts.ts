@@ -60,6 +60,7 @@ import {
   type StoredAccount
 } from '~/accounts/db'
 import { fetchAccountCardStats } from '~/accounts/cardStats'
+import { normalizePlanKey } from '~/billing/plans'
 
 /**
  * Restart the authoritative workspace_layouts reconcile + Realtime subscribe for the
@@ -345,8 +346,8 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   const existing = _accounts.value.find((a) => a.userId === id)
-  // Contacts are only readable for the live session — cache them here so parked
-  // accounts still show a contacts count on the switcher card.
+  // Contacts / plan are only readable for the live session — cache them here so
+  // parked accounts still show a contacts count and tier mark on the switcher.
   let stats = existing?.stats
   if (_client) {
     try {
@@ -356,6 +357,11 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
       console.warn('[nexow] could not refresh account card stats', e)
     }
   }
+  const credits = useCredits()
+  if (!credits.loaded.value) await credits.load()
+  const planKey = credits.loaded.value
+    ? normalizePlanKey(credits.plan.value)
+    : (existing?.planKey ?? 'free')
   await putAccount({
     userId: id,
     email: user?.email ?? null,
@@ -363,7 +369,8 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
     displayName: profile?.display_name ?? null,
     avatarUrl: profile?.avatar_url ?? null,
     lastActiveAt: Date.now(),
-    stats
+    stats,
+    planKey
   })
   await setActiveUserId(id)
   await refresh()
@@ -690,6 +697,8 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   const existing = _accounts.value.find((a) => a.userId === id)
+  const credits = useCredits()
+  if (!credits.loaded.value) await credits.load()
   await putAccount({
     userId: id,
     email: user?.email ?? null,
@@ -697,7 +706,10 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
     displayName: existing?.displayName ?? null,
     avatarUrl: existing?.avatarUrl ?? null,
     lastActiveAt: Date.now(),
-    stats: existing?.stats
+    stats: existing?.stats,
+    planKey: credits.loaded.value
+      ? normalizePlanKey(credits.plan.value)
+      : (existing?.planKey ?? 'free')
   })
   await setActiveUserId(id)
   const label = labelFor(user ? { username: null, displayName: null, email: user.email ?? null } : null)

@@ -6,6 +6,7 @@ import { notify } from '~/utils/notify'
 import type { StoredAccount, StoredAccountStats } from '~/accounts/db'
 import { putAccount } from '~/accounts/db'
 import { fetchAccountCardStats } from '~/accounts/cardStats'
+import { normalizePlanKey, type PlanKey } from '~/billing/plans'
 import { REPUTATION_LEVELS } from '~/utils/reputation'
 import type { Database } from '~/types/database.types'
 
@@ -21,6 +22,7 @@ const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const supabase = useSupabaseClient<Database>()
 const supabaseUser = useSupabaseUser()
+const credits = useCredits()
 const {
   accounts,
   activeId,
@@ -36,6 +38,8 @@ const removeTarget = ref<string | null>(null)
 const expanded = ref(true)
 /** Live/cached social counts keyed by userId — seeded from StoredAccount.stats. */
 const statsById = ref<Record<string, StoredAccountStats>>({})
+/** Live/cached plan keyed by userId — seeded from StoredAccount.planKey. */
+const planById = ref<Record<string, PlanKey>>({})
 let statsRequestSeq = 0
 
 const currentId = computed(() => auth.userId.value ?? activeId.value)
@@ -84,6 +88,15 @@ function statsFor(userId: string): StoredAccountStats {
   }
 }
 
+function planFor(a: StoredAccount): PlanKey {
+  if (isActive(a.userId) && credits.loaded.value) {
+    return normalizePlanKey(credits.plan.value)
+  }
+  return planById.value[a.userId]
+    ?? a.planKey
+    ?? 'free'
+}
+
 function reputationLevel(points: number): (typeof REPUTATION_LEVELS)[number]['id'] {
   let level = REPUTATION_LEVELS[0]!
   for (const candidate of REPUTATION_LEVELS) {
@@ -105,10 +118,23 @@ async function refreshCardStats() {
   const rows = accounts.value
   // Seed from the registry so cards aren't empty while the network round-trips.
   const seeded: Record<string, StoredAccountStats> = { ...statsById.value }
+  const seededPlans: Record<string, PlanKey> = { ...planById.value }
   for (const a of rows) {
     if (a.stats) seeded[a.userId] = { ...EMPTY_STATS, ...a.stats }
+    if (a.planKey) seededPlans[a.userId] = a.planKey
   }
   statsById.value = seeded
+  planById.value = seededPlans
+
+  // Active account plan comes from /api/billing/balance (owner-only).
+  if (currentId.value) {
+    await credits.load()
+    if (seq !== statsRequestSeq) return
+    if (credits.loaded.value) {
+      const livePlan = normalizePlanKey(credits.plan.value)
+      planById.value = { ...planById.value, [currentId.value]: livePlan }
+    }
+  }
 
   await Promise.all(rows.map(async (a) => {
     const active = a.userId === currentId.value
@@ -131,6 +157,10 @@ async function refreshCardStats() {
         reputation: active ? live.reputation : (cached?.reputation ?? 0)
       }
       statsById.value = { ...statsById.value, [a.userId]: next }
+      const nextPlan = active && credits.loaded.value
+        ? normalizePlanKey(credits.plan.value)
+        : (planById.value[a.userId] ?? a.planKey ?? 'free')
+      if (active) planById.value = { ...planById.value, [a.userId]: nextPlan }
       const prev = a.stats
       const changed = !prev
         || prev.posts !== next.posts
@@ -138,8 +168,9 @@ async function refreshCardStats() {
         || prev.likes !== next.likes
         || prev.contacts !== next.contacts
         || (prev.reputation ?? 0) !== next.reputation
+        || (a.planKey ?? 'free') !== nextPlan
       if (changed) {
-        await putAccount({ ...a, stats: next })
+        await putAccount({ ...a, stats: next, planKey: nextPlan })
       }
     } catch {
       // Keep whatever was seeded; a transient error shouldn't blank the card.
@@ -286,6 +317,14 @@ const removeLabel = computed(() => {
                   <span class="truncate text-xs font-semibold text-highlighted">
                     {{ accountTitle(a) }}
                   </span>
+                  <UTooltip :text="t(`account.plans.items.${planFor(a)}.name`)">
+                    <span
+                      class="inline-flex shrink-0"
+                      :aria-label="t(`account.plans.items.${planFor(a)}.name`)"
+                    >
+                      <ThemesTierMark :tier="planFor(a)" :size="12" :animated="false" />
+                    </span>
+                  </UTooltip>
                   <UIcon
                     v-if="isActive(a.userId)"
                     name="i-lucide-badge-check"
