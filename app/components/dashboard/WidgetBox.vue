@@ -315,6 +315,16 @@ async function shareToCommunity() {
   await shareHost.shareCanvasWidget({ id: props.widget.id, title: props.widget.title })
 }
 
+// A link that lands on this exact box: the right workspace, the right screen, and
+// this widget highlighted on arrival.
+const { copyCanvasLink } = useCanvasLink()
+const boards = useDashboards()
+
+function copyWidgetLink() {
+  const screen = boards.activeDashboard.value
+  void copyCanvasLink(boards.activeWorkspace.value.name, screen?.name ?? null, props.widget.title)
+}
+
 function sendImageToPost() {
   void compose.sendWidgetImage({ id: props.widget.id, title: props.widget.title })
 }
@@ -340,6 +350,13 @@ const copilotGroup = computed<ContextMenuItem[]>(() => [
 ])
 
 const postGroup = computed<ContextMenuItem[]>(() => [
+  {
+    // `/?w=…&screen=…&widget=…` — the deepest the canvas goes. Available on locked
+    // widgets too: pointing at something is not editing it.
+    label: t('common.copyLink'),
+    icon: 'i-lucide-link-2',
+    onSelect: copyWidgetLink
+  },
   {
     label: t('widget.sendImageToPost'),
     icon: COMMUNITY_ICON,
