@@ -173,7 +173,17 @@ function writeWorkspacesMirror(): WorkspacesBlob | null {
       // A null blob means "the legacy collections have nothing to say", which is not the
       // same as "this user has no layout" — so it must be a no-op, never a delete. The
       // authoritative home owns this key's lifecycle now (layoutSync.cacheLocally).
-      if (blob) safeLocalSet(WORKSPACES_MIRROR_KEY, JSON.stringify(blob))
+      //
+      // And SEED-ONLY, never overwrite: for an account with pre-cutover rows, the legacy
+      // assembly is frozen at cutover time. Rewriting an EXISTING warm-boot cache with it
+      // (every hydration and every delta pull touching a legacy row used to) hands the
+      // next boot an ancient tree, which the boot then pushes back into the authoritative
+      // row under a fresh rev — long-deleted widgets resurrecting account-wide, current
+      // screens clobbered. An absent key (fresh device, pre-cutover first boot) is the
+      // one case the legacy assembly is FOR: the seed the first layout row cuts over from.
+      if (blob && !localStorage.getItem(WORKSPACES_MIRROR_KEY)) {
+        safeLocalSet(WORKSPACES_MIRROR_KEY, JSON.stringify(blob))
+      }
     } catch {
       /* mirror write best-effort — the cache is authoritative in cloud mode */
     }
