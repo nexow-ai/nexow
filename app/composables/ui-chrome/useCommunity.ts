@@ -63,6 +63,12 @@ export function useCommunity() {
     youSectionRequest.value = { section, nonce: Date.now() }
   }
 
+  /** The You tab clears the request once it has honoured it — otherwise the
+   *  next mount would replay a months-old intent and override the user's tab. */
+  function clearYouSectionRequest() {
+    youSectionRequest.value = null
+  }
+
   function closeCommunity() {
     communityOpen.value = false
     communityExpanded.value = false
@@ -136,6 +142,7 @@ export function useCommunity() {
     requestCompose,
     openCommunityTab,
     openYouSection,
+    clearYouSectionRequest,
     closeCommunity,
     closeProfilePeek,
     clearProfileNavigation,

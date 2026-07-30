@@ -112,11 +112,12 @@ const innerTab = ref<string>('feed')
 // A notification row (or any other surface) can point straight at a section —
 // answering a connection request from the dock shouldn't land on the feed and
 // leave the user to find the tab.
-const { youSectionRequest } = useCommunity()
+const { youSectionRequest, clearYouSectionRequest } = useCommunity()
 watch(youSectionRequest, (request) => {
   if (!request) return
   innerTab.value = request.section
   editingProfile.value = false
+  clearYouSectionRequest()
 }, { immediate: true })
 
 // Re-read the active scroller after tab/editor swaps (scroll position may be
