@@ -154,6 +154,10 @@ async function onUpdateCurrent() {
   codeDraft.value = activeVersion.value?.code ?? ''
   emit('generated', { savedVersion: result.savedVersion })
 }
+
+function onCancelCode() {
+  codeDraft.value = activeVersion.value?.code ?? ''
+}
 </script>
 
 <template>
@@ -224,6 +228,7 @@ async function onUpdateCurrent() {
               :streamed-code="streamedCode"
               @save="onSaveCode"
               @update-current="onUpdateCurrent"
+              @cancel="onCancelCode"
             />
           </div>
 
