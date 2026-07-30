@@ -134,6 +134,42 @@ export interface Database {
         }
         Relationships: []
       }
+      shared_screens: {
+        Row: {
+          id: string
+          profile_id: string
+          screen_id: string
+          slug: string
+          title: string
+          payload: Json
+          widget_meta: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          screen_id: string
+          slug: string
+          title: string
+          payload: Json
+          widget_meta?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          screen_id?: string
+          slug?: string
+          title?: string
+          payload?: Json
+          widget_meta?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profile_boards: {
         Row: {
           id: string
@@ -2053,6 +2089,7 @@ export interface Database {
           p_tags?: Json
           p_connectors?: Json
           p_parent_id?: string | null
+          p_source_post_id?: string | null
           p_body?: string | null
           p_share_to_feed?: boolean
           p_price_usdc?: number

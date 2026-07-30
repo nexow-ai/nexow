@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Renders a social text body with linked @mentions (→ /<username>) and
-// clickable #hashtags (→ Community feed filtered to the tag). Inherits the
-// parent's typography — this is a fragment, not a block.
+// Renders a social text body with linked @mentions (→ /<username>), clickable
+// #hashtags (→ Community feed filtered to the tag) and plain http(s) links
+// (→ new tab, out of the app). Inherits the parent's typography — this is a
+// fragment, not a block.
 import { tokenizeSocialText, type SocialToken } from '~/utils/community/textTokens'
 
 const props = defineProps<{ body: string }>()
@@ -27,8 +28,18 @@ function onMentionClick(event: MouseEvent, token: SocialToken) {
 
 <template>
   <template v-for="token in tokens" :key="token.key">
+    <!-- Plain external link: leaves the app in a new tab. @click.stop so a link
+         inside a clickable card never also triggers the card. -->
     <a
-      v-if="token.type === 'mention'"
+      v-if="token.type === 'link'"
+      :href="token.text"
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      class="break-all font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
+      @click.stop
+    >{{ token.text }}</a>
+    <a
+      v-else-if="token.type === 'mention'"
       :href="mentionPath(token)"
       class="font-medium text-primary hover:underline"
       @click="onMentionClick($event, token)"

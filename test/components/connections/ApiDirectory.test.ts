@@ -2,13 +2,14 @@
 // dynamically imports public_apis_directory.json), so these also guard the wiring
 // between the generator's output shape and what the panel renders.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { nextTick } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 // Explicit import: sibling auto-imports are not reliable under mountSuspended.
 import ApiDirectory from '~/components/connections/ApiDirectory.vue'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
+import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 import directory from '~/assets/connections/public_apis_directory.json'
 
 type Wrapper = Awaited<ReturnType<typeof mountSuspended>>
@@ -28,8 +29,10 @@ async function mount(): Promise<Wrapper> {
   return wrapper
 }
 
-async function setSearch(wrapper: Wrapper, value: string) {
-  await wrapper.find('input').setValue(value)
+// The search input moved to the panel header (it spans every tab) — the tab body
+// consumes the shared panel state, so tests drive that state directly.
+async function setSearch(_wrapper: Wrapper, value: string) {
+  useConnectionsPanel().connectionsSearch.value = value
   await nextTick()
 }
 
@@ -42,6 +45,11 @@ async function clickChip(wrapper: Wrapper, label: string) {
 }
 
 describe('ConnectionsApiDirectory', () => {
+  beforeEach(() => {
+    // Shared panel state survives between tests in this file — start each clean.
+    useConnectionsPanel().connectionsSearch.value = ''
+  })
+
   it('renders a first page of APIs rather than all ~700 at once', async () => {
     const wrapper = await mount()
     // A narrow side panel must not mount 700 anchor rows on open.

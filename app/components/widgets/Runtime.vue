@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
-import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/widgets/sandbox'
+import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
@@ -178,7 +178,7 @@ onBeforeUnmount(() => {
     <iframe
       :key="frameKey"
       ref="iframeEl"
-      :srcdoc="SANDBOX_SRCDOC"
+      :srcdoc="sandboxSrcdoc()"
       sandbox="allow-scripts"
       class="h-full w-full border-0 bg-transparent"
       :class="embeddedMedia ? 'pointer-events-none opacity-0' : ''"

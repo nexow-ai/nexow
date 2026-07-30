@@ -287,9 +287,9 @@ export function fillGaps(rects: FracGeom[]): FracGeom[] {
 }
 
 /** Fractional geometry for a copy dropped at canvas pixel point `at`. */
-export function dropGeometry(at: { x: number; y: number }, b: Bounds): FracGeom {
-  const w = DEFAULT_PX.w
-  const h = DEFAULT_PX.h
+export function dropGeometry(at: { x: number; y: number }, b: Bounds, size?: { w: number; h: number }): FracGeom {
+  const w = size?.w ?? DEFAULT_PX.w
+  const h = size?.h ?? DEFAULT_PX.h
   const x = Math.max(0, Math.min(at.x - w / 2, b.w - w))
   const y = Math.max(0, Math.min(at.y - h / 2, b.h - h))
   return { fx: x / b.w, fy: y / b.h, fw: w / b.w, fh: h / b.h }

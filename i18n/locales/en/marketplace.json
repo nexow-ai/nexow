@@ -28,6 +28,7 @@
       "updateOf": "Update of your v{version}",
       "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",
       "remakeOf": "Remake of {'@'}{name}'s v{version}",
+      "remakeOfShare": "Remake of a widget {'@'}{name} shared on the feed",
       "remakeNote": "Credit goes back to {'@'}{origin}. Your remake is listed as its own asset.",
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "What does this dashboard help with?",

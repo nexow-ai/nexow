@@ -7,6 +7,7 @@
 import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
+import { linkArtifactDomain } from '~/utils/community/postLink'
 import type { LibraryEntry } from '~/widgets/db'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
@@ -14,7 +15,8 @@ const emit = defineEmits<{ (e: 'posted'): void }>()
 const { t } = useI18n({ useScope: 'global' })
 const {
   body, files, artifact, visibility, posting, canPost,
-  addFiles, removeFile, attachWidget, updateArtifactMeta, metaPending, clearArtifact, submit
+  addFiles, removeFile, attachWidget, updateArtifactMeta, metaPending, clearArtifact,
+  linkPreview, refreshLinkPreview, dismissLinkPreview, submit
 } = useCommunityCompose()
 const { library, loadLibrary } = useWidgetLibrary()
 
@@ -33,6 +35,15 @@ function tagListFrom(raw: string): string[] {
 }
 
 const mentions = useMentionSuggestions(body)
+
+// Unfurl the draft's first URL into the removable preview card, debounced so we
+// don't hit the resolver on every keystroke while an address is being typed.
+let linkDebounce: ReturnType<typeof setTimeout> | undefined
+watch(body, () => {
+  clearTimeout(linkDebounce)
+  linkDebounce = setTimeout(() => { void refreshLinkPreview() }, 600)
+})
+onUnmounted(() => clearTimeout(linkDebounce))
 
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
@@ -191,6 +202,44 @@ function expandComposer() {
         <span class="max-w-32 truncate">{{ file.name }}</span>
         <UIcon name="i-lucide-x" class="size-3" />
       </button>
+    </div>
+
+    <!-- Link preview (WhatsApp-style): what the shared URL will look like, with
+         an X to post the text without the card. Hidden once a widget is attached
+         — the widget artifact outranks it at publish time. -->
+    <div
+      v-if="linkPreview && !artifact"
+      class="mt-2 flex items-stretch gap-2 overflow-hidden rounded-lg border border-default bg-elevated/40"
+    >
+      <img
+        v-if="linkPreview.thumbnailUrl"
+        :src="linkPreview.thumbnailUrl"
+        alt=""
+        class="h-16 w-16 shrink-0 object-cover"
+        loading="lazy"
+        referrerpolicy="no-referrer"
+      >
+      <div class="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-1.5" :class="linkPreview.thumbnailUrl ? '' : 'pl-2.5'">
+        <p class="truncate text-xs font-medium text-highlighted">
+          {{ linkPreview.title || linkPreview.url }}
+        </p>
+        <p v-if="linkPreview.description" class="line-clamp-1 text-[11px] text-muted">
+          {{ linkPreview.description }}
+        </p>
+        <p class="truncate text-[10px] uppercase tracking-wide text-dimmed">
+          {{ linkPreview.siteName || linkArtifactDomain(linkPreview) }}
+        </p>
+      </div>
+      <UButton
+        icon="i-lucide-x"
+        color="neutral"
+        variant="ghost"
+        size="3xs"
+        square
+        class="m-1 shrink-0 self-start"
+        :aria-label="$t('community.compose.removeLinkPreview')"
+        @click="dismissLinkPreview"
+      />
     </div>
 
     <div

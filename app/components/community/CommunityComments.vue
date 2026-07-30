@@ -27,6 +27,17 @@ const {
 const draft = ref('')
 const replyingTo = ref<CommunityComment | null>(null)
 const mentions = useMentionSuggestions(draft)
+const composerEl = ref<HTMLElement | null>(null)
+const canSend = computed(() => draft.value.trim().length > 0)
+
+function focusComposer() {
+  void nextTick(() => {
+    const el = composerEl.value?.querySelector('textarea')
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  })
+}
 
 interface CommentBranch extends CommunityComment {
   children: CommentBranch[]
@@ -69,6 +80,7 @@ function startReply(comment: CommunityComment) {
   replyingTo.value = comment
   const username = comment.author?.username
   draft.value = username ? `@${username} ` : ''
+  focusComposer()
 }
 
 function cancelReply() {
@@ -77,10 +89,13 @@ function cancelReply() {
 }
 
 // The suggestion list gets first claim on keys (Enter picks the highlighted
-// mention); only an unconsumed Enter submits the comment.
+// mention); an unconsumed plain Enter submits, Shift+Enter inserts a newline.
 function onDraftKeydown(e: KeyboardEvent) {
   if (mentions.handleKeydown(e)) return
-  if (e.key === 'Enter') void send()
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault()
+    void send()
+  }
 }
 
 async function send() {
@@ -164,31 +179,44 @@ async function onEdit(comment: CommunityComment, body: string) {
       :highlighted="mentions.highlighted.value"
       @pick="mentions.apply"
     />
-    <div class="mt-2 flex items-center gap-1.5">
-      <UInput
+    <div
+      ref="composerEl"
+      class="comment-composer mt-2 rounded-xl border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/35 transition-colors focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/25"
+    >
+      <UTextarea
         v-model="draft"
-        size="xs"
-        class="flex-1"
+        autoresize
+        :rows="2"
+        :maxrows="8"
+        variant="none"
+        class="w-full"
+        :ui="{ base: 'px-3 py-2.5 text-sm leading-6' }"
         :placeholder="replyingTo ? t('community.comments.replyPlaceholder') : t('community.comments.placeholder')"
         :disabled="posting"
         @keydown="onDraftKeydown"
       />
-      <UButton
-        icon="i-lucide-send"
-        color="primary"
-        variant="ghost"
-        size="xs"
-        square
-        :loading="posting"
-        :aria-label="t('community.comments.add')"
-        @click="send"
-      />
+      <div class="flex items-center justify-between gap-2 px-2.5 pb-2">
+        <p class="min-w-0 truncate text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
+        <div class="flex shrink-0 items-center gap-2">
+          <span class="hidden text-[10px] text-dimmed sm:inline">{{ t('community.comments.sendHint') }}</span>
+          <UButton
+            icon="i-lucide-send"
+            color="primary"
+            variant="soft"
+            size="xs"
+            square
+            :loading="posting"
+            :disabled="!canSend"
+            :aria-label="t('community.comments.add')"
+            @click="send"
+          />
+        </div>
+      </div>
     </div>
     <CommunityMentionChips
       v-if="mentions.mentionedProfiles.value.length"
       :profiles="mentions.mentionedProfiles.value"
     />
-    <p class="mt-1.5 text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
   </div>
 </template>
 

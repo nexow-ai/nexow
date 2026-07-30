@@ -30,6 +30,7 @@ async function onPublish(meta: ShareMeta) {
     tags: meta.tags,
     connectors,
     parentAssetId: current.origin?.assetId ?? null,
+    sourcePostId: current.origin?.sourcePostId ?? null,
     body: meta.body,
     shareToFeed: meta.shareToFeed,
     priceUsdc: meta.priceUsdc,

@@ -59,6 +59,28 @@ describe('parseScreenPayload', () => {
     expect(parseScreenPayload([])).toBeNull()
   })
 
+  it('parses whiteboard board elements and drops malformed ones', () => {
+    const parsed = parseScreenPayload({
+      title: 'Board',
+      widgets: [],
+      groups: [],
+      boardElements: [
+        { id: 'be1', kind: 'rect', fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.4, content: 'Zone', color: '#ef4444', above: true, filled: false, dir: 'dd' },
+        { id: 'be2', kind: 'volcano', fx: 0, fy: 0, fw: 0.1, fh: 0.1 },
+        { kind: 'text', fx: 0, fy: 0, fw: 0.1, fh: 0.1 },
+        { id: 'be3', kind: 'line', fx: 'left', dir: 'sideways', fontSize: 'big' }
+      ]
+    })
+    // Annotations alone keep the payload alive (a screen can be pure whiteboard).
+    expect(parsed).not.toBeNull()
+    expect(parsed!.boardElements!.map((e) => e.id)).toEqual(['be1', 'be3'])
+    expect(parsed!.boardElements![0]).toEqual({
+      id: 'be1', kind: 'rect', fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.4, content: 'Zone', color: '#ef4444', above: true, filled: false, dir: 'dd'
+    })
+    // Junk fields coerce to defaults / drop away.
+    expect(parsed!.boardElements![1]).toEqual({ id: 'be3', kind: 'line', fx: 0, fy: 0, fw: 0.2, fh: 0.15 })
+  })
+
   it('drops widgets without a ref and coerces junk geometry to defaults', () => {
     const parsed = parseScreenPayload({
       title: 7,

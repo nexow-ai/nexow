@@ -13,6 +13,7 @@
 // = one column track), so any span combination keeps tile edges aligned.
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import type { TileSpan } from '~/utils/community/tileSpan'
 import { PROFILE_POST_INTERACTIONS_KEY, PROFILE_REACTION_EMOJIS } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
@@ -169,6 +170,12 @@ function authorName(item: CommunityFeedItem): string {
 function excerpt(body: string | null): string {
   return (body ?? '').replace(/\s+/g, ' ').trim()
 }
+
+/** Link posts: the unfurled preview snapshot, so the tile shows the page's
+ *  thumbnail + title instead of a raw URL quote. */
+function linkTile(item: CommunityFeedItem) {
+  return item.kind === 'link' ? parsePostLinkArtifact(item.artifact) : null
+}
 </script>
 
 <template>
@@ -240,6 +247,42 @@ function excerpt(body: string | null): string {
               </p>
             </div>
           </div>
+
+          <!-- Link tile: the unfurled page as the visual — thumbnail cover with a
+               title banner, or a card-styled tile when the page had no image. -->
+          <template v-else-if="linkTile(item)">
+            <div v-if="linkTile(item)!.thumbnailUrl" class="relative h-full w-full">
+              <img
+                :src="linkTile(item)!.thumbnailUrl"
+                :alt="linkTile(item)!.title ?? ''"
+                class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              >
+              <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
+                <UIcon name="i-lucide-link" class="size-3 shrink-0 text-white drop-shadow" />
+                <p class="truncate text-[10px] font-medium text-white drop-shadow">
+                  {{ linkTile(item)!.title || linkArtifactDomain(linkTile(item)!) }}
+                </p>
+              </div>
+            </div>
+            <div
+              v-else
+              class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
+              :class="isLarge(item) ? 'p-5' : 'p-3'"
+            >
+              <UIcon
+                name="i-lucide-link"
+                class="mb-1.5 shrink-0 text-primary/60"
+                :class="isLarge(item) ? 'size-5' : 'size-3.5'"
+              />
+              <p
+                class="min-h-0 flex-1 overflow-hidden break-all font-medium text-highlighted"
+                :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
+              >{{ linkTile(item)!.title || linkTile(item)!.url }}</p>
+              <p class="truncate text-[10px] font-medium text-muted">{{ linkTile(item)!.siteName || linkArtifactDomain(linkTile(item)!) }}</p>
+            </div>
+          </template>
 
           <!-- Text tile: quote card -->
           <div

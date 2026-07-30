@@ -37,6 +37,7 @@ import {
   walletTypeLabelKey,
   tabSecondaryFacets,
   tabWalletFacets,
+  searchOtherTabs,
   filterCatalog,
   validCapabilitiesFor,
   validChainsFor,
@@ -59,7 +60,7 @@ const props = defineProps<{
 }>()
 
 const { ensureLoaded, connectionsForVenue, isVenueConnected } = useConnections()
-const { selectedVenueId } = useConnectionsPanel()
+const { selectedVenueId, connectionsSearch } = useConnectionsPanel()
 const { widthFor } = usePanelBehavior()
 
 onMounted(ensureLoaded)
@@ -93,7 +94,9 @@ const connectedOnly = ref(false)
 const publicOnly = ref(false)
 /** Hide coming-soon / unwired venues. */
 const availableOnly = ref(false)
-const searchQuery = ref('')
+/** The facet groups are a lot of chrome for a first open — collapsed behind one
+ *  "Filters" row until asked for. */
+const filtersOpen = ref(false)
 
 const quickFilters = computed(() => [
   {
@@ -180,7 +183,7 @@ const tabConnectivity = computed(() => secondaryFacets.value.connectivity)
 const tabRegions = computed(() => secondaryFacets.value.regions)
 
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
-const normalizedSearch = computed(() => searchQuery.value.trim().toLocaleLowerCase())
+const normalizedSearch = computed(() => connectionsSearch.value.trim().toLocaleLowerCase())
 
 const marketAssetClasses = computed(() =>
   showMarketFacets.value ? selectedAssetClasses.value : []
@@ -373,7 +376,7 @@ function clearFilters() {
   connectedOnly.value = false
   publicOnly.value = false
   availableOnly.value = false
-  searchQuery.value = ''
+  connectionsSearch.value = ''
   selectedCapabilities.value = []
   selectedAssetClasses.value = []
   selectedInstrumentTypes.value = []
@@ -496,6 +499,15 @@ const venues = computed(() =>
   filterBySearch(filterCatalog(baseFilterOpts.value)).filter((v) => matchesQuickFilters(v))
 )
 
+/** Search reaches across every tab: matches living on OTHER tabs, grouped by the
+ *  tab that owns them. Facets are tab-specific so they don't apply here — only
+ *  the search text and the quick chips narrow these groups. */
+const crossTabGroups = computed(() =>
+  searchOtherTabs(props.tab, normalizedSearch.value)
+    .map((g) => ({ ...g, venues: g.venues.filter((v) => matchesQuickFilters(v)) }))
+    .filter((g) => g.venues.length)
+)
+
 function quickChipClass(active: boolean) {
   return [
     'inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[10px] font-medium leading-none transition',
@@ -503,10 +515,6 @@ function quickChipClass(active: boolean) {
       ? 'border-primary/35 bg-primary/10 text-primary'
       : 'border-default/70 bg-default/50 text-muted hover:bg-elevated hover:text-toned'
   ]
-}
-
-function clearSearch() {
-  searchQuery.value = ''
 }
 
 function setFilterGroupOpen(group: FilterGroupKey, event: Event) {
@@ -555,30 +563,27 @@ function filterChipClass(active: boolean) {
           </button>
         </div>
       </div>
-
-      <UInput
-        v-model="searchQuery"
-        icon="i-lucide-search"
-        size="xs"
-        class="w-full"
-        :placeholder="$t('connections.catalog.search')"
-        :ui="{ trailing: 'pe-1' }"
-      >
-        <template v-if="searchQuery" #trailing>
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="3xs"
-            square
-            :aria-label="$t('connections.catalog.clearSearch')"
-            @click="clearSearch"
-          />
-        </template>
-      </UInput>
     </div>
 
-    <div class="flex flex-col gap-1">
+    <details
+      class="catalog-filter-group"
+      :open="filtersOpen"
+      @toggle="filtersOpen = ($event.currentTarget as HTMLDetailsElement).open"
+    >
+      <summary class="catalog-filter-summary">
+        <span class="flex min-w-0 items-center gap-1.5">
+          <UIcon name="i-lucide-sliders-horizontal" class="size-3 shrink-0" />
+          <span class="truncate">{{ $t('connections.catalog.filters') }}</span>
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span
+            v-if="selectedFacetCount"
+            class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+          >{{ selectedFacetCount }}</span>
+          <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+        </span>
+      </summary>
+      <div class="flex flex-col gap-1 px-1 pb-1">
       <details
         v-if="showVenueTypeFacet"
         class="catalog-filter-group"
@@ -972,7 +977,8 @@ function filterChipClass(active: boolean) {
           </ConnectionsCatalogFacetHint>
         </div>
       </details>
-    </div>
+      </div>
+    </details>
 
     <div class="h-px bg-default" />
 
@@ -999,9 +1005,25 @@ function filterChipClass(active: boolean) {
         @select="selectedVenueId = v.id"
       />
     </TransitionGroup>
+
+    <template v-if="crossTabGroups.length">
+      <p
+        v-if="!venues.length"
+        class="px-1 pt-1 text-[11px] leading-snug text-muted"
+        role="status"
+      >
+        {{ $t('connections.catalog.noResultsTab') }}
+      </p>
+      <ConnectionsCatalogCrossTab
+        :groups="crossTabGroups"
+        :grid-cols="venueGridCols"
+        :layout="venueCardLayout"
+      />
+    </template>
+
     <Transition name="venue-empty">
       <div
-        v-if="!venues.length"
+        v-if="!venues.length && !crossTabGroups.length"
         class="catalog-empty flex flex-col items-center gap-3 px-2 py-8 text-center"
         role="status"
       >
