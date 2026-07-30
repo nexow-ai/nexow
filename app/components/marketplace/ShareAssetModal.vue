@@ -382,10 +382,12 @@ function onPublish() {
 </script>
 
 <template>
+  <!-- No `description`: the entity card at the top of the body already names the
+       kind and says what is in the box, and a modal header repeating it verbatim
+       cost two lines of the tallest, most-scrolled dialog in the app. -->
   <UiModal
     :open="props.open"
     :title="t('marketplace.publish.title', { name: props.title })"
-    :description="summary"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
     <template #body>
