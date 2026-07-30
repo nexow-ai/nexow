@@ -16,6 +16,14 @@
 //
 // Phantom submits the transaction itself (signAndSendTransaction), so the wallet —
 // not this app — is the thing holding keys and broadcasting.
+//
+// MOBILE. A phone browser has no extension to inject a provider, so on a phone none
+// of the above exists — which used to mean the whole marketplace dead-ended at a
+// "Get Phantom" link that installs an app the page then still can't talk to. The way
+// out is Phantom's `browse` universal link: it reopens a URL inside Phantom's own
+// in-app browser, and THAT browser injects the provider exactly as the extension
+// does on a desktop. So mobile is not a second payment protocol — it is a hand-off,
+// after which every function in this file works unchanged.
 
 import { orderMemo, toBaseUnits, USDC_DECIMALS, MEMO_PROGRAM_ID } from '~/marketplace/usdc'
 
@@ -48,6 +56,8 @@ interface PhantomProvider {
    *  (the seller terms), never for value. */
   signMessage?(message: Uint8Array, encoding?: string): Promise<{ signature: Uint8Array }>
   on?(event: string, handler: (...args: unknown[]) => void): void
+  off?(event: string, handler: (...args: unknown[]) => void): void
+  removeListener?(event: string, handler: (...args: unknown[]) => void): void
 }
 
 interface PhantomWindow {
@@ -71,6 +81,104 @@ export function hasPhantom(): boolean {
 
 /** Where to send someone who doesn't have it yet. */
 export const PHANTOM_INSTALL_URL = 'https://phantom.app/download'
+
+/**
+ * True on a phone or tablet — where a browser extension cannot exist, so a missing
+ * provider means "hand off to the app", not "install something".
+ *
+ * Deliberately a device question rather than a viewport one: a narrow desktop window
+ * still has the extension, and an iPad in landscape still doesn't. This is why it
+ * does not reuse usePhoneLayout, which answers how wide the window is.
+ */
+export function isMobileBrowser(): boolean {
+  if (!import.meta.client) return false
+  const ua = navigator.userAgent
+  if (/Android|iPhone|iPod|iPad|Windows Phone|IEMobile|Opera Mini/i.test(ua)) return true
+  // iPadOS 13+ ships a desktop user agent; the touch points give it away.
+  return /Macintosh/.test(ua) && navigator.maxTouchPoints > 1
+}
+
+/**
+ * The universal link that reopens `target` inside Phantom's in-app browser.
+ *
+ * This is the whole mobile story. Phantom's browser injects the same provider the
+ * extension does, so once someone lands there, connecting, signing the seller terms
+ * and paying all run the ordinary desktop code path — there is no second protocol to
+ * keep correct. The current URL is carried across verbatim, which matters because
+ * every marketplace surface is addressable (`/?market=<id>`): you arrive on the
+ * listing you left, not on the home screen.
+ *
+ * Both halves must be URL-encoded; `ref` is what Phantom shows as the requesting app.
+ */
+export function phantomBrowseUrl(target?: string, ref?: string): string {
+  const url = target ?? (import.meta.client ? window.location.href : '')
+  const origin = ref ?? (import.meta.client ? window.location.origin : '')
+  return `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(origin)}`
+}
+
+/**
+ * Resolve once Phantom's provider exists, or null if it never shows up.
+ *
+ * Injection is normally synchronous and long done by the time any of this runs, so
+ * the common case returns immediately. The wait covers the two cases where it
+ * isn't: a cold extension start-up, and Phantom's in-app browser on a slow phone.
+ * Without it, a one-shot check at mount decides "no wallet here" permanently and the
+ * UI offers an install link to someone who already has it.
+ */
+export function waitForPhantom(timeoutMs = 3000): Promise<PhantomProvider | null> {
+  const existing = phantomProvider()
+  if (existing || !import.meta.client) return Promise.resolve(existing)
+
+  return new Promise((resolve) => {
+    const started = Date.now()
+    const timer = setInterval(() => {
+      const provider = phantomProvider()
+      if (provider || Date.now() - started >= timeoutMs) {
+        clearInterval(timer)
+        resolve(provider)
+      }
+    }, 150)
+  })
+}
+
+/**
+ * Follow the wallet's own idea of which account is connected, and stop when the
+ * returned function is called.
+ *
+ * Necessary because the address can change without this app asking: switching
+ * accounts in Phantom, or disconnecting the site from inside the wallet. An app that
+ * only ever learns an address from its own connect() call will happily go on
+ * offering to pay from — or be paid at — an account the wallet has already left.
+ *
+ * `accountChanged` hands back a PublicKey, or nothing when the new account has not
+ * trusted this site; the latter is a disconnect as far as this app is concerned.
+ */
+export function watchPhantomAccount(onChange: (address: string | null) => void): () => void {
+  const provider = phantomProvider()
+  if (!provider || typeof provider.on !== 'function') return () => {}
+
+  const onAccountChanged = (...args: unknown[]) => {
+    const key = args[0] as { toBase58?: () => string } | null | undefined
+    onChange(typeof key?.toBase58 === 'function' ? key.toBase58() : null)
+  }
+  const onConnect = (...args: unknown[]) => onAccountChanged(...args)
+  const onDisconnect = () => onChange(null)
+
+  provider.on('accountChanged', onAccountChanged)
+  provider.on('connect', onConnect)
+  provider.on('disconnect', onDisconnect)
+
+  return () => {
+    // Providers have shipped both spellings of the remover over the years, and an
+    // older one has neither — in which case the listeners simply live as long as the
+    // page, which is what they did before anyway.
+    const remove = provider.off ?? provider.removeListener
+    if (typeof remove !== 'function') return
+    remove.call(provider, 'accountChanged', onAccountChanged)
+    remove.call(provider, 'connect', onConnect)
+    remove.call(provider, 'disconnect', onDisconnect)
+  }
+}
 
 /**
  * Connect the wallet and return its address. `silent` reconnects only if the user

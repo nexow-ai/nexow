@@ -8,12 +8,33 @@
 // who has approved this site before just sees their address, and someone who hasn't
 // is never nagged. The heavy Solana libraries are not loaded by any of this; only an
 // actual payment pulls them in (app/marketplace/solana.ts).
+//
+// Three things this owns beyond the address:
+//
+//   * WHETHER A WALLET IS REACHABLE, as reactive state rather than a snapshot. It was
+//     a computed with no reactive dependency, so it answered once, at the first
+//     render of the first surface that asked, and never again — a wallet that
+//     finished injecting a moment later stayed invisible for the rest of the session.
+//
+//   * WHAT THE WALLET DOES ON ITS OWN. Accounts get switched and sites get
+//     disconnected from inside Phantom, and neither goes through connect(). Without
+//     listening, this app would keep naming an address the wallet has already left —
+//     as a payout address, which is money.
+//
+//   * THE MOBILE HAND-OFF. No phone browser can inject a provider, so `installed` is
+//     false there for everyone forever, and an install link is the wrong answer. The
+//     right one is `openInPhantom()`, which reopens the current URL inside Phantom's
+//     in-app browser, where everything else here works unchanged.
 
 import {
   PayError,
   connectPhantom,
   disconnectPhantom,
   hasPhantom,
+  isMobileBrowser,
+  phantomBrowseUrl,
+  waitForPhantom,
+  watchPhantomAccount,
   PHANTOM_INSTALL_URL
 } from '~/marketplace/solana'
 
@@ -38,8 +59,39 @@ export function useSolanaWallet() {
   const chain = useState<ChainSettings>('nexow-wallet-chain', () => ({ ...DEFAULT_CHAIN }))
   const chainLoaded = useState<boolean>('nexow-wallet-chain-loaded', () => false)
 
-  const installed = computed(() => hasPhantom())
+  /** Is a provider reachable in THIS browser? Reactive, because the answer changes:
+   *  injection can land after the first render, and Phantom's in-app browser is a
+   *  different browser from the one that opened the link. */
+  const installed = useState<boolean>('nexow-wallet-installed', () => false)
+  /** A device where no extension can exist. Not a viewport question — see
+   *  isMobileBrowser. */
+  const mobile = useState<boolean>('nexow-wallet-mobile', () => false)
+  /** Detection and the provider listeners are per-app, not per-call: every surface
+   *  calls this composable, and none of them should be able to wire it twice. */
+  const wired = useState<boolean>('nexow-wallet-wired', () => false)
+
+  if (import.meta.client && !wired.value) {
+    wired.value = true
+    installed.value = hasPhantom()
+    mobile.value = isMobileBrowser()
+    if (!installed.value) {
+      void waitForPhantom().then((provider) => {
+        if (!provider) return
+        installed.value = true
+        watchPhantomAccount((next) => { address.value = next })
+      })
+    } else {
+      watchPhantomAccount((next) => { address.value = next })
+    }
+  }
+
   const connected = computed(() => !!address.value)
+  /** Nothing is injected here, but the wallet is one tap away in the Phantom app.
+   *  The difference between this and "go install something" is the difference
+   *  between a mobile marketplace that works and one that doesn't. */
+  const canHandOff = computed(() => !installed.value && mobile.value)
+  /** The only honest thing left to offer: a desktop with no extension. */
+  const needsInstall = computed(() => !installed.value && !mobile.value)
 
   async function loadChain(): Promise<ChainSettings> {
     if (chainLoaded.value) return chain.value
@@ -58,6 +110,12 @@ export function useSolanaWallet() {
    *  every mount of every surface that shows a wallet. */
   async function restore(): Promise<void> {
     if (address.value || !import.meta.client) return
+    // Wait for injection first: in Phantom's in-app browser the provider and the
+    // page race, and a silent reconnect that loses that race looks to the user like
+    // the wallet they are literally standing inside isn't there.
+    await waitForPhantom(1500)
+    installed.value = hasPhantom()
+    if (!installed.value) return
     address.value = await connectPhantom(true)
   }
 
@@ -83,14 +141,33 @@ export function useSolanaWallet() {
     error.value = null
   }
 
+  /** The link that reopens this exact page inside Phantom's in-app browser. */
+  const handOffUrl = computed(() => (import.meta.client ? phantomBrowseUrl() : ''))
+
+  /**
+   * Hand this session over to Phantom's browser. A plain assignment rather than
+   * window.open: a universal link opened in a new tab is swallowed by the pop-up
+   * blocker on both mobile platforms, and there is nothing to come back to in this
+   * tab anyway — the whole point is that the page continues over there.
+   */
+  function openInPhantom(): void {
+    if (!import.meta.client) return
+    window.location.href = phantomBrowseUrl()
+  }
+
   return {
     address,
     connected,
     connecting,
     error,
     installed,
+    mobile,
+    canHandOff,
+    needsInstall,
     chain,
     installUrl: PHANTOM_INSTALL_URL,
+    handOffUrl,
+    openInPhantom,
     loadChain,
     restore,
     connect,
