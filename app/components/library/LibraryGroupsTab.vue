@@ -5,6 +5,7 @@ import type { GroupLibraryEntry } from '~/widgets/db'
 
 const { dashboards, activeDashboard, addWidget, deployGroup, updateGroup, setActive } = useDashboards()
 const { groupLibrary, renameGroupLibrary, removeFromGroupLibrary } = useGroupLibrary()
+const { layout, gridClass } = useLibraryLayout()
 
 interface GroupInstance {
   dashboardId: string
@@ -61,11 +62,13 @@ function createWidget() {
       class="mb-3"
       @action="createWidget"
     />
-    <div v-else class="flex flex-col gap-1">
+    <div v-else :class="gridClass">
       <LibraryRow
         v-for="g in canvasGroups"
         :key="g.groupId"
         :draggable="false"
+        :layout="layout"
+        icon="i-lucide-group"
         :title="g.title"
         :subtitle="$t('library.groupWidgetsOnScreen', { count: g.memberCount, name: g.dashboardName }, g.memberCount)"
         @rename="updateGroup(g.groupId, { title: $event }, g.dashboardId)"
@@ -93,11 +96,13 @@ function createWidget() {
       body-key="library.welcome.savedGroups.body"
       hint-key="library.welcome.savedGroups.hint"
     />
-    <div v-else class="flex flex-col gap-1">
+    <div v-else :class="gridClass">
       <LibraryRow
         v-for="entry in groupLibrary"
         :key="entry.id"
         :draggable="false"
+        :layout="layout"
+        icon="i-lucide-group"
         :title="entry.title"
         :subtitle="$t('library.groupWidgetsLayout', { count: entry.members.length, layout: entry.layout }, entry.members.length)"
         @rename="renameGroupLibrary(entry.id, $event)"
