@@ -462,7 +462,10 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: '',
+      // Browser tab / window title. short_name in the PWA manifest is "x"; the
+      // full chrome label is "X by Nexow". Pages that set their own title (docs,
+      // community, profiles) override this for that route.
+      title: 'X by Nexow',
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon-black.png', media: '(prefers-color-scheme: light)' },
         { rel: 'icon', type: 'image/png', href: '/favicon.png', media: '(prefers-color-scheme: dark)' },
