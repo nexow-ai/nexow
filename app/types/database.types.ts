@@ -373,9 +373,10 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
           post_id: string | null
           comment_id: string | null
+          request_id: string | null
           read: boolean
           created_at: string
         }
@@ -383,9 +384,10 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
           post_id?: string | null
           comment_id?: string | null
+          request_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -393,11 +395,45 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
           post_id?: string | null
           comment_id?: string | null
+          request_id?: string | null
           read?: boolean
           created_at?: string
+        }
+        Relationships: []
+      }
+      profile_connection_requests: {
+        Row: {
+          id: string
+          requester_id: string
+          recipient_id: string
+          note: string | null
+          contact_email: string | null
+          status: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at: string
+          responded_at: string | null
+        }
+        Insert: {
+          id?: string
+          requester_id: string
+          recipient_id: string
+          note?: string | null
+          contact_email?: string | null
+          status?: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at?: string
+          responded_at?: string | null
+        }
+        Update: {
+          id?: string
+          requester_id?: string
+          recipient_id?: string
+          note?: string | null
+          contact_email?: string | null
+          status?: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at?: string
+          responded_at?: string | null
         }
         Relationships: []
       }
@@ -2352,6 +2388,18 @@ export interface Database {
       }
       send_dm_group_message: {
         Args: { p_group: string; p_body: string }
+        Returns: string
+      }
+      send_connection_request: {
+        Args: { p_recipient: string; p_note?: string | null; p_email?: string | null }
+        Returns: string
+      }
+      respond_connection_request: {
+        Args: { p_request: string; p_accept: boolean }
+        Returns: string
+      }
+      cancel_connection_request: {
+        Args: { p_request: string }
         Returns: string
       }
     }

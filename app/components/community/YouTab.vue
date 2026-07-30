@@ -32,6 +32,8 @@ const inboxUnread = computed(() =>
     (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
   ).length
 )
+// Connection requests waiting on an answer — the Requests tab's chip.
+const connectionRequests = useConnectionRequests()
 
 const profile = computed(() => auth.profile.value)
 
@@ -47,6 +49,7 @@ const HERO_COLLAPSE_DISTANCE = 120
 const feedScroller = ref<HTMLElement | null>(null)
 const boardView = ref<{ $el?: HTMLElement } | null>(null)
 const inboxView = ref<{ $el?: HTMLElement } | null>(null)
+const requestsView = ref<{ $el?: HTMLElement } | null>(null)
 
 function collapseFromScrollTop(scrollTop: number) {
   heroCollapse.value = Math.min(1, Math.max(0, scrollTop / HERO_COLLAPSE_DISTANCE))
@@ -70,6 +73,9 @@ function activeScrollerEl(): HTMLElement | null {
   if (innerTab.value === 'feed') return feedScroller.value
   if (innerTab.value === 'inbox') {
     return inboxView.value?.$el instanceof HTMLElement ? inboxView.value.$el : null
+  }
+  if (innerTab.value === 'requests') {
+    return requestsView.value?.$el instanceof HTMLElement ? requestsView.value.$el : null
   }
   const scroller = boardView.value?.$el?.querySelector?.('.board-scroller')
   return scroller instanceof HTMLElement ? scroller : null
@@ -130,16 +136,23 @@ watch(
     // Filtered on the id the board QUERIES use, not the profile row's — they are the
     // same value, and a channel filtered on a different one delivers nothing.
     if (auth.userId.value) boardsStore.startBoardsFeed(auth.userId.value)
+    // The Requests chip has to be right before the tab is opened, so the store
+    // loads with the tab row rather than with the list it feeds.
+    void connectionRequests.ensureLoaded()
+    connectionRequests.startRealtime()
   },
   { immediate: true }
 )
 // Panel-scoped like every other community feed: the channel exists while the tab
 // that renders boards does.
-onBeforeUnmount(() => boardsStore.stopBoardsFeed())
+onBeforeUnmount(() => {
+  boardsStore.stopBoardsFeed()
+  connectionRequests.stopRealtime()
+})
 
 // Opening a board tab loads its items; a deleted board falls back to the feed.
 watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {
-  if (current === 'feed' || current === 'inbox') return
+  if (current === 'feed' || current === 'inbox' || current === 'requests') return
   // 'saved' is a cross-board view, not a board — it loads itself.
   if (current === 'saved') return
   if (!boards.some((board) => board.id === current)) {
@@ -156,6 +169,12 @@ const tabItems = computed(() => [
     label: t('community.you.inboxTab'),
     icon: 'i-lucide-at-sign',
     chip: { show: inboxUnread.value > 0 }
+  },
+  {
+    value: 'requests',
+    label: t('community.connect.requests.tab'),
+    icon: 'i-lucide-user-round-plus',
+    chip: { show: connectionRequests.incomingCount.value > 0 }
   },
   { value: 'saved', label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' },
   ...boardsStore.boards.value.map((board) => ({
@@ -360,6 +379,14 @@ onBeforeUnmount(() => observer?.disconnect())
     <CommunityYouInbox
       v-else-if="!editingProfile && innerTab === 'inbox'"
       ref="inboxView"
+      class="min-h-0 flex-1"
+      @scroll="onContentScroll"
+    />
+
+    <!-- Connection requests: asks to answer, and asks still waiting -->
+    <CommunityConnectionRequests
+      v-else-if="!editingProfile && innerTab === 'requests'"
+      ref="requestsView"
       class="min-h-0 flex-1"
       @scroll="onContentScroll"
     />

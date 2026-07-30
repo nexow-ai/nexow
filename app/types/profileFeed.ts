@@ -119,3 +119,13 @@ export type ProfileNotification = Database['public']['Tables']['profile_notifica
 export interface CommunityNotification extends ProfileNotification {
   actor: CommentAuthor | null
 }
+
+// A connection request (0091) joined to the OTHER participant — the requester on
+// an incoming row, the recipient on an outgoing one — so a card renders without
+// the caller knowing which side of the pair it is looking at.
+export type ProfileConnectionRequestRow =
+  Database['public']['Tables']['profile_connection_requests']['Row']
+
+export interface ConnectionRequest extends ProfileConnectionRequestRow {
+  person: (CommentAuthor & { id: string }) | null
+}
