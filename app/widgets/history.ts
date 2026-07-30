@@ -100,6 +100,38 @@ export function ancestryForInstall(
   return published.filter((c) => !c.codeHash || !local.has(c.codeHash))
 }
 
+/**
+ * The ancestry a record should carry after pruning dropped some of its versions.
+ *
+ * Pruning is a STORAGE decision — each version holds a full copy of the code, so an
+ * aggressively iterated widget cannot keep them all — but it was also silently a
+ * HISTORY decision: a dropped version took its author, its timestamp and its place in
+ * the chain with it, and a contributor could be erased from a widget purely because
+ * the person holding it kept iterating.
+ *
+ * Demoting rather than deleting fixes that. The code is still gone (that is the point
+ * of pruning), but the commit is still recorded, and the rail still names whoever made
+ * it. Ancestry is metadata, so this trades bytes-per-version for tens of bytes.
+ */
+export function ancestryAfterPrune(
+  existing: readonly PublicCommit[] | undefined,
+  before: readonly WidgetVersion[],
+  after: readonly WidgetVersion[]
+): PublicCommit[] {
+  if (before.length === after.length) return [...(existing ?? [])]
+  const kept = new Set(after.map((v) => v.id))
+  const dropped = before.filter((v) => !kept.has(v.id)).map(toPublicCommit)
+  if (!dropped.length) return [...(existing ?? [])]
+  return publishableHistory(existing, []).concat(dropped).sort((a, b) => a.createdAt - b.createdAt)
+    .filter((c, i, all) => {
+      // Dedupe by content hash: a commit demoted twice (pruned, then its copy pruned
+      // again) must not appear twice on the timeline.
+      if (!c.codeHash) return true
+      return all.findIndex((x) => x.codeHash === c.codeHash) === i
+    })
+    .slice(0, MAX_PUBLIC_HISTORY)
+}
+
 /** Parse untrusted history off a payload — published artifacts are jsonb from the
  *  network, so every field is checked before it is believed. */
 export function parsePublicHistory(value: unknown): PublicCommit[] {

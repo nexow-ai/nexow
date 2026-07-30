@@ -30,7 +30,7 @@ import { hashWidgetCode } from './codeHash'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
-import type { PublicCommit } from '~/widgets/history'
+import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
 
 export { newId, pruneVersions } from './prune'
 
@@ -601,13 +601,21 @@ export async function addVersion(
   // `chat` was carried forward explicitly, but `meta` was not (and neither would any
   // provenance/attribution field added later). Spreading makes "keep what you don't
   // touch" the default instead of something each new field must opt into.
+  const kept = existing ? pruneVersions(versions, version.id) : versions
   const record: WidgetRecord = existing
     ? {
         ...existing,
         widgetId,
-        versions: pruneVersions(versions, version.id),
+        versions: kept,
         activeVersionId: version.id,
-        lineage
+        lineage,
+        // Pruning drops CODE, never the record of who committed it: the dropped
+        // versions land in ancestry, so a contributor can't be erased from a widget
+        // just because its holder kept iterating.
+        ...(() => {
+          const ancestry = ancestryAfterPrune(existing.ancestry, versions, kept)
+          return ancestry.length ? { ancestry } : {}
+        })()
       }
     : { widgetId, versions: [version], activeVersionId: version.id, lineage }
   try {
@@ -1242,8 +1250,12 @@ export async function createWidgetRecord(
   ancestry?: PublicCommit[]
 ): Promise<void> {
   if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry)
-  // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain.
+  // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain — the
+  // versions that fall out are demoted to ancestry rather than dropped, so a copy
+  // cannot launder away the people who built what it copied.
+  const sourceVersions = versions
   versions = pruneVersions(versions, activeVersionId)
+  ancestry = ancestryAfterPrune(ancestry, sourceVersions, versions)
   const idMap = new Map<string, string>()
   for (const v of versions) idMap.set(v.id, uid())
   const cloned: WidgetVersion[] = versions.map((v) => ({

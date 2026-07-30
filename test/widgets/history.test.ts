@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import type { WidgetVersion } from '~/widgets/db'
 import {
+  ancestryAfterPrune,
   ancestryForInstall,
   MAX_PUBLIC_HISTORY,
   parsePublicHistory,
@@ -93,6 +94,41 @@ describe('public commit history', () => {
 
     it('is empty when nothing was published', () => {
       expect(ancestryForInstall(undefined, [version()])).toEqual([])
+    })
+  })
+
+  // Pruning is a storage decision (each version holds a full copy of the code) that
+  // was silently also a history decision: a dropped version took its author with it,
+  // so a contributor could be erased from a widget purely because its holder kept
+  // iterating. Demoting keeps the commit even though the code is gone.
+  describe('ancestryAfterPrune', () => {
+    it('demotes dropped versions to ancestry instead of losing them', () => {
+      const before = [
+        version({ id: 'v1', createdAt: 10, provenance: { origin: 'ai', codeHash: 'h1', authorUsername: 'alice' } }),
+        version({ id: 'v2', createdAt: 20, provenance: { origin: 'ai', codeHash: 'h2', authorUsername: 'bob' } }),
+        version({ id: 'v3', createdAt: 30, provenance: { origin: 'ai', codeHash: 'h3', authorUsername: 'bob' } })
+      ]
+      const after = [before[0]!, before[2]!]
+
+      const ancestry = ancestryAfterPrune(undefined, before, after)
+      expect(ancestry.map((c) => c.codeHash)).toEqual(['h2'])
+      expect(ancestry[0]!.authorUsername).toBe('bob')
+    })
+
+    it('leaves ancestry untouched when nothing was pruned', () => {
+      const versions = [version({ id: 'v1' })]
+      const existing: PublicCommit[] = [{ createdAt: 5, origin: 'ai', codeHash: 'h0' }]
+      expect(ancestryAfterPrune(existing, versions, versions)).toEqual(existing)
+    })
+
+    it('merges with inherited ancestry, oldest first, without duplicating a commit', () => {
+      const inherited: PublicCommit[] = [{ createdAt: 5, origin: 'ai', codeHash: 'h0', authorUsername: 'alice' }]
+      const before = [
+        version({ id: 'v1', createdAt: 10, provenance: { origin: 'ai', codeHash: 'h1' } }),
+        version({ id: 'v2', createdAt: 20, provenance: { origin: 'ai', codeHash: 'h0' } })
+      ]
+      const merged = ancestryAfterPrune(inherited, before, [before[0]!])
+      expect(merged.map((c) => c.codeHash)).toEqual(['h0'])
     })
   })
 
