@@ -733,6 +733,15 @@ useHead(() => ({
       @follow-changed="onRelationFollowChanged"
     />
 
+    <CommunityConnectionRequestModal
+      v-if="profile"
+      v-model:open="connectModalOpen"
+      :profile-id="profileId"
+      :name="profile.display_name || profile.username || t('community.post.unnamed')"
+      :username="profile.username"
+      :avatar-url="profile.avatar_url"
+    />
+
     <UiConfirmModal
       :open="!!pendingDeletePost"
       :title="t('account.profile.feed.deleteConfirmTitle')"
