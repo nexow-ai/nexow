@@ -6,6 +6,8 @@ export const COMMUNITY_ICON = 'i-lucide-share-2'
 // → Discover in following scope, 'people' → Discover with the search popover
 // open, 'messages'/'inbox' → the floating dock popups.
 export type CommunityOpenTarget = 'discover' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
+/** The You tab's fixed inner sections (boards add their own ids at runtime). */
+export type YouSection = 'feed' | 'inbox' | 'requests' | 'saved'
 
 let profileNavigationTimer: number | null = null
 
@@ -29,6 +31,13 @@ export function useCommunity() {
   // watches this to switch to Discover so the draft is visible.
   const composeRequested = useState('nexow-community-compose-request', () => 0)
   const targetTabRequest = useState<{ tab: CommunityOpenTarget, nonce: number } | null>('nexow-community-target-tab-request', () => null)
+  // "Open the You tab AT this section" intent. The You tab's inner tab is its own
+  // component state; this is the only channel outside surfaces (a notification
+  // row, a deep link) have to point at one. Nonce so repeat requests re-fire.
+  const youSectionRequest = useState<{ section: YouSection, nonce: number } | null>(
+    'nexow-community-you-section-request',
+    () => null
+  )
   const profileNavigationPending = useState('nexow-community-profile-navigation-pending', () => false)
   const profileNavigationHandle = useState<string | null>('nexow-community-profile-navigation-handle', () => null)
   const profileNavigation = {
