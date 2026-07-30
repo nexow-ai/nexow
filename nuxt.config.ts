@@ -127,6 +127,20 @@ export default defineNuxtConfig({
   // real HTML for SEO/GEO. The dashboard itself remains a client-rendered app via
   // routeRules below because its workspace state is browser-local and highly interactive.
   ssr: true,
+  // Nuxt's generated tsconfig.app.json includes `test/nuxt/**` — a default that
+  // matches nothing here, because this repo's suite lives in `test/**`. Without
+  // this, `nuxt typecheck` skips every test file and mock shapes drift silently
+  // while CI stays green. The path is relative to `.nuxt/`, where the generated
+  // tsconfig lives, and `defu` merges it into the generated include list.
+  //
+  // Server files reached from a test (`~~/server/api/...`) type-check fine in the
+  // app program: `.nuxt/nuxt.d.ts` already references `types/nitro.d.ts`, so the
+  // Nitro auto-import globals (defineEventHandler, createError, …) are declared.
+  typescript: {
+    tsConfig: {
+      include: ['../test/**/*']
+    }
+  },
   routeRules: {
     '/': { ssr: false },
     // The share target is a signed-in, client-only flow (session + boards live
