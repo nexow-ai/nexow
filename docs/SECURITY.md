@@ -71,16 +71,41 @@ handler). A session that owes a code sits at `aal1`; clearing the factor raises
 it to `aal2`, and that claim is signed, so a server route can gate on it without
 a round trip (`server/utils/sessionAal.ts`).
 
-**What is enforced where, precisely.** The RLS policies on the data tables are
-*not* keyed on `aal`, so an `aal1` session can still read the account's own
-workspace — the sign-in prompt is a UI gate on that surface. What *is* gated
-server-side is the thing worth gating: with the Sponsor **vault step-up**
-control on, `server/middleware/2.vaultstepup.ts` refuses `/api/vault/{list,set,
-delete}` for any session below `aal2`. A stolen password (or a stolen refresh
-token) then yields a signed-in browser that cannot read a single stored API key.
-Stating the split rather than implying a stronger one: closing the remaining gap
-means `aal2` policies across every table, which is a schema-wide change, not a
-setting.
+**What is enforced where, precisely.** Two independent gates, at different
+depths.
+
+The deeper one is RLS (migration 0093). Every private, owner-scoped table —
+`user_docs` and the rest of the workspace, the DM tables, credentials, the
+device ledger and the security surface itself — carries a **restrictive** policy
+`using (public.session_meets_mfa())`. That predicate is `true` for an account
+with no verified factor and `aal2` for an account that has one, so an `aal1`
+session on a 2FA account reads nothing and writes nothing, whether it arrives
+through the app or straight at PostgREST with a stolen token. Restrictive rather
+than permissive because permissive policies OR together — adding one more way in
+would have been a no-op; a restrictive policy ANDs with everything else.
+
+The gate is scoped `to authenticated`. `service_role` bypasses RLS, so bots,
+agents and every Nitro route keep working — they authenticate as the deployment,
+which has no authenticator to present. `anon` is left alone because
+`auth.jwt()->>'aal'` is NULL for an anonymous request and NULL comparisons are
+*unknown*, not false, which is a subtle way to take out public reads. Three
+tables are deliberately outside the gate: `profiles` (read while still `aal1`,
+to decide whether a code is owed at all — gating it would stop the prompt from
+appearing), billing (the entitlement read that paints the wall), and everything
+publicly readable, where the policy would be evaluated against whoever is
+asking rather than against the owner.
+
+The client half is a boot gate: `supabase-auth.client.ts` holds hydration until
+the prompt clears (`onSecondFactorCleared`, announced by `useMfa.refresh()` on
+the transition, by either route out — the right six digits, or a recovery code
+that removes the factor). Without it the app would hydrate an account that now
+reads as empty and offer "empty" to the replication layer as this device's
+truth.
+
+The shallower gate is the Sponsor **vault step-up**: with it on,
+`server/middleware/2.vaultstepup.ts` refuses `/api/vault/{list,set,delete}`
+below `aal2`. It still matters after 0093, because the vault routes run as
+`service_role` and so are not covered by RLS at all.
 
 ### Recovery codes
 
@@ -97,11 +122,31 @@ stretching would only add latency to the one path someone uses while already
 locked out. What does the work is that a code is **single-use** and that
 `/api/auth/mfa/recover` is rate-limited per *account* (10/hour), not just per IP.
 
+That budget is counted in Postgres (`hit_rate_limit`, migration 0092), not in the
+server process. The distinction matters more than it looks: the coarse per-IP
+limiter in `server/utils/rateLimit.ts` is a `Map` in one instance, which is the
+right trade for a flood guard on the hot path — but a per-process counter
+multiplies by the number of instances, so the day the deployment scales out,
+"10 an hour" becomes "10 per instance an hour" and the number written here stops
+being true with nothing failing to signal it. A per-account budget that *is* the
+security control has to be global. It fails over to the in-process limiter if the
+database is unreachable, which keeps a real ceiling without turning an outage into
+a lockout on the one path people use when they are already locked out.
+
 Spending a code **removes the account's factors** — it never mints a session and
 never raises assurance. A static string that could grant `aal2` would be a second
 password with the security of whatever it was written on. Deleting a verified
 factor also ends the account's other GoTrue sessions, which is the right blast
 radius: someone using a recovery code no longer knows which sessions are theirs.
+
+One consequence is worth stating because it looks like a fault: with vault
+step-up armed, spending a recovery code leaves the vault shut. That is correct —
+the account asked for keys that only open at `aal2`, and there is no longer a
+factor to reach `aal2` with — but the honest instruction in that state is "set
+two-factor up again", not "verify your authenticator app", so the step-up
+middleware checks whether a verified factor still exists and answers
+`stepUp: 'enrol'` when it doesn't. Re-enrolling restores `aal2` and the vault
+opens; nothing is lost.
 
 ## Connection guards: IP deny list and trusted countries
 

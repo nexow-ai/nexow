@@ -15,11 +15,14 @@
 // Rate limited hard, per account: /api/auth/* already carries a per-IP budget, but
 // the thing worth bounding here is guesses against ONE account from anywhere. Ten
 // attempts an hour against 50 bits of entropy is not a search anyone finishes.
+// The counter lives in Postgres (migration 0092), not in this process — a budget
+// that is the security control itself must not multiply by instance count.
 
 import { serverSupabaseUser } from '#supabase/server'
 import { authUserId } from '../../../utils/authUserId'
 import { serviceRoleClient } from '../../../utils/supabaseService'
-import { hitRateLimit, type RateLimitState } from '../../../utils/rateLimit'
+import { type RateLimitState } from '../../../utils/rateLimit'
+import { hitSharedRateLimit, RATE_BUCKET } from '../../../utils/sharedRateLimit'
 import { clientIp, resolveGeo } from '../../../utils/deviceGeo'
 import { recordSecurityEvent } from '../../../utils/securityRows'
 import {
@@ -28,9 +31,10 @@ import {
   type RecoveryConsumeResponse
 } from '~/utils/security/securityContract'
 
-/** Per-account guess budget. Module-level, like the Nitro guard's own store —
- *  adequate for a single instance; a multi-instance host should back it with the
- *  same shared store the middleware uses. */
+/** Fallback for the per-account guess budget, used only when the shared counter in
+ *  Postgres cannot be reached. The real budget is cluster-wide (0092) — a
+ *  per-process one would multiply by instance count, which is how a documented
+ *  "10 an hour" quietly becomes "10 per instance an hour". */
 const attempts = new Map<string, RateLimitState>()
 const MAX_ATTEMPTS = 10
 const ATTEMPT_WINDOW_MS = 60 * 60 * 1000
@@ -45,7 +49,11 @@ export default defineEventHandler(async (event): Promise<RecoveryConsumeResponse
     throw createError({ statusCode: 400, statusMessage: 'That is not a recovery code' })
   }
 
-  const budget = hitRateLimit(attempts, userId, MAX_ATTEMPTS, ATTEMPT_WINDOW_MS, Date.now())
+  const supabase = serviceRoleClient()
+
+  const budget = await hitSharedRateLimit(
+    supabase, RATE_BUCKET.mfaRecover, userId, MAX_ATTEMPTS, ATTEMPT_WINDOW_MS, attempts
+  )
   if (!budget.allowed) {
     throw createError({
       statusCode: 429,
@@ -54,7 +62,6 @@ export default defineEventHandler(async (event): Promise<RecoveryConsumeResponse
     })
   }
 
-  const supabase = serviceRoleClient()
   const codeHash = await hashRecoveryCode(String(body.code))
 
   // One statement does the lookup AND the claim: `is('used_at', null)` in the

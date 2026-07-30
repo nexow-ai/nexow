@@ -61,6 +61,36 @@ function msg(error: { message?: string } | null | undefined, fallback: string): 
   return error?.message?.trim() || fallback
 }
 
+// ---- the "gate just cleared" signal -----------------------------------------
+//
+// Hydration is held back while a session still owes a code (see the boot gate in
+// plugins/supabase-auth.client.ts), because an aal1 session on an account with a
+// verified factor now reads NOTHING — RLS refuses it (migration 0093). Booting
+// into that would present an empty workspace behind the code prompt and invite the
+// replication layer to treat "empty" as the truth.
+//
+// So something has to say when the gate opens. It is announced here rather than
+// from the modal because there are two ways through it — the right six digits, and
+// a recovery code that removes the factor entirely — and both end in `refresh()`.
+
+type GateListener = () => void
+const gateListeners = new Set<GateListener>()
+
+/** Run `fn` the moment this session stops owing a second factor. Returns an
+ *  unsubscribe. Listeners are module-level and survive component teardown, which is
+ *  the point: the boot gate is not a component. */
+export function onSecondFactorCleared(fn: GateListener): () => void {
+  gateListeners.add(fn)
+  return () => gateListeners.delete(fn)
+}
+
+function announceGateCleared(): void {
+  for (const fn of [...gateListeners]) {
+    try { fn() }
+    catch (err) { console.warn('[mfa] gate listener failed', err) }
+  }
+}
+
 export function useMfa() {
   const client = useSupabaseClient()
 
@@ -79,6 +109,7 @@ export function useMfa() {
 
   async function refresh(): Promise<void> {
     if (!import.meta.client) return
+    const owedBefore = _loaded.value && needsChallenge.value
     const [factors, aal] = await Promise.all([
       client.auth.mfa.listFactors(),
       client.auth.mfa.getAuthenticatorAssuranceLevel()
@@ -92,6 +123,10 @@ export function useMfa() {
     _currentLevel.value = aal.data?.currentLevel ?? null
     _nextLevel.value = aal.data?.nextLevel ?? null
     _loaded.value = true
+    // Announced on the TRANSITION only. Both ways out of the prompt land here: a
+    // correct code raises currentLevel to aal2, and a recovery code deletes the
+    // factor so nextLevel drops back to aal1.
+    if (owedBefore && !needsChallenge.value) announceGateCleared()
   }
 
   /** Forget everything on sign-out / account switch, so the next account doesn't
