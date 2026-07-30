@@ -89,6 +89,8 @@
       "emptyOwner": "Nothing here yet. Add a widget, upload media, or save posts from the feed.",
       "emptyViewer": "This board is empty.",
       "pinGone": "This post was removed.",
+      "viewerLayoutHint": "Your arrangement on this visit — it won’t change the board for anyone else.",
+      "resetLayout": "Reset layout",
       "pickerTitle": "Save to board",
       "pickerEmpty": "No boards yet — create your first one below.",
       "saved": "Saved to {board}.",

@@ -89,6 +89,8 @@
       "emptyOwner": "Aún no hay nada. Añade un widget, sube contenido o guarda publicaciones del feed.",
       "emptyViewer": "Este tablero está vacío.",
       "pinGone": "Esta publicación fue eliminada.",
+      "viewerLayoutHint": "Tu disposición en esta visita: no cambia el tablero para nadie más.",
+      "resetLayout": "Restablecer disposición",
       "pickerTitle": "Guardar en un tablero",
       "pickerEmpty": "Aún no tienes tableros: crea el primero abajo.",
       "saved": "Guardado en {board}.",

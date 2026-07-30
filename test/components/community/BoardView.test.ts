@@ -119,11 +119,12 @@ describe('CommunityBoardView', () => {
     expect(wrapper.text()).toContain('Add widget')
   })
 
-  it('viewer mode is read-only', async () => {
+  it('viewer mode keeps local resize but no owner chrome', async () => {
+    // Visitors may rearrange tiles for this visit only; remove / menu / add stay owner-only.
     const wrapper = await mountSuspended(BoardView, {
       props: { board: board(), items: [item('i1')] }
     })
-    expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Remove from board"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Board options"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Add widget')
