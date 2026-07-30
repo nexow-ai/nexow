@@ -123,6 +123,15 @@ function confirmRemove() {
   if (pendingRemove.value) removeDashboard(pendingRemove.value.id)
 }
 
+// Screen sharing: the modal handles publish / update / unshare; the menu label
+// reflects whether this screen already has a public copy, and shared tabs carry
+// a globe so the live ones are visible at a glance.
+const sharing = useSharedScreens()
+onMounted(() => { void sharing.loadOwn() })
+const shareTarget = ref<Dashboard | null>(null)
+
+const isShared = (id: string) => !!sharing.shareFor(id)
+
 // Right-click menu for a screen tab.
 function tabMenu(d: Dashboard): ContextMenuItem[][] {
   return [
@@ -132,6 +141,11 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         icon: d.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
         kbds: kbdsFor('toggle-lock'),
         onSelect: () => toggleLock(d.id)
+      },
+      {
+        label: sharing.shareFor(d.id) ? t('screens.share.manage') : t('screens.share.action'),
+        icon: 'i-lucide-globe',
+        onSelect: () => { shareTarget.value = d }
       }
     ],
     [
@@ -247,6 +261,8 @@ onMounted(() => {
 
 // Re-measure when a screen is added/removed or renamed (deep watch catches names).
 watch(dashboards, () => nextTick(measureTabs), { deep: true })
+// A (un)share adds/removes the globe, which changes a tab's natural width.
+watch(sharing.shares, () => nextTick(measureTabs))
 watch(editName, () => {
   if (editingId.value) nextTick(measureTabs)
 })
@@ -329,10 +345,16 @@ onBeforeUnmount(() => {
         @dragend="onDragEnd"
       >
         <div
-          class="min-w-0 cursor-pointer"
+          class="flex min-w-0 cursor-pointer items-center gap-1"
           @click="setActive(d.id)"
           @dblclick.stop="!d.locked && openEditor(d)"
         >
+          <UIcon
+            v-if="isShared(d.id)"
+            name="i-lucide-globe"
+            class="size-3 shrink-0 text-primary"
+            :title="t('screens.share.liveBadge')"
+          />
           <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
         </div>
       </div>
@@ -368,6 +390,12 @@ onBeforeUnmount(() => {
             @pointerdown="onTabPointerDown($event, d)"
           >
             <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
+            <UIcon
+              v-if="isShared(d.id)"
+              name="i-lucide-globe"
+              class="size-3.5 shrink-0 text-primary"
+              :title="t('screens.share.liveBadge')"
+            />
             <span class="flex-1 truncate">{{ d.name }}</span>
           </button>
         </div>
@@ -405,7 +433,8 @@ onBeforeUnmount(() => {
         :data-id="d.id"
         class="flex shrink-0 items-center rounded-t-md border px-2.5 text-sm"
       >
-        <div class="py-0.5">
+        <div class="flex items-center gap-1 py-0.5">
+          <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
           <span class="text-xs font-medium">{{ tabLabel(d) }}</span>
         </div>
       </div>
@@ -421,6 +450,14 @@ onBeforeUnmount(() => {
       :confirm-label="$t('screens.closeConfirm')"
       @update:open="(v) => { if (!v) pendingRemove = null }"
       @confirm="confirmRemove"
+    />
+
+    <!-- Share this screen publicly (context menu → Share). -->
+    <ShareScreenModal
+      v-if="shareTarget"
+      :open="!!shareTarget"
+      :dashboard="shareTarget"
+      @update:open="(v: boolean) => { if (!v) shareTarget = null }"
     />
   </nav>
 </template>

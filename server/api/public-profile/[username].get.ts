@@ -1,6 +1,40 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import type { PublicProfileSnapshot } from '~/types/profileFeed'
+import type { PublicSharedScreenSummary } from '~/types/sharedScreens'
+import type { AssetBox } from '~/marketplace/assetTypes'
+
+/** The layout wireframe of a shared screen's payload (free widgets + group
+ *  boxes — the screenBoxes projection), computed here so the profile snapshot
+ *  ships geometry + counts, never the widget code. */
+function sharedScreenBoxes(payload: unknown): { boxes: AssetBox[]; widgetCount: number; groupCount: number } {
+  const p = (payload && typeof payload === 'object' && !Array.isArray(payload))
+    ? payload as { widgets?: unknown; groups?: unknown }
+    : {}
+  const widgets = Array.isArray(p.widgets) ? p.widgets : []
+  const groups = Array.isArray(p.groups) ? p.groups : []
+  const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
+  const box = (b: Record<string, unknown>, group?: boolean): AssetBox => ({
+    title: typeof b.title === 'string' ? b.title : null,
+    fx: num(b.fx, 0),
+    fy: num(b.fy, 0),
+    fw: num(b.fw, 0.25),
+    fh: num(b.fh, 0.25),
+    ...(group ? { group: true } : {})
+  })
+  return {
+    widgetCount: widgets.length,
+    groupCount: groups.length,
+    boxes: [
+      ...widgets
+        .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object' && !('groupRef' in w && w.groupRef))
+        .map((w) => box(w)),
+      ...groups
+        .filter((g): g is Record<string, unknown> => !!g && typeof g === 'object')
+        .map((g) => box(g, true))
+    ]
+  }
+}
 
 type PublicProfile = Database['public']['Tables']['profiles']['Row']
 type FeedPost = Database['public']['Tables']['profile_posts']['Row']
@@ -101,6 +135,32 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     }
   }
 
+  // Explicitly shared dashboards (0092): every row is public by construction
+  // (sharing is the row's existence), so no visibility filter is needed — but
+  // the snapshot ships the wireframe summary only, never the payload code.
+  const { data: sharedRows, error: sharedError } = await client
+    .from('shared_screens')
+    .select('id, slug, title, payload, updated_at')
+    .eq('profile_id', profile.id)
+    .order('created_at', { ascending: true })
+  if (sharedError) {
+    console.error('[nexow] public profile shared screens lookup failed', sharedError)
+    throw createError({ statusCode: 500, statusMessage: 'Could not load shared screens' })
+  }
+
+  const sharedScreens: PublicSharedScreenSummary[] = (sharedRows ?? []).map((row) => {
+    const { boxes, widgetCount, groupCount } = sharedScreenBoxes(row.payload)
+    return {
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      widgetCount,
+      groupCount,
+      updatedAt: row.updated_at,
+      boxes
+    }
+  })
+
   return {
     profile,
     posts: rows.map((post) => ({
@@ -117,6 +177,7 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
         artifact: item.kind === 'widget' ? sanitizePostArtifact('widget', item.artifact) : null
       }))
     })),
+    sharedScreens,
     // Keep the public page's SSR path lean: exact social counts are loaded by
     // the client after the profile is visible.
     counts: {
