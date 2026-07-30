@@ -228,6 +228,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unbindWidgetPing?.()
   unbindWidgetPing = null
+  if (flashTimer) clearTimeout(flashTimer)
+  flashTimer = null
 })
 
 // Auto-scroll the thread as messages arrive / stream.
@@ -296,11 +298,38 @@ async function onShowVersion(versionId?: string) {
   view.set(props.widgetId, 'ui')
 }
 
+/**
+ * Walk the transcript back to the turn that produced a version.
+ *
+ * Queried out of the DOM by data attribute rather than tracked in a ref array: the
+ * thread renders through a `<template v-for>` with two different bubble roots, so
+ * there is no single element list to keep in sync, and a stale index here would
+ * scroll to the wrong message. Returns whether it found anything.
+ */
+async function scrollToVersionMessage(versionId: string): Promise<boolean> {
+  const messageId = buildMessageByVersion.value.get(versionId)
+  if (!messageId) return false
+  await nextTick()
+  const el = threadEl.value?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`)
+  if (!el) return false
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  // Re-arm rather than stack: clicking several nodes quickly should leave exactly
+  // one bubble ringed, not race a stale timer into clearing the newest one.
+  if (flashTimer) clearTimeout(flashTimer)
+  flashMessageId.value = messageId
+  flashTimer = setTimeout(() => { flashMessageId.value = null }, 1600)
+  return true
+}
+
 /** Timeline rail click: load that version's code (make it the widget's active
- *  version) WITHOUT leaving the conversation. Browsing the history shouldn't cost
- *  the user their place in the thread — the inline "Widget updated" chip is still
- *  the affordance that jumps to the rendered widget. */
+ *  version) WITHOUT leaving the conversation, and — when this thread is the one
+ *  that built it — walk the transcript back to the message that did.
+ *
+ *  Both, because they are the same intent: "show me this version". Loading answers
+ *  it in the widget, scrolling answers it in the conversation. The inline "Widget
+ *  updated" chip remains the affordance that jumps to the RENDERED widget. */
 async function onLoadVersion(versionId: string) {
+  if (ownsChat.value) void scrollToVersionMessage(versionId)
   if (versionId === activeVersionId.value) return
   // Local history is pruned, so a rail node can outlive the version it points at.
   const restored = await chat.restore(versionId)
@@ -664,7 +693,12 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
           <template v-for="m in messages" :key="m.id">
             <!-- User bubble -->
-            <div v-if="m.role === 'user'" class="flex flex-col items-end gap-1">
+            <div
+              v-if="m.role === 'user'"
+              :data-message-id="m.id"
+              class="flex flex-col items-end gap-1"
+              :class="{ 'message-flash': flashMessageId === m.id }"
+            >
               <div
                 class="max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
                 @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
@@ -682,7 +716,12 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
             </div>
 
             <!-- Assistant bubble -->
-            <div v-else class="flex flex-col items-start gap-1.5">
+            <div
+              v-else
+              :data-message-id="m.id"
+              class="flex flex-col items-start gap-1.5"
+              :class="{ 'message-flash': flashMessageId === m.id }"
+            >
               <!-- Auth gate: platform mode without a session -->
               <WidgetsAiGateBanner v-if="m.authRequired" class="w-full" />
 
@@ -1064,12 +1103,15 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
         </div>
       </div>
 
-      <!-- Version timeline: every build as a node on a rail, newest at the top.
-           Clicking one loads that version's code without leaving the chat. -->
+      <!-- Version timeline: every build as a node on a rail, newest at the top, each
+           stamped with when it landed and who committed it. Clicking one loads that
+           version's code without leaving the chat, and — when this thread is the one
+           that built it — scrolls back to the message that did. -->
       <WidgetsVersionRail
         v-if="history.length"
         :history="history"
         :active-version-id="activeVersionId"
+        :jumpable-ids="jumpableVersionIds"
         @select="onLoadVersion"
       />
     </div>
@@ -1108,6 +1150,32 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 @keyframes chat-caret-blink {
   to {
     opacity: 0;
+  }
+}
+
+/* Where a rail jump landed. A ring rather than a background wash: it has to read on
+   both the user bubble (primary tint) and the assistant bubble (neutral) without
+   recolouring either. Fades itself out, so nothing has to clean up the styling. */
+.message-flash {
+  border-radius: 0.85rem;
+  animation: message-flash 1.6s ease-out;
+}
+
+@keyframes message-flash {
+  0%,
+  55% {
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+/* Respect a user who has asked the OS for less motion: keep the cue, drop the pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .message-flash {
+    animation-duration: 0.01s;
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 40%, transparent);
   }
 }
 
