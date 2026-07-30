@@ -61,7 +61,7 @@ function createWidget() {
             variant="ghost"
             size="xs"
             square
-            class="opacity-0 transition-opacity group-hover:opacity-100"
+            class="opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
             :aria-label="$t('library.deleteLink')"
             @click="removeLink(l.id)"
           />

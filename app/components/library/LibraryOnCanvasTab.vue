@@ -203,7 +203,7 @@ function headerDropClass(key: string): string {
           variant="ghost"
           size="3xs"
           square
-          class="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/wshead:opacity-100"
+          class="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/wshead:opacity-100 pointer-coarse:opacity-100"
           :aria-label="$t('library.renameWorksheet')"
           @click.stop="startRename(`ws:${ws.workspaceId}`)"
         />
@@ -254,7 +254,7 @@ function headerDropClass(key: string): string {
               variant="ghost"
               size="3xs"
               square
-              class="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/schead:opacity-100"
+              class="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/schead:opacity-100 pointer-coarse:opacity-100"
               :aria-label="$t('library.renameScreen')"
               @click.stop="startRename(screen.dashboardId)"
             />
@@ -284,7 +284,7 @@ function headerDropClass(key: string): string {
                   variant="ghost"
                   size="xs"
                   square
-                  class="opacity-0 transition-opacity group-hover:opacity-100"
+                  class="opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
                   :aria-label="$t('library.locateWidget')"
                   @click="locate(ws.workspaceId, screen.dashboardId, w)"
                 />
@@ -294,7 +294,7 @@ function headerDropClass(key: string): string {
                   variant="ghost"
                   size="xs"
                   square
-                  :class="w.hidden ? '' : 'opacity-0 transition-opacity group-hover:opacity-100'"
+                  :class="w.hidden ? '' : 'opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100'"
                   :aria-label="w.hidden ? $t('library.showWidget') : $t('library.hideWidget')"
                   @click="toggleWidgetHidden(screen.dashboardId, w.widgetId)"
                 />

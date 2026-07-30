@@ -10,6 +10,7 @@ import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widg
 import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -149,9 +150,10 @@ async function onPublish(meta: ShareMeta) {
   if (!entry) return
   const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
   const connectors = detectWidgetConnectors(code)
-  const { result, error } = await publish({
-    kind: 'widget',
-    payload: {
+  // Projected to exactly what the author chose to publish — the head alone or the
+  // whole rail, with or without the conversation. What isn't ticked never leaves.
+  const payload = publishWidgetArtifact(
+    {
       kind: 'widget',
       title: entry.title,
       versions: entry.versions,
@@ -159,8 +161,20 @@ async function onPublish(meta: ShareMeta) {
       connectors,
       description: meta.description,
       category: meta.category,
-      tags: meta.tags
+      tags: meta.tags,
+      ...(entry.lineage ? { lineage: entry.lineage } : {}),
+      ...(entry.ancestry?.length ? { history: entry.ancestry } : {}),
+      ...(entry.chat?.length ? { chat: entry.chat } : {})
     },
+    meta.scope
+  )
+  if (!payload) {
+    notify({ level: 'error', title: t('marketplace.publish.failed') })
+    return
+  }
+  const { result, error } = await publish({
+    kind: 'widget',
+    payload,
     description: meta.description,
     category: meta.category,
     subcategory: meta.subcategory,
@@ -329,7 +343,7 @@ function createWidget() {
                 variant="ghost"
                 size="xs"
                 square
-                class="opacity-0 transition-opacity group-hover:opacity-100"
+                class="opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
                 :aria-label="$t('library.deleteSavedWidget')"
                 @click.stop="pendingDelete = entry"
               />
@@ -393,6 +407,8 @@ function createWidget() {
     :origin-is-mine="originIsMine"
     :saved-wallet="savedWallet"
     :publishing="publishing"
+    :version-count="publishTarget?.versions.length ?? 0"
+    :chat-count="publishTarget?.chat?.length ?? 0"
     @publish="onPublish"
   />
 </template>
