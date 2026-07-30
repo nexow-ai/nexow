@@ -17,7 +17,15 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
-import { sealSecret, openSecret, isSealed, type SealedValue } from '~/utils/security/deviceVault'
+import {
+  sealSecret,
+  openSecret,
+  isSealed,
+  resealToActive,
+  isVaultLockedSync,
+  VaultLockedError,
+  type SealedValue
+} from '~/utils/security/deviceVault'
 import { isCloudMode } from '~/sync/mode'
 import {
   hydrateVaultCache,
@@ -72,6 +80,13 @@ function db(): Promise<IDBPDatabase> {
 
 export async function getSecret(name: string): Promise<string | undefined> {
   if (isCloudMode()) {
+    // App Lock: cloud secrets come from the SERVER vault under the session
+    // cookie, so no device key gates them — this check is what stops a locked
+    // app from re-fetching plaintext keys (and re-filling the cache the lock
+    // just cleared). It refuses rather than awaiting the unlock gate: boot runs
+    // through here, and a blocking read would hang the app before the keypad
+    // could render. Absent-while-locked matches the dead-vault behavior below.
+    if (isVaultLockedSync()) return undefined
     // A dead vault reads as absent (matching the undecryptable-key behavior
     // below) — never throw up through the AI init path, never wipe anything.
     try {
@@ -162,6 +177,24 @@ export async function sealLegacySecrets(): Promise<void> {
   }
 }
 
+/** App-lock key rotation: re-seal every stored secret under the ACTIVE device
+ *  key (see utils/security/appLock). Row-level failures are tolerated — an
+ *  unopenable row was already dead and stays untouched — but a dead DB throws so
+ *  the rotation keeps the retired key instead of orphaning this store. Legacy
+ *  plaintext rows get sealed on the way through, same as sealLegacySecrets. */
+export async function resealSecretsAtRest(): Promise<void> {
+  const database = await db()
+  for (const k of await database.getAllKeys(STORE)) {
+    try {
+      const raw = await database.get(STORE, k)
+      const next = isSealed(raw) ? await resealToActive(raw) : typeof raw === 'string' ? await sealSecret(raw) : null
+      if (next && next !== raw) await database.put(STORE, next, k)
+    } catch (err) {
+      console.warn('[nexow] could not re-seal stored secret', k, err)
+    }
+  }
+}
+
 // Backup export/import (SCALABILITY_FINDINGS #27). These are secrets (the BYOK
 // Anthropic key), so the bundle only includes them when the user opts in. The
 // bundle carries PLAINTEXT: the at-rest device key is non-exportable and would be
@@ -169,6 +202,9 @@ export async function sealLegacySecrets(): Promise<void> {
 // (passphrase for a backup file, server vault for cloud sync) re-protects it.
 export async function exportSecrets(): Promise<{ name: string; value: string }[]> {
   if (isCloudMode()) {
+    // Exporting is the one path that would hand plaintext keys straight out, so
+    // a locked vault aborts LOUDLY here rather than quietly returning none.
+    if (isVaultLockedSync()) throw new VaultLockedError()
     // THROWS on a dead vault (unlike getSecret): a backup / privacy-mode move
     // that silently dropped the BYOK key must abort, not pose as complete.
     await hydrateVaultCache()

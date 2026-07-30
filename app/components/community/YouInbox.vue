@@ -9,8 +9,10 @@ import { notify } from '~/utils/notify'
 import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
 import type { Database } from '~/types/database.types'
 import type { CommunityNotification } from '~/types/profileFeed'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const supabase = useSupabaseClient<Database>()
 const auth = useAuth()
 const store = useCommunityNotifications()
@@ -77,20 +79,6 @@ function iconFor(type: CommunityNotification['type']): string {
   if (type === 'comment') return 'i-lucide-message-circle'
   if (type === 'reply') return 'i-lucide-reply'
   return 'i-lucide-at-sign'
-}
-
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString()
 }
 
 // --- inline reply (one editor open at a time) -------------------------------

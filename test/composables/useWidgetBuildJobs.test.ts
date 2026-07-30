@@ -77,8 +77,28 @@ describe('useWidgetBuildJobs', () => {
     await flush()
     expect(client.from).toHaveBeenCalledWith('widget_build_jobs')
     expect(state.queries[0]?.filters).toMatchObject({ user_id: 'user-1' })
-    expect(client.channel).toHaveBeenCalledWith('widget-builds:user-1')
+    expect(client.channel).toHaveBeenCalledWith(expect.stringMatching(/^widget-builds:user-1:/))
     expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1', status: 'running', phase: 'writing' })
+  })
+
+  it('gives every subscribe its own channel topic', async () => {
+    // removeChannel is fire-and-forget, so re-subscribing under a FIXED topic
+    // collided with the channel still tearing down — which is why this feed could
+    // never recover from a dropped socket. The suffix is what prevents that, so
+    // assert the property (each topic is new) rather than the counter's current
+    // value: that is a module-level sequence no test resets, and pinning it makes
+    // this assertion depend on how many subscribes happened to run before it.
+    const { start, stop } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    stop()
+    start('user-1')
+    await flush()
+
+    const topics = client.channel.mock.calls.map(([topic]) => topic)
+    expect(topics).toHaveLength(2)
+    expect(new Set(topics).size).toBe(2)
+    for (const topic of topics) expect(topic).toMatch(/^widget-builds:user-1:/)
   })
 
   it('stop tears the channel down and clears the mirror', async () => {

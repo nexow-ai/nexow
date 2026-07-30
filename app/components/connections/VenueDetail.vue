@@ -58,6 +58,10 @@ const fields = props.venue.auth?.fields ?? []
 // A venue that collects an API key shows the connect/manage UI — even when data
 // is keyless (Binance serves public charts without a key but needs one to trade).
 const needsApiKey = fields.some((f) => f.key === 'apiKey')
+// A venue that collects ANY field shows the form: keyless social venues (Reddit,
+// Bluesky, Mastodon, StockTwits) have no apiKey but take optional defaults (a
+// subreddit, a handle, an instance) that only a stored connection can carry.
+const showConnectForm = fields.length > 0
 const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
 const showConnectionLabel = computed(() => props.venue.kind !== 'service')
@@ -415,10 +419,10 @@ async function onAdd() {
         {{ $t('connections.detail.publicNoKey') }}
       </div>
 
-      <!-- Venues that collect credentials show the connect/manage UI. For a
-           keyless venue (Binance) this sits alongside the public-data note above:
-           public charts need no key, trading does. -->
-      <template v-if="needsApiKey">
+      <!-- Venues that collect credentials — or any optional defaults — show the
+           connect/manage UI. For a keyless venue (Binance) this sits alongside the
+           public-data note above: public charts need no key, trading does. -->
+      <template v-if="showConnectForm">
       <!-- Existing accounts -->
       <div class="flex flex-col gap-1.5">
         <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">

@@ -20,18 +20,10 @@ export interface UserTheme {
   prefs: AppearancePrefs
 }
 
-/** A shared theme from the community marketplace with author info and install status. */
-export interface SharedTheme {
-  id: string
-  profileId: string
-  name: string
-  description: string | null
-  prefs: AppearancePrefs
-  installCount: number
-  createdAt: string
-  authorUsername: string
-  authorDisplayName: string
-  authorAvatarUrl: string | null
-  isInstalled: boolean
-}
+// A community theme used to be its own thing (`shared_themes`, its own cards, its
+// own install path). Themes are now ordinary marketplace assets — same catalogue,
+// same lineage, same option to carry a price — so the shape that described one
+// lives in app/marketplace/themeAssets.ts (ThemeAssetArtifact) instead. The
+// shared_themes TABLE is retained for its data, which the paid-marketplace
+// migration backfilled into marketplace_assets.
 

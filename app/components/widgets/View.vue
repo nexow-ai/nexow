@@ -67,10 +67,16 @@ const widgetVisible = useWidgetVisible()
 
 // Locking forces the widget back to its running view, so unlocking later doesn't
 // drop the user straight into the prompt editor they were in when they locked.
+//
+// UNlocking re-checks for a conversation. While locked, maybeRestoreConversation
+// declines (the prompt panel is the editor and the template won't render it), so a
+// thread another device started during that time went unseen — and nothing would ask
+// again, leaving a widget that looks empty on this device forever.
 watch(
   () => props.isLocked,
   (locked) => {
     if (locked && viewMode.value === 'prompt') view.set(props.widget.id, 'ui')
+    if (!locked) void maybeRestoreConversation()
   }
 )
 
@@ -212,6 +218,11 @@ function maybeRestoreWelcome() {
 // (1000ms), so the box always mounted first. It is now also driven by the watcher below
 // and by the remote-change handler, so "this widget has something to show" is derived
 // state rather than a lucky mount.
+// Locked widgets stay out: the prompt panel IS the editor, and the template refuses to
+// render it while locked (see `viewMode === 'prompt' && !isLocked` below), so flipping
+// the view would only desync state from what is on screen. The cost is that a
+// conversation arriving from another device is invisible until the user unlocks — which
+// is why unlocking re-runs this (see the isLocked watcher above).
 async function maybeRestoreConversation() {
   if (props.isLocked || activeCode.value || viewMode.value === 'prompt') return
   // Adopt the stored thread into shared state BEFORE flipping the view. The order

@@ -28,17 +28,36 @@ const emit = defineEmits<{
   toggleAllPrompt: []
   minimize: []
   toggleMaximize: []
+  rerender: []
   remove: []
   toggleLock: []
 }>()
+
+// Mirrors the free widget header: one turn of the icon as the receipt that every
+// member's sandbox was re-booted.
+const spinning = ref(false)
+let spinTimer: ReturnType<typeof setTimeout> | null = null
+
+function onRerender() {
+  emit('rerender')
+  spinning.value = true
+  if (spinTimer) clearTimeout(spinTimer)
+  spinTimer = setTimeout(() => { spinning.value = false; spinTimer = null }, 620)
+}
+
+onBeforeUnmount(() => {
+  if (spinTimer) clearTimeout(spinTimer)
+})
 </script>
 
 <template>
   <div
-    class="flex shrink-0 touch-none select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
+    class="no-callout flex shrink-0 select-none items-center justify-between gap-1 overflow-hidden border-b bg-default/60 px-2 transition-all duration-300 ease-in-out"
     :class="[
       group.headerHidden ? 'pointer-events-none h-0 border-transparent opacity-0' : 'h-7 border-default/70 opacity-100',
-      isLocked || maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      // Only claim the touch when the box can actually be dragged — see the same
+      // note in DashboardWidgetBoxHeader.
+      isLocked || maximized ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
     @transitionend.self="emit('settled')"
@@ -77,6 +96,21 @@ const emit = defineEmits<{
     </div>
 
     <div class="flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/box:opacity-100 pointer-coarse:opacity-100">
+      <!-- Re-boot every member's sandbox with its current code. -->
+      <UTooltip :text="$t('widget.rerenderGroup')">
+        <UButton
+          icon="i-lucide-refresh-cw"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :class="spinning ? 'group-rerender-spin' : ''"
+          :disabled="allPrompt"
+          :aria-label="$t('widget.rerenderGroup')"
+          @pointerdown.stop
+          @click="onRerender"
+        />
+      </UTooltip>
       <UTooltip v-if="!isLocked && isJoin" :text="group.layout === 'mosaic' ? $t('widget.switchToTabs') : $t('widget.mosaic')">
         <UButton
           icon="i-lucide-layout-grid"
@@ -139,3 +173,26 @@ const emit = defineEmits<{
     </div>
   </div>
 </template>
+
+<style scoped>
+.group-rerender-spin :deep(.iconify),
+.group-rerender-spin :deep(span[class*='i-lucide']) {
+  animation: group-rerender-spin 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes group-rerender-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-rerender-spin :deep(.iconify),
+  .group-rerender-spin :deep(span[class*='i-lucide']) {
+    animation: none;
+  }
+}
+</style>

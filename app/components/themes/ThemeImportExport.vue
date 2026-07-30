@@ -4,7 +4,10 @@
 // it as a named theme, cap permitting). A theme's JSON is one self-contained
 // config — both light + dark ThemeDefs plus the structural settings.
 import {
-  useAppearance, canonicalLook, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES, GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS
+  useAppearance, canonicalLook, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES,
+  GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS, LETTER_SPACINGS, ELEVATIONS, GLASS_LEVELS,
+  CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, CANVAS_VIGNETTES, AURORA_MOTIONS,
+  WIDGET_SURFACES, WIDGET_HOVERS, PANEL_GLASS, SPLASH_LOADERS
 } from '~/composables/settings/useAppearance'
 import { MAX_THEMES } from '~/themes/contract'
 import { exportAppearance, importAppearance } from '~/utils/appearance/appearancePresets'
@@ -12,6 +15,8 @@ import { isHex } from '~/utils/appearance/colorRamp'
 
 const { prefs, userThemes, editingThemeId, applyUserTheme, addUserTheme } = useAppearance()
 const { t } = useI18n({ useScope: 'global' })
+const { saveFile } = useFilePicker()
+const { launchedFile, claimLaunchedFile } = useLaunchedFile()
 
 const activeUserTheme = computed(() => userThemes.value.find(ut => ut.id === prefs.value.activePreset) ?? null)
 
@@ -41,14 +46,17 @@ async function copyJson() {
   }
   catch { ioError.value = t('themes.io.clipboardUnavailable') }
 }
-function downloadJson() {
+async function downloadJson() {
   const safe = (ioName.value.trim() || 'nexow-theme').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
-  const url = URL.createObjectURL(new Blob([ioText.value], { type: 'application/json' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${safe}.json`
-  a.click()
-  URL.revokeObjectURL(url)
+  // Save dialog on desktop Chromium, plain download elsewhere (useFilePicker).
+  // Themes are shared far more often than backups, so landing them somewhere the
+  // user chose — next to the others — matters more here than the file count.
+  await saveFile(ioText.value, {
+    suggestedName: `${safe}.json`,
+    mimeType: 'application/json',
+    extensions: ['.json'],
+    pickerId: 'nexow-theme'
+  })
 }
 // Parse + sanitise the JSON in the box. Sets ioError on failure, and ioNote with
 // the count of fields the importer had to repair (so nothing is dropped silently).
@@ -79,6 +87,22 @@ function saveOrApply() {
   if (!ioNote.value) ioOpen.value = false
 }
 function pickFile() { fileInput.value?.click() }
+
+// A theme file opened from the OS ("Open with Nexow" → the launch plugin routed
+// it here). Lands in the editor, applied live, exactly as if it had been picked
+// from the file dialog — including the pre-filled name, so one click saves it.
+watch(launchedFile, () => {
+  const file = claimLaunchedFile('theme')
+  if (!file) return
+  ioOpen.value = true
+  ioText.value = file.text
+  if (!ioName.value.trim()) ioName.value = file.name.replace(/\.json$/i, '')
+  const next = parseText()
+  if (!next) return
+  next.mode = prefs.value.mode
+  prefs.value = next
+  editingThemeId.value = null
+}, { immediate: true })
 // Import a .json from the filesystem: load it into the editor and apply it. Give
 // it a name and hit Save to keep it in the library.
 async function importFile(e: Event) {
@@ -102,7 +126,8 @@ function isValidAccent(a: any): boolean {
   return !!a && typeof a === 'object'
     && ((a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name))
       || (a.type === 'custom' && isHex(a.hex))
-      || (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name)))
+      || (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name))
+      || (a.type === 'customGradient' && isHex(a.from) && isHex(a.to)))
 }
 // Count fields present in the file but not a legal value (what the importer had
 // to drop), so the note above is honest about what changed.
@@ -117,6 +142,17 @@ function countInvalid(parsed: any): number {
   if (bad(parsed.logo, LOGOS)) n++
   if (bad(parsed.fonts?.sans, SANS_FONTS)) n++
   if (bad(parsed.fonts?.mono, MONO_FONTS)) n++
+  if (bad(parsed.letterSpacing, LETTER_SPACINGS)) n++
+  if (bad(parsed.elevation, ELEVATIONS)) n++
+  if (bad(parsed.glass, GLASS_LEVELS)) n++
+  if (bad(parsed.canvasPattern, CANVAS_PATTERNS)) n++
+  if (bad(parsed.canvasPatternScale, CANVAS_PATTERN_SCALES)) n++
+  if (bad(parsed.canvasVignette, CANVAS_VIGNETTES)) n++
+  if (bad(parsed.auroraMotion, AURORA_MOTIONS)) n++
+  if (bad(parsed.widgetSurface, WIDGET_SURFACES)) n++
+  if (bad(parsed.widgetHover, WIDGET_HOVERS)) n++
+  if (bad(parsed.panelGlass, PANEL_GLASS)) n++
+  if (bad(parsed.splashLoader, SPLASH_LOADERS)) n++
   for (const k of ['light', 'dark'] as const) {
     const t = parsed.themes?.[k]
     if (!t || typeof t !== 'object') continue

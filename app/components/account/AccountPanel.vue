@@ -1,14 +1,13 @@
 <script setup lang="ts">
-// The account side panel shell: header + the Reputation / Usage / Plans tab bar
-// and the active tab body (mirrors LibraryPanel). Security lives in Settings;
-// the editable profile lives in Community → You.
-import type { AccountPanelTab } from '~/composables/ui-chrome/useAccount'
+// The account side panel shell: header + Reputation / Usage / Notices / Packs /
+// Plans tab bar and the active tab body (mirrors LibraryPanel). Security lives
+// in Settings; the editable profile lives in Community → You.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
 
-const { accountOpen, accountTabRequest } = useAccount()
+const { accountOpen, accountTab, accountTabRequest } = useAccount()
 const { openCommunityTab } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
@@ -17,7 +16,8 @@ const auth = useAuth()
 
 // Messages (DMs + relations) moved to Community → Messages; its singletons are
 // wired by CommunityPanel now.
-const tab = ref<AccountPanelTab>('reputation')
+// Shared with useAccount so `/?account=plans` can both drive and read it.
+const tab = accountTab
 
 // Outside surfaces can request a specific tab while opening the panel.
 watch(accountTabRequest, (req) => {
@@ -70,6 +70,7 @@ const tabItems = computed(() => [
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
+  { value: 'tokenPacks', label: t('account.tabTokenPacks'), icon: 'i-lucide-package' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
@@ -143,6 +144,7 @@ const tabItems = computed(() => [
         <AccountReputationTab v-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />
+        <AccountTokenPacksTab v-else-if="tab === 'tokenPacks'" />
         <AccountPlansTab v-else />
       </div>
     </div>

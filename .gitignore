@@ -68,4 +68,8 @@ package-lock.json
 yarn.lock
 
 .tmp
+
+# Supabase CLI local link/cache (schema lives in supabase/migrations/*.sql only).
 supabase/.temp
+# Created when the CLI is run from the wrong cwd — not part of the repo.
+supabase/migrations/supabase/

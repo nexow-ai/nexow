@@ -4,6 +4,8 @@ import type { Candle, DataParams } from '~/connections/contract'
 import {
   hubHistory,
   hubSubscribe,
+  hubLock,
+  hubUnlock,
   resetDataHub,
   dataHubStreamCount,
   type HubProvider
@@ -250,5 +252,127 @@ describe('visibility pause', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(s.unsubs[0]).not.toHaveBeenCalled()
     expect(s.opens.length).toBe(1)
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// App Lock: a locked app must not keep talking to venues on the user's behalf.
+//
+// The hub is the one place that keeps upstreams alive independently of any widget —
+// ref-counted by stream key, with the resolved ProviderConnection captured in the
+// entry — so locking the glass would otherwise leave authenticated sockets streaming
+// behind it. Modelled on the hidden-tab pause rather than a teardown: entries and
+// subscribers survive, so unlocking resumes without widgets having to remount.
+// ---------------------------------------------------------------------------------
+
+describe('hubLock / hubUnlock', () => {
+  it('closes live upstreams but keeps the subscriptions', () => {
+    const s = makeStreamProvider()
+    const cb = vi.fn()
+    hubSubscribe(s.provider, PARAMS, null, cb)
+    expect(s.opens.length).toBe(1)
+
+    hubLock()
+    expect(s.unsubs[0]).toHaveBeenCalled()
+    // The entry survives — a teardown would strand the widget's unsub handle.
+    expect(dataHubStreamCount()).toBe(1)
+
+    hubUnlock()
+    expect(s.opens.length).toBe(2)
+  })
+
+  it('does not replay a pre-lock candle to someone who joins after unlock', () => {
+    const s = makeStreamProvider()
+    hubSubscribe(s.provider, PARAMS, null, vi.fn())
+    s.tick(CANDLE)
+
+    hubLock()
+    hubUnlock()
+
+    // Late joiners are normally replayed the last candle so they aren't blank until
+    // the next tick. That candle predates the lock, so replaying it would show venue
+    // data captured before the glass went up.
+    const late = vi.fn()
+    hubSubscribe(s.provider, PARAMS, null, late)
+    expect(late).not.toHaveBeenCalled()
+  })
+
+  it('refuses a NEW subscribe an upstream while locked, and opens it on unlock', () => {
+    const s = makeStreamProvider()
+    hubLock()
+    hubSubscribe(s.provider, PARAMS, null, vi.fn())
+
+    // The subscription is recorded, but nothing reaches the venue.
+    expect(dataHubStreamCount()).toBe(1)
+    expect(s.opens.length).toBe(0)
+
+    hubUnlock()
+    expect(s.opens.length).toBe(1)
+  })
+
+  it('refuses history — including the keyless case — while locked', async () => {
+    const provider: HubProvider = {
+      id: 'binance',
+      fetchHistory: vi.fn(async () => [CANDLE]),
+      subscribe: () => vi.fn()
+    }
+    hubLock()
+    await expect(hubHistory(provider, PARAMS, null)).rejects.toThrow(/locked/i)
+    expect(provider.fetchHistory).not.toHaveBeenCalled()
+
+    hubUnlock()
+    await expect(hubHistory(provider, PARAMS, null)).resolves.toEqual([CANDLE])
+  })
+
+  it('drops the TTL history cache, which needs no upstream to be readable', async () => {
+    const provider: HubProvider = {
+      id: 'binance',
+      fetchHistory: vi.fn(async () => [CANDLE]),
+      subscribe: () => vi.fn()
+    }
+    await hubHistory(provider, PARAMS, null)
+    expect(provider.fetchHistory).toHaveBeenCalledTimes(1)
+    // Proof it WAS cached: a second call inside the TTL doesn't re-fetch.
+    await hubHistory(provider, PARAMS, null)
+    expect(provider.fetchHistory).toHaveBeenCalledTimes(1)
+
+    hubLock()
+    hubUnlock()
+    await hubHistory(provider, PARAMS, null)
+    expect(provider.fetchHistory).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not fight the hidden-tab pause', async () => {
+    let handler: (() => void) | null = null
+    const doc = {
+      hidden: false,
+      addEventListener: (type: string, h: () => void) => {
+        if (type === 'visibilitychange') handler = h
+      },
+      removeEventListener: () => {},
+      fire: () => handler?.()
+    }
+    ;(globalThis as { document?: unknown }).document = doc
+
+    const s = makeStreamProvider()
+    hubSubscribe(s.provider, PARAMS, null, vi.fn())
+    expect(s.opens.length).toBe(1)
+
+    // Background the tab past the grace window, THEN lock.
+    doc.hidden = true
+    doc.fire()
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(s.unsubs[0]).toHaveBeenCalledTimes(1)
+
+    hubLock()
+    // Unlocking while the tab is still hidden must not re-open sockets the
+    // background pause is meant to keep closed.
+    hubUnlock()
+    expect(s.opens.length).toBe(1)
+
+    // Coming back to a visible, unlocked tab does re-open.
+    doc.hidden = false
+    doc.fire()
+    expect(s.opens.length).toBe(2)
   })
 })

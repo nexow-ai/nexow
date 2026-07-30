@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { defineComponent } from 'vue'
 import LibraryPanel from '~/components/library/LibraryPanel.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
@@ -10,11 +11,22 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 // larger units the marketplace publishes. With a fresh store every tab shows a
 // welcome panel with a create action.
 describe('LibraryPanel', () => {
-  const tabButton = (wrapper: Awaited<ReturnType<typeof mountSuspended>>, label: string) =>
+  async function mountLibrary(tab: 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' | 'links' = 'on-canvas') {
+    const Host = defineComponent({
+      components: { LibraryPanel },
+      setup() {
+        useWidgetLibrary().libraryTab.value = tab
+      },
+      template: '<LibraryPanel />'
+    })
+    return mountSuspended(Host)
+  }
+
+  const tabButton = (wrapper: Awaited<ReturnType<typeof mountLibrary>>, label: string) =>
     wrapper.find(`button[aria-label="${label}"]`)
 
   it('renders the six tabs and the On canvas welcome panel by default', async () => {
-    const wrapper = await mountSuspended(LibraryPanel)
+    const wrapper = await mountLibrary()
     expect(tabButton(wrapper, 'On canvas').exists()).toBe(true)
     expect(tabButton(wrapper, 'Library').exists()).toBe(true)
     expect(tabButton(wrapper, 'Groups').exists()).toBe(true)
@@ -26,7 +38,7 @@ describe('LibraryPanel', () => {
   })
 
   it('switches to the Library, Groups, Screens, Workspaces and Links welcome panels', async () => {
-    const wrapper = await mountSuspended(LibraryPanel)
+    const wrapper = await mountLibrary()
 
     await tabButton(wrapper, 'Library').trigger('click')
     expect(wrapper.text()).toContain('Your widget library')
@@ -45,7 +57,7 @@ describe('LibraryPanel', () => {
   })
 
   it('shows welcome panels with create actions when there are no widgets', async () => {
-    const wrapper = await mountSuspended(LibraryPanel)
+    const wrapper = await mountLibrary()
     expect(wrapper.text()).toContain('Widgets on your canvas')
 
     await tabButton(wrapper, 'Library').trigger('click')
@@ -61,21 +73,25 @@ describe('LibraryPanel', () => {
     addWidget(d.id)
     const widget = d.widgets[d.widgets.length - 1]!
 
-    const wrapper = await mountSuspended(LibraryPanel)
+    const wrapper = await mountLibrary()
     expect(wrapper.text()).toContain(widget.title)
     expect(wrapper.text()).toContain(d.name)
     expect(wrapper.text()).not.toContain('Widgets on your canvas')
   })
 
   it('closes the panel via the x button by setting libraryOpen false', async () => {
-    const { libraryOpen } = useWidgetLibrary()
-    libraryOpen.value = true
-
-    const wrapper = await mountSuspended(LibraryPanel)
+    const Host = defineComponent({
+      components: { LibraryPanel },
+      setup() {
+        useWidgetLibrary().libraryOpen.value = true
+      },
+      template: '<LibraryPanel />'
+    })
+    const wrapper = await mountSuspended(Host)
     const closeBtn = wrapper.find('button[aria-label="Close widgets"]')
     expect(closeBtn.exists()).toBe(true)
 
     await closeBtn.trigger('click')
-    expect(libraryOpen.value).toBe(false)
+    expect(useWidgetLibrary().libraryOpen.value).toBe(false)
   })
 })

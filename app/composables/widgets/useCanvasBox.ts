@@ -59,6 +59,15 @@ export function useCanvasBox(opts: {
   edgeAutoScroll?: (clientY: number) => void
   /** Commit a reflow swap drop (trade rects with `targetId`). */
   onSwap?: (targetId: string) => void
+  /** Drag-onto-the-chrome move (free widgets only — a group owns its members'
+   *  layout, so it has nowhere to teleport to). See useWidgetTeleport. */
+  teleport?: {
+    begin: () => void
+    move: (clientX: number, clientY: number) => void
+    hovering: () => boolean
+    drop: () => boolean
+    cancel: () => void
+  }
   onUpdate: (patch: Partial<Widget>) => void
   onResize: (size: { w: number; h: number; fromLeft?: boolean; fromTop?: boolean }) => void
   onDragStart: () => void
@@ -81,6 +90,8 @@ export function useCanvasBox(opts: {
   cursor: Ref<string>
   dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
+  /** Abort the active gesture without committing (long-press takeover). */
+  cancelGesture: () => void
 } {
   // Pixel geometry derived from fractional storage + the live canvas size.
   const px = computed<PxRect>(() => {
@@ -122,9 +133,12 @@ export function useCanvasBox(opts: {
     return px.value
   }
 
-  // Already as small as minimize will go (ignore sub-pixel noise).
+  // Already as small as minimize will go (ignore sub-pixel noise). While
+  // reflowing the flow owns the width — every box spans its row — so height is
+  // the only axis that can still shrink, and the only one that counts here.
   const isMinimized = computed(() => {
     const v = visiblePx()
+    if (opts.reflow?.()) return v.h <= MIN_PX.h + 0.5
     return v.w <= MIN_PX.w + 0.5 && v.h <= MIN_PX.h + 0.5
   })
 
@@ -141,17 +155,18 @@ export function useCanvasBox(opts: {
     if (wasMaximized) maximized.value = false
 
     const current = visiblePx(wasMaximized)
-    if (current.w <= MIN_PX.w + 0.5 && current.h <= MIN_PX.h + 0.5) return
+    if (opts.reflow?.() ? current.h <= MIN_PX.h + 0.5 : current.w <= MIN_PX.w + 0.5 && current.h <= MIN_PX.h + 0.5) return
 
     const nextW = Math.max(MIN_PX.w, Math.round(current.w / 2))
     const nextH = Math.max(MIN_PX.h, Math.round(current.h / 2))
-    const reflowing = !!opts.reflow?.()
-    // While reflowing, height is measured against the shared flow ref height;
-    // width still uses the live canvas so the stored fw round-trips once free.
-    opts.onUpdate({
-      fw: nextW / cw,
-      fh: nextH / (reflowing ? flowRefHeight(ch) : ch)
-    })
+    // Reflowing, the flow owns the width and the canvas fractions belong to the
+    // desktop, so minimize does what the bottom grip does — shrink the box's
+    // phone-side height and nothing else.
+    if (opts.reflow?.()) {
+      opts.onUpdate({ mobileFh: nextH / flowRefHeight(ch) })
+      return
+    }
+    opts.onUpdate({ fw: nextW / cw, fh: nextH / ch })
   }
 
   // Geometry transition finished — drop the elevation once fully restored.
@@ -173,7 +188,7 @@ export function useCanvasBox(opts: {
   // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
   // While reflowing, the composable swaps in the reflow-native gestures instead
   // (swap drag + bottom-edge height resize).
-  const { interacting, cursor, dragOffset, start } = useWidgetDrag({
+  const { interacting, cursor, dragOffset, start, cancel } = useWidgetDrag({
     widgetId: opts.id,
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
@@ -185,6 +200,7 @@ export function useCanvasBox(opts: {
     toContentPoint: opts.toContentPoint,
     edgeAutoScroll: opts.edgeAutoScroll,
     onSwap: opts.onSwap,
+    teleport: opts.teleport,
     allowXScroll: opts.allowXScroll,
     allowYScroll: opts.allowYScroll,
     pushNeighbors: opts.pushNeighbors,
@@ -210,6 +226,7 @@ export function useCanvasBox(opts: {
     interacting,
     cursor,
     dragOffset,
-    start
+    start,
+    cancelGesture: cancel
   }
 }

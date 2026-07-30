@@ -152,9 +152,11 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
     stop()
     currentProfileId = id
 
+    // self: false — sendReaction/sendSticker already pushFloating locally for
+    // instant feedback; echoing the broadcast to the sender doubles every emoji.
     channel = supabase.channel(`profile-room:${id}`, {
       config: {
-        broadcast: { self: true, ack: false },
+        broadcast: { self: false, ack: false },
         presence: { key: auth.userId.value ?? `anon-${++channelSeq}` }
       }
     })

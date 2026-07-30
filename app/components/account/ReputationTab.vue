@@ -3,9 +3,12 @@
 // badges — GitHub-achievements style, three tiers per badge (bronze → silver →
 // gold), computed client-side from their own activity (useReputation). Signed
 // out it keeps the sign-in pitch the old Profile tab carried.
+import type { AchievementState, PrestigeState } from '~/utils/reputation'
+
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { summary, loading, error, load } = useReputation()
+const { showDetail } = useBadgeModal()
 
 watch(
   () => [auth.isAuthenticated.value, auth.userId.value] as const,
@@ -34,6 +37,37 @@ const TIER_VARIANTS = ['locked', 'bronze', 'silver', 'gold'] as const
 
 function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
   return TIER_VARIANTS[tier] ?? 'locked'
+}
+
+function tooltipFor(id: string): string {
+  return `${t(`account.reputation.achievements.${id}.title`)} — ${t(`account.reputation.achievements.${id}.desc`)}`
+}
+
+function openAchievement(badge: AchievementState) {
+  showDetail({
+    id: badge.id,
+    icon: badge.icon,
+    tier: badge.tier,
+    celebrating: false,
+    value: badge.value,
+    progress: badge.progress,
+    nextThreshold: badge.nextThreshold,
+    tiers: badge.tiers
+  })
+}
+
+function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
+  showDetail({
+    id: medal.id,
+    icon: medal.icon,
+    tier: medal.earned ? 3 : 0,
+    rare: kind === 'rare',
+    legendary: kind === 'legendary',
+    celebrating: false,
+    value: medal.value,
+    progress: medal.progress,
+    threshold: medal.threshold
+  })
 }
 </script>
 
@@ -97,12 +131,15 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
         <UTooltip
           v-for="(badge, index) in summary.achievements"
           :key="badge.id"
-          :text="t(`account.reputation.achievements.${badge.id}.desc`)"
+          :text="tooltipFor(badge.id)"
         >
-          <div
-            class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center"
+          <button
+            type="button"
+            class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-elevated/55 active:translate-y-0"
             :class="badge.tier === 0 ? 'badge--locked' : ''"
             :style="{ '--d': `${index * 45}ms` }"
+            :aria-label="`${t(`account.reputation.achievements.${badge.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
+            @click="openAchievement(badge)"
           >
             <AccountReputationHex :icon="badge.icon" :variant="tierVariant(badge.tier)" />
             <p class="text-[12px] font-semibold leading-tight" :class="badge.tier > 0 ? 'text-highlighted' : 'text-muted'">
@@ -131,9 +168,9 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
               </span>
             </template>
             <span v-else class="text-[10px] font-medium text-primary/80">
-              {{ t('account.reputation.maxTier') }}
+              {{ t('account.reputation.maxTiers') }}
             </span>
-          </div>
+          </button>
         </UTooltip>
       </div>
 
@@ -151,12 +188,15 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
         <UTooltip
           v-for="(medal, index) in summary.rare"
           :key="medal.id"
-          :text="t(`account.reputation.achievements.${medal.id}.desc`)"
+          :text="tooltipFor(medal.id)"
         >
-          <div
-            class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center"
+          <button
+            type="button"
+            class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-elevated/55 active:translate-y-0"
             :class="medal.earned ? 'badge--rare' : 'badge--locked'"
             :style="{ '--d': `${(summary.achievements.length + index) * 45}ms` }"
+            :aria-label="`${t(`account.reputation.achievements.${medal.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
+            @click="openPrestige(medal, 'rare')"
           >
             <AccountReputationHex :icon="medal.icon" :variant="medal.earned ? 'rare' : 'locked'" />
             <p class="text-[12px] font-semibold leading-tight" :class="medal.earned ? 'text-highlighted' : 'text-muted'">
@@ -176,7 +216,7 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
             <span v-else class="rare-earned text-[10px] font-medium">
               {{ t('account.reputation.rareUnlocked') }}
             </span>
-          </div>
+          </button>
         </UTooltip>
       </div>
 
@@ -194,12 +234,15 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
         <UTooltip
           v-for="(medal, index) in summary.legendary"
           :key="medal.id"
-          :text="t(`account.reputation.achievements.${medal.id}.desc`)"
+          :text="tooltipFor(medal.id)"
         >
-          <div
-            class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center"
+          <button
+            type="button"
+            class="badge flex w-full flex-col items-center gap-1.5 rounded-xl border border-default bg-elevated/30 px-2 py-3 text-center transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-elevated/55 active:translate-y-0"
             :class="medal.earned ? 'badge--legendary' : 'badge--locked'"
             :style="{ '--d': `${(summary.achievements.length + summary.rare.length + index) * 45}ms` }"
+            :aria-label="`${t(`account.reputation.achievements.${medal.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
+            @click="openPrestige(medal, 'legendary')"
           >
             <AccountReputationHex :icon="medal.icon" :variant="medal.earned ? 'legend' : 'locked'" />
             <p class="text-[12px] font-semibold leading-tight" :class="medal.earned ? 'text-highlighted' : 'text-muted'">
@@ -219,9 +262,12 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
             <span v-else class="legendary-earned text-[10px] font-medium">
               {{ t('account.reputation.legendaryUnlocked') }}
             </span>
-          </div>
+          </button>
         </UTooltip>
       </div>
+
+      <!-- Unlock history: notice-backed chronological moments -->
+      <AccountAchievementTimeline :summary="summary" class="pt-1" />
 
       <p class="px-1 pb-2 text-center text-[11px] leading-snug text-dimmed">
         {{ t('account.reputation.hint') }}
@@ -305,6 +351,10 @@ function tierVariant(tier: number): (typeof TIER_VARIANTS)[number] {
   .badge,
   .level-bar {
     animation: none;
+  }
+
+  .badge:hover {
+    transform: none;
   }
 }
 </style>

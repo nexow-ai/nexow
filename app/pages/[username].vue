@@ -10,6 +10,7 @@
 import { notify } from '~/utils/notify'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
+import { parseBoardLinkMeta } from '~/utils/community/boardLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
@@ -68,6 +69,72 @@ async function onFollow() {
   const { error } = await social.toggleFollow()
   if (error === 'notSignedIn') return openAuth('email')
   if (error) notify({ level: 'error', title: t('community.actions.followFailed') })
+}
+
+// --- connection request -----------------------------------------------------
+// The hero's Connect button is a view onto the shared requests store, so the
+// state is already right when the page opens (and stays right if the ask is
+// answered on another device — the store is live over Realtime).
+const connectionRequests = useConnectionRequests()
+const connectModalOpen = ref(false)
+const connectPending = ref(false)
+useConnectionRequestsLive()
+
+const outgoingRequest = computed(() => connectionRequests.outgoingTo(profileId.value))
+const incomingRequest = computed(() => connectionRequests.incomingFrom(profileId.value))
+
+// When a pending ask for this profile disappears (they accepted, or we
+// withdrew), re-read follow/canDm so Message unlocks without a reload.
+watch(outgoingRequest, (next, prev) => {
+  if (prev && !next && profileId.value) void social.reload()
+})
+
+// Mutual follow IS the connected state: canDm means they follow the viewer,
+// `following` means the viewer follows them. Both ⇒ contacts, DMs open, and
+// there is nothing left to request.
+const connectState = computed<'none' | 'pendingOut' | 'pendingIn' | 'connected'>(() => {
+  if (social.following.value && social.canDm.value) return 'connected'
+  if (outgoingRequest.value) return 'pendingOut'
+  if (incomingRequest.value) return 'pendingIn'
+  return 'none'
+})
+
+function onConnect() {
+  if (!auth.isAuthenticated.value) return openAuth('email')
+  connectModalOpen.value = true
+}
+
+async function onWithdrawConnect() {
+  const request = outgoingRequest.value
+  if (!request || connectPending.value) return
+  connectPending.value = true
+  const { error } = await connectionRequests.cancel(request)
+  connectPending.value = false
+  if (error === 'notSignedIn') return
+  if (error) notify({ level: 'error', title: t(`community.connect.errors.${error}`) })
+}
+
+async function onAcceptConnect() {
+  const request = incomingRequest.value
+  if (!request || connectPending.value) return
+  connectPending.value = true
+  const { error } = await connectionRequests.respond(request, true)
+  connectPending.value = false
+  if (error === 'notSignedIn') return
+  if (error) {
+    notify({ level: 'error', title: t(`community.connect.errors.${error}`) })
+    return
+  }
+  // Both follows just landed server-side: the viewer now follows this profile
+  // (its followers +1) and this profile now follows the viewer (its following
+  // +1). Re-read so Follow says "Following" and Message stops being disabled.
+  followersCount.value += 1
+  followingCount.value += 1
+  await social.reload()
+  notify({
+    level: 'success',
+    title: t('community.connect.accepted', { name: profile.value?.display_name || profile.value?.username || '' })
+  })
 }
 
 // Opens the floating Messages popup on this profile's chat, in place — no
@@ -262,7 +329,8 @@ const publicBoards = computed<BoardWithItems[]>(() =>
     board: entry.board,
     items: entry.items.map((item) => ({
       ...item,
-      artifact: item.kind === 'widget' ? parseWidgetArtifact(item.artifact) : null
+      artifact: item.kind === 'widget' ? parseWidgetArtifact(item.artifact) : null,
+      meta: item.kind === 'link' ? parseBoardLinkMeta(item.meta) : null
     }))
   }))
 )
@@ -489,9 +557,14 @@ useHead(() => ({
           :following="social.following.value"
           :follow-pending="social.pending.value"
           :can-dm="social.canDm.value"
+          :connect-state="connectState"
+          :connect-pending="connectPending"
           :avatar-uploading="avatarUploading"
           :banner-uploading="bannerUploading"
           @follow="onFollow"
+          @connect="onConnect"
+          @withdraw-connect="onWithdrawConnect"
+          @accept-connect="onAcceptConnect"
           @message="onMessage"
           @report="onReport"
           @block="blockConfirmOpen = true"
@@ -662,6 +735,15 @@ useHead(() => ({
       @follow-changed="onRelationFollowChanged"
     />
 
+    <CommunityConnectionRequestModal
+      v-if="profile"
+      v-model:open="connectModalOpen"
+      :profile-id="profileId"
+      :name="profile.display_name || profile.username || t('community.post.unnamed')"
+      :username="profile.username"
+      :avatar-url="profile.avatar_url"
+    />
+
     <UiConfirmModal
       :open="!!pendingDeletePost"
       :title="t('account.profile.feed.deleteConfirmTitle')"
@@ -679,6 +761,10 @@ useHead(() => ({
       confirm-icon="i-lucide-shield-ban"
       @confirm="onBlockConfirmed"
     />
+
+    <!-- Save-to-board picker: PostCard requests via useBoardPicker; must be
+         mounted on this surface the same way Community / feed pages do. -->
+    <CommunityBoardPickerModal />
 
     <AccountAuthModal />
   </main>

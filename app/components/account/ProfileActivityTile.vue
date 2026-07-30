@@ -16,6 +16,7 @@ import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVi
 import { notify } from '~/utils/notify'
 import type { Database } from '~/types/database.types'
 import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const props = withDefaults(defineProps<{
   item: ProfileActivityItem
@@ -38,6 +39,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ delete: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
 const showComments = ref(false)
@@ -143,20 +145,6 @@ const showPostQuote = computed(() =>
   props.item.activity_type === 'comment'
   || (props.item.activity_type === 'like' && !props.item.is_own_post)
 )
-
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString()
-}
 
 </script>
 
@@ -266,18 +254,35 @@ function relativeTime(value: string): string {
         :title="t('community.you.inbox.openPost')"
         @click="postModalId = item.post_id"
       >{{ item.post_body }}</p>
-      <button
+      <!-- Quoted widget post: the widget itself, running. A title chip said
+           nothing about what was shared — the whole point of a widget is what
+           it renders, so the sandbox goes here too, just smaller. -->
+      <div
         v-if="widgetArtifact"
-        type="button"
-        class="flex max-w-full items-center gap-1 text-xs text-muted transition-colors hover:text-highlighted"
-        :class="{ 'mt-1': item.post_body }"
-        :aria-label="t('account.profile.community.viewWidget')"
-        @click="widgetModalOpen = true"
+        class="overflow-hidden rounded-md border border-[color-mix(in_oklch,gray_40%,transparent)]"
+        :class="{ 'mt-1.5': item.post_body }"
       >
-        <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-primary" />
-        <span class="min-w-0 truncate">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
-        <UIcon name="i-lucide-maximize-2" class="size-3 shrink-0 text-dimmed" />
-      </button>
+        <div class="flex items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2 py-1">
+          <UIcon name="i-lucide-box" class="size-3 shrink-0 text-primary" />
+          <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
+          <UButton
+            icon="i-lucide-maximize-2"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            square
+            :aria-label="t('account.profile.community.viewWidget')"
+            :title="t('account.profile.community.viewWidget')"
+            @click="widgetModalOpen = true"
+          />
+        </div>
+        <CommunityWidgetPreview
+          :post-id="`quote:${item.activity_id}`"
+          :artifact="widgetArtifact"
+          class="h-[160px]"
+          compact
+        />
+      </div>
       <p v-else-if="isWidget && !item.post_body" class="flex items-center gap-1 text-xs text-muted">
         <UIcon name="i-lucide-box" class="size-3.5 text-primary" />{{ $t('account.profile.community.widget') }}
       </p>

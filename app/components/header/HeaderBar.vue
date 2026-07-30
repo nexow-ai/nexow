@@ -15,9 +15,26 @@ const { t } = useI18n({ useScope: 'global' })
 const { compact, brandMode, registerHeaderEl, reportChromeEls } = useHeaderResponsive()
 
 // On phones the workspace rail is hidden, so the brand logo doubles as the
-// workspace switcher: tapping it opens a popover listing the workspaces.
+// workspace switcher: tapping it opens a popover listing the workspaces. That
+// stays true in `account` brand mode — the rail has no other entry point on a
+// phone, and the account panel is one tap away on the right.
 const { isPhone } = usePanelBehavior()
 const workspacesOpen = ref(false)
+
+// `account` brand mode (Supporter/Sponsor): the corner shows your avatar and
+// opens the on-device account switcher. brandMode is already entitlement-gated
+// upstream, so reaching 'account' here means the plan allows it — we only still
+// need a signed-in user to have an avatar to show.
+const auth = useAuth()
+const accountBrand = computed(() => brandMode.value === 'account' && auth.isAuthenticated.value)
+const accountSwitchOpen = ref(false)
+const accountAvatarUrl = computed(() => auth.profile.value?.avatar_url ?? undefined)
+const accountName = computed(() =>
+  auth.profile.value?.display_name
+  || (auth.profile.value?.username ? `@${auth.profile.value.username}` : null)
+  || auth.email.value
+  || t('header.account')
+)
 
 const headerEl = ref<HTMLElement | null>(null)
 const brandEl = ref<HTMLElement | null>(null)
@@ -120,9 +137,12 @@ function scheduleHideHeader() {
   hideTimer = setTimeout(() => { revealed.value = false; hideTimer = null }, 150)
 }
 
-// Keep the bar shown while its own menu is open so the toggle stays clickable.
+// Keep the bar shown while its own menu is open so the toggle stays clickable —
+// and while a widget is being dragged, since the screen tabs are its drop targets
+// and a captured pointer never fires the hover that would reveal them.
+const { dragging: teleportDragging } = useWidgetTeleport()
 const headerVisible = computed(
-  () => !autoHide.value || revealed.value || headerMenuOpen.value
+  () => !autoHide.value || revealed.value || headerMenuOpen.value || !!teleportDragging.value
 )
 
 onMounted(() => {
@@ -185,8 +205,13 @@ function confirmClear() {
           v-model:open="workspacesOpen"
           :content="{ side: 'bottom', align: 'start' }"
         >
+          <!-- data-tour="rail": on phones the rail is gone and THIS is the workspace
+               switcher, so the onboarding tour's rail stop points here instead. The
+               two are mutually exclusive (v-if isPhone), so one selector is right on
+               both layouts — see app/onboarding/script.ts. -->
           <button
             type="button"
+            data-tour="rail"
             class="flex h-full w-full items-center justify-center rounded-md transition-colors hover:bg-elevated"
             :class="workspacesOpen ? 'bg-elevated' : ''"
             :aria-label="t('workspaces.switch')"
@@ -199,11 +224,47 @@ function confirmClear() {
               class="h-5 w-auto"
               @load="reportChromeEls({})"
             />
+            <UAvatar
+              v-else-if="accountBrand"
+              :src="accountAvatarUrl"
+              :alt="accountName"
+              size="2xs"
+            />
             <UiNexowMarkIcon v-else size="md" />
           </button>
 
           <template #content>
             <WorkspaceMenu @select="workspacesOpen = false" />
+          </template>
+        </UPopover>
+
+        <!-- Account brand: the corner is your avatar and opens the on-device
+             account switcher, so hopping between accounts is one click from
+             anywhere. Signed out (or plan not entitled) this branch is skipped
+             and the Nexow mark renders as before. -->
+        <UPopover
+          v-else-if="accountBrand"
+          v-model:open="accountSwitchOpen"
+          :content="{ side: 'bottom', align: 'start' }"
+        >
+          <button
+            type="button"
+            class="flex h-full w-full items-center justify-center rounded-md transition-colors hover:bg-elevated"
+            :class="accountSwitchOpen ? 'bg-elevated' : ''"
+            :aria-label="t('account.switcher.openSwitcher', { name: accountName })"
+          >
+            <span class="relative">
+              <UAvatar :src="accountAvatarUrl" :alt="accountName" size="2xs" />
+              <span
+                class="pointer-events-none absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full bg-success ring-1 ring-default"
+              />
+            </span>
+          </button>
+
+          <template #content>
+            <div class="w-56 p-2">
+              <AccountSwitcher />
+            </div>
           </template>
         </UPopover>
 
@@ -217,7 +278,7 @@ function confirmClear() {
             @load="reportChromeEls({})"
           />
           <UiNexowMarkIcon
-            v-else-if="brandMode === 'short'"
+            v-else-if="brandMode === 'short' || brandMode === 'account'"
             size="md"
           />
         </template>

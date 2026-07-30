@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetsPromptChat from '~/components/widgets/PromptChat.vue'
 
@@ -91,6 +91,9 @@ const stubs = {
     template: '<div v-if="open" data-testid="message-context-menu"><slot name="top" /></div>'
   },
   WidgetsGenerationActivity: true,
+  // The live build stage (tested on its own in CodeStream.test.ts) — stubbed to a
+  // findable marker so this suite can assert WHEN the composer shows it.
+  WidgetsCodeStream: { template: '<div class="code-stage-stub" />' },
   WidgetsVersionHistory: true,
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
 }
@@ -315,5 +318,49 @@ describe('WidgetsPromptChat', () => {
     ]
     const wrapper = await mount()
     expect(wrapper.text()).not.toContain('3.2s')
+  })
+  // ---- The composer while a turn runs ------------------------------------
+  // It used to fold away to the bare Stop row, hiding the build. It now GROWS
+  // into the live code stage instead; these lock in the direction of travel.
+  it('grows the composer into the build stage while a turn runs', async () => {
+    const wrapper = await mount()
+    const box = () => wrapper.find('.composer-box')
+    const restingHeight = Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+    expect(wrapper.find('.code-stage-stub').exists()).toBe(false)
+
+    sending.value = true
+    await nextTick()
+    await nextTick()
+
+    const busyHeight = Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+    expect(busyHeight).toBeGreaterThan(restingHeight)
+    expect(box().classes()).toContain('composer-box--building')
+    expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
+  })
+
+  it('settles the composer back and drops the stage when the turn ends', async () => {
+    const wrapper = await mount()
+    const box = () => wrapper.find('.composer-box')
+    const restingHeight = Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+
+    sending.value = true
+    await nextTick()
+    await nextTick()
+    sending.value = false
+    await nextTick()
+    await nextTick()
+
+    const settledHeight = Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+    expect(settledHeight).toBe(restingHeight)
+    expect(wrapper.find('.code-stage-stub').exists()).toBe(false)
+    expect(box().classes()).not.toContain('composer-box--building')
+  })
+
+  it('shows the stage for a detached background build too', async () => {
+    const wrapper = await mount()
+    backgroundBuilding.value = true
+    await nextTick()
+    await nextTick()
+    expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
   })
 })

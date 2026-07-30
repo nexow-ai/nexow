@@ -24,13 +24,14 @@ export default defineAppConfig({
         { size: '3xs', square: true, class: 'p-0.5' }
       ]
     },
-    // Popover-layer components must top the MODAL layer: UiModal pins its
-    // overlay/content at z-[120]/z-[130], while Nuxt UI's default popover z
-    // is far lower — so a menu/popover/tooltip opened from inside a modal
-    // rendered BENEATH it: invisible, and the dismiss layer ate its clicks
-    // (found by the headless verify run on the Explore post modal's overflow
-    // menu). Menus close on outside interaction anyway, so a global raise is
-    // safe.
+    // Stacking above UiModal (overlay z-[120] / content z-[130]):
+    //   popover/menu/tooltip → z-[140]
+    //   toaster              → z-[150]
+    // Nuxt UI's defaults sit far below the modal layer, so a menu opened from
+    // inside a modal rendered BENEATH it (invisible; dismiss layer ate clicks —
+    // found by the headless verify run on the Explore post modal's overflow
+    // menu), and toasts from modal actions were covered by the modal itself.
+    // Menus close on outside interaction anyway, so a global raise is safe.
     dropdownMenu: {
       slots: {
         content: 'z-[140]'
@@ -47,6 +48,10 @@ export default defineAppConfig({
       }
     },
     toaster: {
+      slots: {
+        // Above modal content (130) and the popover layer (140).
+        viewport: 'z-[150]'
+      },
       variants: {
         position: {
           'bottom-left': {

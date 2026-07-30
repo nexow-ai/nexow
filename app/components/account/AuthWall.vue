@@ -17,8 +17,10 @@ onBeforeUnmount(() => {
   setWallMode(false)
   // Drop a stale signed-out step so it can't float over the workspace. Post-sign-in
   // gates (claim-username, set-password) are opened by the auth plugin and must
-  // survive the wall → workspace swap.
-  if (open.value && step.value !== 'claim-username' && step.value !== 'set-password') {
+  // survive the wall → workspace swap — and so must the second-factor prompt, which
+  // is the one thing here that is still part of signing in.
+  const SURVIVES: typeof step.value[] = ['claim-username', 'set-password', 'mfa', 'mfa-recovery']
+  if (open.value && !SURVIVES.includes(step.value)) {
     closeAuth()
   }
 })

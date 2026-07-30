@@ -1,0 +1,203 @@
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { ref } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import ShareAssetModal from '~/components/marketplace/ShareAssetModal.vue'
+import type { AssetOrigin } from '~/marketplace/assetTypes'
+
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: () => ({
+    profile: ref({ marketplace_terms_version: 1, payout_wallet: null }),
+    user: ref({ id: 'u1' })
+  })
+}))
+
+// The one share dialog, for everything shareable. Two properties it must never lose:
+//
+//   CREDIT — before anything ships, it states whether this is a new version of your
+//   own asset or a REMAKE of somebody else's, and who the lineage credits.
+//
+//   MONEY — a price is refused server-side without an address to pay, so the dialog
+//   makes the payout wallet part of setting a price rather than a later surprise,
+//   and free stays the default.
+//
+// Identity, timestamp and version are stamped by the server; the dialog collects
+// only discovery metadata, the destination and the price.
+//
+// The modal teleports its body to document.body.
+const origin = (over: Partial<AssetOrigin> = {}): AssetOrigin => ({
+  kind: 'screen',
+  assetId: 'a2',
+  rootId: 'a1',
+  version: 2,
+  authorId: 'u1',
+  authorUsername: 'alice',
+  originAuthorUsername: 'alice',
+  installedAt: 1,
+  ...over
+})
+
+function mount(props: Record<string, unknown> = {}) {
+  return mountSuspended(ShareAssetModal, {
+    props: { open: true, kind: 'screen', title: 'BTC desk', widgetCount: 3, ...props },
+    global: { stubs: { MarketplaceSellerSetupModal: true } }
+  })
+}
+
+const bodyText = () => document.body.textContent ?? ''
+const buttons = () => [...document.body.querySelectorAll('button')]
+const inputs = () => [...document.body.querySelectorAll('input')] as HTMLInputElement[]
+
+function click(label: string) {
+  const button = buttons().find((b) => (b.textContent ?? '').trim() === label)
+    ?? buttons().find((b) => (b.textContent ?? '').includes(label))
+  if (!button) throw new Error(`no button matching ${label}`)
+  button.dispatchEvent(new Event('click'))
+}
+
+/** The dialog is form → review → publish; tests target the final publish step. */
+async function publishFromForm(wrapper: Awaited<ReturnType<typeof mount>>) {
+  click('Review')
+  await wrapper.vm.$nextTick()
+  await wrapper.vm.$nextTick()
+  click('Share')
+}
+
+function type(input: HTMLInputElement, value: string) {
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('MarketplaceShareAssetModal', () => {
+  it('summarizes a first publication with no lineage banner', async () => {
+    await mount()
+    expect(bodyText()).toContain('BTC desk')
+    expect(bodyText()).toContain('3 widgets')
+    expect(bodyText()).not.toContain('Remake of')
+    expect(bodyText()).not.toContain('Update of your')
+  })
+
+  it('summarizes a workspace by its screens and widgets', async () => {
+    await mount({ kind: 'workspace', title: 'Trading', widgetCount: 7, screenCount: 2 })
+    expect(bodyText()).toContain('2 screens')
+    expect(bodyText()).toContain('7 widgets')
+  })
+
+  it('names the creator the lineage credits when republishing someone else’s work', async () => {
+    await mount({ origin: origin({ authorUsername: 'bob', originAuthorUsername: 'alice' }), originIsMine: false })
+    expect(bodyText()).toContain('Remake of @bob')
+    expect(bodyText()).toContain('v2')
+    expect(bodyText()).toContain('@alice')
+  })
+
+  it('reads as an update — not a remake — when the parent version is your own', async () => {
+    await mount({ origin: origin(), originIsMine: true })
+    expect(bodyText()).toContain('Update of your v2')
+    expect(bodyText()).not.toContain('Remake of')
+  })
+
+  it('says where it goes: always the marketplace, the feed post opt-in', async () => {
+    await mount()
+    expect(bodyText()).toContain('Listed in the Marketplace')
+    expect(bodyText()).toContain('Also post to the community feed')
+  })
+
+  it('emits the reviewed metadata free by default, with tags normalized', async () => {
+    const wrapper = await mount({
+      description: 'A three-widget desk',
+      category: 'markets',
+      tags: ['btc', 'desk']
+    })
+
+    type(inputs().find((i) => i.value.includes('btc'))!, ' #BTC, desk ; Desk, eth ')
+    await wrapper.vm.$nextTick()
+
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      description: 'A three-widget desk',
+      category: 'markets',
+      // deduped, lowercased, '#' stripped
+      tags: ['btc', 'desk', 'eth'],
+      // The feed announcement is a deliberate opt-in — sharing lists the asset in
+      // the marketplace only.
+      shareToFeed: false,
+      // Free unless someone actually sets a price.
+      priceUsdc: 0,
+      sellerWallet: ''
+    })
+  })
+
+  it('emits the price and the payout wallet once a price is set', async () => {
+    const wallet = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+    const wrapper = await mount({ savedWallet: wallet })
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+
+    // A preset is the one-tap path most listings take.
+    click('20')
+    await wrapper.vm.$nextTick()
+
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      priceUsdc: 20,
+      sellerWallet: wallet
+    })
+  })
+
+  it('refuses to share a priced listing with nowhere to send the money', async () => {
+    const wrapper = await mount()
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+    click('20')
+    await wrapper.vm.$nextTick()
+
+    click('Review')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')).toBeFalsy()
+  })
+
+  it('refuses a priced listing whose wallet is not a Solana address', async () => {
+    const wrapper = await mount()
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+    click('20')
+    await wrapper.vm.$nextTick()
+
+    // The likeliest wrong paste. (Targeted by placeholder: the tags field sits
+    // after the wallet in the DOM, so "the last input" is the wrong one.)
+    const walletInput = document.body.querySelector<HTMLInputElement>(
+      'input[placeholder="Your Solana address"]'
+    )!
+    type(walletInput, '0x71C7656EC7ab88b098defB751B7401B5f6d8976F')
+    await wrapper.vm.$nextTick()
+
+    click('Review')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')).toBeFalsy()
+    expect(bodyText()).toContain('doesn’t look like a Solana address')
+  })
+
+  it('explains why a paid listing skips the feed instead of silently dropping it', async () => {
+    const wrapper = await mount()
+    click('Paid')
+    await wrapper.vm.$nextTick()
+    expect(bodyText()).toContain('Paid listings aren’t announced on the feed')
+  })
+
+  it('explains why a bot has no feed post at all', async () => {
+    await mount({ kind: 'bot', title: 'Funding alert', widgetCount: 0, summary: 'Every 15m' })
+    expect(bodyText()).toContain('The community feed has no card for this yet')
+  })
+})

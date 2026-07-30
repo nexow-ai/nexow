@@ -4,6 +4,7 @@ import type { Dashboard } from '~/composables/widgets/useDashboards'
 
 const {
   dashboards,
+  activeWorkspace,
   activeId,
   setActive,
   addDashboard,
@@ -17,6 +18,15 @@ const {
 
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
+const shareHost = useShareHost()
+const { copyCanvasLink } = useCanvasLink()
+
+// Drop targets for the canvas "drag a widget onto another screen" gesture. The
+// tabs only register themselves and paint the highlight; the box's drag engine
+// owns the hit-testing and the move (see useWidgetTeleport).
+const teleport = useWidgetTeleport()
+/** A widget is in flight: show every tab as a landing pad, not just on hover. */
+const teleportArmed = computed(() => !!teleport.dragging.value)
 
 // Responsive overflow: the composable decides which tabs fit; the hidden mirror
 // below feeds it each tab's natural width. lock()/unlock() freeze that decision
@@ -132,6 +142,21 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         onSelect: () => openEditor(d)
       },
       {
+        // `/?w=<workspace>&screen=<this>` — the link the address bar already
+        // carries, surfaced where the screen is.
+        label: t('common.copyLink'),
+        icon: 'i-lucide-link-2',
+        onSelect: () => { void copyCanvasLink(activeWorkspace.value.name, d.name) }
+      },
+      {
+        // Share the screen from the tab it lives on, rather than making people
+        // save it to the Library first and find it there.
+        label: t('common.share'),
+        icon: 'i-lucide-share-2',
+        disabled: !d.widgets.length,
+        onSelect: () => { void shareHost.shareLiveScreen(d) }
+      },
+      {
         label: t('screens.remove', { name: d.name }),
         icon: 'i-lucide-trash-2',
         color: 'error',
@@ -167,6 +192,21 @@ const tabMenuItems = computed<ContextMenuItem[][]>(() => {
 
 function onTabContextMenu(e: MouseEvent, d: Dashboard) {
   showTabMenu(`tab:${d.id}`, e.clientX, e.clientY)
+}
+
+// Touch has no right-click, and this menu is the only way to rename, LOCK or
+// close a screen — so on a phone the whole screen menu was unreachable. A long
+// press opens the same one (see useLongPress); the tab's own tap and the
+// drag-to-reorder both still win, since either moves or ends the press.
+const pressedTab = ref<Dashboard | null>(null)
+const tabLongPress = useLongPress((x, y) => {
+  const d = pressedTab.value
+  if (d) showTabMenu(`tab:${d.id}`, x, y)
+})
+
+function onTabPointerDown(e: PointerEvent, d: Dashboard) {
+  pressedTab.value = d
+  tabLongPress.start(e)
 }
 
 // "+N" overflow popover — freezes the layout while open (so widening the window
@@ -268,14 +308,21 @@ onBeforeUnmount(() => {
 
       <div
         v-else
+        :ref="d.locked ? undefined : teleport.zoneRef('screen', d.id)"
         draggable="true"
-        class="chrome-tab-screen min-w-0 shrink px-2.5 text-sm"
+        class="no-callout chrome-tab-screen min-w-0 shrink select-none px-2.5 text-sm transition-colors"
         :class="[
           d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
+          teleport.isOver('screen', d.id)
+            ? 'screen-tab--drop-active'
+            : teleportArmed && d.id !== activeId && !d.locked
+              ? 'screen-tab--drop-armed'
+              : '',
           'cursor-grab active:cursor-grabbing'
         ]"
         @contextmenu.prevent.stop="onTabContextMenu($event, d)"
+        @pointerdown="onTabPointerDown($event, d)"
         @dragstart="onDragStart(d.id, $event)"
         @dragenter.prevent="onDragEnter(d.id)"
         @dragover.prevent
@@ -314,10 +361,11 @@ onBeforeUnmount(() => {
             v-for="d in overflowDashboards"
             :key="d.id"
             type="button"
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+            class="no-callout flex select-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
             :class="d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated'"
             @click="activateOverflow(d)"
             @contextmenu.prevent.stop="onTabContextMenu($event, d)"
+            @pointerdown="onTabPointerDown($event, d)"
           >
             <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
             <span class="flex-1 truncate">{{ d.name }}</span>
@@ -376,3 +424,36 @@ onBeforeUnmount(() => {
     />
   </nav>
 </template>
+
+<style scoped>
+/* A widget is being dragged: every other screen offers itself as a landing pad.
+   Drawn with an inset ring rather than a border — the tabs have no border of
+   their own, and adding one would resize them mid-drag. */
+.screen-tab--drop-armed {
+  background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+}
+
+/* …and the one under the pointer commits to it. */
+.screen-tab--drop-active {
+  background: color-mix(in oklch, var(--ui-primary) 24%, transparent);
+  color: var(--ui-text-highlighted);
+  animation: screen-tab-drop-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes screen-tab-drop-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ui-primary) 80%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--ui-primary) 35%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-tab--drop-active {
+    animation: none;
+  }
+}
+</style>

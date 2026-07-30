@@ -11,14 +11,14 @@ import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
+import { useWidgetTeleport, type TeleportTarget } from '~/composables/widgets/useWidgetTeleport'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
-const auth = useAuth()
-const { openAuth } = useAuthModal()
 
 const props = defineProps<{
   widget: Widget
@@ -38,6 +38,8 @@ const emit = defineEmits<{
   dragStart: []
   dragEnd: []
   swap: [targetId: string]
+  /** Drop this box's phone-only height so it follows the desktop layout again. */
+  resetMobileHeight: []
   remove: []
   focus: []
   toggleLock: []
@@ -49,8 +51,63 @@ const emit = defineEmits<{
 const isLocked = computed(() => props.locked || !!props.widget.locked)
 
 // Highlight this widget while its row is hovered in the library panel.
-const { highlightWidgetId } = useDashboards()
+const {
+  highlightWidgetId,
+  moveWidgetToScreen,
+  moveWidgetToWorkspace,
+  dashboards,
+  workspaces,
+  activeId,
+  activeWorkspaceId
+} = useDashboards()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
+
+// ---- Teleport: drag the box onto a screen tab / workspace square to move it ----
+// The gesture is the ordinary header drag; useWidgetTeleport resolves what is under
+// the pointer (see its header for why it hit-tests rather than using hover events).
+const teleport = useWidgetTeleport()
+
+function commitTeleport(target: TeleportTarget): boolean {
+  const landed = target.kind === 'screen'
+    ? moveWidgetToScreen(props.widget.id, target.targetId)
+    : moveWidgetToWorkspace(props.widget.id, target.targetId)
+  if (!landed) {
+    // The only way to reach a refusal from the UI is a locked destination (a
+    // workspace whose open screen is locked — locked screens aren't offered as
+    // drop targets at all). Say so, or the drop looks like it silently failed.
+    notify({ level: 'warn', title: t('widget.moveBlocked'), force: true })
+    return false
+  }
+  // The widget is now on a screen the user isn't looking at, so say where it went —
+  // otherwise the box simply vanishes from under the cursor.
+  notify({
+    level: 'success',
+    title: t('widget.movedToScreen', {
+      name: props.widget.title,
+      screen: landed.screenName,
+      workspace: landed.workspaceName
+    }),
+    force: true
+  })
+  return true
+}
+
+// This box is the one being dragged AND parked on a drop zone: it shrinks back
+// and glows, so the canvas shows the widget is about to leave.
+const teleporting = computed(
+  () => teleport.dragging.value === props.widget.id && !!teleport.hovered.value
+)
+
+const teleportHooks = {
+  begin: () => teleport.begin(props.widget.id),
+  move: (x: number, y: number) => teleport.move(x, y),
+  hovering: () => teleport.hovering(),
+  drop: () => {
+    const target = teleport.drop()
+    return target ? commitTeleport(target) : false
+  },
+  cancel: () => teleport.cancel()
+}
 
 // Shared view mode (body shows the running widget vs the prompt/code editor). The
 // body (WidgetView) renders from it; here we only read it for the header button /
@@ -68,7 +125,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -84,6 +141,7 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
   onSwap: (targetId) => emit('swap', targetId),
+  teleport: teleportHooks,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
   onDragStart: () => emit('dragStart'),
@@ -92,6 +150,15 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   onResizeEnd: () => emit('resizeEnd'),
   onFocus: () => emit('focus')
 })
+
+// Layout choreography: a box the Copilot just built MATERIALIZES onto the canvas,
+// and a box the composer is re-tiling GLIDES with a lit edge, so an AI-composed
+// dashboard is something you watch being arranged rather than a screen that
+// silently re-shuffles. Both marks expire on their own; a live drag/resize wins
+// over either (the gesture must never fight an animation).
+const { arriving, arranging } = useLayoutChoreography()
+const isArriving = computed(() => !interacting.value && arriving.value.includes(props.widget.id))
+const isArranging = computed(() => !interacting.value && arranging.value.includes(props.widget.id))
 
 // Reflow swap drag: this box floats over the stack while dragged, and the box
 // currently under the pointer shows the "drop here" ring.
@@ -141,7 +208,9 @@ function startJoining() {
 }
 
 // Shift-click toggles this widget's membership in the multi-select (for "Group
-// selected"); a plain pointerdown focuses/drags as usual.
+// selected"); a plain pointerdown focuses/drags as usual. On touch the same press
+// also arms the long-press menu — the finger's right-click (see useLongPress) —
+// which stands down the moment the press turns into a drag.
 function onHeaderPointerDown(e: PointerEvent) {
   if (e.shiftKey) {
     selection.toggle(props.widget.id)
@@ -149,12 +218,18 @@ function onHeaderPointerDown(e: PointerEvent) {
     e.stopPropagation()
     return
   }
+  longPress.start(e)
   start(e, 'drag')
 }
 
 // Right-click context menu — one overlay open at a time (see useOverlayContextMenu).
 const { open: menuOpen, x: menuX, y: menuY, show: showMenu, close: closeMenu } = useWidgetContextMenu(props.widget.id)
 const { close: closeAnyOverlayMenu } = useOverlayContextMenu()
+
+// The header press is also the drag start, so taking it over has to stand that
+// gesture down — otherwise the box stays "interacting" and its pointer shield
+// sits on top of the menu it just opened.
+const longPress = useLongPress((x, y) => openMenu(x, y), { onTakeOver: cancelGesture })
 
 function onWidgetPointerDown(e: PointerEvent) {
   closeAnyOverlayMenu()
@@ -193,6 +268,15 @@ function requestRemove() {
   emit('remove')
 }
 
+// Re-boot this widget's sandbox with its current code (header button + menu).
+// Only meaningful while the runtime is on screen — in prompt view there is no
+// iframe to restart.
+const { rerender } = useWidgetRerender()
+function rerenderWidget() {
+  if (isPrompt.value) return
+  rerender(props.widget.id)
+}
+
 // "Download image": rasterize the running widget to a PNG at the current zoom
 // (the capture happens inside the sandboxed iframe — see useWidgetCapture).
 const capture = useWidgetCapture()
@@ -219,33 +303,26 @@ function sendDataToCopilot() {
 // state into the Community composer (see useCommunityCompose). Opens the panel,
 // stages the draft and toasts the result.
 const compose = useCommunityCompose()
-const widgetLibrary = useWidgetLibrary()
+
+// The share button opens THE share dialog — the same one the library, the bots
+// panel, the agents panel and the themes panel open. It used to stage a community
+// post instead, which meant a widget had two different "share" doors leading to
+// two different outcomes; the dialog covers that case as its feed-post opt-in, and
+// adds the marketplace listing (free or priced) the post route never could.
+const shareHost = useShareHost()
 
 async function shareToCommunity() {
-  if (!auth.userId.value) {
-    // Claims can lag the live session by a beat — only prompt when truly signed out.
-    if (!auth.isAuthenticated.value) openAuth('email')
-    return
-  }
+  await shareHost.shareCanvasWidget({ id: props.widget.id, title: props.widget.title })
+}
 
-  try {
-    const entry = await widgetLibrary.saveWidgetToLibrary(props.widget.id, props.widget.title)
-    if (!entry) {
-      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
-      return
-    }
+// A link that lands on this exact box: the right workspace, the right screen, and
+// this widget highlighted on arrival.
+const { copyCanvasLink } = useCanvasLink()
+const boards = useDashboards()
 
-    const title = props.widget.title.trim() || entry.title
-    compose.attachWidget({ ...entry, title }, { sourceWidgetId: props.widget.id })
-    compose.open()
-    notify({
-      level: 'success',
-      title: t('widget.shareToCommunityStaged', { name: props.widget.title || t('community.compose.widget') }),
-      force: true
-    })
-  } catch {
-    notify({ level: 'error', title: t('widget.shareToCommunityError') })
-  }
+function copyWidgetLink() {
+  const screen = boards.activeDashboard.value
+  void copyCanvasLink(boards.activeWorkspace.value.name, screen?.name ?? null, props.widget.title)
 }
 
 function sendImageToPost() {
@@ -273,6 +350,13 @@ const copilotGroup = computed<ContextMenuItem[]>(() => [
 ])
 
 const postGroup = computed<ContextMenuItem[]>(() => [
+  {
+    // `/?w=…&screen=…&widget=…` — the deepest the canvas goes. Available on locked
+    // widgets too: pointing at something is not editing it.
+    label: t('common.copyLink'),
+    icon: 'i-lucide-link-2',
+    onSelect: copyWidgetLink
+  },
   {
     label: t('widget.sendImageToPost'),
     icon: COMMUNITY_ICON,
@@ -346,6 +430,34 @@ const zoomGroup = computed<ContextMenuItem[]>(() => {
   ]
 })
 
+// "Move to…" flyout — the keyboard/menu twin of the drag-onto-the-chrome gesture,
+// for anyone who'd rather not drag (or whose target screen is behind the "+N"
+// overflow). Screens of THIS workspace first, then the other workspaces (each
+// landing on whichever of its screens this window last had open). Locked screens
+// are dropped: moveWidgetToScreen refuses them, so offering them would lie.
+const moveTargetGroups = computed<ContextMenuItem[][]>(() => {
+  const groups: ContextMenuItem[][] = []
+  const screens: ContextMenuItem[] = dashboards.value
+    .filter((d) => d.id !== activeId.value && !d.locked)
+    .map((d) => ({
+      label: d.name,
+      icon: 'i-lucide-monitor',
+      onSelect: () => { commitTeleport({ kind: 'screen', targetId: d.id }) }
+    }))
+  if (screens.length) groups.push(screens)
+
+  const others: ContextMenuItem[] = workspaces.value
+    .filter((w) => w.id !== activeWorkspaceId.value)
+    .map((w) => ({
+      label: w.name,
+      icon: 'i-lucide-layers',
+      onSelect: () => { commitTeleport({ kind: 'workspace', targetId: w.id }) }
+    }))
+  if (others.length) groups.push(others)
+
+  return groups
+})
+
 // Per-widget lock — hidden while the dashboard owns the lock; pinned to the top
 // of the context menu when available.
 const lockMenuItem = computed<ContextMenuItem | null>(() => {
@@ -370,6 +482,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           disabled: !maximized.value && isMinimized.value,
           onSelect: minimize
         }]),
+    // Only while the canvas is a phone stack, and only once this box actually
+    // carries a phone-side height: drops the override so it follows the desktop
+    // layout again. Without it a small-screen resize is a one-way door — the
+    // desktop rect it diverged from is invisible from here.
+    ...(!isLocked.value && canvas.reflow.value && props.widget.mobileFh != null
+      ? [{
+          label: t('widget.resetMobileHeight'),
+          icon: 'i-lucide-rotate-ccw',
+          onSelect: () => emit('resetMobileHeight')
+        }]
+      : []),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
@@ -381,6 +504,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       kbds: kbdsFor('toggle-header'),
       onSelect: () => emit('toggleHeader')
+    },
+    // Non-destructive, so it stays available on a locked widget too.
+    {
+      label: t('widget.rerender'),
+      icon: 'i-lucide-refresh-cw',
+      disabled: isPrompt.value,
+      onSelect: rerenderWidget
     }
   ]
 
@@ -428,6 +558,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     main.splice(3, 0, { label: t('widget.joinWith'), icon: 'i-lucide-columns-3', onSelect: startJoining })
   }
 
+  // Only when there is somewhere to move to (single screen, single workspace →
+  // an empty flyout would just be a dead end).
+  if (moveTargetGroups.value.length) {
+    main.splice(1, 0, {
+      label: t('widget.moveTo'),
+      icon: 'i-lucide-corner-up-right',
+      children: moveTargetGroups.value
+    })
+  }
+
   if (lockMenuItem.value) main.unshift(lockMenuItem.value)
 
   return [
@@ -457,7 +597,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   <div
     :data-widget-id="widget.id"
     class="group absolute"
-    :class="interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out'"
+    :class="[
+      interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
+      isArranging ? 'widget-box--arranging' : '',
+      isArriving ? 'widget-box--arriving' : ''
+    ]"
     :style="{
       left: `${box.x}px`,
       top: `${box.y}px`,
@@ -476,9 +620,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
          port (below) lives OUTSIDE this so it can straddle the bottom edge. -->
     <div
       style="border-radius: var(--nexow-widget-radius, 0.75rem)"
-      class="relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
+      class="widget-shell relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
       :class="
-        swapTarget
+        teleporting
+          ? 'widget-box--leaving border-primary ring-2 ring-primary'
+          : swapTarget
           ? 'border-primary ring-2 ring-primary'
           : pickTargetable
           ? 'cursor-copy border-primary/60 ring-2 ring-primary/60'
@@ -509,6 +655,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-view="view.toggle(widget.id)"
       @minimize="minimize"
       @toggle-maximize="toggleMaximize"
+      @rerender="rerenderWidget"
       @share="shareToCommunity"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
@@ -534,80 +681,87 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </div>
 
     <!-- Border resize grips — hidden while reflowing (sizes come from the
-         flex-wrap layout, not a manual resize). -->
+         flex-wrap layout, not a manual resize).
+
+         The hit strips are deliberately wider than they look: 16px straddling
+         each border (24px at the corners), so grabbing an edge doesn't demand
+         pixel-hunting. What's DRAWN is a slim pill that fades in with the box
+         and lights up under the pointer, so the box still reads as clean at rest
+         while every edge advertises that it can be dragged. -->
     <template v-if="!isLocked && !maximized && !canvas.reflow.value">
       <div
-        class="absolute inset-x-0 top-0 z-20 flex h-3 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        class="grip grip-h absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
+        :aria-label="$t('widget.resizeTop')"
         @pointerdown.stop="start($event, 'resize', 'top')"
       >
-        <UIcon
-          name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
-        />
+        <span class="grip-pill grip-pill-h" />
       </div>
       <div
-        class="absolute inset-y-0 right-0 z-20 flex w-3 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        class="grip grip-v absolute inset-y-0 right-0 z-20 flex w-4 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="vertical"
+        :aria-label="$t('widget.resizeRight')"
         @pointerdown.stop="start($event, 'resize', 'right')"
       >
-        <UIcon
-          name="i-lucide-ellipsis-vertical"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
-        />
+        <span class="grip-pill grip-pill-v" />
       </div>
       <div
-        class="absolute inset-x-0 bottom-0 z-20 flex h-3 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        class="grip grip-h absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
+        :aria-label="$t('widget.resizeBottom')"
         @pointerdown.stop="start($event, 'resize', 'bottom')"
       >
-        <UIcon
-          name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
-        />
+        <span class="grip-pill grip-pill-h" />
       </div>
       <div
-        class="absolute inset-y-0 left-0 z-20 flex w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        class="grip grip-v absolute inset-y-0 left-0 z-20 flex w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="vertical"
+        :aria-label="$t('widget.resizeLeft')"
         @pointerdown.stop="start($event, 'resize', 'left')"
       >
-        <UIcon
-          name="i-lucide-ellipsis-vertical"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-muted"
-        />
+        <span class="grip-pill grip-pill-v" />
       </div>
       <div
-        class="absolute left-0 top-0 z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
+        class="grip grip-corner absolute left-0 top-0 z-30 size-6 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'top-left')"
-      />
+      >
+        <span class="grip-dot" />
+      </div>
       <div
-        class="absolute right-0 top-0 z-30 h-4 w-4 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
+        class="grip grip-corner absolute right-0 top-0 z-30 size-6 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'top-right')"
-      />
+      >
+        <span class="grip-dot" />
+      </div>
       <div
-        class="absolute bottom-0 left-0 z-30 h-4 w-4 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
+        class="grip grip-corner absolute bottom-0 left-0 z-30 size-6 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-left')"
-      />
+      >
+        <span class="grip-dot" />
+      </div>
       <div
-        class="absolute bottom-0 right-0 z-30 h-4 w-4 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
+        class="grip grip-corner absolute bottom-0 right-0 z-30 size-6 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="start($event, 'resize', 'bottom-right')"
-      />
+      >
+        <span class="grip-dot" />
+      </div>
     </template>
 
     <!-- Reflow (small screens): heights are the flow's one free axis, so only the
          bottom grip remains — always visible (touch has no hover). -->
     <template v-else-if="!isLocked && !maximized">
       <div
-        class="absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        class="grip grip-h grip-always absolute inset-x-0 bottom-0 z-20 flex h-5 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
+        :aria-label="$t('widget.resizeBottom')"
         @pointerdown.stop="start($event, 'resize', 'bottom')"
       >
-        <UIcon name="i-lucide-ellipsis" class="size-3.5 text-dimmed" />
+        <span class="grip-pill grip-pill-h" />
       </div>
     </template>
 
@@ -634,3 +788,135 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+/* ---- Resize grips ---------------------------------------------------------
+   The strip is the (generous) hit area; the pill/dot inside is what's drawn.
+   Both fade in with the box's hover and saturate under the pointer. */
+.grip-pill,
+.grip-dot {
+  display: block;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-text-dimmed) 55%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.grip-pill-h {
+  height: 3px;
+  width: 2rem;
+}
+
+.grip-pill-v {
+  width: 3px;
+  height: 2rem;
+}
+
+.grip-dot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 7px;
+  width: 7px;
+}
+
+/* Hovering anywhere on the widget surfaces every grip faintly… */
+.group:hover .grip-pill,
+.group:hover .grip-dot,
+.grip-always .grip-pill {
+  opacity: 0.55;
+}
+
+/* …and the one under the pointer becomes the accent, slightly enlarged. */
+.grip:hover .grip-pill,
+.grip:hover .grip-dot {
+  opacity: 1;
+  background: var(--ui-primary);
+  transform: scale(1.15);
+}
+
+/* Touch has no hover: keep the grips permanently visible there. */
+@media (pointer: coarse) {
+  .grip-pill,
+  .grip-dot {
+    opacity: 0.55;
+  }
+}
+
+/* ---- Layout choreography ---------------------------------------------------
+   Two marks the store sets while something (the Copilot, the Arrange tool) is
+   composing the screen. They are pure paint: the geometry itself still moves on
+   the box's own left/top/width/height transition, so a drag can interrupt at any
+   frame. Both auto-expire — see useLayoutChoreography. */
+
+/* Gliding to a composed slot: a soft accent edge travels with the box, so the
+   eye can follow which cards the arrangement is moving. The longer, springier
+   easing here overrides the default glide for exactly this moment. */
+.widget-box--arranging {
+  transition-duration: 560ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.widget-box--arranging > :first-child {
+  border-color: color-mix(in oklch, var(--ui-primary) 55%, var(--ui-border));
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--ui-primary) 30%, transparent),
+    0 10px 34px -18px color-mix(in oklch, var(--ui-primary) 70%, transparent);
+}
+
+/* Just built: the box condenses into place — the canvas-scale mirror of the
+   composer's vanish-on-send and of the code window's line materialize. */
+.widget-box--arriving > :first-child {
+  animation: widget-box-arrive 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes widget-box-arrive {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+    filter: blur(6px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.005);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+/* Parked over a screen tab / workspace square: the box pulls back and dims, so
+   the destination's highlight is what the eye follows. */
+.widget-box--leaving {
+  transform: scale(0.965);
+  opacity: 0.72;
+  transition: transform 0.16s ease-out, opacity 0.16s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-box--leaving {
+    transform: none;
+    transition: none;
+  }
+
+  .widget-box--arriving > :first-child {
+    animation: none;
+  }
+
+  .widget-box--arranging {
+    transition-duration: 0ms !important;
+  }
+
+  .grip-pill,
+  .grip-dot {
+    transition: none;
+  }
+
+  .grip:hover .grip-pill,
+  .grip:hover .grip-dot {
+    transform: none;
+  }
+}
+</style>

@@ -7,10 +7,12 @@
 import type { Conversation } from '~/composables/community/useDirectConversations'
 import { useDirectConversations } from '~/composables/community/useDirectConversations'
 import { useDmPresence } from '~/composables/community/useDmPresence'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const emit = defineEmits<{ open: [peer: Conversation['peer']] }>()
 
 const { t, locale } = useI18n()
+const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
 const { conversations, loading } = useDirectConversations()
 const { unreadByPeer } = useCommunityContacts()
 const { isOnline } = useDmPresence()
@@ -25,20 +27,6 @@ function preview(c: Conversation): string {
   return c.lastMessageMine ? t('account.messages.youPrefix', { text: body }) : body
 }
 
-function relativeTime(value: string | null): string {
-  if (!value) return ''
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('account.messages.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString(locale.value)
-}
 </script>
 
 <template>

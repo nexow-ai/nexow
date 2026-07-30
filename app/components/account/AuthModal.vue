@@ -19,6 +19,7 @@ import type { AuthStep } from '~/composables/account/useAuthModal'
 const { t } = useI18n({ useScope: 'global' })
 const { open, step, presetEmail, wallMode, closeAuth } = useAuthModal()
 const auth = useAuth()
+const mfa = useMfa()
 const onboarding = useOnboarding()
 const { lastUsed: lastUsedAuth, markUsed: markLastAuth } = useLastOAuthProvider()
 
@@ -53,6 +54,8 @@ watch(open, (isOpen) => {
     : ''
   password.value = ''
   confirmPassword.value = ''
+  totp.value = ''
+  recoveryCode.value = ''
   error.value = null
   busy.value = false
   oauthBusy.value = null
@@ -134,7 +137,68 @@ async function onSignIn() {
   const { error: err } = await auth.signInWithPassword(email.value, password.value)
   busy.value = false
   if (err) { error.value = err; return }
+  // The password only got this session to aal1. If the account carries a verified
+  // factor, Supabase reports nextLevel 'aal2' and the session stays half-signed-in
+  // until a code clears it — so the modal must NOT close here.
+  if (await needsSecondFactor()) {
+    step.value = 'mfa'
+    return
+  }
   notify({ level: 'success', title: t('account.auth.welcome') })
+  closeAuth()
+}
+
+// ---- second factor ---------------------------------------------------------
+// The code step is part of SIGNING IN, not a thing that happens afterwards: an
+// aal1 session can't read the vault (with step-up on) and shouldn't be treated as
+// "in". Closing the modal from here without a code leaves the session where it is;
+// the Security tab and the boot gate both read the same needsChallenge state.
+
+const totp = ref('')
+const recoveryCode = ref('')
+
+async function needsSecondFactor(): Promise<boolean> {
+  try {
+    await mfa.refresh()
+    return mfa.needsChallenge.value
+  } catch {
+    // If we can't tell, don't strand the user on a code prompt they may not owe.
+    return false
+  }
+}
+
+const canSubmitTotp = computed(() => /^\d{6}$/.test(totp.value.replace(/\D/g, '')))
+
+async function onVerifyTotp() {
+  if (!canSubmitTotp.value) return
+  busy.value = true
+  error.value = null
+  const { error: err } = await mfa.verifySignIn(totp.value)
+  busy.value = false
+  if (err) { error.value = err; totp.value = ''; return }
+  notify({ level: 'success', title: t('account.auth.welcome') })
+  closeAuth()
+}
+
+/**
+ * The lost-authenticator path. A recovery code does not raise this session's
+ * assurance level — it REMOVES the factor, which is all a static string should
+ * ever buy. So on success the modal closes into a signed-in, 2FA-off account and
+ * says so, rather than pretending the second factor was satisfied.
+ */
+async function onSpendRecovery() {
+  busy.value = true
+  error.value = null
+  const { error: err } = await mfa.spendRecoveryCode(recoveryCode.value)
+  busy.value = false
+  if (err) { error.value = err; return }
+  notify({
+    level: 'warn',
+    title: t('account.auth.mfa.recovered'),
+    description: t('account.auth.mfa.recoveredBody'),
+    duration: 0,
+    force: true
+  })
   closeAuth()
 }
 
@@ -342,6 +406,8 @@ function onPrimary() {
     case 'reset': return onReset()
     case 'set-password': return onSetPassword()
     case 'check-email': return closeAuth()
+    case 'mfa': return onVerifyTotp()
+    case 'mfa-recovery': return onSpendRecovery()
     default: return
   }
 }
@@ -355,6 +421,8 @@ const primaryLabel = computed(() => {
     case 'reset': return t('account.auth.sendReset')
     case 'set-password': return t('account.auth.updatePassword')
     case 'check-email': return t('account.auth.done')
+    case 'mfa': return t('account.auth.mfa.verify')
+    case 'mfa-recovery': return t('account.auth.mfa.useCode')
     default: return ''
   }
 })
@@ -365,7 +433,12 @@ const showPrimaryKbds = computed(() => step.value === 'password')
 // Steps that carry the @handle field. On these the primary button waits for a
 // definitely-free handle before it enables.
 const needsUsername = computed(() => step.value === 'signup' || step.value === 'claim-username')
-const primaryDisabled = computed(() => needsUsername.value && usernameStatus.value.state !== 'available')
+const primaryDisabled = computed(() => {
+  if (needsUsername.value) return usernameStatus.value.state !== 'available'
+  if (step.value === 'mfa') return !canSubmitTotp.value
+  if (step.value === 'mfa-recovery') return recoveryCode.value.replace(/[^0-9A-Za-z]/g, '').length < 10
+  return false
+})
 
 // Per-step visual identity: the hero glyph, its accent hue (drives the glowing
 // icon tile + the soft top glow) and an optional icon on the primary button.
@@ -380,7 +453,9 @@ const STEP_VISUALS: Record<AuthStep, StepVisual> = {
   'reset': { icon: 'i-lucide-key-round', accent: '#f6c25a', action: 'i-lucide-send' },
   'check-email': { icon: 'i-lucide-mail-check', accent: '#35e6b0', action: 'i-lucide-check' },
   'set-password': { icon: 'i-lucide-shield-check', accent: '#22d3ee', action: 'i-lucide-check' },
-  'google-only': { icon: 'i-lucide-fingerprint', accent: '#5b8cff' }
+  'google-only': { icon: 'i-lucide-fingerprint', accent: '#5b8cff' },
+  'mfa': { icon: 'i-lucide-smartphone', accent: '#35e6b0', action: 'i-lucide-shield-check' },
+  'mfa-recovery': { icon: 'i-lucide-life-buoy', accent: '#f6c25a', action: 'i-lucide-unlock' }
 }
 const visual = computed<StepVisual>(() => STEP_VISUALS[step.value] ?? STEP_VISUALS.email)
 
@@ -574,6 +649,43 @@ onBeforeUnmount(() => {
                 </UFormField>
               </template>
 
+              <!-- Second factor: the six digits that finish the sign-in. -->
+              <template v-else-if="step === 'mfa'">
+                <UFormField :label="$t('account.auth.mfa.codeLabel')" name="totp">
+                  <UInput
+                    v-model="totp"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    maxlength="7"
+                    autofocus
+                    :placeholder="$t('account.mfa.codePlaceholder')"
+                    size="md"
+                    class="w-full text-center font-mono tracking-[0.4em]"
+                  />
+                </UFormField>
+                <button type="button" class="w-fit text-xs text-primary hover:underline" @click="step = 'mfa-recovery'">
+                  {{ $t('account.auth.mfa.lost') }}
+                </button>
+              </template>
+
+              <!-- Lost the authenticator: spend a recovery code to remove it. -->
+              <template v-else-if="step === 'mfa-recovery'">
+                <UFormField :label="$t('account.auth.mfa.recoveryLabel')" name="recoveryCode">
+                  <UInput
+                    v-model="recoveryCode"
+                    autocomplete="off"
+                    autofocus
+                    :placeholder="$t('account.auth.mfa.recoveryPlaceholder')"
+                    size="md"
+                    class="w-full text-center font-mono tracking-widest uppercase"
+                  />
+                </UFormField>
+                <p class="flex items-start gap-1.5 text-[11px] text-dimmed">
+                  <UIcon name="i-lucide-info" class="mt-0.5 size-3 shrink-0" />
+                  <span>{{ $t('account.auth.mfa.recoveryHint') }}</span>
+                </p>
+              </template>
+
               <!-- Check email (post sign-up): waiting room. Echo the address, show
                    the live "waiting for the click" state, offer a resend. The poll
                    signs the user in the moment the link is used. -->
@@ -678,6 +790,19 @@ onBeforeUnmount(() => {
           >
             <UIcon name="i-lucide-arrow-left" class="size-3.5" />
             {{ $t('account.auth.back') }}
+          </button>
+
+          <!-- Back from the recovery step goes to the CODE prompt, not the email
+               field: the password has already been accepted and re-entering it
+               would be a step backwards for no reason. -->
+          <button
+            v-if="step === 'mfa-recovery'"
+            type="button"
+            class="mx-auto flex w-fit items-center gap-1 text-xs text-muted transition hover:text-highlighted"
+            @click="step = 'mfa'"
+          >
+            <UIcon name="i-lucide-arrow-left" class="size-3.5" />
+            {{ $t('account.auth.mfa.backToCode') }}
           </button>
 
           <!-- Reassurance at the bottom of account-creation flows. -->

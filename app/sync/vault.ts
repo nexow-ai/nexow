@@ -7,6 +7,14 @@
 // connection; 'anthropic' carries the BYOK key. Failures THROW — callers decide
 // whether a missing vault aborts (privacy-mode moves must not destroy the only
 // copy) or degrades (a widget poll just skips a beat).
+//
+// APP LOCK: these secrets are gated by the SERVER under the session cookie, not by
+// the device key, so nothing about being locked would otherwise stop a fetch. The
+// refusal therefore lives on listVaultSecrets — the one door every plaintext read
+// comes through — rather than on each caller, because the callers that matter are
+// realtime appliers nobody remembers to guard. See docs/app-lock.md.
+
+import { isVaultLockedSync, VaultLockedError } from '~/utils/security/deviceVault'
 
 export interface VaultSecret {
   name: string
@@ -35,8 +43,14 @@ export interface VaultListing {
   undecryptableFingerprints: string[]
 }
 
-/** Every vault secret, decrypted, plus the diagnosis for any row that wasn't. */
+/** Every vault secret, decrypted, plus the diagnosis for any row that wasn't.
+ *
+ *  Throws VaultLockedError while App Lock holds the device, so a locked tab can
+ *  never re-acquire the plaintext its lock just dropped. Refuses rather than
+ *  awaiting the unlock gate: boot and the realtime appliers both read through
+ *  here, and blocking would hang the app behind its own keypad. */
 export async function listVaultSecrets(): Promise<VaultListing> {
+  if (isVaultLockedSync()) throw new VaultLockedError()
   const res = await $fetch<Partial<VaultListing>>('/api/vault/list')
   return {
     secrets: res.secrets ?? [],

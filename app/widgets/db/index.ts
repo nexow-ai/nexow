@@ -342,7 +342,10 @@ const DB_NAME = 'nexow-widgets'
 //   v9     added the screenLibrary + workspaceLibrary stores: saved SCREENS (a whole
 //          dashboard configuration) and WORKSPACES (several screens), the units the
 //          marketplace publishes alongside single widgets.
-const DB_VERSION = 10
+//   v10    added the widgetData store (+ widgetId index): durable ctx.store items.
+//   v11    added the notices store (+ at index): the account's platform-notice
+//          history — badges, promos, tips, alerts, errors (see app/account/noticeDb.ts).
+const DB_VERSION = 11
 const STORE = 'widgets'
 // Logs live in their own store keyed by version id, so appending log lines never
 // rewrites the (much heavier) code/version record, and each version keeps its
@@ -376,6 +379,11 @@ const THUMBNAIL_STORE = 'thumbnails'
 const SCREEN_LIBRARY_STORE = 'screenLibrary'
 // Saved WORKSPACES — several saved screens under one name, keyed by entry id.
 const WORKSPACE_LIBRARY_STORE = 'workspaceLibrary'
+// Platform notices (one per thing the platform told the account: badge unlocks,
+// promos, tips, alerts, errors), keyed by their own id — see app/account/noticeDb.ts.
+// Co-located with usage for the same reason: the account's own history travels with
+// the rest of the local state through backup export/import.
+const NOTICE_STORE = 'notices'
 // The retention caps (MAX_VERSIONS / chat / logs) and the pruneVersions helper live
 // in ./prune — pure code shared with the cloud driver — and are re-exported above.
 // The chat plain-data sanitizers live in ./plainChat for the same reason, and are now
@@ -448,6 +456,14 @@ export function getDb(): Promise<IDBPDatabase> {
           : database.createObjectStore(WIDGET_DATA_STORE, { keyPath: 'id' })
         if (!widgetDataStore.indexNames.contains('widgetId')) {
           widgetDataStore.createIndex('widgetId', 'widgetId')
+        }
+        // v11: platform notices, indexed by time — same access shape as usage
+        // (read newest-first, prune oldest-first without scanning the store).
+        const noticeStore = database.objectStoreNames.contains(NOTICE_STORE)
+          ? tx.objectStore(NOTICE_STORE)
+          : database.createObjectStore(NOTICE_STORE, { keyPath: 'id' })
+        if (!noticeStore.indexNames.contains('at')) {
+          noticeStore.createIndex('at', 'at')
         }
       },
       // A future DB_VERSION bump can't proceed while an older tab holds the DB
@@ -641,8 +657,16 @@ export async function setWidgetDraft(widgetId: string, draft: string): Promise<v
   await tx.done
 }
 
-export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[]): Promise<void> {
-  if (isCloudMode()) return cloud.setWidgetChat(widgetId, chat)
+/**
+ * Persist the thread. `replace` matters only in cloud mode, where the thread is
+ * per-message docs: false (default) merges — messages absent from `chat` but present
+ * in the store survive (they may be turns another device added that this tab's stale
+ * copy never saw) — while true prunes them (reset / edit / retry / Stop-retract, the
+ * flows whose intent IS to remove messages). The IndexedDB driver rewrites the whole
+ * record either way: it has real transactions and no concurrent writers.
+ */
+export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[], opts?: { replace?: boolean }): Promise<void> {
+  if (isCloudMode()) return cloud.setWidgetChat(widgetId, chat, opts)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
@@ -1190,7 +1214,7 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
-const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, WIDGET_DATA_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE] as const
+const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, WIDGET_DATA_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE, NOTICE_STORE] as const
 
 export interface WidgetDbDump {
   widgets: WidgetRecord[]
@@ -1211,12 +1235,15 @@ export interface WidgetDbDump {
    *  localStorage blob (`local`), and these are saved COPIES of dashboard setups. */
   screenLibrary?: ScreenLibraryEntry[]
   workspaceLibrary?: WorkspaceLibraryEntry[]
+  /** Platform notices (typed in app/account/noticeDb.ts; opaque here like links).
+   *  Optional so bundles exported before v11 import cleanly. */
+  notices?: unknown[]
 }
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
   if (isCloudMode()) return cloud.exportWidgetDb()
   const database = await db()
-  const [widgets, logs, library, links, state, dataRows, groups, usage, thumbnails, screenLibrary, workspaceLibrary] = await Promise.all([
+  const [widgets, logs, library, links, state, dataRows, groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices] = await Promise.all([
     database.getAll(STORE),
     database.getAll(LOG_STORE),
     database.getAll(LIBRARY_STORE),
@@ -1227,9 +1254,10 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     database.getAll(USAGE_STORE),
     database.getAll(THUMBNAIL_STORE),
     database.getAll(SCREEN_LIBRARY_STORE),
-    database.getAll(WORKSPACE_LIBRARY_STORE)
+    database.getAll(WORKSPACE_LIBRARY_STORE),
+    database.getAll(NOTICE_STORE)
   ])
-  return { widgets, logs, library, links, state, data: (dataRows as WidgetDataRow[]).map(rowToItem), groups, usage, thumbnails, screenLibrary, workspaceLibrary }
+  return { widgets, logs, library, links, state, data: (dataRows as WidgetDataRow[]).map(rowToItem), groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices }
 }
 
 /** Replace every store with the dump's records, in one transaction. */
@@ -1254,7 +1282,8 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     ...put(USAGE_STORE, dump.usage),
     ...put(THUMBNAIL_STORE, dump.thumbnails),
     ...put(SCREEN_LIBRARY_STORE, dump.screenLibrary),
-    ...put(WORKSPACE_LIBRARY_STORE, dump.workspaceLibrary)
+    ...put(WORKSPACE_LIBRARY_STORE, dump.workspaceLibrary),
+    ...put(NOTICE_STORE, dump.notices)
   ])
   await tx.done
 }

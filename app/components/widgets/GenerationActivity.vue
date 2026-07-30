@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { useGenerationStatus } from '~/composables/codegen/useGenerationStatus'
 import { venueFromDocPath } from '~/codegen/activity'
 
 // The live "what it's doing" feed shown while a widget generates — thinking
@@ -17,40 +18,8 @@ const props = withDefaults(
   }>(),
   { hideCode: false }
 )
-const { t } = useI18n({ useScope: 'global' })
-
 const { phase, thinking, docReads, searches, streamedCode } = useWidgetGeneration(props.widgetId)
-
-const latestVenue = computed(() => {
-  const active = [...docReads.value].reverse().find((d) => !d.done) ?? docReads.value.at(-1)
-  return active ? venueFromDocPath(active.path) : ''
-})
-
-// A web search is running (or was the last activity) but no venue doc read is active.
-const searching = computed(() => searches.value.some((s) => !s.done))
-
-const statusLabel = computed(() => {
-  switch (phase.value) {
-    case 'reading-docs':
-      if (searching.value) return t('widget.activity.searching')
-      return latestVenue.value
-        ? t('widget.activity.reading', { venue: latestVenue.value.toUpperCase() })
-        : t('widget.activity.readingGeneric')
-    case 'writing':
-      return t('widget.activity.writing')
-    case 'repairing':
-      return t('widget.activity.repairing')
-    case 'done':
-      return t('widget.activity.done')
-    case 'error':
-      return t('widget.activity.error')
-    case 'thinking':
-    default:
-      return t('widget.activity.thinking')
-  }
-})
-
-const busy = computed(() => phase.value !== 'done' && phase.value !== 'error')
+const { statusLabel, busy } = useGenerationStatus(props.widgetId)
 
 // Auto-scroll the reasoning panel as summarized thinking streams in.
 const thinkEl = ref<HTMLElement | null>(null)

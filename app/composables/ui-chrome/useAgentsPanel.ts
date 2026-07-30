@@ -6,5 +6,14 @@ export const AGENTS_ICON = 'i-lucide-brain-circuit'
 
 export function useAgentsPanel() {
   const agentsOpen = usePersistedBooleanState('nexow-agents-open')
-  return { agentsOpen }
+  // The selected agent. Shared rather than local to AgentsPanel so `/?agents=<id>`
+  // can drive it AND read it back for the URL mirror.
+  const activeAgentId = useState<string | null>('nexow-agents-active', () => null)
+
+  function openAgent(id: string) {
+    activeAgentId.value = id
+    agentsOpen.value = true
+  }
+
+  return { agentsOpen, activeAgentId, openAgent }
 }

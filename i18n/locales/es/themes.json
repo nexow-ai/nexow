@@ -84,7 +84,8 @@
       "logo": {
         "full": "Completo",
         "short": "Icono",
-        "none": "Ninguno"
+        "none": "Ninguno",
+        "account": "Cuenta"
       },
       "splashLoaderTitle": "Cargador",
       "splashLoaderHint": "Se muestra mientras la app carga en la primera visita. El estilo y los colores surten efecto en la próxima recarga.",
@@ -92,7 +93,13 @@
         "rounded": "Circular",
         "horizontal": "Horizontal",
         "fill": "Progreso",
-        "background": "Fondo"
+        "background": "Fondo",
+        "pulse": "Pulso",
+        "orbit": "Órbita",
+        "shimmer": "Destello",
+        "bars": "Barras",
+        "ripple": "Onda",
+        "comet": "Cometa"
       },
       "fonts": {
         "title": "Fuentes",
@@ -104,10 +111,12 @@
         "up": "Subida / alcista",
         "down": "Bajada / bajista",
         "grid": "Cuadrícula",
-        "accent": "Acento"
+        "accent": "Acento",
+        "bg": "Fondo",
+        "text": "Texto"
       },
       "minWidthTitle": "Ancho mínimo de widget",
-      "minWidthHint": "En pantallas pequeñas, los widgets dejan de encogerse en este ancho y pasan a la fila siguiente.",
+      "minWidthHint": "En pantallas pequeñas, los widgets dejan de encogerse en este ancho y pasan a la fila siguiente. En el móvil siempre se apilan, elijas lo que elijas aquí.",
       "minWidth": {
         "off": "Desactivado"
       },
@@ -137,7 +146,31 @@
         "title": "Lienzo",
         "background": "Fondo",
         "grid": "Puntos de la cuadrícula",
-        "hint": "El lienzo del dashboard detrás de tus widgets."
+        "hint": "El lienzo del dashboard detrás de tus widgets.",
+        "patternTitle": "Patrón",
+        "patternScale": "Escala",
+        "patterns": {
+          "dots": "Puntos",
+          "grid": "Cuadrícula",
+          "lines": "Líneas",
+          "crosshatch": "Trama",
+          "noise": "Grano",
+          "none": "Sólido",
+          "iso": "Isométrico",
+          "rings": "Anillos",
+          "diamonds": "Rombos",
+          "topo": "Topografía",
+          "circuit": "Circuito"
+        },
+        "aurora": "Aurora",
+        "auroraHint": "Un resplandor de acento que se desplaza lentamente tras el lienzo.",
+        "auroraMotion": "Movimiento de la aurora",
+        "auroraMotions": {
+          "calm": "Calma",
+          "balanced": "Equilibrada",
+          "vivid": "Intensa",
+          "storm": "Tormenta"
+        }
       },
       "panels": {
         "title": "Paneles",
@@ -165,7 +198,97 @@
         "cardBg": "Fondo de tarjeta",
         "cardBorder": "Borde de tarjeta",
         "accent": "Acento",
-        "hint": "Cómo se muestran tu perfil público y tus publicaciones en la comunidad cuando este tema es tu tema de perfil."
+        "hint": "Cómo se muestran tu perfil público y tus publicaciones en la comunidad cuando este tema es tu tema de perfil.",
+        "heading": "Títulos"
+      },
+      "logoHint": "Cuenta muestra tu foto de perfil en la esquina: haz clic para cambiar de cuenta.",
+      "logoLockedHint": "Tu foto de perfil como botón de la esquina, con cambio de cuenta en un clic, es una función de Supporter.",
+      "tier": {
+        "free": "Gratis",
+        "supporter": "Supporter",
+        "sponsor": "Sponsor",
+        "partner": "Partner",
+        "lockedHint": "Desbloquéalo con {tier}",
+        "unlockedHint": "Incluido en tu plan {tier}"
+      },
+      "surprise": {
+        "label": "Sorpréndeme",
+        "tooltip": "Genera un aspecto completo: un color, armonizado en todo el tema"
+      },
+      "customGradient": {
+        "title": "Crea un degradado",
+        "build": "Créalo tú",
+        "from": "Desde",
+        "mid": "Centro",
+        "to": "Hasta",
+        "angle": "Ángulo"
+      },
+      "letterSpacingTitle": "Espaciado entre letras",
+      "letterSpacingHint": "El tracking de cada etiqueta, título y párrafo.",
+      "letterSpacing": {
+        "tight": "Estrecho",
+        "normal": "Normal",
+        "wide": "Amplio",
+        "wider": "Máximo"
+      },
+      "elevationTitle": "Profundidad",
+      "elevationHint": "Cuánto se despegan los widgets, paneles, ventanas y el dock de la página.",
+      "elevation": {
+        "flat": "Plano",
+        "soft": "Suave",
+        "raised": "Elevado",
+        "dramatic": "Dramático"
+      },
+      "glassTitle": "Cristal",
+      "glassHint": "Desenfoque y tinte de las superficies flotantes: ventanas, avisos y el dock.",
+      "glass": {
+        "off": "Ninguno",
+        "light": "Ligero",
+        "medium": "Medio",
+        "heavy": "Intenso"
+      },
+      "vignetteTitle": "Viñeta",
+      "vignette": {
+        "off": "Ninguna",
+        "soft": "Suave",
+        "medium": "Media",
+        "strong": "Fuerte"
+      },
+      "widgetSurfaceTitle": "Superficie de la caja",
+      "widgetSurface": {
+        "default": "Por defecto",
+        "solid": "Sólida",
+        "glass": "Cristal",
+        "outline": "Contorno"
+      },
+      "widgetHoverTitle": "Al pasar el cursor",
+      "widgetHover": {
+        "default": "Por defecto",
+        "none": "Nada",
+        "lift": "Elevar",
+        "glow": "Brillo"
+      },
+      "panelSurfaceTitle": "Superficie del panel",
+      "panelGlassTitle": "Paneles esmerilados",
+      "panelGlass": {
+        "off": "Ninguno",
+        "soft": "Suave",
+        "medium": "Medio",
+        "heavy": "Intenso"
+      },
+      "panelGlowTitle": "Brillo del borde",
+      "panelGlowHint": "Un halo de color en el borde del panel abierto.",
+      "profileGlowTitle": "Aura del perfil",
+      "profileGlowHint": "Un resplandor lento de color tras tu perfil público; también lo ven las visitas.",
+      "preview": {
+        "title": "Vista previa",
+        "hint": "En vivo",
+        "heading": "Cartera",
+        "body": "Todo, de un vistazo.",
+        "action": "Abrir",
+        "chip": "En vivo",
+        "toast": "Guardado",
+        "gated": "Se muestra según tu plan; necesita {tier}"
       }
     },
     "io": {
@@ -183,6 +306,12 @@
       "invalidJson": "JSON no válido",
       "couldNotReadFile": "No se pudo leer el archivo",
       "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado."
-    }
+    },
+    "shareUpdate": "Compartir actualización",
+    "shareSummary": "Comparte los colores, tipografías y espaciado de este tema",
+    "discoverMovedTitle": "Los temas de la comunidad están en el Marketplace",
+    "discoverMovedBody": "Los temas ahora están en el mismo catálogo que los widgets, pantallas, bots y agentes — con historial de versiones, crédito a su creador y la opción de ser gratuitos o tener precio en USDC.",
+    "browseMarketplace": "Explorar temas",
+    "needsTier": "Se ve completo con {tier}"
   }
 }

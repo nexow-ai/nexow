@@ -27,7 +27,7 @@ import {
   registerSettingsApplier
 } from '~/sync/replicator'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
-import { resetVaultSecretsCache, refreshVaultCache } from '~/sync/vaultCache'
+import { resetVaultSecretsCache, syncVaultNow } from '~/sync/vaultCache'
 import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheHas } from '~/sync/cache'
 import { flushOutbox } from '~/sync/outbox'
@@ -36,6 +36,7 @@ import {
   reloadPersistedStringState
 } from '~/composables/ui-chrome/usePersistedState'
 import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
+import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { reloadWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { DEFAULT_COPILOT_MODEL, isCopilotModel } from '~/copilot/copilotContract'
@@ -113,6 +114,29 @@ export default defineNuxtPlugin((nuxtApp) => {
         setBootState('wall')
       }
     }, PKCE_SETTLE_TIMEOUT_MS)
+  }
+
+  /**
+   * Does this fresh session still owe a second factor?
+   *
+   * Never blocks the boot on the answer: an unreachable auth server must not strand
+   * someone on a code prompt they may not even owe, so a failure here reads as "no".
+   * The teeth are server-side anyway — the vault step-up refuses an aal1 session on
+   * its own, whatever the browser believes.
+   */
+  function owesSecondFactor(): Promise<boolean> {
+    // runWithContext for the same reason bootWithContext needs it: this runs inside
+    // a `loadProfile().then(...)` continuation, where the Nuxt context is gone —
+    // and useMfa reaches for useSupabaseClient().
+    return nuxtApp.runWithContext(async () => {
+      try {
+        const mfa = useMfa()
+        await mfa.refresh()
+        return mfa.needsChallenge.value
+      } catch {
+        return false
+      }
+    })
   }
 
   /** Re-populate useSupabaseUser when a live session briefly lost its claims ref. */
@@ -198,20 +222,31 @@ export default defineNuxtPlugin((nuxtApp) => {
   // pulling the new value into the in-memory singleton that actually renders it.
   // A key without an entry below still syncs; it just takes effect on next boot.
   //
-  // Deliberately NOT re-applied live: 'nexow-copilot-tab' and 'nexow-copilot-active'.
-  // They replicate (so a fresh device opens where you left off) but yanking the
-  // panel's tab or active conversation out from under someone mid-sentence because
-  // another device moved is hostile, not helpful.
+  // Deliberately NOT re-applied live: 'nexow-copilot-tab', 'nexow-copilot-active' and
+  // 'nexow-copilot-tabs'. They replicate (so a fresh device opens where you left off)
+  // but yanking the panel's tab, its open threads or the active conversation out from
+  // under someone mid-sentence because another device moved is hostile, not helpful.
   registerSettingsApplier((keys) => {
     const has = (k: string) => keys.includes(k)
     try {
       if (has('nexow-panels-hidden')) reloadJsonLocalState('nexow-panels-hidden')
       if (has('nexow-panel-button-labels')) reloadBooleanLocalState('nexow-panel-button-labels', false)
+      // Panel behaviour (Settings → General) + the rail's auto-hide. Same defaults
+      // the owning composables seed with — a reload that guessed differently would
+      // flip the toggle on the receiving device.
+      if (has('nexow-panels-switcher')) reloadPersistedBooleanState('nexow-panels-switcher', true)
+      if (has('nexow-panels-overlay')) reloadPersistedBooleanState('nexow-panels-overlay', false)
+      if (has('nexow-panels-resizable')) reloadPersistedBooleanState('nexow-panels-resizable', true)
+      if (has('nexow-workspace-rail-autohide')) reloadBooleanLocalState('nexow-workspace-rail-autohide', false)
+      // The dock's five keys land as separate docs but share one reload (it re-reads
+      // all of them), so a customize-menu change that touches two keys costs one pass.
+      if (keys.some((k) => k.startsWith('nexow-dock-'))) reloadDockPrefs()
       if (has('nexow-toolbar-hidden')) reloadJsonLocalState('nexow-toolbar-hidden')
       if (has('nexow-toolbar-tray-visible')) reloadPersistedBooleanState('nexow-toolbar-tray-visible', true)
-      if (has('nexow-toolbar-offset')) reloadToolbarPos()
+      if (has('nexow-toolbar-pos') || has('nexow-toolbar-offset')) reloadToolbarPos()
       if (has('nexow-header-autohide')) reloadBooleanLocalState('nexow-header-autohide', false)
       if (has('nexow-resize-neighbors')) reloadPersistedBooleanState('nexow-resize-neighbors', true)
+      if (has('nexow-tips-enabled')) reloadPersistedBooleanState('nexow-tips-enabled', true)
       if (has('nexow-widget-chat-prefs')) reloadWidgetChatPrefs()
       if (has('nexow-copilot-prefs')) reloadCopilotPrefs()
       if (has('nexow-copilot-crt')) reloadPersistedBooleanState('nexow-copilot-crt', true)
@@ -246,20 +281,13 @@ export default defineNuxtPlugin((nuxtApp) => {
    * cache in place, then hand the fresh plaintext to both consumers: connection
    * credentials and the BYOK Anthropic key. Without this an API key added on the
    * desktop is invisible on the phone until a full reload.
+   *
+   * syncVaultNow owns the refresh, the consumer reload (registered by the connections
+   * applier plugin) and the retry — a dropped refresh here used to be logged and
+   * forgotten, leaving the credential invisible until the next boot.
    */
-  async function applyRemoteVaultChange(): Promise<void> {
-    try {
-      await refreshVaultCache()
-    } catch (err) {
-      // Keep the stale cache rather than blanking working credentials; the next
-      // marker (or boot) retries.
-      console.warn('[nexow] could not refresh the vault after a remote change', err)
-      return
-    }
-    await nuxtApp.runWithContext(async () => {
-      useApiKey().reloadFromStorage({ keepSecretsCache: true })
-      await useConnections().reloadFromStorage({ keepSecretsCache: true })
-    })
+  function applyRemoteVaultChange(): void {
+    void syncVaultNow()
   }
 
   // Account-level bookkeeping docs. Two independent signals share the collection:
@@ -271,7 +299,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   //  * the vault-rev marker — a secret changed somewhere else.
   registerCollectionApplier('meta', (ids) => {
     void import('~/sync/privacyMode').then((m) => m.handleRemoteStorageMode(ids))
-    if (ids.includes(META_VAULT_REV_DOC_ID)) void applyRemoteVaultChange()
+    if (ids.includes(META_VAULT_REV_DOC_ID)) applyRemoteVaultChange()
   })
 
   // True once any bootForUser ran: a later boot lands on an app whose in-memory
@@ -427,7 +455,13 @@ export default defineNuxtPlugin((nuxtApp) => {
           accounts.clearSwitchNotice()
           toast.remove(ACCOUNT_SWITCH_TOAST_ID)
 
-          if (!isReset && profile.value && !profile.value.username) {
+          // The second factor comes first, and applies to every sign-in path —
+          // including OAuth, which returns through a redirect and never touches the
+          // modal's own sign-in handler. A session that owes a code is not finished
+          // signing in, so this gate outranks the pick-a-handle one.
+          if (await owesSecondFactor()) {
+            openAuth('mfa')
+          } else if (!isReset && profile.value && !profile.value.username) {
             openAuth('claim-username')
           }
 

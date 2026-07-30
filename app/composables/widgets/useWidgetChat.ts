@@ -26,6 +26,8 @@ import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
 import { getVersionLogs, setWidgetChat } from '~/widgets/db'
+import { flushOutbox } from '~/sync/outbox'
+import { isCloudMode } from '~/sync/mode'
 
 let _uidCounter = 0
 function uid(): string {
@@ -69,12 +71,28 @@ export function useWidgetChat(widgetId: () => string) {
    * can settle. Fire-and-forget: if it never lands, the job's lease simply expires and the
    * sweep re-runs the turn — which is safe, because the server's persist is idempotent on
    * turnId and will append nothing.
+   *
+   * DURABILITY FIRST. `persist()` only ENQUEUES: the docs sit in the outbox for their
+   * debounce tier. Acking there marks the job `done`, and the sweep only rescues jobs
+   * that are queued or whose lease expired — so a tab that died in that window (closing
+   * the app on a phone right after a build, the single most ordinary thing a person
+   * does) lost the turn permanently: the server had been told it was safe, and the only
+   * copy went with the tab. Flushing first means the ack is only ever sent about
+   * something the cloud actually holds; if the flush fails we deliberately DON'T ack and
+   * let the lease expire, so the sweep re-runs the turn.
    */
-  function ackTurn(turnId: string, versionId?: string): void {
+  async function ackTurn(turnId: string, versionId?: string): Promise<void> {
     _activeTurnId = null
-    void $fetch('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } }).catch(() => {
+    try {
+      if (isCloudMode() && !(await flushOutbox())) return
+    } catch {
+      return
+    }
+    try {
+      await $fetch('/api/widgets/ack', { method: 'POST', body: { turnId, versionId } })
+    } catch {
       // Never surface: the user has their widget, and the fallback is a no-op re-run.
-    })
+    }
   }
 
   /** Drop this widget from the local active-jobs mirror immediately. Realtime refresh
@@ -137,8 +155,13 @@ export function useWidgetChat(widgetId: () => string) {
   /** Persist the settled thread (recorded actions + reasoning + version links) onto
    *  the widget record so it survives reloads and rides the cloud snapshot. Only the
    *  in-flight transients (`pending`/`pendingSince`) are dropped; `retryable` is kept,
-   *  because it is what lets the UI still offer Retry on a failed turn after a reload. */
-  function persist(): void {
+   *  because it is what lets the UI still offer Retry on a failed turn after a reload.
+   *
+   *  `replace: true` marks a persist whose intent is to REMOVE messages (reset, edit,
+   *  retry, Stop-retract): in cloud mode those prune the stored per-message docs.
+   *  Every other persist merges, so a turn another device appended while this tab's
+   *  copy was stale can never be deleted by an ordinary settle. */
+  function persist(opts?: { replace?: boolean }): void {
     const durable = chatMessages.value
       .filter((m) => !m.pending)
       .map((m) => {
@@ -147,7 +170,7 @@ export function useWidgetChat(widgetId: () => string) {
         delete copy.pendingSince
         return copy
       })
-    void setWidgetChat(widgetId(), durable).catch(() => {
+    void setWidgetChat(widgetId(), durable, opts).catch(() => {
       // setWidgetChat already surfaces storage failures; keep fire-and-forget
       // persistence from becoming an unhandled promise rejection in the console.
     })
@@ -343,14 +366,16 @@ export function useWidgetChat(widgetId: () => string) {
         // Second phase of the durable handoff: the result is now committed HERE, so the
         // job may finally be called done. The server deliberately no longer marks it done
         // when the stream closes — at that moment the only copy was still in this browser,
-        // and a 'done' job is one the sweep will never rescue.
-        ackTurn(turnId, built?.id)
+        // and a 'done' job is one the sweep will never rescue. ackTurn awaits the flush
+        // for the same reason: "committed here" has to mean the cloud has it, not that
+        // it is sitting in a debounce window this tab might not outlive.
+        void ackTurn(turnId, built?.id)
         return { builtVersion: true }
       }
       persist()
       // An ASK turn (a clarifying question, no code) is a completed turn too: it is
       // persisted, so nothing needs rescuing.
-      ackTurn(turnId)
+      void ackTurn(turnId)
       return { builtVersion: false }
     } catch (e) {
       // A user cancel (Stop) is not an error: drop the empty placeholder and the user
@@ -358,7 +383,7 @@ export function useWidgetChat(widgetId: () => string) {
       // persisted at send time — retract it from the stored copy too.
       if (generating.value === false && ai.error.value == null) {
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
-        persist()
+        persist({ replace: true })
         return null
       }
       if (e instanceof AuthRequiredError) {
@@ -425,14 +450,14 @@ export function useWidgetChat(widgetId: () => string) {
     // Remove that user message and everything after it (the failed assistant bubble);
     // send() re-appends a clean pair.
     chatMessages.value = chatMessages.value.slice(0, idx)
-    persist()
+    persist({ replace: true })
     return send(text)
   }
 
   /** Clear the conversation thread (fresh start), including the persisted copy. */
   function reset(): void {
     chatMessages.value = []
-    persist()
+    persist({ replace: true })
   }
 
   /** Pull the last user prompt back into the composer: drop that message and
@@ -446,7 +471,7 @@ export function useWidgetChat(widgetId: () => string) {
     if (idx < 0) return null
     const text = chatMessages.value[idx]!.content
     chatMessages.value = chatMessages.value.slice(0, idx)
-    persist()
+    persist({ replace: true })
     return text
   }
 

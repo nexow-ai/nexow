@@ -51,7 +51,8 @@ import {
   type CopilotEvent,
   type CopilotMessage,
   type CopilotPart,
-  type CopilotStatus
+  type CopilotStatus,
+  type CopilotToolProgress
 } from '~/copilot/copilotTypes'
 import { listConversations, getConversation, saveConversation, deleteConversation } from '~/copilot/copilotDb'
 import { closeTab, isTabIdList, sanitizeTabIds, withTab } from '~/copilot/copilotTabs'
@@ -389,6 +390,16 @@ export function useCopilot() {
   function makeEventSink(session: CopilotSession, assistantMsgId: string) {
     const liveEvents = () => session.messages.value.find((m) => m.id === assistantMsgId)?.events
     const byKey = new Map<string, string>() // blockKey/toolUseId → event id
+    // Progress patches can arrive before the tool-run event has created the step
+    // (the executor is called synchronously after tool-run, but a fake/test client
+    // or a future reorder must not lose the binding) — so they're replayed on create.
+    const pendingProgress = new Map<string, CopilotToolProgress>()
+
+    function applyProgress(e: CopilotEvent | undefined, patch: CopilotToolProgress) {
+      if (e?.type !== 'tool') return
+      if (patch.build) e.build = patch.build
+      if (patch.ask) e.ask = patch.ask
+    }
 
     function push(ev: CopilotEvent) {
       liveEvents()?.push(ev)
@@ -402,11 +413,23 @@ export function useCopilot() {
         e = make()
         byKey.set(mapKey, e.id)
         push(e)
+        const queued = pendingProgress.get(mapKey)
+        if (queued) {
+          pendingProgress.delete(mapKey)
+          applyProgress(find(e.id), queued)
+        }
       }
       return e
     }
 
-    return function onEvent(ev: LoopEvent) {
+    /** Live patch from a running tool (see makeCopilotExecutor hooks). */
+    function onProgress(toolUseId: string, patch: CopilotToolProgress) {
+      const e = find(byKey.get(toolUseId) ?? '')
+      if (e) applyProgress(e, patch)
+      else pendingProgress.set(toolUseId, patch)
+    }
+
+    function onEvent(ev: LoopEvent) {
       switch (ev.kind) {
         case 'thinking-start': {
           const id = copilotUid()
@@ -480,6 +503,8 @@ export function useCopilot() {
         }
       }
     }
+
+    return { onEvent, onProgress }
   }
 
   function setAssistantStatus(session: CopilotSession, id: string, s: CopilotMessage['status']) {
@@ -539,7 +564,7 @@ export function useCopilot() {
     void persistSession(session)
 
     const history = buildHistory(session.messages.value.filter((m) => m.id !== assistantMsg.id))
-    const onEvent = makeEventSink(session, assistantMsg.id)
+    const { onEvent, onProgress } = makeEventSink(session, assistantMsg.id)
 
     const controller = new AbortController()
     session.controller = controller
@@ -579,7 +604,7 @@ export function useCopilot() {
         messages: history,
         serverTools,
         clientTools: clientTools,
-        executeTool: makeCopilotExecutor(toolDeps.buildDeps()),
+        executeTool: makeCopilotExecutor(toolDeps.buildDeps(), { onProgress }),
         onEvent,
         onUsage: (u) => { usage = addUsage(usage, u) },
         maxRounds: COPILOT_MAX_ROUNDS,

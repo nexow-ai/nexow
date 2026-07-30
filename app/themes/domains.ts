@@ -45,8 +45,12 @@ export const THEME_COLOR_DOMAINS: {
     body: { label: 'body', fallback: { light: '#3f3f46', dark: '#e4e4e7' } },
     muted: { label: 'muted', fallback: { light: '#71717a', dark: '#a1a1aa' } }
   },
-  // Consumed by the widget runtime (widgetTheme overrides), not CSS.
+  // Consumed by the widget runtime (widgetTheme overrides), not CSS. `bg` and
+  // `text` are the widget's own surface: unset, they inherit the app's Surfaces →
+  // Background and Text → Body, which is why they carry no static fallback here.
   widgets: {
+    bg: { label: 'bg' },
+    text: { label: 'text' },
     up: { label: 'up' },
     down: { label: 'down' },
     grid: { label: 'grid' },
@@ -78,6 +82,7 @@ export const THEME_COLOR_DOMAINS: {
     bg: { label: 'background', fallback: { light: '#ffffff', dark: '#0a0a0a' } },
     cardBg: { label: 'cardBg', fallback: { light: '#fafafa', dark: '#171717' } },
     cardBorder: { label: 'cardBorder', fallback: { light: '#e5e5e5', dark: '#262626' } },
+    heading: { label: 'heading', fallback: { light: '#18181b', dark: '#ffffff' } },
     accent: { label: 'accent', fallback: { light: '#14b8a6', dark: '#22c55e' } }
   }
 }

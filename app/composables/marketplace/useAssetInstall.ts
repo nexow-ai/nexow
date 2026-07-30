@@ -12,14 +12,18 @@ import { createWidgetRecord, newId, saveToLibrary, type WidgetVersion } from '~/
 import { addLink, addLinkVersion, setLinkEnabled } from '~/widgets/db/linkDb'
 import {
   originFromInstall,
+  parseAgentArtifact,
   parseBotArtifact,
   parseScreenArtifact,
   parseWorkspaceArtifact,
   type AssetKind,
+  type PaymentRequired,
   type ScreenPayload,
   type WorkspaceArtifact
 } from '~/marketplace/assetTypes'
 import { botInstallPlan } from '~/marketplace/botAssets'
+import { agentInstallPlan } from '~/marketplace/agentAssets'
+import { parseThemeArtifact, themeInstallPlan } from '~/marketplace/themeAssets'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
 import { buildScreen, buildScreens, uniqueName, type ScreenBuild } from '~/marketplace/install'
@@ -111,11 +115,13 @@ export function useAssetInstall() {
 
   // ---- Installing straight from the marketplace ------------------------------
 
-  const { fetchForInstall } = useMarketplaceAssets()
+  const { fetchForInstallOrPrice } = useMarketplaceAssets()
   const { addScreenEntry } = useScreenLibrary()
   const { addWorkspaceEntry } = useWorkspaceLibrary()
   const { loadLibrary } = useWidgetLibrary()
   const botStore = useBots()
+  const agentStore = useAgents()
+  const appearance = useAppearance()
 
   /**
    * Install a published asset by id: pull its runnable payload (which also counts
@@ -131,8 +137,31 @@ export function useAssetInstall() {
     assetId: string,
     target: 'canvas' | 'library'
   ): Promise<AssetKind | null> {
-    const result = await fetchForInstall(assetId)
-    if (!result) return null
+    return (await installOrPrice(assetId, target)).kind ?? null
+  }
+
+  /**
+   * The same install, keeping the paywall answer. A priced asset the caller hasn't
+   * bought returns `{ payment }` — the checkout facts — instead of failing, so the
+   * card can open the buy dialog rather than show an error for something that is
+   * working exactly as intended.
+   */
+  async function installOrPrice(
+    assetId: string,
+    target: 'canvas' | 'library'
+  ): Promise<{ kind?: AssetKind; payment?: PaymentRequired }> {
+    const { result, payment } = await fetchForInstallOrPrice(assetId)
+    if (payment) return { payment }
+    if (!result) return {}
+    const kind = await materializeInstall(result, target)
+    return kind ? { kind } : {}
+  }
+
+  /** Put an already-entitled install result to work. */
+  async function materializeInstall(
+    result: NonNullable<Awaited<ReturnType<typeof fetchForInstallOrPrice>>['result']>,
+    target: 'canvas' | 'library'
+  ): Promise<AssetKind | null> {
     const origin = originFromInstall(result, Date.now())
     const meta = { description: result.description, category: result.category, tags: result.tags }
 
@@ -161,6 +190,40 @@ export function useAssetInstall() {
       return 'bot'
     }
 
+    if (result.kind === 'agent') {
+      // Like a bot, an agent has no canvas/library split: it is recreated in the
+      // installer's own Agents panel, NOT deployed, with its tool grants intact but
+      // no connections behind them and unattended trading off. The first run is
+      // always something its new owner chose.
+      const artifact = parseAgentArtifact(result.payload)
+      if (!artifact) return null
+      const plan = agentInstallPlan(artifact, result.title)
+      if (!plan) return null
+      const agent = await agentStore.create(plan.name)
+      await agentStore.update(agent.id, {
+        spec: plan.spec,
+        icon: plan.icon,
+        ...(plan.accent ? { accent: plan.accent } : {})
+      })
+      return 'agent'
+    }
+
+    if (result.kind === 'theme') {
+      // A theme lands in the local theme library (cap-checked like any create) and
+      // is NOT applied: switching someone's entire UI out from under them because
+      // they pressed Add would be a hostile install.
+      const artifact = parseThemeArtifact(result.payload)
+      if (!artifact) return null
+      const plan = themeInstallPlan(artifact, result.title)
+      if (!plan) return null
+      const installed = appearance.addUserTheme(plan.name, plan.prefs)
+      if (!installed) return null
+      if (result.description) {
+        appearance.patchUserTheme(installed.id, { description: result.description })
+      }
+      return 'theme'
+    }
+
     if (result.kind === 'screen') {
       const artifact = parseScreenArtifact(result.payload)
       if (!artifact) return null
@@ -182,5 +245,5 @@ export function useAssetInstall() {
     return 'workspace'
   }
 
-  return { installScreen, installWorkspace, installFromMarketplace }
+  return { installScreen, installWorkspace, installFromMarketplace, installOrPrice }
 }

@@ -128,7 +128,11 @@ export default defineNuxtConfig({
   // routeRules below because its workspace state is browser-local and highly interactive.
   ssr: true,
   routeRules: {
-    '/': { ssr: false }
+    '/': { ssr: false },
+    // The share target is a signed-in, client-only flow (session + boards live
+    // in the browser) and it must render identically whether the shell came
+    // from the worker or the service worker's cached '/'.
+    '/share': { ssr: false }
   },
   // Disable server source maps in dev: nitropack's WASM-based `source-map`
   // parser (via youch-core) traps with "unreachable" while symbolicating
@@ -171,8 +175,34 @@ export default defineNuxtConfig({
     // [object Module]`). Its only user is the Interactive Brokers connector,
     // which targets a localhost gateway a Worker can't reach — so swap in an inert
     // Workers stub. See server/utils/undiciStub.ts.
+    // The `mongodb` driver's deps.js lazily requires SEVEN optional peers — AWS/GCP
+    // credential helpers, Kerberos, CSFLE, the zstd/snappy compressors and a SOCKS
+    // proxy — each behind a try/catch that degrades to a clear "optional module not
+    // found" error. None are installed and none are reachable from this connector,
+    // which authenticates with the user's connection URI over plain TLS. But Rollup
+    // resolves those requires STATICALLY and, with externals disallowed on Workers,
+    // fails the whole build over code paths that never run. Stub them all like
+    // pg-native. (Stubbing one at a time is whack-a-mole: the build only ever
+    // reports the first unresolved module.)
+    // `ccxt` is a BROWSER-ONLY connector: its adapter lazily `await import('ccxt')`s
+    // in the client to read public candles, and the server never invokes it — the
+    // only provider adapters the cloud runtime calls are KEYLESS_PROVIDERS (binance).
+    // It still reaches the Worker bundle because the server-rendered routes (/p/,
+    // /docs/, profiles) pull in the provider registry, which lists every venue. That
+    // drags ~5 MB of exchange modules into a Worker that can never run them — and
+    // its MEXC protobuf module needs `protobufjs/minimal`, which isn't installed, so
+    // the bundle step fails outright. Stub it server-side: correct semantically and
+    // keeps the Worker small. (MEXC isn't in the connector's CORS allow-list anyway.)
     alias: {
+      ccxt: 'unenv/mock/empty',
       'pg-native': 'unenv/mock/empty',
+      '@aws-sdk/credential-providers': 'unenv/mock/empty',
+      'gcp-metadata': 'unenv/mock/empty',
+      kerberos: 'unenv/mock/empty',
+      'mongodb-client-encryption': 'unenv/mock/empty',
+      '@mongodb-js/zstd': 'unenv/mock/empty',
+      snappy: 'unenv/mock/empty',
+      socks: 'unenv/mock/empty',
       undici: fileURLToPath(new URL('./server/utils/undiciStub.ts', import.meta.url))
     },
     // pg uses pg-cloudflare on Workers, which imports the runtime builtin
@@ -232,6 +262,19 @@ export default defineNuxtConfig({
       priceSponsorMonthly: '',
       priceSponsorYearly: ''
     },
+    // Web Push (VAPID). Generate a pair with `bun run push:keys`, then set
+    // VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (raw names, read by
+    // server/utils/webPush.ts) or these NUXT_VAPID_* fallbacks. The PUBLIC key is
+    // served by /api/push/key rather than public runtimeConfig on purpose:
+    // ssr:false inlines public config at BUILD time, so a Workers runtime secret
+    // would reach the bundle empty. When either is missing, push is simply absent
+    // — every route and sweep degrades to "no push", never to an error.
+    vapid: {
+      publicKey: '',
+      privateKey: '',
+      // RFC 8292 §2.1 contact for the push service operator.
+      subject: 'mailto:support@nexow.ai'
+    },
     public: {
       // Profit margin (%) on AI credits over real provider cost. Override with
       // NUXT_PUBLIC_CREDIT_MARGIN_PCT. Read by app/billing/pricing.ts (resolveMarginPct)
@@ -263,25 +306,128 @@ export default defineNuxtConfig({
       name: 'nexow',
       short_name: 'x',
       description: 'Build and share live crypto dashboards with customizable widgets.',
-      theme_color: '#22c55e',
-      background_color: '#ffffff',
+      // The manifest can't be mode-aware, and this is only what the OS paints
+      // BEFORE the document's own theme-color meta applies (install splash, task
+      // switcher, first frame of the app window). Set to the dark surface so a
+      // cold launch resolves toward the app instead of flashing brand green; the
+      // meta pair in app.head takes over from the first paint on.
+      theme_color: '#18181b',
+      // The Android launch splash. Matched to theme_color so the whole cold
+      // start is one surface instead of a white flash under a dark title bar —
+      // and pwa-512x512.png is a WHITE glyph on transparency, which was
+      // effectively invisible on the previous white splash.
+      background_color: '#18181b',
       display: 'standalone',
       start_url: '/',
       icons: [
         { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
         { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
-      ]
+      ],
+      // Web Share Target: once Nexow is installed, it shows up in the OS share
+      // sheet, so a TikTok/Instagram/YouTube post can be shared straight onto a
+      // board. GET (not POST) because the payload is a link — no service-worker
+      // form handling needed; pages/share.vue reads the query. Android and
+      // desktop Chromium honour this; iOS Safari does not implement Web Share
+      // Target at all, which is what the iOS Shortcut route is for (it opens
+      // this same URL).
+      share_target: {
+        action: '/share',
+        method: 'GET',
+        enctype: 'application/x-www-form-urlencoded',
+        params: { title: 'title', text: 'text', url: 'url' }
+      },
+      // Long-press the installed icon (Android launcher, Windows taskbar, macOS
+      // dock) for the four places people actually go. Each is a plain deep link
+      // the existing query-param router already understands (app/deeplink), so
+      // there is no separate entry path to keep working.
+      shortcuts: [
+        {
+          name: 'Copilot',
+          short_name: 'Copilot',
+          description: 'Ask Copilot to build or explain something',
+          url: '/?copilot',
+          icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+        },
+        {
+          name: 'Bots',
+          short_name: 'Bots',
+          description: 'Check your automations and their alerts',
+          url: '/?bots',
+          icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+        },
+        {
+          name: 'Library',
+          short_name: 'Library',
+          description: 'Browse your saved widgets',
+          url: '/?library',
+          icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+        },
+        {
+          name: 'Community',
+          short_name: 'Community',
+          description: 'See what people are building',
+          url: '/?community',
+          icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+        }
+      ],
+      // Open a .json backup or theme WITH Nexow from the OS file manager. The
+      // launch is consumed by app/plugins/native-launch.client.ts, which decides
+      // which importer it belongs to. Chromium desktop only.
+      file_handlers: [
+        {
+          action: '/',
+          accept: { 'application/json': ['.json'] }
+        }
+      ],
+      // web+nexow://?panel=bots — lets a link anywhere on the machine open the
+      // installed app on the right surface. The scheme prefix is mandatory for
+      // non-standard protocols; the query is handed to the same deep-link reader.
+      protocol_handlers: [
+        {
+          protocol: 'web+nexow',
+          url: '/?%s'
+        }
+      ],
+      // Reuse the window that is already open instead of stacking a second copy
+      // every time a shortcut, share or file launch fires.
+      launch_handler: {
+        client_mode: 'navigate-existing'
+      },
+      // A dashboard is usable in both orientations — a phone turned sideways to
+      // read a chart must not be fought. (usePhoneLayout is rotation-stable.)
+      orientation: 'any',
+      id: '/',
+      scope: '/',
+      lang: 'en',
+      categories: ['finance', 'productivity', 'utilities']
     },
     workbox: {
+      // Push + notificationclick + pushsubscriptionchange listeners, bolted onto
+      // the worker workbox generates. `generateSW` gives us no source file to add
+      // them to, and switching to `injectManifest` would mean hand-owning all the
+      // caching rules below; importScripts is the seam for exactly this. The file
+      // is served verbatim from public/ — see public/sw-push.js.
+      importScripts: ['/sw-push.js'],
       // SPA shell + precached build assets; API routes stay network-first.
       navigateFallback: '/',
       // Never hijack server-rendered public routes with the SPA shell: post
       // permalinks (/p/…), docs, API calls, and profile pages (any single
       // segment that isn't the app root) must reach the worker for real SSR —
       // otherwise a PWA-installed browser opens shared links onto the dashboard.
-      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/docs\//, /^\/[^/?]+$/],
+      // /share is the exception carved out of that single-segment rule: it is an
+      // app route (client-only, like /), and a share sheet on a flaky phone
+      // connection should hit the cached shell instead of the network. Shares
+      // carrying a query string already miss this pattern (workbox matches
+      // pathname + search); the carve-out is what saves a bare /share.
+      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+      // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
+      // NOT precached: the connector imports it lazily, so only someone who adds a
+      // CCXT connection should ever pay for it — precaching would push it to every
+      // install instead. It is fetched on demand and served network-first like any
+      // uncached asset. `manualChunks` above is what makes this name stable.
+      globIgnores: ['**/ccxt*.js'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL
       // the whole build (`nuxt build`). A failed build means a stale/partial deploy
@@ -310,13 +456,46 @@ export default defineNuxtConfig({
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
       ],
       meta: [
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        // The app is a fixed, non-scrolling surface, so the default keyboard
+        // behaviour (slide the whole visual viewport up) hides whatever is being
+        // typed into with no way to scroll it back; `resizes-content` shrinks the
+        // layout instead, which the dvh-sized shell handles for free.
+        // Deliberately NOT `viewport-fit=cover`: painting under the notch means
+        // every fixed surface (dock, toolbar, toasts) has to opt back out via
+        // env(safe-area-inset-*), and letting the browser inset the viewport is
+        // the safer default until that audit is done.
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, interactive-widget=resizes-content' },
         { name: 'description', content: 'Build and share live crypto dashboards with customizable widgets.' },
-        { name: 'theme-color', content: '#22c55e' }
+        // OS/browser chrome color (installed-PWA title bar, mobile address bar).
+        // COLD START ONLY — matched to the manifest theme_color so the window is
+        // not brand-green before JS boots; useBrowserThemeColor() then patches
+        // this exact tag to the surface the active theme actually paints. Keep
+        // it a single unkeyed tag: a keyed `media` pair renders here without the
+        // data-hid marker unhead hydrates by, so the client appends duplicates
+        // and the browser honours the stale first one (see useBrowserThemeColor).
+        { name: 'theme-color', content: '#18181b' }
       ]
     }
   },
   vite: {
+    build: {
+      rollupOptions: {
+        output: {
+          // Pin the CCXT bundle to a predictable chunk FILENAME. ccxt is ~5 MB —
+          // it ships one adapter for every exchange it supports — and the connector
+          // imports it lazily so only a user with a CCXT connection ever downloads
+          // it. The service worker's precache manifest doesn't know that and would
+          // fetch it for everyone at install time, so the workbox config below
+          // excludes it by filename glob. Nuxt's default chunkFileNames is
+          // `_nuxt/[hash].js` — hash only — so a manualChunks NAME alone never
+          // reaches the filename and the glob would silently match nothing; the
+          // chunkFileNames override is what actually makes the exclusion work.
+          manualChunks: (id: string) => (id.includes('node_modules/ccxt/') ? 'ccxt' : undefined),
+          chunkFileNames: (chunk: { name?: string }) =>
+            chunk.name === 'ccxt' ? '_nuxt/ccxt.[hash].js' : '_nuxt/[hash].js'
+        }
+      }
+    },
     optimizeDeps: {
       include: [
         '@anthropic-ai/sdk',

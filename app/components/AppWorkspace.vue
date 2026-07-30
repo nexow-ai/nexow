@@ -62,7 +62,8 @@ watch(
       <div class="relative flex min-h-0 flex-1">
         <WorkspaceRail v-if="!isPhone" />
 
-        <main class="relative min-w-0 flex-1 overflow-hidden">
+        <!-- data-tour: the onboarding spotlight anchors here (app/onboarding/script.ts). -->
+        <main data-tour="canvas" class="relative min-w-0 flex-1 overflow-hidden">
           <!-- Vertical track of workspaces; slides between them. Each workspace
                pane is itself a horizontal track of its screens. Keyed by session
                revision so account switches remount widget runtimes without reload. -->
@@ -118,4 +119,20 @@ watch(
   <!-- Host-side consent gate for broker actions requested by untrusted widget code
        (SCALABILITY_BACKLOG #6). Mounted once; renders in host chrome, not any iframe. -->
   <WidgetsOrderConfirmHost />
+
+  <!-- The share dialog for things that live on the canvas rather than in a panel:
+       a widget box, a screen tab, a workspace square. Mounted once — those surfaces
+       are transient and numerous, so they hand a request to this host instead of
+       each carrying a modal. -->
+  <MarketplaceShareHost />
+
+  <!-- One listing as its own page (`/?market=<asset-id>`). Mounted at the root,
+       not inside the Marketplace panel: the link has to open over whatever you
+       were doing — including a closed panel, and a signed-out visit. -->
+  <MarketplaceAssetPage />
+
+  <!-- The seller terms, signed once with the wallet that will be paid. Also at the
+       root: several surfaces open it, and it has to outlive the dialog that did
+       (a wallet popup takes as long as it takes). -->
+  <MarketplaceSellerSetupModal />
 </template>

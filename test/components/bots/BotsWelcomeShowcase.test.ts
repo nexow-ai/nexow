@@ -4,7 +4,6 @@ import BotsWelcomeShowcase from '~/components/bots/BotsWelcomeShowcase.vue'
 
 describe('BotsWelcomeShowcase', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
     // Keep the scene cycle running in tests (component skips it under reduced motion).
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: false,
@@ -49,6 +48,7 @@ describe('BotsWelcomeShowcase', () => {
   })
 
   it('cycles capability scenes on a timer', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const wrapper = await mountSuspended(BotsWelcomeShowcase)
 
     expect(wrapper.text()).toContain('Always on watch')

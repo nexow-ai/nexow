@@ -28,7 +28,8 @@ import { backingStore } from '~/utils/persistence/windowScope'
 // WIDTH_KEY to sessionStorage so each monitor keeps its own panel sizes.
 const WIDTH_KEY = 'nexow-panels-width'
 const MIN_WIDTH = 240
-const MAX_WIDTH = 640
+// Wide enough for multi-column connector / marketplace card grids on desktop.
+const MAX_WIDTH = 960
 
 // Below this width we treat the viewport as a phone: two panels can't sit side by
 // side, so the single-panel switcher is forced on (and its toggle locked); the

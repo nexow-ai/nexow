@@ -3,6 +3,7 @@
     "restore": "Restaurar",
     "maximize": "Maximizar",
     "minimize": "Minimizar",
+    "resetMobileHeight": "Restablecer altura",
     "restoreWidget": "Restaurar widget",
     "maximizeWidget": "Maximizar widget",
     "minimizeWidget": "Minimizar widget",
@@ -19,6 +20,16 @@
     "showHeader": "Mostrar cabecera",
     "hideHeader": "Ocultar cabecera",
     "hideFromCanvas": "Ocultar del lienzo",
+    "rerender": "Volver a renderizar",
+    "rerenderWidget": "Volver a renderizar el widget",
+    "rerenderGroup": "Volver a renderizar los widgets",
+    "moveTo": "Mover a…",
+    "movedToScreen": "«{name}» movido a {screen} · {workspace}",
+    "moveBlocked": "Esa pantalla está bloqueada; desbloquéala para mover widgets ahí.",
+    "resizeTop": "Redimensionar desde el borde superior",
+    "resizeRight": "Redimensionar desde el borde derecho",
+    "resizeBottom": "Redimensionar desde el borde inferior",
+    "resizeLeft": "Redimensionar desde el borde izquierdo",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
@@ -135,6 +146,7 @@
       "crafting": "Creando…",
       "built": "Widget actualizado",
       "versionGone": "Esa versión ya no está en el historial de este widget",
+      "replyWith": "Responde con",
       "versions": "Versiones ({count})",
       "resizeComposer": "Redimensionar el campo de prompt",
       "errorTitle": "No se pudo contactar con la IA",
@@ -165,7 +177,8 @@
           "tooLarge": "{name} es demasiado grande para adjuntarlo.",
           "tooMany": "{name} no se adjuntó — un turno admite 4 archivos.",
           "readFailed": "No se pudo leer {name}."
-        }
+        },
+        "camera": "Hacer una foto"
       },
       "connections": {
         "title": "Conexiones",
@@ -253,6 +266,11 @@
       "utilities": "Utilidades",
       "fun": "Diversión",
       "other": "Otros"
+    },
+    "stream": {
+      "lines": "{count} líneas",
+      "waiting": "Esperando la primera línea…",
+      "follow": "Seguir"
     }
   }
 }

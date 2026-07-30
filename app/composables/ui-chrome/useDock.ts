@@ -22,7 +22,10 @@
 // drag in flight, an anchored popup or the customize menu.
 //
 // Persistence mirrors useToolbarPosition: useState + module guard +
-// localStorage (per-account preference — travels in the sync bundle).
+// localStorage. These are per-ACCOUNT preferences, not per-device ones: all five
+// keys are listed in SETTINGS_DOC_KEYS, so a write replicates through the
+// localStorage mirror seam and `reloadDockPrefs()` (below) re-reads them when
+// another device changes them.
 
 const POS_KEY = 'nexow-dock-pos'
 const ITEMS_KEY = 'nexow-dock-items'

@@ -23,11 +23,30 @@ import {
   venueTypeDescriptionKey,
   venueTypeLabelKey,
   VENUE_TYPE_ICONS,
+  CONNECTIVITY_ICONS,
+  connectivityDescriptionKey,
+  connectivityLabelKey,
+  REGION_ICONS,
+  regionDescriptionKey,
+  regionLabelKey,
+  CHAIN_ICONS,
+  chainDescriptionKey,
+  chainLabelKey,
+  WALLET_TYPE_ICONS,
+  walletTypeDescriptionKey,
+  walletTypeLabelKey,
+  tabSecondaryFacets,
+  tabWalletFacets,
   filterCatalog,
   validCapabilitiesFor,
+  validChainsFor,
+  validConnectivityFor,
   validInstrumentTypesFor,
+  validRegionsFor,
   validVenueTypesFor,
+  validWalletTypesFor,
   type Capability,
+  type CatalogFilter,
   type CatalogVenue,
   type ConnectionsTab
 } from '~/connections/connectionCatalog'
@@ -41,13 +60,33 @@ const props = defineProps<{
 
 const { ensureLoaded, connectionsForVenue, isVenueConnected } = useConnections()
 const { selectedVenueId } = useConnectionsPanel()
+const { widthFor } = usePanelBehavior()
 
 onMounted(ensureLoaded)
+
+// Multi-column card grid once the connectors panel is wide enough to breathe.
+// Thresholds leave ~240px per card after padding/filters chrome.
+const panelWidth = computed(() => widthFor('connectors'))
+const venueGridCols = computed(() => {
+  if (panelWidth.value >= 820) return 3
+  if (panelWidth.value >= 540) return 2
+  return 1
+})
+const venueCardLayout = computed(() => (venueGridCols.value > 1 ? 'tile' : 'row'))
 
 const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
 const selectedInstrumentTypes = ref<string[]>([])
 const selectedVenueTypes = ref<string[]>([])
+/** Secondary facets — transport and market. Cross-cutting, so unlike the market
+ *  facets they are offered on every tab that has more than one value to pick. */
+const selectedConnectivity = ref<string[]>([])
+const selectedRegions = ref<string[]>([])
+/** Wallet facets — the chains a wallet reaches and how it is reached. Every other
+ *  facet is identical across all five wallets, so these are the Wallets tab's
+ *  only real filters. */
+const selectedChains = ref<string[]>([])
+const selectedWalletTypes = ref<string[]>([])
 /** Saved credentials only (does not include keyless/public venues). */
 const connectedOnly = ref(false)
 /** Keyless providers that serve data without an API key. */
@@ -77,13 +116,25 @@ const quickFilters = computed(() => [
   }
 ])
 
-type FilterGroupKey = 'venueType' | 'capability' | 'assetClass' | 'instrumentType'
+type FilterGroupKey =
+  | 'venueType'
+  | 'capability'
+  | 'assetClass'
+  | 'instrumentType'
+  | 'connectivity'
+  | 'region'
+  | 'chain'
+  | 'walletType'
 
 const filterGroupsOpen = ref<Record<FilterGroupKey, boolean>>({
-  venueType: false,
-  capability: false,
-  assetClass: false,
-  instrumentType: false
+  venueType: true,
+  capability: true,
+  assetClass: true,
+  instrumentType: true,
+  connectivity: true,
+  region: true,
+  chain: true,
+  walletType: true
 })
 
 const showMarketFacets = computed(() => {
@@ -112,6 +163,21 @@ const tabVenueTypes = computed(() =>
 const showVenueTypeFacet = computed(
   () => props.tab === 'finance' || props.tab === 'socials' || props.tab === 'services'
 )
+
+// Same rule the secondary facets follow: a group offering a single chip every
+// venue carries is a dead control. On Wallets that is the capability group —
+// `wallet_tracking` is the only value and all five wallets have it.
+const showCapabilityFacet = computed(() => tabCapabilities.value.length > 1)
+
+const walletFacets = computed(() => tabWalletFacets(props.tab))
+const tabChains = computed(() => walletFacets.value.chains)
+const tabWalletTypes = computed(() => walletFacets.value.walletTypes)
+
+// Only offer a secondary facet where it can actually split the tab — every
+// database is `global`, so a lone Global chip there would filter nothing.
+const secondaryFacets = computed(() => tabSecondaryFacets(props.tab))
+const tabConnectivity = computed(() => secondaryFacets.value.connectivity)
+const tabRegions = computed(() => secondaryFacets.value.regions)
 
 const validInstruments = computed(() => validInstrumentTypesFor(selectedAssetClasses.value))
 const normalizedSearch = computed(() => searchQuery.value.trim().toLocaleLowerCase())
@@ -155,16 +221,27 @@ function narrowByQuickFilters<T extends string>(ids: Set<T>, matches: (id: T) =>
   return narrowed
 }
 
+/** The secondary selections, passed to every validity probe so choosing a
+ *  transport or a region also greys out the primary chips it rules out. */
+const secondarySelection = computed(() => ({
+  connectivity: selectedConnectivity.value,
+  regions: selectedRegions.value,
+  chains: selectedChains.value,
+  walletTypes: selectedWalletTypes.value
+}))
+
 const validVenueTypes = computed(() =>
   narrowByQuickFilters(
     validVenueTypesFor(
       marketAssetClasses.value,
       marketInstrumentTypes.value,
       selectedCapabilities.value,
-      props.tab
+      props.tab,
+      secondarySelection.value
     ),
     (vt) =>
       filterCatalog({
+        ...secondarySelection.value,
         assetClasses: marketAssetClasses.value,
         instrumentTypes: marketInstrumentTypes.value,
         capabilities: selectedCapabilities.value,
@@ -180,10 +257,12 @@ const validCapabilities = computed(() =>
       marketAssetClasses.value,
       marketInstrumentTypes.value,
       selectedVenueTypes.value,
-      props.tab
+      props.tab,
+      secondarySelection.value
     ),
     (cap) =>
       filterCatalog({
+        ...secondarySelection.value,
         assetClasses: marketAssetClasses.value,
         instrumentTypes: marketInstrumentTypes.value,
         venueTypes: selectedVenueTypes.value,
@@ -192,6 +271,33 @@ const validCapabilities = computed(() =>
       }).some((v) => matchesQuickFilters(v))
   )
 )
+
+/** The whole current selection, as one catalog filter. */
+const fullSelection = computed<CatalogFilter>(() => ({
+  ...secondarySelection.value,
+  assetClasses: marketAssetClasses.value,
+  instrumentTypes: marketInstrumentTypes.value,
+  venueTypes: selectedVenueTypes.value,
+  capabilities: selectedCapabilities.value,
+  tab: props.tab
+}))
+
+/** Which options of one cross-cutting facet still match something, given every
+ *  OTHER selection. A facet never constrains its own options — otherwise picking
+ *  one chip would grey out all of its siblings and you could never widen again. */
+type CrossFacet = 'connectivity' | 'regions' | 'chains' | 'walletTypes'
+
+function validCrossFacet(probe: (opts: CatalogFilter) => Set<string>, facet: CrossFacet): Set<string> {
+  const others: CatalogFilter = { ...fullSelection.value, [facet]: [] }
+  return narrowByQuickFilters(probe(others), (id) =>
+    filterCatalog({ ...others, [facet]: [id] }).some((v) => matchesQuickFilters(v))
+  )
+}
+
+const validConnectivity = computed(() => validCrossFacet(validConnectivityFor, 'connectivity'))
+const validRegions = computed(() => validCrossFacet(validRegionsFor, 'regions'))
+const validChains = computed(() => validCrossFacet(validChainsFor, 'chains'))
+const validWalletTypes = computed(() => validCrossFacet(validWalletTypesFor, 'walletTypes'))
 
 function toggle<T extends string>(list: { value: T[] }, id: T) {
   const i = list.value.indexOf(id)
@@ -203,6 +309,10 @@ function pruneSelections() {
   selectedInstrumentTypes.value = selectedInstrumentTypes.value.filter((t) => validInstruments.value.has(t))
   selectedVenueTypes.value = selectedVenueTypes.value.filter((t) => validVenueTypes.value.has(t))
   selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
+  selectedConnectivity.value = selectedConnectivity.value.filter((c) => validConnectivity.value.has(c))
+  selectedRegions.value = selectedRegions.value.filter((r) => validRegions.value.has(r))
+  selectedChains.value = selectedChains.value.filter((c) => validChains.value.has(c))
+  selectedWalletTypes.value = selectedWalletTypes.value.filter((w) => validWalletTypes.value.has(w))
 }
 
 function filterBySearch(list: CatalogVenue[]): CatalogVenue[] {
@@ -235,6 +345,30 @@ function toggleVenueType(id: string) {
   selectedCapabilities.value = selectedCapabilities.value.filter((c) => validCapabilities.value.has(c))
 }
 
+function toggleConnectivity(id: string) {
+  if (!validConnectivity.value.has(id)) return
+  toggle(selectedConnectivity, id)
+  pruneSelections()
+}
+
+function toggleRegion(id: string) {
+  if (!validRegions.value.has(id)) return
+  toggle(selectedRegions, id)
+  pruneSelections()
+}
+
+function toggleChain(id: string) {
+  if (!validChains.value.has(id)) return
+  toggle(selectedChains, id)
+  pruneSelections()
+}
+
+function toggleWalletType(id: string) {
+  if (!validWalletTypes.value.has(id)) return
+  toggle(selectedWalletTypes, id)
+  pruneSelections()
+}
+
 function clearFilters() {
   connectedOnly.value = false
   publicOnly.value = false
@@ -244,6 +378,10 @@ function clearFilters() {
   selectedAssetClasses.value = []
   selectedInstrumentTypes.value = []
   selectedVenueTypes.value = []
+  selectedConnectivity.value = []
+  selectedRegions.value = []
+  selectedChains.value = []
+  selectedWalletTypes.value = []
 }
 
 function toggleQuickFilter(key: 'connected' | 'public' | 'available') {
@@ -257,13 +395,8 @@ function countMatchingVenues(opts: Parameters<typeof filterCatalog>[0]) {
   return filterBySearch(filterCatalog(opts)).filter((v) => matchesQuickFilters(v)).length
 }
 
-const baseFilterOpts = computed(() => ({
-  assetClasses: marketAssetClasses.value,
-  instrumentTypes: marketInstrumentTypes.value,
-  venueTypes: selectedVenueTypes.value,
-  capabilities: selectedCapabilities.value,
-  tab: props.tab
-}))
+/** Alias of the full selection — the basis every facet count is measured against. */
+const baseFilterOpts = fullSelection
 
 const assetClassCounts = computed(() => {
   const counts: Record<string, number> = {}
@@ -307,12 +440,52 @@ const capabilityCounts = computed(() => {
   return counts
 })
 
+const connectivityCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const c of tabConnectivity.value) {
+    counts[c.id] = countMatchingVenues({ ...base, connectivity: [c.id] })
+  }
+  return counts
+})
+
+const regionCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const r of tabRegions.value) {
+    counts[r.id] = countMatchingVenues({ ...base, regions: [r.id] })
+  }
+  return counts
+})
+
+const chainCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const c of tabChains.value) {
+    counts[c.id] = countMatchingVenues({ ...base, chains: [c.id] })
+  }
+  return counts
+})
+
+const walletTypeCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  const base = baseFilterOpts.value
+  for (const w of tabWalletTypes.value) {
+    counts[w.id] = countMatchingVenues({ ...base, walletTypes: [w.id] })
+  }
+  return counts
+})
+
 const selectedFacetCount = computed(
   () =>
     selectedCapabilities.value.length +
     selectedAssetClasses.value.length +
     selectedInstrumentTypes.value.length +
-    selectedVenueTypes.value.length
+    selectedVenueTypes.value.length +
+    selectedConnectivity.value.length +
+    selectedRegions.value.length +
+    selectedChains.value.length +
+    selectedWalletTypes.value.length
 )
 
 const hasFilters = computed(
@@ -457,6 +630,7 @@ function filterChipClass(active: boolean) {
       </details>
 
       <details
+        v-if="showCapabilityFacet"
         class="catalog-filter-group"
         :open="filterGroupsOpen.capability"
         @toggle="setFilterGroupOpen('capability', $event)"
@@ -598,6 +772,206 @@ function filterChipClass(active: boolean) {
           </ConnectionsCatalogFacetHint>
         </div>
       </details>
+
+      <details
+        v-if="tabChains.length"
+        class="catalog-filter-group"
+        :open="filterGroupsOpen.chain"
+        @toggle="setFilterGroupOpen('chain', $event)"
+      >
+        <summary class="catalog-filter-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.chain.dot" />
+            <span class="truncate">{{ $t('connections.catalog.chain') }}</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span
+              v-if="selectedChains.length"
+              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+            >{{ selectedChains.length }}</span>
+            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+          </span>
+        </summary>
+        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
+          <ConnectionsCatalogFacetHint
+            v-for="c in tabChains"
+            :key="c.id"
+            :label="$t(chainLabelKey(c.id))"
+            :description="$t(chainDescriptionKey(c.id))"
+            :icon="CHAIN_ICONS[c.id]"
+            :count="chainCounts[c.id]"
+          >
+            <span
+              class="inline-flex"
+              :class="!validChains.has(c.id) ? 'cursor-not-allowed' : undefined"
+            >
+              <button
+                type="button"
+                :disabled="!validChains.has(c.id)"
+                :class="filterChipClass(selectedChains.includes(c.id))"
+                @click="toggleChain(c.id)"
+              >
+                <UIcon
+                  v-if="CHAIN_ICONS[c.id]"
+                  :name="CHAIN_ICONS[c.id]"
+                  class="size-3 shrink-0"
+                />
+                {{ $t(chainLabelKey(c.id)) }}
+              </button>
+            </span>
+          </ConnectionsCatalogFacetHint>
+        </div>
+      </details>
+
+      <details
+        v-if="tabWalletTypes.length"
+        class="catalog-filter-group"
+        :open="filterGroupsOpen.walletType"
+        @toggle="setFilterGroupOpen('walletType', $event)"
+      >
+        <summary class="catalog-filter-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.wallet_type.dot" />
+            <span class="truncate">{{ $t('connections.catalog.walletType') }}</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span
+              v-if="selectedWalletTypes.length"
+              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+            >{{ selectedWalletTypes.length }}</span>
+            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+          </span>
+        </summary>
+        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
+          <ConnectionsCatalogFacetHint
+            v-for="w in tabWalletTypes"
+            :key="w.id"
+            :label="$t(walletTypeLabelKey(w.id))"
+            :description="$t(walletTypeDescriptionKey(w.id))"
+            :icon="WALLET_TYPE_ICONS[w.id]"
+            :count="walletTypeCounts[w.id]"
+          >
+            <span
+              class="inline-flex"
+              :class="!validWalletTypes.has(w.id) ? 'cursor-not-allowed' : undefined"
+            >
+              <button
+                type="button"
+                :disabled="!validWalletTypes.has(w.id)"
+                :class="filterChipClass(selectedWalletTypes.includes(w.id))"
+                @click="toggleWalletType(w.id)"
+              >
+                <UIcon
+                  v-if="WALLET_TYPE_ICONS[w.id]"
+                  :name="WALLET_TYPE_ICONS[w.id]"
+                  class="size-3 shrink-0"
+                />
+                {{ $t(walletTypeLabelKey(w.id)) }}
+              </button>
+            </span>
+          </ConnectionsCatalogFacetHint>
+        </div>
+      </details>
+
+      <details
+        v-if="tabConnectivity.length"
+        class="catalog-filter-group"
+        :open="filterGroupsOpen.connectivity"
+        @toggle="setFilterGroupOpen('connectivity', $event)"
+      >
+        <summary class="catalog-filter-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.connectivity.dot" />
+            <span class="truncate">{{ $t('connections.catalog.connectivity') }}</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span
+              v-if="selectedConnectivity.length"
+              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+            >{{ selectedConnectivity.length }}</span>
+            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+          </span>
+        </summary>
+        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
+          <ConnectionsCatalogFacetHint
+            v-for="c in tabConnectivity"
+            :key="c.id"
+            :label="$t(connectivityLabelKey(c.id))"
+            :description="$t(connectivityDescriptionKey(c.id))"
+            :icon="CONNECTIVITY_ICONS[c.id]"
+            :count="connectivityCounts[c.id]"
+          >
+            <span
+              class="inline-flex"
+              :class="!validConnectivity.has(c.id) ? 'cursor-not-allowed' : undefined"
+            >
+              <button
+                type="button"
+                :disabled="!validConnectivity.has(c.id)"
+                :class="filterChipClass(selectedConnectivity.includes(c.id))"
+                @click="toggleConnectivity(c.id)"
+              >
+                <UIcon
+                  v-if="CONNECTIVITY_ICONS[c.id]"
+                  :name="CONNECTIVITY_ICONS[c.id]"
+                  class="size-3 shrink-0"
+                />
+                {{ $t(connectivityLabelKey(c.id)) }}
+              </button>
+            </span>
+          </ConnectionsCatalogFacetHint>
+        </div>
+      </details>
+
+      <details
+        v-if="tabRegions.length"
+        class="catalog-filter-group"
+        :open="filterGroupsOpen.region"
+        @toggle="setFilterGroupOpen('region', $event)"
+      >
+        <summary class="catalog-filter-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.region.dot" />
+            <span class="truncate">{{ $t('connections.catalog.region') }}</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span
+              v-if="selectedRegions.length"
+              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
+            >{{ selectedRegions.length }}</span>
+            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
+          </span>
+        </summary>
+        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
+          <ConnectionsCatalogFacetHint
+            v-for="r in tabRegions"
+            :key="r.id"
+            :label="$t(regionLabelKey(r.id))"
+            :description="$t(regionDescriptionKey(r.id))"
+            :icon="REGION_ICONS[r.id]"
+            :count="regionCounts[r.id]"
+          >
+            <span
+              class="inline-flex"
+              :class="!validRegions.has(r.id) ? 'cursor-not-allowed' : undefined"
+            >
+              <button
+                type="button"
+                :disabled="!validRegions.has(r.id)"
+                :class="filterChipClass(selectedRegions.includes(r.id))"
+                @click="toggleRegion(r.id)"
+              >
+                <UIcon
+                  v-if="REGION_ICONS[r.id]"
+                  :name="REGION_ICONS[r.id]"
+                  class="size-3 shrink-0"
+                />
+                {{ $t(regionLabelKey(r.id)) }}
+              </button>
+            </span>
+          </ConnectionsCatalogFacetHint>
+        </div>
+      </details>
     </div>
 
     <div class="h-px bg-default" />
@@ -606,21 +980,167 @@ function filterChipClass(active: boolean) {
       v-if="venues.length"
       name="venue-list"
       tag="div"
-      class="relative flex flex-col gap-1.5"
+      class="relative gap-1.5"
+      :class="venueGridCols > 1
+        ? [
+            'grid items-stretch',
+            venueGridCols === 3 ? 'grid-cols-3' : 'grid-cols-2',
+            'venue-list-grid'
+          ]
+        : 'flex flex-col venue-list-stack'"
     >
       <ConnectionsVenueCard
         v-for="v in venues"
         :key="v.id"
         :venue="v"
+        :layout="venueCardLayout"
         :connection-count="connectionsForVenue(v.id).length"
         :connected="isVenueConnected(v.id)"
         @select="selectedVenueId = v.id"
       />
     </TransitionGroup>
     <Transition name="venue-empty">
-      <p v-if="!venues.length" class="px-1 py-6 text-center text-xs text-dimmed">
-        {{ $t('connections.catalog.noResults') }}
-      </p>
+      <div
+        v-if="!venues.length"
+        class="catalog-empty flex flex-col items-center gap-3 px-2 py-8 text-center"
+        role="status"
+      >
+        <div class="catalog-empty-art relative" aria-hidden="true">
+          <span class="catalog-empty-glow" />
+          <svg
+            class="catalog-empty-svg relative mx-auto block"
+            viewBox="0 0 160 120"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <!-- Soft search radar -->
+            <circle
+              class="catalog-empty-radar"
+              cx="80"
+              cy="60"
+              r="42"
+              stroke="var(--ui-border)"
+              stroke-width="1"
+              stroke-dasharray="3 7"
+              stroke-opacity="0.55"
+            />
+            <circle
+              class="catalog-empty-radar catalog-empty-radar--inner"
+              cx="80"
+              cy="60"
+              r="26"
+              stroke="var(--ui-border)"
+              stroke-width="1"
+              stroke-dasharray="2 5"
+              stroke-opacity="0.4"
+            />
+            <path
+              class="catalog-empty-sweep"
+              d="M80 60 L80 18 A42 42 0 0 1 118 42 Z"
+              fill="color-mix(in oklch, var(--ui-primary) 18%, transparent)"
+            />
+
+            <!-- Left plug (male) -->
+            <g class="catalog-empty-plug catalog-empty-plug--left">
+              <rect
+                x="18"
+                y="46"
+                width="28"
+                height="28"
+                rx="7"
+                fill="color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 80%, transparent)"
+                stroke="var(--ui-primary)"
+                stroke-width="1.5"
+                stroke-opacity="0.65"
+              />
+              <path
+                d="M46 54h10M46 66h10"
+                stroke="var(--ui-primary)"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-opacity="0.85"
+              />
+              <circle cx="28" cy="56" r="2" fill="var(--ui-primary)" fill-opacity="0.55" />
+              <circle cx="28" cy="64" r="2" fill="var(--ui-primary)" fill-opacity="0.55" />
+            </g>
+
+            <!-- Right socket (female) -->
+            <g class="catalog-empty-plug catalog-empty-plug--right">
+              <rect
+                x="114"
+                y="46"
+                width="28"
+                height="28"
+                rx="7"
+                fill="color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 80%, transparent)"
+                stroke="var(--ui-primary)"
+                stroke-width="1.5"
+                stroke-opacity="0.65"
+              />
+              <path
+                d="M104 54h10M104 66h10"
+                stroke="var(--ui-primary)"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-opacity="0.45"
+              />
+              <rect
+                x="120"
+                y="53"
+                width="8"
+                height="5"
+                rx="1.5"
+                fill="var(--ui-primary)"
+                fill-opacity="0.35"
+              />
+              <rect
+                x="120"
+                y="62"
+                width="8"
+                height="5"
+                rx="1.5"
+                fill="var(--ui-primary)"
+                fill-opacity="0.35"
+              />
+            </g>
+
+            <!-- Missed spark in the gap -->
+            <g class="catalog-empty-miss">
+              <path
+                d="M76 52l2.2 5.5 5.5 2.2-5.5 2.2-2.2 5.5-2.2-5.5-5.5-2.2 5.5-2.2z"
+                fill="var(--ui-primary)"
+                fill-opacity="0.85"
+              />
+              <circle cx="80" cy="60" r="14" stroke="var(--ui-primary)" stroke-opacity="0.25" stroke-width="1" class="catalog-empty-ping" />
+            </g>
+
+            <!-- Floating particles -->
+            <circle class="catalog-empty-dot catalog-empty-dot--1" cx="52" cy="28" r="2" fill="var(--ui-primary)" fill-opacity="0.7" />
+            <circle class="catalog-empty-dot catalog-empty-dot--2" cx="118" cy="30" r="1.6" fill="var(--ui-primary)" fill-opacity="0.55" />
+            <circle class="catalog-empty-dot catalog-empty-dot--3" cx="64" cy="96" r="1.8" fill="var(--ui-primary)" fill-opacity="0.5" />
+            <circle class="catalog-empty-dot catalog-empty-dot--4" cx="108" cy="94" r="2.1" fill="var(--ui-primary)" fill-opacity="0.65" />
+          </svg>
+        </div>
+
+        <div class="flex max-w-[14rem] flex-col items-center gap-1">
+          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+            {{ $t('connections.catalog.noResults') }}
+          </p>
+          <p class="text-[11px] leading-snug text-muted">
+            {{ $t('connections.catalog.noResultsHint') }}
+          </p>
+        </div>
+
+        <button
+          v-if="hasFilters"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary transition hover:bg-primary/15"
+          @click="clearFilters"
+        >
+          <UIcon name="i-lucide-filter-x" class="size-3 shrink-0" />
+          {{ $t('connections.catalog.clearFilters') }}
+        </button>
+      </div>
     </Transition>
   </div>
 </template>
@@ -685,9 +1205,14 @@ function filterChipClass(active: boolean) {
   transform: translateX(10px) scale(0.98);
 }
 
-.venue-list-leave-active {
+.venue-list-stack > .venue-list-leave-active {
   position: absolute;
   width: 100%;
+}
+
+.venue-list-grid > .venue-list-leave-active {
+  /* Stay in the grid cell while fading — absolute + width:100% collapses columns. */
+  opacity: 0;
 }
 
 .venue-empty-enter-active,
@@ -701,6 +1226,189 @@ function filterChipClass(active: boolean) {
 .venue-empty-leave-to {
   opacity: 0;
   transform: translateY(4px);
+}
+
+.catalog-empty {
+  animation: catalog-empty-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes catalog-empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.catalog-empty-art {
+  width: 9.5rem;
+}
+
+.catalog-empty-svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.catalog-empty-glow {
+  position: absolute;
+  inset: 18% 12%;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-primary) 28%, transparent);
+  filter: blur(22px);
+  animation: catalog-empty-glow-pulse 3.2s ease-in-out infinite;
+}
+
+@keyframes catalog-empty-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.08);
+  }
+}
+
+.catalog-empty-radar {
+  transform-origin: 80px 60px;
+  animation: catalog-empty-spin 18s linear infinite;
+}
+
+.catalog-empty-radar--inner {
+  animation-duration: 11s;
+  animation-direction: reverse;
+}
+
+@keyframes catalog-empty-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.catalog-empty-sweep {
+  transform-origin: 80px 60px;
+  animation: catalog-empty-spin 4.5s linear infinite;
+}
+
+.catalog-empty-plug {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.catalog-empty-plug--left {
+  animation: catalog-empty-plug-left 2.8s ease-in-out infinite;
+}
+
+.catalog-empty-plug--right {
+  animation: catalog-empty-plug-right 2.8s ease-in-out infinite;
+}
+
+@keyframes catalog-empty-plug-left {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  45% {
+    transform: translateX(10px);
+  }
+  55% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes catalog-empty-plug-right {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  45% {
+    transform: translateX(-10px);
+  }
+  55% {
+    transform: translateX(-8px);
+  }
+}
+
+.catalog-empty-miss {
+  transform-origin: 80px 60px;
+  animation: catalog-empty-miss-pop 2.8s ease-in-out infinite;
+}
+
+@keyframes catalog-empty-miss-pop {
+  0%,
+  38%,
+  62%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  48%,
+  52% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.catalog-empty-ping {
+  transform-origin: 80px 60px;
+  animation: catalog-empty-ping 2.8s ease-out infinite;
+}
+
+@keyframes catalog-empty-ping {
+  0%,
+  42% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  48% {
+    opacity: 0.7;
+    transform: scale(0.7);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+.catalog-empty-dot {
+  animation: catalog-empty-dot-float 3.4s ease-in-out infinite;
+}
+
+.catalog-empty-dot--1 {
+  animation-delay: 0s;
+}
+
+.catalog-empty-dot--2 {
+  animation-delay: 0.5s;
+}
+
+.catalog-empty-dot--3 {
+  animation-delay: 1s;
+}
+
+.catalog-empty-dot--4 {
+  animation-delay: 1.5s;
+}
+
+@keyframes catalog-empty-dot-float {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(-4px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -717,6 +1425,22 @@ function filterChipClass(active: boolean) {
   .venue-empty-enter-from,
   .venue-empty-leave-to {
     transform: none;
+  }
+
+  .catalog-empty,
+  .catalog-empty-glow,
+  .catalog-empty-radar,
+  .catalog-empty-sweep,
+  .catalog-empty-plug--left,
+  .catalog-empty-plug--right,
+  .catalog-empty-miss,
+  .catalog-empty-ping,
+  .catalog-empty-dot {
+    animation: none;
+  }
+
+  .catalog-empty-miss {
+    opacity: 0.7;
   }
 }
 </style>

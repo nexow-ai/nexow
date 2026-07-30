@@ -9,8 +9,8 @@
 // the service-role routes (the table is owner-read-only) and refresh optimistically
 // on return.
 
-import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
+import { startLiveChannel, type LiveChannel } from '~/sync/liveChannel'
 import type { Agent, AgentTrigger } from '~/agents/contract'
 import { buildDeploySpec } from '~/agents/deployContract'
 
@@ -26,7 +26,7 @@ export interface AgentDeploymentInfo {
   deployedAt: number
 }
 
-let channel: RealtimeChannel | null = null
+let channel: LiveChannel | null = null
 let channelUserId: string | null = null
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -85,18 +85,22 @@ export function useAgentDeployments() {
     if (channel) stop()
     channelUserId = userId
     void refresh(userId)
-    channel = supabase
-      .channel(`agent-deployments:${userId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'agent_deployments', filter: `user_id=eq.${userId}` },
-        () => scheduleRefresh(userId)
-      )
-      .subscribe((status) => {
-        // Gap recovery: whatever changed while the socket was down comes in via the
-        // refetch on (re)subscribe.
-        if (status === 'SUBSCRIBED' && channelUserId === userId) void refresh(userId)
-      })
+    channel = startLiveChannel({
+      name: `agent-deployments:${userId}`,
+      client: supabase as unknown as Parameters<typeof startLiveChannel>[0]['client'],
+      bind: (ch) =>
+        ch.on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'agent_deployments', filter: `user_id=eq.${userId}` },
+          () => scheduleRefresh(userId)
+        ),
+      // Gap recovery: whatever changed while the socket was down comes in via the
+      // refetch on (re)subscribe — and on wake, where the socket may have died
+      // silently while the tab was frozen.
+      onResync: () => {
+        if (channelUserId === userId) void refresh(userId)
+      }
+    })
   }
 
   function stop(): void {
@@ -105,7 +109,7 @@ export function useAgentDeployments() {
       refreshTimer = null
     }
     if (channel) {
-      void supabase.removeChannel(channel)
+      channel.stop()
       channel = null
       channelUserId = null
     }

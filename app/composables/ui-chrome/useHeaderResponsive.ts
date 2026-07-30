@@ -82,7 +82,7 @@ let singleton: HeaderResponsiveApi | null = null
 
 function build(): HeaderResponsiveApi {
   const { dashboards, activeId } = useDashboards()
-  const { prefs } = useAppearance()
+  const { effectivePrefs } = useAppearance()
   const { visiblePanels } = usePanels()
 
   // --- Reactive measurement state -------------------------------------------
@@ -265,7 +265,7 @@ function build(): HeaderResponsiveApi {
     metrics.saveSidebar = visiblePanels.value.length >= 2
       ? Math.max(0, sidebarW - mergedBtnW)
       : 0
-    metrics.saveLogo = prefs.value.logo === 'full' ? Math.max(0, brandW - mergedBtnW) : 0
+    metrics.saveLogo = effectivePrefs.value.logo === 'full' ? Math.max(0, brandW - mergedBtnW) : 0
 
     const gap = parseFloat(getComputedStyle(els.tabsNav).columnGap)
     if (!Number.isNaN(gap)) metrics.tabGapW = gap
@@ -371,7 +371,9 @@ function build(): HeaderResponsiveApi {
 
     // Re-seed the expanded decision metrics when the content that determines them
     // changes (appearance, panel count, screen count). Never on resize.
-    watch(prefs, () => scheduleMeasure(), { deep: true })
+    // effectivePrefs, not prefs: an entitlement change (sign-in, upgrade, lapse)
+    // can swap the brand element without any pref edit, and that changes widths.
+    watch(effectivePrefs, () => scheduleMeasure(), { deep: true })
     watch(() => visiblePanels.value.length, () => scheduleMeasure())
     watch(() => dashboards.value.length, () => scheduleMeasure())
   })
@@ -380,8 +382,10 @@ function build(): HeaderResponsiveApi {
     measured,
     compact: computed(() => appliedStage.value >= 1),
     sidebarCollapsed: computed(() => appliedStage.value >= 1),
+    // Reads the GATED prefs: 'account' is a paid brand mode, so an unentitled
+    // account falls back to the built-in mark before the stage logic runs.
     brandMode: computed<LogoMode>(() =>
-      appliedStage.value >= 2 && prefs.value.logo === 'full' ? 'short' : prefs.value.logo
+      appliedStage.value >= 2 && effectivePrefs.value.logo === 'full' ? 'short' : effectivePrefs.value.logo
     ),
     tabLayout: computed(() => appliedTabLayout.value),
     registerHeaderEl,
@@ -395,13 +399,13 @@ function build(): HeaderResponsiveApi {
 // Cheap, all-expanded stub for SSR / non-browser: renders identical to the live
 // singleton's first (unmeasured) frame, so hydration matches.
 function serverStub(): HeaderResponsiveApi {
-  const { prefs } = useAppearance()
+  const { effectivePrefs } = useAppearance()
   const { dashboards } = useDashboards()
   return {
     measured: ref(false),
     compact: computed(() => false),
     sidebarCollapsed: computed(() => false),
-    brandMode: computed<LogoMode>(() => prefs.value.logo),
+    brandMode: computed<LogoMode>(() => effectivePrefs.value.logo),
     tabLayout: computed(() => ({
       visibleIds: dashboards.value.map(d => d.id),
       overflowIds: [],

@@ -1,6 +1,34 @@
 {
   "tips": {
     "badge": "TIP",
+    "understood": "Entendido",
+    "deactivate": {
+      "action": "Desactivar consejos",
+      "title": "¿Desactivar consejos?",
+      "description": "Ya no verás consejos periódicos del producto. Puedes volver a activarlos cuando quieras en Ajustes → General.",
+      "confirm": "Desactivar",
+      "cancel": "Seguir con consejos"
+    },
+    "categories": {
+      "canvas": "Lienzo",
+      "widgets": "Widgets",
+      "panels": "Paneles",
+      "chrome": "Interfaz",
+      "screens": "Pantallas",
+      "library": "Biblioteca",
+      "marketplace": "Marketplace",
+      "community": "Comunidad",
+      "bots": "Bots",
+      "agents": "Agentes",
+      "copilot": "Copilot",
+      "connectors": "Conectores",
+      "themes": "Temas",
+      "shortcuts": "Atajos",
+      "privacy": "Privacidad",
+      "settings": "Ajustes",
+      "developer": "Desarrollador",
+      "fun": "Diversión"
+    },
     "items": {
       "rightClick": {
         "title": "Clic derecho para más",

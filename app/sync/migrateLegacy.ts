@@ -26,6 +26,7 @@ import { syncClient, liveUid } from '~/sync/session'
 import { pullMeta, fetchCloudBundle } from '~/sync/index'
 import { openFromCloud } from '~/sync/credentials'
 import { setVaultSecrets } from '~/sync/vault'
+import { announceVaultChange } from '~/sync/vaultCache'
 import type { BackupBundle } from '~/backup'
 import { exportBundle } from '~/backup'
 import { listAccounts } from '~/accounts/db'
@@ -145,11 +146,21 @@ export async function migrateLegacyIfNeeded(): Promise<boolean> {
     for (const s of side.byok) if (s.name === 'anthropic') secrets.set('anthropic', s.value)
   }
 
+  // Secrets BEFORE the docs they belong to. The connection docs go live the moment
+  // they flush, and a peer applying them refreshes its vault immediately — against a
+  // vault that would not hold these rows yet, leaving every migrated connection
+  // flagged `credentialsUnavailable` on that device with nothing to clear it.
+  await setVaultSecrets([...secrets.entries()].map(([name, value]) => ({ name, value })))
+  // setVaultSecrets writes rows directly (not via vaultCacheSet), so nothing has bumped
+  // the marker other devices listen on. Announce it here so it rides the SAME batch as
+  // the docs below — one flush, and a peer never sees the connections without also
+  // being told the vault moved.
+  announceVaultChange()
+
   // Marker LAST: batches flush in order, so it only reaches the cloud when every
   // data row before it did.
   enqueueDocs([...writes, migratedMarker()])
   const flushed = await flushOutbox()
   if (!flushed) throw new Error('legacy migration could not reach the cloud')
-  await setVaultSecrets([...secrets.entries()].map(([name, value]) => ({ name, value })))
   return true
 }

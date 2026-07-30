@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { widgetTheme } from '~/widgets/theme'
+import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
@@ -30,24 +31,14 @@ onMounted(ensureLoaded)
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
 
-// Tint the widget palette from the active appearance theme: explicit widget
-// colors win, then per-mode surfaces/text carry through so widgets match the app
-// — bg and body text directly, and the surface border as the grid color (grid
-// lines read as borders) unless the widget sets its own grid. Omitted fields fall
-// back to widgetTheme's built-in light/dark defaults.
+// Tint the widget palette from the active appearance theme. The precedence rules
+// live in widgetColorsFor (~/widgets/theme) so the running widget and the theme
+// editor's preview stage can't drift apart.
 const { activeTheme } = useAppearance()
-const theme = computed(() => {
-  const w = activeTheme.value.widgets
-  const sf = activeTheme.value.surfaces
-  return widgetTheme(dark.value, {
-    up: w.up ?? undefined,
-    down: w.down ?? undefined,
-    grid: w.grid ?? sf.border ?? undefined,
-    accent: w.accent ?? undefined,
-    background: sf.bg ?? undefined,
-    text: activeTheme.value.text.body ?? undefined
-  })
-})
+const theme = computed<WidgetTheme>(() => ({
+  dark: dark.value,
+  colors: widgetColorsFor(activeTheme.value, dark.value)
+}))
 
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 const embeddedMedia = ref<EmbeddedMedia | null>(null)
@@ -63,7 +54,11 @@ function setEmbeddedMedia(media: EmbeddedMedia | null) {
 // longer tears down + re-imports + re-subscribes every widget. Light/dark stays
 // structural so a mode toggle re-skins even widgets that don't subscribe to theme
 // changes; the bridge reads the live `theme` on init, so a rebuild carries it.
-const frameKey = computed(() => buildFrameKey(props.code, dark.value))
+//
+// The rerender rev rides along so the header's "rerender" button can force the
+// same rebuild WITHOUT the code changing (a stuck stream / a throwing render).
+const rerender = useWidgetRerender()
+const frameKey = computed(() => `${buildFrameKey(props.code, dark.value)}:${rerender.rev(props.widgetId)}`)
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
 // 1/zoom of the container so it still exactly fills the body after scaling — the

@@ -25,6 +25,7 @@ import { __resetOutbox } from '~/sync/outbox'
 import { setSyncSession } from '~/sync/session'
 import { setStorageMode } from '~/sync/mode'
 import { __resetLocalMirror, WORKSPACES_KEY } from '~/sync/localMirror'
+import { triggerWake, __resetWake } from '~/sync/wake'
 import type { DocRow } from '~/sync/docTypes'
 
 const USER = 'user-feed'
@@ -53,6 +54,8 @@ let selectCount = 0
 /** When set, the NEXT select snapshots the table, then waits here before answering
  *  (models a query already executed server-side while the response is in flight). */
 let selectGate: Promise<void> | null = null
+/** Fail the next N selects (models a network drop mid-pull). */
+let failSelects = 0
 
 function makeQuery() {
   let gtVal: string | null = null
@@ -65,13 +68,16 @@ function makeQuery() {
     gt: (_col: string, v: string) => ((gtVal = v), q),
     gte: (_col: string, v: string) => ((gteVal = v), q),
     limit: (n: number) => ((lim = n), q),
-    then(resolve: (v: { data: Rec[] | null; error: null }) => void, reject: (e: unknown) => void) {
+    then(resolve: (v: { data: Rec[] | null; error: { message: string } | null }) => void, reject: (e: unknown) => void) {
       selectCount++
       const snapshot = serverRows.map((r) => ({ ...r }))
       const gate = selectGate
       selectGate = null
+      const fail = failSelects > 0
+      if (fail) failSelects--
       void (async () => {
         if (gate) await gate
+        if (fail) return { data: null, error: { message: 'network down' } }
         let rows = snapshot
         if (gtVal != null) rows = rows.filter((r) => r.updated_at > gtVal!)
         if (gteVal != null) rows = rows.filter((r) => r.updated_at >= gteVal!)
@@ -148,6 +154,8 @@ beforeEach(() => {
   removedChannels.length = 0
   selectCount = 0
   selectGate = null
+  failSelects = 0
+  __resetWake()
   __resetReplicator()
   __resetDocCache()
   __resetOutbox()
@@ -344,5 +352,41 @@ describe('applyRemoteRows input contract', () => {
     }
     applyRemoteRows([row])
     expect(cacheHas('widget', 'w-sane')).toBe(true)
+  })
+})
+
+describe('pull failure recovery + wake', () => {
+  // A dropped request must not strand the row its event announced: on a quiet
+  // account no further event would ever come along to re-trigger the pull.
+  it('a failed delta pull retries with backoff instead of stranding the announced row', async () => {
+    await hydrateFromCloud()
+    startDocFeed(USER)
+    const ch = channels.at(-1)!
+    ch.emit('SUBSCRIBED')
+    await new Promise((r) => setTimeout(r, 50)) // let the boot pull settle
+
+    serverRows.push(rec('widget', 'w-dropped', { widgetId: 'w-dropped' }, t(10)))
+    failSelects = 1 // the pull this event schedules dies on the wire
+    ch.handler?.({ new: { origin: 'peer:1', updated_at: t(10) } })
+
+    await new Promise((r) => setTimeout(r, 300)) // coalesce window + the failed pull
+    expect(cacheHas('widget', 'w-dropped')).toBe(false)
+
+    // First backoff step (2s) re-pulls and lands the row.
+    await vi.waitFor(() => expect(cacheHas('widget', 'w-dropped')).toBe(true), { timeout: 5_000 })
+  })
+
+  // The mobile thaw: the socket died silently, no event will ever arrive — waking
+  // must pull what changed and rejoin, not wait for a heartbeat timeout.
+  it('wake pulls what the account wrote while the device slept', async () => {
+    await hydrateFromCloud()
+    startDocFeed(USER)
+    channels.at(-1)!.emit('SUBSCRIBED')
+    await new Promise((r) => setTimeout(r, 50))
+
+    serverRows.push(rec('widget', 'w-asleep', { widgetId: 'w-asleep' }, t(20)))
+    triggerWake()
+
+    await vi.waitFor(() => expect(cacheHas('widget', 'w-asleep')).toBe(true))
   })
 })

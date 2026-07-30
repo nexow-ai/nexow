@@ -1,0 +1,78 @@
+<script setup lang="ts">
+// One message bubble, shared by the 1:1 and group threads so both read as the
+// same chat. Handles the three shapes a body can take: emoji-art stickers
+// (painted large, no chrome), linkified text, and inline image previews.
+//
+// Corner shaping is driven by the caller's run flags rather than baked into the
+// colour classes — `tail` is the last line of a run, `mid` continues one — so a
+// burst of messages reads as one column instead of four identical slabs.
+import type { BubbleContent } from '~/utils/community/chatRows'
+
+defineProps<{
+  content: BubbleContent
+  mine: boolean
+  tail: boolean
+  mid: boolean
+  animate?: boolean
+  /** Group threads label the first message of another member's run. */
+  authorName?: string | null
+}>()
+
+// Images arrive with unknown dimensions, so the list grows after layout has
+// already settled — the thread re-runs its follow() on this.
+const emit = defineEmits<{ 'media-load': [] }>()
+</script>
+
+<template>
+  <!-- Sticker art: the glyphs are the message, so no slab around them -->
+  <div
+    v-if="content.jumbo"
+    class="dm-sticker"
+    :class="animate ? 'dm-bubble-in' : ''"
+  >{{ content.jumbo }}</div>
+
+  <div
+    v-else
+    class="dm-bubble"
+    :class="[
+      mine ? 'dm-bubble-me' : 'dm-bubble-them',
+      tail ? 'dm-bubble-tail' : '',
+      mid ? 'dm-bubble-mid' : '',
+      animate ? 'dm-bubble-in' : ''
+    ]"
+  >
+    <p v-if="authorName" class="mb-0.5 text-[10px] font-semibold text-primary">
+      {{ authorName }}
+    </p>
+    <p v-if="content.segments.length" class="whitespace-pre-wrap">
+      <template v-for="(seg, i) in content.segments" :key="i">
+        <a
+          v-if="seg.type === 'link'"
+          :href="seg.value"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline decoration-current/40 underline-offset-2 hover:decoration-current"
+        >{{ seg.value }}</a>
+        <template v-else>{{ seg.value }}</template>
+      </template>
+    </p>
+    <a
+      v-for="img in content.images"
+      :key="img"
+      :href="img"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="block overflow-hidden rounded-lg border border-current/10"
+      :class="content.segments.length || authorName ? 'mt-1.5' : ''"
+    >
+      <img
+        :src="img"
+        alt=""
+        class="max-h-52 w-full bg-elevated/40 object-cover"
+        loading="lazy"
+        decoding="async"
+        @load="emit('media-load')"
+      >
+    </a>
+  </div>
+</template>

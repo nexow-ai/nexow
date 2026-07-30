@@ -7,8 +7,8 @@
 // agents refetches. Cloud mode only — privacy mode has no server runs and the
 // Test tab's transcripts stay in-memory.
 
-import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
+import { startLiveChannel, type LiveChannel } from '~/sync/liveChannel'
 import type { AgentRunEvent } from '~/agents/runContract'
 import type { TokenUsage } from '~/codegen/usage'
 
@@ -28,7 +28,7 @@ export interface AgentRunRecord {
 
 const PAGE = 50
 
-let channel: RealtimeChannel | null = null
+let channel: LiveChannel | null = null
 let channelUserId: string | null = null
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -93,23 +93,28 @@ export function useAgentRuns() {
 
     if (!channel || channelUserId !== userId) {
       if (channel) {
-        void supabase.removeChannel(channel)
+        channel.stop()
         channel = null
       }
       channelUserId = userId
-      channel = supabase
-        .channel(`agent-runs:${userId}`)
-        .on(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'agent_runs', filter: `user_id=eq.${userId}` },
-          (payload) => {
-            const row = payload.new as Database['public']['Tables']['agent_runs']['Row']
-            if (row.agent_id === runsAgentId.value) scheduleRefresh()
-          }
-        )
-        .subscribe((status) => {
-          if (status === 'SUBSCRIBED' && channelUserId === userId) scheduleRefresh()
-        })
+      channel = startLiveChannel({
+        name: `agent-runs:${userId}`,
+        client: supabase as unknown as Parameters<typeof startLiveChannel>[0]['client'],
+        bind: (ch) =>
+          ch.on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'agent_runs', filter: `user_id=eq.${userId}` },
+            (payload) => {
+              const row = payload.new as Database['public']['Tables']['agent_runs']['Row']
+              if (row.agent_id === runsAgentId.value) scheduleRefresh()
+            }
+          ),
+        // Runs only ever arrive as INSERTs, so a dropped socket loses them outright —
+        // re-read on every rejoin and on wake.
+        onResync: () => {
+          if (channelUserId === userId) scheduleRefresh()
+        }
+      })
     }
 
     loading.value = true
@@ -126,7 +131,7 @@ export function useAgentRuns() {
       refreshTimer = null
     }
     if (channel) {
-      void supabase.removeChannel(channel)
+      channel.stop()
       channel = null
       channelUserId = null
     }

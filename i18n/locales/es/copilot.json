@@ -43,6 +43,13 @@
     "example2": "Resume los widgets de mi panel",
     "example3": "Consulta mi base de datos por las últimas filas",
     "example4": "Crea un widget que compare BTC y ETH",
+    "tryOne": "Prueba una",
+    "answer": "Responde",
+    "build": {
+      "built": "Widget creado",
+      "updated": "Widget actualizado",
+      "empty": "Sin código para este widget"
+    },
     "reasoning": "Razonamiento",
     "searching": "Buscando en la web…",
     "searchSources": "{count} fuente | {count} fuentes",

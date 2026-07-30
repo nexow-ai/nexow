@@ -36,6 +36,11 @@ export interface Database {
           // and readers sanitize the snapshot anyway. Insert/Update keep Json.
           profile_theme: unknown
           storage_mode: string
+          payout_wallet: string | null
+          marketplace_terms_version: number | null
+          marketplace_terms_wallet: string | null
+          marketplace_terms_signature: string | null
+          marketplace_terms_signed_at: string | null
           updated_at: string
         }
         Insert: {
@@ -53,6 +58,11 @@ export interface Database {
           profile_theme_preset?: string | null
           profile_theme?: Json | null
           storage_mode?: string
+          payout_wallet?: string | null
+          marketplace_terms_version?: number | null
+          marketplace_terms_wallet?: string | null
+          marketplace_terms_signature?: string | null
+          marketplace_terms_signed_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -70,6 +80,11 @@ export interface Database {
           profile_theme_preset?: string | null
           profile_theme?: Json | null
           storage_mode?: string
+          payout_wallet?: string | null
+          marketplace_terms_version?: number | null
+          marketplace_terms_wallet?: string | null
+          marketplace_terms_signature?: string | null
+          marketplace_terms_signed_at?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -164,6 +179,7 @@ export interface Database {
           url: string | null
           storage_path: string | null
           artifact: Json | null
+          meta: Json | null
           post_id: string | null
           position: number
           span_x: number
@@ -178,6 +194,7 @@ export interface Database {
           url?: string | null
           storage_path?: string | null
           artifact?: Json | null
+          meta?: Json | null
           post_id?: string | null
           position?: number
           span_x?: number
@@ -192,6 +209,7 @@ export interface Database {
           url?: string | null
           storage_path?: string | null
           artifact?: Json | null
+          meta?: Json | null
           post_id?: string | null
           position?: number
           span_x?: number
@@ -355,9 +373,10 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
           post_id: string | null
           comment_id: string | null
+          request_id: string | null
           read: boolean
           created_at: string
         }
@@ -365,9 +384,10 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
           post_id?: string | null
           comment_id?: string | null
+          request_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -375,11 +395,45 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
           post_id?: string | null
           comment_id?: string | null
+          request_id?: string | null
           read?: boolean
           created_at?: string
+        }
+        Relationships: []
+      }
+      profile_connection_requests: {
+        Row: {
+          id: string
+          requester_id: string
+          recipient_id: string
+          note: string | null
+          contact_email: string | null
+          status: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at: string
+          responded_at: string | null
+        }
+        Insert: {
+          id?: string
+          requester_id: string
+          recipient_id: string
+          note?: string | null
+          contact_email?: string | null
+          status?: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at?: string
+          responded_at?: string | null
+        }
+        Update: {
+          id?: string
+          requester_id?: string
+          recipient_id?: string
+          note?: string | null
+          contact_email?: string | null
+          status?: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at?: string
+          responded_at?: string | null
         }
         Relationships: []
       }
@@ -1441,13 +1495,17 @@ export interface Database {
           title: string
           description: string
           category: string
+          subcategory: string
           tags: Json
           connectors: Json
           payload: Json
+          media: Json
           install_count: number
           unlisted: boolean
           post_id: string | null
           published_at: string
+          price_usdc: number
+          seller_wallet: string
         }
         Insert: {
           id?: string
@@ -1462,16 +1520,333 @@ export interface Database {
           title?: string
           description?: string
           category?: string
+          subcategory?: string
           tags?: Json
           connectors?: Json
           payload: Json
+          media?: Json
           install_count?: number
           unlisted?: boolean
           post_id?: string | null
           published_at?: string
+          price_usdc?: number
+          seller_wallet?: string
         }
+        // The freeze trigger rejects everything else. What stays mutable is how a
+        // listing is PRESENTED and priced — never what it is.
         Update: {
           unlisted?: boolean
+          price_usdc?: number
+          seller_wallet?: string
+          media?: Json
+          subcategory?: string
+        }
+        Relationships: []
+      }
+      marketplace_orders: {
+        Row: {
+          id: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title: string
+          seller_id: string | null
+          seller_wallet: string
+          buyer_id: string
+          amount_usdc: number
+          currency: string
+          chain: string
+          status: string
+          tx_signature: string | null
+          failure: string | null
+          created_at: string
+          paid_at: string | null
+          expires_at: string
+        }
+        // Orders are opened by create_marketplace_order and settled by the verify
+        // endpoint (service role) — never inserted from a client.
+        Insert: {
+          id?: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title?: string
+          seller_id?: string | null
+          seller_wallet: string
+          buyer_id: string
+          amount_usdc: number
+          currency?: string
+          chain?: string
+          status?: string
+          tx_signature?: string | null
+          failure?: string | null
+          created_at?: string
+          paid_at?: string | null
+          expires_at?: string
+        }
+        Update: {
+          status?: string
+          tx_signature?: string | null
+          failure?: string | null
+          paid_at?: string | null
+        }
+        Relationships: []
+      }
+      // Settings → Devices (0086). Owner-readable, service-role-written: every
+      // location/IP column is derived from the request, so no client Update shape.
+      user_devices: {
+        Row: {
+          id: string
+          user_id: string
+          device_key: string
+          platform: string | null
+          device_type: string | null
+          os_version: string | null
+          browser: string | null
+          browser_version: string | null
+          user_agent: string | null
+          last_ip: string | null
+          last_city: string | null
+          last_region: string | null
+          last_country: string | null
+          last_country_code: string | null
+          last_latitude: number | null
+          last_longitude: number | null
+          last_timezone: string | null
+          last_org: string | null
+          first_seen_at: string
+          last_seen_at: string
+          last_login_at: string
+          login_count: number
+          revoked_at: string | null
+          revoked_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          device_key: string
+          platform?: string | null
+          device_type?: string | null
+          os_version?: string | null
+          browser?: string | null
+          browser_version?: string | null
+          user_agent?: string | null
+          last_ip?: string | null
+          last_city?: string | null
+          last_region?: string | null
+          last_country?: string | null
+          last_country_code?: string | null
+          last_latitude?: number | null
+          last_longitude?: number | null
+          last_timezone?: string | null
+          last_org?: string | null
+          first_seen_at?: string
+          last_seen_at?: string
+          last_login_at?: string
+          login_count?: number
+          revoked_at?: string | null
+          revoked_reason?: string | null
+        }
+        Update: {
+          platform?: string | null
+          device_type?: string | null
+          os_version?: string | null
+          browser?: string | null
+          browser_version?: string | null
+          user_agent?: string | null
+          last_ip?: string | null
+          last_city?: string | null
+          last_region?: string | null
+          last_country?: string | null
+          last_country_code?: string | null
+          last_latitude?: number | null
+          last_longitude?: number | null
+          last_timezone?: string | null
+          last_org?: string | null
+          last_seen_at?: string
+          last_login_at?: string
+          login_count?: number
+          revoked_at?: string | null
+          revoked_reason?: string | null
+        }
+        Relationships: []
+      }
+      user_device_logins: {
+        Row: {
+          id: string
+          user_id: string
+          device_id: string
+          occurred_at: string
+          kind: string
+          ip: string | null
+          city: string | null
+          region: string | null
+          country: string | null
+          country_code: string | null
+          latitude: number | null
+          longitude: number | null
+          timezone: string | null
+          org: string | null
+          user_agent: string | null
+          session_id: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          device_id: string
+          occurred_at?: string
+          kind?: string
+          ip?: string | null
+          city?: string | null
+          region?: string | null
+          country?: string | null
+          country_code?: string | null
+          latitude?: number | null
+          longitude?: number | null
+          timezone?: string | null
+          org?: string | null
+          user_agent?: string | null
+          session_id?: string | null
+        }
+        // Append-only: the trim trigger is the only thing that ever removes a row.
+        Update: never
+        Relationships: []
+      }
+      user_ip_blocks: {
+        Row: {
+          id: string
+          user_id: string
+          ip: string
+          note: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          ip: string
+          note?: string | null
+          created_at?: string
+        }
+        Update: never
+        Relationships: []
+      }
+      // Web Push endpoints per browser (0089). endpoint is globally unique — a
+      // subscription belongs to a service-worker registration, not an account —
+      // so subscribe() re-owns the row rather than inserting a second one.
+      user_push_subscriptions: {
+        Row: {
+          id: string
+          user_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          device_key: string | null
+          user_agent: string | null
+          topics: string[]
+          created_at: string
+          last_used_at: string | null
+          last_failure_at: string | null
+          failure_count: number
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          device_key?: string | null
+          user_agent?: string | null
+          topics?: string[]
+          created_at?: string
+          last_used_at?: string | null
+          last_failure_at?: string | null
+          failure_count?: number
+        }
+        Update: {
+          topics?: string[]
+          last_used_at?: string | null
+          last_failure_at?: string | null
+          failure_count?: number
+        }
+        Relationships: []
+      }
+      // Settings → Security (0090). Hashed single-use recovery codes; the owner
+      // reads the bookkeeping, only the service role writes.
+      user_mfa_recovery_codes: {
+        Row: {
+          id: string
+          user_id: string
+          code_hash: string
+          batch_id: string
+          created_at: string
+          used_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          code_hash: string
+          batch_id: string
+          created_at?: string
+          used_at?: string | null
+        }
+        Update: {
+          used_at?: string | null
+        }
+        Relationships: []
+      }
+      user_security_events: {
+        Row: {
+          id: string
+          user_id: string
+          occurred_at: string
+          kind: string
+          severity: string
+          ip: string | null
+          city: string | null
+          country: string | null
+          country_code: string | null
+          subject: string | null
+          device_id: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          occurred_at?: string
+          kind: string
+          severity?: string
+          ip?: string | null
+          city?: string | null
+          country?: string | null
+          country_code?: string | null
+          subject?: string | null
+          device_id?: string | null
+        }
+        // Append-only: the trim trigger is the only thing that rewrites rows.
+        Update: never
+        Relationships: []
+      }
+      user_security_policy: {
+        Row: {
+          user_id: string
+          alerts_enabled: boolean
+          allowed_countries: string[]
+          require_mfa_for_vault: boolean
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          alerts_enabled?: boolean
+          allowed_countries?: string[]
+          require_mfa_for_vault?: boolean
+          updated_at?: string
+        }
+        Update: {
+          alerts_enabled?: boolean
+          allowed_countries?: string[]
+          require_mfa_for_vault?: boolean
+          updated_at?: string
         }
         Relationships: []
       }
@@ -1680,6 +2055,10 @@ export interface Database {
           p_parent_id?: string | null
           p_body?: string | null
           p_share_to_feed?: boolean
+          p_price_usdc?: number
+          p_seller_wallet?: string | null
+          p_media?: Json
+          p_subcategory?: string
         }
         Returns: {
           asset_id: string
@@ -1698,6 +2077,7 @@ export interface Database {
           p_sort?: string
           p_limit?: number
           p_offset?: number
+          p_price?: string | null
         }
         Returns: {
           asset_id: string
@@ -1708,6 +2088,7 @@ export interface Database {
           title: string
           description: string
           category: string
+          subcategory: string
           tags: Json
           connectors: Json
           install_count: number
@@ -1721,6 +2102,89 @@ export interface Database {
           lineage_size: number
           preview: Json
           post_id: string | null
+          price_usdc: number
+          seller_wallet: string
+          owned: boolean
+          cover: Json
+        }[]
+      }
+      marketplace_asset_detail: {
+        Args: { p_asset_id: string }
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          title: string
+          description: string
+          category: string
+          subcategory: string
+          tags: Json
+          connectors: Json
+          media: Json
+          install_count: number
+          published_at: string
+          unlisted: boolean
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          author_about: string | null
+          origin_author_username: string
+          is_remake: boolean
+          lineage_size: number
+          preview: Json
+          post_id: string | null
+          price_usdc: number
+          seller_wallet: string
+          owned: boolean
+        }[]
+      }
+      create_marketplace_order: {
+        Args: { p_asset_id: string }
+        Returns: Json
+      }
+      accept_marketplace_terms: {
+        Args: { p_version: number; p_wallet: string; p_signature: string }
+        Returns: boolean
+      }
+      marketplace_has_asset_access: {
+        Args: { p_asset_id: string }
+        Returns: boolean
+      }
+      marketplace_my_listings: {
+        Args: Record<string, never>
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          version: number
+          title: string
+          category: string
+          price_usdc: number
+          seller_wallet: string
+          install_count: number
+          unlisted: boolean
+          published_at: string
+          sales_count: number
+          earned_usdc: number
+        }[]
+      }
+      marketplace_my_purchases: {
+        Args: Record<string, never>
+        Returns: {
+          order_id: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title: string
+          amount_usdc: number
+          status: string
+          tx_signature: string | null
+          seller_name: string
+          created_at: string
+          paid_at: string | null
         }[]
       }
       browse_marketplace_connectors: {
@@ -1924,6 +2388,18 @@ export interface Database {
       }
       send_dm_group_message: {
         Args: { p_group: string; p_body: string }
+        Returns: string
+      }
+      send_connection_request: {
+        Args: { p_recipient: string; p_note?: string | null; p_email?: string | null }
+        Returns: string
+      }
+      respond_connection_request: {
+        Args: { p_request: string; p_accept: boolean }
+        Returns: string
+      }
+      cancel_connection_request: {
+        Args: { p_request: string }
         Returns: string
       }
     }
