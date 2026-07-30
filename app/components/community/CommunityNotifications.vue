@@ -18,7 +18,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
-const { openCommunityProfile } = useCommunity()
+const { openCommunityProfile, openCommunityTab } = useCommunity()
 const modalPostId = ref<string | null>(null)
 
 function actorName(n: CommunityNotification): string {
