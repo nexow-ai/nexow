@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import type { WidgetVersion } from '~/widgets/db'
+import type { WidgetVersion, WidgetVersionOrigin } from '~/widgets/db'
 import { formatTokens, totalTokens } from '~/codegen/usage'
+import type { PublicCommit } from '~/widgets/history'
+import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widgets/lineage'
 
 // The version timeline: a narrow rail down the right edge of the widget chat, one
 // node per build, newest at the top.
@@ -28,13 +30,29 @@ import { formatTokens, totalTokens } from '~/codegen/usage'
 //
 // The HOST decides jumpability — it is the side that knows the account and the
 // messages — so a node never advertises a jump that would land nowhere.
+// ── inherited history ──
+//
+// A widget that was installed, added from the community or deployed from a library
+// entry carries commits that happened before this copy existed (WidgetRecord.ancestry
+// — see ~/widgets/history). Their code is not here and never will be: publishing
+// carries commit metadata, not every historical body. Their AUTHORS are here, though,
+// and so are the fork points, which is the whole of what traceability needs.
+//
+// So the rail draws one timeline out of two sources: ancestors first, then local
+// versions, numbered continuously from inception. `v1` therefore means the same
+// commit on every copy of a widget, on anyone's device — which is what makes a
+// version number worth quoting at all.
 const props = withDefaults(
   defineProps<{
     history: WidgetVersion[]
     activeVersionId: string | null
     jumpableIds?: string[]
+    /** Commits that predate this copy — metadata only, no code. */
+    ancestry?: PublicCommit[]
+    /** The widget's identity: its traceable id, where it began, what it forked from. */
+    lineage?: WidgetLineage
   }>(),
-  { jumpableIds: () => [] }
+  { jumpableIds: () => [], ancestry: () => [], lineage: undefined }
 )
 
 const emit = defineEmits<{ select: [versionId: string]; jump: [versionId: string] }>()
@@ -44,20 +62,121 @@ const { t } = useI18n({ useScope: 'global' })
 /** Set lookup: history can be long and this is read once per node per render. */
 const jumpable = computed(() => new Set(props.jumpableIds))
 
+/** One entry on the timeline: an inherited commit, or a local version. */
+interface RailNode {
+  key: string
+  /** Position since inception, 1-based — counts ancestors, so it is stable across
+   *  copies of the same widget. */
+  n: number
+  createdAt: number
+  origin: WidgetVersionOrigin
+  authorUsername?: string
+  authorId?: string
+  /** This commit is where the widget forked off another lineage. */
+  fork?: boolean
+  model?: string
+  codeHash?: string
+  /** The local version, when this copy holds the code. Ancestors have none. */
+  version?: WidgetVersion
+}
+
+/** Oldest first, so the numbering runs forwards from inception. */
+const chronological = computed<RailNode[]>(() => {
+  const nodes: RailNode[] = []
+  const ancestors = [...props.ancestry].sort((a, b) => a.createdAt - b.createdAt)
+  ancestors.forEach((c, i) => {
+    nodes.push({
+      key: `a:${c.codeHash ?? `${c.createdAt}:${i}`}`,
+      n: 0,
+      createdAt: c.createdAt,
+      origin: c.origin,
+      ...(c.authorUsername ? { authorUsername: c.authorUsername } : {}),
+      ...(c.authorId ? { authorId: c.authorId } : {}),
+      ...(c.fork ? { fork: true } : {}),
+      ...(c.model ? { model: c.model } : {}),
+      ...(c.codeHash ? { codeHash: c.codeHash } : {})
+    })
+  })
+  // `history` arrives newest-first (the shape the rail displays); reverse it here so
+  // both halves are chronological before numbering.
+  for (const v of [...props.history].reverse()) {
+    const p = v.provenance
+    nodes.push({
+      key: `v:${v.id}`,
+      n: 0,
+      createdAt: v.createdAt,
+      origin: p?.origin ?? 'ai',
+      ...(p?.authorUsername ? { authorUsername: p.authorUsername } : {}),
+      ...(p?.authorId ? { authorId: p.authorId } : {}),
+      ...(p?.fork ? { fork: true } : {}),
+      ...(p?.model ? { model: p.model } : {}),
+      ...(p?.codeHash ? { codeHash: p.codeHash } : {}),
+      version: v
+    })
+  }
+  return nodes.map((node, i) => ({ ...node, n: i + 1 }))
+})
+
+/** Newest at the top, the way the rail reads. */
+const nodes = computed(() => [...chronological.value].reverse())
+
+/** Everyone who has committed to this widget — the "who made this" line the head
+ *  card answers with, built from the commit stamps rather than a live join. */
+const contributors = computed(() => lineageContributors(
+  chronological.value.map((node) => node.version ?? ({
+    id: node.key,
+    prompt: '',
+    code: '',
+    createdAt: node.createdAt,
+    provenance: {
+      origin: node.origin,
+      ...(node.authorId ? { authorId: node.authorId } : {}),
+      ...(node.authorUsername ? { authorUsername: node.authorUsername } : {})
+    }
+  } satisfies WidgetVersion)),
+  props.lineage
+))
+
+// A widget with a hundred commits scrolls its rail, and the loaded one is then
+// routinely off-screen — including right after the user loads it from somewhere else
+// (a chat chip, the Code tab). Bringing it into view keeps "which version am I on"
+// answerable without hunting. Scrolls the TRACK only, never the page: this panel
+// lives inside a widget box on a canvas.
+const trackEl = ref<HTMLElement | null>(null)
+watch(() => props.activeVersionId, async () => {
+  await nextTick()
+  const track = trackEl.value
+  const node = track?.querySelector<HTMLElement>('.version-node--active')
+  if (!track || !node || typeof track.scrollTo !== 'function') return
+  const offset = node.offsetTop - track.clientHeight / 2 + node.offsetHeight / 2
+  track.scrollTo({ top: Math.max(0, offset), behavior: 'smooth' })
+})
+
+/** Where this copy came from, phrased for the head card. */
+const installedLabel = computed(() => {
+  const from = props.lineage?.installedFrom
+  if (!from) return ''
+  const source = t(`widget.chat.versionRail.source.${from.source}`)
+  return from.authorUsername
+    ? t('widget.chat.versionRail.installedBy', { source, author: from.authorUsername })
+    : t('widget.chat.versionRail.installed', { source })
+})
+
 /** One click, two destinations. A version this thread built goes to the turn that
  *  built it; anything else falls back to loading the code, which is the only thing
  *  a node CAN do when the message behind it isn't here (installed copy, pruned
- *  thread, someone else's commit). */
-function onNodeClick(v: WidgetVersion) {
+ *  thread, someone else's commit).
+ *
+ *  An inherited commit has no local code, so it does neither: it is a record of
+ *  something that happened elsewhere, and pretending it can be loaded would be a
+ *  worse lie than showing it as inert. */
+function onNodeClick(node: RailNode) {
+  const v = node.version
+  if (!v) return
   // Branched, not `emit(cond ? 'jump' : 'select', …)`: a typed emit resolves its
   // payload from a literal event name, and a union of names matches no overload.
   if (jumpable.value.has(v.id)) emit('jump', v.id)
   else emit('select', v.id)
-}
-
-/** Human version number: history is newest-first, so the top node is the highest. */
-function versionNumber(index: number): number {
-  return props.history.length - index
 }
 
 /** The date AND the time, so a rail spanning several days does not show four nodes
@@ -82,84 +201,185 @@ function stamp(ts: number): string {
   })
 }
 
-/** The handle recorded at commit time, without the leading `@`. Absent on versions
- *  committed in privacy mode, while signed out, or before provenance existed. */
-function authorHandle(v: WidgetVersion): string {
-  return v.provenance?.authorUsername?.trim() ?? ''
+/** The handle recorded at commit time, without the leading `@`. Absent on commits
+ *  made in privacy mode, while signed out, or before provenance existed. */
+function authorHandle(node: RailNode): string {
+  return node.authorUsername?.trim() ?? ''
 }
 
-/** Git-style short commit id from the version UUID (dashes stripped, first 7 chars)
- *  — the same spelling the chat's "Widget updated" chip and the Code tab use, so the
- *  three surfaces name a version identically. */
-function shortId(versionId: string): string {
-  return versionId.replace(/-/g, '').slice(0, 7)
+/** Git-style short commit id — from the CONTENT HASH when there is one, because that
+ *  is the only commit identity that survives a copy (version ids are re-minted on
+ *  every install). Same 7-char spelling the chat's "Widget updated" chip uses, so an
+ *  installed widget and the one it came from name the same commit identically. */
+function shortId(node: RailNode): string {
+  const source = node.codeHash ?? node.version?.id ?? node.key
+  return source.replace(/-/g, '').slice(0, 7)
 }
 
-/** `v3 · a1b2c3d · Jul 30, 14:02 · @alex · 1.2k tokens — the prompt that produced it` */
-function tooltipFor(v: WidgetVersion, index: number): string {
-  const parts = [`v${versionNumber(index)}`, shortId(v.id), stamp(v.createdAt)]
-  const handle = authorHandle(v)
-  if (handle) parts.push(`@${handle}`)
-  if (v.usage) parts.push(t('widget.chat.tokensUsed', { count: formatTokens(totalTokens(v.usage)) }))
-  const meta = parts.join(' · ')
-  const prompt = v.prompt?.trim()
-  const head = prompt ? `${meta} — ${prompt.length > 64 ? `${prompt.slice(0, 63)}…` : prompt}` : meta
-  return jumpable.value.has(v.id) ? `${head}\n${t('widget.chat.versionRail.jumpHint')}` : head
+/** Token spend, or '' on inherited commits (never published), manual saves and
+ *  versions that predate accounting. */
+function tokensLabel(node: RailNode): string {
+  const usage = node.version?.usage
+  return usage ? t('widget.chat.tokensUsed', { count: formatTokens(totalTokens(usage)) }) : ''
 }
 
-function labelFor(v: WidgetVersion, index: number): string {
-  const n = versionNumber(index)
-  const base = v.id === props.activeVersionId
+/** The prompt for the hover card. CSS clamps it to a few lines; this caps what
+ *  reaches the DOM at all, so one novel-length prompt can't bloat every node.
+ *  Inherited commits have none — a prompt is the author's own words and never
+ *  travels with a published widget. */
+function cardPrompt(node: RailNode): string {
+  const prompt = node.version?.prompt?.trim() ?? ''
+  return prompt.length > 240 ? `${prompt.slice(0, 239)}…` : prompt
+}
+
+function isActive(node: RailNode): boolean {
+  return !!node.version && node.version.id === props.activeVersionId
+}
+
+function labelFor(node: RailNode): string {
+  const n = node.n
+  if (!node.version) return t('widget.chat.versionRail.ancestor', { n })
+  const base = isActive(node)
     ? t('widget.chat.versionRail.current', { n })
     : t('widget.chat.versionRail.select', { n })
-  return jumpable.value.has(v.id) ? `${base} — ${t('widget.chat.versionRail.jumpHint')}` : base
+  return jumpable.value.has(node.version.id)
+    ? `${base} — ${t('widget.chat.versionRail.jumpHint')}`
+    : base
 }
 </script>
 
 <template>
   <div class="version-rail">
-    <UTooltip :text="t('widget.chat.versions', { count: history.length })" :content="{ side: 'left' }">
-      <div class="version-rail-head" :aria-label="t('widget.chat.versions', { count: history.length })">
+    <!-- The head answers "what IS this widget": its traceable id, who started it,
+         everyone who has committed to it, and how this copy got here. -->
+    <UPopover
+      mode="hover"
+      :open-delay="120"
+      :close-delay="80"
+      :content="{ side: 'left', align: 'start', sideOffset: 8 }"
+      :ui="{ content: 'w-64 p-0 overflow-hidden' }"
+    >
+      <div class="version-rail-head" :aria-label="t('widget.chat.versions', { count: nodes.length })">
         <UIcon name="i-lucide-git-commit-vertical" class="size-3.5" />
       </div>
-    </UTooltip>
 
-    <div class="version-rail-track">
-      <UTooltip
-        v-for="(v, i) in history"
-        :key="v.id"
-        :text="tooltipFor(v, i)"
-        :content="{ side: 'left' }"
+      <template #content>
+        <div class="version-card version-card--head">
+          <div class="version-card-head">
+            <span class="version-card-n">{{ t('widget.chat.versions', { count: nodes.length }) }}</span>
+            <span v-if="lineage" class="version-card-id">{{ shortLineageId(lineage.id) }}</span>
+          </div>
+
+          <div v-if="lineage?.originAuthorUsername" class="version-card-meta">
+            <span>{{ t('widget.chat.versionRail.startedBy', { author: lineage.originAuthorUsername }) }}</span>
+          </div>
+
+          <p v-if="lineage?.forkedFrom" class="version-card-hint">
+            <UIcon name="i-lucide-git-branch" class="size-3 shrink-0" />
+            {{ lineage.forkedFrom.authorUsername
+              ? t('widget.chat.versionRail.forkedFromAuthor', { author: lineage.forkedFrom.authorUsername, n: lineage.forkedFrom.atVersion })
+              : t('widget.chat.versionRail.forkedFrom', { n: lineage.forkedFrom.atVersion }) }}
+          </p>
+
+          <p v-if="installedLabel" class="version-card-note">{{ installedLabel }}</p>
+
+          <div v-if="contributors.length" class="version-card-authors">
+            <span v-for="c in contributors" :key="c.authorId ?? c.authorUsername" class="version-card-author">
+              @{{ c.authorUsername ?? t('widget.chat.versionRail.unknownAuthor') }}
+              <span v-if="c.versions" class="version-card-author-n">{{ c.versions }}</span>
+            </span>
+          </div>
+        </div>
+      </template>
+    </UPopover>
+
+    <div ref="trackEl" class="version-rail-track">
+      <!-- Hover card, not a tooltip: what identifies a commit is five facts and a
+           sentence of prose, and a tooltip can only be one flat string. `mode="hover"`
+           renders a HoverCard whose trigger is `as-child`, so the node stays a plain
+           button and its click still selects. -->
+      <UPopover
+        v-for="(node, i) in nodes"
+        :key="node.key"
+        mode="hover"
+        :open-delay="120"
+        :close-delay="80"
+        :content="{ side: 'left', align: 'start', sideOffset: 8 }"
+        :ui="{ content: 'w-64 p-0 overflow-hidden' }"
       >
         <button
           type="button"
           class="version-node"
           :class="{
-            'version-node--active': v.id === activeVersionId,
+            'version-node--active': isActive(node),
             'version-node--first': i === 0,
-            'version-node--last': i === history.length - 1
+            'version-node--last': i === nodes.length - 1,
+            'version-node--ancestor': !node.version,
+            'version-node--fork': node.fork
           }"
-          :aria-current="v.id === activeVersionId ? 'true' : undefined"
-          :aria-label="labelFor(v, i)"
-          @click="onNodeClick(v)"
+          :aria-current="isActive(node) ? 'true' : undefined"
+          :aria-disabled="!node.version ? 'true' : undefined"
+          :aria-label="labelFor(node)"
+          @click="onNodeClick(node)"
         >
           <span class="version-node-gutter">
-            <span class="version-node-dot">{{ versionNumber(i) }}</span>
+            <span class="version-node-dot">{{ node.n }}</span>
           </span>
           <span class="version-node-meta">
             <span class="version-node-time">
-              <span class="version-node-day">{{ dayStamp(v.createdAt) }}</span>
-              <span class="version-node-clock">{{ clockStamp(v.createdAt) }}</span>
+              <span class="version-node-day">{{ dayStamp(node.createdAt) }}</span>
+              <span class="version-node-clock">{{ clockStamp(node.createdAt) }}</span>
             </span>
-            <span v-if="authorHandle(v)" class="version-node-author">@{{ authorHandle(v) }}</span>
+            <span v-if="authorHandle(node)" class="version-node-author">@{{ authorHandle(node) }}</span>
           </span>
           <UIcon
-            v-if="jumpable.has(v.id)"
+            v-if="node.fork"
+            name="i-lucide-git-branch"
+            class="version-node-forkmark size-3"
+          />
+          <UIcon
+            v-else-if="node.version && jumpable.has(node.version.id)"
             name="i-lucide-corner-down-left"
             class="version-node-jump size-3"
           />
         </button>
-      </UTooltip>
+
+        <template #content>
+          <div class="version-card">
+            <div class="version-card-head">
+              <span class="version-card-n">v{{ node.n }}</span>
+              <span class="version-card-id">{{ shortId(node) }}</span>
+              <span v-if="isActive(node)" class="version-card-loaded">
+                {{ t('widget.chat.versionRail.loaded') }}
+              </span>
+            </div>
+
+            <div class="version-card-meta">
+              <span>{{ stamp(node.createdAt) }}</span>
+              <span v-if="authorHandle(node)">@{{ authorHandle(node) }}</span>
+              <span v-if="tokensLabel(node)">{{ tokensLabel(node) }}</span>
+            </div>
+
+            <p v-if="node.fork" class="version-card-hint">
+              <UIcon name="i-lucide-git-branch" class="size-3 shrink-0" />
+              {{ t('widget.chat.versionRail.forkedHere') }}
+            </p>
+
+            <p v-if="cardPrompt(node)" class="version-card-prompt">{{ cardPrompt(node) }}</p>
+
+            <!-- An inherited commit: real, attributable, and not runnable from here.
+                 Saying so is the honest alternative to hiding it. -->
+            <p v-if="!node.version" class="version-card-note">
+              {{ t('widget.chat.versionRail.ancestorNote') }}
+            </p>
+
+            <p v-else-if="jumpable.has(node.version.id)" class="version-card-hint">
+              <UIcon name="i-lucide-corner-down-left" class="size-3 shrink-0" />
+              {{ t('widget.chat.versionRail.jumpHint') }}
+            </p>
+          </div>
+        </template>
+      </UPopover>
     </div>
   </div>
 </template>
@@ -187,6 +407,10 @@ function labelFor(v: WidgetVersion, index: number): string {
   color: var(--ui-text-dimmed);
 }
 
+/* A long-lived widget accumulates commits without limit, so the track scrolls. The
+   scrollbar is present but invisible until the rail is hovered: a permanent bar in a
+   column this narrow costs more room than it earns, and a hidden one leaves no hint
+   that there is more history above or below. */
 .version-rail-track {
   display: flex;
   min-height: 0;
@@ -194,11 +418,28 @@ function labelFor(v: WidgetVersion, index: number): string {
   flex-direction: column;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-width: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s ease;
+}
+
+.version-rail:hover .version-rail-track {
+  scrollbar-color: color-mix(in oklch, var(--ui-border) 90%, transparent) transparent;
 }
 
 .version-rail-track::-webkit-scrollbar {
-  display: none;
+  width: 4px;
+}
+
+.version-rail-track::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: transparent;
+  transition: background 0.2s ease;
+}
+
+.version-rail:hover .version-rail-track::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--ui-border) 90%, transparent);
 }
 
 /* One commit on the line: numbered dot in a fixed gutter, then when it landed and
@@ -363,5 +604,160 @@ function labelFor(v: WidgetVersion, index: number): string {
   .version-node-author {
     display: none;
   }
+}
+
+/* ── the hover card ──
+   Unscoped-safe: the popover content is portalled to <body>, so these rules must
+   reach it. They do, because scoped styles attribute the elements this component
+   RENDERS, wherever they end up in the DOM — the portal moves the nodes, not their
+   data-v attribute. */
+.version-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.55rem 0.65rem;
+}
+
+.version-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.version-card-n {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ui-text-highlighted);
+}
+
+.version-card-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--ui-primary);
+  opacity: 0.9;
+}
+
+.version-card-loaded {
+  margin-left: auto;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-primary) 14%, transparent);
+  padding: 0.05rem 0.35rem;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ui-primary);
+}
+
+/* The facts that don't need prose: when, who, what it cost. */
+.version-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-dimmed);
+}
+
+.version-card-meta > span + span::before {
+  content: '·';
+  margin-right: 0.35rem;
+}
+
+/* The prompt that produced it — the one thing that actually distinguishes two
+   versions committed a minute apart. Clamped so a long ask can't grow a card taller
+   than the panel it hovers over. */
+.version-card-prompt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  border-top: 1px solid color-mix(in oklch, var(--ui-border) 70%, transparent);
+  padding-top: 0.35rem;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ui-text-muted);
+}
+
+.version-card-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-primary);
+  opacity: 0.85;
+}
+
+/* Something true about this commit that is not an affordance — "the code isn't
+   here", "installed from the marketplace". Deliberately not accent-coloured: it is
+   a fact, not something to click. */
+.version-card-note {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--ui-text-dimmed);
+}
+
+/* Everyone who has committed, on the head card. */
+.version-card-authors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-top: 1px solid color-mix(in oklch, var(--ui-border) 70%, transparent);
+  padding-top: 0.35rem;
+}
+
+.version-card-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklch, var(--ui-border) 80%, transparent);
+  padding: 0.05rem 0.35rem;
+  font-size: 9.5px;
+  font-weight: 550;
+  color: var(--ui-text-muted);
+}
+
+.version-card-author-n {
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-dimmed);
+}
+
+/* ── inherited commits ──
+   Real commits by real people whose CODE is not on this device. Drawn hollow: the
+   timeline is continuous (they are part of this widget's record), but nothing about
+   them invites a click, because loading them is the one thing they cannot do. */
+.version-node--ancestor {
+  cursor: default;
+}
+
+.version-node--ancestor .version-node-dot {
+  border-style: dashed;
+  background: transparent;
+  opacity: 0.75;
+}
+
+.version-node--ancestor .version-node-meta {
+  opacity: 0.6;
+}
+
+.version-node--ancestor:hover .version-node-dot {
+  border-color: var(--ui-border);
+  color: var(--ui-text-dimmed);
+}
+
+/* The commit where this widget split off someone else's — the one node on the line
+   that is about identity rather than code. */
+.version-node-forkmark {
+  flex-shrink: 0;
+  color: var(--ui-primary);
+  opacity: 0.8;
+}
+
+.version-node--fork .version-node-dot {
+  border-color: color-mix(in oklch, var(--ui-primary) 60%, var(--ui-border));
 }
 </style>

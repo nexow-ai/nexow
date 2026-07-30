@@ -150,7 +150,23 @@
       "versionRail": {
         "select": "Load version {n}",
         "current": "Version {n} — loaded now",
-        "jumpHint": "Click to jump to the message that built it"
+        "loaded": "Loaded",
+        "jumpHint": "Click to jump to the message that built it",
+        "ancestor": "Commit {n} — made before this copy",
+        "ancestorNote": "Made before this copy existed. Its code isn't stored on this device, but the commit is part of this widget's record.",
+        "forkedHere": "Forked here",
+        "forkedFrom": "Forked from another widget at commit {n}",
+        "forkedFromAuthor": "Forked from {'@'}{author}'s widget at commit {n}",
+        "startedBy": "Started by {'@'}{author}",
+        "installed": "Added from the {source}",
+        "installedBy": "Added from the {source}, published by {'@'}{author}",
+        "unknownAuthor": "unknown",
+        "source": {
+          "marketplace": "marketplace",
+          "community": "community",
+          "library": "library",
+          "copy": "a copy"
+        }
       },
       "resizeComposer": "Resize prompt input",
       "resizeStage": "Resize build view",
@@ -249,6 +265,7 @@
       "view": "View",
       "edit": "Edit",
       "noCode": "No code yet. Generate a widget, or switch to Edit to write the module.",
+      "cancel": "Cancel",
       "updateCurrentVersion": "Update current version",
       "saveAsNewVersion": "Save as new version"
     },

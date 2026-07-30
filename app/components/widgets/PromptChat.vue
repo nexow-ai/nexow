@@ -65,6 +65,12 @@ const naming = ref(false)
 // A background (detached, server-side) build counts as busy: one turn at a time.
 const busy = computed(() => sending.value || naming.value || backgroundBuilding.value)
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
+// What this widget inherited: the commits made before this copy existed, and the
+// identity it carries since inception (see ~/widgets/lineage). An installed or
+// community-added widget has a past that no local version can represent — without
+// these the rail would show it as though it had been born here.
+const ancestry = computed(() => chat.record.value?.ancestry ?? [])
+const lineage = computed(() => chat.record.value?.lineage)
 // Per-message "reasoning" disclosures the user has expanded.
 const openThinking = ref<Set<string>>(new Set())
 
@@ -1144,8 +1150,10 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
            to the message that built it when this thread is the one that did, and
            otherwise loads that version's code without leaving the chat. -->
       <WidgetsVersionRail
-        v-if="history.length"
+        v-if="history.length || ancestry.length"
         :history="history"
+        :ancestry="ancestry"
+        :lineage="lineage"
         :active-version-id="activeVersionId"
         :jumpable-ids="jumpableVersionIds"
         @select="onLoadVersion"

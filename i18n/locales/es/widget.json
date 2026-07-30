@@ -150,7 +150,23 @@
       "versionRail": {
         "select": "Cargar la versión {n}",
         "current": "Versión {n} — cargada ahora",
-        "jumpHint": "Haz clic para ir al mensaje que la construyó"
+        "loaded": "Cargada",
+        "jumpHint": "Haz clic para ir al mensaje que la construyó",
+        "ancestor": "Commit {n} — anterior a esta copia",
+        "ancestorNote": "Se hizo antes de que existiera esta copia. Su código no está en este dispositivo, pero el commit forma parte del historial de este widget.",
+        "forkedHere": "Bifurcado aquí",
+        "forkedFrom": "Bifurcado de otro widget en el commit {n}",
+        "forkedFromAuthor": "Bifurcado del widget de {'@'}{author} en el commit {n}",
+        "startedBy": "Creado por {'@'}{author}",
+        "installed": "Añadido desde {source}",
+        "installedBy": "Añadido desde {source}, publicado por {'@'}{author}",
+        "unknownAuthor": "desconocido",
+        "source": {
+          "marketplace": "el marketplace",
+          "community": "la comunidad",
+          "library": "la biblioteca",
+          "copy": "una copia"
+        }
       },
       "resizeComposer": "Redimensionar el campo de prompt",
       "resizeStage": "Redimensionar la vista de creación",
@@ -249,6 +265,7 @@
       "view": "Ver",
       "edit": "Editar",
       "noCode": "Aún no hay código. Genera un widget o cambia a Editar para escribir el módulo.",
+      "cancel": "Cancelar",
       "updateCurrentVersion": "Actualizar versión actual",
       "saveAsNewVersion": "Guardar como nueva versión"
     },
