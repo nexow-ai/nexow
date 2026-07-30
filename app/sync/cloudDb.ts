@@ -44,6 +44,8 @@ import type { TokenUsage } from '~/codegen/usage'
 import { MAX_CHAT_MESSAGES, MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { plainWidgetChat } from '~/widgets/db/plainChat'
 import { hashWidgetCode } from '~/widgets/db/codeHash'
+import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
 import type { AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
@@ -244,19 +246,25 @@ export async function addVersion(
     }
   }
   decomposeLegacy(widgetId)
+  // Resolved BEFORE the version doc is written: resolveCommitLineage stamps
+  // `provenance.fork` on the version when this commit forks someone else's widget,
+  // and the doc has to carry that mark. Same helper as the IndexedDB writer, so both
+  // stacks agree on what a fork is.
+  const lineage = resolveCommitLineage(assembleRecord(widgetId), version, newId)
   // ONE new doc for the version — no other version is rewritten, so a concurrent append
   // from a peer or the build sweep lands alongside it instead of overwriting it. This is
   // the whole point of the split: `versions` is an append-only list and per-doc LWW is the
   // wrong merge for one.
   putVersionDoc(widgetId, version)
-  // The head carries only the active pointer (+ meta), so it stays tiny. Spread what is
-  // there: fields not enumerated here (meta, and any provenance added later) must survive.
+  // The head carries only the active pointer (+ meta + lineage), so it stays tiny.
+  // Spread what is there: fields not enumerated here must survive.
   const head = cacheGet<WidgetRecord>('widget', widgetId)
   enqueueDoc('widget', widgetId, {
     ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
     widgetId,
     versions: [],
-    activeVersionId: version.id
+    activeVersionId: version.id,
+    lineage
   } satisfies WidgetRecord)
   return version
 }
@@ -394,7 +402,12 @@ export async function createWidgetRecord(
   newWidgetId: string,
   versions: WidgetVersion[],
   activeVersionId: string | null,
-  meta?: WidgetMeta
+  meta?: WidgetMeta,
+  /** The source's lineage — see the IndexedDB twin. A copy keeps the widget's
+   *  identity even though its widgetId and version ids are re-minted. */
+  lineage?: WidgetLineage,
+  /** Commits that predate this copy — metadata only (see ~/widgets/history). */
+  ancestry?: PublicCommit[]
 ): Promise<void> {
   versions = pruneVersions(clone(versions), activeVersionId)
   const idMap = new Map<string, string>()
@@ -410,7 +423,14 @@ export async function createWidgetRecord(
     widgetId: newWidgetId,
     versions: cloned,
     activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null,
-    ...(meta ? { meta: clone(meta) } : {})
+    ...(meta ? { meta: clone(meta) } : {}),
+    lineage: lineage
+      ? clone(lineage)
+      : newLineage(newId(), cloned[0]?.createdAt ?? Date.now(), {
+          authorId: cloned[0]?.provenance?.authorId,
+          authorUsername: cloned[0]?.provenance?.authorUsername
+        }),
+    ...(ancestry?.length ? { ancestry: clone(ancestry) } : {})
   })
 }
 
@@ -509,6 +529,9 @@ export async function saveToLibrary(input: {
   origin?: AssetOrigin
   /** The build conversation — see LibraryEntry.chat. */
   chat?: WidgetChatMessage[]
+  /** Identity + inherited commits — see the IndexedDB twin. */
+  lineage?: WidgetLineage
+  ancestry?: PublicCommit[]
 }): Promise<LibraryEntry> {
   const now = Date.now()
   const entry: LibraryEntry = {
@@ -520,7 +543,9 @@ export async function saveToLibrary(input: {
     updatedAt: now,
     ...(input.meta ? { meta: clone(input.meta) } : {}),
     ...(input.origin ? { origin: clone(input.origin) } : {}),
-    ...(input.chat?.length ? { chat: clone(input.chat) } : {})
+    ...(input.chat?.length ? { chat: clone(input.chat) } : {}),
+    ...(input.lineage ? { lineage: clone(input.lineage) } : {}),
+    ...(input.ancestry?.length ? { ancestry: clone(input.ancestry) } : {})
   }
   enqueueDoc('library', entry.id, entry)
   return entry

@@ -8,9 +8,14 @@
 //   workspace  several screens under one name
 //   bot        a cloud automation's declarative spec (processor + public source)
 //
-// A payload carries only what is needed to RUN the thing: geometry and code. Prompts,
-// chat threads and private version history never leave the author's device — the
-// server sanitizer enforces that independently, this module just never collects them.
+// A payload carries what is needed to RUN the thing — geometry and code — plus what
+// is needed to TRACE it: the widget's lineage id and its public commit record (who
+// committed, when, of what kind, of which code hash). Prompts, chat threads, token
+// spend and historical code bodies never leave the author's device; the server
+// sanitizer enforces that independently, and this module never collects them.
+//
+// The split is the point: identity and authorship are what make an installed widget
+// accountable to the people who made it, and none of that requires the author's words.
 // For bots that boundary also strips the private source (connection ids, wallet
 // addresses) and the author's webhook/db sinks — see app/marketplace/botAssets.ts.
 //
@@ -18,6 +23,8 @@
 // widgets by ref, and installing remaps every ref to a fresh local id (see install.ts).
 
 import type { WidgetArtifact } from '~/types/profileFeed'
+import type { WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
 
 export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
 
@@ -57,6 +64,19 @@ export interface AssetWidget {
   fh: number
   /** The published (active) code — a render(ctx) module. */
   code: string
+  /**
+   * WHO this widget is, and everyone who has committed to it.
+   *
+   * A published screen carries one code blob per widget — the runnable head — so
+   * without these an installed widget arrived with no past and no authors at all,
+   * indistinguishable from something the installer had just built. `lineage` is the
+   * widget's identity since inception; `history` is the commit record (metadata only:
+   * author, time, content hash, fork markers — never prompts, spend or old bodies).
+   *
+   * Optional because payloads published before traceability existed do not have them.
+   */
+  lineage?: WidgetLineage
+  history?: PublicCommit[]
   /** Set when this widget is a member of a group in the same payload. */
   groupRef?: string
   locked?: boolean

@@ -1,5 +1,7 @@
 import type { Database } from '~/types/database.types'
 import type { WidgetVersion } from '~/widgets/db'
+import type { WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
 
 export type PublicProfile = Database['public']['Tables']['profiles']['Row']
 
@@ -13,6 +15,18 @@ export interface WidgetArtifact {
   activeVersionId: string | null
   /** Sanitized community feed payloads carry the count without full history. */
   versionCount?: number
+  /**
+   * WHO this widget is, and everyone who has committed to it (see ~/widgets/lineage
+   * and ~/widgets/history).
+   *
+   * Published deliberately, unlike `versions`, which is projected down to the single
+   * runnable commit: `lineage` + `history` are metadata (author, time, content hash,
+   * fork markers) and carry no prompt, no spend and no historical code. That is what
+   * lets an added widget show its whole past — and lets anyone holding a copy trace
+   * it back to its inception — without publishing the author's words.
+   */
+  lineage?: WidgetLineage
+  history?: PublicCommit[]
   /** Venue ids the widget uses, captured author-side at publish time (static
    *  code scan + real runtime usage — the runtime half sees auto-detected
    *  providers a viewer-side scan can't). Absent on legacy posts, where the

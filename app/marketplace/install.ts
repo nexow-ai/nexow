@@ -10,12 +10,18 @@
 
 import type { Dashboard, Group, Widget } from '~/composables/widgets/useDashboards'
 import type { ScreenPayload } from '~/marketplace/assetTypes'
+import type { WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
 
 /** A widget record to create alongside the screen (code lives in IndexedDB). */
 export interface PendingWidgetRecord {
   widgetId: string
   title: string
   code: string
+  /** The published widget's identity and commit record, carried onto the copy so an
+   *  installed widget keeps its authors and its traceable id (see ~/widgets/lineage). */
+  lineage?: WidgetLineage
+  history?: PublicCommit[]
 }
 
 /** A link to recreate between two freshly-installed widgets. */
@@ -95,7 +101,13 @@ export function buildScreen(
       ...(w.hidden ? { hidden: true } : {}),
       ...(typeof w.contentZoom === 'number' ? { contentZoom: w.contentZoom } : {})
     })
-    records.push({ widgetId: id, title: w.title, code: w.code })
+    records.push({
+      widgetId: id,
+      title: w.title,
+      code: w.code,
+      ...(w.lineage ? { lineage: w.lineage } : {}),
+      ...(w.history?.length ? { history: w.history } : {})
+    })
   }
 
   // Membership in payload order, skipping members whose widget didn't install.

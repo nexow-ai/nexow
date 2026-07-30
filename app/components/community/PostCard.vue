@@ -236,7 +236,14 @@ async function addToCanvas() {
     } else {
       const art = await importArtifact()
       if (!art) throw new Error('no artifact')
-      await deployWidgetArtifact(libraryInputFromArtifact(art))
+      // Stamped with where it came from and who published it, so the copy can say
+      // how it got here without pretending it started here.
+      await deployWidgetArtifact(libraryInputFromArtifact(art), undefined, {
+        source: 'community',
+        at: Date.now(),
+        ...(props.post.profile_id ? { authorId: props.post.profile_id } : {}),
+        ...(props.authorUsername ? { authorUsername: props.authorUsername } : {})
+      })
     }
     notifyInstalled(t('community.artifact.deployed'))
   } catch {
