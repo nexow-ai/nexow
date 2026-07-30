@@ -177,6 +177,14 @@ describe('useConnections', () => {
 // ---------------------------------------------------------------------------------
 
 describe('stripCredentialsForLock', () => {
+  // Sibling describe: the file's other beforeEach belongs to describe('useConnections')
+  // and does not run here, so reset the shared (useState) store explicitly.
+  beforeEach(() => {
+    useConnections().connections.value = {}
+    vi.clearAllMocks()
+    vi.stubGlobal('$fetch', vi.fn(async () => ({})))
+  })
+
   it('empties credentials and flags them unavailable, keeping connections listed', async () => {
     const { addConnection, stripCredentialsForLock, connections } = useConnections()
     const a = await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' }, label: 'A' })

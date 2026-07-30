@@ -52,10 +52,14 @@ import { hubLock, hubUnlock } from '~/connections/dataHub'
  * back over by design. stripCredentialsForLock() rewrites the store directly.
  */
 function dropPlaintextConsumers(): void {
+  // hubLock first: it's the only one that stops network traffic, and the only one
+  // with no Nuxt dependency. The composables below can throw when this runs outside
+  // a Nuxt context (the BroadcastChannel handler), and a lock that failed to close
+  // its venue sockets is the worst of the three failures to inherit.
+  hubLock()
   try {
     useApiKey().reloadFromStorage()
     useConnections().stripCredentialsForLock()
-    hubLock()
   } catch (err) {
     console.warn('[nexow] could not clear decrypted secrets after locking', err)
   }

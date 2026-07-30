@@ -112,9 +112,8 @@ doesn't apply on that path by itself. Four things close it:
 3. `sync/vault.listVaultSecrets()` — the single door every plaintext fetch comes
    through — throws `VaultLockedError` while locked, so nothing can *refill* the
    cache locking just emptied, and
-4. locking blanks the two consumers that hold decrypted secrets in their own
-   state (`useApiKey`'s BYOK ref and `useConnections`' credential maps); unlocking
-   re-reads both.
+4. locking blanks everything holding decrypted secrets in its own state — see
+   *What locking tears down* below, which applies to privacy mode too.
 
 (3) is not redundant with (1). `syncVaultNow()` is wired to two **realtime
 appliers** — a remote `connection` doc and the vault-rev marker — so before the
@@ -134,6 +133,47 @@ it can't answer "unlocked" during the boot window.)
 What remains outside the PIN's reach: the live session cookie itself. Someone who
 got past the UI could still call the vault API directly. Closing that needs the
 server to require something PIN-derived — a much larger change than this feature.
+
+## What locking tears down
+
+Emptying the vault caches is not enough: three things hold decrypted secrets (or a
+live venue session) in their own state, filled while unlocked, none re-reading
+until asked. `dropPlaintextConsumers()` in `useAppLock` handles all three, and
+`rehydrateAfterUnlock()` is its mirror image.
+
+| Holder | On lock | On unlock |
+| --- | --- | --- |
+| `useApiKey` — BYOK key in a module ref | `reloadFromStorage()` blanks the ref synchronously, then re-reads through the gate | re-read |
+| `useConnections` — credential maps in the store | `stripCredentialsForLock()` | full `reloadFromStorage()` |
+| `dataHub` — open venue streams + TTL history cache | `hubLock()` | `hubUnlock()` |
+
+**Why the connections store needs its own primitive.** `reloadFromStorage()` looks
+like the obvious way to drop those credentials and clears them in *neither* mode:
+
+* privacy mode — the local listing parks on the unlock gate (`openSecret` waits by
+  design), and `connections` is only reassigned *after* that await, so the plaintext
+  it was meant to drop sits there for the whole locked period;
+* cloud mode — a locked listing is `degraded` (the vault never hydrates), and
+  `doLoad`'s degraded branch deliberately carries the previous credentials over and
+  clears `credentialsUnavailable`. That anti-flap rule exists so one failed request
+  can't break a working venue; a lock is not a failed request, so going through
+  `doLoad` hands the credentials straight back.
+
+`stripCredentialsForLock()` therefore rewrites the store directly and synchronously.
+Connections stay **listed** and merely lose their keys — the same state a degraded
+cloud listing produces — so the widget bridge refuses venue calls through the
+existing `credentialsUnavailable` path rather than a lock-specific one.
+
+**Why the hub is paused, not torn down.** `dataHub` keeps upstreams alive
+independently of any widget (ref-counted per stream key, with the resolved
+`ProviderConnection` captured in the entry), so without `hubLock()` authenticated
+sockets keep streaming behind the glass. It closes them the way the hidden-tab pause
+does — entries and subscribers survive, so unlocking resumes without widgets having
+to remount. `openUpstream` also refuses while locked, so a *new* subscribe can't open
+one either, and `hubHistory` rejects for keyed and keyless venues alike. A full
+teardown would strand every live widget on a dead unsub handle, and the only thing it
+would additionally buy is evicting `entry.conn` from memory — devtools-class
+exposure, the same class as the session cookie below.
 
 ## Cross-tab behaviour
 

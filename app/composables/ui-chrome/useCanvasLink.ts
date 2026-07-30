@@ -15,9 +15,9 @@ import { notify } from '~/utils/notify'
 export function useCanvasLink() {
   const { t } = useI18n({ useScope: 'global' })
 
-  async function copy(workspaceName: string, screenName?: string | null) {
+  async function copy(workspaceName: string, screenName?: string | null, widgetTitle?: string | null) {
     if (!import.meta.client) return
-    const link = `${window.location.origin}${screenLink(workspaceName, screenName ?? null)}`
+    const link = `${window.location.origin}${screenLink(workspaceName, screenName ?? null, widgetTitle ?? null)}`
     try {
       await navigator.clipboard.writeText(link)
       notify({ level: 'success', title: t('common.linkCopied'), description: link })
