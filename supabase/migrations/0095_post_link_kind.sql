@@ -1,0 +1,2 @@
+-- Applied on remote as post_link_kind (version 0095).
+-- Local placeholder so migration history matches; do not re-run.

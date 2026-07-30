@@ -143,6 +143,7 @@ export interface Database {
           visibility: string
           position: number
           cover_url: string | null
+          is_featured: boolean
           created_at: string
           updated_at: string
         }
@@ -154,6 +155,7 @@ export interface Database {
           visibility?: string
           position?: number
           cover_url?: string | null
+          is_featured?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -165,6 +167,7 @@ export interface Database {
           visibility?: string
           position?: number
           cover_url?: string | null
+          is_featured?: boolean
           created_at?: string
           updated_at?: string
         }

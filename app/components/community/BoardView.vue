@@ -129,12 +129,21 @@ const uploading = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const isPrivate = computed(() => props.board.visibility === 'private')
+const isFeatured = computed(() => !!props.board.is_featured)
 
 async function toggleVisibility() {
   const next = isPrivate.value ? 'public' : 'private'
   const { error } = await boardsStore.setVisibility(props.board, next)
   if (error && error !== 'notSignedIn') {
     notify({ level: 'error', title: t('community.boards.visibilityFailed') })
+  }
+}
+
+async function toggleFeatured() {
+  const next = !isFeatured.value
+  const { error } = await boardsStore.setFeatured(props.board, next)
+  if (error && error !== 'notSignedIn') {
+    notify({ level: 'error', title: t('community.boards.featureFailed') })
   }
 }
 
@@ -242,6 +251,11 @@ const boardMenu = computed(() => [[
     label: isPrivate.value ? t('community.boards.makePublic') : t('community.boards.makePrivate'),
     icon: isPrivate.value ? 'i-lucide-globe' : 'i-lucide-lock',
     onSelect: () => { void toggleVisibility() }
+  },
+  {
+    label: isFeatured.value ? t('community.boards.unfeature') : t('community.boards.feature'),
+    icon: isFeatured.value ? 'i-lucide-star-off' : 'i-lucide-star',
+    onSelect: () => { void toggleFeatured() }
   }
 ], [
   { label: t('community.boards.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { confirmDelete.value = true } }
@@ -300,6 +314,17 @@ const boardMenu = computed(() => [[
           @change="onFiles"
         >
         <span class="min-w-0 flex-1" />
+        <UTooltip :text="isFeatured ? t('community.boards.featuredHint') : t('community.boards.featureHint')">
+          <UButton
+            :icon="isFeatured ? 'i-lucide-star' : 'i-lucide-star'"
+            size="xs"
+            :color="isFeatured ? 'warning' : 'neutral'"
+            :variant="isFeatured ? 'soft' : 'ghost'"
+            square
+            :aria-label="isFeatured ? t('community.boards.unfeature') : t('community.boards.feature')"
+            @click="toggleFeatured"
+          />
+        </UTooltip>
         <UTooltip :text="isPrivate ? t('community.boards.privateHint') : t('community.boards.publicHint')">
           <UButton
             :icon="isPrivate ? 'i-lucide-lock' : 'i-lucide-globe'"

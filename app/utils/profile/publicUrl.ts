@@ -23,3 +23,11 @@ export function publicProfileUrl(username: string): string {
   const origin = publicShareOrigin() || (import.meta.client ? window.location.origin : '')
   return `${origin}${publicProfilePath(username)}`
 }
+
+/** Deep-link into a public profile Boards tab (optionally a specific board). */
+export function publicProfileBoardsUrl(username: string, boardId?: string | null): string {
+  const base = publicProfileUrl(username)
+  const params = new URLSearchParams({ tab: 'boards' })
+  if (boardId) params.set('board', boardId)
+  return `${base}?${params.toString()}`
+}

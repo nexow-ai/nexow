@@ -9,7 +9,7 @@
 // The live room (floating reactions, cursors, presence) overlays the page.
 import { notify } from '~/utils/notify'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
-import { publicProfileUrl } from '~/utils/profile/publicUrl'
+import { publicProfileBoardsUrl, publicProfileUrl } from '~/utils/profile/publicUrl'
 import { parseBoardLinkMeta } from '~/utils/community/boardLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
@@ -319,6 +319,20 @@ const authorProps = computed(() => ({
 
 // --- tabs ------------------------------------------------------------------
 type ProfileTab = 'posts' | 'widgets' | 'boards' | 'replies' | 'likes'
+const VALID_TABS = new Set<ProfileTab>(['posts', 'widgets', 'boards', 'replies', 'likes'])
+
+function tabFromQuery(raw: unknown): ProfileTab | null {
+  const value = Array.isArray(raw) ? raw[0] : raw
+  if (typeof value !== 'string') return null
+  return VALID_TABS.has(value as ProfileTab) ? (value as ProfileTab) : null
+}
+
+function boardIdFromQuery(query: Record<string, unknown>): string | null {
+  const raw = query.board ?? query.boardId
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return typeof value === 'string' && value.length ? value : null
+}
+
 const tab = ref<ProfileTab>('posts')
 
 // Public moodboards from the SSR snapshot; widget artifacts parse client-side
@@ -334,15 +348,116 @@ const publicBoards = computed<BoardWithItems[]>(() =>
     }))
   }))
 )
+
+const featuredBoardId = computed(() =>
+  publicBoards.value.find((entry) => entry.board.is_featured)?.board.id ?? null
+)
+
 const activeBoardId = ref<string | null>(null)
 const activeBoard = computed(() =>
   publicBoards.value.find((entry) => entry.board.id === activeBoardId.value)
+  ?? publicBoards.value.find((entry) => entry.board.is_featured)
   ?? publicBoards.value[0]
   ?? null
 )
+
+function resolveActiveBoardId(preferred: string | null): string | null {
+  if (!publicBoards.value.length) return null
+  if (preferred && publicBoards.value.some((entry) => entry.board.id === preferred)) return preferred
+  return featuredBoardId.value ?? publicBoards.value[0]?.board.id ?? null
+}
+
+const router = useRouter()
+let queryBootstrapped = false
+let applyingQuery = false
+let syncingQuery = false
+
+function syncProfileQuery() {
+  if (!import.meta.client || syncingQuery) return
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key === 'tab' || key === 'board' || key === 'boardId') continue
+    if (typeof value === 'string') next[key] = value
+  }
+  // Default tab is posts — omit it from the URL. Boards always carry the board id
+  // when known so shared links stay accurate.
+  if (tab.value !== 'posts') next.tab = tab.value
+  if (tab.value === 'boards' && activeBoardId.value) next.board = activeBoardId.value
+
+  const prevTab = typeof route.query.tab === 'string' ? route.query.tab : undefined
+  const prevBoard = typeof route.query.board === 'string'
+    ? route.query.board
+    : typeof route.query.boardId === 'string' ? route.query.boardId : undefined
+  if (prevTab === next.tab && prevBoard === next.board) return
+
+  syncingQuery = true
+  void router.replace({ query: next }).finally(() => { syncingQuery = false })
+}
+
+// Apply ?tab= / ?board= once boards+profile are known. Unknown board ids fall
+// back to featured (or first). When ?tab is absent and a featured board exists,
+// open Boards so the featured board is discoverable from a bare profile URL.
+function applyProfileQuery(opts?: { force?: boolean }) {
+  applyingQuery = true
+  try {
+    const boards = publicBoards.value
+    const queryTab = tabFromQuery(route.query.tab)
+    const queryBoard = boardIdFromQuery(route.query as Record<string, unknown>)
+
+    if (queryTab === 'boards' && !boards.length) {
+      tab.value = 'posts'
+      activeBoardId.value = null
+    } else if (queryTab && (queryTab !== 'boards' || boards.length)) {
+      tab.value = queryTab
+    } else if (!queryBootstrapped && !queryTab && featuredBoardId.value && boards.length) {
+      tab.value = 'boards'
+    }
+
+    if (boards.length) {
+      activeBoardId.value = resolveActiveBoardId(
+        queryBoard ?? (opts?.force ? null : activeBoardId.value)
+      )
+    } else {
+      activeBoardId.value = null
+    }
+  } finally {
+    applyingQuery = false
+    // Wait for the snapshot to resolve so a featured board that arrives with
+    // the async payload still becomes the default tab (not the empty first tick).
+    if (data.value != null) queryBootstrapped = true
+  }
+  if (queryBootstrapped) syncProfileQuery()
+}
+
+watch(username, () => {
+  queryBootstrapped = false
+  tab.value = 'posts'
+  activeBoardId.value = null
+})
+
 watch(publicBoards, (boards) => {
   if (tab.value === 'boards' && !boards.length) tab.value = 'posts'
+  applyProfileQuery()
+}, { immediate: true })
+
+watch(() => [route.query.tab, route.query.board, route.query.boardId] as const, () => {
+  if (syncingQuery) return
+  applyProfileQuery({ force: true })
 })
+
+watch([tab, activeBoardId], () => {
+  if (!queryBootstrapped || applyingQuery) return
+  syncProfileQuery()
+})
+
+function selectTab(next: ProfileTab) {
+  tab.value = next
+}
+
+function selectBoard(id: string) {
+  activeBoardId.value = id
+  if (tab.value !== 'boards') tab.value = 'boards'
+}
 
 const tabItems = computed(() => [
   { value: 'posts' as const, label: t('account.profile.hero.tabs.posts'), icon: 'i-lucide-square-pen' },
@@ -438,6 +553,9 @@ function onMenuSticker(stickerId: string) {
 const publicUrl = computed(() => {
   const handle = profile.value?.username
   if (!handle) return ''
+  if (tab.value === 'boards' && activeBoardId.value) {
+    return publicProfileBoardsUrl(handle, activeBoardId.value)
+  }
   return publicProfileUrl(handle)
 })
 
@@ -584,7 +702,7 @@ useHead(() => ({
             size="sm"
             :model-value="tab"
             :items="tabItems"
-            @update:model-value="tab = ($event as ProfileTab)"
+            @update:model-value="selectTab($event as ProfileTab)"
           />
         </div>
 
@@ -663,7 +781,8 @@ useHead(() => ({
               :color="activeBoard?.board.id === entry.board.id ? 'primary' : 'neutral'"
               :variant="activeBoard?.board.id === entry.board.id ? 'soft' : 'ghost'"
               :label="entry.board.title"
-              @click="activeBoardId = entry.board.id"
+              :icon="entry.board.is_featured ? 'i-lucide-star' : undefined"
+              @click="selectBoard(entry.board.id)"
             />
           </div>
           <CommunityBoardView

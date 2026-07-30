@@ -35,6 +35,7 @@ function board(id: string, over: Row = {}): Row {
     visibility: 'public',
     position: 0,
     cover_url: null,
+    is_featured: false,
     created_at: '2026-07-29T00:00:00.000Z',
     updated_at: '2026-07-29T00:00:00.000Z',
     ...over
