@@ -701,7 +701,15 @@
         "phName": "escribe tu nombre y pulsa enter",
         "phColor": "turquesa, #10b981, …",
         "phCountry": "empieza a escribir un país",
-        "skipCountry": "Prefiero no decirlo"
+        "skipCountry": "Prefiero no decirlo",
+        "status": {
+          "booting": "arrancando",
+          "listening": "escuchando",
+          "thinking": "pensando",
+          "talking": "hablando",
+          "ready": "listo",
+          "done": "todo listo"
+        }
       },
       "tour": {
         "finish": "Terminar",

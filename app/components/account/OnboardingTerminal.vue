@@ -101,19 +101,35 @@ const step = ref<Step>('boot')
 const thinking = ref(false)
 const celebrating = ref(false)
 
+// Declared before the computeds below, which read it to decide whether the robot
+// is listening.
+const input = ref('')
+const inputEl = ref<HTMLInputElement | null>(null)
+
 const robotState = computed(() => {
   if (celebrating.value) return 'happy'
   if (typing.value) return 'talking'
   if (thinking.value) return 'thinking'
+  // The robot visibly reads along as you type — ears light, head cocks toward you.
+  if (input.value.trim()) return 'listening'
   return 'idle'
+})
+
+/** A word for what the robot is doing right now, under its nameplate. The states
+ *  are legible from the animation alone, but naming them makes NEXO read as a
+ *  thing with a status rather than a decoration that happens to move. */
+const robotStatus = computed(() => {
+  if (step.value === 'boot') return 'booting'
+  if (celebrating.value) return 'done'
+  if (typing.value) return 'talking'
+  if (thinking.value) return 'thinking'
+  if (input.value.trim()) return 'listening'
+  return 'ready'
 })
 
 /** The accent the robot and terminal wear — live, so picking a color repaints
  *  this panel immediately (before the theme write even settles). */
 const accent = computed(() => answers.value.color)
-
-const input = ref('')
-const inputEl = ref<HTMLInputElement | null>(null)
 
 function focusInput() {
   nextTick(() => inputEl.value?.focus())
@@ -346,6 +362,12 @@ onBeforeUnmount(() => {
     <div class="term-bot">
       <AccountOnboardingRobot :state="robotState" :accent="accent" :size="150" />
       <p class="term-bot-name">NEXO<span class="term-bot-ver">v1.0</span></p>
+      <!-- What it's doing, in a word. The animation already says it; naming it
+           makes NEXO read as a thing with a state rather than moving decoration. -->
+      <p class="term-bot-status">
+        <span class="term-bot-dot" :class="`is-${robotStatus}`" aria-hidden="true" />
+        {{ t(`account.onboarding.terminal.status.${robotStatus}`) }}
+      </p>
     </div>
 
     <section
@@ -529,6 +551,32 @@ onBeforeUnmount(() => {
   font-weight: 400;
   opacity: 0.55;
 }
+
+.term-bot-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-family: var(--nexow-font-mono, ui-monospace, monospace);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ui-text-dimmed);
+}
+
+.term-bot-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--a);
+  box-shadow: 0 0 6px var(--a);
+}
+/* Idle states sit still; the working ones pulse, so the readout carries the same
+   information as the robot even at a glance. */
+.term-bot-dot.is-talking,
+.term-bot-dot.is-thinking,
+.term-bot-dot.is-booting { animation: term-blink 1s steps(1) infinite; }
+.term-bot-dot.is-ready { opacity: 0.45; box-shadow: none; }
 
 /* ── the tube ───────────────────────────────────────────────────────────── */
 .term {

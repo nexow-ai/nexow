@@ -701,7 +701,15 @@
         "phName": "type your name and hit enter",
         "phColor": "teal, #10b981, …",
         "phCountry": "start typing a country",
-        "skipCountry": "Rather not say"
+        "skipCountry": "Rather not say",
+        "status": {
+          "booting": "booting",
+          "listening": "listening",
+          "thinking": "thinking",
+          "talking": "talking",
+          "ready": "ready",
+          "done": "all set"
+        }
       },
       "tour": {
         "finish": "Finish",
