@@ -227,6 +227,9 @@ grant execute on function public.publish_marketplace_asset(
 
 -- Cards want the FIRST media item (the cover), not the whole gallery — shipping 8
 -- URLs per row for a page that draws one thumbnail is waste on every scroll.
+-- Drop both overloads: a lingering 7-arg (pre-price) beside the 8-arg makes PostgREST
+-- refuse to pick either, and the return type is changing (subcategory + cover).
+drop function if exists public.browse_marketplace_assets(text, text, text, text, text, int, int);
 drop function if exists public.browse_marketplace_assets(text, text, text, text, text, int, int, text);
 
 create or replace function public.browse_marketplace_assets(
@@ -484,6 +487,11 @@ end $$;
 -- Entitlement is per LINEAGE (buying v1 includes the author's v2), so the live
 -- unlock keys on root_id — which the checkout only learns if the quote says it.
 -- Everything else about this function is unchanged from 0081.
+--
+-- Remote still has an older RETURNS TABLE signature for this name; Postgres will not
+-- let CREATE OR REPLACE change a return type, so drop first (same as browse/publish).
+drop function if exists public.create_marketplace_order(uuid);
+
 create or replace function public.create_marketplace_order(p_asset_id uuid)
 returns jsonb
 language plpgsql
