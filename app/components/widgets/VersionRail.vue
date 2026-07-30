@@ -88,9 +88,16 @@ function authorHandle(v: WidgetVersion): string {
   return v.provenance?.authorUsername?.trim() ?? ''
 }
 
-/** `v3 · Jul 30, 14:02 · @alex · 1.2k tokens — the prompt that produced it` */
+/** Git-style short commit id from the version UUID (dashes stripped, first 7 chars)
+ *  — the same spelling the chat's "Widget updated" chip and the Code tab use, so the
+ *  three surfaces name a version identically. */
+function shortId(versionId: string): string {
+  return versionId.replace(/-/g, '').slice(0, 7)
+}
+
+/** `v3 · a1b2c3d · Jul 30, 14:02 · @alex · 1.2k tokens — the prompt that produced it` */
 function tooltipFor(v: WidgetVersion, index: number): string {
-  const parts = [`v${versionNumber(index)}`, stamp(v.createdAt)]
+  const parts = [`v${versionNumber(index)}`, shortId(v.id), stamp(v.createdAt)]
   const handle = authorHandle(v)
   if (handle) parts.push(`@${handle}`)
   if (v.usage) parts.push(t('widget.chat.tokensUsed', { count: formatTokens(totalTokens(v.usage)) }))

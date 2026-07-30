@@ -66,17 +66,17 @@ describe('VersionRail', () => {
     expect(wrapper.emitted('select')?.[0]).toEqual(['v1'])
   })
 
-  // The rail is 44px wide, so what identifies a version lives in its tooltip.
-  it('summarises each version with its number, time, spend and prompt', async () => {
+  // The rail is narrow, so what identifies a version lives in its tooltip.
+  it('summarises each version with its number, commit id, time, spend and prompt', async () => {
     const history = [
       makeVersion({
-        id: 'v1',
+        id: '3f9a2c14-88b0-4d6e-9a11-7c2e5b0d1234',
         prompt: 'btc candlestick chart',
         usage: { inputTokens: 800, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 }
       })
     ]
     const wrapper = await mountSuspended(VersionRail, {
-      props: { history, activeVersionId: 'v1' },
+      props: { history, activeVersionId: history[0]!.id },
       global: { stubs }
     })
 
@@ -84,6 +84,9 @@ describe('VersionRail', () => {
     const tips = wrapper.findAll('.tip').map((t) => t.text())
     expect(tips[0]).toBe('Versions (1)')
     expect(tips[1]).toContain('v1')
+    // Git-style short id: dashes stripped, first 7 chars — same spelling as the
+    // chat's "Widget updated" chip, so the two surfaces name a version identically.
+    expect(tips[1]).toContain('3f9a2c1')
     expect(tips[1]).toContain('1k tokens')
     expect(tips[1]).toContain('btc candlestick chart')
   })

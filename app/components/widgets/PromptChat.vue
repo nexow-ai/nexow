@@ -192,7 +192,17 @@ const hasContext = computed(() => pinnedVenues.value.length > 0 || staged.value.
 // Hydrate the persisted thread on mount — hydrate() also RECONCILES a stale
 // in-memory copy (a background build or another device may have settled turns
 // while no panel was mounted).
-onMounted(() => { void chat.hydrate() })
+//
+// The VERSION record is read on mount too. useWidgetVersions keeps a per-instance
+// `record` ref that starts empty and is only filled by refresh(), and this panel's
+// instance is not the one PromptPanel refreshes — so until this line, `history` was
+// empty on every fresh mount and only filled once a build (or a store ping) came
+// through. The version rail simply never appeared when you opened the builder on a
+// widget you had already built.
+onMounted(() => {
+  void chat.hydrate()
+  void chat.refresh()
+})
 
 // Background-build lifecycle: a job appearing needs the "building…" bubble; a job
 // settling needs the thread re-read (the built record lands via replication a beat

@@ -421,6 +421,15 @@ describe('WidgetsPromptChat', () => {
   })
 
   // ---- Version timeline ---------------------------------------------------
+  // The version record lives in a per-instance ref that starts EMPTY, and this
+  // panel's instance is not the one PromptPanel refreshes. Without a read on mount
+  // the rail was invisible on every widget you had already built — it only appeared
+  // after a build or a store ping filled `history` later in the session.
+  it('reads the version history on mount, not just when a build lands', async () => {
+    await mount()
+    expect(refresh).toHaveBeenCalled()
+  })
+
   it('shows the version rail only once the widget has versions', async () => {
     const wrapper = await mount()
     expect(wrapper.find('.version-rail-stub').exists()).toBe(false)
