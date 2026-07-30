@@ -262,6 +262,15 @@ export function useMfa() {
         method: 'POST',
         body: { code }
       })
+      // The factors were deleted on the SERVER, but auth-js answers both
+      // `listFactors()` and `getAuthenticatorAssuranceLevel()` out of the cached
+      // session's `user.factors` — neither is a network call. Without a session
+      // refresh this browser still believes it owes a code it can no longer be
+      // asked for, so `needsChallenge` never flips, the gate never opens, and
+      // someone who just recovered their account sits on the wall forever.
+      // Best-effort: if the refresh fails the session is gone, and the wall is
+      // then exactly where they should be.
+      await client.auth.refreshSession().catch(() => {})
       await refresh()
       return { removed: res.removed }
     } catch (e) {

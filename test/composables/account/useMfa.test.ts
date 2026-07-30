@@ -13,11 +13,27 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useMfa, onSecondFactorCleared } from '~/composables/account/useMfa'
 
+// `factors` + `aal` model the CACHED SESSION's view, which is what auth-js
+// actually answers from — neither listFactors() nor
+// getAuthenticatorAssuranceLevel() makes a network call. `server` is the truth
+// behind it, and only refreshSession() brings the two together. That gap is not a
+// detail of the mock: it is the bug the recovery test below exists to catch.
 const aal = { currentLevel: 'aal1' as string | null, nextLevel: 'aal1' as string | null }
 const factors = { all: [] as Array<Record<string, unknown>> }
+const server = { factors: null as Array<Record<string, unknown>> | null, refreshFails: false }
+const refreshed = { count: 0 }
 
 mockNuxtImport('useSupabaseClient', () => () => ({
   auth: {
+    refreshSession: async () => {
+      refreshed.count += 1
+      if (server.refreshFails) throw new Error('session revoked')
+      if (server.factors) {
+        factors.all = server.factors
+        aal.nextLevel = server.factors.some(f => f.status === 'verified') ? 'aal2' : 'aal1'
+      }
+      return { data: {}, error: null }
+    },
     mfa: {
       listFactors: async () => ({ data: { all: factors.all }, error: null }),
       getAuthenticatorAssuranceLevel: async () => ({
@@ -45,8 +61,12 @@ async function owingASession() {
 beforeEach(() => {
   useMfa().reset()
   factors.all = []
+  server.factors = null
+  server.refreshFails = false
+  refreshed.count = 0
   aal.currentLevel = 'aal1'
   aal.nextLevel = 'aal1'
+  ;(globalThis as Record<string, unknown>).$fetch = async () => ({ ok: true, removed: 1, remaining: 9 })
 })
 
 describe('the second-factor gate signal', () => {
@@ -75,6 +95,38 @@ describe('the second-factor gate signal', () => {
 
     expect(seen).toHaveBeenCalledTimes(1)
     stop()
+  })
+
+  it('spending a recovery code refreshes the session, so the gate actually opens', async () => {
+    // Caught in the real app, not here: the route deletes the factors server-side,
+    // but auth-js keeps answering from the cached session, so the browser went on
+    // believing it owed a code nobody could ask it for — and the deferred boot
+    // never ran. Someone who had just recovered their account sat on the wall.
+    const mfa = await owingASession()
+    const seen = vi.fn()
+    const stop = onSecondFactorCleared(seen)
+
+    server.factors = []          // the server no longer has the factor...
+    expect(factors.all).toHaveLength(1)  // ...but this session has not heard yet
+
+    const res = await mfa.spendRecoveryCode('ABCDE-FGHJK')
+
+    expect(res.error).toBeUndefined()
+    expect(refreshed.count).toBe(1)
+    expect(mfa.needsChallenge.value).toBe(false)
+    expect(seen).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('still reports the removal when the session cannot be refreshed', async () => {
+    // A revoked session is a legitimate outcome of deleting a verified factor. The
+    // recovery itself already succeeded, so it must not be reported as a failure.
+    const mfa = await owingASession()
+    server.refreshFails = true
+
+    const res = await mfa.spendRecoveryCode('ABCDE-FGHJK')
+    expect(res.error).toBeUndefined()
+    expect(res.removed).toBe(1)
   })
 
   it('stays quiet for a session that never owed a code', async () => {
