@@ -71,6 +71,70 @@ async function onFollow() {
   if (error) notify({ level: 'error', title: t('community.actions.followFailed') })
 }
 
+// --- connection request -----------------------------------------------------
+// The hero's Connect button is a view onto the shared requests store, so the
+// state is already right when the page opens (and stays right if the ask is
+// answered on another device — the store is live over Realtime).
+const connectionRequests = useConnectionRequests()
+const connectModalOpen = ref(false)
+const connectPending = ref(false)
+
+watch(() => auth.userId.value, (uid) => {
+  if (!uid) return
+  void connectionRequests.ensureLoaded()
+  connectionRequests.startRealtime()
+}, { immediate: true })
+onBeforeUnmount(() => connectionRequests.stopRealtime())
+
+const outgoingRequest = computed(() => connectionRequests.outgoingTo(profileId.value))
+const incomingRequest = computed(() => connectionRequests.incomingFrom(profileId.value))
+
+// Mutual follow IS the connected state: canDm means they follow the viewer,
+// `following` means the viewer follows them. Both ⇒ contacts, DMs open, and
+// there is nothing left to request.
+const connectState = computed<'none' | 'pendingOut' | 'pendingIn' | 'connected'>(() => {
+  if (social.following.value && social.canDm.value) return 'connected'
+  if (outgoingRequest.value) return 'pendingOut'
+  if (incomingRequest.value) return 'pendingIn'
+  return 'none'
+})
+
+function onConnect() {
+  if (!auth.isAuthenticated.value) return openAuth('email')
+  connectModalOpen.value = true
+}
+
+async function onWithdrawConnect() {
+  const request = outgoingRequest.value
+  if (!request || connectPending.value) return
+  connectPending.value = true
+  const { error } = await connectionRequests.cancel(request)
+  connectPending.value = false
+  if (error === 'notSignedIn') return
+  if (error) notify({ level: 'error', title: t(`community.connect.errors.${error}`) })
+}
+
+async function onAcceptConnect() {
+  const request = incomingRequest.value
+  if (!request || connectPending.value) return
+  connectPending.value = true
+  const { error } = await connectionRequests.respond(request, true)
+  connectPending.value = false
+  if (error === 'notSignedIn') return
+  if (error) {
+    notify({ level: 'error', title: t(`community.connect.errors.${error}`) })
+    return
+  }
+  // Both follows just landed server-side; re-read so Follow says "Following"
+  // and Message stops being disabled.
+  followersCount.value += 1
+  await social.reload()
+  notify({
+    level: 'success',
+    title: t('community.connect.accepted', { name: profile.value?.display_name || profile.value?.username || '' })
+  })
+}
+
 // Opens the floating Messages popup on this profile's chat, in place — no
 // detour through the dashboard.
 const { openMessagesWith } = useMessagesPopup()
@@ -491,9 +555,14 @@ useHead(() => ({
           :following="social.following.value"
           :follow-pending="social.pending.value"
           :can-dm="social.canDm.value"
+          :connect-state="connectState"
+          :connect-pending="connectPending"
           :avatar-uploading="avatarUploading"
           :banner-uploading="bannerUploading"
           @follow="onFollow"
+          @connect="onConnect"
+          @withdraw-connect="onWithdrawConnect"
+          @accept-connect="onAcceptConnect"
           @message="onMessage"
           @report="onReport"
           @block="blockConfirmOpen = true"
