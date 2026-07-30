@@ -1,0 +1,474 @@
+<script setup lang="ts">
+// One whiteboard board element on the canvas: freeform annotation (text, sticky
+// note, shape, line/arrow) rendered NATIVELY — no widget record, no sandbox
+// iframe. It overlaps widgets and siblings freely (no drag collision) and
+// paints under or above the widget boxes via `element.above`. Geometry is
+// fraction-based like widgets; all mutations go through useDashboards so they
+// persist / sync / undo with the rest of the layout.
+import type { BoardElement } from '~/utils/dashboard/boardElement'
+import {
+  BOARD_ELEMENT_DIRS,
+  BOARD_FONT_SIZES,
+  BOARD_NOTE_COLORS,
+  BOARD_PALETTE,
+  BOARD_THICKNESS
+} from '~/utils/dashboard/boardElement'
+
+const props = defineProps<{
+  element: BoardElement
+  dashboardId: string
+  /** Dashboard-wide lock (screen is read-only). */
+  locked?: boolean
+  selected: boolean
+  /** Enter text-edit mode as soon as the box mounts (a freshly inserted element). */
+  autoEdit?: boolean
+}>()
+
+const emit = defineEmits<{ select: [] }>()
+
+const { t } = useI18n({ useScope: 'global' })
+const canvas = useCanvasContext()
+const { updateBoardElement, removeBoardElement, beginGesture, endGesture } = useDashboards()
+
+const isText = computed(() => props.element.kind === 'text' || props.element.kind === 'note')
+const isShape = computed(() => props.element.kind === 'rect' || props.element.kind === 'ellipse')
+const isLinear = computed(() => props.element.kind === 'line' || props.element.kind === 'arrow')
+/** Nothing on this element may move/resize/edit (screen or element lock). */
+const frozen = computed(() => !!props.locked || !!props.element.locked)
+
+const box = computed(() => {
+  const s = canvas.size.value
+  return {
+    x: props.element.fx * s.w,
+    y: props.element.fy * s.h,
+    w: props.element.fw * s.w,
+    h: props.element.fh * s.h
+  }
+})
+
+// Widgets paint at z 10 (resting) … 40 (raised); the annotation layer slots
+// under them at 5 or over them at 45 (still below the z-50 shields). A selected
+// element surfaces above the widgets whatever its layer, so its outline and
+// toolbar are never buried under an overlapping widget while being edited.
+const zIndex = computed(() => (props.selected ? 46 : props.element.above ? 45 : 5))
+
+const ink = computed(() =>
+  props.element.kind === 'note' ? '#1f2937' : props.element.color || 'var(--ui-text, #334155)'
+)
+const fontSize = computed(() => props.element.fontSize ?? 16)
+const thickness = computed(() => props.element.thickness ?? 2)
+const hasContent = computed(() => !!(props.element.content ?? '').trim())
+
+function patch(p: Partial<Omit<BoardElement, 'id' | 'kind'>>, withSnapshot = true) {
+  updateBoardElement(props.dashboardId, props.element.id, p, { withSnapshot })
+}
+
+// ---- Move / resize gesture --------------------------------------------------
+// Plain pointer-capture drag: no collision, no swap — annotations overlap by
+// design. beginGesture() on first real movement makes the whole drag one undo
+// step; per-frame writes skip the snapshot.
+const MIN_W_PX = 36
+const MIN_H_PX = 24
+const DRAG_THRESHOLD_PX = 3
+
+interface Gesture {
+  mode: 'move' | 'resize'
+  startX: number
+  startY: number
+  fx: number
+  fy: number
+  fw: number
+  fh: number
+  moved: boolean
+}
+let gesture: Gesture | null = null
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(Math.max(v, lo), hi)
+}
+// On a scroll-enabled axis the element may live past the viewport, up to the
+// current content extent; otherwise the canvas edge is the wall.
+function maxFx(): number {
+  const s = canvas.size.value
+  return canvas.allowXScroll.value && s.w ? Math.max(1, canvas.contentSize.value.w / s.w) : 1
+}
+function maxFy(): number {
+  const s = canvas.size.value
+  return canvas.allowYScroll.value && s.h ? Math.max(1, canvas.contentSize.value.h / s.h) : 1
+}
+
+function startGesture(e: PointerEvent, mode: Gesture['mode']) {
+  if (frozen.value || editing.value || e.button !== 0) return
+  gesture = {
+    mode,
+    startX: e.clientX,
+    startY: e.clientY,
+    fx: props.element.fx,
+    fy: props.element.fy,
+    fw: props.element.fw,
+    fh: props.element.fh,
+    moved: false
+  }
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+}
+
+// Click-to-edit bookkeeping: a plain click on an ALREADY selected element opens
+// text editing (select first, then click again to type — the whiteboard idiom).
+// The pointerdown records whether the element was selected before this press,
+// and any real drag movement cancels the pending edit.
+let downWasSelected = false
+let dragMoved = false
+
+function onRootPointerDown(e: PointerEvent) {
+  downWasSelected = props.selected
+  dragMoved = false
+  emit('select')
+  const target = e.target as HTMLElement | null
+  if (target?.closest('[data-board-tool]')) return
+  startGesture(e, 'move')
+}
+
+function onRootClick() {
+  if (frozen.value || editing.value || dragMoved || !downWasSelected) return
+  startEdit()
+}
+
+function onResizePointerDown(e: PointerEvent) {
+  downWasSelected = false
+  emit('select')
+  startGesture(e, 'resize')
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!gesture) return
+  const s = canvas.size.value
+  if (!s.w || !s.h) return
+  const dxPx = e.clientX - gesture.startX
+  const dyPx = e.clientY - gesture.startY
+  if (!gesture.moved) {
+    if (Math.abs(dxPx) + Math.abs(dyPx) < DRAG_THRESHOLD_PX) return
+    gesture.moved = true
+    dragMoved = true
+    beginGesture()
+  }
+  const dx = dxPx / s.w
+  const dy = dyPx / s.h
+  if (gesture.mode === 'move') {
+    patch({
+      fx: clamp(gesture.fx + dx, 0, Math.max(0, maxFx() - props.element.fw)),
+      fy: clamp(gesture.fy + dy, 0, Math.max(0, maxFy() - props.element.fh))
+    }, false)
+  } else {
+    const minFw = MIN_W_PX / s.w
+    const minFh = MIN_H_PX / s.h
+    patch({
+      fw: clamp(gesture.fw + dx, minFw, Math.max(minFw, maxFx() - props.element.fx)),
+      fh: clamp(gesture.fh + dy, minFh, Math.max(minFh, maxFy() - props.element.fy))
+    }, false)
+  }
+}
+
+function onPointerUp() {
+  if (gesture?.moved) endGesture()
+  gesture = null
+}
+
+// ---- Text editing -----------------------------------------------------------
+// Double-click enters edit mode (drag is suspended); blur leaves it. The
+// contenteditable node is written manually — never rebound while editing — so
+// the caret survives the per-keystroke store writes.
+const editing = ref(false)
+const textEl = ref<HTMLElement | null>(null)
+
+function startEdit() {
+  if (frozen.value || editing.value) return
+  // One undo point before the typing burst (content writes skip snapshots).
+  patch({}, true)
+  editing.value = true
+  nextTick(() => {
+    const n = textEl.value
+    if (!n) return
+    n.focus()
+    const sel = window.getSelection()
+    if (sel) {
+      sel.selectAllChildren(n)
+      sel.collapseToEnd()
+    }
+  })
+}
+
+function onTextInput() {
+  if (textEl.value) patch({ content: textEl.value.innerText }, false)
+}
+
+function stopEdit() {
+  editing.value = false
+}
+
+function onTextKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.stopPropagation()
+    textEl.value?.blur()
+  }
+}
+
+// Reflect external content changes (undo, another device) into the DOM — but
+// never while this user is typing in it.
+function syncTextNode() {
+  const n = textEl.value
+  const content = props.element.content ?? ''
+  if (n && !editing.value && n.innerText !== content) n.innerText = content
+}
+watch(() => props.element.content, syncTextNode)
+watch(textEl, syncTextNode)
+
+// A freshly inserted element goes straight into typing — no double-click hunt.
+onMounted(() => {
+  if (props.autoEdit && !frozen.value) startEdit()
+})
+
+// ---- Style controls ---------------------------------------------------------
+function stepFontSize(delta: number) {
+  patch({ fontSize: clamp(fontSize.value + delta * BOARD_FONT_SIZES.step, BOARD_FONT_SIZES.min, BOARD_FONT_SIZES.max) })
+}
+function stepThickness(delta: number) {
+  patch({ thickness: clamp(thickness.value + delta * BOARD_THICKNESS.step, BOARD_THICKNESS.min, BOARD_THICKNESS.max) })
+}
+function rotateDir() {
+  const dir = props.element.dir ?? 'h'
+  patch({ dir: BOARD_ELEMENT_DIRS[(BOARD_ELEMENT_DIRS.indexOf(dir) + 1) % BOARD_ELEMENT_DIRS.length] })
+}
+const swatches = computed(() => (props.element.kind === 'note' ? BOARD_NOTE_COLORS : BOARD_PALETTE))
+
+// ---- SVG geometry -----------------------------------------------------------
+const shapePad = computed(() => Math.max(8, thickness.value))
+const linePts = computed(() => {
+  const { w, h } = box.value
+  const pad = Math.max(10, thickness.value * 3)
+  switch (props.element.dir ?? 'h') {
+    case 'v': return { x1: w / 2, y1: pad, x2: w / 2, y2: h - pad }
+    case 'dd': return { x1: pad, y1: pad, x2: w - pad, y2: h - pad }
+    case 'du': return { x1: pad, y1: h - pad, x2: w - pad, y2: pad }
+    default: return { x1: pad, y1: h / 2, x2: w - pad, y2: h / 2 }
+  }
+})
+const markerId = computed(() => `bd-ah-${props.element.id}`)
+</script>
+
+<template>
+  <div
+    class="group/board absolute"
+    :class="frozen || editing ? '' : 'cursor-move'"
+    :style="{
+      left: `${box.x}px`,
+      top: `${box.y}px`,
+      width: `${box.w}px`,
+      height: `${box.h}px`,
+      zIndex
+    }"
+    @pointerdown="onRootPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="onPointerUp"
+    @pointercancel="onPointerUp"
+    @click="onRootClick"
+    @dblclick.stop="startEdit"
+    @contextmenu.stop.prevent="emit('select')"
+  >
+    <!-- Selection / hover outline -->
+    <div
+      class="pointer-events-none absolute inset-0 rounded-lg transition"
+      :class="selected ? 'ring-2 ring-primary/70' : 'group-hover/board:ring-1 group-hover/board:ring-primary/30'"
+    />
+
+    <!-- Note paper -->
+    <div
+      v-if="element.kind === 'note'"
+      class="absolute inset-0 rounded-lg shadow-sm"
+      :style="{ background: element.color || '#fef08a' }"
+    />
+
+    <!-- Shape / line drawing -->
+    <svg v-if="!isText" class="absolute inset-0 h-full w-full" aria-hidden="true">
+      <rect
+        v-if="element.kind === 'rect'"
+        :x="shapePad"
+        :y="shapePad"
+        :width="Math.max(1, box.w - 2 * shapePad)"
+        :height="Math.max(1, box.h - 2 * shapePad)"
+        rx="8"
+        :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
+      />
+      <ellipse
+        v-else-if="element.kind === 'ellipse'"
+        :cx="box.w / 2"
+        :cy="box.h / 2"
+        :rx="Math.max(1, box.w / 2 - shapePad)"
+        :ry="Math.max(1, box.h / 2 - shapePad)"
+        :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
+      />
+      <template v-else>
+        <defs v-if="element.kind === 'arrow'">
+          <marker :id="markerId" markerWidth="7" markerHeight="6" refX="5.5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 z" :style="{ fill: ink }" />
+          </marker>
+        </defs>
+        <line
+          :x1="linePts.x1"
+          :y1="linePts.y1"
+          :x2="linePts.x2"
+          :y2="linePts.y2"
+          stroke-linecap="round"
+          :marker-end="element.kind === 'arrow' ? `url(#${markerId})` : undefined"
+          :style="{ stroke: ink, strokeWidth: thickness }"
+        />
+      </template>
+    </svg>
+
+    <!-- Text: fills the box (text / note), or a centred label (shapes / lines) -->
+    <div
+      v-if="isText"
+      class="absolute inset-0"
+      :class="element.kind === 'note' ? 'p-3' : 'p-2.5'"
+    >
+      <div
+        ref="textEl"
+        class="h-full w-full overflow-auto whitespace-pre-wrap break-words outline-none"
+        :class="editing ? 'cursor-text select-text' : 'pointer-events-none select-none'"
+        :contenteditable="editing"
+        spellcheck="false"
+        :style="{ fontSize: `${fontSize}px`, lineHeight: 1.35, color: ink }"
+        @input="onTextInput"
+        @blur="stopEdit"
+        @keydown="onTextKeydown"
+      />
+      <span
+        v-if="!hasContent && !editing"
+        class="pointer-events-none absolute left-2.5 top-2.5 opacity-40"
+        :style="{ fontSize: `${fontSize}px`, color: ink }"
+      >{{ t('widget.board.placeholder') }}</span>
+    </div>
+    <div
+      v-else
+      class="pointer-events-none absolute inset-0 flex items-center justify-center"
+    >
+      <div
+        ref="textEl"
+        class="max-h-full overflow-hidden whitespace-pre-wrap break-words text-center outline-none"
+        :class="[
+          editing ? 'pointer-events-auto cursor-text select-text' : 'select-none',
+          isLinear ? 'max-w-[85%] rounded-md px-2 py-0.5' : 'max-w-[calc(100%-2rem)]'
+        ]"
+        :contenteditable="editing"
+        spellcheck="false"
+        :style="{
+          fontSize: `${fontSize}px`,
+          lineHeight: 1.35,
+          color: ink,
+          background: isLinear && (hasContent || editing) ? 'var(--ui-bg, #ffffff)' : 'transparent'
+        }"
+        @input="onTextInput"
+        @blur="stopEdit"
+        @keydown="onTextKeydown"
+      />
+      <span
+        v-if="!hasContent && !editing"
+        class="pointer-events-none absolute opacity-0 transition-opacity group-hover/board:opacity-40"
+        :class="selected ? 'opacity-40' : ''"
+        :style="{ fontSize: `${fontSize}px`, color: ink }"
+      >{{ t('widget.board.placeholder') }}</span>
+    </div>
+
+    <!-- Floating style toolbar (selected, screen unlocked) -->
+    <div
+      v-if="selected && !locked"
+      data-board-tool
+      class="absolute left-0 z-10 flex items-center gap-0.5 rounded-lg border border-default bg-elevated/90 px-1 py-0.5 shadow-sm backdrop-blur"
+      :class="box.y < 48 ? 'top-full mt-1' : 'bottom-full mb-1'"
+      @pointerdown.stop
+      @click.stop
+      @dblclick.stop
+    >
+      <template v-if="element.locked">
+        <UTooltip :text="t('widget.board.unlock')">
+          <UButton
+            icon="i-lucide-lock-open"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="t('widget.board.unlock')"
+            @click="patch({ locked: false })"
+          />
+        </UTooltip>
+      </template>
+      <template v-else>
+        <UTooltip :text="t('widget.board.smaller')">
+          <UButton icon="i-lucide-a-arrow-down" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.smaller')" @click="stepFontSize(-1)" />
+        </UTooltip>
+        <UTooltip :text="t('widget.board.bigger')">
+          <UButton icon="i-lucide-a-arrow-up" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.bigger')" @click="stepFontSize(1)" />
+        </UTooltip>
+        <UTooltip v-if="isShape" :text="t('widget.board.fill')">
+          <UButton icon="i-lucide-paint-bucket" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.fill')" @click="patch({ filled: !element.filled })" />
+        </UTooltip>
+        <UTooltip v-if="isLinear" :text="t('widget.board.rotate')">
+          <UButton icon="i-lucide-rotate-cw" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.rotate')" @click="rotateDir()" />
+        </UTooltip>
+        <template v-if="!isText">
+          <UTooltip :text="t('widget.board.thinner')">
+            <UButton icon="i-lucide-minus" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.thinner')" @click="stepThickness(-1)" />
+          </UTooltip>
+          <UTooltip :text="t('widget.board.thicker')">
+            <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.thicker')" @click="stepThickness(1)" />
+          </UTooltip>
+        </template>
+        <span class="mx-0.5 h-4 w-px bg-default" />
+        <button
+          v-for="c in swatches"
+          :key="c || 'theme'"
+          type="button"
+          class="size-3.5 shrink-0 rounded-full border border-default"
+          :style="{ background: c || 'var(--ui-text, #334155)' }"
+          :aria-label="t('widget.board.color')"
+          @click="patch({ color: c })"
+        />
+        <span class="mx-0.5 h-4 w-px bg-default" />
+        <UTooltip :text="element.above ? t('widget.board.sendBelow') : t('widget.board.bringAbove')">
+          <UButton
+            :icon="element.above ? 'i-lucide-send-to-back' : 'i-lucide-bring-to-front'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="element.above ? t('widget.board.sendBelow') : t('widget.board.bringAbove')"
+            @click="patch({ above: !element.above })"
+          />
+        </UTooltip>
+        <UTooltip :text="t('widget.board.lock')">
+          <UButton icon="i-lucide-lock" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.lock')" @click="patch({ locked: true })" />
+        </UTooltip>
+        <UTooltip :text="t('widget.board.delete')">
+          <UButton
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="t('widget.board.delete')"
+            @click="removeBoardElement(props.dashboardId, element.id)"
+          />
+        </UTooltip>
+      </template>
+    </div>
+
+    <!-- SE resize grip -->
+    <div
+      v-if="selected && !frozen"
+      class="absolute -bottom-1.5 -right-1.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-full border border-primary bg-elevated"
+      @pointerdown.stop="onResizePointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerUp"
+    />
+  </div>
+</template>

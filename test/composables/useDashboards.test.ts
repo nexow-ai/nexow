@@ -1136,3 +1136,69 @@ describe('useDashboards — orphan recovery refuses to run on a stale layout', (
     await expect(api.recoverOrphanWidgets()).resolves.toBe(0)
   })
 })
+
+// Whiteboard annotation layer: elements are NOT widgets — they live in the
+// screen's boardElements array, overlap freely and never touch widget records.
+describe('useDashboards — board elements', () => {
+  it('addBoardElement drops an element centred on the given point', () => {
+    const { addDashboard, addBoardElement, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const recordCallsBefore = vi.mocked(createWidgetRecord).mock.calls.length
+    const id = addBoardElement({ kind: 'rect', at: { x: 500, y: 400 } }, d.id)
+    expect(id).toBeTruthy()
+    const el = d.boardElements![0]!
+    expect(el.id).toBe(id)
+    expect(el.kind).toBe('rect')
+    // Centred: fx + fw/2 = 0.5 of the canvas.
+    expect(el.fx + el.fw / 2).toBeCloseTo(0.5)
+    expect(el.fy + el.fh / 2).toBeCloseTo(0.5)
+    // No widget record was created — it is not a widget.
+    expect(d.widgets.length).toBe(0)
+    expect(vi.mocked(createWidgetRecord).mock.calls.length).toBe(recordCallsBefore)
+  })
+
+  it('updateBoardElement patches styles and refuses on a locked element (except unlock)', () => {
+    const { addDashboard, addBoardElement, updateBoardElement, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const id = addBoardElement({ kind: 'text' }, d.id)!
+    updateBoardElement(d.id, id, { content: 'hello', above: true })
+    const el = d.boardElements![0]!
+    expect(el.content).toBe('hello')
+    expect(el.above).toBe(true)
+    updateBoardElement(d.id, id, { locked: true })
+    // Locked: a style patch is refused…
+    updateBoardElement(d.id, id, { content: 'ignored' })
+    expect(el.content).toBe('hello')
+    // …but unlocking still goes through.
+    updateBoardElement(d.id, id, { locked: false })
+    expect(el.locked).toBe(false)
+  })
+
+  it('removeBoardElement deletes the element and respects screen/element locks', () => {
+    const { addDashboard, addBoardElement, removeBoardElement, updateBoardElement, toggleLock, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const a = addBoardElement({ kind: 'note' }, d.id)!
+    const b = addBoardElement({ kind: 'arrow' }, d.id)!
+    updateBoardElement(d.id, b, { locked: true })
+    removeBoardElement(d.id, b)
+    expect(d.boardElements!.map((e) => e.id)).toEqual([a, b])
+    toggleLock(d.id)
+    removeBoardElement(d.id, a)
+    expect(d.boardElements!.length).toBe(2)
+    toggleLock(d.id)
+    removeBoardElement(d.id, a)
+    expect(d.boardElements!.map((e) => e.id)).toEqual([b])
+  })
+
+  it('addBoardElement refuses on a locked screen', () => {
+    const { addDashboard, addBoardElement, toggleLock, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    toggleLock(d.id)
+    expect(addBoardElement({ kind: 'line' }, d.id)).toBeNull()
+    expect(d.boardElements ?? []).toEqual([])
+  })
+})
