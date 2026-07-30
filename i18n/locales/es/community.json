@@ -9,7 +9,8 @@
       "openingProfile": "Abriendo perfil...",
       "openingPost": "Abriendo publicación...",
       "openingCommunity": "Abriendo Comunidad...",
-      "openFullCommunity": "Abrir comunidad completa"
+      "openFullCommunity": "Abrir comunidad completa",
+      "openFeedDiscover": "Abrir vista de feed"
     },
     "profilePeek": {
       "back": "Atrás",
@@ -205,7 +206,8 @@
       "widgets": "Widgets"
     },
     "explore": {
-      "resizeTile": "Cambiar tamaño"
+      "resizeTile": "Cambiar tamaño",
+      "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde."
     },
     "time": {
       "now": "ahora"
@@ -341,6 +343,55 @@
       "moreActions": "Más acciones para {name}",
       "actionFailed": "Algo salió mal. Inténtalo de nuevo."
     },
+    "connect": {
+      "title": "Enviar solicitud de conexión",
+      "action": "Conectar",
+      "actionHint": "Pide conectar: si acepta, os seguiréis mutuamente y podréis empezar a chatear.",
+      "requested": "Solicitado",
+      "withdrawHint": "Has pedido conectar. Haz clic para retirar la solicitud.",
+      "acceptHint": "Ha pedido conectar contigo. Acepta para seguiros mutuamente y empezar a chatear.",
+      "explainer": "Si acepta, os seguiréis mutuamente y podréis empezar una conversación. No se comparte nada hasta entonces.",
+      "optional": "Opcional",
+      "noteLabel": "Añadir una nota",
+      "notePlaceholder": "Cuenta por qué te gustaría conectar…",
+      "remaining": "Quedan {count} caracteres",
+      "emailLabel": "Compartir mi correo",
+      "emailHint": "Solo lo verá esta persona, y solo en esta solicitud.",
+      "emailPlaceholder": "tu@ejemplo.com",
+      "cancel": "Cancelar",
+      "send": "Enviar solicitud",
+      "sent": "Solicitud de conexión enviada a {name}.",
+      "accepted": "{name} y tú ya estáis conectados.",
+      "requests": {
+        "tab": "Solicitudes",
+        "incomingTitle": "Esperan tu respuesta",
+        "outgoingTitle": "Enviadas",
+        "wantsToConnect": "quiere conectar",
+        "awaitingReply": "aún no ha respondido",
+        "nowConnected": "ya es un contacto: salúdale.",
+        "accept": "Aceptar",
+        "decline": "Rechazar",
+        "withdraw": "Retirar",
+        "empty": "No hay solicitudes de conexión.",
+        "emptyHint": "Cuando alguien pida conectar, su solicitud aparecerá aquí con la nota que haya escrito."
+      },
+      "errors": {
+        "notSignedIn": "Inicia sesión para enviar una solicitud de conexión.",
+        "invalidRecipient": "Ese perfil no puede recibir solicitudes de conexión.",
+        "invalidEmail": "Eso no parece una dirección de correo.",
+        "noteTooLong": "La nota es demasiado larga.",
+        "blocked": "No puedes conectar con esta persona.",
+        "alreadyConnected": "Ya estáis conectados.",
+        "alreadyPending": "Ya lo has pedido: todavía no ha respondido.",
+        "incomingPending": "Ya te ha pedido conectar. Responde a su solicitud en vez de enviar otra.",
+        "declinedRecently": "Ha rechazado tu solicitud hace poco. Puedes volver a pedirlo en unos días.",
+        "notFound": "Esa solicitud ya no existe.",
+        "notRecipient": "Solo puede responder la persona a la que se le pidió.",
+        "notRequester": "Solo puede retirarla quien la envió.",
+        "alreadyAnswered": "Esa solicitud ya ha sido respondida.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
+      }
+    },
     "messages": {
       "placeholder": "Escribe un mensaje…",
       "send": "Enviar",
@@ -383,7 +434,8 @@
       "notFound": "Esta publicación no existe o fue eliminada.",
       "fallbackDescription": "Una publicación de {name} en la comunidad de Nexow.",
       "viewProfile": "Ver el perfil de {name}",
-      "openApp": "Abrir Nexow"
+      "openApp": "Abrir Nexow",
+      "back": "Volver"
     },
     "notifications": {
       "title": "Notificaciones",
@@ -401,7 +453,9 @@
         "follow": "te siguió",
         "mention": "te mencionó",
         "reply": "respondió a tu comentario",
-        "install": "instaló tu recurso"
+        "install": "instaló tu recurso",
+        "connection_request": "quiere conectar",
+        "connection_accepted": "aceptó tu solicitud de conexión"
       },
       "clearAll": "Borrar todo",
       "clearAllConfirm": "¿Seguro?",
@@ -413,6 +467,16 @@
       "dashboard": "Dashboard",
       "title": "Comunidad",
       "description": "Descubre lo que la comunidad de Nexow está creando y compartiendo."
+    },
+    "feedDiscover": {
+      "title": "Feed Discover",
+      "description": "Explora el feed completo de la comunidad y abre publicaciones junto a la línea de tiempo.",
+      "back": "Comunidad"
+    },
+    "postFocus": {
+      "title": "Publicación",
+      "close": "Cerrar",
+      "openPermalink": "Abrir enlace permanente"
     },
     "visibility": {
       "public": "Público",

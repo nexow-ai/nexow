@@ -41,6 +41,9 @@ export function useTileResize(opts: {
   let settleTimer: ReturnType<typeof setTimeout> | null = null
   let dragUnit: TileUnit = { w: 0, h: 0 }
   let dragBase = { w: 0, h: 0 }
+  /** When the grip sits on the grid's right/bottom edge, grow inward instead. */
+  let dragAtRightEdge = false
+  let dragAtBottomEdge = false
 
   function spanFor(id: string): TileSpan {
     if (resizing.value?.id === id) return resizing.value.preview
@@ -63,6 +66,16 @@ export function useTileResize(opts: {
     if (!(tile instanceof HTMLElement)) return
     const rect = tile.getBoundingClientRect()
     const span = opts.spanOf(id)
+    dragAtRightEdge = false
+    dragAtBottomEdge = false
+    const grid = tile.parentElement
+    if (grid instanceof HTMLElement) {
+      const gridRect = grid.getBoundingClientRect()
+      dragAtRightEdge = rect.right >= gridRect.right - 6
+      const scroller = grid.closest('[data-explore-scroller]')
+      const bounds = scroller instanceof HTMLElement ? scroller.getBoundingClientRect() : gridRect
+      dragAtBottomEdge = rect.bottom >= bounds.bottom - 6
+    }
     dragUnit = {
       w: (rect.width - (span.x - 1) * gap) / span.x,
       h: (rect.height - (span.y - 1) * gap) / span.y
@@ -74,7 +87,9 @@ export function useTileResize(opts: {
   function move(delta: { dx: number, dy: number }) {
     const current = resizing.value
     if (!current) return
-    const preview = snapSpan(dragBase.w + delta.dx, dragBase.h + delta.dy, dragUnit, gap, max)
+    const dx = dragAtRightEdge ? -delta.dx : delta.dx
+    const dy = dragAtBottomEdge ? -delta.dy : delta.dy
+    const preview = snapSpan(dragBase.w + dx, dragBase.h + dy, dragUnit, gap, max)
     if (!sameSpan(preview, current.preview)) resizing.value = { id: current.id, preview }
   }
 

@@ -10,7 +10,7 @@ const UNIT = { w: 100, h: 100 }
 describe('snapSpan', () => {
   it('keeps a tile at 1×1 below the 1.5-tile threshold', () => {
     expect(snapSpan(100, 100, UNIT)).toEqual({ x: 1, y: 1 })
-    expect(snapSpan(150, 150, UNIT)).toEqual({ x: 1, y: 1 })
+    expect(snapSpan(149, 149, UNIT)).toEqual({ x: 1, y: 1 })
   })
 
   it('snaps each axis independently past the threshold', () => {
@@ -19,8 +19,8 @@ describe('snapSpan', () => {
     expect(snapSpan(200, 220, UNIT)).toEqual({ x: 2, y: 2 })
   })
 
-  it('clamps to 2 no matter how far the drag goes', () => {
-    expect(snapSpan(900, 900, UNIT)).toEqual({ x: 2, y: 2 })
+  it('clamps to 3 no matter how far the drag goes', () => {
+    expect(snapSpan(900, 900, UNIT)).toEqual({ x: 3, y: 3 })
   })
 
   it('accounts for the grid gap in the threshold', () => {
@@ -42,9 +42,10 @@ describe('sameSpan', () => {
 })
 
 describe('span validators', () => {
-  it('accepts only 1|2 spans', () => {
+  it('accepts only 1|2|3 spans', () => {
     expect(isTileSpan({ x: 1, y: 2 })).toBe(true)
-    expect(isTileSpan({ x: 3, y: 1 })).toBe(false)
+    expect(isTileSpan({ x: 3, y: 1 })).toBe(true)
+    expect(isTileSpan({ x: 4, y: 1 })).toBe(false)
     expect(isTileSpan({ x: 1 })).toBe(false)
     expect(isTileSpan(null)).toBe(false)
   })

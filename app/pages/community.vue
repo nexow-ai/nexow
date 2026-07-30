@@ -154,6 +154,16 @@ useHead(() => ({
       </div>
 
       <div class="ml-auto flex shrink-0 items-center gap-2">
+        <UButton
+          to="/community/feed"
+          icon="i-lucide-layout-list"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="hidden sm:inline-flex"
+        >
+          {{ t('community.navigation.openFeedDiscover') }}
+        </UButton>
         <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
         <UButton
           v-else

@@ -320,6 +320,18 @@ watch(
             :aria-label="communityExpanded ? $t('community.collapse') : $t('community.expand')"
             @click="communityExpanded = !communityExpanded"
           />
+          <UTooltip :text="$t('community.navigation.openFeedDiscover')">
+            <UButton
+              to="/community/feed"
+              target="_blank"
+              icon="i-lucide-layout-list"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="$t('community.navigation.openFeedDiscover')"
+            />
+          </UTooltip>
           <UTooltip :text="$t('community.navigation.openFullCommunity')">
             <UButton
               to="/community"

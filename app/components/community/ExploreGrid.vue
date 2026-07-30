@@ -35,6 +35,7 @@ const emit = defineEmits<{
 const focused = defineModel<string | null>('focused', { default: null })
 
 const { t } = useI18n({ useScope: 'global' })
+const { isPhone } = usePhoneLayout()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 const { spanFor, setSpan } = useExploreTileSpans()
 
@@ -71,8 +72,18 @@ function onTileClick(event: MouseEvent, item: CommunityFeedItem) {
 }
 
 function openPost(item: CommunityFeedItem) {
+  if (isPhone.value) {
+    void navigateTo({ path: publicPostPath(item.id), query: { from: 'discover' } })
+    return
+  }
   focused.value = item.id
 }
+
+watch(focused, (id) => {
+  if (!id || !isPhone.value) return
+  focused.value = null
+  void navigateTo({ path: publicPostPath(id), query: { from: 'discover' } })
+})
 
 // The post open in the modal. A deep-linked `focused` id simply waits until
 // the feed window contains it (the modal opens once it loads).
@@ -162,7 +173,7 @@ function excerpt(body: string | null): string {
 
 <template>
   <!-- Mosaic -->
-  <div class="explore-scroller h-full overflow-y-auto">
+  <div class="explore-scroller h-full overflow-y-auto" data-explore-scroller>
     <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
       <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
     </div>
@@ -326,7 +337,7 @@ function excerpt(body: string | null): string {
                tap to cycle small → medium → large, arrow keys to nudge an axis
                (the only options that work for a tile against the panel edge). -->
           <CommunityTileResizeGrip
-            class="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            class="absolute bottom-1 right-1 z-10 opacity-80 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
             @resize-start="resize.start(item.id, $event)"
             @resize="resize.move($event)"
             @resize-end="resize.end(item.id, $event)"
@@ -344,11 +355,15 @@ function excerpt(body: string | null): string {
     </template>
   </div>
 
-  <!-- The clicked post, big: full interactive card (media carousel, live
-       widget, reactions, comments) in a wide modal over the grid. -->
+  <!-- Desktop: the clicked post IS the modal — full interactive card, wide
+       viewport, minimal chrome. Mobile opens the permalink instead (see openPost). -->
   <UiModal
+    v-if="!isPhone"
     :open="!!focusedItem"
-    :ui="{ content: 'sm:max-w-3xl' }"
+    :ui="{
+      content: 'max-w-[min(96vw,64rem)] w-full p-0 gap-0 overflow-hidden sm:max-w-[min(96vw,64rem)]',
+      body: 'p-0 overflow-y-auto max-h-[min(92vh,920px)]'
+    }"
     @update:open="(value: boolean) => { if (!value) focused = null }"
   >
     <template #body>
@@ -367,6 +382,7 @@ function excerpt(body: string | null): string {
         interactive
         show-follow
         :following="focusedItem.following_author"
+        class="rounded-none border-0 shadow-none"
         @follow="emit('follow', focusedItem)"
       />
     </template>
