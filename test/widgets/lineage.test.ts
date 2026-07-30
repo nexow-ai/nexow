@@ -155,6 +155,24 @@ describe('widget lineage', () => {
       expect(lineage.forkedFrom).toMatchObject({ lineageId: 'lin-1', atVersion: 1, atCodeHash: 'hash-1' })
     })
 
+    // Every widget chatted with before its first build already HAS a record (the
+    // thread is persisted from the first message), so `existing` is present with an
+    // empty version list. Adopting from those zero versions gave the widget an
+    // anonymous identity on the most common path in the app.
+    it('stamps the first commit on a chatted-with-but-never-built widget', () => {
+      n = 0
+      const lineage = resolveCommitLineage(
+        { versions: [] },
+        version({ author: 'alice', createdAt: 77 }),
+        mint
+      )
+      expect(lineage).toMatchObject({
+        createdAt: 77,
+        originAuthorId: 'alice',
+        originAuthorUsername: 'alice'
+      })
+    })
+
     it('leaves the lineage alone for an ordinary commit', () => {
       const existing = {
         versions: [version({ author: 'alice' })],

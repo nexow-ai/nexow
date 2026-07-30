@@ -247,7 +247,14 @@ export function resolveCommitLineage(
   }
   if (!existing) return newLineage(mintId(), version.createdAt, actor)
 
-  const current = existing.lineage ?? adoptedLineage(mintId(), existing.versions, version.createdAt)
+  // A record can exist with NO versions — every widget chatted with before its first
+  // build has one, because the thread is persisted from the first message. That first
+  // commit IS the inception, so the lineage is stamped with its author; adopting from
+  // an empty version list would hand the widget an anonymous identity on the single
+  // most common path there is.
+  const current = existing.lineage ?? (existing.versions.length
+    ? adoptedLineage(mintId(), existing.versions, version.createdAt)
+    : newLineage(mintId(), version.createdAt, actor))
   if (!isForkingCommit(current, existing.versions, actor)) return current
 
   if (version.provenance) version.provenance.fork = true
