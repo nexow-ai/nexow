@@ -160,6 +160,11 @@ function tagList(): string[] {
 }
 
 const summary = computed(() => {
+  // A widget's summary is the one that can change while the dialog is open: it
+  // states what is in the box, and the controls above decide that. Saying "this
+  // widget's active version" under a form where the author has just asked for all
+  // twelve of them would be the dialog contradicting itself.
+  if (props.kind === 'widget') return widgetSummary.value
   if (props.summary) return props.summary
   return props.kind === 'workspace'
     ? t('marketplace.publish.summaryWorkspace', {
@@ -183,6 +188,16 @@ const canPublishChat = computed(() => canChooseScope.value && chatTotal.value > 
 const publishedVersions = computed(() =>
   versionScope.value === 'all' ? Math.min(versionTotal.value, MAX_PUBLISHED_VERSIONS) : 1
 )
+
+/** What the box contains, in one line that follows the switches above it. */
+const widgetSummary = computed(() => {
+  const all = scope.value.versions === 'all'
+  const n = publishedVersions.value
+  if (all && scope.value.chat) return t('marketplace.publish.summaryWidgetAllChat', { n })
+  if (all) return t('marketplace.publish.summaryWidgetAll', { n })
+  if (scope.value.chat) return t('marketplace.publish.summaryWidgetChat')
+  return props.summary || t('marketplace.publish.summaryWidget')
+})
 
 const versionItems = computed(() => [
   { value: 'latest', label: t('marketplace.publish.scope.latest'), icon: 'i-lucide-file-code' },
