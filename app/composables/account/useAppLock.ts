@@ -35,21 +35,27 @@ import {
   type UnlockAttempt
 } from '~/utils/security/appLock'
 import { resetVaultSecretsCache } from '~/sync/vaultCache'
+import { hubLock, hubUnlock } from '~/connections/dataHub'
 
 /**
- * Blank the two places decrypted secrets outlive their cache: useApiKey holds the
- * BYOK key in a module ref and useConnections holds credential maps in its store.
- * Emptying the vault caches doesn't touch either — both were filled while unlocked
- * and neither re-reads until something asks it to. Locking without this leaves the
- * keys one `useApiKey().apiKey` away in a tab that is supposedly sealed.
+ * Blank the places decrypted secrets outlive their cache: useApiKey holds the BYOK
+ * key in a module ref, useConnections holds credential maps in its store, and the
+ * data hub holds open venue streams. Emptying the vault caches touches none of them
+ * — all three were filled while unlocked and none re-read until something asks.
+ * Locking without this leaves the keys one `useApiKey().apiKey` away, and venue
+ * sockets streaming, in a tab that is supposedly sealed.
  *
- * Runs in BOTH modes and only after the gate is armed, so each reload re-reads
- * through a refusing (cloud) or waiting (privacy) vault and settles on empty.
+ * Synchronous on purpose. An earlier version awaited `useConnections()
+ * .reloadFromStorage()` and cleared nothing in either mode: privacy-mode listings
+ * park on the unlock gate (so the old plaintext just sat there), and cloud-mode
+ * listings take doLoad's `degraded` branch, which carries the previous credentials
+ * back over by design. stripCredentialsForLock() rewrites the store directly.
  */
-async function dropPlaintextConsumers(): Promise<void> {
+function dropPlaintextConsumers(): void {
   try {
     useApiKey().reloadFromStorage()
-    await useConnections().reloadFromStorage()
+    useConnections().stripCredentialsForLock()
+    hubLock()
   } catch (err) {
     console.warn('[nexow] could not clear decrypted secrets after locking', err)
   }
@@ -69,8 +75,12 @@ async function rehydrateAfterUnlock(): Promise<void> {
   try {
     useApiKey().reloadFromStorage()
     await useConnections().reloadFromStorage()
+    // Only after the store holds real credentials again: a stream reopened earlier
+    // would race the reload and could re-resolve against a credential-less listing.
+    hubUnlock()
   } catch (err) {
     console.warn('[nexow] could not reload secrets after unlocking', err)
+    hubUnlock()
   }
 }
 
@@ -191,7 +201,7 @@ async function onMessage(msg: LockMessage): Promise<void> {
     await lockVault()
     resetVaultSecretsCache()
     await refresh()
-    void dropPlaintextConsumers()
+    dropPlaintextConsumers()
     return
   }
   if (msg?.t === 'active') {
@@ -338,7 +348,7 @@ async function lockNow(): Promise<void> {
   _status.value = 'locked'
   post({ t: 'locked' })
   // Fire-and-forget: the glass must go up on this tick, not after a vault re-read.
-  void dropPlaintextConsumers()
+  dropPlaintextConsumers()
 }
 
 /** Change the inactivity timeout (ms; 0 = manual only). */
