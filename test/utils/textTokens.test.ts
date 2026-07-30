@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { extractMentionQuery, tokenizeSocialText } from '../../app/utils/community/textTokens'
+import { extractFirstLink, extractMentionQuery, tokenizeSocialText } from '../../app/utils/community/textTokens'
 
 describe('extractMentionQuery', () => {
   it('returns the trailing @token being typed', () => {
@@ -55,5 +55,43 @@ describe('tokenizeSocialText', () => {
     ])
     // Bare sigils with no word character after them are not tokens.
     expect(tokenizeSocialText('# @ #!').every((t) => t.type === 'text')).toBe(true)
+  })
+
+  it('tokenizes http(s) URLs as links', () => {
+    const tokens = tokenizeSocialText('lis https://www.investir.ch/2026/07/warsh-a-parle/ stp')
+    expect(tokens.map((t) => [t.type, t.text])).toEqual([
+      ['text', 'lis '],
+      ['link', 'https://www.investir.ch/2026/07/warsh-a-parle/'],
+      ['text', ' stp']
+    ])
+  })
+
+  it('keeps a URL whole — its # fragment and @ path never become tags', () => {
+    const tokens = tokenizeSocialText('https://ex.ch/a@b/page#section')
+    expect(tokens).toHaveLength(1)
+    expect(tokens[0]).toMatchObject({ type: 'link', text: 'https://ex.ch/a@b/page#section' })
+  })
+
+  it('sheds trailing punctuation but keeps paired parens', () => {
+    const [link, dot] = tokenizeSocialText('https://a.ch/x.')
+    expect(link).toMatchObject({ type: 'link', text: 'https://a.ch/x' })
+    expect(dot).toMatchObject({ type: 'text', text: '.' })
+    expect(tokenizeSocialText('(https://a.ch/x)')[1]).toMatchObject({ type: 'link', text: 'https://a.ch/x' })
+    expect(tokenizeSocialText('https://en.wikipedia.org/wiki/Widget_(economics)')[0])
+      .toMatchObject({ type: 'link', text: 'https://en.wikipedia.org/wiki/Widget_(economics)' })
+  })
+
+  it('leaves non-addresses as text', () => {
+    expect(tokenizeSocialText('https:// rien').every((t) => t.type === 'text')).toBe(true)
+  })
+})
+
+describe('extractFirstLink', () => {
+  it('returns the first URL, trimmed', () => {
+    expect(extractFirstLink('vois https://a.ch/x, et https://b.ch')).toBe('https://a.ch/x')
+  })
+
+  it('returns null when there is no URL', () => {
+    expect(extractFirstLink('rien à voir @vincent #tag')).toBeNull()
   })
 })

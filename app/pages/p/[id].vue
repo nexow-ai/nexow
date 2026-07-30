@@ -194,6 +194,7 @@ useHead(() => ({
           variant="card"
           time-format="relative"
           interactive
+          @delete="void navigateTo('/community')"
         />
         <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
           <CommunityShareMenu

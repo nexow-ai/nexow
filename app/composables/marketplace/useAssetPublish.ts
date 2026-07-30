@@ -26,6 +26,10 @@ export interface PublishInput {
   connectors?: string[]
   /** The installed version this is a remake/update of (from the local origin stamp). */
   parentAssetId?: string | null
+  /** The community post this copy was imported from, when it came from the feed and
+   *  no marketplace asset exists (see AssetOrigin.sourcePostId). The server verifies
+   *  the post and credits its author as origin; ignored when parentAssetId is set. */
+  sourcePostId?: string | null
   /** Post body, when also sharing to the community feed. */
   body?: string
   shareToFeed?: boolean
@@ -79,6 +83,7 @@ export function useAssetPublish() {
         p_tags: (input.tags ?? []) as unknown as Json,
         p_connectors: (input.connectors ?? []) as unknown as Json,
         p_parent_id: input.parentAssetId ?? null,
+        p_source_post_id: input.sourcePostId ?? null,
         p_body: input.body?.trim() ? input.body.trim() : null,
         p_share_to_feed: input.shareToFeed !== false,
         p_price_usdc: Math.max(0, Number(input.priceUsdc ?? 0)),

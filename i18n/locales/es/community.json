@@ -231,6 +231,8 @@
       "likes": "Me gusta",
       "comments": "Comentarios",
       "moreActions": "Más acciones",
+      "deleted": "Publicación eliminada.",
+      "deleteFailed": "No se pudo eliminar la publicación.",
       "saveToBoard": "Guardar en un tablero",
       "copyLink": "Copiar enlace",
       "linkCopied": "Enlace de la publicación copiado.",
@@ -259,6 +261,7 @@
       "dropMedia": "Suelta medios para adjuntarlos",
       "attachWidget": "Adjuntar un widget",
       "removeWidget": "Quitar widget",
+      "removeLinkPreview": "Quitar la vista previa del enlace",
       "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",
       "mentionConfirmed": "{'@'}{name} recibirá una notificación",
@@ -276,6 +279,12 @@
       "metaDescription": "¿Qué hace este widget? (visible en la búsqueda y el mercado)",
       "metaCategory": "Categoría",
       "metaTags": "etiquetas, separadas, por comas"
+    },
+    "mediaViewer": {
+      "label": "Visor de medios",
+      "open": "Ver a tamaño completo",
+      "prev": "Medio anterior",
+      "next": "Medio siguiente"
     },
     "artifact": {
       "widget": "Widget",
@@ -310,6 +319,7 @@
       "replyingTo": "Respondiendo a {name}",
       "cancelReply": "Cancelar respuesta",
       "syntaxHint": "Usa {'@'}usuario para mencionar amigos y #hashtags para etiquetar ideas.",
+      "sendHint": "Enter para enviar · Shift+Enter para nueva línea",
       "add": "Añadir comentario",
       "delete": "Eliminar comentario",
       "edit": "Editar comentario",

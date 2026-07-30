@@ -53,12 +53,18 @@ watch(postId, async (id) => {
 const authorName = computed(() =>
   author.value?.display_name || author.value?.username || t('community.post.unnamed')
 )
+
+// While the card's media lightbox is up, THIS modal must not dismiss — the
+// lightbox is teleported outside the dialog, so its backdrop clicks would
+// otherwise register as outside-presses and close both layers at once.
+const lightboxDepth = useMediaLightboxDepth()
 </script>
 
 <template>
   <UiModal
     :open="!!postId"
     :ui="{ content: 'sm:max-w-2xl' }"
+    :dismissible="lightboxDepth === 0"
     @update:open="(value: boolean) => { if (!value) postId = null }"
   >
     <template #body>
@@ -78,6 +84,7 @@ const authorName = computed(() =>
         variant="card"
         time-format="relative"
         interactive
+        @delete="postId = null"
       />
       <div v-else-if="!loading" class="flex flex-col items-center gap-2 py-10 text-center">
         <UIcon name="i-lucide-message-circle-off" class="size-6 text-dimmed" />

@@ -12,6 +12,7 @@ import {
 } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import { notify } from '~/utils/notify'
 import type { Database } from '~/types/database.types'
@@ -79,7 +80,13 @@ const isWidget = computed(() => props.item.post_kind === 'widget')
 // live preview, quoted tiles open one in a popup. Null when the artifact is
 // missing or unparsable — the plain "Widget" chip stays as the fallback.
 const widgetArtifact = computed(() => isWidget.value ? parseWidgetArtifact(props.item.post_artifact) : null)
+// Link posts: the same preview snapshot PostCard renders, tile-sized here.
+const linkArtifact = computed(() =>
+  props.item.post_kind === 'link' ? parsePostLinkArtifact(props.item.post_artifact) : null
+)
 const widgetModalOpen = ref(false)
+// Click-to-zoom on the media cover (mirrors PostCard's lightbox).
+const lightboxIndex = ref<number | null>(null)
 // Clicking a quoted post opens the full interactive card (likes, reactions,
 // comments) in a popup without leaving the tile mosaic.
 const postModalId = ref<string | null>(null)
@@ -221,7 +228,7 @@ const showPostQuote = computed(() =>
       v-if="item.activity_type === 'comment' && item.comment_body"
       class="whitespace-pre-wrap px-3 pt-2 text-sm leading-6 text-default"
     >
-      {{ item.comment_body }}
+      <CommunityRichText :body="item.comment_body" />
     </p>
 
     <!-- Headline post body (post tiles + own-post likes) -->
@@ -230,7 +237,7 @@ const showPostQuote = computed(() =>
       class="whitespace-pre-wrap px-3 pt-2 text-sm leading-6 text-default"
       :class="{ 'line-clamp-6': item.activity_type !== 'post' }"
     >
-      {{ item.post_body }}
+      <CommunityRichText :body="item.post_body" />
     </p>
 
     <!-- Quoted target post (comment tiles + others' likes) -->
@@ -253,7 +260,23 @@ const showPostQuote = computed(() =>
         role="button"
         :title="t('community.you.inbox.openPost')"
         @click="postModalId = item.post_id"
-      >{{ item.post_body }}</p>
+      ><CommunityRichText :body="item.post_body" /></p>
+      <!-- Quoted link post: one compact row to the original (links out; the
+           body click above still opens the post popup). -->
+      <a
+        v-if="linkArtifact"
+        :href="linkArtifact.url"
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        class="mt-1.5 flex items-center gap-1.5 rounded-md border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2 py-1.5 transition-colors hover:bg-elevated/70"
+        @click.stop
+      >
+        <UIcon name="i-lucide-link" class="size-3 shrink-0 text-dimmed" />
+        <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-highlighted">
+          {{ linkArtifact.title || linkArtifact.url }}
+        </span>
+        <span class="shrink-0 text-[10px] text-dimmed">{{ linkArtifact.siteName || linkArtifactDomain(linkArtifact) }}</span>
+      </a>
       <!-- Quoted widget post: the widget itself, running. A title chip said
            nothing about what was shared — the whole point of a widget is what
            it renders, so the sandbox goes here too, just smaller. -->
@@ -288,24 +311,32 @@ const showPostQuote = computed(() =>
       </p>
     </div>
 
-    <!-- Media cover -->
+    <!-- Media cover. Click-to-zoom like PostCard: the cover crops (object-cover),
+         the lightbox shows the media whole (and pages through the rest). -->
     <div v-if="cover" class="relative mt-2.5">
-      <img
-        v-if="cover.media_type === 'image'"
-        :src="cover.url"
-        :alt="`${ownerName} media`"
-        class="max-h-72 w-full object-cover"
-        loading="lazy"
+      <button
+        type="button"
+        class="block w-full cursor-zoom-in"
+        :aria-label="t('community.mediaViewer.open')"
+        @click.stop="lightboxIndex = 0"
       >
-      <div v-else class="relative">
-        <video :src="cover.url" class="max-h-72 w-full bg-black object-cover" preload="metadata" muted playsinline />
-        <span class="absolute inset-0 flex items-center justify-center">
-          <UIcon name="i-lucide-play" class="size-8 text-white/90 drop-shadow" />
+        <img
+          v-if="cover.media_type === 'image'"
+          :src="cover.url"
+          :alt="`${ownerName} media`"
+          class="max-h-72 w-full object-cover"
+          loading="lazy"
+        >
+        <span v-else class="relative block">
+          <video :src="cover.url" class="max-h-72 w-full bg-black object-cover" preload="metadata" muted playsinline />
+          <span class="absolute inset-0 flex items-center justify-center">
+            <UIcon name="i-lucide-play" class="size-8 text-white/90 drop-shadow" />
+          </span>
         </span>
-      </div>
+      </button>
       <span
         v-if="extraMedia"
-        class="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white"
+        class="pointer-events-none absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white"
       >+{{ extraMedia }}</span>
     </div>
 
@@ -343,6 +374,41 @@ const showPostQuote = computed(() =>
       <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
       <span class="truncate">{{ $t('account.profile.community.widget') }}</span>
     </div>
+
+    <!-- Headline link post: the same preview card PostCard draws, tile-sized.
+         One <a>, opens the original in a new tab. -->
+    <a
+      v-else-if="linkArtifact && !showPostQuote"
+      :href="linkArtifact.url"
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      class="group/link mx-3 mt-2.5 block overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/30 transition-colors hover:bg-elevated/60"
+      @click.stop
+    >
+      <img
+        v-if="linkArtifact.thumbnailUrl"
+        :src="linkArtifact.thumbnailUrl"
+        :alt="linkArtifact.title ?? ''"
+        class="max-h-40 w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
+        loading="lazy"
+        referrerpolicy="no-referrer"
+      >
+      <span class="flex items-start gap-2 px-2.5 py-2">
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-xs font-medium text-highlighted group-hover/link:underline">
+            {{ linkArtifact.title || linkArtifact.url }}
+          </span>
+          <span v-if="linkArtifact.description" class="mt-0.5 line-clamp-2 block text-[11px] leading-4 text-muted">
+            {{ linkArtifact.description }}
+          </span>
+          <span class="mt-1 flex items-center gap-1 text-[10px] text-dimmed">
+            <UIcon name="i-lucide-link" class="size-3 shrink-0" />
+            <span class="truncate">{{ linkArtifact.siteName || linkArtifactDomain(linkArtifact) }}</span>
+          </span>
+        </span>
+        <UIcon name="i-lucide-external-link" class="mt-0.5 size-3 shrink-0 text-dimmed" />
+      </span>
+    </a>
 
     <!-- Interaction counts -->
     <div class="flex flex-wrap items-center gap-1 px-3 pb-3 pt-2 text-[11px] text-dimmed">
@@ -386,5 +452,13 @@ const showPostQuote = computed(() =>
     </UiModal>
 
     <CommunityPostModal v-model:post-id="postModalId" />
+
+    <CommunityMediaLightbox
+      v-if="lightboxIndex !== null"
+      :media="item.media"
+      :model-value="lightboxIndex"
+      @update:model-value="lightboxIndex = $event"
+      @close="lightboxIndex = null"
+    />
   </article>
 </template>
