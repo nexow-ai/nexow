@@ -60,8 +60,19 @@ const props = defineProps<{
 
 const { ensureLoaded, connectionsForVenue, isVenueConnected } = useConnections()
 const { selectedVenueId } = useConnectionsPanel()
+const { widthFor } = usePanelBehavior()
 
 onMounted(ensureLoaded)
+
+// Multi-column card grid once the connectors panel is wide enough to breathe.
+// Thresholds leave ~240px per card after padding/filters chrome.
+const panelWidth = computed(() => widthFor('connectors'))
+const venueGridCols = computed(() => {
+  if (panelWidth.value >= 820) return 3
+  if (panelWidth.value >= 540) return 2
+  return 1
+})
+const venueCardLayout = computed(() => (venueGridCols.value > 1 ? 'tile' : 'row'))
 
 const selectedCapabilities = ref<Capability[]>([])
 const selectedAssetClasses = ref<string[]>([])
@@ -969,12 +980,20 @@ function filterChipClass(active: boolean) {
       v-if="venues.length"
       name="venue-list"
       tag="div"
-      class="relative flex flex-col gap-1.5"
+      class="relative gap-1.5"
+      :class="venueGridCols > 1
+        ? [
+            'grid items-stretch',
+            venueGridCols === 3 ? 'grid-cols-3' : 'grid-cols-2',
+            'venue-list-grid'
+          ]
+        : 'flex flex-col venue-list-stack'"
     >
       <ConnectionsVenueCard
         v-for="v in venues"
         :key="v.id"
         :venue="v"
+        :layout="venueCardLayout"
         :connection-count="connectionsForVenue(v.id).length"
         :connected="isVenueConnected(v.id)"
         @select="selectedVenueId = v.id"
@@ -1186,9 +1205,14 @@ function filterChipClass(active: boolean) {
   transform: translateX(10px) scale(0.98);
 }
 
-.venue-list-leave-active {
+.venue-list-stack > .venue-list-leave-active {
   position: absolute;
   width: 100%;
+}
+
+.venue-list-grid > .venue-list-leave-active {
+  /* Stay in the grid cell while fading — absolute + width:100% collapses columns. */
+  opacity: 0;
 }
 
 .venue-empty-enter-active,
