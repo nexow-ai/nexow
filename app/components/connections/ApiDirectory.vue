@@ -9,7 +9,7 @@
 // the tab never mounts 700 rows at once.
 
 import { computed, onMounted, ref, watch } from 'vue'
-import { CATALOG_FACET_COLORS, PUBLIC_APIS_VENUE_ID } from '~/connections/connectionCatalog'
+import { CATALOG_FACET_COLORS, PUBLIC_APIS_VENUE_ID, searchOtherTabs } from '~/connections/connectionCatalog'
 import {
   countByCategory,
   filterPublicApis,
@@ -19,7 +19,7 @@ import {
 } from '~/connections/publicApiDirectory'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 
-const { selectedVenueId } = useConnectionsPanel()
+const { selectedVenueId, connectionsSearch } = useConnectionsPanel()
 
 const apis = ref<PublicApi[]>([])
 const categories = ref<PublicApiCategory[]>([])
@@ -27,7 +27,9 @@ const total = ref(0)
 const loading = ref(true)
 const loadError = ref(false)
 
-const searchQuery = ref('')
+// Search comes from the panel-level bar above the tab strip — shared with the
+// catalog tabs so one query searches everything.
+const searchQuery = connectionsSearch
 const selectedCategories = ref<string[]>([])
 /** CORS is irrelevant to ctx.data.http() (it proxies server-side) — it only marks
  *  which APIs a future browser-direct mode could call without a proxy. */
@@ -84,6 +86,10 @@ watch([searchQuery, selectedCategories, corsOnly], () => {
 const hasFilters = computed(
   () => !!searchQuery.value.trim() || selectedCategories.value.length > 0 || corsOnly.value
 )
+
+/** Venue matches on the other tabs for the same query — the APIs tab takes part
+ *  in the panel-wide search like every catalog tab. */
+const crossTabGroups = computed(() => searchOtherTabs('apis', searchQuery.value))
 
 function toggleCategory(id: string) {
   const i = selectedCategories.value.indexOf(id)
@@ -153,27 +159,6 @@ function filterChipClass(active: boolean) {
           </button>
         </div>
       </div>
-
-      <UInput
-        v-model="searchQuery"
-        icon="i-lucide-search"
-        size="xs"
-        class="w-full"
-        :placeholder="$t('connections.apis.search')"
-        :ui="{ trailing: 'pe-1' }"
-      >
-        <template v-if="searchQuery" #trailing>
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="3xs"
-            square
-            :aria-label="$t('connections.catalog.clearSearch')"
-            @click="searchQuery = ''"
-          />
-        </template>
-      </UInput>
     </div>
 
     <details
@@ -272,6 +257,8 @@ function filterChipClass(active: boolean) {
           {{ $t('connections.catalog.clearFilters') }}
         </button>
       </div>
+
+      <ConnectionsCatalogCrossTab :groups="crossTabGroups" />
 
       <p class="px-1 pt-1 text-[10px] leading-snug text-dimmed">
         {{ $t('connections.apis.footnote', { total }) }}

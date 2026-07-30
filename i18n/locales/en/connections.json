@@ -18,6 +18,7 @@
     "catalog": {
       "search": "Search connectors",
       "clearSearch": "Clear search",
+      "filters": "Filters",
       "capability": "Capability",
       "assetClass": "Asset class",
       "instrumentType": "Instrument type",
@@ -54,6 +55,8 @@
       "connectedAccount": "Connected account",
       "noResults": "No connectors match",
       "noResultsHint": "Nothing fits these filters — loosen them or clear and browse again.",
+      "otherTabs": "In other tabs",
+      "noResultsTab": "No connectors match in this tab.",
       "venueTypes": {
         "broker": "Broker",
         "exchange": "Exchange",
