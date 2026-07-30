@@ -77,4 +77,24 @@ describe('CopilotEventItem answer options', () => {
     await option.trigger('click')
     expect(api.send).not.toHaveBeenCalled()
   })
+
+  it('keeps the picked answer checked and locked', async () => {
+    const wrapper = await mountSuspended(CopilotEventItem, {
+      props: {
+        event: toolEvent({
+          ask: {
+            question: 'Which columns?',
+            options: ['To do / Doing / Done', 'Backlog / Shipped'],
+            selected: 'Backlog / Shipped'
+          }
+        })
+      },
+      global: { stubs }
+    })
+    expect(wrapper.find('.choice-options--answered').exists()).toBe(true)
+    const options = wrapper.findAll('button.choice-option')
+    expect(options[1]!.classes()).toContain('choice-option--selected')
+    await options[0]!.trigger('click')
+    expect(api.send).not.toHaveBeenCalled()
+  })
 })

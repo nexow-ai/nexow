@@ -146,6 +146,7 @@
       "built": "Widget actualizado",
       "versionGone": "Esa versión ya no está en el historial de este widget",
       "replyWith": "Responde con",
+      "chose": "Elegido",
       "versions": "Versiones ({count})",
       "versionRail": {
         "select": "Cargar la versión {n}",

@@ -45,6 +45,7 @@
     "example4": "Crea un widget que compare BTC y ETH",
     "tryOne": "Prueba una",
     "answer": "Responde",
+    "chose": "Elegido",
     "build": {
       "built": "Widget creado",
       "updated": "Widget actualizado",

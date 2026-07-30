@@ -150,6 +150,9 @@ export interface WidgetChatMessage {
   content: string
   /** Quick-reply suggestions parsed from a trailing "Options:" line. */
   options?: string[]
+  /** Which option the user picked (exact option text). Durable so the choice stays
+   *  checked in the transcript after the turn — and across reloads. */
+  selectedOption?: string
   /** Files sent with this user turn — metadata only (see WidgetChatAttachment),
    *  rendered as chips under the bubble so the transcript stays honest about what
    *  the model was shown. */

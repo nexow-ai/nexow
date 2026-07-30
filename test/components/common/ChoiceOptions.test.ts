@@ -1,7 +1,8 @@
 // Answer options used to be pills — the shape this app uses for STATUS — so the
 // one control the conversation actually waits on looked like metadata. These
 // assert what makes them read as choices: a real <button> per option, a pick
-// marker, and a click that carries the option's text back.
+// marker, and a click that carries the option's text back. Once a pick is
+// stored, the chosen row stays checked and further clicks are ignored.
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ChoiceOptions from '~/components/common/ChoiceOptions.vue'
@@ -56,5 +57,20 @@ describe('CommonChoiceOptions', () => {
     })
     expect(wrapper.find('.choice-option-marker').exists()).toBe(false)
     expect(wrapper.find('.choice-options--example').exists()).toBe(true)
+  })
+
+  it('marks the selected option and locks further picks', async () => {
+    const wrapper = await mountSuspended(ChoiceOptions, {
+      props: { options: ['Add legend', 'Add quake list'], selected: 'Add legend' },
+      global: { stubs }
+    })
+    expect(wrapper.find('.choice-options--answered').exists()).toBe(true)
+    const buttons = wrapper.findAll('button.choice-option')
+    expect(buttons[0]!.classes()).toContain('choice-option--selected')
+    expect(buttons[0]!.attributes('aria-pressed')).toBe('true')
+    expect(buttons[1]!.attributes('aria-pressed')).toBe('false')
+    for (const b of buttons) expect(b.attributes('disabled')).toBeDefined()
+    await buttons[1]!.trigger('click')
+    expect(wrapper.emitted('select')).toBeUndefined()
   })
 })

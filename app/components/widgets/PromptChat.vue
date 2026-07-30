@@ -901,11 +901,13 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 {{ turnMetaById[m.id] }}
               </p>
 
-              <!-- Quick-reply options: the answers to the question just asked. -->
+              <!-- Quick-reply options: the answers to the question just asked.
+                   selectedOption is persisted so the pick stays checked in history. -->
               <CommonChoiceOptions
                 v-if="m.options?.length && !m.pending"
                 :options="m.options"
-                :label="$t('widget.chat.replyWith')"
+                :selected="m.selectedOption"
+                :label="m.selectedOption ? $t('widget.chat.chose') : $t('widget.chat.replyWith')"
                 :disabled="busy || disabled"
                 @select="onSend"
               />

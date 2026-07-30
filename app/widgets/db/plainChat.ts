@@ -77,6 +77,10 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
 
   const options = plainStrings(raw.options)
   if (options) message.options = options
+  // Durable: the picked answer stays checked in the transcript after reload.
+  if (typeof raw.selectedOption === 'string' && raw.selectedOption) {
+    message.selectedOption = raw.selectedOption
+  }
   // Durable: the user needs to see what was wrong after a reload, and the next turn is told.
   const issues = plainStrings(raw.issues)
   if (issues) message.issues = issues

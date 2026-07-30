@@ -63,6 +63,8 @@ export interface CopilotBuildRef {
 export interface CopilotAsk {
   question: string
   options: string[]
+  /** Exact option the user picked — stays checked in the timeline after the turn. */
+  selected?: string
 }
 
 /** A live patch the executor pushes onto a running tool step (see makeCopilotExecutor). */
