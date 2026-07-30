@@ -448,7 +448,12 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
   justify-content: center;
   margin-top: -58px;
   margin-bottom: 2px;
+  /* The robot itself stays clickable (it reacts to a poke); only the empty box
+     around it is transparent, so it can't swallow clicks aimed past it. */
   pointer-events: none;
+}
+.tour-robot :deep(svg) {
+  pointer-events: auto;
 }
 
 /* ── phone: a bottom sheet, no darkening ─────────────────────────────────────
