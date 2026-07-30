@@ -7,6 +7,13 @@
 import { describe, it, expect } from 'vitest'
 import { mapTweets } from '~/connections/providers/x'
 
+/** The first two mapped rows. Destructuring an array yields `T | undefined` under
+ *  noUncheckedIndexedAccess; every fixture below is fixed-size and always produces
+ *  the rows these tests name, so assert once here instead of at each use. */
+function twoOf<T>(rows: T[]): [T, T] {
+  return [rows[0]!, rows[1]!]
+}
+
 const users = [
   { id: 'u1', name: 'Ada Lovelace', username: 'ada' },
   { id: 'u2', name: 'Grace Hopper', username: 'grace' }
@@ -46,20 +53,20 @@ describe('mapTweets', () => {
   })
 
   it('parses created_at to unix seconds', () => {
-    const [a, b] = mapTweets(raw)
+    const [a, b] = twoOf(mapTweets(raw))
     expect(a.createdAt).toBe(1704164645)
     expect(b.createdAt).toBe(1704240000)
   })
 
   it('builds the canonical x.com/status URL from the author handle', () => {
-    expect(mapTweets(raw)[0].url).toBe('https://x.com/ada/status/100')
+    expect(mapTweets(raw)[0]!.url).toBe('https://x.com/ada/status/100')
     // No matching author → the handle-less /i/status/ form.
     const orphan = mapTweets({ data: [{ id: '300', text: 'lonely', author_id: 'nope' }], includes: { users } })
     expect(orphan[0]).toMatchObject({ url: 'https://x.com/i/status/300', author: undefined, handle: undefined })
   })
 
   it('maps public_metrics to metrics and omits metrics when absent', () => {
-    const [a, b] = mapTweets(raw)
+    const [a, b] = twoOf(mapTweets(raw))
     expect(a.metrics).toEqual({ likes: 5, replies: 1, reposts: 2, views: 100 })
     // The second tweet has no public_metrics — the post omits `metrics` entirely.
     expect(b.metrics).toBeUndefined()

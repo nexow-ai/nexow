@@ -4,10 +4,14 @@ import SegmentedControl from '~/components/ui/SegmentedControl.vue'
 
 // A representative item set mirroring the log-filter usage: the first item has
 // a `null` value (the "All" option) to prove null is a real, selectable value.
+//
+// `as const` on the colours is load-bearing: SegmentedItem types `color` as
+// ButtonProps['color'], a union of literals, and without it these widen to `string`
+// and the whole array stops matching the prop.
 const items = [
-  { value: null, label: 'All', color: 'primary' },
-  { value: 'error', label: 'Errors', color: 'error' },
-  { value: 'warn', label: 'Warnings', color: 'warning' }
+  { value: null, label: 'All', color: 'primary' as const },
+  { value: 'error', label: 'Errors', color: 'error' as const },
+  { value: 'warn', label: 'Warnings', color: 'warning' as const }
 ]
 
 describe('SegmentedControl', () => {
