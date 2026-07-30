@@ -69,7 +69,7 @@ function makeBridge() {
     onLog: vi.fn(),
     onEmbed: vi.fn()
   })
-  const evt = (data: unknown) => ({ source: win, data }) as MessageEvent
+  const evt = (data: unknown) => ({ source: win, data }) as unknown as MessageEvent
   return { bridge, win, evt }
 }
 

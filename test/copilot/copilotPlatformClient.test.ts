@@ -122,7 +122,7 @@ describe('createPlatformAnthropic', () => {
     const stream = createPlatformAnthropic().messages.stream({ messages: [] })
     const got = await drain(stream) as { delta: { text: string } }[]
     expect(got).toHaveLength(1)
-    expect(got[0].delta.text).toBe('A')
+    expect(got[0]!.delta.text).toBe('A')
     expect(((await stream.finalMessage()) as { stop_reason: string }).stop_reason).toBe('end_turn')
   })
 })

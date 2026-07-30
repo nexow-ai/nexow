@@ -20,7 +20,7 @@ const { authMock, state } = vi.hoisted(() => ({
 let subscribeCb: ((status: string) => void) | null = null
 
 const channelMock = {
-  on: vi.fn((_event: string, _opts: Record<string, unknown>, _cb?: (p: any) => void) => {
+  on: vi.fn((_event: string, opts: Record<string, unknown>, _cb?: (p: any) => void) => {
     state.bindings.push(opts)
     return channelMock
   }),

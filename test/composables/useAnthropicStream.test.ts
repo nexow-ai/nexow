@@ -31,7 +31,7 @@ const enc = (s: string) => new TextEncoder().encode(s)
 /** A minimal ReadableStream-style reader yielding the given text chunks. */
 function fakeBody(chunks: string[]) {
   let i = 0
-  return { getReader: () => ({ read: async () => (i < chunks.length ? { value: enc(chunks[i++]), done: false } : { value: undefined, done: true }) }) }
+  return { getReader: () => ({ read: async () => (i < chunks.length ? { value: enc(chunks[i++]!), done: false } : { value: undefined, done: true }) }) }
 }
 
 /** A fake messages.stream() result: replays text deltas, then resolves. */

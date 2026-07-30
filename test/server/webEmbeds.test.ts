@@ -187,7 +187,7 @@ describe('remote browser embeds', () => {
   })
 
   it('starts a Browserbase session, navigates it, and returns the live view URL', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = input.toString()
       if (url === 'https://api.browserbase.com/v1/sessions') {
         return {

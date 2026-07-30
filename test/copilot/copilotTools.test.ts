@@ -19,9 +19,9 @@ function makeDeps(over: Partial<CopilotToolDeps> = {}) {
 
   const deps: CopilotToolDeps = {
     providerInfo: () => [
-      { id: 'clickhouse', name: 'ClickHouse', connected: true, capabilities: { data: false, account: false, trading: false, query: true, vector: false, social: false } },
-      { id: 'oanda', name: 'OANDA', connected: true, capabilities: { data: true, account: true, trading: true, query: false, vector: false, social: false } },
-      { id: 'qdrant', name: 'Qdrant', connected: false, capabilities: { data: false, account: false, trading: false, query: false, vector: true, social: false } }
+      { id: 'clickhouse', name: 'ClickHouse', connected: true, capabilities: { data: false, account: false, trading: false, query: true, vector: false, social: false, options: false, economy: false, rest: false } },
+      { id: 'oanda', name: 'OANDA', connected: true, capabilities: { data: true, account: true, trading: true, query: false, vector: false, social: false, options: false, economy: false, rest: false } },
+      { id: 'qdrant', name: 'Qdrant', connected: false, capabilities: { data: false, account: false, trading: false, query: false, vector: true, social: false, options: false, economy: false, rest: false } }
     ],
     runtimeConnFor: () => ({ id: 'conn', venueId: 'x' }) as unknown as ReturnType<CopilotToolDeps['runtimeConnFor']>,
     providers,

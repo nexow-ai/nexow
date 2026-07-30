@@ -39,7 +39,7 @@ function bot(partial: Partial<BotRow> & { id: string }): BotRow {
 }
 
 function findByText(wrapper: Awaited<ReturnType<typeof mountSuspended>>, text: string) {
-  return wrapper.findAll('button').find((b) => b.text().includes(text))
+  return wrapper.findAll('button').find((b: { text: () => string }) => b.text().includes(text))
 }
 
 beforeEach(() => {

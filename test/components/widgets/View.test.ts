@@ -75,7 +75,9 @@ describe('WidgetView', () => {
       props: { widget: { type: Object, required: true } },
       setup(p) {
         provideWidgetsActive(computed(() => false))
-        return () => h(WidgetView, { widget: p.widget })
+        // `type: Object` gives `p.widget` the shapeless `Record<string, any>`, which
+        // does not satisfy WidgetView's own prop type.
+        return () => h(WidgetView, { widget: p.widget as never })
       }
     })
     const wrapper = await mountSuspended(Pane, {
