@@ -40,9 +40,15 @@ const db = vi.hoisted(() => ({
     user_security_policy: [] as Row[],
     user_security_events: [] as Row[],
     user_mfa_recovery_codes: [] as Row[]
-  } as Record<string, Row[]>,
+  },
   seq: 0
 }))
+
+/** Concrete keys rather than Record<string, Row[]>: under
+ *  noUncheckedIndexedAccess a string index is `Row[] | undefined`, which would put
+ *  a `?.` or a `!` on every assertion in this file. The dynamic lookups inside the
+ *  fake client cast to this at their single boundary instead. */
+type TableName = keyof typeof db.tables
 
 /** The account's factors, as the GoTrue admin API would report them. */
 const mfaState = vi.hoisted(() => ({
@@ -103,7 +109,10 @@ vi.mock('~~/server/utils/supabaseService', () => {
       return this
     }
 
-    private rows(): Row[] { return db.tables[this.table] ?? (db.tables[this.table] = []) }
+    private rows(): Row[] {
+      const name = this.table as TableName
+      return db.tables[name] ?? (db.tables[name] = [])
+    }
 
     private matches(row: Row): boolean {
       return this.filters.every((f) => {
@@ -161,7 +170,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
         }
         case 'delete': {
           const hit = rows.filter((r) => this.matches(r))
-          db.tables[this.table] = rows.filter((r) => !hit.includes(r))
+          db.tables[this.table as TableName] = rows.filter((r) => !hit.includes(r))
           return this.selected ? this.shape(hit) : { data: null, error: null }
         }
       }
@@ -288,7 +297,7 @@ function setPlan(plan: string, status = 'active') {
 }
 
 beforeEach(() => {
-  for (const key of Object.keys(db.tables)) db.tables[key] = []
+  for (const key of Object.keys(db.tables) as TableName[]) db.tables[key] = []
   db.seq = 0
   db.tables.profiles.push({ id: 'user-1', storage_mode: 'cloud' })
   setPlan('free', null as unknown as string)

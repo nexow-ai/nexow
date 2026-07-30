@@ -316,13 +316,6 @@ beforeAll(async () => {
 
 const fakeEvent = () => ({}) as unknown
 
-beforeAll(() => {
-  fulfill = (async () => ({ status: 'fulfilled', granted: 250_000, alreadyFulfilled: false, balance: 250_500, available: 250_400 })) as unknown as Handler
-  reconcile = (async () => ({ fulfilled: [], balance: 0, available: 0 })) as unknown as Handler
-  readBalance = (async () => ({ balance: 0, held: 0, available: 0, plan_key: 'free', subscription_status: null, current_period_end: null, cancel_at_period_end: false })) as unknown as Handler
-  readTransactions = (async () => ({ transactions: [] })) as unknown as Handler
-})
-
 interface SessionSeed {
   id?: string
   mode?: string
