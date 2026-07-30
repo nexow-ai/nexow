@@ -20,8 +20,9 @@ const props = defineProps<{
   avatarUrl?: string | null
 }>()
 
-const emit = defineEmits<{ (e: 'sent'): void }>()
-
+// No 'sent' event: the shared store refreshes the outgoing list itself, and
+// every Connect button reads its state from there — so the surface behind this
+// modal flips to "Requested" without being told.
 const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n({ useScope: 'global' })
@@ -81,7 +82,6 @@ async function send() {
 
   notify({ level: 'success', title: t('community.connect.sent', { name: props.name }) })
   open.value = false
-  emit('sent')
 }
 </script>
 

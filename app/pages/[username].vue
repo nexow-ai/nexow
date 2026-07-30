@@ -83,6 +83,12 @@ useConnectionRequestsLive()
 const outgoingRequest = computed(() => connectionRequests.outgoingTo(profileId.value))
 const incomingRequest = computed(() => connectionRequests.incomingFrom(profileId.value))
 
+// When a pending ask for this profile disappears (they accepted, or we
+// withdrew), re-read follow/canDm so Message unlocks without a reload.
+watch(outgoingRequest, (next, prev) => {
+  if (prev && !next && profileId.value) void social.reload()
+})
+
 // Mutual follow IS the connected state: canDm means they follow the viewer,
 // `following` means the viewer follows them. Both ⇒ contacts, DMs open, and
 // there is nothing left to request.
@@ -119,9 +125,11 @@ async function onAcceptConnect() {
     notify({ level: 'error', title: t(`community.connect.errors.${error}`) })
     return
   }
-  // Both follows just landed server-side; re-read so Follow says "Following"
-  // and Message stops being disabled.
+  // Both follows just landed server-side: the viewer now follows this profile
+  // (its followers +1) and this profile now follows the viewer (its following
+  // +1). Re-read so Follow says "Following" and Message stops being disabled.
   followersCount.value += 1
+  followingCount.value += 1
   await social.reload()
   notify({
     level: 'success',
@@ -753,6 +761,10 @@ useHead(() => ({
       confirm-icon="i-lucide-shield-ban"
       @confirm="onBlockConfirmed"
     />
+
+    <!-- Save-to-board picker: PostCard requests via useBoardPicker; must be
+         mounted on this surface the same way Community / feed pages do. -->
+    <CommunityBoardPickerModal />
 
     <AccountAuthModal />
   </main>
