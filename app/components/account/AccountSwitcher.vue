@@ -287,8 +287,8 @@ const removeLabel = computed(() => {
           class="accounts-body flex flex-col gap-1"
           :class="embedded ? 'border-b border-default px-2 py-1.5' : ''"
         >
-          <!-- Compact rows (avatar · identity · reputation), not stat-heavy
-               cards: several parked accounts stay scannable. -->
+          <!-- Compact rows (avatar · identity · plan · reputation), not
+               stat-heavy cards: several parked accounts stay scannable. -->
           <div
             v-for="(a, i) in accounts"
             :key="a.userId"
@@ -317,14 +317,6 @@ const removeLabel = computed(() => {
                   <span class="truncate text-xs font-semibold text-highlighted">
                     {{ accountTitle(a) }}
                   </span>
-                  <UTooltip :text="t(`account.plans.items.${planFor(a)}.name`)">
-                    <span
-                      class="inline-flex shrink-0"
-                      :aria-label="t(`account.plans.items.${planFor(a)}.name`)"
-                    >
-                      <ThemesTierMark :tier="planFor(a)" :size="12" :animated="false" />
-                    </span>
-                  </UTooltip>
                   <UIcon
                     v-if="isActive(a.userId)"
                     name="i-lucide-badge-check"
@@ -345,18 +337,28 @@ const removeLabel = computed(() => {
                   {{ a.email }}
                 </span>
               </span>
-              <UTooltip :text="t('account.switcher.stats.reputation')">
-                <span class="inline-flex shrink-0 items-center gap-1 text-[10px] text-dimmed">
-                  <AccountReputationHex
-                    icon="i-lucide-award"
-                    :variant="reputationLevel(statsFor(a.userId).reputation)"
-                    size="sm"
-                  />
-                  <span class="font-semibold tabular-nums text-highlighted">
-                    {{ fmtCount(statsFor(a.userId).reputation) }}
+              <span class="inline-flex shrink-0 items-center gap-1.5">
+                <UTooltip :text="t(`account.plans.items.${planFor(a)}.name`)">
+                  <span
+                    class="inline-flex shrink-0"
+                    :aria-label="t(`account.plans.items.${planFor(a)}.name`)"
+                  >
+                    <ThemesTierMark :tier="planFor(a)" :size="12" :animated="false" />
                   </span>
-                </span>
-              </UTooltip>
+                </UTooltip>
+                <UTooltip :text="t('account.switcher.stats.reputation')">
+                  <span class="inline-flex shrink-0 items-center gap-1 text-[10px] text-dimmed">
+                    <AccountReputationHex
+                      icon="i-lucide-award"
+                      :variant="reputationLevel(statsFor(a.userId).reputation)"
+                      size="sm"
+                    />
+                    <span class="font-semibold tabular-nums text-highlighted">
+                      {{ fmtCount(statsFor(a.userId).reputation) }}
+                    </span>
+                  </span>
+                </UTooltip>
+              </span>
             </button>
             <UButton
               v-if="accounts.length > 1"
