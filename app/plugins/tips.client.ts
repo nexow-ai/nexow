@@ -1,17 +1,16 @@
 // Periodic product tips as toasts. Starts once the workspace is ready (and tips
-// are enabled), fires the first tip after 1 minute, then each next tip after a
-// fresh random 1–5 minute gap. Skips when the tab is hidden or while the
-// onboarding robot is running (see canShowTip), and avoids repeating the last tip.
+// are enabled), fires tip n after n more minutes (1, then +2, then +3, …).
+// Skips when the tab is hidden or while the onboarding robot is running
+// (see canShowTip), and avoids repeating the last tip.
 // Titles/descriptions come from the `tips` i18n namespace.
 import { h } from 'vue'
 import type { Composer } from 'vue-i18n'
 import TipToastBody from '~/components/tips/TipToastBody.vue'
 import {
   TIP_CATALOG,
-  TIP_FIRST_INTERVAL_MS,
   TIP_TOAST_DURATION_MS,
   canShowTip,
-  nextTipIntervalMs
+  tipIntervalMs
 } from '~/tips/catalog'
 import { bootState } from '~/composables/account/useAppBoot'
 import { useOnboarding } from '~/composables/account/useOnboarding'
@@ -30,6 +29,8 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   let lastTipId: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
+  /** 1-based ordinal of the next tip to arm (delay = n minutes). */
+  let nextTipNumber = 1
 
   function pickTip() {
     if (TIP_CATALOG.length === 0) return null
@@ -112,13 +113,17 @@ export default defineNuxtPlugin((nuxtApp) => {
       timer = null
       showTip()
       // Always arm the next tip, even if this one was skipped (hidden tab).
-      if (tipsEnabled.value && bootState() === 'ready') schedule(nextTipIntervalMs())
+      if (tipsEnabled.value && bootState() === 'ready') {
+        nextTipNumber += 1
+        schedule(tipIntervalMs(nextTipNumber))
+      }
     }, delayMs)
   }
 
   function start() {
     if (!tipsEnabled.value) return
-    schedule(TIP_FIRST_INTERVAL_MS)
+    nextTipNumber = 1
+    schedule(tipIntervalMs(nextTipNumber))
   }
 
   function stop() {

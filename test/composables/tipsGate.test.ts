@@ -1,14 +1,12 @@
 // @vitest-environment node
 // The rules the tips plugin applies before surfacing a tip. Pure, so they can be
-// pinned without driving the plugin's 1–5 minute timer loop.
+// pinned without driving the plugin's escalating timer loop.
 
 import { describe, it, expect } from 'vitest'
 import {
-  TIP_FIRST_INTERVAL_MS,
-  TIP_INTERVAL_MIN_MS,
-  TIP_INTERVAL_MAX_MS,
+  TIP_MINUTE_MS,
   canShowTip,
-  nextTipIntervalMs
+  tipIntervalMs
 } from '~/tips/catalog'
 
 const OK = { tipsEnabled: true, bootReady: true, visible: true, onboardingActive: false }
@@ -46,15 +44,15 @@ describe('canShowTip', () => {
 })
 
 describe('tip scheduling', () => {
-  it('arms the first tip a minute after the workspace is ready', () => {
-    expect(TIP_FIRST_INTERVAL_MS).toBe(60_000)
+  it('waits n minutes before tip n (1, then +2, then +3, …)', () => {
+    expect(tipIntervalMs(1)).toBe(1 * TIP_MINUTE_MS)
+    expect(tipIntervalMs(2)).toBe(2 * TIP_MINUTE_MS)
+    expect(tipIntervalMs(3)).toBe(3 * TIP_MINUTE_MS)
+    expect(tipIntervalMs(5)).toBe(5 * TIP_MINUTE_MS)
   })
 
-  it('keeps subsequent gaps inside the advertised window', () => {
-    for (let i = 0; i < 200; i++) {
-      const gap = nextTipIntervalMs()
-      expect(gap).toBeGreaterThanOrEqual(TIP_INTERVAL_MIN_MS)
-      expect(gap).toBeLessThanOrEqual(TIP_INTERVAL_MAX_MS)
-    }
+  it('clamps non-positive ordinals to one minute', () => {
+    expect(tipIntervalMs(0)).toBe(TIP_MINUTE_MS)
+    expect(tipIntervalMs(-3)).toBe(TIP_MINUTE_MS)
   })
 })
