@@ -21,7 +21,7 @@
     },
     "loadMore": "Show more",
     "publish": {
-      "title": "Share {name}",
+      "title": "Publish {name}",
       "summaryScreen": "{widgets} widgets on this screen",
       "summaryWorkspace": "{screens} screens · {widgets} widgets",
       "summaryWidget": "Publishes this widget's active version",
@@ -39,10 +39,10 @@
       "bodyPlaceholder": "Optional note for the feed post…",
       "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
       "botPrivacyNote": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
-      "publish": "Share",
-      "publishUpdate": "Share update",
-      "failed": "Couldn’t share that",
-      "published": "Shared as v{version}",
+      "publish": "Publish",
+      "publishUpdate": "Publish update",
+      "failed": "Couldn’t publish that",
+      "published": "Published as v{version}",
       "whereTitle": "Where it goes",
       "priceTitle": "What it costs",
       "detailsTitle": "How people find it",
@@ -64,12 +64,12 @@
       "payoutSummary": "{price} per install → {address}",
       "connectWallet": "Connect Phantom",
       "error": {
-        "failed": "Couldn’t share that",
+        "failed": "Couldn’t publish that",
         "noWallet": "Add a payout wallet before setting a price",
-        "notSignedIn": "Sign in to share"
+        "notSignedIn": "Sign in to publish"
       },
       "privacy": {
-        "widget": "Published widgets are public. Your prompts and chat history are never included — only the active version’s code.",
+        "widget": "Published widgets are public. Only what you chose above travels — your other widgets, credentials and account never do.",
         "screen": "Published screens are public. Private credentials and chat history are never included.",
         "workspace": "Published workspaces are public. Private credentials and chat history are never included.",
         "bot": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
@@ -94,7 +94,20 @@
         "permanent": "Published versions are permanent: you can unlist one, but never edit or delete it.",
         "feed": "A post announcing it goes to the community feed.",
         "credit": "It is credited as a remake of {'@'}{name}’s work.",
-        "noEscrow": "Payments settle on Solana, wallet to wallet. There is no escrow and no refund button."
+        "noEscrow": "Payments settle on Solana, wallet to wallet. There is no escrow and no refund button.",
+        "versionsLatest": "Only the active version’s code travels.",
+        "versionsAll": "All {n} versions travel — the whole build history is installable.",
+        "chat": "The build conversation travels with it: {n} messages, public and permanent."
+      },
+      "scope": {
+        "title": "How much of it travels",
+        "latest": "Latest version",
+        "all": "All versions",
+        "latestHint": "Only the version running now. Installs get one clean starting point.",
+        "allHint": "All {n} versions, oldest first — installs get the whole build history to read and roll back through.",
+        "chat": "Publish the conversation ({n} messages)",
+        "chatHint": "The prompts and replies that built this widget, so people can see how it was made — and carry on from there.",
+        "chatWarn": "Your words become public and permanent. Check the thread for anything personal before you publish."
       }
     },
     "history": {
@@ -152,8 +165,9 @@
       "change": "Change",
       "getPhantom": "Get Phantom",
       "installHint": "Phantom is a free Solana wallet for Chrome, Firefox, Edge and Brave. About a minute to set up.",
-      "openInPhantom": "Open in Phantom",
-      "openInPhantomHint": "Phones can’t run wallet extensions. This reopens the page inside Phantom’s own browser, where connecting, signing and paying all work normally — you’ll sign in to Nexow once there.",
+      "linkHint": "Opens the Phantom app to approve, then brings you straight back here.",
+      "openInPhantom": "Open in Phantom’s browser instead",
+      "openInPhantomHint": "A different browser — you’ll sign in to Nexow again there.",
       "notConnected": "No wallet connected",
       "viewOnExplorer": "View this address on Solscan",
       "network": "USDC on Solana",
@@ -216,8 +230,8 @@
       "earned": "Earned",
       "sales": "Sales",
       "installs": "Installs",
-      "noListings": "You haven’t shared anything yet",
-      "noListingsHint": "Share a widget, screen, workspace, bot, agent or theme and it shows up here with its installs and earnings.",
+      "noListings": "You haven’t published anything yet",
+      "noListingsHint": "Publish a widget, screen, workspace, bot, agent or theme and it shows up here with its installs and earnings.",
       "noPurchases": "Nothing bought yet.",
       "unlisted": "Hidden",
       "unlist": "Hide",
@@ -263,6 +277,7 @@
       "needed": "Sign the seller terms first",
       "neededHint": "Takes a moment, and only happens once.",
       "setUp": "Set up",
+      "accepted": "You’re set up to sell — price anything you publish.",
       "sign": "Sign with Phantom",
       "showMessage": "Show what you’re signing",
       "walletLabel": "Payout wallet",

@@ -59,7 +59,7 @@ async function publishFromForm(wrapper: Awaited<ReturnType<typeof mount>>) {
   click('Review')
   await wrapper.vm.$nextTick()
   await wrapper.vm.$nextTick()
-  click('Share')
+  click('Publish')
 }
 
 function type(input: HTMLInputElement, value: string) {
@@ -152,7 +152,7 @@ describe('MarketplaceShareAssetModal', () => {
     })
   })
 
-  it('refuses to share a priced listing with nowhere to send the money', async () => {
+  it('refuses to publish a priced listing with nowhere to send the money', async () => {
     const wrapper = await mount()
 
     click('Paid')

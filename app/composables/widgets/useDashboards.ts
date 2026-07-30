@@ -1248,10 +1248,11 @@ export function useDashboards() {
     activeVersionId: string | null,
     at?: { x: number; y: number },
     fromThumbId?: string,
-    /** Restore this conversation onto the new widget. ONLY for the owner's own
-     *  archive coming back (a resumed draft, or a library entry redeployed) — a copy
-     *  of SOMEONE ELSE's widget must never inherit their conversation, which is why
-     *  createWidgetRecord drops it and why publishing never puts one on the wire. */
+    /** Restore this conversation onto the new widget. For the owner's own archive
+     *  coming back (a resumed draft, or a library entry redeployed), and for the one
+     *  case where someone else's thread may travel: a widget whose author explicitly
+     *  chose to publish the conversation with it. Never inferred — createWidgetRecord
+     *  still drops chat, and a payload without `scope.chat` carries none. */
     resumeChat?: WidgetChatMessage[],
     /** Discovery metadata describing the copied code (carried, unlike the chat). */
     meta?: WidgetMeta,
@@ -1329,6 +1330,8 @@ export function useDashboards() {
        *  came with, and stays traceable to the lineage it belongs to. */
       lineage?: WidgetLineage
       ancestry?: PublicCommit[]
+      /** The build conversation, when the author published one with it. */
+      chat?: WidgetChatMessage[]
     },
     at?: { x: number; y: number },
     /** How this copy arrived, stamped onto the carried lineage. */
@@ -1340,7 +1343,7 @@ export function useDashboards() {
       artifact.activeVersionId,
       at,
       undefined,
-      undefined,
+      artifact.chat,
       artifact.meta,
       artifact.lineage && install ? copiedLineage(artifact.lineage, install) : artifact.lineage,
       artifact.ancestry

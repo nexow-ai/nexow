@@ -37,6 +37,41 @@ export interface WidgetArtifact {
   description?: string
   category?: string
   tags?: string[]
+  /**
+   * What the author chose to publish beyond the runnable head.
+   *
+   * Absent on everything published before the choice existed, and absent means the
+   * original boundary: the active version's code, no earlier bodies, no words. Both
+   * switches are opt-in and independent — someone may want the whole build history
+   * as CODE without publishing what they typed to get there.
+   */
+  scope?: WidgetPublishScope
+  /**
+   * The build conversation, when `scope.chat` says so. Prose only: what was asked
+   * and what was answered, plus which version each turn produced. Attachments,
+   * token spend, reasoning traces and the streaming transients never travel.
+   */
+  chat?: PublishedChatMessage[]
+}
+
+/** The author's answer to "how much of this goes with it?". */
+export interface WidgetPublishScope {
+  /** 'latest' publishes the active version alone; 'all' publishes every version's
+   *  code, oldest first, so an installer gets the real build history. */
+  versions: 'latest' | 'all'
+  /** Publish the conversation — and, with it, the prompt on each version. The two
+   *  are the same disclosure: a prompt IS what the author typed. */
+  chat: boolean
+}
+
+/** One turn of a published build conversation. */
+export interface PublishedChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  /** Epoch ms, when the local record knew it. */
+  at?: number
+  /** The version this turn produced, so the transcript lines up with the code. */
+  versionId?: string
 }
 
 export type PostArtifact = WidgetArtifact

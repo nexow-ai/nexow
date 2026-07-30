@@ -19,6 +19,8 @@ import { countWidgets } from '~/marketplace/capture'
 import { detectPayloadConnectors, detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import type { WidgetPublishScope } from '~/types/profileFeed'
+import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { notify } from '~/utils/notify'
 
 /** Everything the host needs to render the dialog and publish what it collects. */
@@ -33,8 +35,13 @@ export interface ShareRequest {
   category?: string
   tags?: string[]
   origin?: AssetOrigin | null
-  /** The payload + connector facets, built at publish time. */
-  build: () => { payload: AssetPayload; connectors: string[] }
+  /** Versions this thing has, and turns in its conversation — what the "how much of
+   *  it travels" controls are offering. Absent means there is nothing to choose. */
+  versionCount?: number
+  chatCount?: number
+  /** The payload + connector facets, built at publish time — after the author has
+   *  said how much of it should travel. */
+  build: (scope: WidgetPublishScope) => { payload: AssetPayload; connectors: string[] }
   /** Persist the provenance stamp onto whatever local record backs this share, so
    *  the NEXT publish continues the lineage instead of forking one. */
   stamp?: (origin: AssetOrigin, meta: ShareMeta) => Promise<void>
@@ -102,12 +109,16 @@ export function useShareHost() {
       category: entry.meta?.category,
       tags: entry.meta?.tags,
       origin: entry.origin ?? null,
-      build: () => {
+      versionCount: entry.versions.length,
+      chatCount: entry.chat?.length ?? 0,
+      build: (scope: WidgetPublishScope) => {
         const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
         const connectors = detectWidgetConnectors(code)
-        return {
-          connectors,
-          payload: {
+        // Projected here rather than uploaded whole: what the author didn't tick
+        // never leaves the device, and the server sanitizer is the second lock on
+        // the same door rather than the only one.
+        const payload = publishWidgetArtifact(
+          {
             kind: 'widget',
             title,
             versions: entry.versions,
@@ -115,9 +126,14 @@ export function useShareHost() {
             connectors,
             description: entry.meta?.description ?? '',
             category: entry.meta?.category ?? 'other',
-            tags: entry.meta?.tags ?? []
-          } as unknown as AssetPayload
-        }
+            tags: entry.meta?.tags ?? [],
+            ...(entry.lineage ? { lineage: entry.lineage } : {}),
+            ...(entry.ancestry?.length ? { history: entry.ancestry } : {}),
+            ...(entry.chat?.length ? { chat: entry.chat } : {})
+          },
+          scope
+        )
+        return { connectors, payload: (payload ?? { kind: 'widget', title }) as unknown as AssetPayload }
       },
       stamp: async (origin) => {
         const { stampLibraryEntryOrigin } = await import('~/widgets/db')

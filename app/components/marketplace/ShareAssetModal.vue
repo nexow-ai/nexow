@@ -3,14 +3,18 @@
 // screen, a whole workspace, a bot, an agent, a theme — so "how do I share this?"
 // has exactly one answer and one shape no matter where you started.
 //
-// It is organised as four plain questions, in the order people actually ask them:
+// It is organised as five plain questions, in the order people actually ask them:
 //
-//   1. WHERE does it go?   Always listed in the marketplace; the community feed
+//   1. HOW MUCH of it?     Widgets only: the active version alone or the whole build
+//                          history, and whether the conversation goes with the code.
+//                          First, because it is the only question about the THING —
+//                          everything below is about the listing.
+//   2. WHERE does it go?   Always listed in the marketplace; the community feed
 //                          announcement is a separate, opt-in act.
-//   2. WHAT does it cost?  Free (the default) or a USDC price, paid straight from
+//   3. WHAT does it cost?  Free (the default) or a USDC price, paid straight from
 //                          the buyer's wallet to yours — no escrow, no cut.
-//   3. HOW is it found?    Description, category, subcategory, tags.
-//   4. HOW does it LOOK?   Screenshots and a demo clip for the listing page.
+//   4. HOW is it found?    Description, category, subcategory, tags.
+//   5. HOW does it LOOK?   Screenshots and a demo clip for the listing page.
 //
 // …and then it stops and ASKS. Publishing is append-only and public: the row can
 // never be edited into something else, the lineage records it forever, and a price
@@ -39,6 +43,8 @@ import {
   type AssetOrigin
 } from '~/marketplace/assetTypes'
 import { formatUsdc, isSolanaAddress, parsePrice, shortAddress } from '~/marketplace/usdc'
+import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import { MAX_PUBLISHED_VERSIONS } from '~/utils/community/widgetArtifact'
 
 const props = defineProps<{
   open: boolean
@@ -60,21 +66,16 @@ const props = defineProps<{
   publishing?: boolean
   /** Payout address remembered from a previous listing (profiles.payout_wallet). */
   savedWallet?: string | null
+  /** How many versions and conversation turns this widget has — what the "how much
+   *  of it travels" controls are offering. 0 hides the control it belongs to: an
+   *  option that can only mean one thing is not a choice. */
+  versionCount?: number
+  chatCount?: number
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  publish: [value: {
-    description: string
-    category: string
-    subcategory: string
-    tags: string[]
-    body: string
-    shareToFeed: boolean
-    priceUsdc: number
-    sellerWallet: string
-    media: AssetMedia[]
-  }]
+  publish: [value: ShareMeta]
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -100,6 +101,10 @@ const media = ref<AssetMedia[]>([])
 const mediaUrl = ref('')
 /** 'form' collects, 'confirm' shows what is about to happen. */
 const stage = ref<'form' | 'confirm'>('form')
+/** How much of a widget travels. Both default to the narrow answer: publishing more
+ *  of yourself should be something you chose, never something you didn't notice. */
+const versionScope = ref<'latest' | 'all'>('latest')
+const includeChat = ref(false)
 
 // Refill from the entry each time the dialog opens, so reopening after a cancel
 // doesn't show the previous entry's metadata.
@@ -118,6 +123,8 @@ watch(
     media.value = []
     mediaUrl.value = ''
     stage.value = 'form'
+    versionScope.value = 'latest'
+    includeChat.value = false
     // Prefer a wallet already connected in this session; fall back to the one the
     // last paid listing used.
     walletText.value = wallet.address.value || props.savedWallet || ''
@@ -161,6 +168,37 @@ const summary = computed(() => {
       })
     : t('marketplace.publish.summaryScreen', { widgets: props.widgetCount })
 })
+
+// ---- How much of it travels --------------------------------------------------
+
+/** Only a widget has a version rail and a build thread. The other kinds publish
+ *  whole and have nothing to choose here. */
+const canChooseScope = computed(() => props.kind === 'widget')
+const versionTotal = computed(() => Math.max(props.versionCount ?? 0, 1))
+const chatTotal = computed(() => props.chatCount ?? 0)
+/** Offering "all versions" for a widget that has exactly one is offering nothing. */
+const canPublishHistory = computed(() => canChooseScope.value && versionTotal.value > 1)
+const canPublishChat = computed(() => canChooseScope.value && chatTotal.value > 0)
+/** What "all" will actually send — the tail, when the rail is longer than the cap. */
+const publishedVersions = computed(() =>
+  versionScope.value === 'all' ? Math.min(versionTotal.value, MAX_PUBLISHED_VERSIONS) : 1
+)
+
+const versionItems = computed(() => [
+  { value: 'latest', label: t('marketplace.publish.scope.latest'), icon: 'i-lucide-file-code' },
+  { value: 'all', label: t('marketplace.publish.scope.all'), icon: 'i-lucide-git-commit-horizontal' }
+])
+
+const versionHint = computed(() =>
+  versionScope.value === 'all'
+    ? t('marketplace.publish.scope.allHint', { n: publishedVersions.value })
+    : t('marketplace.publish.scope.latestHint')
+)
+
+const scope = computed(() => ({
+  versions: canPublishHistory.value ? versionScope.value : ('latest' as const),
+  chat: canPublishChat.value && includeChat.value
+}))
 
 // ---- Where it goes -----------------------------------------------------------
 
@@ -254,7 +292,7 @@ function removeMedia(url: string) {
 
 /** Everything the publish will carry, assembled once so the confirm screen and the
  *  emit can never describe two different things. */
-const draft = computed(() => ({
+const draft = computed<ShareMeta>(() => ({
   description: description.value.trim(),
   category: category.value || 'other',
   subcategory: subcategory.value.trim().slice(0, 40),
@@ -263,7 +301,8 @@ const draft = computed(() => ({
   shareToFeed: canShareToFeed.value && shareToFeed.value,
   priceUsdc: isPaid.value ? (price.value ?? 0) : 0,
   sellerWallet: isPaid.value ? walletText.value.trim() : '',
-  media: media.value
+  media: media.value,
+  scope: scope.value
 }))
 
 /** The confirm screen's bullet list: the handful of facts that are irreversible. */
@@ -281,6 +320,24 @@ const confirmFacts = computed(() => {
     },
     { icon: 'i-lucide-git-branch', text: t('marketplace.publish.confirm.permanent') }
   ]
+  // What of the author's own work is in the box. Said on the confirm screen because
+  // both of these are irreversible disclosures: a published version can be unlisted
+  // but never unsaid, and a conversation is the author's own words.
+  if (canChooseScope.value) {
+    facts.splice(1, 0, {
+      icon: draft.value.scope.versions === 'all' ? 'i-lucide-git-commit-horizontal' : 'i-lucide-file-code',
+      text: draft.value.scope.versions === 'all'
+        ? t('marketplace.publish.confirm.versionsAll', { n: publishedVersions.value })
+        : t('marketplace.publish.confirm.versionsLatest')
+    })
+    if (draft.value.scope.chat) {
+      facts.splice(2, 0, {
+        icon: 'i-lucide-messages-square',
+        text: t('marketplace.publish.confirm.chat', { n: chatTotal.value }),
+        warn: true
+      })
+    }
+  }
   if (draft.value.shareToFeed) {
     facts.push({ icon: 'i-lucide-megaphone', text: t('marketplace.publish.confirm.feed') })
   }
@@ -413,7 +470,34 @@ function onPublish() {
           </div>
         </div>
 
-        <!-- 1 · Where it goes ------------------------------------------------- -->
+        <!-- 1 · How much of it travels ---------------------------------------- -->
+        <section v-if="canPublishHistory || canPublishChat" class="flex flex-col gap-2">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+            {{ t('marketplace.publish.scope.title') }}
+          </h3>
+
+          <div v-if="canPublishHistory" class="flex flex-col gap-1.5">
+            <UiSegmentedControl v-model="versionScope" :items="versionItems" size="sm" />
+            <p class="text-[11px] leading-4 text-muted">{{ versionHint }}</p>
+          </div>
+
+          <!-- The conversation is the author's own words, so it is a switch that
+               starts off and says plainly what it hands over. -->
+          <div v-if="canPublishChat" class="flex flex-col gap-1.5 rounded-lg border border-default p-2.5">
+            <USwitch
+              v-model="includeChat"
+              size="sm"
+              :label="t('marketplace.publish.scope.chat', { n: chatTotal })"
+              :description="t('marketplace.publish.scope.chatHint')"
+            />
+            <p v-if="includeChat" class="flex items-start gap-1.5 text-[11px] leading-4 text-warning">
+              <UIcon name="i-lucide-eye" class="mt-px size-3.5 shrink-0" />
+              {{ t('marketplace.publish.scope.chatWarn') }}
+            </p>
+          </div>
+        </section>
+
+        <!-- 2 · Where it goes ------------------------------------------------- -->
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.whereTitle') }}
@@ -447,7 +531,7 @@ function onPublish() {
           </div>
         </section>
 
-        <!-- 2 · What it costs ------------------------------------------------- -->
+        <!-- 3 · What it costs ------------------------------------------------- -->
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.priceTitle') }}
@@ -567,7 +651,7 @@ function onPublish() {
           </div>
         </section>
 
-        <!-- 3 · How it is found ----------------------------------------------- -->
+        <!-- 4 · How it is found ----------------------------------------------- -->
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.detailsTitle') }}
@@ -607,7 +691,7 @@ function onPublish() {
           />
         </section>
 
-        <!-- 4 · How it looks --------------------------------------------------- -->
+        <!-- 5 · How it looks --------------------------------------------------- -->
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.mediaTitle') }}

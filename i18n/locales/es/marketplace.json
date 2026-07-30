@@ -21,7 +21,7 @@
     },
     "loadMore": "Mostrar más",
     "publish": {
-      "title": "Compartir {name}",
+      "title": "Publicar {name}",
       "summaryScreen": "{widgets} widgets en esta pantalla",
       "summaryWorkspace": "{screens} pantallas · {widgets} widgets",
       "summaryWidget": "Se publica la versión activa de este widget",
@@ -39,10 +39,10 @@
       "bodyPlaceholder": "Nota opcional para el post del feed…",
       "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
       "botPrivacyNote": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de wallet y destinos webhook o de base de datos nunca viajan — quien instala conecta los suyos.",
-      "publish": "Compartir",
-      "publishUpdate": "Compartir actualización",
-      "failed": "No se pudo compartir",
-      "published": "Compartido como v{version}",
+      "publish": "Publicar",
+      "publishUpdate": "Publicar actualización",
+      "failed": "No se pudo publicar",
+      "published": "Publicado como v{version}",
       "whereTitle": "Dónde se publica",
       "priceTitle": "Cuánto cuesta",
       "detailsTitle": "Cómo lo encuentran",
@@ -64,12 +64,12 @@
       "payoutSummary": "{price} por instalación → {address}",
       "connectWallet": "Conectar Phantom",
       "error": {
-        "failed": "No se pudo compartir",
+        "failed": "No se pudo publicar",
         "noWallet": "Añade un monedero de cobro antes de poner un precio",
-        "notSignedIn": "Inicia sesión para compartir"
+        "notSignedIn": "Inicia sesión para publicar"
       },
       "privacy": {
-        "widget": "Los widgets publicados son públicos. Tus prompts y tu historial de chat nunca se incluyen — solo el código de la versión activa.",
+        "widget": "Los widgets publicados son públicos. Solo viaja lo que elegiste arriba — tus demás widgets, tus credenciales y tu cuenta nunca lo hacen.",
         "screen": "Las pantallas publicadas son públicas. Nunca se incluyen credenciales privadas ni historial de chat.",
         "workspace": "Los espacios publicados son públicos. Nunca se incluyen credenciales privadas ni historial de chat.",
         "bot": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de monedero y destinos webhook o de base de datos nunca viajan — quien lo instale pone los suyos.",
@@ -94,7 +94,20 @@
         "permanent": "Las versiones publicadas son permanentes: puedes retirarlas del catálogo, pero nunca editarlas ni borrarlas.",
         "feed": "Se publica un mensaje anunciándolo en el feed de la comunidad.",
         "credit": "Se acredita como una versión del trabajo de {'@'}{name}.",
-        "noEscrow": "Los pagos se liquidan en Solana, de cartera a cartera. No hay depósito en garantía ni botón de reembolso."
+        "noEscrow": "Los pagos se liquidan en Solana, de cartera a cartera. No hay depósito en garantía ni botón de reembolso.",
+        "versionsLatest": "Solo viaja el código de la versión activa.",
+        "versionsAll": "Viajan las {n} versiones — el historial completo queda instalable.",
+        "chat": "La conversación viaja con él: {n} mensajes, públicos y permanentes."
+      },
+      "scope": {
+        "title": "Cuánto viaja con él",
+        "latest": "Última versión",
+        "all": "Todas las versiones",
+        "latestHint": "Solo la versión que está en marcha. Quien lo instale parte de un punto limpio.",
+        "allHint": "Las {n} versiones, de la más antigua a la más nueva — quien lo instale recibe todo el historial para leerlo y volver atrás.",
+        "chat": "Publicar la conversación ({n} mensajes)",
+        "chatHint": "Las indicaciones y respuestas que construyeron este widget, para que se vea cómo se hizo — y se pueda continuar desde ahí.",
+        "chatWarn": "Tus palabras pasan a ser públicas y permanentes. Revisa el hilo por si hay algo personal antes de publicar."
       }
     },
     "history": {
@@ -152,8 +165,9 @@
       "change": "Cambiar",
       "getPhantom": "Instalar Phantom",
       "installHint": "Phantom es un monedero de Solana gratuito para Chrome, Firefox, Edge y Brave. Se configura en un minuto.",
-      "openInPhantom": "Abrir en Phantom",
-      "openInPhantomHint": "Los móviles no admiten extensiones de monedero. Esto reabre la página en el navegador propio de Phantom, donde conectar, firmar y pagar funcionan con normalidad — allí iniciarás sesión en Nexow una vez.",
+      "linkHint": "Abre la app de Phantom para aprobar y te devuelve aquí al momento.",
+      "openInPhantom": "Abrir en el navegador de Phantom",
+      "openInPhantomHint": "Es otro navegador — allí volverás a iniciar sesión en Nexow.",
       "notConnected": "Sin monedero conectado",
       "viewOnExplorer": "Ver esta dirección en Solscan",
       "network": "USDC en Solana",
@@ -216,8 +230,8 @@
       "earned": "Ganado",
       "sales": "Ventas",
       "installs": "Instalaciones",
-      "noListings": "Aún no has compartido nada",
-      "noListingsHint": "Comparte un widget, pantalla, espacio, bot, agente o tema y aparecerá aquí con sus instalaciones y ganancias.",
+      "noListings": "Aún no has publicado nada",
+      "noListingsHint": "Publica un widget, pantalla, espacio, bot, agente o tema y aparecerá aquí con sus instalaciones y ganancias.",
       "noPurchases": "Todavía no has comprado nada.",
       "unlisted": "Oculto",
       "unlist": "Ocultar",
@@ -263,6 +277,7 @@
       "needed": "Firma primero las condiciones de venta",
       "neededHint": "Es un momento y solo ocurre una vez.",
       "setUp": "Configurar",
+      "accepted": "Ya puedes vender — pon precio a lo que publiques.",
       "sign": "Firmar con Phantom",
       "showMessage": "Ver qué estás firmando",
       "walletLabel": "Cartera de cobro",
