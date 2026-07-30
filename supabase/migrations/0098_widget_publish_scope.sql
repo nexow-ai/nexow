@@ -114,9 +114,22 @@ as $$
       -- as metadata rather than as versions.
       -- Counted from the SANITIZED history, not the raw one: entries this function
       -- drops (junk timestamps, non-objects) must not inflate the number a card shows.
+      --
+      -- A count already on the payload is carried FORWARD, and that is what makes the
+      -- whole function idempotent. Sanitizing latest-only drops the version array to
+      -- one entry, so a second pass over its own output would have recomputed the
+      -- count as 1 and quietly rewritten a twelve-commit widget into a one-commit
+      -- one — every time the at-rest trigger touched the row.
       'versionCount', greatest(
-        jsonb_array_length(coalesce(p_artifact->'versions', '[]'::jsonb)),
-        jsonb_array_length(coalesce(public.sanitize_widget_history(p_artifact->'history'), '[]'::jsonb))
+        case
+          when jsonb_typeof(p_artifact -> 'versions') = 'array' then jsonb_array_length(p_artifact -> 'versions')
+          else 0
+        end,
+        jsonb_array_length(coalesce(public.sanitize_widget_history(p_artifact->'history'), '[]'::jsonb)),
+        case
+          when jsonb_typeof(p_artifact -> 'versionCount') = 'number' then (p_artifact ->> 'versionCount')::int
+          else 0
+        end
       ),
       'versions', case
         -- The whole rail, oldest first, so an installer reading it top to bottom is
@@ -175,8 +188,14 @@ as $$
                 'provenance', public.sanitize_widget_provenance(av->'provenance')
               )
             )
-            from jsonb_array_elements(p_artifact->'versions') av
-            where av->>'id' = p_artifact->>'activeVersionId'
+            from jsonb_array_elements(
+              case
+                when jsonb_typeof(p_artifact -> 'versions') = 'array' then p_artifact -> 'versions'
+                else '[]'::jsonb
+              end
+            ) av
+            where jsonb_typeof(av) = 'object'
+              and av->>'id' = p_artifact->>'activeVersionId'
             limit 1
           ),
           '[]'::jsonb
