@@ -38,16 +38,43 @@ it into the same result, and the writer rewrites it into the bare key.
 | `marketplace` | Marketplace panel | an asset kind, or `mine` |
 | `copilot` | Copilot panel | `chat` · `history` · `prompts` |
 | `library` | Widgets panel | `on-canvas` · `library` · `groups` · `screens` · `workspaces` · `links` |
-| `bots` / `agents` / `themes` | their panels | — |
+| `bots` | Bots panel | a bot id, or `mission` for Mission Control |
+| `agents` | Agents panel | an agent id |
+| `themes` | Themes panel | a theme id (**selects** it — never applies it) |
 | `connectors` | Connections panel | a **venue id** (`binance`) or a tab (`wallets`) |
 | `settings` | Settings panel | `general` · `shortcuts` · `security` · `devices` |
 | `notifications` / `messages` | the dock's popups | — |
 | `w` | the active workspace | name, slug, id or 1-based position |
 | `screen` | the active screen inside it | same |
 | `market` | one marketplace listing | asset id |
+| `q` | the open catalogue's search | free text |
 
 `connectors` kept its old id through the connectors→connections rename precisely so
 links like `?connectors=binance` never broke.
+
+`?themes=<id>` **selects** a theme (opens it in the editor — the Themes panel *is*
+the editor). It deliberately does not apply it: repainting someone's whole UI
+because they followed a link is the same hostile move the marketplace installer
+refuses to make.
+
+### Intents
+
+A second, smaller class of key names something to **do** rather than somewhere to
+be. They are acted on once and then stripped from the URL, so a reload doesn't
+re-fire them and a copied link carries a place rather than an instruction.
+
+| Key | Does |
+| --- | --- |
+| `widget` | focuses + highlights one box (by title or id) on the screen `?screen=` selected |
+| `tag` | opens the Community feed filtered to a hashtag |
+| `signup` / `signin` | opens the auth modal, if signed out |
+
+`?signup` used to be its own plugin rewriting the same query string on the same
+route; folding it in means there is one writer, not two racing.
+
+There is deliberately **no `?fullscreen`**. Browser fullscreen can only be entered
+from a user gesture, so a link promising it would silently do nothing — the honest
+version is an app-level presentation mode, which doesn't exist yet.
 
 Names go in **readable** (`?w=Forex`) and are matched by slug, so `?w=forex`,
 `?w=FOREX` and `?w=my-desk` all resolve, and a link survives its target being
@@ -69,10 +96,11 @@ starts. After that, app state is the source of truth and the URL follows it —
 otherwise closing a panel would be undone by the link that opened it. Browser
 back/forward is the one case where the URL becomes authoritative again.
 
-**It only touches its own keys.** `?signup`, an OAuth `code`, a campaign tag: all
-survive, because `writeDeepLink()` merges rather than replaces. The one exception is
-the legacy `?panel=` pair, which is rewritten into a bare key so the same panel is
-never encoded twice.
+**It only touches its own keys.** An OAuth `code`, a Stripe `billing`/`session_id`
+return, a campaign tag: all survive, because `writeDeepLink()` merges rather than
+replaces. Two deliberate exceptions: the legacy `?panel=` pair is rewritten into a
+bare key so the same panel is never encoded twice, and intents are stripped once
+acted on.
 
 ### Waiting for the layout
 
@@ -101,11 +129,12 @@ key, always.
 
 ## Surfacing links
 
-The address bar is always correct, but that only helps people who notice it. Two
+The address bar is always correct, but that only helps people who notice it. Four
 menu items make it discoverable:
 
-- a screen tab's right-click menu → **Copy link** (`/?w=…&screen=…`)
 - a workspace square's right-click menu → **Copy link** (`/?w=…`)
+- a screen tab's right-click menu → **Copy link** (`/?w=…&screen=…`)
+- a widget's right-click menu → **Copy link** (`/?w=…&screen=…&widget=…`)
 - a listing page's header → **Copy link** (`/?market=…`)
 
 `useCanvasLink()` builds those from names rather than reading the address bar, so
@@ -126,6 +155,6 @@ nobody can link to.
 | The contract (pure) | `app/deeplink/params.ts` |
 | The sync engine | `app/composables/ui-chrome/useDeepLinks.ts` |
 | Where and when it binds | `app/plugins/deeplink.client.ts` |
-| Copy-link for screens/workspaces | `app/composables/ui-chrome/useCanvasLink.ts` |
+| Copy-link for workspaces / screens / widgets | `app/composables/ui-chrome/useCanvasLink.ts` |
 | The listing page a `?market=` link opens | `app/components/marketplace/AssetPage.vue` |
 | Tests | `test/utils/deeplinkParams.test.ts`, `test/utils/deeplinkCoverage.test.ts` |

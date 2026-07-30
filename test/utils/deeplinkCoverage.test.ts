@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import { DOCK_ITEMS } from '~/composables/ui-chrome/useDock'
-import { PANEL_KEYS, POPUP_KEYS, SURFACE_KEYS, isPanelKey } from '~/deeplink/params'
+import { INTENT_KEYS, PANEL_KEYS, POPUP_KEYS, SURFACE_KEYS, isPanelKey } from '~/deeplink/params'
 
 describe('every panel is addressable', () => {
   it('has a query key for each entry of the panel strip', () => {
@@ -48,11 +48,19 @@ describe('keys are unique', () => {
     expect(new Set(SURFACE_KEYS).size).toBe(SURFACE_KEYS.length)
   })
 
-  // `w`, `screen` and `market` address the canvas and the marketplace; a panel that
-  // took one of those names would silently hijack it.
+  // `w`, `screen`, `market` and `q` address the canvas and the marketplace; a panel
+  // that took one of those names would silently hijack it.
   it('never collides with the canvas or listing keys', () => {
-    for (const reserved of ['w', 'screen', 'market', 'panel', 'tab']) {
+    for (const reserved of ['w', 'screen', 'market', 'q', 'panel', 'tab']) {
       expect(SURFACE_KEYS as readonly string[]).not.toContain(reserved)
+    }
+  })
+
+  // An intent is STRIPPED on every write. One sharing a name with a surface would
+  // delete that surface's key on the next state change.
+  it('never gives an intent the same name as a surface', () => {
+    for (const key of INTENT_KEYS) {
+      expect(SURFACE_KEYS as readonly string[]).not.toContain(key)
     }
   })
 })

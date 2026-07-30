@@ -8,13 +8,16 @@
 import { describe, it, expect } from 'vitest'
 import {
   DEEP_LINK_KEYS,
+  INTENT_KEYS,
   PANEL_KEYS,
   POPUP_KEYS,
   absoluteMarketLink,
   hasKey,
+  isIntentKey,
   isPanelKey,
   isPopupKey,
   marketLink,
+  marketSearchLink,
   nameParam,
   queryValue,
   readDeepLink,
@@ -99,16 +102,17 @@ describe('writing a link', () => {
   })
 
   // The single most important property: the writer runs on every state change, and
-  // eating somebody else's parameter would break signup links, OAuth returns and
+  // eating somebody else's parameter would break OAuth returns, billing returns and
   // every campaign URL.
   it('leaves parameters it does not own alone', () => {
     const next = writeDeepLink(
-      { utm_source: 'newsletter', code: 'oauth-abc', signup: '' },
+      { utm_source: 'newsletter', code: 'oauth-abc', billing: 'success', session_id: 'cs_123' },
       { surfaces: { marketplace: '' } }
     )
     expect(next.utm_source).toBe('newsletter')
     expect(next.code).toBe('oauth-abc')
-    expect(next.signup).toBe('')
+    expect(next.billing).toBe('success')
+    expect(next.session_id).toBe('cs_123')
   })
 
   it('says nothing about surfaces the caller did not mention', () => {
@@ -133,6 +137,56 @@ describe('writing a link', () => {
     expect(sameQuery({ w: 'Forex', screen: 'Oanda' }, { screen: 'Oanda', w: 'Forex' })).toBe(true)
     expect(sameQuery({ w: 'Forex' }, { w: 'Forex', screen: 'Oanda' })).toBe(false)
     expect(sameQuery({ w: 'Forex' }, { w: 'Crypto' })).toBe(false)
+  })
+})
+
+// Intents name something to DO, not somewhere to be. They fire once and leave, so
+// a reload doesn't re-trigger them and a copied URL carries a place rather than an
+// instruction.
+describe('intents', () => {
+  it('reads the one-shot keys', () => {
+    const state = readDeepLink({ widget: 'Chart', tag: 'defi', signup: '' })
+    expect(state.intents.widget).toBe('Chart')
+    expect(state.intents.tag).toBe('defi')
+    expect(state.intents.signup).toBe('')
+  })
+
+  it('reports an absent intent as absent, not empty', () => {
+    expect(readDeepLink({}).intents.widget).toBeUndefined()
+  })
+
+  it('is always stripped by the writer', () => {
+    const next = writeDeepLink(
+      { widget: 'Chart', tag: 'defi', signup: '', signin: '', w: 'Forex' },
+      { surfaces: {} }
+    )
+    for (const key of INTENT_KEYS) expect(next[key]).toBeUndefined()
+    // …without taking the state keys with it.
+    expect(next.w).toBe('Forex')
+  })
+
+  it('separates intents from surfaces', () => {
+    expect(isIntentKey('widget')).toBe(true)
+    expect(isIntentKey('marketplace')).toBe(false)
+  })
+})
+
+describe('the catalogue search', () => {
+  it('reads ?q=', () => {
+    expect(readDeepLink({ marketplace: 'widget', q: 'binance' }).search).toBe('binance')
+  })
+
+  it('round-trips through the writer', () => {
+    expect(writeDeepLink({}, { surfaces: { marketplace: 'widget' }, search: 'binance' }).q).toBe('binance')
+  })
+
+  it('drops an empty search rather than writing ?q=', () => {
+    expect(writeDeepLink({ q: 'old' }, { surfaces: {}, search: '' }).q).toBeUndefined()
+  })
+
+  it('builds a shareable search link', () => {
+    expect(marketSearchLink('widget', 'binance')).toBe('/?marketplace=widget&q=binance')
+    expect(marketSearchLink('theme')).toBe('/?marketplace=theme')
   })
 })
 
@@ -196,6 +250,10 @@ describe('building links to share', () => {
   it('builds a workspace + screen link', () => {
     expect(screenLink('Forex', 'Oanda')).toBe('/?w=Forex&screen=Oanda')
     expect(screenLink('Forex')).toBe('/?w=Forex')
+  })
+
+  it('builds a link down to one widget', () => {
+    expect(screenLink('Forex', 'Oanda', 'BTC Chart')).toBe('/?w=Forex&screen=Oanda&widget=BTC+Chart')
   })
 
   it('builds a surface link, focused or bare', () => {

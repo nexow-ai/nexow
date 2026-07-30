@@ -58,10 +58,6 @@ const tracking = computed(() => props.interactive && !reduced)
 let queued: { x: number, y: number } | null = null
 let rafId: number | null = null
 
-function clamp(v: number, lo: number, hi: number) {
-  return Math.max(lo, Math.min(hi, v))
-}
-
 function flushLook() {
   rafId = null
   const el = rootEl.value
@@ -74,10 +70,15 @@ function flushLook() {
   // third, and aiming from the middle makes it look permanently downcast.
   const cx = r.left + r.width / 2
   const cy = r.top + r.height * 0.3
-  // Divide by a span wider than the robot so it takes a big pointer move to hit
-  // full deflection; otherwise the eyes slam to the stops and stay pinned.
-  look.x = clamp((p.x - cx) / (r.width * 1.6), -1, 1)
-  look.y = clamp((p.y - cy) / (r.height * 1.6), -1, 1)
+  // Scale against the VIEWPORT, not the robot: the robot is ~150px wide, so
+  // dividing by its own size saturated about 240px out and the eyes sat pinned at
+  // the stops across most of the screen — which reads as a stare, not as tracking.
+  // tanh then keeps the response proportional near the face and saturates smoothly,
+  // so it approaches the stops without ever slamming into them.
+  const spanX = Math.max(window.innerWidth * 0.4, r.width)
+  const spanY = Math.max(window.innerHeight * 0.4, r.height)
+  look.x = Math.tanh((p.x - cx) / spanX)
+  look.y = Math.tanh((p.y - cy) / spanY)
 }
 
 function onPointerMove(e: PointerEvent) {
@@ -216,20 +217,25 @@ const CHEST_LEDS = [0, 1, 2, 3]
                 </g>
               </g>
 
+              <!-- The mouth gets a well like the eyes do. Without it the bars were
+                   a few faint pixels on dark glass and the face read as eyes-only;
+                   the recess makes the mouth legible even shut. -->
+              <rect class="mouth-well" x="46.5" y="53.5" width="27" height="13" rx="5" />
+
               <g v-if="!isHappy" class="mouth">
                 <rect
                   v-for="i in MOUTH_BARS"
                   :key="i"
                   class="mouth-bar"
                   :style="{ '--i': i }"
-                  :x="49.5 + i * 4.5"
-                  y="56"
-                  width="3"
-                  height="8"
-                  rx="1.5"
+                  :x="49.4 + i * 4.6"
+                  y="55.5"
+                  width="3.4"
+                  height="9"
+                  rx="1.7"
                 />
               </g>
-              <path v-else class="smile" d="M50 56 Q60 65 70 56" />
+              <path v-else class="smile" d="M50.5 56.5 Q60 65 69.5 56.5" />
 
               <rect class="scanlines" x="32" y="32" width="56" height="36" />
               <!-- Power-on flash: the tube coming to life on mount. -->
@@ -414,13 +420,21 @@ const CHEST_LEDS = [0, 1, 2, 3]
 }
 .eye-r { animation-delay: 0.06s; }
 
+.mouth-well {
+  fill: color-mix(in oklch, var(--bot-a) 14%, #05080e);
+  stroke: color-mix(in oklch, var(--bot-a) 38%, transparent);
+  stroke-width: 1;
+}
+
 .mouth-bar {
   fill: var(--bot-a);
-  opacity: 0.9;
+  /* Glow, like the pupils. Without it the bars vanished into the glass at the
+     150px the terminal actually renders this at. */
+  filter: drop-shadow(0 0 3px var(--bot-a));
   transform-box: view-box;
   transform-origin: center;
-  /* Visible at rest: the old 0.34 was a 3px sliver that read as "no mouth". */
-  transform: scaleY(0.5);
+  /* Visible at rest: the old 0.34 was a ~3px sliver that read as "no mouth". */
+  transform: scaleY(0.62);
   transition: transform 0.2s ease;
 }
 
@@ -428,7 +442,8 @@ const CHEST_LEDS = [0, 1, 2, 3]
   animation: nexo-wave 0.62s ease-in-out infinite;
   animation-delay: calc(var(--i) * 0.08s);
 }
-.is-listening .mouth-bar { transform: scaleY(0.34); }
+/* Mouth closed while it reads you — but still a visible line, not a vanishing act. */
+.is-listening .mouth-bar { transform: scaleY(0.42); }
 
 .smile {
   fill: none;

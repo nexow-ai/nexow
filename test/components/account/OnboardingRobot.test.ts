@@ -99,7 +99,7 @@ describe('OnboardingRobot — pointer tracking', () => {
     expect(lx).toBeLessThanOrEqual(1) // and clamped, so the eyes never leave the head
   })
 
-  it('clamps the gaze at the stops in both directions', async () => {
+  it('approaches the stops smoothly and never exceeds them', async () => {
     const wrapper = await mountSuspended(OnboardingRobot)
     const svg = wrapper.find('svg').element as SVGSVGElement
     svg.getBoundingClientRect = () => ({
@@ -112,8 +112,43 @@ describe('OnboardingRobot — pointer tracking', () => {
     await wrapper.vm.$nextTick()
 
     const style = wrapper.find('svg').attributes('style') ?? ''
-    expect(Number(/--lx:\s*([-\d.]+)/.exec(style)?.[1])).toBe(-1)
-    expect(Number(/--ly:\s*([-\d.]+)/.exec(style)?.[1])).toBe(-1)
+    const lx = Number(/--lx:\s*([-\d.]+)/.exec(style)?.[1])
+    const ly = Number(/--ly:\s*([-\d.]+)/.exec(style)?.[1])
+    // A pointer way off screen must not push the eyes past the stops — the CSS
+    // multiplies these, so an unbounded value would slide the pupils out of the
+    // head. (tanh is asymptotic in maths but saturates to exactly 1 in float64 for
+    // |x| > ~19, which an absurd coordinate like this reaches; bounded is the
+    // guarantee, and proportionality is pinned by the next test.)
+    for (const v of [lx, ly]) {
+      expect(v).toBeLessThan(-0.9)
+      expect(v).toBeGreaterThanOrEqual(-1)
+    }
+  })
+
+  it('stays proportional near the face instead of jumping to the stop', async () => {
+    const wrapper = await mountSuspended(OnboardingRobot)
+    const svg = wrapper.find('svg').element as SVGSVGElement
+    // Centre at x=700 in a 1024-wide happy-dom viewport.
+    svg.getBoundingClientRect = () => ({
+      x: 650, y: 400, left: 650, top: 400, right: 750, bottom: 520,
+      width: 100, height: 120, toJSON: () => ({})
+    }) as DOMRect
+
+    async function lookAt(clientX: number) {
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: 436 }))
+      await new Promise(r => requestAnimationFrame(() => r(null)))
+      await wrapper.vm.$nextTick()
+      const style = wrapper.find('svg').attributes('style') ?? ''
+      return Number(/--lx:\s*([-\d.]+)/.exec(style)?.[1])
+    }
+
+    const near = await lookAt(760) // ~60px right of the face
+    const mid = await lookAt(900) // ~200px right
+    // A nearby pointer must produce a SMALL deflection, and further must be more —
+    // the earlier robot-size-relative scale saturated by ~240px and lost this.
+    expect(near).toBeGreaterThan(0)
+    expect(near).toBeLessThan(0.5)
+    expect(mid).toBeGreaterThan(near)
   })
 
   it('does not track the pointer when motion is reduced', async () => {
