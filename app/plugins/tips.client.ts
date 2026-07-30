@@ -29,6 +29,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const history = useNoticeHistory()
 
   let lastTipId: string | null = null
+  let lastToastId: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
 
   function pickTip() {
@@ -60,6 +61,13 @@ export default defineNuxtPlugin((nuxtApp) => {
     lastTipId = tip.id
 
     const toastId = `tip-${tip.id}-${Date.now()}`
+    // ONE tip on screen at a time. The 10s auto-dismiss is paused by the toaster
+    // whenever the stack is hovered (and timers throttle in background tabs), so
+    // an unattended session used to accumulate a whole column of tips — each new
+    // tip now replaces whatever tip is still showing. remove() on an id that
+    // already dismissed itself is a no-op.
+    if (lastToastId) toast.remove(lastToastId)
+    lastToastId = toastId
 
     history.record({
       level: 'info',
