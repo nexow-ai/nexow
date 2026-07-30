@@ -135,7 +135,7 @@ watch(kind, () => {
 // Another surface can send someone straight to a shelf ("browse themes" from the
 // Themes panel, "my sales" from a toast). The request is consumed once so it does
 // not re-hijack the tab on every reopen.
-const { marketplaceTab, marketplaceKind, openMarketItem } = useMarketplacePanel()
+const { marketplaceTab, marketplaceKind, marketplaceQuery, openMarketItem } = useMarketplacePanel()
 watch(
   marketplaceTab,
   (requested) => {
@@ -152,6 +152,16 @@ watch(
 watch(kind, (next) => {
   marketplaceKind.value = next
 }, { immediate: true })
+
+// The search box and the `q` param are the same thing seen from two sides: a link
+// seeds the box, and typing rewrites the link. `immediate` is what lets
+// `/?marketplace=widget&q=binance` arrive with the query already applied.
+watch(marketplaceQuery, (next) => {
+  if (next !== query.value) query.value = next
+}, { immediate: true })
+watch(query, (next) => {
+  marketplaceQuery.value = next
+})
 
 onMounted(() => {
   void fetchPage(true)

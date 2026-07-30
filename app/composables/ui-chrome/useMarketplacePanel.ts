@@ -13,6 +13,10 @@ export function useMarketplacePanel() {
   // the URL can read it (`/?marketplace=theme`). Distinct from `marketplaceTab`,
   // which is a one-shot request that is consumed and cleared.
   const marketplaceKind = useState<string>('nexow-marketplace-kind', () => 'widget')
+  // What the catalogue is searching for, mirrored out so a SEARCH is linkable
+  // (`/?marketplace=widget&q=binance`) — how you recommend a shelf rather than one
+  // thing.
+  const marketplaceQuery = useState<string>('nexow-marketplace-query', () => '')
   // One listing, open as its own page (`/?market=<asset-id>`). Held here rather
   // than in the catalogue because the link has to work with the panel closed —
   // and signed out.
@@ -37,6 +41,7 @@ export function useMarketplacePanel() {
     marketplaceOpen,
     marketplaceTab,
     marketplaceKind,
+    marketplaceQuery,
     marketItemId,
     openMarketplace,
     openMarketItem,

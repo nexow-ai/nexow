@@ -46,7 +46,7 @@ import { summarizeBuilder } from '~/bots/summary'
 
 const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
-const { botsOpen } = useBotsPanel()
+const { botsOpen, activeBotId } = useBotsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('bots')
 const store = useBots()
@@ -167,7 +167,18 @@ function editBot(c: BotRow) {
   activeStarterId.value = null
   manualBuild.value = true
   view.value = 'build'
+  // Publish the selection so the URL can mirror it (`/?bots=<id>`).
+  activeBotId.value = c.id
 }
+
+// `/?bots=<id>` asks for a bot the list may not have loaded yet, so the request is
+// re-checked as the fleet arrives. Cleared once honoured, or the panel could never
+// move off that bot.
+watch([activeBotId, bots], ([wanted, list]) => {
+  if (!wanted || builder.id === wanted) return
+  const found = list.find((b) => b.id === wanted)
+  if (found) editBot(found)
+}, { immediate: true })
 // From the fleet monitor's empty state / welcome CTA: jump into Build (recipes, not an empty modal).
 function startFirstBot() {
   dismissWelcome()

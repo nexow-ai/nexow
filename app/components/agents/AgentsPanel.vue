@@ -25,7 +25,7 @@ import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
-const { agentsOpen } = useAgentsPanel()
+const { agentsOpen, activeAgentId } = useAgentsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('agents')
 const store = useAgents()
@@ -33,7 +33,8 @@ const { agents, loaded } = store
 const auth = useAuth()
 const deployments = useAgentDeployments()
 
-const activeId = ref<string | null>(null)
+// Shared with useAgentsPanel so `/?agents=<id>` can both drive and read it.
+const activeId = activeAgentId
 const selectedHarness = ref<HarnessKey | null>(null)
 const newName = ref('')
 const creating = ref(false)

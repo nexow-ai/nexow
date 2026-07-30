@@ -78,6 +78,15 @@ export function useDeepLinks() {
   const notifications = useNotificationsPopup()
   const messages = useMessagesPopup()
   const dashboards = useDashboards()
+  const missionControl = useBotsMissionControl()
+  const appearance = useAppearance()
+  const fullscreen = useFullscreen()
+  const hashtag = useCommunityHashtag()
+  const { openAuth } = useAuthModal()
+  // Claims populate a beat after the session lands, so a `?signup` link must ask
+  // both before deciding someone is signed out.
+  const user = useSupabaseUser()
+  const session = useSupabaseSession()
 
   const surfaces: Record<SurfaceKey, Surface> = {
     account: {
@@ -112,6 +121,33 @@ export function useDeepLinks() {
       readSub: () => marketplace.marketplaceKind.value
     },
 
+    // `?bots=<id>` opens that bot in the builder; `?bots=mission` opens Mission
+    // Control, the full-screen fleet cockpit — a surface with no other address.
+    bots: {
+      isOpen: () => bots.botsOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) {
+          bots.botsOpen.value = false
+          missionControl.mcOpen.value = false
+          return
+        }
+        if (sub === 'mission') missionControl.mcOpen.value = true
+        else if (sub) bots.activeBotId.value = sub
+        bots.botsOpen.value = true
+      },
+      readSub: () => (missionControl.mcOpen.value ? 'mission' : bots.activeBotId.value || '')
+    },
+
+    agents: {
+      isOpen: () => agents.agentsOpen.value,
+      setOpen: (open, sub) => {
+        if (!open) return void (agents.agentsOpen.value = false)
+        if (sub) agents.activeAgentId.value = sub
+        agents.agentsOpen.value = true
+      },
+      readSub: () => agents.activeAgentId.value || ''
+    },
+
     copilot: {
       isOpen: () => copilot.copilotOpen.value,
       setOpen: (open, sub) => {
@@ -130,18 +166,6 @@ export function useDeepLinks() {
         else library.libraryOpen.value = true
       },
       readSub: () => library.libraryTab.value
-    },
-
-    bots: {
-      isOpen: () => bots.botsOpen.value,
-      setOpen: (open) => void (bots.botsOpen.value = open),
-      readSub: () => ''
-    },
-
-    agents: {
-      isOpen: () => agents.agentsOpen.value,
-      setOpen: (open) => void (agents.agentsOpen.value = open),
-      readSub: () => ''
     },
 
     // `?connectors=binance` is the shape the goal is named after: a VENUE id opens
@@ -164,10 +188,18 @@ export function useDeepLinks() {
       readSub: () => connections.selectedVenueId.value || connections.connectionsTab.value
     },
 
+    // `?themes=<id>` SELECTS a theme (opens it in the editor — the Themes panel is
+    // the editor); it deliberately does not APPLY it. Repainting someone's entire
+    // UI because they followed a link is the same hostile move the installer
+    // refuses to make.
     themes: {
       isOpen: () => themes.themesOpen.value,
-      setOpen: (open) => void (themes.themesOpen.value = open),
-      readSub: () => ''
+      setOpen: (open, sub) => {
+        if (!open) return void (themes.themesOpen.value = false)
+        if (sub) appearance.editingThemeId.value = sub
+        themes.themesOpen.value = true
+      },
+      readSub: () => appearance.editingThemeId.value || ''
     },
 
     settings: {
@@ -216,14 +248,37 @@ export function useDeepLinks() {
     }
 
     if (wanted.market) marketplace.openMarketItem(wanted.market)
+    if (wanted.search !== undefined) marketplace.marketplaceQuery.value = wanted.search
 
-    return applyLayout(wanted.workspace, wanted.screen)
+    applyIntents(wanted.intents)
+
+    return applyLayout(wanted.workspace, wanted.screen, wanted.intents.widget)
   }
 
-  /** Point the canvas at `?w=…&screen=…`. Returns true when the target is not (yet)
-   *  in the list — the workspaces may still be loading. */
-  function applyLayout(workspace?: string, screen?: string): boolean {
-    if (!workspace && !screen) return false
+  /**
+   * The one-shot half of a link: things to DO on arrival. They are not mirrored
+   * back into the URL — `writeDeepLink` strips them — so each fires once.
+   *
+   * The widget intent is handled with the layout instead, because focusing a box
+   * only means anything once its screen is showing.
+   */
+  function applyIntents(intents: Partial<Record<'widget' | 'tag' | 'signup' | 'signin', string>>) {
+    if (intents.tag) hashtag.openTag(intents.tag)
+
+    if (intents.signup !== undefined || intents.signin !== undefined) {
+      // Claims populate a beat after the session, so never aim a sign-in prompt at
+      // someone who is already signed in during that beat.
+      queueMicrotask(() => {
+        if (!user.value && !session.value) openAuth('email')
+      })
+    }
+  }
+
+  /** Point the canvas at `?w=…&screen=…`, optionally focusing one widget. Returns
+   *  true when the target is not (yet) in the list — the workspaces may still be
+   *  loading. */
+  function applyLayout(workspace?: string, screen?: string, widget?: string): boolean {
+    if (!workspace && !screen && !widget) return false
 
     let target = dashboards.activeWorkspace.value
     if (workspace) {
@@ -233,12 +288,23 @@ export function useDeepLinks() {
       target = found
     }
 
+    let board = target?.dashboards?.find((d) => d.id === dashboards.activeId.value) ?? null
     if (screen) {
       const found = resolveNamed(target?.dashboards ?? [], screen)
       if (!found) return true
       // setActive writes THIS window's active screen for the active workspace, so it
       // has to run after the workspace swap above.
       dashboards.setActive(found.id)
+      board = found
+    }
+
+    if (widget) {
+      // Widgets are matched by TITLE (via the shared name resolver) as well as id,
+      // so a hand-written `?widget=Chart` works like `?screen=Oanda` does.
+      const boxes = (board?.widgets ?? []).map((w) => ({ id: w.id, name: w.title }))
+      const found = resolveNamed(boxes, widget)
+      if (!found) return true
+      if (board) dashboards.focusWidget(board.id, found.id)
     }
 
     return false
@@ -264,7 +330,10 @@ export function useDeepLinks() {
       // rather than only after you switch screens.
       workspace: workspace ? nameParam(workspace.name) : null,
       screen: screen ? nameParam(screen.name) : null,
-      market: marketplace.marketItemId.value
+      market: marketplace.marketItemId.value,
+      // Only while the catalogue is actually open: a stale `?q=` on a closed panel
+      // would be a search nobody is running.
+      search: marketplace.marketplaceOpen.value ? marketplace.marketplaceQuery.value : null
     })
   }
 
@@ -304,9 +373,8 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
     stopHydrateWatch = watch(
       workspaces,
       () => {
-        if (!links.applyLayout(wanted.workspace, wanted.screen) || Date.now() - startedAt > HYDRATE_GRACE_MS) {
-          settle()
-        }
+        const stillPending = links.applyLayout(wanted.workspace, wanted.screen, wanted.intents.widget)
+        if (!stillPending || Date.now() - startedAt > HYDRATE_GRACE_MS) settle()
       },
       { deep: true }
     )

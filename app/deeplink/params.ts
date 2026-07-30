@@ -63,6 +63,26 @@ export const WORKSPACE_KEY = 'w'
 export const SCREEN_KEY = 'screen'
 /** One marketplace listing, by asset id. */
 export const MARKET_KEY = 'market'
+/** What the open catalogue is searching for. */
+export const SEARCH_KEY = 'q'
+
+// There is deliberately no `?fullscreen`. Browser fullscreen can only be entered
+// from a user gesture, so a link promising it would silently do nothing — the
+// honest version of that feature is an app-level presentation mode, which does not
+// exist yet.
+
+/**
+ * Keys that name something to DO rather than something to be.
+ *
+ * `/?widget=Chart` focuses a box and `/?signup` opens the auth modal — neither is a
+ * state the URL should keep mirroring, and a highlight that has already faded has
+ * no business still being in the address bar. So they are acted on once and then
+ * stripped, which also keeps a shared link from carrying a stale instruction the
+ * next person re-triggers by reloading.
+ */
+export const INTENT_KEYS = ['widget', 'tag', 'signup', 'signin'] as const
+
+export type IntentKey = (typeof INTENT_KEYS)[number]
 
 /** The pre-bare-key form, still honoured: `/?panel=marketplace`. */
 export const LEGACY_PANEL_KEY = 'panel'
@@ -76,9 +96,11 @@ export const LEGACY_TAB_KEY = 'tab'
  */
 export const DEEP_LINK_KEYS: readonly string[] = [
   ...SURFACE_KEYS,
+  ...INTENT_KEYS,
   WORKSPACE_KEY,
   SCREEN_KEY,
   MARKET_KEY,
+  SEARCH_KEY,
   LEGACY_PANEL_KEY
 ]
 
@@ -92,6 +114,10 @@ export function isPanelKey(value: string): value is PanelKey {
 
 export function isPopupKey(value: string): value is PopupKey {
   return (POPUP_KEYS as readonly string[]).includes(value)
+}
+
+export function isIntentKey(value: string): value is IntentKey {
+  return (INTENT_KEYS as readonly string[]).includes(value)
 }
 
 /** The first value of a query entry, as a string. Router queries hand back
@@ -185,6 +211,9 @@ export interface DeepLinkState {
   workspace?: string
   screen?: string
   market?: string
+  search?: string
+  /** One-shot instructions, to act on and then strip. */
+  intents: Partial<Record<IntentKey, string>>
 }
 
 /**
@@ -207,15 +236,23 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     if (hasKey(query, key)) surfaces[key] = queryValue(query[key]).trim()
   }
 
+  const intents: Partial<Record<IntentKey, string>> = {}
+  for (const key of INTENT_KEYS) {
+    if (hasKey(query, key)) intents[key] = queryValue(query[key]).trim()
+  }
+
   const workspace = hasKey(query, WORKSPACE_KEY) ? queryValue(query[WORKSPACE_KEY]).trim() : ''
   const screen = hasKey(query, SCREEN_KEY) ? queryValue(query[SCREEN_KEY]).trim() : ''
   const market = hasKey(query, MARKET_KEY) ? queryValue(query[MARKET_KEY]).trim() : ''
+  const search = hasKey(query, SEARCH_KEY) ? queryValue(query[SEARCH_KEY]).trim() : ''
 
   return {
     surfaces,
+    intents,
     ...(workspace ? { workspace } : {}),
     ...(screen ? { screen } : {}),
-    ...(market ? { market } : {})
+    ...(market ? { market } : {}),
+    ...(search ? { search } : {})
   }
 }
 
@@ -230,6 +267,7 @@ export interface DeepLinkWrite {
   workspace?: string | null
   screen?: string | null
   market?: string | null
+  search?: string | null
 }
 
 /**
@@ -253,13 +291,19 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
   const scalars: [string, string | null | undefined][] = [
     [WORKSPACE_KEY, state.workspace],
     [SCREEN_KEY, state.screen],
-    [MARKET_KEY, state.market]
+    [MARKET_KEY, state.market],
+    [SEARCH_KEY, state.search]
   ]
   for (const [key, value] of scalars) {
     if (value === undefined) continue
     if (value === null || value === '') delete next[key]
     else next[key] = value
   }
+
+  // Intents have been acted on by the time anything writes; leaving them would mean
+  // a reload re-fires them, and a copied link carries an instruction rather than a
+  // place.
+  for (const key of INTENT_KEYS) delete next[key]
 
   // The bare keys are now authoritative; leaving the legacy pair would encode the
   // same panel twice.
@@ -293,11 +337,17 @@ export function absoluteMarketLink(assetId: string, origin: string): string {
   return `${(origin ?? '').replace(/\/+$/, '')}${marketLink(assetId)}`
 }
 
-/** `/?w=Forex&screen=Oanda` — a link to one screen of one workspace. */
-export function screenLink(workspaceName: string, screenName?: string | null): string {
+/** `/?w=Forex&screen=Oanda` — a link to one screen of one workspace, optionally
+ *  focused on one widget (`&widget=Chart`). */
+export function screenLink(
+  workspaceName: string,
+  screenName?: string | null,
+  widget?: string | null
+): string {
   const params = new URLSearchParams()
   params.set(WORKSPACE_KEY, nameParam(workspaceName))
   if (screenName) params.set(SCREEN_KEY, nameParam(screenName))
+  if (widget) params.set('widget', nameParam(widget))
   // URLSearchParams encodes spaces as '+', which is correct in a query string and
   // reads better than %20 in a link someone is going to paste into a chat.
   return `/?${params.toString()}`
@@ -307,4 +357,13 @@ export function screenLink(workspaceName: string, screenName?: string | null): s
  *  surface, optionally focused. */
 export function surfaceLink(key: SurfaceKey, sub?: string | null): string {
   return sub ? `/?${key}=${encodeURIComponent(sub)}` : `/?${key}`
+}
+
+/** `/?marketplace=widget&q=binance` — a link to a catalogue SEARCH, which is how
+ *  someone recommends a shelf rather than a single thing. */
+export function marketSearchLink(kind: string, search?: string | null): string {
+  const params = new URLSearchParams()
+  params.set('marketplace', kind)
+  if (search) params.set(SEARCH_KEY, search)
+  return `/?${params.toString()}`
 }
