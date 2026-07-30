@@ -233,7 +233,7 @@
       "save": "Guardar y generar"
     },
     "tabs": {
-      "prompt": "Instrucción",
+      "prompt": "Constructor",
       "code": "Código",
       "links": "Enlaces",
       "logs": "Registros"

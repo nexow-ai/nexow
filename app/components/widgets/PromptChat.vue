@@ -308,11 +308,21 @@ async function onShowVersion(versionId?: string) {
  */
 async function scrollToVersionMessage(versionId: string): Promise<boolean> {
   const messageId = buildMessageByVersion.value.get(versionId)
-  if (!messageId) return false
+  const thread = threadEl.value
+  if (!messageId || !thread) return false
   await nextTick()
-  const el = threadEl.value?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`)
+  // Scanned rather than matched with a `[data-message-id="…"]` selector: that needs
+  // CSS.escape to be safe against an arbitrary id, and CSS is a browser global the
+  // test DOM does not reliably provide.
+  const el = Array.from(thread.querySelectorAll('[data-message-id]'))
+    .find((node) => node.getAttribute('data-message-id') === messageId) as HTMLElement | undefined
   if (!el) return false
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  // Scroll the THREAD, not the page: this panel lives inside a widget box on a
+  // canvas, and scrollIntoView would drag the whole canvas to reach a bubble.
+  if (typeof el.getBoundingClientRect === 'function' && typeof thread.scrollTo === 'function') {
+    const offset = el.getBoundingClientRect().top - thread.getBoundingClientRect().top
+    thread.scrollTo({ top: thread.scrollTop + offset - thread.clientHeight / 3, behavior: 'smooth' })
+  }
   // Re-arm rather than stack: clicking several nodes quickly should leave exactly
   // one bubble ringed, not race a stale timer into clearing the newest one.
   if (flashTimer) clearTimeout(flashTimer)
@@ -321,15 +331,29 @@ async function scrollToVersionMessage(versionId: string): Promise<boolean> {
   return true
 }
 
-/** Timeline rail click: load that version's code (make it the widget's active
- *  version) WITHOUT leaving the conversation, and — when this thread is the one
- *  that built it — walk the transcript back to the message that did.
+/**
+ * Rail click on a version THIS thread built: walk the transcript back to the turn
+ * that produced it.
  *
- *  Both, because they are the same intent: "show me this version". Loading answers
- *  it in the widget, scrolling answers it in the conversation. The inline "Widget
- *  updated" chip remains the affordance that jumps to the RENDERED widget. */
+ * Deliberately does not also load the code. "Show me this version" has two honest
+ * answers and they belong to different controls: the rail answers it in the
+ * conversation, and the "Built …" chip on the message it lands you at answers it in
+ * the widget. Doing both would silently swap the running widget out from under a
+ * user who only wanted to reread what they asked for.
+ *
+ * Falls back to loading when the message turns out to be gone — the rail only
+ * offers the jump when it can be honoured, but the thread can change under it.
+ */
+async function onJumpToVersion(versionId: string) {
+  if (!(await scrollToVersionMessage(versionId))) await onLoadVersion(versionId)
+}
+
+/** Timeline rail click on any other version — installed from the marketplace,
+ *  committed by someone else, or one whose turn has left the thread: load that
+ *  version's code (make it the widget's active version) WITHOUT leaving the
+ *  conversation. The inline "Widget updated" chip remains the affordance that jumps
+ *  to the RENDERED widget. */
 async function onLoadVersion(versionId: string) {
-  if (ownsChat.value) void scrollToVersionMessage(versionId)
   if (versionId === activeVersionId.value) return
   // Local history is pruned, so a rail node can outlive the version it points at.
   const restored = await chat.restore(versionId)
@@ -676,7 +700,9 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
 <template>
   <div ref="rootEl" class="flex h-full min-h-0 flex-col gap-2">
-    <div class="flex min-h-0 flex-1 gap-1.5">
+    <!-- Named container so the version rail can shrink itself when the conversation
+         beside it runs out of room (a widget box is resizable down to very little). -->
+    <div class="chat-row flex min-h-0 flex-1 gap-1.5">
       <!-- Conversation + composer -->
       <div class="flex min-w-0 flex-1 flex-col gap-2">
         <!-- Thread -->
@@ -1104,15 +1130,16 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
       </div>
 
       <!-- Version timeline: every build as a node on a rail, newest at the top, each
-           stamped with when it landed and who committed it. Clicking one loads that
-           version's code without leaving the chat, and — when this thread is the one
-           that built it — scrolls back to the message that did. -->
+           stamped with when it landed and who committed it. Clicking one scrolls back
+           to the message that built it when this thread is the one that did, and
+           otherwise loads that version's code without leaving the chat. -->
       <WidgetsVersionRail
         v-if="history.length"
         :history="history"
         :active-version-id="activeVersionId"
         :jumpable-ids="jumpableVersionIds"
         @select="onLoadVersion"
+        @jump="onJumpToVersion"
       />
     </div>
 
@@ -1151,6 +1178,12 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   to {
     opacity: 0;
   }
+}
+
+/* Inline-size only: the row's width is handed down by the panel, but its HEIGHT is
+   still negotiated with the composer below it, which block containment would break. */
+.chat-row {
+  container: widget-chat / inline-size;
 }
 
 /* Where a rail jump landed. A ring rather than a background wash: it has to read on

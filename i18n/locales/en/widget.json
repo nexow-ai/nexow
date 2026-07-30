@@ -233,7 +233,7 @@
       "save": "Save & generate"
     },
     "tabs": {
-      "prompt": "Prompt",
+      "prompt": "Builder",
       "code": "Code",
       "links": "Links",
       "logs": "Logs"

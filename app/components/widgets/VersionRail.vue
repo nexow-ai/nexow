@@ -10,20 +10,24 @@ import { formatTokens, totalTokens } from '~/codegen/usage'
 // once open, ate the conversation's remaining room. A rail costs ~44px, is always
 // on, and reads as what it is: a commit line you can jump around.
 //
-// Clicking a node LOADS that version (it becomes the widget's active code) and
-// leaves the user in the chat; the loaded node stays marked, so the rail always
-// answers "which version am I looking at".
-//
 // Each node carries the two facts that make a commit line readable at a glance:
 // WHEN it landed and WHO committed it. Both come off the version's immutable
 // provenance stamp rather than a live join, so a rename never rewrites history and
 // an installed widget keeps showing the author who actually wrote that build.
 //
-// `jumpableIds` marks the versions whose originating chat turn is still in THIS
-// thread and belongs to the viewer; clicking those also walks the transcript back to
-// the message that produced them. The host decides membership (it is the side that
-// knows the account and the messages) — the rail only renders the affordance, so a
-// node never advertises a jump that would land nowhere.
+// Clicking a node has two destinations, and `jumpableIds` picks between them:
+//  · a version whose originating chat turn is still in THIS thread and belongs to
+//    the viewer → `jump`, which walks the transcript back to the message that built
+//    it. The rail is then an index into the conversation.
+//  · anything else — installed from the marketplace, committed by someone else, or
+//    a turn the thread no longer holds → `select`, which LOADS that version as the
+//    widget's active code. That is what the rail always did, and it is the only
+//    thing a node CAN do when the message behind it isn't here.
+// Either way the user stays in the chat, and the loaded node stays marked, so the
+// rail still answers "which version am I looking at".
+//
+// The HOST decides jumpability — it is the side that knows the account and the
+// messages — so a node never advertises a jump that would land nowhere.
 const props = withDefaults(
   defineProps<{
     history: WidgetVersion[]
@@ -33,20 +37,42 @@ const props = withDefaults(
   { jumpableIds: () => [] }
 )
 
-const emit = defineEmits<{ select: [versionId: string] }>()
+const emit = defineEmits<{ select: [versionId: string]; jump: [versionId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
 /** Set lookup: history can be long and this is read once per node per render. */
 const jumpable = computed(() => new Set(props.jumpableIds))
 
+/** One click, two destinations. A version this thread built goes to the turn that
+ *  built it; anything else falls back to loading the code, which is the only thing
+ *  a node CAN do when the message behind it isn't here (installed copy, pruned
+ *  thread, someone else's commit). */
+function onNodeClick(v: WidgetVersion) {
+  // Branched, not `emit(cond ? 'jump' : 'select', …)`: a typed emit resolves its
+  // payload from a literal event name, and a union of names matches no overload.
+  if (jumpable.value.has(v.id)) emit('jump', v.id)
+  else emit('select', v.id)
+}
+
 /** Human version number: history is newest-first, so the top node is the highest. */
 function versionNumber(index: number): number {
   return props.history.length - index
 }
 
-/** `Jul 30, 14:02` — the date AND the time, so a rail spanning several days does
- *  not show four nodes that all claim to be "14:02". */
+/** The date AND the time, so a rail spanning several days does not show four nodes
+ *  that all claim to be "14:02". Rendered as two spans rather than one formatted
+ *  string because a narrow panel stacks them (see the container query) — which CSS
+ *  can only do to elements it can address. */
+function dayStamp(ts: number): string {
+  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
+function clockStamp(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+/** `Jul 30, 14:02` — the same two facts joined, for the tooltip. */
 function stamp(ts: number): string {
   return new Date(ts).toLocaleString([], {
     month: 'short',
@@ -108,13 +134,16 @@ function labelFor(v: WidgetVersion, index: number): string {
           }"
           :aria-current="v.id === activeVersionId ? 'true' : undefined"
           :aria-label="labelFor(v, i)"
-          @click="emit('select', v.id)"
+          @click="onNodeClick(v)"
         >
           <span class="version-node-gutter">
             <span class="version-node-dot">{{ versionNumber(i) }}</span>
           </span>
           <span class="version-node-meta">
-            <span class="version-node-time">{{ stamp(v.createdAt) }}</span>
+            <span class="version-node-time">
+              <span class="version-node-day">{{ dayStamp(v.createdAt) }}</span>
+              <span class="version-node-clock">{{ clockStamp(v.createdAt) }}</span>
+            </span>
             <span v-if="authorHandle(v)" class="version-node-author">@{{ authorHandle(v) }}</span>
           </span>
           <UIcon
@@ -251,6 +280,8 @@ function labelFor(v: WidgetVersion, index: number): string {
 }
 
 .version-node-time {
+  display: flex;
+  gap: 0.25rem;
   font-size: 9px;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
@@ -305,5 +336,25 @@ function labelFor(v: WidgetVersion, index: number): string {
 .version-node--active .version-node-author {
   color: var(--ui-primary);
   opacity: 0.8;
+}
+
+/* A widget box can be dragged narrow, and a 6.75rem rail beside a 12rem conversation
+   is the rail winning an argument it should lose. Below that, the stamp stacks and
+   the handle retreats into the tooltip — nothing is lost, it is just one hover away.
+   Keyed to the chat row (PromptChat marks it a container), because what matters is
+   how much room the CONVERSATION has, which the rail's own fixed width can't say. */
+@container widget-chat (max-width: 22rem) {
+  .version-rail {
+    width: 4.15rem;
+  }
+
+  .version-node-time {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .version-node-author {
+    display: none;
+  }
 }
 </style>
