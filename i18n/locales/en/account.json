@@ -999,6 +999,9 @@
       "comment": "Comment",
       "sendSticker": "Send {name} sticker",
       "viewersOnline": "{count} online | {count} online",
+      "liveHere": "{count} here · react | {count} here · react",
+      "liveReact": "React here",
+      "liveSignIn": "Sign in to react",
       "contextMenu": {
         "title": "Leave your mark",
         "copyLink": "Copy profile link"

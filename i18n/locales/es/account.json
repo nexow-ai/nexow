@@ -999,6 +999,9 @@
       "comment": "Comentar",
       "sendSticker": "Enviar sticker {name}",
       "viewersOnline": "{count} en línea | {count} en línea",
+      "liveHere": "{count} aquí · reacciona | {count} aquí · reacciona",
+      "liveReact": "Reacciona aquí",
+      "liveSignIn": "Inicia sesión para reaccionar",
       "contextMenu": {
         "title": "Deja tu huella",
         "copyLink": "Copiar enlace del perfil"
