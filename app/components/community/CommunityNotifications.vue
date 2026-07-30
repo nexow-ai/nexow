@@ -2,8 +2,10 @@
 // The notifications inbox (auth-only). Reads the shared singleton store; the panel
 // owns loading + realtime. Rows are actionable: like/comment/mention/reply open
 // the post (marking the row read on the way), follow opens the actor's profile
-// (in-panel peek on the dashboard). Each row deletes on hover; the header can
-// mark-all-read or clear the whole inbox (two-step confirm, no modal).
+// (in-panel peek on the dashboard), and a connection request opens Community →
+// You → Requests, where the note and the Accept/Decline buttons live. Each row
+// deletes on hover; the header can mark-all-read or clear the whole inbox
+// (two-step confirm, no modal).
 import type { CommunityNotification } from '~/types/profileFeed'
 import { publicPostPath } from '~/utils/community/postUrl'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
@@ -33,12 +35,21 @@ function iconFor(type: CommunityNotification['type']): string {
   if (type === 'reply') return 'i-lucide-reply'
   if (type === 'mention') return 'i-lucide-at-sign'
   if (type === 'install') return 'i-lucide-package-plus'
+  if (type === 'connection_request') return 'i-lucide-user-round-plus'
+  if (type === 'connection_accepted') return 'i-lucide-handshake'
   return 'i-lucide-user-plus'
 }
 
-// Post-scoped notifications open the post; follows open the actor's profile.
+// Post-scoped notifications open the post; a pending connection request opens
+// the Requests tab (the only place it can be answered); everything else opens
+// the actor's profile.
 function onRowClick(n: CommunityNotification) {
   void markOneRead(n)
+  if (n.type === 'connection_request') {
+    openCommunityTab('you')
+    emit('close')
+    return
+  }
   if (n.post_id) {
     modalPostId.value = n.post_id
     return
