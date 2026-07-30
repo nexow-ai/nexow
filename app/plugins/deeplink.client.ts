@@ -20,7 +20,9 @@
 // anyone can interact with the page.
 //
 // It replaced a one-shot `?panel=<id>` reader, whose form still works — readDeepLink
-// folds it into the same result and the writer rewrites it into the bare key.
+// folds it into the same result and the writer rewrites it into the bare key — and
+// absorbed the separate `?signup` plugin, which was a second thing rewriting the
+// same query string on the same route.
 import { bindDeepLinks } from '~/composables/ui-chrome/useDeepLinks'
 
 export default defineNuxtPlugin((nuxtApp) => {
