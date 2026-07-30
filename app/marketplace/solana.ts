@@ -18,12 +18,15 @@
 // not this app — is the thing holding keys and broadcasting.
 //
 // MOBILE. A phone browser has no extension to inject a provider, so on a phone none
-// of the above exists — which used to mean the whole marketplace dead-ended at a
-// "Get Phantom" link that installs an app the page then still can't talk to. The way
-// out is Phantom's `browse` universal link: it reopens a URL inside Phantom's own
-// in-app browser, and THAT browser injects the provider exactly as the extension
-// does on a desktop. So mobile is not a second payment protocol — it is a hand-off,
-// after which every function in this file works unchanged.
+// of the above exists. There are two answers and the app offers both:
+//
+//   * the DEEP LINK (app/marketplace/phantomLink.ts) — the phone's own browser stays
+//     where it is, and the transaction built here travels to the Phantom app and
+//     comes back signed. `buildUsdcTransfer` is shared by both paths precisely so
+//     the bytes a phone signs are the bytes an extension signs.
+//   * the HAND-OFF (`phantomBrowseUrl`) — reopen the page inside Phantom's own
+//     in-app browser, which injects a provider exactly as the extension does, after
+//     which every function in this file works unchanged.
 
 import { orderMemo, toBaseUnits, USDC_DECIMALS, MEMO_PROGRAM_ID } from '~/marketplace/usdc'
 
@@ -68,7 +71,11 @@ interface PhantomWindow {
 /** Phantom's provider, or null when the extension isn't there. `window.phantom.solana`
  *  is preferred: `window.solana` is a legacy alias other wallets also claim. */
 export function phantomProvider(): PhantomProvider | null {
-  if (!import.meta.client) return null
+  // `import.meta.client` says this bundle is the browser one, NOT that a window is
+  // there to read right now: a timer can still fire after the document it belonged to
+  // is gone. Asking for the object itself is the only check that is true whenever it
+  // is asked.
+  if (!import.meta.client || typeof window === 'undefined') return null
   const w = window as unknown as PhantomWindow
   const injected = w.phantom?.solana ?? w.solana
   return injected?.isPhantom ? injected : null
@@ -132,6 +139,14 @@ export function waitForPhantom(timeoutMs = 3000): Promise<PhantomProvider | null
   return new Promise((resolve) => {
     const started = Date.now()
     const timer = setInterval(() => {
+      // A poll that outlives its page is not merely wasteful — it is a timer reaching
+      // for a document that no longer exists. Give up the moment there is nothing
+      // left to look at.
+      if (typeof window === 'undefined') {
+        clearInterval(timer)
+        resolve(null)
+        return
+      }
       const provider = phantomProvider()
       if (provider || Date.now() - started >= timeoutMs) {
         clearInterval(timer)
@@ -260,6 +275,35 @@ export function base58(bytes: Uint8Array): string {
   return out || '1'
 }
 
+/**
+ * base58 → bytes, the other half of the round trip.
+ *
+ * Needed since the mobile hand-off started speaking Phantom's deep-link protocol:
+ * everything that comes back from the wallet — its encryption key, the nonce, the
+ * encrypted payload — arrives base58-encoded in a query string, and none of it can
+ * be read without this. Throws rather than returning garbage on a bad character,
+ * because a mangled payload must fail loudly, not decrypt to nonsense.
+ */
+export function base58Decode(text: string): Uint8Array {
+  let value = 0n
+  for (const char of text) {
+    const index = BASE58_ALPHABET.indexOf(char)
+    if (index < 0) throw new PayError('failed', `invalid base58 character: ${char}`)
+    value = value * 58n + BigInt(index)
+  }
+
+  const bytes: number[] = []
+  while (value > 0n) {
+    bytes.unshift(Number(value & 0xffn))
+    value >>= 8n
+  }
+  for (const char of text) {
+    if (char !== '1') break
+    bytes.unshift(0)
+  }
+  return Uint8Array.from(bytes)
+}
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
@@ -289,18 +333,21 @@ export interface PayInput {
 }
 
 /**
- * Move `amount` USDC from the connected wallet to `sellerWallet` and return the
- * transaction signature.
+ * Build the USDC transfer, ready to sign, from `payer`.
  *
  * The transaction is three instructions at most: create the seller's USDC account
  * if they have never held any (the buyer pays that ~0.002 SOL rent — it is the only
  * way a first-time seller can be paid at all), the checked transfer itself, and the
  * memo carrying the order id.
+ *
+ * Building is separated from signing because there are now two ways to sign it and
+ * exactly one right way to build it. The extension hands the object straight to an
+ * injected provider; a phone with no provider sends the SAME bytes to the Phantom
+ * app over a deep link. A second copy of this assembly is a second place for the
+ * memo, the mint or the decimals to drift — and every one of those drifts is a
+ * payment the server then refuses to match to its order.
  */
-export async function payWithPhantom(input: PayInput): Promise<string> {
-  const provider = phantomProvider()
-  if (!provider) throw new PayError('noWallet')
-
+async function buildUsdcTransfer(input: PayInput, payer: string) {
   // `buffer` is imported explicitly rather than leaning on a global: Vite does not
   // polyfill Node globals, and the memo instruction needs real bytes.
   const [{ Connection, PublicKey, Transaction, TransactionInstruction }, splToken, { Buffer }] =
@@ -316,10 +363,7 @@ export async function payWithPhantom(input: PayInput): Promise<string> {
     createTransferCheckedInstruction
   } = splToken
 
-  const address = await connectPhantom()
-  if (!address) throw new PayError('rejected')
-
-  const buyer = new PublicKey(address)
+  const buyer = new PublicKey(payer)
   const seller = new PublicKey(input.sellerWallet)
   const mint = new PublicKey(input.mint)
   const units = toBaseUnits(input.amount)
@@ -386,6 +430,26 @@ export async function payWithPhantom(input: PayInput): Promise<string> {
     throw new PayError('network')
   }
 
+  return tx
+}
+
+/**
+ * Move `amount` USDC from the connected wallet to `sellerWallet` and return the
+ * transaction signature.
+ *
+ * This is the injected-provider path — a desktop extension, or Phantom's own
+ * in-app browser. Phantom submits the transaction itself, so the wallet, not this
+ * app, is the thing holding keys and broadcasting.
+ */
+export async function payWithPhantom(input: PayInput): Promise<string> {
+  const provider = phantomProvider()
+  if (!provider) throw new PayError('noWallet')
+
+  const address = await connectPhantom()
+  if (!address) throw new PayError('rejected')
+
+  const tx = await buildUsdcTransfer(input, address)
+
   try {
     const { signature } = await provider.signAndSendTransaction(tx)
     return signature
@@ -394,4 +458,18 @@ export async function payWithPhantom(input: PayInput): Promise<string> {
     if (/insufficient/i.test(errorText(err))) throw new PayError('insufficient')
     throw new PayError('failed', errorText(err))
   }
+}
+
+/**
+ * The same transfer, serialized unsigned and base58-encoded.
+ *
+ * This is what a phone sends to the Phantom app when there is no provider to call:
+ * Phantom's deep-link protocol takes a serialized transaction, signs it, submits it
+ * and hands the signature back through a redirect. Signatures are deliberately not
+ * required at serialization time — the whole point is that nothing here can sign.
+ */
+export async function buildTransferForLink(input: PayInput, payer: string): Promise<string> {
+  const tx = await buildUsdcTransfer(input, payer)
+  const bytes = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
+  return base58(new Uint8Array(bytes))
 }

@@ -12,9 +12,24 @@
 // first verification attempt: if the tab closes, the network drops, or verification
 // needs retrying tomorrow, `resumable()` finds the receipt and the dialog offers to
 // finish the purchase instead of asking for money again.
+//
+// That property is also what makes the PHONE path work. With no provider to call, the
+// payment leaves for the Phantom app and this page stops existing; what comes back is
+// a cold load carrying a signature, which the return plugin writes straight into the
+// same receipt store. From here on the two paths are identical — `start()` reopens the
+// order, finds the receipt, and settles it. There is no separate mobile state machine,
+// because "the wallet signed and we haven't settled yet" was already a state this had
+// to survive.
 
 import type { Database } from '~/types/database.types'
 import { PayError, payWithPhantom } from '~/marketplace/solana'
+import {
+  forgetReceipt,
+  readReceipts,
+  receiptFor,
+  rememberReceipt,
+  type PendingReceipt
+} from '~/marketplace/receipts'
 import type { AssetKind } from '~/marketplace/assetTypes'
 
 export type CheckoutStep = 'idle' | 'quote' | 'paying' | 'verifying' | 'installing' | 'done' | 'error'
@@ -34,55 +49,10 @@ export interface CheckoutQuote {
   rootId: string
 }
 
-/** A payment that was signed but whose settlement never completed. */
-export interface PendingReceipt {
-  orderId: string
-  assetId: string
-  signature: string
-  title: string
-  at: number
-}
-
-const RECEIPTS_KEY = 'nexow-marketplace-receipts'
-/** How long a stranded receipt stays worth resuming (a signature stays valid on
- *  chain forever — this only bounds how long the UI keeps offering it). */
-const RECEIPT_TTL_MS = 30 * 24 * 60 * 60 * 1000
-
-function readReceipts(): PendingReceipt[] {
-  if (!import.meta.client) return []
-  try {
-    const raw = JSON.parse(localStorage.getItem(RECEIPTS_KEY) ?? '[]') as unknown
-    if (!Array.isArray(raw)) return []
-    const now = Date.now()
-    return raw.filter(
-      (r): r is PendingReceipt =>
-        !!r
-        && typeof r === 'object'
-        && typeof (r as PendingReceipt).orderId === 'string'
-        && typeof (r as PendingReceipt).signature === 'string'
-        && now - ((r as PendingReceipt).at ?? 0) < RECEIPT_TTL_MS
-    )
-  } catch {
-    return []
-  }
-}
-
-function writeReceipts(list: PendingReceipt[]) {
-  if (!import.meta.client) return
-  try {
-    localStorage.setItem(RECEIPTS_KEY, JSON.stringify(list.slice(-20)))
-  } catch {
-    // A full or blocked storage must not abort a payment in flight.
-  }
-}
-
-function rememberReceipt(receipt: PendingReceipt) {
-  writeReceipts([...readReceipts().filter((r) => r.orderId !== receipt.orderId), receipt])
-}
-
-function forgetReceipt(orderId: string) {
-  writeReceipts(readReceipts().filter((r) => r.orderId !== orderId))
-}
+/** Re-exported so the surfaces that show stranded payments keep one import. The store
+ *  itself lives in `app/marketplace/receipts.ts`, because the mobile return plugin
+ *  writes to it from a cold page load with no composable in sight. */
+export type { PendingReceipt }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -152,8 +122,9 @@ export function useMarketplaceCheckout() {
       return false
     }
     // A payment for this exact order may already be out there (closed tab, failed
-    // verification). Pick it up rather than quoting a second one.
-    const receipt = readReceipts().find((r) => r.orderId === quote.value!.orderId)
+    // verification, or a phone that has just come back from the Phantom app). Pick it
+    // up rather than quoting a second one.
+    const receipt = receiptFor(quote.value.orderId)
     if (receipt) {
       signature.value = receipt.signature
       return await settle()
@@ -165,6 +136,12 @@ export function useMarketplaceCheckout() {
    * Ask the wallet to pay the open quote, then settle it. The signature is
    * persisted the moment it exists — everything after that point is retryable
    * without spending anything again.
+   *
+   * On a phone there is no wallet in this browser to ask, so the request leaves for
+   * the Phantom app instead and this function does not return in any meaningful
+   * sense: the page is on its way out, and the signature arrives on the load that
+   * comes back (which the return plugin has already banked as a receipt). The dialog
+   * stays in `paying` for the moment before the app switch.
    */
   async function pay(): Promise<boolean> {
     const current = quote.value
@@ -172,6 +149,24 @@ export function useMarketplaceCheckout() {
     error.value = null
     step.value = 'paying'
     const chain = await wallet.loadChain()
+
+    // `canLink` already means "no provider here, but the app is reachable".
+    if (wallet.canLink.value) {
+      try {
+        await wallet.payViaLink({
+          orderId: current.orderId,
+          assetId: current.assetId,
+          title: current.title,
+          sellerWallet: current.sellerWallet,
+          amount: current.amountUsdc,
+          mint: chain.usdcMint
+        })
+      } catch (err) {
+        fail(err instanceof PayError ? err.code : 'failed')
+      }
+      return false
+    }
+
     try {
       const sig = await payWithPhantom({
         sellerWallet: current.sellerWallet,

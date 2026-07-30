@@ -166,6 +166,40 @@ function buy() {
   checkoutOpen.value = true
 }
 
+// Coming back from the Phantom app on a phone.
+//
+// A deep-link payment leaves this browser entirely and returns as a COLD LOAD on
+// `/?market=<asset>`, so nothing about "a purchase was in progress" survives except
+// the reply in the query string — which the return plugin has already decrypted and
+// banked as a receipt. Reopening the checkout is therefore all that is left to do:
+// it re-quotes the same order, finds that receipt and settles it. Somebody who has
+// just approved a payment must land on the thing they bought, not on a page that
+// looks exactly as it did before they paid.
+watch(
+  () => wallet.linkReturn.value,
+  (returned) => {
+    if (!returned) return
+    // A payment coming back, or trip one of two: a phone that had never linked has to
+    // connect before Phantom will sign anything, and `resume` is what says that
+    // connection was on its way to a purchase. Anything else belongs to another
+    // surface and is left alone.
+    const mine = returned.action === 'pay'
+      || (returned.action === 'connect' && returned.intent?.resume === 'pay')
+    if (!mine) return
+    wallet.linkReturn.value = null
+    if (returned.error) {
+      // A dismissed approval sheet is a normal outcome, not a failure to shout about.
+      notify({
+        level: returned.error === 'rejected' ? 'info' : 'error',
+        title: t(`marketplace.buy.errors.${returned.error}`, t('marketplace.buy.errors.failed'))
+      })
+      return
+    }
+    checkoutOpen.value = true
+  },
+  { immediate: true }
+)
+
 /** Settled: nobody pays 20 USDC to then hunt for an Add button. */
 async function onPurchased() {
   await refresh()

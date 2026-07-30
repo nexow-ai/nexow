@@ -75,14 +75,25 @@ const hint = computed(() => {
   if (props.hint) return props.hint
   if (props.quiet || shown.value) return ''
   if (wallet.installed.value) return t('marketplace.wallet.connectHint')
-  return wallet.canHandOff.value
-    ? t('marketplace.wallet.openInPhantomHint')
+  return wallet.canLink.value
+    ? t('marketplace.wallet.linkHint')
     : t('marketplace.wallet.installHint')
 })
 
 const explorer = computed(() =>
   shown.value ? explorerAddressUrl(shown.value, wallet.chain.value.cluster) : null
 )
+
+/**
+ * Where the connect control goes.
+ *
+ * With an address to name, the row is INFORMATION and the control is a quiet
+ * "Change" beside it. With no address, the row is a REQUEST — nothing below it can
+ * be completed until a wallet is attached — so the button becomes the row's own
+ * full-width line instead of a 90px chip squeezed against the right edge, where it
+ * competed with the label for the last of the space and lost on a narrow panel.
+ */
+const asksForWallet = computed(() => !shown.value && !wallet.connected.value)
 
 /** Connect failures that are worth a line. A cancelled popup is a normal outcome and
  *  the button is right there, so it says so quietly rather than in red. */
@@ -94,9 +105,19 @@ const errorText = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5 rounded-lg border border-default bg-elevated/30 p-2.5">
-    <div class="flex items-center gap-2">
-      <UiPhantomMark :size="16" :mono="!wallet.installed.value && !wallet.canHandOff.value" />
+  <div
+    class="flex flex-col gap-2 rounded-xl border p-3 transition-colors"
+    :class="asksForWallet ? 'border-primary/25 bg-primary/5' : 'border-default bg-elevated/30'"
+  >
+    <div class="flex items-center gap-2.5">
+      <!-- The mark carries the state: lit once there is an address, greyed out only
+           where no wallet can be reached at all. -->
+      <span
+        class="flex size-8 shrink-0 items-center justify-center rounded-lg"
+        :class="shown ? 'bg-primary/10' : 'bg-elevated/60'"
+      >
+        <UiPhantomMark :size="17" :mono="!shown && !wallet.installed.value && !wallet.canLink.value" />
+      </span>
       <div class="min-w-0 flex-1">
         <p class="text-[11px] font-medium text-muted">{{ props.label }}</p>
         <p v-if="shown" class="flex items-center gap-1 truncate font-mono text-[12px] text-highlighted">
@@ -113,6 +134,7 @@ const errorText = computed(() =>
         <p v-else class="truncate text-[12px] text-dimmed">{{ t('marketplace.wallet.notConnected') }}</p>
       </div>
       <MarketplaceWalletButton
+        v-if="!asksForWallet"
         class="shrink-0"
         :allow-change="props.allowChange"
         :disabled="props.disabled"
@@ -120,7 +142,37 @@ const errorText = computed(() =>
       />
     </div>
 
+    <!-- Nothing attached yet: the way forward gets the whole width, and reads the
+         same on a phone as on a desktop. -->
+    <MarketplaceWalletButton
+      v-if="asksForWallet"
+      block
+      size="sm"
+      variant="solid"
+      :allow-change="props.allowChange"
+      :disabled="props.disabled"
+      @connected="(address: string) => emit('connected', address)"
+    />
+
     <p v-if="hint" class="text-[11px] leading-4 text-dimmed">{{ hint }}</p>
+
+    <!-- The other way in on a phone. The deep link above is the better default —
+         the session, the sign-in and the tabs all stay where they are — but some
+         people would simply rather browse from inside the wallet, and this is the
+         only route for anyone whose Nexow sign-in already lives there. Offered as a
+         quiet second option rather than a rival to the primary button. -->
+    <template v-if="!wallet.connected.value && wallet.canHandOff.value">
+      <a
+        :href="wallet.handOffUrl.value"
+        class="flex items-center gap-1 self-start text-[11px] font-medium text-muted transition-colors hover:text-highlighted"
+      >
+        <UIcon name="i-lucide-external-link" class="size-3" />
+        {{ t('marketplace.wallet.openInPhantom') }}
+      </a>
+      <!-- Its one cost, said before it is paid: Phantom's browser has its own
+           storage, so the Nexow session over there is a different session. -->
+      <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.wallet.openInPhantomHint') }}</p>
+    </template>
 
     <p v-if="errorText" class="text-[11px] leading-4 text-warning">{{ errorText }}</p>
   </div>

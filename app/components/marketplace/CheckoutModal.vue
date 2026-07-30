@@ -47,15 +47,22 @@ const { step, quote, error, signature, busy, paidButUnverified } = checkout
 const price = computed(() => quote.value?.amountUsdc ?? props.priceUsdc)
 
 watch(
-  () => props.open,
-  async (open) => {
+  // The asset id is watched alongside `open` because it can arrive AFTER the dialog
+  // does. A phone coming back from the Phantom app reopens the checkout on a cold
+  // load, while the listing behind it is still being fetched — waiting only on
+  // `open` there means the order is never quoted, and a payment that already
+  // happened never gets settled.
+  () => [props.open, props.assetId] as const,
+  async ([open, assetId], previous) => {
     if (!open) {
       checkout.reset()
       return
     }
+    // Reopening with the same asset must not re-quote over a purchase in flight.
+    if (previous?.[0] && previous[1] === assetId) return
     void wallet.restore()
     await wallet.loadChain()
-    if (props.assetId) await checkout.start(props.assetId)
+    if (assetId) await checkout.start(assetId)
   },
   { immediate: true }
 )
@@ -68,6 +75,16 @@ watch(step, (value) => {
 const explorer = computed(() =>
   signature.value ? explorerTxUrl(signature.value, wallet.chain.value.cluster) : null
 )
+
+/**
+ * Can this browser actually move money?
+ *
+ * True with a provider to call, and true on a phone that can reach the Phantom app —
+ * the payment leaves through the address bar there rather than through a function
+ * call, but it is a payment either way. Gating on `installed` alone is what used to
+ * leave every phone looking at a permanently disabled Pay button.
+ */
+const canPay = computed(() => wallet.installed.value || wallet.canLink.value)
 
 /** Which line the progress rail highlights. */
 const stage = computed<'connect' | 'pay' | 'verify' | 'done'>(() => {
@@ -249,11 +266,12 @@ function close() {
             :loading="busy"
             @click="checkout.settle()"
           />
-          <!-- Nothing in this browser can sign, so Pay would be permanently
-               disabled. Offer the thing that changes that instead — on a phone
-               that is a hand-off to Phantom's browser, not an install link. -->
+          <!-- Nothing can sign here and nothing can be reached that would, so Pay
+               would be permanently disabled. Offer the thing that changes that
+               instead: the extension on a desktop, the Phantom app on a phone —
+               never an install link a phone browser could not use. -->
           <MarketplaceWalletButton
-            v-else-if="!wallet.installed.value"
+            v-else-if="!canPay"
             size="md"
             variant="solid"
             :allow-change="false"

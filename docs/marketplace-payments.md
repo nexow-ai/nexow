@@ -165,8 +165,14 @@ knows the four situations a viewer can be in:
 | --- | --- |
 | connected | **Change** — hand it back, pick another account |
 | provider injected | **Connect Phantom** — one click, nothing to type |
-| phone, no provider | **Open in Phantom** — the hand-off (below) |
+| phone, no provider | **Connect Phantom** — same button, reaches the app (below) |
 | desktop, no provider | **Get Phantom** — install the extension |
+
+A phone deliberately gets the *same label and the same button* as a desktop:
+connecting is the same act, and `wallet.connect()` already knows whether it has a
+provider to call or an app to leave for. Anything that pays or signs must gate on
+**`installed || canLink`**, never on `installed` alone — that is exactly what left
+every phone looking at a permanently disabled *Pay*.
 
 Connecting is the path; **typing an address is the escape hatch**, folded behind
 *Enter an address by hand* in the share and reprice dialogs. It still exists — a
@@ -182,27 +188,64 @@ Android, so "install Phantom" is advice that leads nowhere: the app installs and
 page still cannot talk to it. The marketplace used to end there on every phone — a
 disabled *Pay* button and a link to a Chrome extension store.
 
-The way through is Phantom's `browse` universal link:
+There are two ways through, and both ship.
+
+#### 1 · The deep link (the default)
+
+`app/marketplace/phantomLink.ts` speaks Phantom's universal-link protocol, so the
+phone's **own** browser keeps its tabs and its Nexow session:
+
+```
+this app → phantom.app/ul/v1/<connect | signAndSendTransaction | signMessage>
+                              ?dapp_encryption_public_key&nonce&payload&redirect_link
+        ← redirect_link?phantom=<action>&nonce&data      (encrypted answer)
+```
+
+The payload is encrypted with x25519-xsalsa20-poly1305 (NaCl `box`, via `tweetnacl`)
+between a keypair this browser generates and one Phantom returns on connect — not
+optional and not ours to choose, because a query string travels through the OS,
+browser history and anything watching the redirect, and one of its fields is the
+session token. That x25519 secret is **not** a spending key and cannot sign
+anything, which is why `localStorage` is the right home for it: it has to outlive a
+full page load, and that *is* the mechanism.
+
+Everything else follows from one fact: **the app is not running for the middle
+step.** So whatever must survive is on disk before we leave —
+
+- `rememberIntent` / `takeIntent` — *why* we left. Phantom returns a signature and no
+  idea what it was for; without this, a page coming back from a payment knows money
+  moved and not which order it settled. Consumed exactly once (a reload must never
+  re-settle), 20-minute TTL.
+- `app/marketplace/receipts.ts` — the signature itself. Lifted out of the checkout
+  composable precisely so `plugins/phantom-link.client.ts` can bank a receipt from a
+  cold load with no dialog, no Supabase client and no component in sight, on the same
+  tick it decrypts. After that the mobile and desktop paths are identical:
+  `checkout.start()` re-quotes the same order, finds the receipt, and settles.
+
+There is no separate mobile state machine, because *"the wallet signed and we haven't
+settled yet"* was already a state this had to survive.
+
+Phantom will not sign anything without a session, so buying (or accepting the terms)
+from a phone that has never linked is **two** trips, not one. The connect intent
+carries `resume: 'pay' | 'terms'`, which is what lets the second trip start by
+itself — the listing page reopens its checkout, the seller dialog reopens on the step
+that is now possible. Without it the first trip ends with someone connected, on a
+page that has forgotten what they were doing.
+
+#### 2 · The browse hand-off (the fallback)
 
 ```
 https://phantom.app/ul/browse/<url-encoded current URL>?ref=<url-encoded origin>
 ```
 
-It reopens the page inside **Phantom's own in-app browser**, which injects the
-provider exactly as the extension does on a desktop. So mobile is not a second
-payment protocol to keep correct — it is a hand-off, after which every function in
-`app/marketplace/solana.ts` runs unchanged. The current URL is carried across
-verbatim, and every marketplace surface is addressable (`/?market=<asset-id>`), so
-the buyer lands on the listing they left rather than the home screen. Phantom's
-browser is a separate browser with its own storage, so signing in to Nexow happens
-once inside it.
-
-The full universal-link protocol (`/ul/v1/connect`, `/ul/v1/signAndSendTransaction`)
-is deliberately **not** implemented. It would keep the session in the phone's own
-browser, but at the cost of an x25519 + NaCl-box encryption layer, a new dependency,
-a persisted session token and a redirect state machine that has to survive leaving
-and re-entering the SPA — a second, untestable copy of the payment path for a
-worse outcome than one hand-off.
+Reopens the page inside **Phantom's own in-app browser**, which injects the provider
+exactly as the extension does, after which every function in
+`app/marketplace/solana.ts` runs unchanged. The current URL is carried verbatim and
+every marketplace surface is addressable (`/?market=<asset-id>`), so the buyer lands
+on the listing they left. Its cost is why it is the fallback: Phantom's browser is a
+separate browser with its own storage, so signing in to Nexow happens again inside
+it. Offered as a quiet secondary link under the wallet row, for people who would
+rather browse from inside the wallet — or whose Nexow sign-in already lives there.
 
 ### Detection is state, not a snapshot
 
@@ -278,7 +321,9 @@ they cost is paid only by someone actually at checkout.
 | Phantom + the USDC transfer | `app/marketplace/solana.ts` |
 | Purchase state machine + stranded-receipt recovery | `app/composables/marketplace/useMarketplaceCheckout.ts` |
 | Wallet, shared by seller and buyer surfaces | `app/composables/marketplace/useSolanaWallet.ts` |
-| The one connect control (four states, incl. the mobile hand-off) | `app/components/marketplace/WalletButton.vue`, `app/components/marketplace/WalletRow.vue` |
+| The one connect control (four states, both mobile routes) | `app/components/marketplace/WalletButton.vue`, `app/components/marketplace/WalletRow.vue` |
+| Mobile deep link (encryption, intents, return parsing) | `app/marketplace/phantomLink.ts`, `app/plugins/phantom-link.client.ts` |
+| Stranded-payment receipts (written from a cold load) | `app/marketplace/receipts.ts` |
 | Solana / Phantom brand marks | `app/components/ui/SolanaMark.vue`, `app/components/ui/PhantomMark.vue` |
 | On-chain verification | `server/utils/solana.ts`, `server/api/marketplace/confirm.post.ts` |
 | Agent / theme capture + install | `app/marketplace/agentAssets.ts`, `app/marketplace/themeAssets.ts` |

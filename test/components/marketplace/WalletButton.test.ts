@@ -67,19 +67,18 @@ describe('MarketplaceWalletButton', () => {
     expect(wrapper.find('a').exists()).toBe(false)
   })
 
-  // The bug this whole change exists for.
-  it('hands a phone off to Phantom’s browser instead of an extension store', async () => {
+  // The bug this whole change exists for. A phone gets the SAME button as a desktop —
+  // it just reaches the wallet by leaving for the Phantom app rather than by calling
+  // an injected provider. What it must never get is an extension store.
+  it('offers a phone the same one-click connect, never an extension store', async () => {
     setAgent(IPHONE_UA)
-    history.replaceState({}, '', '/?market=listing-42')
     const wrapper = await mountSuspended(WalletButton)
 
-    expect(wrapper.text()).toContain('Open in Phantom')
+    expect(wrapper.text()).toContain('Connect Phantom')
     expect(wrapper.text()).not.toContain('Get Phantom')
-
-    const href = wrapper.find('a').attributes('href') ?? ''
-    expect(href.startsWith('https://phantom.app/ul/browse/')).toBe(true)
-    // …and it carries the listing across, so the buyer lands where they left.
-    expect(decodeURIComponent(href)).toContain('/?market=listing-42')
+    // Not a link: connecting over a deep link is a navigation this app builds after
+    // reading the cluster, not an href it can render up front.
+    expect(wrapper.find('a').exists()).toBe(false)
   })
 
   it('offers the extension on a desktop, where that really is the answer', async () => {

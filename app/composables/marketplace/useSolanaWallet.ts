@@ -9,6 +9,19 @@
 // is never nagged. The heavy Solana libraries are not loaded by any of this; only an
 // actual payment pulls them in (app/marketplace/solana.ts).
 //
+// There are TWO ways to reach a wallet and this composable is the thing that knows
+// which one this browser has:
+//
+//   * an INJECTED PROVIDER — a desktop extension, or Phantom's own in-app browser.
+//     Connecting and signing are function calls that resolve in place.
+//   * the PHANTOM APP over a deep link — the only option on a phone, where no
+//     browser will ever inject a provider. Requests leave through the address bar
+//     and the answers arrive on a later page load (app/marketplace/phantomLink.ts).
+//
+// Everything above `connect()` is written so callers do not have to care which:
+// `connect()` either resolves with an address or navigates to the wallet, and the
+// address turns up in the same `address` ref either way.
+//
 // Three things this owns beyond the address:
 //
 //   * WHETHER A WALLET IS REACHABLE, as reactive state rather than a snapshot. It was
@@ -21,13 +34,15 @@
 //     listening, this app would keep naming an address the wallet has already left —
 //     as a payout address, which is money.
 //
-//   * THE MOBILE HAND-OFF. No phone browser can inject a provider, so `installed` is
-//     false there for everyone forever, and an install link is the wrong answer. The
-//     right one is `openInPhantom()`, which reopens the current URL inside Phantom's
-//     in-app browser, where everything else here works unchanged.
+//   * THE MOBILE HAND-OFF, still offered as the second answer on a phone:
+//     `openInPhantom()` reopens the current URL inside Phantom's in-app browser,
+//     where an injected provider exists. The deep link is the better default (the
+//     session, the sign-in and the tabs all stay where they are), but the hand-off
+//     is the one that works when someone would rather browse from inside the wallet.
 
 import {
   PayError,
+  buildTransferForLink,
   connectPhantom,
   disconnectPhantom,
   hasPhantom,
@@ -37,6 +52,18 @@ import {
   watchPhantomAccount,
   PHANTOM_INSTALL_URL
 } from '~/marketplace/solana'
+import {
+  clearPhantomLink,
+  connectUrl,
+  phantomLinkAddress,
+  rememberIntent,
+  returnUrl,
+  signAndSendUrl,
+  signMessageUrl,
+  type PhantomIntent,
+  type PhantomReturn
+} from '~/marketplace/phantomLink'
+import { absoluteMarketLink } from '~/deeplink/params'
 
 export interface ChainSettings {
   cluster: 'mainnet-beta' | 'devnet'
@@ -48,6 +75,16 @@ const DEFAULT_CHAIN: ChainSettings = {
   cluster: 'mainnet-beta',
   usdcMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
   currency: 'USDC'
+}
+
+/** What a payment needs to know to travel to the Phantom app and come back. */
+export interface LinkPayInput {
+  orderId: string
+  assetId: string
+  title: string
+  sellerWallet: string
+  amount: number
+  mint: string
 }
 
 export function useSolanaWallet() {
@@ -72,6 +109,9 @@ export function useSolanaWallet() {
   /** …and the provider's listeners are attached exactly once, whenever it turns up —
    *  which may be at boot, three seconds later, or only when a dialog opens. */
   const bound = useState<boolean>('nexow-wallet-bound', () => false)
+  /** The wallet's answer to whatever we last asked it over a deep link, parked here
+   *  by the return plugin for whichever surface is waiting on it. */
+  const linkReturn = useState<PhantomReturn | null>('nexow-phantom-return', () => null)
 
   /** Record that a provider exists and start following what it does. Idempotent, so
    *  every path that might be the one to find it can simply call this. */
@@ -86,16 +126,27 @@ export function useSolanaWallet() {
     wired.value = true
     mobile.value = isMobileBrowser()
     if (hasPhantom()) bindProvider()
-    else void waitForPhantom().then((provider) => { if (provider) bindProvider() })
+    else {
+      // A deep link established before this page load is still live: the wallet is
+      // in another app rather than in this browser, and it is still connected.
+      if (!address.value) address.value = phantomLinkAddress()
+      void waitForPhantom().then((provider) => { if (provider) bindProvider() })
+    }
   }
 
   const connected = computed(() => !!address.value)
+  /** No provider here, but the Phantom APP is reachable — so connecting, paying and
+   *  signing all still work, by leaving and coming back. */
+  const canLink = computed(() => !installed.value && mobile.value)
   /** Nothing is injected here, but the wallet is one tap away in the Phantom app.
    *  The difference between this and "go install something" is the difference
    *  between a mobile marketplace that works and one that doesn't. */
   const canHandOff = computed(() => !installed.value && mobile.value)
   /** The only honest thing left to offer: a desktop with no extension. */
   const needsInstall = computed(() => !installed.value && !mobile.value)
+  /** Connected through the Phantom app rather than a provider in this browser. What
+   *  makes a request a navigation instead of a function call. */
+  const viaLink = computed(() => !installed.value && !!address.value)
 
   async function loadChain(): Promise<ChainSettings> {
     if (chainLoaded.value) return chain.value
@@ -118,16 +169,67 @@ export function useSolanaWallet() {
     // page race, and a silent reconnect that loses that race looks to the user like
     // the wallet they are literally standing inside isn't there.
     const provider = await waitForPhantom(1500)
-    if (!provider) return
+    if (!provider) {
+      address.value = phantomLinkAddress()
+      return
+    }
     bindProvider()
     address.value = await connectPhantom(true)
   }
 
-  /** Explicit connect — this one may open Phantom's popup. */
+  /**
+   * Leave for the Phantom app to establish a link. Returns nothing and resolves
+   * nothing — the page is on its way out, and the answer arrives on the next load.
+   *
+   * `resume` says what the connection was FOR. Phantom will not sign anything without
+   * a session first, so paying or accepting the terms from a phone that has never
+   * linked is two trips; carrying this across the first one is what lets the second
+   * start by itself instead of dropping someone on a page that has forgotten why they
+   * are there.
+   */
+  async function startLinkConnect(
+    target?: string,
+    resume?: PhantomIntent['resume'],
+    assetId?: string
+  ): Promise<void> {
+    if (!import.meta.client) return
+    const settings = await loadChain()
+    rememberIntent({
+      action: 'connect',
+      at: Date.now(),
+      ...(resume ? { resume } : {}),
+      ...(assetId ? { assetId } : {})
+    })
+    window.location.href = connectUrl(
+      settings.cluster,
+      returnUrl('connect', target),
+      window.location.origin
+    )
+  }
+
+  /**
+   * Explicit connect.
+   *
+   * With a provider this opens Phantom's popup and resolves with the address. With
+   * no provider on a phone it NAVIGATES to the Phantom app and resolves with null —
+   * the caller has nothing left to do, because the page is leaving.
+   */
   async function connect(): Promise<string | null> {
     if (connecting.value) return address.value
-    connecting.value = true
     error.value = null
+    if (canLink.value) {
+      // Left true on the way out: the button stays busy for the moment between the
+      // tap and the app switch, and this page is about to stop existing anyway.
+      connecting.value = true
+      try {
+        await startLinkConnect()
+      } catch (err) {
+        error.value = err instanceof PayError ? err.code : 'failed'
+        connecting.value = false
+      }
+      return null
+    }
+    connecting.value = true
     try {
       address.value = await connectPhantom(false)
       return address.value
@@ -141,8 +243,74 @@ export function useSolanaWallet() {
 
   async function disconnect(): Promise<void> {
     await disconnectPhantom()
+    // A linked wallet has no provider to tell; forgetting the session IS the
+    // disconnect, and it must happen or the next connect silently reuses it.
+    clearPhantomLink()
     address.value = null
     error.value = null
+  }
+
+  /**
+   * Pay through the Phantom app: build the transfer here, send it there, come back
+   * to the listing with a signature.
+   *
+   * The return trip lands on `/?market=<asset>` rather than wherever the buyer
+   * happened to be, because that page can always finish the purchase — it knows how
+   * to reopen the checkout, and the checkout finds the stranded receipt and settles
+   * it. Anywhere else, "you paid, now what?" would depend on which card was on
+   * screen twenty seconds ago.
+   */
+  async function payViaLink(input: LinkPayInput): Promise<void> {
+    if (!import.meta.client) return
+    const payer = phantomLinkAddress()
+    if (!payer) {
+      await startLinkConnect(
+        absoluteMarketLink(input.assetId, window.location.origin),
+        'pay',
+        input.assetId
+      )
+      return
+    }
+    const transaction = await buildTransferForLink(
+      {
+        sellerWallet: input.sellerWallet,
+        amount: input.amount,
+        orderId: input.orderId,
+        mint: input.mint
+      },
+      payer
+    )
+    rememberIntent({
+      action: 'pay',
+      at: Date.now(),
+      orderId: input.orderId,
+      assetId: input.assetId,
+      title: input.title
+    })
+    window.location.href = signAndSendUrl(
+      transaction,
+      returnUrl('pay', absoluteMarketLink(input.assetId, window.location.origin))
+    )
+  }
+
+  /** Sign the seller terms through the Phantom app. Returns to the page it left. */
+  async function signMessageViaLink(message: string, wallet: string, version: number): Promise<void> {
+    if (!import.meta.client) return
+    if (!phantomLinkAddress()) {
+      await startLinkConnect(undefined, 'terms')
+      return
+    }
+    rememberIntent({ action: 'terms', at: Date.now(), wallet, version })
+    window.location.href = signMessageUrl(message, returnUrl('terms'))
+  }
+
+  /** Take the wallet's pending answer, if it was for `action`. Consuming it is the
+   *  point: two surfaces must never both act on one reply. */
+  function takeLinkReturn(action: PhantomReturn['action']): PhantomReturn | null {
+    const pending = linkReturn.value
+    if (!pending || pending.action !== action) return null
+    linkReturn.value = null
+    return pending
   }
 
   /**
@@ -179,15 +347,22 @@ export function useSolanaWallet() {
     error,
     installed,
     mobile,
+    canLink,
     canHandOff,
     needsInstall,
+    viaLink,
     chain,
     installUrl: PHANTOM_INSTALL_URL,
     handOffUrl,
+    linkReturn,
     openInPhantom,
     loadChain,
     restore,
     connect,
-    disconnect
+    linkConnect: startLinkConnect,
+    disconnect,
+    payViaLink,
+    signMessageViaLink,
+    takeLinkReturn
   }
 }
