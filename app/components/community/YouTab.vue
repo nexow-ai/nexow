@@ -106,8 +106,18 @@ function onChromeWheel(event: WheelEvent) {
   scroller.scrollTop += event.deltaY
 }
 
-// 'feed', 'inbox' or a board id.
+// 'feed', 'inbox', 'requests', 'saved', or a board id.
 const innerTab = ref<string>('feed')
+
+// A notification row (or any other surface) can point straight at a section —
+// answering a connection request from the dock shouldn't land on the feed and
+// leave the user to find the tab.
+const { youSectionRequest } = useCommunity()
+watch(youSectionRequest, (request) => {
+  if (!request) return
+  innerTab.value = request.section
+  editingProfile.value = false
+}, { immediate: true })
 
 // Re-read the active scroller after tab/editor swaps (scroll position may be
 // preserved on the feed while the board mounts fresh at 0).

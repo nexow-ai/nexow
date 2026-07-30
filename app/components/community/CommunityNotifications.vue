@@ -18,7 +18,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
-const { openCommunityProfile, openCommunityTab } = useCommunity()
+const { openCommunityProfile, openYouSection } = useCommunity()
 const modalPostId = ref<string | null>(null)
 
 function actorName(n: CommunityNotification): string {
@@ -46,7 +46,7 @@ function iconFor(type: CommunityNotification['type']): string {
 function onRowClick(n: CommunityNotification) {
   void markOneRead(n)
   if (n.type === 'connection_request') {
-    openCommunityTab('you')
+    openYouSection('requests')
     emit('close')
     return
   }
