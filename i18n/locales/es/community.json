@@ -297,7 +297,11 @@
       "openDashboard": "Abrir el panel",
       "connect": "Conectar",
       "connectorMissing": "{name} no está conectado — el widget funciona igualmente, pero sin datos en vivo. Haz clic para conectarlo.",
-      "missingConnections": "Usa {names} — conéctalo para verlo con datos en vivo."
+      "missingConnections": "Usa {names} — conéctalo para verlo con datos en vivo.",
+      "viewProfile": "Ver el perfil de {'@'}{name}",
+      "messageAuthor": "Enviar un mensaje a {'@'}{name}",
+      "connectAuthor": "Pedir conexión con {'@'}{name}",
+      "connectPending": "Solicitud de conexión pendiente con {'@'}{name}"
     },
     "actions": {
       "like": "Me gusta",

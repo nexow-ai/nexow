@@ -25,7 +25,14 @@ function makeVersion(over: Partial<WidgetVersion> = {}): WidgetVersion {
 const stubs = {
   UTooltip: { props: ['text'], template: '<div><slot /><i class="tip">{{ text }}</i></div>' },
   UPopover: { template: '<div><slot /><div class="pop"><slot name="content" /></div></div>' },
-  UIcon: true
+  UIcon: true,
+  // Who an author IS, and what you can do with them, is CommunityAuthorChip's job
+  // (and its own suite). Here it is a marker: what matters is that the rail hands it
+  // the right person for each commit.
+  CommunityAuthorChip: {
+    props: ['authorId', 'authorUsername', 'count', 'dense'],
+    template: '<span class="author-chip-stub" :data-author="authorUsername" :data-author-id="authorId" :data-count="count" />'
+  }
 }
 
 describe('VersionRail', () => {
@@ -95,8 +102,9 @@ describe('VersionRail', () => {
     // Git-style short id: dashes stripped, first 7 chars — same spelling as the
     // chat's "Widget updated" chip, so the two surfaces name a version identically.
     expect(card.find('.version-card-id').text()).toBe('3f9a2c1')
-    expect(card.find('.version-card-meta').text()).toContain('@quantium')
     expect(card.find('.version-card-meta').text()).toContain('1k tokens')
+    // The committer is a person chip, not a bare handle: reachable, not just named.
+    expect(card.find('.author-chip-stub').attributes('data-author')).toBe('quantium')
     expect(card.find('.version-card-prompt').text()).toBe('btc candlestick chart')
   })
 
@@ -180,7 +188,7 @@ describe('VersionRail', () => {
     })
 
     expect(wrapper.findAll('.version-node-author').map((n) => n.text())).toEqual(['@quantium', '@someone-else'])
-    expect(wrapper.findAll('.version-rail-track .version-card-meta')[0]!.text()).toContain('@quantium')
+    expect(wrapper.findAll('.version-rail-track .author-chip-stub')[0]!.attributes('data-author')).toBe('quantium')
   })
 
   // Versions predating provenance (and those committed signed-out / in privacy mode)
@@ -317,7 +325,9 @@ describe('VersionRail', () => {
     expect(head.find('.version-card-id').text()).toBe('3f9a2c1')
     expect(head.text()).toContain('Started by @alice')
     expect(head.find('.version-card-note').text()).toContain('marketplace')
-    expect(head.findAll('.version-card-author').map((a) => a.text())).toEqual(['@alice 1', '@bob 1'])
+    // Every contributor, each as a reachable person.
+    expect(head.findAll('.author-chip-stub').map((a) => a.attributes('data-author'))).toEqual(['alice', 'bob'])
+    expect(head.findAll('.author-chip-stub').map((a) => a.attributes('data-count'))).toEqual(['1', '1'])
   })
 
   it('marks only the jumpable nodes, in the icon and in the label', async () => {

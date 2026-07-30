@@ -297,7 +297,11 @@
       "openDashboard": "Open dashboard",
       "connect": "Connect",
       "connectorMissing": "{name} isn't connected — the widget still works, but without live data. Click to connect.",
-      "missingConnections": "Uses {names} — connect to power it with live data."
+      "missingConnections": "Uses {names} — connect to power it with live data.",
+      "viewProfile": "View {'@'}{name}'s profile",
+      "messageAuthor": "Message {'@'}{name}",
+      "connectAuthor": "Ask to connect with {'@'}{name}",
+      "connectPending": "Connection request pending with {'@'}{name}"
     },
     "actions": {
       "like": "Like",

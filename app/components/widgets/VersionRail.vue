@@ -283,11 +283,18 @@ function labelFor(node: RailNode): string {
 
           <p v-if="installedLabel" class="version-card-note">{{ installedLabel }}</p>
 
+          <!-- The makers, each reachable: their picture, a link to their profile, and
+               the one thing you can actually do with them (message a contact, ask to
+               connect otherwise). Attribution you cannot act on is a dead end. -->
           <div v-if="contributors.length" class="version-card-authors">
-            <span v-for="c in contributors" :key="c.authorId ?? c.authorUsername" class="version-card-author">
-              @{{ c.authorUsername ?? t('widget.chat.versionRail.unknownAuthor') }}
-              <span v-if="c.versions" class="version-card-author-n">{{ c.versions }}</span>
-            </span>
+            <CommunityAuthorChip
+              v-for="c in contributors"
+              :key="c.authorId ?? c.authorUsername"
+              dense
+              :author-id="c.authorId"
+              :author-username="c.authorUsername"
+              :count="c.versions"
+            />
           </div>
         </div>
       </template>
@@ -356,9 +363,16 @@ function labelFor(node: RailNode): string {
 
             <div class="version-card-meta">
               <span>{{ stamp(node.createdAt) }}</span>
-              <span v-if="authorHandle(node)">@{{ authorHandle(node) }}</span>
               <span v-if="tokensLabel(node)">{{ tokensLabel(node) }}</span>
             </div>
+
+            <!-- Who committed this one, reachable from here. -->
+            <CommunityAuthorChip
+              v-if="authorHandle(node) || node.authorId"
+              class="version-card-committer"
+              :author-id="node.authorId"
+              :author-username="node.authorUsername"
+            />
 
             <p v-if="node.fork" class="version-card-hint">
               <UIcon name="i-lucide-git-branch" class="size-3 shrink-0" />
@@ -700,7 +714,8 @@ function labelFor(node: RailNode): string {
   color: var(--ui-text-dimmed);
 }
 
-/* Everyone who has committed, on the head card. */
+/* Everyone who has committed, on the head card — each an actionable person chip
+   (see CommunityAuthorChip), not just a handle. */
 .version-card-authors {
   display: flex;
   flex-wrap: wrap;
@@ -709,21 +724,8 @@ function labelFor(node: RailNode): string {
   padding-top: 0.35rem;
 }
 
-.version-card-author {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  border-radius: 9999px;
-  border: 1px solid color-mix(in oklch, var(--ui-border) 80%, transparent);
-  padding: 0.05rem 0.35rem;
-  font-size: 9.5px;
-  font-weight: 550;
-  color: var(--ui-text-muted);
-}
-
-.version-card-author-n {
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-text-dimmed);
+.version-card-committer {
+  align-self: flex-start;
 }
 
 /* ── inherited commits ──
