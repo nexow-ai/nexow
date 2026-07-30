@@ -209,6 +209,10 @@ export interface WidgetRecord {
   /** AI-completed discovery metadata (search-before-create, marketplace cards).
    *  Absent on records that predate it; backfilled at publication time. */
   meta?: WidgetMeta
+  /** Where this copy came from (marketplace install or feed-post import), carried on
+   *  the LIVE record so archiving/snapshotting it into the library — and republishing
+   *  from there — keeps the lineage instead of forking an uncredited one. */
+  origin?: AssetOrigin
   /**
    * The composer text the user has typed but not yet sent.
    *
@@ -1183,9 +1187,12 @@ export async function createWidgetRecord(
   /** Discovery metadata to carry onto the copy. Without it a deployed library or
    *  marketplace widget arrives with no description/category/tags, and re-publishing
    *  it pays for a fresh AI meta generation that may describe it differently. */
-  meta?: WidgetMeta
+  meta?: WidgetMeta,
+  /** Provenance to carry onto the copy (marketplace install / feed import / library
+   *  deploy of a stamped entry) — see WidgetRecord.origin. */
+  origin?: AssetOrigin
 ): Promise<void> {
-  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta)
+  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, origin)
   // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain.
   versions = pruneVersions(versions, activeVersionId)
   const idMap = new Map<string, string>()
@@ -1202,7 +1209,8 @@ export async function createWidgetRecord(
     widgetId: newWidgetId,
     versions: cloned,
     activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null,
-    ...(meta ? { meta } : {})
+    ...(meta ? { meta } : {}),
+    ...(origin ? { origin } : {})
   }
   await (await db()).put(STORE, record)
 }

@@ -394,7 +394,8 @@ export async function createWidgetRecord(
   newWidgetId: string,
   versions: WidgetVersion[],
   activeVersionId: string | null,
-  meta?: WidgetMeta
+  meta?: WidgetMeta,
+  origin?: AssetOrigin
 ): Promise<void> {
   versions = pruneVersions(clone(versions), activeVersionId)
   const idMap = new Map<string, string>()
@@ -405,12 +406,14 @@ export async function createWidgetRecord(
     parentId: v.parentId ? idMap.get(v.parentId) : undefined
   }))
   // Field-by-field ON PURPOSE — see the IndexedDB twin: a copy must not inherit the
-  // source's conversation, but `meta` describes the code, which IS copied.
+  // source's conversation, but `meta` describes the code (which IS copied) and
+  // `origin` describes where the code came from.
   writeRecord({
     widgetId: newWidgetId,
     versions: cloned,
     activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null,
-    ...(meta ? { meta: clone(meta) } : {})
+    ...(meta ? { meta: clone(meta) } : {}),
+    ...(origin ? { origin: clone(origin) } : {})
   })
 }
 

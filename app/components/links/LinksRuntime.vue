@@ -5,7 +5,7 @@
 // `feed` with the routing hub so the hub can push source events in, and forward
 // the Link's toA/toB outputs back to the hub for delivery into the target widget.
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { SANDBOX_SRCDOC, hash } from '~/widgets/sandbox'
+import { sandboxSrcdoc, hash } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useLinkLogs } from '~/composables/links/useLinkLogs'
@@ -69,7 +69,7 @@ onBeforeUnmount(() => {
   <iframe
     :key="frameKey"
     ref="iframeEl"
-    :srcdoc="SANDBOX_SRCDOC"
+    :srcdoc="sandboxSrcdoc()"
     sandbox="allow-scripts"
     class="hidden"
     :title="$t('links.iframeTitle')"
