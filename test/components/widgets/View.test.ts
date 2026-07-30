@@ -86,4 +86,36 @@ describe('WidgetView', () => {
     expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Build anything you imagine!')
   })
+
+  it('emits requestMaximize on dblclick in Builder (prompt) mode', async () => {
+    useWidgetView().set('prompt-dbl', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'prompt-dbl' } })
+    const panel = wrapper.find('widgets-prompt-panel-stub')
+    expect(panel.exists()).toBe(true)
+
+    await panel.trigger('dblclick')
+    expect(wrapper.emitted('requestMaximize')).toBeTruthy()
+  })
+
+  it('does not maximize when dblclick lands on an interactive builder control', async () => {
+    // Mount a real panel root so closest() can see a button target — the stub
+    // alone has no inner interactive nodes.
+    const stubsWithPanel = {
+      ...stubs,
+      WidgetsPromptPanel: {
+        template: `<div class="panel"><button type="button">tab</button><div class="pad">pad</div></div>`
+      }
+    }
+    useWidgetView().set('prompt-dbl-btn', 'prompt')
+    const wrapper = await mountSuspended(WidgetView, {
+      props: { widget: { ...widget, id: 'prompt-dbl-btn' } },
+      global: { stubs: stubsWithPanel }
+    })
+
+    await wrapper.find('button').trigger('dblclick')
+    expect(wrapper.emitted('requestMaximize')).toBeFalsy()
+
+    await wrapper.find('.pad').trigger('dblclick')
+    expect(wrapper.emitted('requestMaximize')).toBeTruthy()
+  })
 })
