@@ -166,12 +166,47 @@ describe('MarketplaceShareAssetModal', () => {
     expect(wrapper.emitted('publish')).toBeFalsy()
   })
 
+  // Connecting a wallet is one click and cannot be mistyped, so it is the path the
+  // dialog puts in front of you. Typing an address is still possible — a hardware
+  // wallet or a treasury can't be connected from this browser — but it is folded
+  // away, because a hand-typed payout address is the one field here where a typo
+  // silently redirects every future sale.
+  it('asks you to connect rather than to type an address', async () => {
+    // A browser with a wallet in it — which is the situation the one-click path
+    // exists for. Without one the row correctly offers to go and get Phantom.
+    ;(window as unknown as { phantom?: unknown }).phantom = {
+      solana: { isPhantom: true, connect: () => {}, disconnect: () => {}, signAndSendTransaction: () => {} }
+    }
+    useState('nexow-wallet-installed').value = true
+
+    const wrapper = await mount()
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+
+    expect(bodyText()).toContain('Connect Phantom')
+    expect(document.body.querySelector('input[placeholder="Your Solana address"]')).toBeNull()
+
+    click('Enter an address by hand')
+    await wrapper.vm.$nextTick()
+
+    expect(document.body.querySelector('input[placeholder="Your Solana address"]')).not.toBeNull()
+
+    delete (window as unknown as { phantom?: unknown }).phantom
+    useState('nexow-wallet-installed').value = false
+  })
+
   it('refuses a priced listing whose wallet is not a Solana address', async () => {
     const wrapper = await mount()
 
     click('Paid')
     await wrapper.vm.$nextTick()
     click('20')
+    await wrapper.vm.$nextTick()
+
+    // The address field lives behind the disclosure now — connecting is the path,
+    // typing is the escape hatch.
+    click('Enter an address by hand')
     await wrapper.vm.$nextTick()
 
     // The likeliest wrong paste. (Targeted by placeholder: the tags field sits

@@ -12,6 +12,11 @@
 //
 // That last one is why the "verifying" state never shows a cancel: there is nothing
 // to cancel — the payment already happened, and closing simply parks it.
+//
+// On a phone, "connect a wallet" cannot mean "install an extension" — no phone
+// browser has one. The wallet row and the primary button both know that, and offer
+// the hand-off into Phantom's own browser instead, which is a place where the rest
+// of this dialog works exactly as written.
 import { formatUsdc, explorerTxUrl, shortAddress } from '~/marketplace/usdc'
 import { ASSET_ICONS, type AssetKind } from '~/marketplace/assetTypes'
 
@@ -118,7 +123,10 @@ function close() {
           </div>
           <div class="shrink-0 text-right">
             <p class="text-base font-semibold tabular-nums text-highlighted">{{ formatUsdc(price) }}</p>
-            <p class="text-[10px] uppercase tracking-wide text-dimmed">{{ wallet.chain.value.cluster === 'devnet' ? 'devnet' : 'solana' }}</p>
+            <p class="flex items-center justify-end gap-1 text-[10px] uppercase tracking-wide text-dimmed">
+              <UiSolanaMark :size="11" />
+              {{ wallet.chain.value.cluster === 'devnet' ? 'devnet' : 'solana' }}
+            </p>
           </div>
         </div>
 
@@ -165,57 +173,15 @@ function close() {
         </div>
 
         <template v-else>
-          <!-- No wallet installed: the only useful thing to say. -->
-          <div
-            v-if="!wallet.installed.value"
-            class="flex flex-col gap-2 rounded-lg border border-default p-3"
-          >
-            <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-wallet" class="size-4 shrink-0 text-muted" />
-              <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.buy.needPhantom') }}</p>
-            </div>
-            <p class="text-[11px] leading-4 text-muted">{{ t('marketplace.buy.needPhantomBody') }}</p>
-            <UButton
-              :to="wallet.installUrl"
-              target="_blank"
-              :label="t('marketplace.buy.getPhantom')"
-              icon="i-lucide-external-link"
-              color="primary"
-              variant="soft"
-              size="xs"
-              class="self-start"
-            />
-          </div>
-
-          <!-- Wallet row. -->
-          <div v-else class="flex items-center gap-2 rounded-lg border border-default p-2.5">
-            <UIcon name="i-lucide-wallet" class="size-4 shrink-0 text-muted" />
-            <div class="min-w-0 flex-1">
-              <p class="text-[11px] font-medium text-muted">{{ t('marketplace.buy.payingFrom') }}</p>
-              <p class="truncate font-mono text-[12px] text-highlighted">
-                {{ wallet.address.value ? shortAddress(wallet.address.value, 6, 6) : t('marketplace.buy.notConnected') }}
-              </p>
-            </div>
-            <UButton
-              v-if="!wallet.connected.value"
-              :label="t('marketplace.buy.connect')"
-              icon="i-lucide-link"
-              color="primary"
-              variant="soft"
-              size="xs"
-              :loading="wallet.connecting.value"
-              @click="wallet.connect()"
-            />
-            <UButton
-              v-else
-              :label="t('marketplace.buy.change')"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              :disabled="busy"
-              @click="wallet.disconnect()"
-            />
-          </div>
+          <!-- The wallet, in one row that knows every state a buyer can be in —
+               including the one this dialog used to dead-end on: a phone, where
+               there is no extension to install and the way forward is Phantom's own
+               browser. -->
+          <MarketplaceWalletRow
+            :label="t('marketplace.buy.payingFrom')"
+            :disabled="busy"
+            :allow-change="!busy && !paidButUnverified"
+          />
 
           <!-- Where the money goes. Stated plainly, because that is the product
                promise: creator-to-creator, nothing in between. -->
@@ -283,13 +249,22 @@ function close() {
             :loading="busy"
             @click="checkout.settle()"
           />
+          <!-- Nothing in this browser can sign, so Pay would be permanently
+               disabled. Offer the thing that changes that instead — on a phone
+               that is a hand-off to Phantom's browser, not an install link. -->
+          <MarketplaceWalletButton
+            v-else-if="!wallet.installed.value"
+            size="md"
+            variant="solid"
+            :allow-change="false"
+          />
           <UButton
             v-else
             :label="t('marketplace.buy.pay', { price: formatUsdc(price) })"
             icon="i-lucide-coins"
             color="primary"
             :loading="busy"
-            :disabled="!quote || !wallet.installed.value || paidButUnverified"
+            :disabled="!quote || paidButUnverified"
             @click="checkout.pay()"
           />
         </template>

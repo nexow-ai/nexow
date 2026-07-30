@@ -154,6 +154,70 @@ each opening a websocket would be a dozen websockets), and the checkout also mar
 its own settlement locally so the surface behind it updates without waiting for the
 round trip.
 
+## Connecting a wallet
+
+Four surfaces need a wallet — the checkout (*paying from*), the seller terms
+(*payout wallet*), the share dialog (*paid to*) and repricing — and they all go
+through **one** control, `MarketplaceWalletRow` / `MarketplaceWalletButton`, which
+knows the four situations a viewer can be in:
+
+| Situation | What is offered |
+| --- | --- |
+| connected | **Change** — hand it back, pick another account |
+| provider injected | **Connect Phantom** — one click, nothing to type |
+| phone, no provider | **Open in Phantom** — the hand-off (below) |
+| desktop, no provider | **Get Phantom** — install the extension |
+
+Connecting is the path; **typing an address is the escape hatch**, folded behind
+*Enter an address by hand* in the share and reprice dialogs. It still exists — a
+hardware wallet, a treasury or someone else's address cannot be connected from this
+browser — but a hand-typed payout address is the one field here where a typo
+silently redirects every future sale, so it is not what the dialog puts in front of
+you.
+
+### Mobile
+
+**No phone browser can inject a wallet provider.** Extensions do not exist on iOS or
+Android, so "install Phantom" is advice that leads nowhere: the app installs and the
+page still cannot talk to it. The marketplace used to end there on every phone — a
+disabled *Pay* button and a link to a Chrome extension store.
+
+The way through is Phantom's `browse` universal link:
+
+```
+https://phantom.app/ul/browse/<url-encoded current URL>?ref=<url-encoded origin>
+```
+
+It reopens the page inside **Phantom's own in-app browser**, which injects the
+provider exactly as the extension does on a desktop. So mobile is not a second
+payment protocol to keep correct — it is a hand-off, after which every function in
+`app/marketplace/solana.ts` runs unchanged. The current URL is carried across
+verbatim, and every marketplace surface is addressable (`/?market=<asset-id>`), so
+the buyer lands on the listing they left rather than the home screen. Phantom's
+browser is a separate browser with its own storage, so signing in to Nexow happens
+once inside it.
+
+The full universal-link protocol (`/ul/v1/connect`, `/ul/v1/signAndSendTransaction`)
+is deliberately **not** implemented. It would keep the session in the phone's own
+browser, but at the cost of an x25519 + NaCl-box encryption layer, a new dependency,
+a persisted session token and a redirect state machine that has to survive leaving
+and re-entering the SPA — a second, untestable copy of the payment path for a
+worse outcome than one hand-off.
+
+### Detection is state, not a snapshot
+
+Whether a wallet is reachable was a `computed` with no reactive dependency: it
+answered once, at the first render of the first surface that asked, and never again.
+A provider that finished injecting a moment later stayed invisible for the rest of
+the session — most sharply inside Phantom's in-app browser, where the provider and
+the page race. It is now `useState` plus `waitForPhantom()`, which polls briefly and
+resolves as soon as one appears.
+
+The wallet's own events (`accountChanged`, `disconnect`) are followed too, because
+neither goes through `connect()`. Without that, switching account in Phantom leaves
+the app naming an address the user has left — as a **payout** address, which is
+money.
+
 ## Setting up to sell
 
 Listing something for money is a different act from sharing it, and it used to be
@@ -214,6 +278,8 @@ they cost is paid only by someone actually at checkout.
 | Phantom + the USDC transfer | `app/marketplace/solana.ts` |
 | Purchase state machine + stranded-receipt recovery | `app/composables/marketplace/useMarketplaceCheckout.ts` |
 | Wallet, shared by seller and buyer surfaces | `app/composables/marketplace/useSolanaWallet.ts` |
+| The one connect control (four states, incl. the mobile hand-off) | `app/components/marketplace/WalletButton.vue`, `app/components/marketplace/WalletRow.vue` |
+| Solana / Phantom brand marks | `app/components/ui/SolanaMark.vue`, `app/components/ui/PhantomMark.vue` |
 | On-chain verification | `server/utils/solana.ts`, `server/api/marketplace/confirm.post.ts` |
 | Agent / theme capture + install | `app/marketplace/agentAssets.ts`, `app/marketplace/themeAssets.ts` |
 | Live entitlement (one shared realtime subscription) | `app/composables/marketplace/useEntitlements.ts` |

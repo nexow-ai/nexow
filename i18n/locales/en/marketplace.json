@@ -146,6 +146,25 @@
     "themeContents": "Appearance theme",
     "themeAdded": "Theme added to your library — apply it from the Themes panel",
     "themeAddFailed": "Couldn’t add that theme — you may be at the theme limit",
+    "wallet": {
+      "connect": "Connect Phantom",
+      "connectHint": "One click. Nexow only ever reads your public address.",
+      "change": "Change",
+      "getPhantom": "Get Phantom",
+      "installHint": "Phantom is a free Solana wallet for Chrome, Firefox, Edge and Brave. About a minute to set up.",
+      "openInPhantom": "Open in Phantom",
+      "openInPhantomHint": "Phones can’t run wallet extensions. This reopens the page inside Phantom’s own browser, where connecting, signing and paying all work normally — you’ll sign in to Nexow once there.",
+      "notConnected": "No wallet connected",
+      "viewOnExplorer": "View this address on Solscan",
+      "network": "USDC on Solana",
+      "manual": "Enter an address by hand",
+      "manualHint": "Only if sales should be paid somewhere other than the wallet you can connect here.",
+      "errors": {
+        "failed": "Couldn’t reach your wallet. Try again.",
+        "noWallet": "No Solana wallet found in this browser.",
+        "rejected": "You closed the wallet without connecting."
+      }
+    },
     "buy": {
       "title": "Complete your purchase",
       "by": "by {'@'}{name}",

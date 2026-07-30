@@ -66,23 +66,27 @@ export function useSolanaWallet() {
   /** A device where no extension can exist. Not a viewport question — see
    *  isMobileBrowser. */
   const mobile = useState<boolean>('nexow-wallet-mobile', () => false)
-  /** Detection and the provider listeners are per-app, not per-call: every surface
-   *  calls this composable, and none of them should be able to wire it twice. */
+  /** Detection is per-app, not per-call: every surface calls this composable, and
+   *  none of them should be able to wire it twice. */
   const wired = useState<boolean>('nexow-wallet-wired', () => false)
+  /** …and the provider's listeners are attached exactly once, whenever it turns up —
+   *  which may be at boot, three seconds later, or only when a dialog opens. */
+  const bound = useState<boolean>('nexow-wallet-bound', () => false)
+
+  /** Record that a provider exists and start following what it does. Idempotent, so
+   *  every path that might be the one to find it can simply call this. */
+  function bindProvider(): void {
+    installed.value = true
+    if (bound.value) return
+    bound.value = true
+    watchPhantomAccount((next) => { address.value = next })
+  }
 
   if (import.meta.client && !wired.value) {
     wired.value = true
-    installed.value = hasPhantom()
     mobile.value = isMobileBrowser()
-    if (!installed.value) {
-      void waitForPhantom().then((provider) => {
-        if (!provider) return
-        installed.value = true
-        watchPhantomAccount((next) => { address.value = next })
-      })
-    } else {
-      watchPhantomAccount((next) => { address.value = next })
-    }
+    if (hasPhantom()) bindProvider()
+    else void waitForPhantom().then((provider) => { if (provider) bindProvider() })
   }
 
   const connected = computed(() => !!address.value)
@@ -113,9 +117,9 @@ export function useSolanaWallet() {
     // Wait for injection first: in Phantom's in-app browser the provider and the
     // page race, and a silent reconnect that loses that race looks to the user like
     // the wallet they are literally standing inside isn't there.
-    await waitForPhantom(1500)
-    installed.value = hasPhantom()
-    if (!installed.value) return
+    const provider = await waitForPhantom(1500)
+    if (!provider) return
+    bindProvider()
     address.value = await connectPhantom(true)
   }
 
@@ -141,8 +145,21 @@ export function useSolanaWallet() {
     error.value = null
   }
 
-  /** The link that reopens this exact page inside Phantom's in-app browser. */
-  const handOffUrl = computed(() => (import.meta.client ? phantomBrowseUrl() : ''))
+  /**
+   * The link that reopens this exact page inside Phantom's in-app browser.
+   *
+   * `route.fullPath` is read for its reactivity, not its value: the URL comes from
+   * `window.location` (the truth, including anything the router doesn't own), but a
+   * computed with no reactive dependency would cache the first address it ever saw.
+   * Every marketplace surface is addressable and people move between them with this
+   * dialog open, so a frozen link would hand someone off to whichever page they
+   * happened to be on when the app booted.
+   */
+  const route = useRoute()
+  const handOffUrl = computed(() => {
+    void route.fullPath
+    return import.meta.client ? phantomBrowseUrl() : ''
+  })
 
   /**
    * Hand this session over to Phantom's browser. A plain assignment rather than

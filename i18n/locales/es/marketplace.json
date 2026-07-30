@@ -146,6 +146,25 @@
     "themeContents": "Tema de apariencia",
     "themeAdded": "Tema añadido a tu biblioteca — aplícalo desde el panel de Temas",
     "themeAddFailed": "No se pudo añadir ese tema — puede que hayas llegado al límite",
+    "wallet": {
+      "connect": "Conectar Phantom",
+      "connectHint": "Un clic. Nexow solo lee tu dirección pública.",
+      "change": "Cambiar",
+      "getPhantom": "Instalar Phantom",
+      "installHint": "Phantom es un monedero de Solana gratuito para Chrome, Firefox, Edge y Brave. Se configura en un minuto.",
+      "openInPhantom": "Abrir en Phantom",
+      "openInPhantomHint": "Los móviles no admiten extensiones de monedero. Esto reabre la página en el navegador propio de Phantom, donde conectar, firmar y pagar funcionan con normalidad — allí iniciarás sesión en Nexow una vez.",
+      "notConnected": "Sin monedero conectado",
+      "viewOnExplorer": "Ver esta dirección en Solscan",
+      "network": "USDC en Solana",
+      "manual": "Escribir una dirección a mano",
+      "manualHint": "Solo si tus ventas deben cobrarse en un monedero distinto del que puedes conectar aquí.",
+      "errors": {
+        "failed": "No se pudo acceder a tu monedero. Inténtalo de nuevo.",
+        "noWallet": "No se encontró un monedero de Solana en este navegador.",
+        "rejected": "Cerraste el monedero sin conectar."
+      }
+    },
     "buy": {
       "title": "Completa tu compra",
       "by": "de {'@'}{name}",

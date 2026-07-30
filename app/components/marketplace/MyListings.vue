@@ -53,12 +53,15 @@ const editing = ref<MyListing | null>(null)
 const editOpen = ref(false)
 const priceText = ref('')
 const walletText = ref('')
+/** Hand-typing an address is the escape hatch here too — see ShareAssetModal. */
+const manualWallet = ref(false)
 const saving = ref(false)
 
 function openEdit(listing: MyListing) {
   editing.value = listing
   priceText.value = listing.priceUsdc > 0 ? String(listing.priceUsdc) : ''
   walletText.value = listing.sellerWallet || wallet.address.value || ''
+  manualWallet.value = false
   editOpen.value = true
 }
 
@@ -119,7 +122,10 @@ function explorer(signature: string | null): string | null {
         <!-- Lifetime totals. -->
         <div class="grid shrink-0 grid-cols-3 gap-1.5">
           <div class="rounded-lg border border-default bg-elevated/40 p-2 text-center">
-            <p class="text-sm font-semibold tabular-nums text-highlighted">{{ formatUsdc(totals.earned) }}</p>
+            <p class="flex items-center justify-center gap-1 text-sm font-semibold tabular-nums text-highlighted">
+              <UiSolanaMark :size="13" />
+              {{ formatUsdc(totals.earned) }}
+            </p>
             <p class="text-[10px] uppercase tracking-wide text-dimmed">{{ t('marketplace.mine.earned') }}</p>
           </div>
           <div class="rounded-lg border border-default bg-elevated/40 p-2 text-center">
@@ -261,27 +267,32 @@ function explorer(signature: string | null): string | null {
           </div>
 
           <div v-if="(nextPrice ?? 0) > 0" class="flex flex-col gap-1.5">
-            <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-wallet" class="size-4 shrink-0 text-muted" />
-              <span class="text-[11px] font-medium text-muted">{{ t('marketplace.publish.payoutLabel') }}</span>
-              <UButton
-                v-if="wallet.installed.value"
-                :label="t('marketplace.publish.connectWallet')"
-                icon="i-lucide-link"
-                color="primary"
-                variant="soft"
-                size="3xs"
-                class="ml-auto"
-                :loading="wallet.connecting.value"
-                @click="wallet.connect().then((a) => { if (a) walletText = a })"
+            <!-- Same one-click control as the share dialog, so repointing a listing
+                 is the same act as pricing one — and works on a phone. -->
+            <MarketplaceWalletRow
+              :label="t('marketplace.publish.payoutLabel')"
+              :address="isSolanaAddress(walletText) ? walletText : ''"
+              @connected="(address: string) => { walletText = address; manualWallet = false }"
+            />
+            <button
+              type="button"
+              class="flex items-center gap-1 self-start text-[11px] font-medium text-muted transition-colors hover:text-highlighted"
+              @click="manualWallet = !manualWallet"
+            >
+              <UIcon
+                :name="manualWallet ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                class="size-3"
               />
-            </div>
+              {{ t('marketplace.wallet.manual') }}
+            </button>
             <UInput
+              v-if="manualWallet"
               v-model="walletText"
               size="sm"
               class="font-mono"
               :placeholder="t('marketplace.publish.payoutPlaceholder')"
               :color="walletText && !isSolanaAddress(walletText) ? 'error' : undefined"
+              :aria-label="t('marketplace.publish.payoutLabel')"
             />
           </div>
 

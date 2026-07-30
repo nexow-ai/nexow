@@ -393,7 +393,10 @@ onBeforeUnmount(() => {
 
             <!-- One decision, one button. -->
             <div class="flex shrink-0 flex-col items-end gap-1.5">
-              <p class="text-xl font-semibold tabular-nums text-highlighted">
+              <p class="flex items-center gap-1.5 text-xl font-semibold tabular-nums text-highlighted">
+                <!-- The chain a price settles on belongs next to the price, not
+                     three paragraphs down in the payout note. -->
+                <UiSolanaMark v-if="item.priceUsdc > 0" :size="16" />
                 {{ item.priceUsdc > 0 ? formatUsdc(item.priceUsdc) : t('marketplace.free') }}
               </p>
               <UButton
@@ -510,7 +513,7 @@ onBeforeUnmount(() => {
             v-if="item.priceUsdc > 0 && item.sellerWallet"
             class="flex items-start gap-2 rounded-lg border border-default bg-elevated/30 p-2.5"
           >
-            <UIcon name="i-lucide-wallet" class="mt-0.5 size-4 shrink-0 text-muted" />
+            <UiSolanaMark class="mt-1" :size="15" />
             <div class="min-w-0 flex-1 text-[11px] leading-4 text-muted">
               <p>{{ t('marketplace.item.paysTo', { name: authorName }) }}</p>
               <p class="truncate font-mono text-dimmed">{{ shortAddress(item.sellerWallet, 8, 8) }}</p>

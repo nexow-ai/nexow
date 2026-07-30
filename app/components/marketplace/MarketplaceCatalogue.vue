@@ -571,7 +571,10 @@ const addLabel = computed<Record<AssetKind, string>>(() => ({
                 <UIcon name="i-lucide-lock" class="size-4 text-primary" />
               </span>
               <div class="min-w-0 flex-1">
-                <p class="text-[12px] font-semibold text-highlighted">{{ formatUsdc(row.priceUsdc) }}</p>
+                <p class="flex items-center gap-1 text-[12px] font-semibold text-highlighted">
+                  <UiSolanaMark :size="12" />
+                  {{ formatUsdc(row.priceUsdc) }}
+                </p>
                 <p class="truncate text-[10px] leading-4 text-muted">{{ t('marketplace.lockedHint') }}</p>
               </div>
               <UButton

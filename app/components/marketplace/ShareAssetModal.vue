@@ -92,6 +92,10 @@ const shareToFeed = ref(false)
 const pricing = ref<'free' | 'paid'>('free')
 const priceText = ref('')
 const walletText = ref('')
+/** Typing an address is the ESCAPE HATCH, not the path. Connecting is one click and
+ *  cannot produce a typo that sends every future sale into the void, so the field
+ *  stays folded away until someone says they want a different wallet. */
+const manualWallet = ref(false)
 const media = ref<AssetMedia[]>([])
 const mediaUrl = ref('')
 /** 'form' collects, 'confirm' shows what is about to happen. */
@@ -117,6 +121,7 @@ watch(
     // Prefer a wallet already connected in this session; fall back to the one the
     // last paid listing used.
     walletText.value = wallet.address.value || props.savedWallet || ''
+    manualWallet.value = false
     // Silent — never opens Phantom's popup for someone who only wants to share.
     void wallet.restore()
   },
@@ -185,7 +190,10 @@ const PRICE_PRESETS = [5, 10, 20, 50]
 
 const price = computed(() => parsePrice(priceText.value))
 const priceValid = computed(() => isPaid.value ? price.value !== null && price.value > 0 : true)
-const walletValid = computed(() => !isPaid.value || isSolanaAddress(walletText.value))
+/** Is the payout address itself usable? Separate from `walletValid` so the wallet
+ *  row can name it (and only it) — a half-typed address is not an address to show. */
+const payoutValid = computed(() => isSolanaAddress(walletText.value))
+const walletValid = computed(() => !isPaid.value || payoutValid.value)
 /** Selling needs the terms signed. Sharing for free never does. */
 const needsSellerSetup = computed(() => isPaid.value && !seller.accepted.value)
 const canPublish = computed(
@@ -210,9 +218,12 @@ const priceHint = computed(() =>
     : t('marketplace.publish.pricePlaceholderHint')
 )
 
-async function connectWallet() {
-  const address = await wallet.connect()
-  if (address) walletText.value = address
+/** A wallet was just connected from the row: adopt it outright. The author asked
+ *  for THIS wallet by connecting it, so it wins over whatever was prefilled — and
+ *  the hand-typed field folds away again, having been made unnecessary. */
+function onWalletConnected(address: string) {
+  walletText.value = address
+  manualWallet.value = false
 }
 
 // ---- How it looks ------------------------------------------------------------
@@ -473,6 +484,13 @@ function onPublish() {
               />
             </div>
 
+            <!-- Which money, on which chain. Named in words everywhere else in this
+                 dialog; the mark is what makes it register before it is read. -->
+            <div class="flex items-center gap-1.5 text-[11px] font-medium text-dimmed">
+              <UiSolanaMark :size="13" />
+              <span>{{ t('marketplace.wallet.network') }}</span>
+            </div>
+
             <div class="flex items-center gap-1.5">
               <UInput
                 v-model="priceText"
@@ -502,50 +520,48 @@ function onPublish() {
             <p class="text-[11px] leading-4 text-muted">{{ priceHint }}</p>
 
             <!-- Where the money lands. A price without this is refused server-side,
-                 so it is part of setting a price rather than a separate errand. -->
+                 so it is part of setting a price rather than a separate errand —
+                 and it is one click, because an address nobody has to retype is an
+                 address nobody can mistype. -->
             <div class="flex flex-col gap-1.5 border-t border-default pt-2.5">
-              <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-wallet" class="size-4 shrink-0 text-muted" />
-                <span class="text-[11px] font-medium text-muted">{{ t('marketplace.publish.payoutLabel') }}</span>
-                <UButton
-                  v-if="!wallet.installed.value"
-                  :to="wallet.installUrl"
-                  target="_blank"
-                  :label="t('marketplace.buy.getPhantom')"
-                  icon="i-lucide-external-link"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  class="ml-auto"
-                />
-                <UButton
-                  v-else
-                  :label="t('marketplace.publish.connectWallet')"
-                  icon="i-lucide-link"
-                  color="primary"
-                  variant="soft"
-                  size="3xs"
-                  class="ml-auto"
-                  :loading="wallet.connecting.value"
-                  @click="connectWallet"
-                />
-              </div>
-              <UInput
-                v-model="walletText"
-                size="sm"
-                class="font-mono"
-                :placeholder="t('marketplace.publish.payoutPlaceholder')"
-                :color="walletText && !walletValid ? 'error' : undefined"
-                :aria-label="t('marketplace.publish.payoutLabel')"
+              <MarketplaceWalletRow
+                :label="t('marketplace.publish.payoutLabel')"
+                :address="payoutValid ? walletText : ''"
+                @connected="onWalletConnected"
               />
+
+              <!-- The escape hatch, folded away: a wallet that should be paid but
+                   can't be connected from this browser (a hardware wallet, someone
+                   else's, a treasury). -->
+              <button
+                type="button"
+                class="flex items-center gap-1 self-start text-[11px] font-medium text-muted transition-colors hover:text-highlighted"
+                @click="manualWallet = !manualWallet"
+              >
+                <UIcon
+                  :name="manualWallet ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                  class="size-3"
+                />
+                {{ t('marketplace.wallet.manual') }}
+              </button>
+              <template v-if="manualWallet">
+                <UInput
+                  v-model="walletText"
+                  size="sm"
+                  class="font-mono"
+                  :placeholder="t('marketplace.publish.payoutPlaceholder')"
+                  :color="walletText && !walletValid ? 'error' : undefined"
+                  :aria-label="t('marketplace.publish.payoutLabel')"
+                />
+                <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.wallet.manualHint') }}</p>
+              </template>
+
               <p
                 v-if="walletText && !walletValid"
                 class="text-[11px] leading-4 text-error"
               >{{ t('marketplace.publish.payoutInvalid') }}</p>
-              <p v-else class="text-[11px] leading-4 text-dimmed">
-                {{ walletValid && walletText
-                  ? t('marketplace.publish.payoutReady', { address: shortAddress(walletText) })
-                  : t('marketplace.publish.payoutHint') }}
+              <p v-else-if="walletValid && walletText" class="text-[11px] leading-4 text-dimmed">
+                {{ t('marketplace.publish.payoutReady', { address: shortAddress(walletText) }) }}
               </p>
             </div>
           </div>
