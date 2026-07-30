@@ -23,6 +23,8 @@ const {
 } = useDashboards()
 const { startDrag, endLibraryDrag, readDrop, mime } = useWidgetDnD()
 const { thumbnailFor, isFresh } = useWidgetThumbnails()
+// Widgets sit two levels into the tree, so they use the indented grid.
+const { layout, nestedGridClass } = useLibraryLayout()
 
 interface WidgetRow {
   widgetId: string
@@ -259,12 +261,13 @@ function headerDropClass(key: string): string {
             <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ screen.widgets.length }}</span>
           </div>
 
-          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="flex flex-col gap-1 pb-1 pl-2">
+          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="pb-1 pl-2" :class="nestedGridClass">
             <LibraryRow
               v-for="w in screen.widgets"
               :key="w.widgetId"
               :title="w.title"
               preview
+              :layout="layout"
               :thumbnail="thumbnailFor(w.widgetId)"
               :fresh="isFresh(w.widgetId)"
               :class="w.hidden ? 'opacity-50' : ''"
