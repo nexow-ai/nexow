@@ -45,17 +45,19 @@ const props = withDefaults(
 
 const emit = defineEmits<{ rename: [value: string]; dragstart: [DragEvent]; dragend: [] }>()
 
-// Slots: `actions` (inline in a row, a footer strip in a tile) and `media`
-// (replaces the tile's banner — screens/workspaces pass their layout wireframe).
+// Slots: `actions` (trailing in a row, a footer strip in a tile), `media` (a
+// custom banner above the item — screens/workspaces pass their layout wireframe,
+// which is their only preview) and `footer` (an extra line under the subtitle).
 const slots = useSlots()
 
 const label = ref<{ start: () => void; editing: boolean } | null>(null)
 // Suspend dragging while the title is being edited so text selection works.
 const canDrag = computed(() => props.draggable && !label.value?.editing)
 
-// A tile always has a media block; without a thumbnail or a #media slot it is just
-// the fallback glyph, so it gets a shorter banner rather than a large empty box.
-const tallMedia = computed(() => !!slots.media || props.preview)
+// A tile always has a media block. A #media slot brings its own aspect ratio, so it
+// is left to size itself; a thumbnail gets a banner; a bare fallback glyph gets a
+// short strip rather than a large empty box.
+const mediaHeight = computed(() => (slots.media ? '' : props.preview ? 'h-20' : 'h-10'))
 </script>
 
 <template>
@@ -68,11 +70,11 @@ const tallMedia = computed(() => !!slots.media || props.preview)
     @dragstart="emit('dragstart', $event)"
     @dragend="emit('dragend')"
   >
-    <!-- Media banner. overflow + the top radius live here so a cover image can
-         never poke past the card's corners. -->
+    <!-- Media banner. overflow + the radius live on the card so a cover image can
+         never poke past its top corners. -->
     <div
       class="relative shrink-0 overflow-hidden border-b border-default bg-elevated"
-      :class="[tallMedia ? 'h-20' : 'h-10', fresh ? 'lib-thumb-fresh' : '']"
+      :class="[mediaHeight, fresh ? 'lib-thumb-fresh' : '']"
     >
       <slot name="media">
         <img
@@ -97,7 +99,7 @@ const tallMedia = computed(() => !!slots.media || props.preview)
       >v{{ version }}</span>
     </div>
 
-    <div class="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-1.5">
+    <div class="flex min-w-0 flex-1 flex-col px-2 py-1.5">
       <UiEditableLabel
         ref="label"
         :model-value="title"
@@ -107,58 +109,77 @@ const tallMedia = computed(() => !!slots.media || props.preview)
         @update:model-value="emit('rename', $event)"
       />
       <span v-if="subtitle" class="block truncate text-[10px] text-dimmed">{{ subtitle }}</span>
+      <slot name="footer" />
+      <!-- Actions sit on their own row: at tile width they would crowd the title
+           out of a single line, and hover-only overlays hide them on touch. -->
       <div v-if="$slots.actions" class="mt-auto flex flex-wrap items-center justify-end gap-0.5 pt-1">
         <slot name="actions" />
       </div>
     </div>
   </div>
 
-  <!-- Row: the list strip. -->
+  <!-- Row: the list strip. With a #media slot the strip sits under the banner
+       inside one bordered card, which is how a screen/workspace reads as a list. -->
   <div
     v-else
     :draggable="canDrag"
-    class="group flex cursor-grab select-none items-center gap-2 rounded-lg border border-default px-2 py-1.5 active:cursor-grabbing"
+    class="group select-none rounded-lg border border-default"
+    :class="slots.media
+      ? 'flex flex-col overflow-hidden'
+      : 'flex cursor-grab items-center gap-2 px-2 py-1.5 active:cursor-grabbing'"
     @dragstart="emit('dragstart', $event)"
     @dragend="emit('dragend')"
   >
-    <UIcon name="i-lucide-grip-vertical" class="size-3.5 shrink-0 text-dimmed" />
-    <!-- Rendered preview from the widget's latest codegen (falls back to an icon). -->
-    <div
-      v-if="preview"
-      class="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-default bg-elevated"
-      :class="fresh ? 'lib-thumb-fresh' : ''"
-    >
-      <img
-        v-if="thumbnail"
-        :src="thumbnail"
-        :alt="title"
-        class="size-full object-cover"
-        draggable="false"
-      >
-      <UIcon v-else :name="icon" class="size-4 text-dimmed" />
-      <!-- vN badge: how many versions this widget has (git-style history depth). -->
-      <span
-        v-if="badge"
-        class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight"
-        :class="badgeClass"
-      >{{ badge }}</span>
-      <span
-        v-else-if="version && version > 1"
-        class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight text-primary"
-      >v{{ version }}</span>
+    <div v-if="slots.media" class="shrink-0 border-b border-default">
+      <slot name="media" />
     </div>
-    <div class="min-w-0 flex-1">
-      <UiEditableLabel
-        ref="label"
-        :model-value="title"
-        :editable="editable"
-        label-class="block truncate text-sm font-medium text-highlighted"
-        @update:model-value="emit('rename', $event)"
+    <!-- `contents` when there is no banner: the strip's children stay direct
+         children of the root, so the plain-row markup is unchanged. -->
+    <div :class="slots.media ? 'flex items-center gap-2 px-2 py-1.5' : 'contents'">
+      <UIcon
+        v-if="!slots.media"
+        name="i-lucide-grip-vertical"
+        class="size-3.5 shrink-0 text-dimmed"
       />
-      <span v-if="subtitle" class="block truncate text-[11px] text-dimmed">{{ subtitle }}</span>
-    </div>
-    <div class="flex shrink-0 items-center gap-0.5">
-      <slot name="actions" />
+      <!-- Rendered preview from the widget's latest codegen (falls back to an icon). -->
+      <div
+        v-if="preview"
+        class="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-default bg-elevated"
+        :class="fresh ? 'lib-thumb-fresh' : ''"
+      >
+        <img
+          v-if="thumbnail"
+          :src="thumbnail"
+          :alt="title"
+          class="size-full object-cover"
+          draggable="false"
+        >
+        <UIcon v-else :name="icon" class="size-4 text-dimmed" />
+        <!-- vN badge: how many versions this widget has (git-style history depth). -->
+        <span
+          v-if="badge"
+          class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight"
+          :class="badgeClass"
+        >{{ badge }}</span>
+        <span
+          v-else-if="version && version > 1"
+          class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight text-primary"
+        >v{{ version }}</span>
+      </div>
+      <div class="min-w-0 flex-1">
+        <UiEditableLabel
+          ref="label"
+          :model-value="title"
+          :editable="editable"
+          label-class="block truncate text-sm font-medium text-highlighted"
+          @update:model-value="emit('rename', $event)"
+        />
+        <span v-if="subtitle" class="block truncate text-[11px] text-dimmed">{{ subtitle }}</span>
+        <slot name="footer" />
+      </div>
+      <div class="flex shrink-0 items-center gap-0.5">
+        <slot name="actions" />
+      </div>
     </div>
   </div>
 </template>

@@ -108,8 +108,6 @@
     "sortRecent": "Recent",
     "sortName": "Name",
     "sortVersions": "Versions",
-    "viewGrid": "Grid view",
-    "viewList": "List view",
     "selectMode": "Select widgets",
     "selectedCount": "{n} selected | {n} selected",
     "selectAll": "Select all",

@@ -62,4 +62,69 @@ describe('LibraryRow', () => {
     await wrapper.find('div[draggable]').trigger('dragstart')
     expect(wrapper.emitted('dragstart')).toBeTruthy()
   })
+
+  // layout="tile" is the same item as a card cell — what every tab renders once the
+  // panel is wide enough (see useLibraryLayout). Same props, slots and events.
+  describe('tile layout', () => {
+    it('keeps the title, subtitle, #actions and rename in the card shape', async () => {
+      const wrapper = await mountSuspended(LibraryRow, {
+        props: { title: 'Sales widget', subtitle: 'Edited 5m ago', layout: 'tile' },
+        slots: { actions: () => h('button', { 'data-test': 'add' }, 'add') }
+      })
+      expect(wrapper.text()).toContain('Sales widget')
+      expect(wrapper.text()).toContain('Edited 5m ago')
+      expect(wrapper.find('[data-test="add"]').exists()).toBe(true)
+      // No grip handle on a tile: the whole card is the drag target.
+      expect(wrapper.html()).not.toContain('i-lucide-grip-vertical')
+
+      await wrapper.find('span.text-highlighted').trigger('dblclick')
+      await wrapper.vm.$nextTick()
+      const input = wrapper.find('input')
+      await input.setValue('Renamed in the grid')
+      await input.trigger('keydown.enter')
+      expect(wrapper.emitted('rename')).toEqual([['Renamed in the grid']])
+    })
+
+    it('shows the thumbnail as the card banner, and the fallback icon without one', async () => {
+      const withThumb = await mountSuspended(LibraryRow, {
+        props: { title: 'Has preview', layout: 'tile', preview: true, thumbnail: 'data:image/png;base64,x' }
+      })
+      expect(withThumb.find('img').attributes('src')).toBe('data:image/png;base64,x')
+
+      const withoutThumb = await mountSuspended(LibraryRow, {
+        props: { title: 'No preview', layout: 'tile', icon: 'i-lucide-link' }
+      })
+      expect(withoutThumb.find('img').exists()).toBe(false)
+      expect(withoutThumb.html()).toContain('i-lucide-link')
+    })
+
+    it('renders a #media slot instead of the default banner (screens/workspaces wireframes)', async () => {
+      const wrapper = await mountSuspended(LibraryRow, {
+        props: { title: 'Trading screen', layout: 'tile', thumbnail: 'data:image/png;base64,x' },
+        slots: { media: () => h('div', { 'data-test': 'wireframe' }) }
+      })
+      expect(wrapper.find('[data-test="wireframe"]').exists()).toBe(true)
+      expect(wrapper.find('img').exists()).toBe(false)
+    })
+
+    it('emits dragstart from the card itself', async () => {
+      const wrapper = await mountSuspended(LibraryRow, {
+        props: { title: 'Draggable tile', layout: 'tile' }
+      })
+      await wrapper.find('div[draggable]').trigger('dragstart')
+      expect(wrapper.emitted('dragstart')).toBeTruthy()
+    })
+  })
+
+  // The row shape gained the same #media slot so a screen/workspace keeps its
+  // wireframe when the panel is too narrow for the grid.
+  it('renders a #media banner above the strip in row layout', async () => {
+    const wrapper = await mountSuspended(LibraryRow, {
+      props: { title: 'Trading screen', subtitle: '4 widgets' },
+      slots: { media: () => h('div', { 'data-test': 'wireframe' }) }
+    })
+    expect(wrapper.find('[data-test="wireframe"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Trading screen')
+    expect(wrapper.text()).toContain('4 widgets')
+  })
 })

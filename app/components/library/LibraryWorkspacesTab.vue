@@ -20,6 +20,10 @@ const { installWorkspace } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
+const { layout, gridClass } = useLibraryLayout()
+
+/** Wireframes shown per saved workspace — a grid cell has no room for four. */
+const previewScreens = computed(() => (layout.value === 'tile' ? 2 : 4))
 
 const busy = ref<string | null>(null)
 
@@ -148,11 +152,13 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
     <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
       {{ t('library.workspaces.live', { count: liveWorkspaces.length }) }}
     </div>
-    <div class="flex flex-col gap-1">
+    <div :class="gridClass">
       <LibraryRow
         v-for="workspace in liveWorkspaces"
         :key="workspace.id"
         :draggable="false"
+        :layout="layout"
+        icon="i-lucide-layers"
         :title="workspace.name"
         :subtitle="t('library.workspaces.screenCount', { n: workspace.screens }, workspace.screens)"
       >
@@ -195,84 +201,83 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
       body-key="library.welcome.savedWorkspaces.body"
       hint-key="library.welcome.savedWorkspaces.hint"
     />
-    <div v-else class="flex flex-col gap-2">
-      <div
+    <div v-else :class="gridClass">
+      <LibraryRow
         v-for="entry in workspaceLibrary"
         :key="entry.id"
-        class="overflow-hidden rounded-lg border border-default"
+        :draggable="false"
+        :layout="layout"
+        :title="entry.title"
+        :subtitle="subtitleOf(entry)"
+        @rename="renameWorkspaceEntry(entry.id, $event)"
       >
-        <!-- One wireframe per screen: a workspace's shape is its screens. -->
-        <div class="flex gap-1 border-b border-default p-1.5">
-          <MarketplaceLayoutPreview
-            v-for="(screen, i) in entry.screens.slice(0, 4)"
-            :key="i"
-            :boxes="screenBoxes(screen)"
-            dense
-            class="min-w-0 flex-1"
-          />
-          <div
-            v-if="entry.screens.length > 4"
-            class="flex w-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-[10px] font-medium text-dimmed"
-          >
-            +{{ entry.screens.length - 4 }}
+        <!-- One wireframe per screen: a workspace's shape is its screens. Fewer fit
+             in a grid cell than in a full-width strip. -->
+        <template #media>
+          <div class="flex gap-1 p-1.5">
+            <MarketplaceLayoutPreview
+              v-for="(screen, i) in entry.screens.slice(0, previewScreens)"
+              :key="i"
+              :boxes="screenBoxes(screen)"
+              dense
+              class="min-w-0 flex-1"
+            />
+            <div
+              v-if="entry.screens.length > previewScreens"
+              class="flex w-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-[10px] font-medium text-dimmed"
+            >
+              +{{ entry.screens.length - previewScreens }}
+            </div>
           </div>
-        </div>
-        <div class="p-2">
-          <LibraryRow
-            :draggable="false"
-            :title="entry.title"
-            :subtitle="subtitleOf(entry)"
-            class="!border-0 !px-0 !py-0"
-            @rename="renameWorkspaceEntry(entry.id, $event)"
-          >
-            <template #actions>
-              <UTooltip v-if="entry.origin" :text="t('library.screens.publishedVersion', { version: entry.origin.version })">
-                <span class="rounded-full bg-elevated px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted">
-                  v{{ entry.origin.version }}
-                </span>
-              </UTooltip>
-              <UButton
-                icon="i-lucide-trash-2"
-                color="error"
-                variant="ghost"
-                size="xs"
-                square
-                class="opacity-0 transition-opacity group-hover:opacity-100"
-                :aria-label="t('library.workspaces.delete')"
-                @click="pendingDelete = entry"
-              />
-              <UTooltip :text="t('library.workspaces.publish')">
-                <UButton
-                  icon="i-lucide-upload"
-                  color="neutral"
-                  variant="soft"
-                  size="xs"
-                  square
-                  :disabled="!!busy"
-                  :aria-label="t('library.workspaces.publish')"
-                  @click="openPublish(entry)"
-                />
-              </UTooltip>
-              <UTooltip :text="t('library.workspaces.add')">
-                <UButton
-                  icon="i-lucide-plus"
-                  color="primary"
-                  variant="soft"
-                  size="xs"
-                  square
-                  :loading="busy === `add:${entry.id}`"
-                  :disabled="!!busy"
-                  :aria-label="t('library.workspaces.add')"
-                  @click="addWorkspaceCopy(entry)"
-                />
-              </UTooltip>
-            </template>
-          </LibraryRow>
+        </template>
+        <template #footer>
           <p v-if="entry.origin" class="mt-1 truncate text-[10px] text-dimmed">
             {{ t('library.screens.origin', { name: entry.origin.originAuthorUsername || entry.origin.authorUsername }) }}
           </p>
-        </div>
-      </div>
+        </template>
+        <template #actions>
+          <UTooltip v-if="entry.origin" :text="t('library.screens.publishedVersion', { version: entry.origin.version })">
+            <span class="rounded-full bg-elevated px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted">
+              v{{ entry.origin.version }}
+            </span>
+          </UTooltip>
+          <UButton
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="ghost"
+            size="xs"
+            square
+            class="opacity-0 transition-opacity group-hover:opacity-100"
+            :aria-label="t('library.workspaces.delete')"
+            @click="pendingDelete = entry"
+          />
+          <UTooltip :text="t('library.workspaces.publish')">
+            <UButton
+              icon="i-lucide-upload"
+              color="neutral"
+              variant="soft"
+              size="xs"
+              square
+              :disabled="!!busy"
+              :aria-label="t('library.workspaces.publish')"
+              @click="openPublish(entry)"
+            />
+          </UTooltip>
+          <UTooltip :text="t('library.workspaces.add')">
+            <UButton
+              icon="i-lucide-plus"
+              color="primary"
+              variant="soft"
+              size="xs"
+              square
+              :loading="busy === `add:${entry.id}`"
+              :disabled="!!busy"
+              :aria-label="t('library.workspaces.add')"
+              @click="addWorkspaceCopy(entry)"
+            />
+          </UTooltip>
+        </template>
+      </LibraryRow>
     </div>
   </template>
 
