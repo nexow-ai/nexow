@@ -135,7 +135,10 @@ describe('POST /api/auth/username', () => {
   it('answers a malformed handle WITHOUT any database round trip', async () => {
     // Too short, too long, uppercase, punctuation, spaces, SQL-ish — a malformed
     // handle can never be available, so it is refused before it can cost a query.
-    for (const handle of [undefined, '', 'ab', 'x'.repeat(25), 'Ada', 'ada-lovelace', 'ada lovelace', "a'; drop--", 'ada.lovelace']) {
+    // NB: 'Ada' is deliberately absent — the route lower-cases before validating,
+    // so it is a WELL-FORMED handle (see the normalisation test below), not a
+    // malformed one.
+    for (const handle of [undefined, '', 'ab', 'x'.repeat(25), 'ada-lovelace', 'ada lovelace', "a'; drop--", 'ada.lovelace']) {
       bodyToReturn = { username: handle }
       expect(await username(event()), String(handle)).toEqual({ available: false, valid: false })
     }
