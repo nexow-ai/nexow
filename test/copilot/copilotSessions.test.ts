@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { effectScope, computed } from 'vue'
 import {
+  abortAllRuns,
   ensureSession,
   getSession,
   dropSessionIfIdle,
@@ -114,5 +115,29 @@ describe('copilotSessions registry', () => {
     expect(getSession('c1')).toBeUndefined()
     expect(getSession('c2')).toBeUndefined()
     expect(runningIds.size).toBe(0)
+  })
+
+  // App Lock's hook. The distinction from resetSessions is the whole point: a lock
+  // stops the app acting, it doesn't throw away what the user was working on.
+  it('abortAllRuns stops every in-flight run but keeps the conversations', () => {
+    const running = ensureSession('c1', { messages: [msg('m1')] })
+    running.controller = new AbortController()
+    const aborted = running.controller.signal
+    const idle = ensureSession('c2', { messages: [msg('m2')] })
+
+    abortAllRuns()
+
+    expect(aborted.aborted).toBe(true)
+    // Transcripts, sessions and the idle conversation are all untouched — each run's
+    // own abort handler is what marks its partial turn done and persists it.
+    expect(getSession('c1')).toBe(running)
+    expect(running.messages.value).toHaveLength(1)
+    expect(getSession('c2')).toBe(idle)
+  })
+
+  it('abortAllRuns is safe with nothing running', () => {
+    ensureSession('c1')
+    expect(() => abortAllRuns()).not.toThrow()
+    expect(getSession('c1')?.controller).toBeNull()
   })
 })

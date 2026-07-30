@@ -176,6 +176,58 @@ describe('App Lock across tabs', () => {
   })
 })
 
+// A lock that only hides the UI would leave the two agentic loops streaming to the
+// model provider and calling tools on the user's behalf from behind the glass. Both
+// are aborted, in the tab that locked AND in the siblings it tells — the cross-tab
+// path is the one that runs outside a Nuxt context, so it's the one that breaks
+// quietly. Each tab's registries are its own module instances (vi.resetModules), so
+// they're imported before the next openTab() takes the cache away.
+describe('locking stops the agentic loops', () => {
+  it('aborts in-flight Copilot turns and agent test runs in every tab', async () => {
+    const a = await openTab()
+    const aCopilot = await import('~/copilot/copilotSessions')
+    const aAgents = await import('~/agents/runControllers')
+    a.lock.initAppLock()
+    await settle()
+    await a.lock.enable('1234')
+    await settle()
+
+    const b = await openTab()
+    const bCopilot = await import('~/copilot/copilotSessions')
+    const bAgents = await import('~/agents/runControllers')
+    b.lock.initAppLock()
+    await settle()
+    expect(b.lock.status.value).toBe('unlocked')
+
+    const aTurn = new AbortController()
+    const aRun = new AbortController()
+    const session = aCopilot.ensureSession('c1', {
+      messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'hi' }] }]
+    })
+    session.controller = aTurn
+    aAgents.setAgentRunController('agent-1', aRun)
+
+    const bTurn = new AbortController()
+    const bRun = new AbortController()
+    bCopilot.ensureSession('c2').controller = bTurn
+    bAgents.setAgentRunController('agent-2', bRun)
+
+    await a.lock.lockNow()
+    await settle()
+
+    expect(aTurn.signal.aborted).toBe(true)
+    expect(aRun.signal.aborted).toBe(true)
+    // The sibling learned about the lock over the channel, with no Nuxt context.
+    expect(bTurn.signal.aborted).toBe(true)
+    expect(bRun.signal.aborted).toBe(true)
+
+    // Abort, not discard: the conversation and its transcript survive, so the user
+    // comes back to a truncated turn they can re-send rather than an empty panel.
+    expect(aCopilot.getSession('c1')).toBe(session)
+    expect(session.messages.value).toHaveLength(1)
+  })
+})
+
 describe('auto-lock', () => {
   it('locks after the inactivity timeout, and not before', async () => {
     useIdleClock()

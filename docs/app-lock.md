@@ -136,16 +136,26 @@ server to require something PIN-derived — a much larger change than this featu
 
 ## What locking tears down
 
-Emptying the vault caches is not enough: three things hold decrypted secrets (or a
-live venue session) in their own state, filled while unlocked, none re-reading
-until asked. `dropPlaintextConsumers()` in `useAppLock` handles all three, and
-`rehydrateAfterUnlock()` is its mirror image.
+Emptying the vault caches is not enough. Some things hold decrypted secrets in their
+own state — filled while unlocked, none re-reading until asked — and others are
+*still running*: a live venue socket, or an agentic loop mid-turn. Locking without
+this leaves the keys one `useApiKey().apiKey` away and tool calls landing in a tab
+that is supposedly sealed. `dropPlaintextConsumers()` in `useAppLock` handles all
+five; `rehydrateAfterUnlock()` mirrors the first three.
 
 | Holder | On lock | On unlock |
 | --- | --- | --- |
 | `useApiKey` — BYOK key in a module ref | `reloadFromStorage()` blanks the ref synchronously, then re-reads through the gate | re-read |
 | `useConnections` — credential maps in the store | `stripCredentialsForLock()` | full `reloadFromStorage()` |
 | `dataHub` — open venue streams + TTL history cache | `hubLock()` | `hubUnlock()` |
+| Copilot turns — one per conversation, all running at once | `abortAllRuns()` | nothing, deliberately |
+| Agent **Test** runs — one per agent | `abortAllAgentRuns()` | nothing, deliberately |
+
+The order inside `dropPlaintextConsumers()` matters: the hub and the two loops go
+first. They are what stops outbound traffic and outbound *actions*, and they are the
+only three with no Nuxt dependency — the composables after them can throw when the
+function runs from the cross-tab `locked` handler, and a lock that left a socket or a
+tool loop running is the worst failure to inherit.
 
 **Why the connections store needs its own primitive.** `reloadFromStorage()` looks
 like the obvious way to drop those credentials and clears them in *neither* mode:
@@ -174,6 +184,37 @@ one either, and `hubHistory` rejects for keyed and keyless venues alike. A full
 teardown would strand every live widget on a dead unsub handle, and the only thing it
 would additionally buy is evicting `entry.conn` from memory — devtools-class
 exposure, the same class as the session cookie below.
+
+**Why the agentic loops are aborted, not paused.** Copilot turns and agent Test runs
+both stream to the model provider and both call tools — placing orders, editing
+widgets — through grants the user gave while they were present. Pausing an in-flight
+HTTP stream isn't really available: you can stop *reading* it, but the tab keeps
+holding an open connection to the provider from behind the glass. Aborting is what it
+sounds like only if you don't read the handlers: both catch blocks test
+`signal.aborted`, keep whatever text already streamed, stamp the tokens it spent, and
+settle the turn as done — the same thing the Stop button does. So a lock truncates a
+turn, it doesn't discard one, and the user returns to a transcript they can re-send or
+regenerate. Nothing resumes on unlock on purpose: a half-finished turn silently
+picking its tools back up after an unattended fifteen minutes is the behaviour the
+lock exists to prevent.
+
+The controllers live in modules of their own (`app/copilot/copilotSessions.ts`,
+`app/agents/runControllers.ts`) rather than in the composables that create them, so
+`useAppLock` — which is on the first-paint path — can stop a run without pulling the
+Copilot and agent runtimes into the boot bundle.
+
+## What a device lock does *not* cover
+
+App Lock is a **device** lock, so it stops this browser. It does not stop the account:
+
+* **Server-side automations keep running** — bots on the Nitro cron sweep, deployed
+  agents, background widget builds. They execute against the server vault under the
+  account, not under this device's key, and pausing them on a device lock would make
+  a laptop lid a fleet-wide switch. Privacy mode is the setting that pauses bots.
+* **Push notifications still render their content.** The service worker draws them
+  outside the tab, and it has no idea a tab is locked — a DM preview will appear on a
+  locked device. Suppressing that means the *server* knowing the device is locked,
+  which is the same shape of change as the session cookie below.
 
 ## Cross-tab behaviour
 
