@@ -143,12 +143,17 @@
       },
       "followUpPlaceholder": "Pide un cambio o responde arriba…",
       "send": "Enviar",
-      "crafting": "Creando…",
       "built": "Widget actualizado",
       "versionGone": "Esa versión ya no está en el historial de este widget",
       "replyWith": "Responde con",
       "versions": "Versiones ({count})",
+      "versionRail": {
+        "select": "Cargar la versión {n}",
+        "current": "Versión {n} — cargada ahora",
+        "jumpHint": "Haz clic para ir al mensaje que la construyó"
+      },
       "resizeComposer": "Redimensionar el campo de prompt",
+      "resizeStage": "Redimensionar la vista de creación",
       "errorTitle": "No se pudo contactar con la IA",
       "aiUnavailableTitle": "Servicio de IA no disponible",
       "aiUnavailableBody": "No disponible temporalmente por nuestra parte — no se te ha cobrado. Inténtalo de nuevo en un momento, o usa tu propia clave de Anthropic en Ajustes → General.",

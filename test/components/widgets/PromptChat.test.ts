@@ -94,7 +94,13 @@ const stubs = {
   // The live build stage (tested on its own in CodeStream.test.ts) — stubbed to a
   // findable marker so this suite can assert WHEN the composer shows it.
   WidgetsCodeStream: { template: '<div class="code-stage-stub" />' },
-  WidgetsVersionHistory: true,
+  // The version timeline (tested on its own in VersionRail.test.ts) — a findable
+  // marker here so this suite can assert WHEN the rail is shown and what it emits.
+  WidgetsVersionRail: {
+    props: ['history', 'activeVersionId'],
+    emits: ['select'],
+    template: '<button class="version-rail-stub" @click="$emit(\'select\', history[0].id)" />'
+  },
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
 }
 
@@ -248,9 +254,10 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('button.composer-plus').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Web"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
-    // Tips and the textarea itself fold away — generating spinner + Stop stay.
+    // Tips and the textarea itself fold away — the stage + Stop stay.
     expect(wrapper.find('.composer-input--folded').exists()).toBe(true)
-    expect(wrapper.find('.composer-generating').exists()).toBe(true)
+    // No second busy mark down here: the stage above carries the live status.
+    expect(wrapper.text()).not.toContain('Crafting')
     expect(wrapper.text()).not.toContain('Design a trend analysis dashboard')
   })
 
@@ -362,5 +369,81 @@ describe('WidgetsPromptChat', () => {
     await nextTick()
     await nextTick()
     expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
+  })
+
+  // The stage used to be a fixed slice of the panel: the code was there, but you
+  // couldn't give it more room (or less) without waiting for the build to end.
+  it('keeps the resize handle live mid-build and resizes the stage with it', async () => {
+    const wrapper = await mount()
+    const box = () => wrapper.find('.composer-box')
+    const height = () =>
+      Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+
+    sending.value = true
+    await nextTick()
+    await nextTick()
+
+    const handle = wrapper.find('[role="separator"]')
+    expect(handle.exists()).toBe(true)
+    expect(handle.attributes('aria-label')).toBe('Resize build view')
+
+    const before = height()
+    await handle.trigger('pointerdown', { clientY: 300 })
+    // Dragging DOWN pushes the stage back to a glance. (Up is what gives it more
+    // room, but a headless panel measures 0 tall, so the stage opens already at its
+    // ceiling and only has slack downwards.)
+    window.dispatchEvent(new PointerEvent('pointermove', { clientY: 340 }))
+    await nextTick()
+    expect(height()).toBe(before - 40)
+
+    window.dispatchEvent(new PointerEvent('pointerup', { clientY: 340 }))
+    await nextTick()
+
+    // Resizing the stage must not resize the prompt box the run settles back into.
+    sending.value = false
+    await nextTick()
+    await nextTick()
+    expect(height()).toBe(160)
+  })
+
+  // ---- Version timeline ---------------------------------------------------
+  it('shows the version rail only once the widget has versions', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.version-rail-stub').exists()).toBe(false)
+
+    history.value = [{ id: 'v1', prompt: 'chart', code: '', createdAt: 1 }]
+    await nextTick()
+    expect(wrapper.find('.version-rail-stub').exists()).toBe(true)
+  })
+
+  // Picking a version LOADS its code and leaves the user in the conversation —
+  // browsing history shouldn't cost them their place in the thread.
+  it('restores the picked version without flipping to the widget view', async () => {
+    restore.mockResolvedValue(true as never)
+    record.value = { activeVersionId: 'v2' }
+    history.value = [
+      { id: 'v2', prompt: 'newer', code: '', createdAt: 2 },
+      { id: 'v1', prompt: 'older', code: '', createdAt: 1 }
+    ]
+    const wrapper = await mount()
+
+    // The stub emits the FIRST entry's id, so aim it at a non-active version.
+    history.value = [{ id: 'v1', prompt: 'older', code: '', createdAt: 1 }]
+    await nextTick()
+    await wrapper.find('.version-rail-stub').trigger('click')
+    await nextTick()
+
+    expect(restore).toHaveBeenCalledWith('v1')
+  })
+
+  it('ignores a click on the version that is already loaded', async () => {
+    record.value = { activeVersionId: 'v1' }
+    history.value = [{ id: 'v1', prompt: 'only', code: '', createdAt: 1 }]
+    const wrapper = await mount()
+
+    await wrapper.find('.version-rail-stub').trigger('click')
+    await nextTick()
+
+    expect(restore).not.toHaveBeenCalled()
   })
 })

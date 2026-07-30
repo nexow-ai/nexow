@@ -143,12 +143,17 @@
       },
       "followUpPlaceholder": "Ask for a change, or answer above…",
       "send": "Send",
-      "crafting": "Crafting…",
       "built": "Widget updated",
       "versionGone": "That version is no longer in this widget’s history",
       "replyWith": "Reply with",
       "versions": "Versions ({count})",
+      "versionRail": {
+        "select": "Load version {n}",
+        "current": "Version {n} — loaded now",
+        "jumpHint": "Click to jump to the message that built it"
+      },
       "resizeComposer": "Resize prompt input",
+      "resizeStage": "Resize build view",
       "errorTitle": "Couldn't reach the AI",
       "aiUnavailableTitle": "AI service unavailable",
       "aiUnavailableBody": "Temporarily unavailable on our side — you weren't charged. Try again shortly, or use your own Anthropic key in Settings → General.",
