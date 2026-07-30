@@ -169,13 +169,11 @@ as $$
       -- The count means "commits this widget has had", which is what the card claims.
       -- The published history is the longer, truer list, since older commits travel
       -- as metadata rather than as versions.
+      -- Counted from the SANITIZED history, not the raw one: entries this function
+      -- drops (junk timestamps, non-objects) must not inflate the number a card shows.
       'versionCount', greatest(
         jsonb_array_length(coalesce(p_artifact->'versions', '[]'::jsonb)),
-        case
-          when jsonb_typeof(p_artifact->'history') = 'array'
-            then jsonb_array_length(p_artifact->'history')
-          else 0
-        end
+        jsonb_array_length(coalesce(public.sanitize_widget_history(p_artifact->'history'), '[]'::jsonb))
       ),
       'versions', coalesce(
         (
