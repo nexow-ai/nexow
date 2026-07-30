@@ -236,3 +236,64 @@ describe('MarketplaceShareAssetModal', () => {
     expect(bodyText()).toContain('The community feed has no card for this yet')
   })
 })
+
+// How much of a widget travels is the author's call, and the dialog's job is to make
+// that call visible and narrow by default. Publishing your own words is not something
+// anyone should discover having done.
+describe('MarketplaceShareAssetModal · how much of it travels', () => {
+  const widget = (props: Record<string, unknown> = {}) =>
+    mount({ kind: 'widget', title: 'BTC chart', widgetCount: 1, versionCount: 6, chatCount: 4, ...props })
+
+  const switches = () => [...document.body.querySelectorAll('button[role="switch"]')]
+
+  it('offers the history and the conversation when there is more than one of each', async () => {
+    await widget()
+    expect(bodyText()).toContain('How much of it travels')
+    expect(bodyText()).toContain('All versions')
+    expect(bodyText()).toContain('Publish the conversation (4 messages)')
+  })
+
+  it('publishes the head alone, and none of the words, unless asked', async () => {
+    const wrapper = await widget()
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      scope: { versions: 'latest', chat: false }
+    })
+  })
+
+  it('carries the choice through the review screen to the emit', async () => {
+    const wrapper = await widget()
+
+    click('All versions')
+    await wrapper.vm.$nextTick()
+    switches()[0]!.dispatchEvent(new Event('click'))
+    await wrapper.vm.$nextTick()
+
+    // Said out loud on the way past, because neither can be taken back.
+    click('Review')
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(bodyText()).toContain('All 6 versions travel')
+    expect(bodyText()).toContain('build conversation travels with it')
+
+    click('Publish')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      scope: { versions: 'all', chat: true }
+    })
+  })
+
+  // An option that can only mean one thing is not a choice — it is a decoration that
+  // makes the dialog longer.
+  it('hides a control with nothing to choose', async () => {
+    await widget({ versionCount: 1, chatCount: 0 })
+    expect(bodyText()).not.toContain('How much of it travels')
+  })
+
+  it('never offers it for a kind that has no versions or thread', async () => {
+    await mount()
+    expect(bodyText()).not.toContain('How much of it travels')
+  })
+})

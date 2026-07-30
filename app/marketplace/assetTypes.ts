@@ -10,9 +10,15 @@
 //
 // A payload carries what is needed to RUN the thing — geometry and code — plus what
 // is needed to TRACE it: the widget's lineage id and its public commit record (who
-// committed, when, of what kind, of which code hash). Prompts, chat threads, token
-// spend and historical code bodies never leave the author's device; the server
-// sanitizer enforces that independently, and this module never collects them.
+// committed, when, of what kind, of which code hash). Token spend, AI mode,
+// attachment metadata and reasoning traces never leave the author's device; the
+// server sanitizer enforces that independently, and this module never collects them.
+//
+// Prompts, the build conversation and older version bodies are the one part of that
+// boundary the AUTHOR moves: a standalone widget may be published with its whole
+// version rail and its thread, but only by ticking it (see `scope` on WidgetArtifact
+// and docs/marketplace-payments.md § Publish scope). The default is unchanged and so
+// is every payload published before the choice existed.
 //
 // The split is the point: identity and authorship are what make an installed widget
 // accountable to the people who made it, and none of that requires the author's words.

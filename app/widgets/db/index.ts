@@ -302,8 +302,10 @@ export interface LibraryEntry {
    * only ever kept `versions`. An entry with a chat and no versions is a DRAFT
    * (see isDraftEntry): resumable, not deployable.
    *
-   * Never published: the marketplace payload is built from `versions` alone, and
-   * publishing paths take an explicit field list (see app/marketplace/capture.ts).
+   * Published only on purpose: a screen or workspace payload is built from
+   * `versions` alone, and a standalone widget carries this thread only when its
+   * author ticks "publish the conversation" in the publish dialog (see
+   * publishWidgetArtifact and docs/marketplace-payments.md § Publish scope).
    */
   chat?: WidgetChatMessage[]
   /** The widget's identity, preserved through archive → deploy so a library round

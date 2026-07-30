@@ -19,19 +19,23 @@ under the same label and the same share-arrow icon:
 | `agent` | Agents panel → footer → **Share** |
 | `theme` | Themes panel → My themes → a theme's menu |
 
-The dialog asks four questions, in the order people actually ask them:
+The dialog asks five questions, in the order people actually ask them:
 
-1. **Where does it go?** Always listed in the Marketplace. The community-feed
+1. **How much of it?** Widgets only — see [Publish scope](#publish-scope-widgets).
+   The active version alone (the default) or the whole build history, and whether
+   the conversation goes with the code. First, because it is the only question about
+   the *thing*; everything below it is about the listing.
+2. **Where does it go?** Always listed in the Marketplace. The community-feed
    announcement is a separate, opt-in act — and the dialog says *why* when the feed
    isn't available (bots/agents/themes have no feed card; paid listings skip it
    because a feed attachment installs in one tap, which is the wrong affordance for
    something people pay for). It never promises a post the server will silently drop.
-2. **What does it cost?** Free (default) or a USDC price. Choosing *Paid* for the
+3. **What does it cost?** Free (default) or a USDC price. Choosing *Paid* for the
    first time opens the [seller terms](#setting-up-to-sell); after that it reveals
    the payout wallet, because a price with nowhere to send the money is refused
    server-side — better to make it part of the same step than a later surprise.
-3. **How is it found?** Description, category, **subcategory**, tags.
-4. **How does it look?** Screenshots and a demo clip, by link — the gallery the
+4. **How is it found?** Description, category, **subcategory**, tags.
+5. **How does it look?** Screenshots and a demo clip, by link — the gallery the
    [listing page](#a-listing-is-a-page) leads with. Up to 8; the first is the cover.
 
 …and then it **stops and asks**. Publishing is append-only and public, the lineage
@@ -56,7 +60,7 @@ private parts, and the SQL sanitizer independently refuses to store them.
 
 | Kind | Travels | Never travels |
 | --- | --- | --- |
-| `widget` | the active version's code | prompts, chat history, older versions |
+| `widget` | the active version's code — plus older versions and/or the conversation, [if the author says so](#publish-scope-widgets) | token spend, AI mode, attachments, reasoning traces |
 | `screen` / `workspace` | geometry, widget code, links | prompts, chat history |
 | `bot` | processor, public source, params, schedule | connection ids, wallet addresses, webhook/db sinks |
 | `agent` | model, instructions, skills, tool grants, cadence, notes | cloud connection ids, the agent's memory, unattended-trading consent |
@@ -66,6 +70,46 @@ Installed bots arrive **paused**; installed agents arrive **undeployed** with th
 grants intact but no connections behind them; installed themes are added to the
 library but **never auto-applied**. In each case the first run is something the new
 owner chose.
+
+### Publish scope (widgets)
+
+A widget is the one kind with a *history*: a rail of versions, and the conversation
+that argued them into shape. The default is still the narrow one — the active
+version's code, nothing anyone typed — and it is what every listing published before
+this existed still means. But an author teaching with their work can now send more,
+by ticking it:
+
+| Switch | Off (default) | On |
+| --- | --- | --- |
+| Versions | the active version's code only | every version's code, oldest first, capped at 40 (the oldest are dropped, never the head) |
+| Conversation | no chat, prompts blanked | the build thread **and** the prompt on each version |
+
+The prompt and the transcript are deliberately **one** switch. A prompt *is* what the
+author typed; blanking it while publishing the thread would be a distinction with no
+difference to whoever reads it.
+
+Both halves of the boundary enforce this:
+
+* **Author-side**, `publishWidgetArtifact()` (`app/utils/community/widgetArtifact.ts`)
+  projects the payload *before it is uploaded*, so what wasn't ticked never leaves the
+  device.
+* **Server-side**, `sanitize_widget_artifact` (migration `0098`) rebuilds the payload
+  from a whitelist, reading the author's answer out of `scope` on the payload. Token
+  spend, AI mode, attachment metadata, reasoning traces, lint output and streaming
+  state have no route out whatever the client sends and whichever switch is on.
+
+Two properties matter more than the feature:
+
+* **Absent scope means the old answer.** Migration `0065` re-sanitizes artifacts at
+  rest through an insert trigger and backfilled every existing row, so a change of
+  default would have retroactively published thousands of prompts nobody offered.
+* **Sanitizing is idempotent.** `scope` is echoed into the output rather than
+  consumed, so the second pass over an already-sanitized payload can see what the
+  first one was told and does not erode it.
+
+An installed copy gets what was published: the whole rail lands in the version list,
+and a published conversation is restored as the widget's thread — so someone can read
+how it was built and carry on from there.
 
 ## Paid listings
 
@@ -317,6 +361,7 @@ they cost is paid only by someone actually at checkout.
 
 | Concern | File |
 | --- | --- |
+| What a widget publish actually sends (the scope projection) | `app/utils/community/widgetArtifact.ts` |
 | Money primitives (amounts, addresses, memos) | `app/marketplace/usdc.ts` |
 | Phantom + the USDC transfer | `app/marketplace/solana.ts` |
 | Purchase state machine + stranded-receipt recovery | `app/composables/marketplace/useMarketplaceCheckout.ts` |
@@ -332,3 +377,4 @@ they cost is paid only by someone actually at checkout.
 | Seller terms (message, signature, acceptance) | `app/composables/marketplace/useSellerSetup.ts`, `app/components/marketplace/SellerSetupModal.vue` |
 | Schema, entitlement, locked previews, orders | `supabase/migrations/0081_marketplace_paid_assets.sql` |
 | Media, subcategory, public detail RPC, orders realtime, seller terms | `supabase/migrations/0087_marketplace_listing_pages.sql` |
+| Publish scope: version history + conversation | `supabase/migrations/0098_widget_publish_scope.sql` |

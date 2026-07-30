@@ -42,7 +42,9 @@ const chat: WidgetChatMessage[] = [
   { id: 'm4', role: 'assistant', content: 'Done.', versionId: 'v2', builtAt: 20 }
 ]
 
-const widget = (over: Partial<WidgetArtifact> = {}): WidgetArtifact & { chat?: WidgetChatMessage[] } => ({
+const widget = (
+  over: Partial<Omit<WidgetArtifact, 'chat'>> = {}
+): Omit<WidgetArtifact, 'chat'> & { chat?: WidgetChatMessage[] } => ({
   kind: 'widget',
   title: 'BTC chart',
   activeVersionId: 'v3',

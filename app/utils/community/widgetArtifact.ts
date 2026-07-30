@@ -210,7 +210,10 @@ export function publishableChat(chat: readonly WidgetChatMessage[] | undefined):
  * publish, whatever else it carries.
  */
 export function publishWidgetArtifact(
-  artifact: WidgetArtifact & { chat?: readonly WidgetChatMessage[] },
+  // `chat` is replaced rather than intersected: what goes IN is the live thread off
+  // the local record, what comes OUT is the published projection of it, and the two
+  // are different shapes wearing the same name.
+  artifact: Omit<WidgetArtifact, 'chat'> & { chat?: readonly WidgetChatMessage[] },
   scope: WidgetPublishScope = DEFAULT_PUBLISH_SCOPE
 ): WidgetArtifact | null {
   const versions = artifact.versions ?? []
