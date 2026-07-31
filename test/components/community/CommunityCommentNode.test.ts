@@ -33,7 +33,11 @@ function comment(over: Partial<Branch> = {}): Branch {
   }
 }
 
-function mount(props: Record<string, unknown>): Promise<VueWrapper> {
+function mount(props: {
+  comment: Branch
+  viewerId: string | null
+  depth?: number
+}): Promise<VueWrapper> {
   return mountSuspended(CommentNode, { props }) as unknown as Promise<VueWrapper>
 }
 

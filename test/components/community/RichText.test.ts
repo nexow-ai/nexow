@@ -6,6 +6,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import type { VueWrapper } from '@vue/test-utils'
 import RichText from '~/components/community/RichText.vue'
 
 const { openTagMock, openProfileMock } = vi.hoisted(() => ({

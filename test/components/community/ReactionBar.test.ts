@@ -46,7 +46,14 @@ const post = (over: Partial<InteractionPost> = {}): InteractionPost => ({
   ...over
 })
 
-function mount(props: Record<string, unknown>, withStore = true): Promise<VueWrapper> {
+function mount(props: {
+  post: InteractionPost
+  commentCount?: number | null
+  commentsActive?: boolean
+  size?: 'xs' | '3xs'
+  showLikeCount?: boolean
+  showChips?: boolean
+}, withStore = true): Promise<VueWrapper> {
   return mountSuspended(ReactionBar, {
     props,
     ...(withStore

@@ -136,7 +136,11 @@ const settle = async () => {
   await nextTick()
 }
 
-function mount(props: Record<string, unknown>): Promise<VueWrapper> {
+function mount(props: {
+  postId: string
+  feedItem?: CommunityFeedItem | null
+  showFollow?: boolean
+}): Promise<VueWrapper> {
   return mountSuspended(PostFocusPanel, { props }) as unknown as Promise<VueWrapper>
 }
 

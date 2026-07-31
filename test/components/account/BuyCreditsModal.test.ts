@@ -60,7 +60,8 @@ function statusError(statusCode: number): Error & { statusCode?: number } {
   return Object.assign(new Error(`HTTP ${statusCode}`), { statusCode })
 }
 
-const packTiles = (): HTMLButtonElement[] => [...document.querySelectorAll('button.pack')]
+const packTiles = (): HTMLButtonElement[] =>
+  [...document.querySelectorAll('button.pack')] as HTMLButtonElement[]
 const bodyText = (): string => document.body.textContent ?? ''
 
 let wrapper: VueWrapper | null = null

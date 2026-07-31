@@ -85,7 +85,11 @@ function artifact(over: Partial<WidgetArtifact> = {}): WidgetArtifact {
   }
 }
 
-const mount = (props: Record<string, unknown>): Promise<VueWrapper> =>
+const mount = (props: {
+  postId: string
+  artifact: WidgetArtifact
+  compact?: boolean
+}): Promise<VueWrapper> =>
   mountSuspended(CommunityWidgetPreview, { props }) as unknown as Promise<VueWrapper>
 
 const observer = () => FakeIntersectionObserver.instances[0]!

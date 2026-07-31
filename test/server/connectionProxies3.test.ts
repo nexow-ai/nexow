@@ -94,7 +94,7 @@ let eventToPass: unknown
 /** proxyErrorResponse console.warns every 5xx, so several cases below would spray a
  *  400-character upstream body over the CI log. Captured, not silenced: one test
  *  asserts on it (a credential must never reach that line). */
-let warnSpy: ReturnType<typeof vi.spyOn<Console, 'warn'>>
+let warnSpy: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
   fetchMock.mockReset()
