@@ -21,6 +21,7 @@
     "mysql2": "^3.23.2",
     "nuxt": "^4.4.8",
     "pg": "^8",
+    "protobufjs": "^7.5.3",
     "shiki": "^4.2.0",
     "stripe": "^22.3.0",
     "tailwindcss": "^4.3.1",
