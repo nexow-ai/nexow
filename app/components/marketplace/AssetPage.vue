@@ -55,7 +55,7 @@ const historyOpen = ref(false)
 /** The "what forked from this" sheet. */
 const lineageOpen = ref(false)
 
-// Every listing has a backing post (0098), so the page can host the very same
+// Every listing has a backing post (0099), so the page can host the very same
 // reaction bar the feed uses. ReactionBar reads its store from an injection, so the
 // page has to PROVIDE one scoped to this listing's post — without this the bar
 // renders inert and silently drops every tap.
@@ -628,7 +628,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- ---- What people are saying ------------------------------------ -->
-          <!-- Every listing has a backing post (0098), so every listing — free or
+          <!-- Every listing has a backing post (0099), so every listing — free or
                paid — has the same likes, comments and emoji reactions the feed has.
                Before, a priced listing had no way to react to it at all. -->
           <div v-if="item.postId" class="border-t border-default pt-2.5">

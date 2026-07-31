@@ -4,7 +4,7 @@
 //
 // The version rail answers this inside the builder, for the copy you hold. This
 // answers it for the copy everyone else can see — which is a different question, and
-// until `lineage_id` became a column (0098) it was not answerable at all: the lineage
+// until `lineage_id` became a column (0099) it was not answerable at all: the lineage
 // lived inside the payload jsonb, where nothing could index or join it.
 //
 // Two relations, drawn as one list because they are one story told in order:
