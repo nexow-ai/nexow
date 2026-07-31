@@ -33,7 +33,10 @@ mockNuxtImport('useProfileBoards', () => () => ({
   addWidgetItem: addWidgetItemMock
 }))
 
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 function entry(over: Partial<LibraryEntry> = {}): LibraryEntry {
   return {

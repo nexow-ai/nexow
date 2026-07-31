@@ -41,7 +41,10 @@ mockNuxtImport('useProfileBoards', () => () => ({
   createBoard: createBoardMock
 }))
 
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 // UiModal teleports its body; render the #body slot inline so happy-dom never
 // fights a portal, and so afterEach does not need to wipe document.body.

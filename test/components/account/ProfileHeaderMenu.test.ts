@@ -28,7 +28,10 @@ const { authMock, signOutAndCleanMock, bankMock, notifyMock } = vi.hoisted(() =>
 
 vi.mock('~/accounts/logout', () => ({ signOutAndClean: signOutAndCleanMock }))
 vi.mock('~/accounts/signOutFlows', () => ({ bankWorkspaceThenSignOut: bankMock }))
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 mockNuxtImport('useAuth', () => () => authMock)
 

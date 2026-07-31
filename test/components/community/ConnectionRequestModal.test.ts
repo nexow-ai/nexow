@@ -28,7 +28,10 @@ const sendMock = vi.fn(
 
 mockNuxtImport('useAuth', () => () => ({ email: accountEmail }))
 mockNuxtImport('useConnectionRequests', () => () => ({ send: sendMock }))
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 const bodyText = () => document.body.textContent ?? ''
 const buttons = () => [...document.body.querySelectorAll('button')]

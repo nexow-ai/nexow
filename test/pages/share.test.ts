@@ -48,7 +48,10 @@ mockNuxtImport('useProfileBoards', () => () => ({
   boards,
   loading: ref(false)
 }))
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 // The page renders inline (only modals teleport to document.body), so drive it
 // through the wrapper rather than the document.

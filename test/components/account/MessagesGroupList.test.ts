@@ -37,7 +37,10 @@ vi.mock('~/composables/community/useCommunityContacts', () => ({
 const { notifyMock } = vi.hoisted(() => ({
   notifyMock: vi.fn((_n: { level: string, title: string }) => {})
 }))
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 // The dialog portals to <body>; rendering its #body slot inline keeps the whole
 // create flow (gating, selection, submit) assertable on the wrapper.

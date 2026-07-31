@@ -47,7 +47,10 @@ vi.mock('~/composables/community/useDmPresence', () => ({
 const { notifyMock } = vi.hoisted(() => ({
   notifyMock: vi.fn((_n: { level: string, title: string }) => {})
 }))
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 // The dropdown portals its panel to <body> and only mounts it once opened;
 // rendering the item groups inline is what lets this suite assert WHICH actions
