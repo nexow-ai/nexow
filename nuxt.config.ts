@@ -7,6 +7,13 @@ import { parseChangelogHighlights } from './app/utils/parseChangelog'
 const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
 const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 
+// Precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
+// The shell is rendered by the worker, not emitted as a file, so workbox can't hash it
+// and we have to supply a version ourselves. It MUST change every build: the shell
+// carries the hashed <script> tags of the current bundle, so a stale cached copy would
+// point installed clients at chunk URLs the new deploy no longer serves.
+const shellRevision = `${pkg.version}-${Date.now().toString(36)}`
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: [
@@ -425,6 +432,16 @@ export default defineNuxtConfig({
       importScripts: ['/sw-push.js'],
       // SPA shell + precached build assets; API routes stay network-first.
       navigateFallback: '/',
+      // `navigateFallback` compiles to `createHandlerBoundToURL('/')`, which THROWS
+      // unless '/' is in the precache manifest. Under `routeRules: {'/': {ssr:false}}`
+      // Nitro renders the shell from the worker at request time instead of emitting an
+      // index.html into .output/public, so `globPatterns` matches no HTML at all and
+      // the generated sw.js died on evaluation with
+      //   non-precached-url: non-precached-url :: [{"url":"/"}]
+      // — the worker never installed, so push, offline and updates were all silently
+      // dead. Adding the route explicitly is what puts the shell in the manifest;
+      // workbox fetches it from the worker at install time.
+      additionalManifestEntries: [{ url: '/', revision: shellRevision }],
       // Never hijack server-rendered public routes with the SPA shell: post
       // permalinks (/p/…), docs, API calls, and profile pages (any single
       // segment that isn't the app root) must reach the worker for real SSR —
