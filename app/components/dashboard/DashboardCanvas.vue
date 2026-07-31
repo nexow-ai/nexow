@@ -30,6 +30,7 @@ const {
   addWidget,
   resizeWidget,
   swapBoxes,
+  makeRoomFor,
   swapMobileOrder,
   setMobileHeight,
   startResize,
@@ -73,11 +74,13 @@ const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.grou
 const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
 const groups = computed(() => props.dashboard.groups ?? [])
 
-// Drag-collision set for both WidgetBox and GroupBox: every canvas-level box
-// (free widgets + groups), reduced to the geometry-only shape useWidgetDrag needs.
+// Sibling set for both WidgetBox and GroupBox: every canvas-level box (free
+// widgets + groups), reduced to the shape useWidgetDrag needs — geometry for the
+// magnet, plus `locked` so a box that would refuse to be rearranged is never
+// offered as a swap partner.
 const topLevelItems = computed<Widget[]>(() => [
-  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title })),
-  ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh, title: g.title }))
+  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title, locked: w.locked })),
+  ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh, title: g.title, locked: g.locked }))
 ])
 
 // id -> widget index for this dashboard, rebuilt only when the widget list
@@ -739,10 +742,11 @@ function onCanvasPointerDownWithPress(e: PointerEvent) {
 }
 
 /**
- * Drop of an arrange gesture. While reflowing, the two boxes trade places in the
- * PHONE stack and nothing else — the desktop rects stay put, so rearranging a
- * screen on a handset can't reshuffle the layout it was built with. Off the flow
- * (a desktop drag that resolved to a swap) the classic rect trade still applies.
+ * Drop of an arrange gesture onto ANOTHER box — the substitution. While
+ * reflowing, the two trade places in the PHONE stack and nothing else: the
+ * desktop rects stay put, so rearranging a screen on a handset can't reshuffle
+ * the layout it was built with. On the free canvas they trade whole rects
+ * (position AND size), so one widget takes the other's spot on the screen.
  */
 function onSwapBoxes(sourceId: string, targetId: string) {
   if (reflow.value) swapMobileOrder(props.dashboard.id, sourceId, targetId)
@@ -840,6 +844,7 @@ function confirmRemoveWidget() {
         @resize="resizeWidget(props.dashboard.id, w.id, $event.w, $event.h, $event.fromLeft, $event.fromTop)"
         @resize-end="endResize()"
         @swap="onSwapBoxes(w.id, $event)"
+        @arrange="makeRoomFor(props.dashboard.id, w.id, $event)"
         @reset-mobile-height="setMobileHeight(props.dashboard.id, w.id, null)"
         @remove="requestRemoveWidget(w)"
         @toggle-lock="toggleWidgetLock(props.dashboard.id, w.id)"

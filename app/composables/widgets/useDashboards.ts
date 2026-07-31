@@ -15,7 +15,9 @@ import {
   contentExtents,
   dropGeometry,
   fillGaps,
+  makeRoom,
   MIN_PX,
+  nearestFreeRect,
   nextSlotGeometry,
   orderFlowItems,
   presetSlotGeometry,
@@ -1112,6 +1114,79 @@ export function useDashboards() {
     Object.assign(b, tmp)
   }
 
+  /**
+   * Settle the free canvas after a drag drop: `boxId` KEEPS the spot the user
+   * released it on, and every box it landed on top of is shoved out of the way,
+   * the push cascading outward (see makeRoom).
+   *
+   * This is the other half of what makes the canvas drag free. The gesture itself
+   * stopped treating neighbours as walls — you can carry a widget straight across
+   * the screen — which means a drop routinely lands on occupied ground; this is
+   * where that overlap is resolved, once, on release. Individually locked boxes
+   * are pinned: a lock means "nothing rearranges this", including someone else's
+   * drop. When the canvas is too packed to shove (or the only escape route is
+   * through a locked box), only the dropped box moves, to the nearest free spot.
+   *
+   * `prefer` is the axis the drop travelled along, so a widget pushed sideways
+   * pushes its row-mates sideways rather than dropping one out of the row to save
+   * a handful of pixels.
+   */
+  function makeRoomFor(dashboardId: string, boxId: string, prefer: 'x' | 'y' | null = null) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const b = bounds()
+    if (!b.w || !b.h) return
+    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
+    const before = topLevelGeom(d).map((it) => ({
+      id: it.id,
+      x: it.fx * b.w,
+      y: it.fy * b.h,
+      w: it.fw * b.w,
+      h: it.fh * b.h
+    }))
+    const groups = d.groups ?? []
+    const immovable = [
+      ...d.widgets.filter((w) => !w.groupId && w.locked),
+      ...groups.filter((g) => g.locked)
+    ].map((x) => x.id)
+
+    let result = makeRoom(before, boxId, screen, { merge: BORDER_MERGE_PX, immovable, prefer })
+    if (!result) {
+      const slid = nearestFreeRect(before, boxId, screen, { merge: BORDER_MERGE_PX })
+      // Nowhere on the canvas fits it: leave the drop as it landed rather than
+      // yanking the widget somewhere the user didn't aim.
+      if (!slid) return
+      result = new Map([[boxId, slid]])
+    }
+
+    const origin = new Map(before.map((r) => [r.id, r]))
+    const moved: string[] = []
+    for (const [id, r] of result) {
+      const was = origin.get(id)
+      if (!was || (Math.abs(was.x - r.x) < 0.5 && Math.abs(was.y - r.y) < 0.5)) continue
+      const frac = { fx: r.x / b.w, fy: r.y / b.h }
+      const w = d.widgets.find((x) => x.id === id && !x.groupId)
+      if (w) {
+        Object.assign(w, frac)
+        moved.push(id)
+        continue
+      }
+      const g = groups.find((x) => x.id === id)
+      if (g) {
+        Object.assign(g, frac)
+        moved.push(id)
+      }
+    }
+    if (!moved.length) return
+    // No-op inside the drag gesture that called this (it already snapshotted);
+    // a programmatic caller still gets its own undo entry.
+    snapshot()
+    d.handArranged = true
+    // The dropped box was placed by hand — only the boxes it displaced should
+    // read as "the screen rearranging itself" around it.
+    markArranging(moved.filter((id) => id !== boxId))
+  }
+
   /** Canvas-level boxes (free widgets + groups) in current phone-stack order. */
   function mobileStack(d: Dashboard): string[] {
     const items = [
@@ -1965,6 +2040,7 @@ export function useDashboards() {
     applyAutoLayout,
     tidyLayout,
     swapBoxes,
+    makeRoomFor,
     swapMobileOrder,
     setMobileHeight,
     removeWidget,

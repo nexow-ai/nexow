@@ -57,8 +57,11 @@ export function useCanvasBox(opts: {
   toContentPoint?: (clientX: number, clientY: number) => { x: number; y: number } | null
   /** Nudge the reflow scroller while the pointer rides its top/bottom edge. */
   edgeAutoScroll?: (clientY: number) => void
-  /** Commit a reflow swap drop (trade rects with `targetId`). */
+  /** Commit a swap drop (trade places with `targetId`). */
   onSwap?: (targetId: string) => void
+  /** Settle the free canvas after a drop that wasn't a swap (make room), biased
+   *  toward the axis the drop travelled along. */
+  onArrange?: (prefer: 'x' | 'y' | null) => void
   /** Drag-onto-the-chrome move (free widgets only — a group owns its members'
    *  layout, so it has nowhere to teleport to). See useWidgetTeleport. */
   teleport?: {
@@ -87,6 +90,8 @@ export function useCanvasBox(opts: {
   isMinimized: Ref<boolean>
   onSettled: () => void
   interacting: Ref<boolean>
+  /** True while the box is travelling under the pointer (drag past its first move). */
+  dragging: Ref<boolean>
   cursor: Ref<string>
   dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
@@ -185,10 +190,10 @@ export function useCanvasBox(opts: {
     return px.value
   })
 
-  // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
-  // While reflowing, the composable swaps in the reflow-native gestures instead
-  // (swap drag + bottom-edge height resize).
-  const { interacting, cursor, dragOffset, start, cancel } = useWidgetDrag({
+  // Pointer drag/resize (free movement + swap/make-room drops, and the cascade
+  // resize, all live in the composable). While reflowing it swaps in the
+  // reflow-native gestures instead (swap drag + bottom-edge height resize).
+  const { interacting, dragging, cursor, dragOffset, start, cancel } = useWidgetDrag({
     widgetId: opts.id,
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
@@ -200,6 +205,7 @@ export function useCanvasBox(opts: {
     toContentPoint: opts.toContentPoint,
     edgeAutoScroll: opts.edgeAutoScroll,
     onSwap: opts.onSwap,
+    onArrange: opts.onArrange,
     teleport: opts.teleport,
     allowXScroll: opts.allowXScroll,
     allowYScroll: opts.allowYScroll,
@@ -224,6 +230,7 @@ export function useCanvasBox(opts: {
     isMinimized,
     onSettled,
     interacting,
+    dragging,
     cursor,
     dragOffset,
     start,

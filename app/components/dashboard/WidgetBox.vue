@@ -3,7 +3,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
-import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
+import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
@@ -38,6 +38,9 @@ const emit = defineEmits<{
   dragStart: []
   dragEnd: []
   swap: [targetId: string]
+  /** Free-canvas drop that wasn't a swap: shove aside whatever it landed on, in
+   *  the direction the drop was travelling. */
+  arrange: [prefer: 'x' | 'y' | null]
   /** Drop this box's phone-only height so it follows the desktop layout again. */
   resetMobileHeight: []
   remove: []
@@ -125,7 +128,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -141,6 +144,7 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
   onSwap: (targetId) => emit('swap', targetId),
+  onArrange: (prefer) => emit('arrange', prefer),
   teleport: teleportHooks,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
@@ -160,10 +164,11 @@ const { arriving, arranging } = useLayoutChoreography()
 const isArriving = computed(() => !interacting.value && arriving.value.includes(props.widget.id))
 const isArranging = computed(() => !interacting.value && arranging.value.includes(props.widget.id))
 
-// Reflow swap drag: this box floats over the stack while dragged, and the box
-// currently under the pointer shows the "drop here" ring.
-const reflowSwap = useReflowSwap()
-const swapTarget = computed(() => reflowSwap.targetId.value === props.widget.id)
+// Arrange drag: the box under the pointer shows the "drop here" ring, and
+// releasing there substitutes the two widgets (rects on the free canvas, stack
+// slots while reflowing).
+const boxSwap = useBoxSwap()
+const swapTarget = computed(() => boxSwap.targetId.value === props.widget.id)
 
 // ---- Linking + grouping gestures (the box owns the visual ring + the starts) ----
 const linkPick = useLinkPick()
@@ -609,8 +614,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       height: `${box.h}px`,
       // Reflow swap drag: float the box over the stack, following the pointer.
       transform: dragOffset ? `translate(${dragOffset.x}px, ${dragOffset.y}px)` : undefined,
-      opacity: dragOffset ? 0.85 : undefined,
-      zIndex: dragOffset ? 50 : raised ? 40 : active ? 30 : 10
+      // A box in transit is slightly see-through — on the free canvas it travels
+      // straight over its neighbours, and you have to be able to see what is
+      // underneath to aim a swap.
+      opacity: dragOffset ? 0.85 : dragging ? 0.9 : undefined,
+      // …and rides above everything it is being dragged across.
+      zIndex: dragOffset || dragging ? 50 : raised ? 40 : active ? 30 : 10
     }"
     @pointerdown="onWidgetPointerDown"
     @contextmenu.prevent.stop="onContextMenu"

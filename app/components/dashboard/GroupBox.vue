@@ -3,7 +3,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Group, Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
-import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
+import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
@@ -36,6 +36,7 @@ const {
   updateWidget,
   resizeGroup,
   swapBoxes,
+  makeRoomFor,
   swapMobileOrder,
   setMobileHeight,
   startResize,
@@ -58,7 +59,7 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // User pref: resizing a box pushes adjacent widgets/groups (default on).
 const { resizeNeighbors } = useWidgetBehavior()
 
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
   canvasW: () => canvas.size.value.w,
@@ -79,6 +80,9 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
     canvas.reflow.value
       ? swapMobileOrder(props.dashboardId, props.group.id, targetId)
       : swapBoxes(props.dashboardId, props.group.id, targetId),
+  // Dropped on open canvas: the group stays where it was released and shoves
+  // whatever it landed on out of the way.
+  onArrange: (prefer) => makeRoomFor(props.dashboardId, props.group.id, prefer),
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
   onResize: (size) =>
     resizeGroup(props.dashboardId, props.group.id, size.w, size.h, size.fromLeft, size.fromTop),
@@ -94,9 +98,9 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
 const { arranging } = useLayoutChoreography()
 const isArranging = computed(() => !interacting.value && arranging.value.includes(props.group.id))
 
-// Reflow swap drag: highlight this group while it's the pending drop target.
-const reflowSwap = useReflowSwap()
-const swapTarget = computed(() => reflowSwap.targetId.value === props.group.id)
+// Arrange drag: highlight this group while it's the pending drop target.
+const boxSwap = useBoxSwap()
+const swapTarget = computed(() => boxSwap.targetId.value === props.group.id)
 
 // ---- View-mode fan-out: the group's "edit prompt" flips ALL members at once ----
 const view = useWidgetView()
@@ -333,8 +337,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       height: `${box.h}px`,
       // Reflow swap drag: float the box over the stack, following the pointer.
       transform: dragOffset ? `translate(${dragOffset.x}px, ${dragOffset.y}px)` : undefined,
-      opacity: dragOffset ? 0.85 : undefined,
-      zIndex: dragOffset ? 50 : raised ? 40 : active ? 30 : 9
+      // In transit the box goes see-through and rides above whatever it crosses
+      // (the free canvas lets it travel straight over its neighbours).
+      opacity: dragOffset ? 0.85 : dragging ? 0.9 : undefined,
+      zIndex: dragOffset || dragging ? 50 : raised ? 40 : active ? 30 : 9
     }"
     @pointerdown="onGroupPointerDown"
     @contextmenu.prevent.stop="onGroupContextMenu"
