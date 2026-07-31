@@ -553,7 +553,14 @@ export default defineNuxtConfig({
             // top-level `throw`, the entry never evaluates, Vue never mounts, and the
             // app hangs on the boot splash at 88% forever. Naming the helpers keeps
             // them out, so ccxt is reachable only through its dynamic import.
-            if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'chunk-helpers'
+            if (
+              id.includes('vite/preload-helper')
+              || id.includes('commonjsHelpers')
+              // Vite's empty stubs for node builtins (crypto, buffer…): shared by
+              // ccxt's bundled CJS deps AND app code (tweetnacl), so rollup hoists
+              // them into whichever chunk it likes — force them out of ccxt.
+              || id.includes('__vite-browser-external')
+            ) return 'chunk-helpers'
             if (id.includes('node_modules/ccxt/')) return 'ccxt'
             return undefined
           },
