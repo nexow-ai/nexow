@@ -70,6 +70,7 @@
       "updateOf": "Actualización de tu v{version}",
       "updateNote": "Se publica una nueva versión de tu activo. Quienes ya lo instalaron se quedan en su versión hasta que actualicen.",
       "remakeOf": "Remake de la v{version} de {'@'}{name}",
+      "remakeOfShare": "Remake de un widget que {'@'}{name} compartió en el feed",
       "remakeNote": "El crédito vuelve a {'@'}{origin}. Tu remake se lista como un activo propio.",
       "descriptionLabel": "Descripción",
       "descriptionPlaceholder": "¿Para qué sirve este panel?",

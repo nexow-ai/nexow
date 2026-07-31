@@ -18,6 +18,7 @@
     "catalog": {
       "search": "Buscar conectores",
       "clearSearch": "Limpiar búsqueda",
+      "filters": "Filtros",
       "capability": "Capacidad",
       "assetClass": "Clase de activo",
       "instrumentType": "Tipo de instrumento",
@@ -54,6 +55,8 @@
       "connectedAccount": "Cuenta conectada",
       "noResults": "Ningún conector coincide",
       "noResultsHint": "Nada encaja con estos filtros — suéltalos o limpia y vuelve a explorar.",
+      "otherTabs": "En otras pestañas",
+      "noResultsTab": "Ningún conector coincide en esta pestaña.",
       "venueTypes": {
         "broker": "Broker",
         "exchange": "Exchange",

@@ -236,6 +236,8 @@
       "likes": "Likes",
       "comments": "Comments",
       "moreActions": "More actions",
+      "deleted": "Post deleted.",
+      "deleteFailed": "Could not delete the post.",
       "saveToBoard": "Save to board",
       "copyLink": "Copy link",
       "linkCopied": "Post link copied.",
@@ -264,6 +266,7 @@
       "dropMedia": "Drop media to attach",
       "attachWidget": "Attach a widget",
       "removeWidget": "Remove widget",
+      "removeLinkPreview": "Remove link preview",
       "noWidgets": "No saved widgets yet.",
       "post": "Post",
       "mentionConfirmed": "{'@'}{name} will be notified",
@@ -281,6 +284,12 @@
       "metaDescription": "What does this widget do? (shown in search and on the marketplace)",
       "metaCategory": "Category",
       "metaTags": "tags, comma, separated"
+    },
+    "mediaViewer": {
+      "label": "Media viewer",
+      "open": "View full size",
+      "prev": "Previous media",
+      "next": "Next media"
     },
     "artifact": {
       "widget": "Widget",
@@ -319,6 +328,7 @@
       "replyingTo": "Replying to {name}",
       "cancelReply": "Cancel reply",
       "syntaxHint": "Use {'@'}username to mention friends and #hashtags to tag ideas.",
+      "sendHint": "Enter to send · Shift+Enter for a new line",
       "add": "Add comment",
       "delete": "Delete comment",
       "edit": "Edit comment",

@@ -15,7 +15,7 @@
 // Rate limited hard, per account: /api/auth/* already carries a per-IP budget, but
 // the thing worth bounding here is guesses against ONE account from anywhere. Ten
 // attempts an hour against 50 bits of entropy is not a search anyone finishes.
-// The counter lives in Postgres (migration 0092), not in this process — a budget
+// The counter lives in Postgres (migration 0099), not in this process — a budget
 // that is the security control itself must not multiply by instance count.
 
 import { serverSupabaseUser } from '#supabase/server'

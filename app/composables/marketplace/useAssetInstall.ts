@@ -208,7 +208,9 @@ export function useAssetInstall() {
       const artifact = result.payload as WidgetArtifact
       const input = libraryInputFromArtifact(artifact)
       if (target === 'canvas') {
-        await deployWidgetArtifact(input, undefined, install)
+        // The origin rides the live record itself, so archiving the widget later
+        // snapshots a stamped library entry and republishing keeps the lineage.
+        await deployWidgetArtifact(input, undefined, install, origin)
       } else {
         await saveToLibrary({
           ...input,

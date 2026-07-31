@@ -175,6 +175,7 @@ function onFollow() {
         :following="followingAuthor"
         class="rounded-none border-0 shadow-none"
         @follow="onFollow"
+        @delete="emit('close')"
       />
       <div v-else-if="!loading" class="flex flex-col items-center gap-2 py-16 text-center">
         <UIcon name="i-lucide-message-circle-off" class="size-6 text-dimmed" />

@@ -38,8 +38,8 @@ never `supabase migration new`** (which would mint a timestamp again):
 | `0065_artifact_sanitize_at_rest.sql` | Close the raw-artifact leak: sanitize widget `profile_posts.artifact` on write (trigger + backfill) so private prompts/usage never sit in an anon-readable table; freeze published artifacts and narrow the UPDATE grant so PostgREST cannot rewrite code or forge `install_count`. |
 | `0066_reap_byok_builds_grant.sql` | Grant `service_role` execute on `reap_expired_byok_builds()` (0064 revoked PUBLIC but omitted the grant, so the widgets:build sweep logged permission denied every minute). |
 | `0067_marketplace_install_dedupe.sql` | Count marketplace installs from unique `(asset_id, installer_id)` rows so `install_count` cannot be inflated by anon spam or reinstalls; anonymous callers still receive the payload but do not move ranking. |
-| `0098_widget_publish_scope.sql` | Widget publish scope: authors can include build history and chat in a listing without leaking private prompts into the public artifact. |
-| `0099_asset_social_and_lineage.sql` | Marketplace social surface: indexed `lineage_id` / forks, per-viewer view counts, always-on listing posts (`feed_listed`), and `marketplace_activity` for the public activity feed. |
+| `0102_widget_publish_scope.sql` | Widget publish scope: authors can include build history and chat in a listing without leaking private prompts into the public artifact. |
+| `0103_asset_social_and_lineage.sql` | Marketplace social surface: indexed `lineage_id` / forks, per-viewer view counts, always-on listing posts (`feed_listed`), and `marketplace_activity` for the public activity feed. |
 
 After a migration, regenerate/extend `app/types/database.types.ts` (hand-maintained —
 match its style).

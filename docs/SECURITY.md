@@ -122,7 +122,7 @@ stretching would only add latency to the one path someone uses while already
 locked out. What does the work is that a code is **single-use** and that
 `/api/auth/mfa/recover` is rate-limited per *account* (10/hour), not just per IP.
 
-That budget is counted in Postgres (`hit_rate_limit`, migration 0092), not in the
+That budget is counted in Postgres (`hit_rate_limit`, migration 0099), not in the
 server process. The distinction matters more than it looks: the coarse per-IP
 limiter in `server/utils/rateLimit.ts` is a `Map` in one instance, which is the
 right trade for a flood guard on the hot path — but a per-process counter

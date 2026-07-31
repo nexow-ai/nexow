@@ -83,7 +83,26 @@ export async function captureScreenPayload(
       ...(typeof w.contentZoom === 'number' && w.contentZoom !== 1 ? { contentZoom: w.contentZoom } : {})
     })
   }
-  if (!widgets.length) return null
+
+  // Whiteboard annotations travel with the screen: pure data (no code, no
+  // records), copied field-by-field so nothing else on the element leaks.
+  const boardElements = (dashboard.boardElements ?? []).map((e) => ({
+    id: e.id,
+    kind: e.kind,
+    fx: e.fx,
+    fy: e.fy,
+    fw: e.fw,
+    fh: e.fh,
+    ...(e.above ? { above: true } : {}),
+    ...(e.content ? { content: e.content } : {}),
+    ...(e.color ? { color: e.color } : {}),
+    ...(typeof e.fontSize === 'number' ? { fontSize: e.fontSize } : {}),
+    ...(typeof e.thickness === 'number' ? { thickness: e.thickness } : {}),
+    ...(typeof e.filled === 'boolean' ? { filled: e.filled } : {}),
+    ...(e.dir ? { dir: e.dir } : {})
+  }))
+
+  if (!widgets.length && !boardElements.length) return null
 
   // A group survives only with at least one member that made the cut; members that
   // didn't are pruned from its list (and from activeMemberRef).
@@ -120,6 +139,7 @@ export async function captureScreenPayload(
     widgets,
     groups,
     links: linksWithin(links, kept),
+    ...(boardElements.length ? { boardElements } : {}),
     ...(dashboard.allowXScroll ? { allowXScroll: true } : {}),
     ...(dashboard.allowYScroll ? { allowYScroll: true } : {})
   }

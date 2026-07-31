@@ -60,7 +60,7 @@ const authState = vi.hoisted(() => ({
   user: { sub: 'user-1', aal: 'aal2', session_id: 'sess-a' } as Record<string, unknown> | null
 }))
 
-/** Stands in for the cluster-wide counter (migration 0092) so the recovery route's
+/** Stands in for the cluster-wide counter (migration 0099) so the recovery route's
  *  real budget path runs here rather than silently falling back in-process. */
 const rateState = vi.hoisted(() => ({
   buckets: new Map<string, { count: number; resetAt: number }>(),

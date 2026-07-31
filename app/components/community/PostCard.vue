@@ -20,6 +20,8 @@ import { useWidgetConnectionRows, type VenueRow } from '~/composables/widgets/us
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 import { useConnections } from '~/composables/connections/useConnections'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
+import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
+import { originFromFeedPost, type AssetOrigin } from '~/marketplace/assetTypes'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
@@ -107,6 +109,9 @@ async function changeVisibility(tier: PostVisibility) {
 const supabase = useSupabaseClient<Database>()
 const { deployWidgetArtifact } = useDashboards()
 const widgetArtifact = computed(() => props.post.kind === 'widget' ? parseWidgetArtifact(props.post.artifact) : null)
+// Link posts: the artifact is a preview snapshot of a shared URL (unfurled once
+// at compose time). The card opens the original in a new tab — out of the app.
+const linkArtifact = computed(() => props.post.kind === 'link' ? parsePostLinkArtifact(props.post.artifact) : null)
 // Screens and workspaces are the marketplace's larger units; their attachment card
 // owns its own preview + install actions (MarketplaceAssetPostAttachment).
 const assetPostKind = computed<'screen' | 'workspace' | null>(() =>
@@ -205,6 +210,32 @@ const widgetAssetId = computed<string | null>(() => {
   return typeof id === 'string' && id ? id : null
 })
 
+// Self-delete from surfaces without an owner toolbar (post modal, permalink,
+// community feed). Same row-then-storage order as useProfileFeed.deletePost;
+// realtime DELETE purges the loaded feeds, the emit lets the host surface close.
+const selfDeleteOpen = ref(false)
+async function confirmSelfDelete() {
+  const paths = props.post.media
+    .map((item) => item.storage_path)
+    .filter((path): path is string => !!path)
+  const { error } = await supabase.from('profile_posts').delete().eq('id', props.post.id)
+  if (error) {
+    notify({ level: 'error', title: t('community.post.deleteFailed') })
+    return
+  }
+  if (paths.length) void supabase.storage.from('profile-posts').remove(paths)
+  notify({ level: 'success', title: t('community.post.deleted') })
+  emit('delete')
+}
+
+/** Provenance for a copy imported from THIS post (the no-asset feed path): the post
+ *  author, verified server-side again at publish time via sourcePostId. Importing
+ *  your own post stays unstamped — provenance to yourself is noise. */
+function feedOrigin(): AssetOrigin | undefined {
+  if (auth.userId.value && auth.userId.value === props.post.profile_id) return undefined
+  return originFromFeedPost(props.post, props.authorUsername, Date.now())
+}
+
 async function addToLibrary() {
   if (!widgetArtifact.value || added.value || adding.value) return
   adding.value = true
@@ -215,7 +246,7 @@ async function addToLibrary() {
     } else {
       const art = await importArtifact()
       if (!art) throw new Error('no artifact')
-      await saveToLibrary(libraryInputFromArtifact(art))
+      await saveToLibrary({ ...libraryInputFromArtifact(art), origin: feedOrigin() })
     }
     added.value = true
     notifyInstalled(t('community.artifact.added'))
@@ -238,12 +269,17 @@ async function addToCanvas() {
       if (!art) throw new Error('no artifact')
       // Stamped with where it came from and who published it, so the copy can say
       // how it got here without pretending it started here.
-      await deployWidgetArtifact(libraryInputFromArtifact(art), undefined, {
-        source: 'community',
-        at: Date.now(),
-        ...(props.post.profile_id ? { authorId: props.post.profile_id } : {}),
-        ...(props.authorUsername ? { authorUsername: props.authorUsername } : {})
-      })
+      await deployWidgetArtifact(
+        libraryInputFromArtifact(art),
+        undefined,
+        {
+          source: 'community',
+          at: Date.now(),
+          ...(props.post.profile_id ? { authorId: props.post.profile_id } : {}),
+          ...(props.authorUsername ? { authorUsername: props.authorUsername } : {})
+        },
+        feedOrigin()
+      )
     }
     notifyInstalled(t('community.artifact.deployed'))
   } catch {
@@ -352,6 +388,18 @@ const overflowMenu = computed(() => {
       label: t('community.visibility.menuLabel'),
       icon: POST_VISIBILITY_ICONS[postVisibility.value],
       children: visibilityChildren
+    }], [{
+      // Own post: delete from anywhere the card renders — the modal/permalink
+      // surfaces have no owner toolbar. `editable` parents own their feed store,
+      // so the emit routes through them; elsewhere the card deletes itself
+      // behind its own confirm.
+      label: t('account.profile.feed.delete'),
+      icon: 'i-lucide-trash-2',
+      color: 'error' as const,
+      onSelect: () => {
+        if (props.editable) emit('delete')
+        else selfDeleteOpen.value = true
+      }
     }]]
   }
   const report = [{
@@ -377,10 +425,12 @@ function cancelEdit() {
 
 async function saveEdit() {
   saving.value = true
-  const { error } = await updatePostBody({
+  const { error, kind, artifact } = await updatePostBody({
     id: props.post.id,
     createdAt: props.post.created_at,
-    body: draft.value
+    body: draft.value,
+    kind: props.post.kind,
+    artifact: props.post.artifact
   })
   saving.value = false
   if (error) {
@@ -389,12 +439,20 @@ async function saveEdit() {
     return
   }
   props.post.body = draft.value.trim() || null
+  // The edit may have re-unfurled a new link card (or dropped it) — same
+  // in-place mutation pattern as like_count/visibility.
+  if (kind !== undefined) props.post.kind = kind
+  if (artifact !== undefined) props.post.artifact = artifact
   editing.value = false
 }
 
 function mediaAlt(item: ProfileFeedMedia, index: number): string {
   return `${props.authorName} media ${index + 1}: ${item.media_type}`
 }
+
+// Fullscreen viewer for the clicked image (null = closed). The carousel shows
+// object-cover crops; the lightbox is where the photo appears whole.
+const lightboxIndex = ref<number | null>(null)
 
 // Route horizontal mouse/trackpad scrolling to the media carousel explicitly —
 // sideways gestures (trackpad swipe, tilt wheel, shift+wheel) must slide the
@@ -636,6 +694,41 @@ function commentsLeave(el: Element) {
     />
     <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default"><CommunityRichText :body="post.body" /></p>
 
+    <!-- Link post: the WhatsApp-style preview card. One <a>, opens the original
+         in a new tab; @click.stop so the card never triggers post-level clicks. -->
+    <a
+      v-if="linkArtifact"
+      :href="linkArtifact.url"
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      class="group/link mt-3 block overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/30 transition-colors hover:bg-elevated/60"
+      @click.stop
+    >
+      <img
+        v-if="linkArtifact.thumbnailUrl"
+        :src="linkArtifact.thumbnailUrl"
+        :alt="linkArtifact.title ?? ''"
+        class="max-h-56 w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
+        loading="lazy"
+        referrerpolicy="no-referrer"
+      >
+      <span class="flex items-start gap-2 px-3 py-2">
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-medium text-highlighted group-hover/link:underline">
+            {{ linkArtifact.title || linkArtifact.url }}
+          </span>
+          <span v-if="linkArtifact.description" class="mt-0.5 line-clamp-2 block text-xs leading-5 text-muted">
+            {{ linkArtifact.description }}
+          </span>
+          <span class="mt-1 flex items-center gap-1 text-[11px] text-dimmed">
+            <UIcon name="i-lucide-link" class="size-3 shrink-0" />
+            <span class="truncate">{{ linkArtifact.siteName || linkArtifactDomain(linkArtifact) }}</span>
+          </span>
+        </span>
+        <UIcon name="i-lucide-external-link" class="mt-0.5 size-3.5 shrink-0 text-dimmed" />
+      </span>
+    </a>
+
     <div
       v-if="post.media.length"
       class="mt-3 flex snap-x gap-2 overflow-x-auto pb-1"
@@ -648,13 +741,20 @@ function commentsLeave(el: Element) {
         class="min-w-full snap-start overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-default"
         :class="post.media.length === 1 ? '' : 'sm:min-w-[82%]'"
       >
-        <img
+        <button
           v-if="item.media_type === 'image'"
-          :src="item.url"
-          :alt="mediaAlt(item, index)"
-          class="max-h-[520px] w-full object-cover"
-          loading="lazy"
+          type="button"
+          class="block w-full cursor-zoom-in"
+          :aria-label="t('community.mediaViewer.open')"
+          @click.stop="lightboxIndex = index"
         >
+          <img
+            :src="item.url"
+            :alt="mediaAlt(item, index)"
+            class="max-h-[520px] w-full object-cover"
+            loading="lazy"
+          >
+        </button>
         <video
           v-else
           :src="item.url"
@@ -664,6 +764,25 @@ function commentsLeave(el: Element) {
         />
       </figure>
     </div>
+
+    <!-- Click-to-zoom: the carousel crops (object-cover); the lightbox shows the
+         photo whole. -->
+    <CommunityMediaLightbox
+      v-if="lightboxIndex !== null"
+      :media="post.media"
+      :model-value="lightboxIndex"
+      @update:model-value="lightboxIndex = $event"
+      @close="lightboxIndex = null"
+    />
+
+    <UiConfirmModal
+      :open="selfDeleteOpen"
+      :title="$t('account.profile.feed.deleteConfirmTitle')"
+      :description="$t('account.profile.feed.deleteConfirmDesc')"
+      :confirm-label="$t('account.profile.feed.delete')"
+      @update:open="(v: boolean) => { if (!v) selfDeleteOpen = false }"
+      @confirm="confirmSelfDelete"
+    />
 
     <!-- Screen / workspace posts: the layout wireframe + install actions. Their
          artifact is a preview (no code), so there is nothing to sandbox here. -->

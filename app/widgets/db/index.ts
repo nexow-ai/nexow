@@ -245,6 +245,10 @@ export interface WidgetRecord {
   /** AI-completed discovery metadata (search-before-create, marketplace cards).
    *  Absent on records that predate it; backfilled at publication time. */
   meta?: WidgetMeta
+  /** Where this copy came from (marketplace install or feed-post import), carried on
+   *  the LIVE record so archiving/snapshotting it into the library — and republishing
+   *  from there — keeps the lineage instead of forking an uncredited one. */
+  origin?: AssetOrigin
   /**
    * The composer text the user has typed but not yet sent.
    *
@@ -1252,9 +1256,12 @@ export async function createWidgetRecord(
   lineage?: WidgetLineage,
   /** Commits that predate this copy (see ~/widgets/history) — the part of the past
    *  that travels as metadata because its code does not. */
-  ancestry?: PublicCommit[]
+  ancestry?: PublicCommit[],
+  /** Provenance to carry onto the copy (marketplace install / feed import / library
+   *  deploy of a stamped entry) — see WidgetRecord.origin. */
+  origin?: AssetOrigin
 ): Promise<void> {
-  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry)
+  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin)
   // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain — the
   // versions that fall out are demoted to ancestry rather than dropped, so a copy
   // cannot launder away the people who built what it copied.
@@ -1283,7 +1290,8 @@ export async function createWidgetRecord(
       authorId: cloned[0]?.provenance?.authorId,
       authorUsername: cloned[0]?.provenance?.authorUsername
     }),
-    ...(ancestry?.length ? { ancestry } : {})
+    ...(ancestry?.length ? { ancestry } : {}),
+    ...(origin ? { origin } : {})
   }
   await (await db()).put(STORE, record)
 }

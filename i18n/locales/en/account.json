@@ -924,6 +924,7 @@
         "tabs": {
           "posts": "Posts",
           "widgets": "Widgets",
+          "dashboards": "Dashboards",
           "boards": "Boards",
           "replies": "Replies",
           "likes": "Likes",

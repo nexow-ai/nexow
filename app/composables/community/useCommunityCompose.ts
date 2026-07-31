@@ -21,6 +21,8 @@ import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublis
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
+import { extractFirstLink } from '~/utils/community/textTokens'
+import type { PostLinkArtifact } from '~/utils/community/postLink'
 import { notify } from '~/utils/notify'
 
 type MediaKind = 'image' | 'video'
@@ -74,6 +76,69 @@ export function useCommunityCompose() {
 
   function removeFile(index: number) {
     files.value = files.value.filter((_, i) => i !== index)
+  }
+
+  // --- Link preview (WhatsApp-style) ----------------------------------------
+  // The first URL in the draft unfurls into a removable preview card. Shared
+  // useState (like the rest of the draft) so the card survives panel remounts.
+  // The DISMISSED url is remembered so removing the card doesn't turn into a
+  // fetch/show loop on the next keystroke — repasting a different URL re-offers.
+  const linkPreview = useState<PostLinkArtifact | null>('nexow-community-compose-link', () => null)
+  const linkPreviewLoading = ref(false)
+  const dismissedLinkUrl = useState<string | null>('nexow-community-compose-link-dismissed', () => null)
+  // The in-flight unfurl, so submit() can AWAIT a fetch the debounce already
+  // started instead of racing it — pasting a URL and hitting Post immediately
+  // must still ship the card (see submit).
+  let linkFetch: { url: string; promise: Promise<void> } | null = null
+
+  /** Unfurl `url` and (when `keepIf` still holds after the round trip) stage it
+   *  as the draft's card. `keepIf` exists because the two callers disagree about
+   *  staleness: the live refresh must drop a result whose URL was edited out of
+   *  the draft meanwhile, while submit — whose text is already captured — wants
+   *  the result unconditionally (the vanish animation clears `body` mid-flight). */
+  function fetchLinkPreview(url: string, keepIf: () => boolean): Promise<void> {
+    if (linkFetch?.url === url) return linkFetch.promise
+    if (!auth.userId.value) return Promise.resolve()
+    linkPreviewLoading.value = true
+    const promise = (async () => {
+      try {
+        const preview = await $fetch<Omit<PostLinkArtifact, 'kind'>>('/api/boards/resolve-link', {
+          method: 'POST',
+          body: { url }
+        })
+        if (keepIf()) {
+          linkPreview.value = { kind: 'link', ...preview, url }
+          dismissedLinkUrl.value = null
+        }
+      } catch {
+        // Invalid/blocked URL: no card, the text still renders as a clickable link.
+      } finally {
+        if (linkFetch?.url === url) linkFetch = null
+        linkPreviewLoading.value = false
+      }
+    })()
+    linkFetch = { url, promise }
+    return promise
+  }
+
+  /** Sync the preview card to the draft's first URL — called by the composer on
+   *  (debounced) body changes. Unfurls server-side (SSRF-gated); a page that
+   *  blocks unfurlers still yields a bare url+provider card. */
+  function refreshLinkPreview(): Promise<void> {
+    const url = extractFirstLink(body.value)
+    if (!url) {
+      linkPreview.value = null
+      dismissedLinkUrl.value = null
+      return Promise.resolve()
+    }
+    if (url === dismissedLinkUrl.value || url === linkPreview.value?.url) return Promise.resolve()
+    return fetchLinkPreview(url, () => extractFirstLink(body.value) === url)
+  }
+
+  /** "Remove preview" (the card's X): the post ships as plain text. */
+  function dismissLinkPreview() {
+    dismissedLinkUrl.value = linkPreview.value?.url ?? extractFirstLink(body.value)
+    linkPreview.value = null
   }
 
   const { usageFor } = useWidgetConnections()
@@ -147,6 +212,8 @@ export function useCommunityCompose() {
     files.value = []
     artifact.value = null
     visibilityOverride.value = null
+    linkPreview.value = null
+    dismissedLinkUrl.value = null
   }
 
   function open() {
@@ -208,13 +275,33 @@ export function useCommunityCompose() {
       // the library's separate "Publish to marketplace" action.
       const artifactRow = attached ? feedWidgetArtifact(attached) : null
       if (attached && !artifactRow) return { error: 'failed' }
+      // Paste-and-post race: posting right after typing a URL must not beat the
+      // debounced unfurl to the insert — wait for it (or start it) here, like
+      // WhatsApp does. Keyed on the CAPTURED text, never on `body`: the vanish
+      // animation clears the input while we're in flight. A dismissed card stays
+      // dismissed; a dead unfurl resolves to no card and the post ships as text.
+      const postUrl = extractFirstLink(text)
+      if (!artifactRow && postUrl && postUrl !== dismissedLinkUrl.value && linkPreview.value?.url !== postUrl) {
+        if (linkFetch) await linkFetch.promise.catch(() => {})
+        if (linkPreview.value?.url !== postUrl) await fetchLinkPreview(postUrl, () => true)
+      }
+      // The link card ships only when its URL is still in the final text (the
+      // author may have edited it away after the unfurl) and nothing bigger is
+      // attached — a widget outranks it; the URL stays clickable in the body.
+      const link = !artifactRow && linkPreview.value && postUrl === linkPreview.value.url
+        ? linkPreview.value
+        : null
       const { data: post, error: postErr } = await supabase
         .from('profile_posts')
         .insert({
           profile_id: uid,
           body: text || null,
-          kind: artifactRow ? 'widget' : 'text',
-          artifact: artifactRow ? (artifactRow as unknown as Json) : null,
+          kind: artifactRow ? 'widget' : link ? 'link' : 'text',
+          artifact: artifactRow
+            ? (artifactRow as unknown as Json)
+            : link
+              ? (link as unknown as Json)
+              : null,
           visibility: visibility.value
         })
         .select()
@@ -265,6 +352,10 @@ export function useCommunityCompose() {
     updateArtifactMeta,
     metaPending,
     clearArtifact,
+    linkPreview,
+    linkPreviewLoading,
+    refreshLinkPreview,
+    dismissLinkPreview,
     reset,
     submit,
     open,

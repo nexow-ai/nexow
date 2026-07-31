@@ -12,6 +12,10 @@ export function useConnectionsPanel() {
     'finance',
     isConnectionsTab
   )
+  // Panel-level search — it reaches across every tab, so it lives above the tab
+  // strip rather than inside one tab's body. Deliberately not persisted: a stale
+  // query on reopen would silently hide most of the catalog.
+  const connectionsSearch = useState('nexow-connectors-search', () => '')
 
   // Close venue detail when switching to a tab that doesn't include the selection.
   if (import.meta.client && !_tabWatchInitialized) {
@@ -24,5 +28,5 @@ export function useConnectionsPanel() {
     })
   }
 
-  return { connectionsOpen, selectedVenueId, connectionsTab }
+  return { connectionsOpen, selectedVenueId, connectionsTab, connectionsSearch }
 }

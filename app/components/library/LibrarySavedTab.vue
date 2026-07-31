@@ -181,6 +181,7 @@ async function onPublish(meta: ShareMeta) {
     tags: meta.tags,
     connectors,
     parentAssetId: entry.origin?.assetId ?? null,
+    sourcePostId: entry.origin?.sourcePostId ?? null,
     body: meta.body,
     shareToFeed: meta.shareToFeed,
     priceUsdc: meta.priceUsdc,

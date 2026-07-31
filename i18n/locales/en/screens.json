@@ -11,6 +11,52 @@
     "moreScreens": "{count} more screens",
     "closeTitle": "Close screen?",
     "closeDescription": "This permanently deletes “{name}” and its {count} widget(s). This can't be undone.",
-    "closeConfirm": "Close screen"
+    "closeConfirm": "Close screen",
+    "share": {
+      "action": "Share publicly…",
+      "manage": "Manage public share…",
+      "liveBadge": "Shared publicly",
+      "title": "Share “{name}”",
+      "description": "Publish a read-only copy of this screen on your public profile. Nothing is shared until you publish it.",
+      "sharedDescription": "This screen has a public read-only copy on your profile. Visitors see exactly what you preview from here.",
+      "publish": "Publish this screen",
+      "updateShared": "Update shared version",
+      "previewAsVisitor": "View as a visitor",
+      "stopSharing": "Stop sharing",
+      "copyLink": "Copy link",
+      "linkCopied": "Public link copied.",
+      "lastPublished": "Shared version published on {date}. Editing your screen does not change it until you update.",
+      "summaryLive": "{count} widget(s) will run live for visitors (keyless data).",
+      "summarySnapshot": "{count} widget(s) need your API keys — visitors will see a frozen snapshot instead.",
+      "summaryEmpty": "This screen has no runnable widgets to share yet.",
+      "shared": "Screen shared on your public profile.",
+      "unshared": "Screen is no longer shared.",
+      "updated": "Shared version updated.",
+      "shareFailed": "Could not share the screen.",
+      "updateFailed": "Could not update the shared version.",
+      "unshareFailed": "Could not stop sharing.",
+      "emptyScreen": "This screen has no runnable widgets to share.",
+      "unshareConfirmTitle": "Stop sharing this screen?",
+      "unshareConfirmDesc": "The public link stops working immediately. You can share it again later (the link may change).",
+      "card": {
+        "widgets": "{count} widget(s)"
+      },
+      "viewer": {
+        "readOnly": "Read-only",
+        "loading": "Opening dashboard…",
+        "notFoundTitle": "Dashboard not found",
+        "notFound": "This dashboard is not shared (or no longer exists).",
+        "backToProfile": "Back to {name}",
+        "description": "A dashboard shared by {name} on Nexow.",
+        "live": "Live",
+        "liveHint": "This widget fetches its data live — it refreshes while you watch.",
+        "snapshot": "Snapshot · {date}",
+        "snapshotHint": "Frozen data — captured when the owner last published this dashboard.",
+        "snapshotHintVenues": "Frozen data from {venues} — captured when the owner last published this dashboard.",
+        "noSnapshot": "This widget needs the owner's data connection.",
+        "legendLive": "{count} live",
+        "legendSnapshot": "{count} frozen on {date}"
+      }
+    }
   }
 }

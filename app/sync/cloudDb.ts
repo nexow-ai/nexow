@@ -407,7 +407,8 @@ export async function createWidgetRecord(
    *  identity even though its widgetId and version ids are re-minted. */
   lineage?: WidgetLineage,
   /** Commits that predate this copy — metadata only (see ~/widgets/history). */
-  ancestry?: PublicCommit[]
+  ancestry?: PublicCommit[],
+  origin?: AssetOrigin
 ): Promise<void> {
   versions = pruneVersions(clone(versions), activeVersionId)
   const idMap = new Map<string, string>()
@@ -418,7 +419,8 @@ export async function createWidgetRecord(
     parentId: v.parentId ? idMap.get(v.parentId) : undefined
   }))
   // Field-by-field ON PURPOSE — see the IndexedDB twin: a copy must not inherit the
-  // source's conversation, but `meta` describes the code, which IS copied.
+  // source's conversation, but `meta` describes the code (which IS copied) and
+  // `origin` describes where the code came from.
   writeRecord({
     widgetId: newWidgetId,
     versions: cloned,
@@ -430,7 +432,8 @@ export async function createWidgetRecord(
           authorId: cloned[0]?.provenance?.authorId,
           authorUsername: cloned[0]?.provenance?.authorUsername
         }),
-    ...(ancestry?.length ? { ancestry: clone(ancestry) } : {})
+    ...(ancestry?.length ? { ancestry: clone(ancestry) } : {}),
+    ...(origin ? { origin: clone(origin) } : {})
   })
 }
 

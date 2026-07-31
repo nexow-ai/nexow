@@ -41,14 +41,17 @@ function parseMedia(value: CommunityFeedRow['media']): ProfileFeedMedia[] {
 
 /**
  * Widget artifacts are narrowed here (the preview sandbox and ExploreGrid consume
- * them as WidgetArtifact). Screen/workspace posts carry a marketplace PREVIEW
- * instead — a different shape, parsed by the card that renders it
- * (MarketplaceAssetPostAttachment) — so it travels through untouched. The cast is
- * the seam: consumers that read `.artifact` as a widget all guard on `kind` first.
+ * them as WidgetArtifact). Screen/workspace posts carry a marketplace PREVIEW and
+ * link posts a link-preview snapshot — different shapes, parsed by the card that
+ * renders them (MarketplaceAssetPostAttachment / parsePostLinkArtifact) — so they
+ * travel through untouched. The cast is the seam: consumers that read `.artifact`
+ * as a widget all guard on `kind` first.
  */
 function parseArtifact(row: CommunityFeedRow): PostArtifact | null {
   if (row.kind === 'widget') return parseWidgetArtifact(row.artifact)
-  if (row.kind === 'screen' || row.kind === 'workspace') return row.artifact as unknown as PostArtifact
+  if (row.kind === 'screen' || row.kind === 'workspace' || row.kind === 'link') {
+    return row.artifact as unknown as PostArtifact
+  }
   return null
 }
 

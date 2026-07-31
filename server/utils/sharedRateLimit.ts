@@ -13,7 +13,7 @@
 //     instance per hour" the day the deployment scales out. Nothing breaks, no
 //     alarm fires, and the number in the docs is simply no longer true.
 //
-// Atomicity is Postgres's job (`hit_rate_limit`, migration 0092) — a single
+// Atomicity is Postgres's job (`hit_rate_limit`, migration 0099) — a single
 // INSERT ... ON CONFLICT, so two instances racing on the same bucket cannot both
 // read the same count and both write limit.
 //

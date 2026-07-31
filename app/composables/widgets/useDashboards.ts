@@ -30,13 +30,14 @@ import {
 import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { cloudHydrated, registerWorkspacesAdopter } from '~/sync/replicator'
 import { isCloudMode } from '~/sync/mode'
-import { queueLayoutPush } from '~/sync/layoutSync'
+import { isLayoutSyncActive, queueLayoutPush } from '~/sync/layoutSync'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
@@ -44,6 +45,7 @@ import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoH
 import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { boardElementDefaults, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
 
@@ -122,6 +124,9 @@ export interface Dashboard {
   // Widget groups on this screen. Optional so older persisted payloads (which
   // predate groups) load unchanged.
   groups?: Group[]
+  // Whiteboard annotations (text, notes, shapes, lines) in their own layer over
+  // or under the widgets. Optional for the same backward-compat reason.
+  boardElements?: BoardElement[]
   // When locked, the dashboard is read-only: no drag, resize, add or remove.
   locked?: boolean
   // When set, the canvas can grow (and scroll) past the viewport on that axis so
@@ -755,6 +760,16 @@ export function useDashboards() {
       // Live cross-tab layout adoption is a Realtime-sync feature; skip while it's off
       // (the tab still keeps its own edits, just doesn't auto-adopt another tab's).
       if (!realtimeSyncEnabled()) return
+      // Signed-in cloud mode: sibling tabs converge through the workspace_layouts
+      // realtime channel, whose rows carry a rev (stale ones are dropped). This raw
+      // storage event has NO recency information — a tab stuck holding an old tree
+      // (a gesture whose dragend never fired keeps rewriting the mirror on every
+      // persist tick) would force every sibling onto that old tree, and the siblings
+      // would then push it cloud-ward under fresh revs: deleted widgets resurrected
+      // account-wide, tab-vs-tab layout ping-pong. Only the rev-guarded channel may
+      // adopt here; the storage path remains for privacy mode / signed-out tabs,
+      // where no cloud channel exists.
+      if (isLayoutSyncActive()) return
       try {
         adoptOrDefer(normalize(JSON.parse(e.newValue)))
       } catch {
@@ -1260,6 +1275,61 @@ export function useDashboards() {
     return true
   }
 
+  /**
+   * Drop a whiteboard board element (text, sticky note, shape, line…) on the
+   * screen. NOT a widget: it joins the screen's annotation layer, overlaps
+   * freely (no collision) and paints under or above the widget boxes. Centred
+   * on `at` when given, else on the canvas centre. Returns the new id.
+   */
+  function addBoardElement(
+    input: { kind: BoardElementKind; at?: { x: number; y: number } },
+    dashboardId?: string
+  ): string | null {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return null
+    snapshot()
+    const b = bounds()
+    const size = BOARD_ELEMENT_SIZES[input.kind]
+    const at = input.at ?? { x: b.w / 2, y: b.h / 2 }
+    const el: BoardElement = {
+      id: uid(),
+      ...boardElementDefaults(input.kind),
+      ...dropGeometry(at, b, size)
+    }
+    ;(d.boardElements ??= []).push(el)
+    return el.id
+  }
+
+  /**
+   * Patch a board element. Gesture-driven geometry writes pass
+   * `withSnapshot: false` (the drag start already snapshotted via beginGesture)
+   * so undo lands on whole gestures, not per-frame steps; likewise per-keystroke
+   * content edits, so typing doesn't flood the undo stack.
+   */
+  function updateBoardElement(
+    dashboardId: string,
+    elementId: string,
+    patch: Partial<Omit<BoardElement, 'id' | 'kind'>>,
+    opts: { withSnapshot?: boolean } = {}
+  ) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const el = (d.boardElements ?? []).find((e) => e.id === elementId)
+    if (!el || (el.locked && patch.locked === undefined)) return
+    if (opts.withSnapshot !== false) snapshot()
+    Object.assign(el, patch)
+  }
+
+  function removeBoardElement(dashboardId: string, elementId: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const list = d.boardElements ?? []
+    const idx = list.findIndex((e) => e.id === elementId)
+    if (idx === -1 || list[idx]!.locked) return
+    snapshot()
+    list.splice(idx, 1)
+  }
+
   // The saved-group library: archive a group's config on close, before its member
   // widget records are deleted. (Widget archiving + the recycle bin — recycleAndArchive
   // / restoreMissingRecords — live in useRecycleBin, wired above.)
@@ -1335,13 +1405,16 @@ export function useDashboards() {
      *  the lineage even though this instance's id is freshly minted. */
     lineage?: WidgetLineage,
     /** Commits that predate this copy (metadata only — see ~/widgets/history). */
-    ancestry?: PublicCommit[]
+    ancestry?: PublicCommit[],
+    /** Provenance of the copied code (marketplace install / feed import) — carried on
+     *  the live record so a later archive + republish keeps the lineage. */
+    origin?: AssetOrigin
   ) {
     const d = activeDashboard.value
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
-    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry)
+    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin)
     // Resuming a draft: the conversation IS the payload, so write it explicitly.
     // View.vue then finds a chat with no code and opens the thread rather than the
     // welcome hero, so the user picks the build up where they left off.
@@ -1385,7 +1458,8 @@ export function useDashboards() {
       resumeChat,
       entry.meta,
       entry.lineage,
-      entry.ancestry
+      entry.ancestry,
+      entry.origin
     )
   }
 
@@ -1410,7 +1484,8 @@ export function useDashboards() {
     },
     at?: { x: number; y: number },
     /** How this copy arrived, stamped onto the carried lineage. */
-    install?: LineageInstall
+    install?: LineageInstall,
+    origin?: AssetOrigin
   ) {
     await placeCopy(
       artifact.title,
@@ -1421,7 +1496,8 @@ export function useDashboards() {
       artifact.chat,
       artifact.meta,
       artifact.lineage && install ? copiedLineage(artifact.lineage, install) : artifact.lineage,
-      artifact.ancestry
+      artifact.ancestry,
+      origin
     )
   }
 
@@ -2036,6 +2112,9 @@ export function useDashboards() {
     moveDashboard,
     addWidget,
     addImageWidget,
+    addBoardElement,
+    updateBoardElement,
+    removeBoardElement,
     arrangeWidgets,
     applyAutoLayout,
     tidyLayout,

@@ -6,6 +6,7 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import type { BoardElementKind } from '~/utils/dashboard/boardElement'
 import { claimDashboardImagePasteEvent, clipboardImageFiles, dashboardImageFileExtension, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
 
@@ -44,6 +45,8 @@ const {
   toggleWidgetHidden,
   clearWidgets,
   addImageWidget,
+  addBoardElement,
+  removeBoardElement,
   deployFromLibrary,
   deployFromWidget,
   beginGesture,
@@ -102,11 +105,23 @@ function onCanvasPointerDown() {
   focusedWidgetId.value = null
   linkPick.reset()
   selection.clear()
+  selectedBoardId.value = null
 }
 function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return
-  if (linkPick.sourceId.value) linkPick.reset()
-  selection.clear()
+  if (e.key === 'Escape') {
+    if (linkPick.sourceId.value) linkPick.reset()
+    selection.clear()
+    selectedBoardId.value = null
+    return
+  }
+  // Delete/Backspace removes the selected board element — but never while the
+  // keystroke belongs to a text field (editing an element's content, an input…).
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBoardId.value && screenVisible.value && !locked.value) {
+    const t = e.target as HTMLElement | null
+    if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
+    removeBoardElement(props.dashboard.id, selectedBoardId.value)
+    selectedBoardId.value = null
+  }
 }
 
 // While a pick is active (link drag/menu OR "Group with…"), a full-canvas overlay
@@ -630,6 +645,43 @@ function onDrop(e: DragEvent) {
   }
 }
 
+// Whiteboard annotation layer: freeform board elements (text, notes, shapes,
+// lines) rendered natively over/under the widgets. Inserted from the canvas
+// context menu at the point that was right-clicked (or long-pressed): the
+// client coords are captured when the menu opens and converted to canvas
+// coords on select, so the element lands under the cursor.
+const boardElements = computed(() => props.dashboard.boardElements ?? [])
+const selectedBoardId = ref<string | null>(null)
+// The just-inserted element mounts straight into text editing — type right away,
+// no double-click hunt. Cleared as soon as the selection moves elsewhere.
+const autoEditBoardId = ref<string | null>(null)
+watch(selectedBoardId, (v) => {
+  if (v !== autoEditBoardId.value) autoEditBoardId.value = null
+})
+// Focusing a widget dismisses the annotation selection (and its toolbar) —
+// the two selections never coexist, like widget focus vs multi-select.
+watch(focusedWidgetId, (v) => {
+  if (v) selectedBoardId.value = null
+})
+const menuClientPoint = ref<{ x: number; y: number } | null>(null)
+
+function insertBoardElement(kind: BoardElementKind) {
+  const p = menuClientPoint.value
+  const at = p ? canvasPoint(p.x, p.y) ?? undefined : undefined
+  const id = addBoardElement({ kind, at }, props.dashboard.id)
+  selectedBoardId.value = id
+  autoEditBoardId.value = id
+}
+
+const BOARD_MENU: { kind: BoardElementKind; icon: string }[] = [
+  { kind: 'text', icon: 'i-lucide-type' },
+  { kind: 'note', icon: 'i-lucide-sticky-note' },
+  { kind: 'rect', icon: 'i-lucide-square' },
+  { kind: 'ellipse', icon: 'i-lucide-circle' },
+  { kind: 'line', icon: 'i-lucide-minus' },
+  { kind: 'arrow', icon: 'i-lucide-move-up-right' }
+]
+
 // Right-click context menu for the canvas.
 const menuItems = computed<ContextMenuItem[][]>(() => [
   [
@@ -639,6 +691,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       kbds: kbdsFor('add-widget'),
       disabled: locked.value,
       onSelect: () => addWidget(props.dashboard.id)
+    },
+    {
+      label: t('widget.board.insert'),
+      icon: 'i-lucide-shapes',
+      disabled: locked.value,
+      children: BOARD_MENU.map(({ kind, icon }) => ({
+        label: t(`widget.board.${kind}`),
+        icon,
+        onSelect: () => insertBoardElement(kind)
+      }))
     },
     {
       label: locked.value ? t('widget.unlockDashboard') : t('widget.lockDashboard'),
@@ -727,6 +789,7 @@ const {
 } = useScopedOverlayContextMenu(`canvas:${props.dashboard.id}`)
 
 function onCanvasContextMenu(e: MouseEvent) {
+  menuClientPoint.value = { x: e.clientX, y: e.clientY }
   showCanvasMenu(e.clientX, e.clientY)
 }
 
@@ -738,6 +801,8 @@ const canvasLongPress = useLongPress(showCanvasMenu)
 
 function onCanvasPointerDownWithPress(e: PointerEvent) {
   onCanvasPointerDown()
+  // Long-press opens the same menu, so remember this point for board inserts.
+  menuClientPoint.value = { x: e.clientX, y: e.clientY }
   canvasLongPress.start(e)
 }
 
@@ -814,7 +879,7 @@ function confirmRemoveWidget() {
       <DashboardLinkLines :lines="linkLines" :drag-line="dragLine" />
       <!-- Empty state -->
       <div
-        v-if="!props.dashboard.widgets.length"
+        v-if="!props.dashboard.widgets.length && !boardElements.length"
         class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-center"
       >
         <UIcon name="i-lucide-layout-dashboard" class="size-10 text-dimmed" />
@@ -863,6 +928,23 @@ function confirmRemoveWidget() {
         :dashboard-id="props.dashboard.id"
         @focus="focusedWidgetId = g.id"
       />
+
+      <!-- Whiteboard annotation layer: native freeform elements that overlap
+           widgets and each other. Each box picks its own z-index (under or above
+           the widgets); fraction geometry is meaningless in the phone reflow
+           stack, so the layer sits out reflow entirely. -->
+      <template v-if="!reflow">
+        <DashboardBoardElementBox
+          v-for="be in boardElements"
+          :key="be.id"
+          :element="be"
+          :dashboard-id="dashboard.id"
+          :locked="locked"
+          :selected="selectedBoardId === be.id"
+          :auto-edit="autoEditBoardId === be.id"
+          @select="selectedBoardId = be.id"
+        />
+      </template>
 
       <!-- Hidden runtimes for inter-widget Links (no UI; they only wire events). -->
       <LinksHost />

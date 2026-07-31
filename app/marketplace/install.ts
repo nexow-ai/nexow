@@ -142,11 +142,15 @@ export function buildScreen(
     })
   }
 
+  // Whiteboard annotations: pure data, just remap to fresh local ids.
+  const boardElements = (payload.boardElements ?? []).map((e) => ({ ...e, id: newId() }))
+
   const dashboard: Dashboard = {
     id: newId(),
     name: (name ?? payload.title ?? '').trim() || 'Screen',
     widgets,
     ...(surviving.length ? { groups: surviving } : {}),
+    ...(boardElements.length ? { boardElements } : {}),
     ...(payload.allowXScroll ? { allowXScroll: true } : {}),
     ...(payload.allowYScroll ? { allowYScroll: true } : {})
   }

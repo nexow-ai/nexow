@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { getVenue } from '~/connections/connectionCatalog'
 
-const { connectionsOpen, selectedVenueId, connectionsTab } = useConnectionsPanel()
+const { connectionsOpen, selectedVenueId, connectionsTab, connectionsSearch } = useConnectionsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('connectors')
 const { t } = useI18n({ useScope: 'global' })
@@ -19,6 +19,12 @@ const tabItems = computed(() => [
 // Master-detail within the panel: a selected venue swaps the catalog list for
 // its detail (docs + accounts). Resolves to null if the id is unknown.
 const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedVenueId.value) ?? null : null))
+
+// Typing while a detail is open means the user wants the list back — the detail
+// would otherwise cover the results the query just changed.
+watch(connectionsSearch, (q) => {
+  if (q && selectedVenueId.value) selectedVenueId.value = null
+})
 </script>
 
 <template>
@@ -51,6 +57,29 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
           @click="connectionsOpen = false"
         />
       </header>
+
+      <div class="px-2 pb-1 pt-2">
+        <UInput
+          v-model="connectionsSearch"
+          icon="i-lucide-search"
+          size="xs"
+          class="w-full"
+          :placeholder="connectionsTab === 'apis' ? $t('connections.apis.search') : $t('connections.catalog.search')"
+          :ui="{ trailing: 'pe-1' }"
+        >
+          <template v-if="connectionsSearch" #trailing>
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="$t('connections.catalog.clearSearch')"
+              @click="connectionsSearch = ''"
+            />
+          </template>
+        </UInput>
+      </div>
 
       <UiPanelTabs v-model="connectionsTab" :items="tabItems" />
 

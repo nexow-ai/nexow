@@ -472,11 +472,17 @@ function onPublish() {
               <p>{{ t('marketplace.publish.updateNote') }}</p>
             </template>
             <template v-else>
+              <!-- A feed-post import has no published version to name — say where it
+                   came from instead of rendering a dangling "v undefined". -->
               <p class="font-medium text-highlighted">
-                {{ t('marketplace.publish.remakeOf', {
-                  name: props.origin.authorUsername || t('community.post.unnamed'),
-                  version: props.origin.version
-                }) }}
+                {{ props.origin.version
+                  ? t('marketplace.publish.remakeOf', {
+                    name: props.origin.authorUsername || t('community.post.unnamed'),
+                    version: props.origin.version
+                  })
+                  : t('marketplace.publish.remakeOfShare', {
+                    name: props.origin.authorUsername || t('community.post.unnamed')
+                  }) }}
               </p>
               <p>
                 {{ t('marketplace.publish.remakeNote', {

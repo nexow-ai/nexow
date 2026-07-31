@@ -31,6 +31,7 @@
 import type { WidgetArtifact } from '~/types/profileFeed'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
+import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, type BoardElement, type BoardElementKind, type BoardElementDir } from '~/utils/dashboard/boardElement'
 
 export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
 
@@ -122,6 +123,9 @@ export interface ScreenPayload {
   widgets: AssetWidget[]
   groups: AssetGroup[]
   links: AssetLink[]
+  // Whiteboard annotations (text, notes, shapes, lines) captured with the
+  // screen. Pure data — no code — so they ship as-is; installing remaps ids.
+  boardElements?: BoardElement[]
   allowXScroll?: boolean
   allowYScroll?: boolean
 }
@@ -383,23 +387,52 @@ export function videoEmbedUrl(url: string): string | null {
  * who published that, and who started the lineage. Re-publishing an entry that has
  * one passes `assetId` as the parent, which is what makes the marketplace history a
  * chain instead of a pile of unrelated uploads.
+ *
+ * A copy imported from a community FEED post (never marketplace-published) carries a
+ * stamp too — `sourcePostId` + the author fields, with no asset/root/version since no
+ * asset exists yet. Publishing such a copy passes the post id instead of a parent, and
+ * the server credits the post's author as origin (see publish_marketplace_asset).
  */
 export interface AssetOrigin {
   kind: AssetKind
-  /** The exact version installed — the parent of anything published from this copy. */
-  assetId: string
-  /** The lineage root (the original). */
-  rootId: string
-  version: number
+  /** The exact version installed — the parent of anything published from this copy.
+   *  Absent on a feed-post import (nothing was ever published). */
+  assetId?: string
+  /** The lineage root (the original). Absent on a feed-post import. */
+  rootId?: string
+  /** Absent on a feed-post import. */
+  version?: number
   authorId?: string | null
   /** Publisher of the installed version (the most recent remaker). */
   authorUsername: string
   /** The creator the lineage started with. */
   originAuthorUsername: string
+  /** The community post this copy was imported from, when it came from the feed
+   *  rather than the marketplace. Passed on publish so the server can verify and
+   *  credit the post's author. */
+  sourcePostId?: string
   /** ISO publication time of the installed version. */
   publishedAt?: string
   /** When this device installed it. */
   installedAt: number
+}
+
+/** The provenance stamp for a widget imported from a community feed post (no
+ *  marketplace asset behind it — see AssetOrigin.sourcePostId). */
+export function originFromFeedPost(
+  post: { id: string; profile_id: string },
+  authorUsername: string | null | undefined,
+  installedAt: number
+): AssetOrigin {
+  const name = authorUsername ?? ''
+  return {
+    kind: 'widget',
+    authorId: post.profile_id,
+    authorUsername: name,
+    originAuthorUsername: name,
+    sourcePostId: post.id,
+    installedAt
+  }
 }
 
 /** What marketplace_asset_install() hands back. */
@@ -526,16 +559,43 @@ function parseLinks(value: unknown): AssetLink[] {
   return out
 }
 
+function parseBoardElements(value: unknown): BoardElement[] {
+  if (!Array.isArray(value)) return []
+  const out: BoardElement[] = []
+  for (const raw of value) {
+    if (!isObject(raw) || typeof raw.id !== 'string' || !raw.id) continue
+    if (!BOARD_ELEMENT_KINDS.includes(raw.kind as BoardElementKind)) continue
+    out.push({
+      id: raw.id,
+      kind: raw.kind as BoardElementKind,
+      fx: num(raw.fx, 0),
+      fy: num(raw.fy, 0),
+      fw: num(raw.fw, 0.2),
+      fh: num(raw.fh, 0.15),
+      ...(raw.above === true ? { above: true } : {}),
+      ...(typeof raw.content === 'string' && raw.content ? { content: raw.content } : {}),
+      ...(typeof raw.color === 'string' && raw.color ? { color: raw.color } : {}),
+      ...(typeof raw.fontSize === 'number' && Number.isFinite(raw.fontSize) ? { fontSize: raw.fontSize } : {}),
+      ...(typeof raw.thickness === 'number' && Number.isFinite(raw.thickness) ? { thickness: raw.thickness } : {}),
+      ...(typeof raw.filled === 'boolean' ? { filled: raw.filled } : {}),
+      ...(BOARD_ELEMENT_DIRS.includes(raw.dir as BoardElementDir) ? { dir: raw.dir as BoardElementDir } : {})
+    })
+  }
+  return out
+}
+
 export function parseScreenPayload(value: unknown): ScreenPayload | null {
   if (!isObject(value)) return null
   const widgets = parseWidgets(value.widgets)
   const groups = parseGroups(value.groups)
-  if (!widgets.length && !groups.length) return null
+  const boardElements = parseBoardElements(value.boardElements)
+  if (!widgets.length && !groups.length && !boardElements.length) return null
   return {
     title: str(value.title),
     widgets,
     groups,
     links: parseLinks(value.links),
+    ...(boardElements.length ? { boardElements } : {}),
     ...(value.allowXScroll === true ? { allowXScroll: true } : {}),
     ...(value.allowYScroll === true ? { allowYScroll: true } : {})
   }

@@ -26,6 +26,22 @@ const screen = (over: Partial<ScreenPayload> = {}): ScreenPayload => ({
   ...over
 })
 
+describe('buildScreen — board elements', () => {
+  it('installs whiteboard annotations with fresh local ids', () => {
+    const build = buildScreen(screen({
+      boardElements: [
+        { id: 'be1', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.2, content: 'Zone', above: true },
+        { id: 'be2', kind: 'text', fx: 0.4, fy: 0.4, fw: 0.2, fh: 0.1, content: 'hello' }
+      ]
+    }), ids())
+    const els = build.dashboard.boardElements!
+    expect(els).toHaveLength(2)
+    expect(els.map((e) => e.id)).not.toContain('be1')
+    expect(new Set(els.map((e) => e.id)).size).toBe(2)
+    expect(els[0]).toMatchObject({ kind: 'rect', content: 'Zone', above: true })
+  })
+})
+
 describe('buildScreen', () => {
   it('remaps every ref to a fresh id and pairs each widget with its code record', () => {
     const build = buildScreen(screen(), ids())

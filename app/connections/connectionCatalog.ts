@@ -39,17 +39,11 @@ export type VenueKind = 'market' | 'db' | 'social' | 'service' | 'wallet'
 /** Top-level connections panel tabs. `apis` is not a venue kind — it browses the
  *  keyless Public APIs directory (see public_apis_directory.json), whose entries
  *  are individual APIs rather than connectable venues. */
-export type ConnectionsTab = 'finance' | 'wallets' | 'services' | 'socials' | 'data' | 'apis'
+export const CONNECTIONS_TABS = ['finance', 'wallets', 'services', 'socials', 'data', 'apis'] as const
+export type ConnectionsTab = (typeof CONNECTIONS_TABS)[number]
 
 export function isConnectionsTab(s: string): s is ConnectionsTab {
-  return (
-    s === 'finance' ||
-    s === 'wallets' ||
-    s === 'services' ||
-    s === 'socials' ||
-    s === 'data' ||
-    s === 'apis'
-  )
+  return (CONNECTIONS_TABS as readonly string[]).includes(s)
 }
 
 /** The venue that stands in for the whole keyless public-API directory. Its detail
@@ -1128,4 +1122,27 @@ export function filterCatalog(opts: CatalogFilter): CatalogVenue[] {
     const okWtype = wtypes.length === 0 || wtypes.some((w) => (v.walletTypes ?? []).includes(w))
     return okAc && okIt && okVt && okCap && okConn && okReg && okChain && okWtype
   })
+}
+
+export interface CrossTabMatches {
+  tab: ConnectionsTab
+  venues: CatalogVenue[]
+}
+
+/** Venues on tabs OTHER than `tab` whose name or id matches `query`, grouped in
+ *  panel tab order. Powers the panel-wide search: facets are tab-scoped, so only
+ *  the query narrows these groups. Empty query → no groups. */
+export function searchOtherTabs(tab: ConnectionsTab, query: string): CrossTabMatches[] {
+  const q = query.trim().toLocaleLowerCase()
+  if (!q) return []
+  const byTab = new Map<ConnectionsTab, CatalogVenue[]>()
+  for (const v of catalog) {
+    if (venueMatchesTab(v, tab)) continue
+    if (!v.name.toLocaleLowerCase().includes(q) && !v.id.toLocaleLowerCase().includes(q)) continue
+    const owner = tabForVenue(v)
+    const bucket = byTab.get(owner)
+    if (bucket) bucket.push(v)
+    else byTab.set(owner, [v])
+  }
+  return CONNECTIONS_TABS.filter((t) => byTab.has(t)).map((t) => ({ tab: t, venues: byTab.get(t)! }))
 }

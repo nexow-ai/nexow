@@ -2,6 +2,7 @@ import type { Database } from '~/types/database.types'
 import type { WidgetVersion } from '~/widgets/db'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
+import type { PublicSharedScreenSummary } from '~/types/sharedScreens'
 
 export type PublicProfile = Database['public']['Tables']['profiles']['Row']
 
@@ -100,6 +101,8 @@ export interface PublicProfileSnapshot {
   posts: ProfileFeedPost[]
   /** Public moodboards; optional so cached pre-boards payloads stay valid. */
   boards?: PublicBoardSnapshot[]
+  /** Explicitly shared dashboards; optional so cached pre-sharing payloads stay valid. */
+  sharedScreens?: PublicSharedScreenSummary[]
   counts: PublicProfileCounts
 }
 

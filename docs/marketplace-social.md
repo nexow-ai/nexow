@@ -4,7 +4,7 @@ A listing used to be a row you read once: a title, a price, and `install_count`.
 Nothing about it moved while you looked at it, nothing told you anyone else had ever
 looked at it, and there was no way to reach the person who made it.
 
-Migration `0099_asset_social_and_lineage.sql` changes that in four ways.
+Migration `0103_asset_social_and_lineage.sql` changes that in four ways.
 
 ## 1. Assets are posts
 

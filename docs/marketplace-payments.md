@@ -416,4 +416,4 @@ they cost is paid only by someone actually at checkout.
 | Seller terms (message, signature, acceptance) | `app/composables/marketplace/useSellerSetup.ts`, `app/components/marketplace/SellerSetupModal.vue` |
 | Schema, entitlement, locked previews, orders | `supabase/migrations/0081_marketplace_paid_assets.sql` |
 | Media, subcategory, public detail RPC, orders realtime, seller terms | `supabase/migrations/0087_marketplace_listing_pages.sql` |
-| Publish scope: version history + conversation | `supabase/migrations/0098_widget_publish_scope.sql` |
+| Publish scope: version history + conversation | `supabase/migrations/0102_widget_publish_scope.sql` |

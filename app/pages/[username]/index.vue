@@ -321,8 +321,8 @@ const authorProps = computed(() => ({
 }))
 
 // --- tabs ------------------------------------------------------------------
-type ProfileTab = 'posts' | 'widgets' | 'activity' | 'boards' | 'replies' | 'likes'
-const VALID_TABS = new Set<ProfileTab>(['posts', 'widgets', 'activity', 'boards', 'replies', 'likes'])
+type ProfileTab = 'posts' | 'widgets' | 'activity' | 'dashboards' | 'boards' | 'replies' | 'likes'
+const VALID_TABS = new Set<ProfileTab>(['posts', 'widgets', 'activity', 'dashboards', 'boards', 'replies', 'likes'])
 
 function tabFromQuery(raw: unknown): ProfileTab | null {
   const value = Array.isArray(raw) ? raw[0] : raw
@@ -337,6 +337,14 @@ function boardIdFromQuery(query: Record<string, unknown>): string | null {
 }
 
 const tab = ref<ProfileTab>('posts')
+
+// Explicitly shared dashboards (wireframe summaries from the SSR snapshot;
+// the full payload loads on the /<username>/d/<slug> page). The tab only
+// exists when the profile shares at least one screen — default is none.
+const sharedScreens = computed(() => data.value?.sharedScreens ?? [])
+watch(sharedScreens, (screens) => {
+  if (tab.value === 'dashboards' && !screens.length) tab.value = 'posts'
+})
 
 // Public moodboards from the SSR snapshot; widget artifacts parse client-side
 // (the raw jsonb travels like post artifacts). The tab only exists when the
@@ -468,6 +476,9 @@ const tabItems = computed(() => [
   // What they have been DOING in the marketplace, as opposed to what they own: their
   // publications, the widgets they installed, and what they forked from whom.
   { value: 'activity' as const, label: t('account.profile.hero.tabs.activity'), icon: 'i-lucide-activity' },
+  ...(sharedScreens.value.length
+    ? [{ value: 'dashboards' as const, label: t('account.profile.hero.tabs.dashboards'), icon: 'i-lucide-monitor' }]
+    : []),
   ...(publicBoards.value.length
     ? [{ value: 'boards' as const, label: t('account.profile.hero.tabs.boards'), icon: 'i-lucide-layout-dashboard' }]
     : []),
@@ -780,6 +791,22 @@ useHead(() => ({
           <p v-else class="py-12 text-center text-sm text-muted">
             {{ t('account.profile.hero.emptyWidgets') }}
           </p>
+        </div>
+
+        <!-- Shared dashboards -->
+        <div v-else-if="tab === 'dashboards'" class="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-2 sm:px-6">
+          <NuxtLink
+            v-for="screen in sharedScreens"
+            :key="screen.id"
+            :to="`/${username}/d/${screen.slug}`"
+            class="group flex flex-col gap-2 rounded-lg border border-default bg-default p-3 transition-colors hover:border-primary/50 hover:bg-elevated/40"
+          >
+            <MarketplaceLayoutPreview :boxes="screen.boxes" dense />
+            <div class="flex items-center justify-between gap-2">
+              <span class="min-w-0 truncate text-sm font-medium text-default group-hover:text-primary">{{ screen.title }}</span>
+              <span class="shrink-0 text-xs text-muted">{{ t('screens.share.card.widgets', { count: screen.widgetCount }) }}</span>
+            </div>
+          </NuxtLink>
         </div>
 
         <!-- Public moodboards -->

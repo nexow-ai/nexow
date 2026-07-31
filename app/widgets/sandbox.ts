@@ -156,22 +156,33 @@ const ASSET_ORIGINS = [
   'https://fonts.gstatic.com'
 ].join(' ')
 
-const SANDBOX_CSP = [
-  "default-src 'none'",
-  // 'unsafe-inline'/'unsafe-eval' stay: the widget module IS injected inline, and charting
-  // libraries compile expressions at runtime. What changes is WHERE code may come from.
-  `script-src 'unsafe-inline' 'unsafe-eval' ${ASSET_ORIGINS} data: blob:`,
-  `style-src 'unsafe-inline' ${ASSET_ORIGINS}`,
-  // data:/blob: cover canvas output and inline SVG, which is how widgets actually draw. An
-  // arbitrary remote image URL is an exfiltration channel, not a rendering need — media that
-  // genuinely has to be displayed goes through ctx.embed.media(), which the host validates.
-  `img-src data: blob: ${ASSET_ORIGINS}`,
-  `font-src data: ${ASSET_ORIGINS}`,
-  // Still 'none': widget code has no network of its own. Data comes through ctx (postMessage,
-  // which CSP does not govern), and arbitrary endpoints through ctx.data.http() on the host.
-  "connect-src 'none'"
-].join('; ')
+/** The CSP, with optional extra img-src origins (leading-space separated). */
+function sandboxCsp(extraImgOrigins = ''): string {
+  return [
+    "default-src 'none'",
+    // 'unsafe-inline'/'unsafe-eval' stay: the widget module IS injected inline, and charting
+    // libraries compile expressions at runtime. What changes is WHERE code may come from.
+    `script-src 'unsafe-inline' 'unsafe-eval' ${ASSET_ORIGINS} data: blob:`,
+    `style-src 'unsafe-inline' ${ASSET_ORIGINS}`,
+    // data:/blob: cover canvas output and inline SVG, which is how widgets actually draw. An
+    // arbitrary remote image URL is an exfiltration channel, not a rendering need — media that
+    // genuinely has to be displayed goes through ctx.embed.media(), which the host validates.
+    // The one exception is the app's OWN storage origin (see sandboxSrcdoc): dropped-image
+    // widgets render the file the user just uploaded there, and an image request to our own
+    // infrastructure is not an exfiltration channel — nothing an attacker controls can read it.
+    `img-src data: blob: ${ASSET_ORIGINS}${extraImgOrigins}`,
+    `font-src data: ${ASSET_ORIGINS}`,
+    // Still 'none': widget code has no network of its own. Data comes through ctx (postMessage,
+    // which CSP does not govern), and arbitrary endpoints through ctx.data.http() on the host.
+    "connect-src 'none'"
+  ].join('; ')
+}
 
+const SANDBOX_CSP = sandboxCsp()
+
+// Runtime consumers should prefer sandboxSrcdoc() below, which additionally
+// whitelists the app's own Supabase storage origin in img-src. This static doc
+// (no runtime config involved) is kept for tests and non-Nuxt contexts.
 export const SANDBOX_SRCDOC = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}"><style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden}
   #root{width:100%;height:100%}
@@ -417,3 +428,27 @@ window.addEventListener('dblclick', () => {
 });
 parent.postMessage({ __nexow:true, type:'ready' }, '*');
 <\/script></body></html>`
+
+// Cached: the srcdoc string keys iframe identity in the runtimes, so it must be
+// stable across calls within a session.
+let _appSrcdoc: string | null = null
+
+/**
+ * The sandbox document with the app's own Supabase storage origin allowed in
+ * img-src — this is what lets a dropped-image widget (imageWidgetCode) actually
+ * display the file it just uploaded to our storage. Falls back to the static
+ * SANDBOX_SRCDOC when runtime config isn't reachable (unit tests).
+ */
+export function sandboxSrcdoc(): string {
+  if (_appSrcdoc) return _appSrcdoc
+  let extra = ''
+  try {
+    // Lazy + guarded: this module is imported by unit tests with no Nuxt app.
+    const url = (useRuntimeConfig().public as { supabase?: { url?: string } }).supabase?.url
+    if (typeof url === 'string' && url) extra = ` ${new URL(url).origin}`
+  } catch {
+    // Outside a Nuxt app context — the static doc is the right answer there.
+  }
+  _appSrcdoc = extra ? SANDBOX_SRCDOC.replace(SANDBOX_CSP, sandboxCsp(extra)) : SANDBOX_SRCDOC
+  return _appSrcdoc
+}
