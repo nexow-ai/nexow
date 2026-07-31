@@ -14,6 +14,9 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const { myListings, myPurchases, updateListing } = useMarketplaceAssets()
 const wallet = useSolanaWallet()
+// The purchases tab's empty state sends people back to a shelf — the catalogue is
+// this component's parent, so the request travels through the panel's tab state.
+const { openMarketplace } = useMarketplacePanel()
 
 const tab = ref<'listings' | 'purchases'>('listings')
 const listings = ref<MyListing[]>([])
@@ -112,11 +115,9 @@ function explorer(signature: string | null): string | null {
 
     <!-- Listings ------------------------------------------------------------- -->
     <div v-else-if="tab === 'listings'" class="flex min-h-0 flex-1 flex-col gap-2">
-      <div v-if="!listings.length" class="flex flex-col items-center gap-2 p-8 text-center">
-        <UIcon name="i-lucide-store" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('marketplace.mine.noListings') }}</p>
-        <p class="max-w-[22rem] text-[11px] leading-4 text-dimmed">{{ t('marketplace.mine.noListingsHint') }}</p>
-      </div>
+      <!-- Nothing published yet: the same animated empty shelf the catalogue uses,
+           wearing the seller's own art and pointing at the library. -->
+      <MarketplaceEmptyShelf v-if="!listings.length" kind="listings" />
 
       <template v-else>
         <!-- Lifetime totals. -->
@@ -200,10 +201,13 @@ function explorer(signature: string | null): string | null {
 
     <!-- Purchases ------------------------------------------------------------ -->
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="!purchases.length" class="flex flex-col items-center gap-2 p-8 text-center">
-        <UIcon name="i-lucide-receipt" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('marketplace.mine.noPurchases') }}</p>
-      </div>
+      <!-- Nothing bought yet. Its one action is the opposite of the listings tab's:
+           back to the shelves, since you fill this one by buying. -->
+      <MarketplaceEmptyShelf
+        v-if="!purchases.length"
+        kind="purchases"
+        @pick="(next: string) => openMarketplace(next)"
+      />
       <div v-else class="flex flex-col gap-1.5 pb-2">
         <div
           v-for="order in purchases"

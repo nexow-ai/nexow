@@ -99,6 +99,119 @@ async function fetchPage(reset: boolean) {
   }
 }
 
+// ---- Filters, read back ------------------------------------------------------
+
+/** True when something the viewer chose is narrowing the shelf. An empty result
+ *  means two completely different things either side of this line: "nothing matches
+ *  what you asked for" and "nobody has published one of these". */
+const hasFilters = computed(
+  () =>
+    !!query.value.trim() ||
+    category.value !== null ||
+    connector.value !== 'all' ||
+    priceFilter.value !== 'all'
+)
+
+/** The active filters as liftable chips — an empty view should show WHY it is
+ *  empty, and let each reason go on its own rather than only all at once. */
+const filterChips = computed(() => {
+  const chips: { id: string; label: string; icon: string }[] = []
+  const text = query.value.trim()
+  if (text) chips.push({ id: 'query', label: `“${text}”`, icon: 'i-lucide-search' })
+  if (category.value) {
+    chips.push({ id: 'category', label: categoryLabel(category.value), icon: categoryIcon(category.value) })
+  }
+  if (connector.value !== 'all') {
+    const found = connectorItems.value.find((c) => c.value === connector.value)
+    chips.push({ id: 'connector', label: found?.label ?? connector.value, icon: 'i-lucide-plug' })
+  }
+  if (priceFilter.value !== 'all') {
+    const free = priceFilter.value === 'free'
+    chips.push({
+      id: 'price',
+      label: free ? t('marketplace.free') : t('marketplace.priceOnlyPaid'),
+      icon: free ? 'i-lucide-gift' : 'i-lucide-coins'
+    })
+  }
+  return chips
+})
+
+function liftFilter(id: string) {
+  if (id === 'query') query.value = ''
+  else if (id === 'category') category.value = null
+  else if (id === 'connector') connector.value = 'all'
+  else if (id === 'price') priceFilter.value = 'all'
+}
+
+function clearFilters() {
+  query.value = ''
+  category.value = null
+  connector.value = 'all'
+  priceFilter.value = 'all'
+}
+
+// ---- What the OTHER shelves hold ---------------------------------------------
+
+// An empty shelf raises exactly one question, and which question depends on the
+// filters: with none, "is the whole marketplace empty or just this corner of it?";
+// with some, "does what I searched for exist on a different shelf?". The SAME probe
+// answers both — run the current filters against every other kind — so searching
+// "binance" on Widgets can say there are two on Screens instead of nothing at all.
+//
+// It only ever runs while the visible shelf is empty, which is the one moment where
+// six capped queries cost nothing, and the answer is cached per filter combination.
+const PROBE_CAP = 9
+const probeCounts = ref<Partial<Record<AssetKind, number>>>({})
+let probeKey: string | null = null
+
+function filterKey(): string {
+  return JSON.stringify([query.value.trim(), category.value, connector.value, priceFilter.value])
+}
+
+async function probeShelves() {
+  const key = filterKey()
+  if (probeKey === key) return
+  probeKey = key
+  const found = await Promise.all(
+    ASSET_KINDS.map(
+      async (k) =>
+        [
+          k,
+          (
+            await browse({
+              kind: k,
+              query: query.value,
+              category: category.value,
+              connector: connector.value === 'all' ? null : connector.value,
+              price: priceFilter.value === 'all' ? null : priceFilter.value,
+              limit: PROBE_CAP,
+              sort: 'recent'
+            })
+          ).length
+        ] as const
+    )
+  )
+  // The filters moved on while this was out — that answer is about a search nobody
+  // is looking at any more.
+  if (probeKey !== key) return
+  probeCounts.value = Object.fromEntries(found.filter(([, n]) => n > 0))
+}
+
+/** Shelves worth suggesting: everything with a hit that isn't the shelf in front
+ *  of you. Counts are capped, so 9 means "9 or more". */
+const suggestedKinds = computed(() =>
+  ASSET_KINDS.filter((k) => k !== kind.value && (probeCounts.value[k] ?? 0) > 0).map((k) => ({
+    kind: k,
+    count: probeCounts.value[k] ?? 0,
+    capped: (probeCounts.value[k] ?? 0) >= PROBE_CAP
+  }))
+)
+
+watch([rows, loading], () => {
+  if (loading.value || !isAssetTab.value || rows.value.length) return
+  void probeShelves()
+})
+
 const connectorItems = ref<{ value: string; label: string }[]>([])
 async function loadConnectors() {
   if (!isAssetTab.value) return
@@ -437,6 +550,10 @@ const addLabel = computed<Record<AssetKind, string>>(() => ({
 
 <template>
   <div class="flex h-full min-h-0 flex-col p-2">
+    <!-- Money that has moved but not landed. Above the tabs, because it outranks
+         browsing: it is the one thing here the viewer has already paid for. -->
+    <MarketplacePendingPayments />
+
     <!-- What kind of asset to browse. -->
     <UiSegmentedControl
       v-model="kind"
@@ -519,14 +636,42 @@ const addLabel = computed<Record<AssetKind, string>>(() => ({
 
       <!-- Catalogue -->
       <div class="min-h-0 flex-1 overflow-y-auto">
-        <div v-if="loading && !rows.length" class="flex justify-center py-8">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+        <!-- Loading: card-shaped ghosts rather than a spinner, so the shelf keeps
+             its shape while it fills and nothing jumps when the real cards land. -->
+        <div v-if="loading && !rows.length" class="flex flex-col gap-1.5 pb-2" role="status">
+          <span class="sr-only">{{ t('marketplace.loadingShelf') }}</span>
+          <div
+            v-for="i in 3"
+            :key="i"
+            class="ghost overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
+            :style="{ '--i': i - 1 }"
+            aria-hidden="true"
+          >
+            <div class="h-20 border-b border-default bg-elevated/40" />
+            <div class="flex flex-col gap-1.5 p-2">
+              <div class="h-3 w-1/2 rounded bg-elevated" />
+              <div class="h-2 w-3/4 rounded bg-elevated/70" />
+              <div class="flex items-center gap-1.5 pt-0.5">
+                <div class="size-4 shrink-0 rounded-full bg-elevated" />
+                <div class="h-2 w-20 rounded bg-elevated/70" />
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div v-else-if="!rows.length" class="flex flex-col items-center gap-2 p-8 text-center">
-          <UIcon name="i-lucide-store" class="size-8 text-dimmed" />
-          <p class="text-sm text-muted">{{ t(`marketplace.empty.${kind}`) }}</p>
-        </div>
+        <!-- Empty: the animated shelf art, and whichever way out actually applies —
+             lift a filter, or publish the first one of these. -->
+        <MarketplaceEmptyShelf
+          v-else-if="!rows.length"
+          :key="kind"
+          :kind="kind as AssetKind"
+          :filtered="hasFilters"
+          :chips="filterChips"
+          :suggestions="suggestedKinds"
+          @clear="clearFilters"
+          @lift="liftFilter"
+          @pick="(next: AssetKind) => (kind = next)"
+        />
 
         <div v-else class="flex flex-col gap-1.5 pb-2">
           <div
@@ -916,3 +1061,29 @@ const addLabel = computed<Record<AssetKind, string>>(() => ({
     />
   </div>
 </template>
+
+<style scoped>
+/* Ghost cards breathe out of phase, which reads as loading rather than as three
+   broken cards. */
+.ghost {
+  animation: ghost-pulse 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.14s);
+}
+
+@keyframes ghost-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+</style>

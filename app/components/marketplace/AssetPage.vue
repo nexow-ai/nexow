@@ -37,9 +37,14 @@ import { absoluteMarketLink } from '~/deeplink/params'
 import { explorerAddressUrl, formatUsdc, shortAddress } from '~/marketplace/usdc'
 import { PROVIDERS } from '~/connections'
 import type { WidgetArtifact } from '~/types/profileFeed'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
 
 const { t } = useI18n({ useScope: 'global' })
 const { item, loading, missing, refresh, close } = useMarketItem()
+const { openMarketItem } = useMarketplacePanel()
 const { installOrPrice } = useAssetInstall()
 const { userId } = useAuth()
 const wallet = useSolanaWallet()
@@ -47,6 +52,24 @@ const wallet = useSolanaWallet()
 const busy = ref(false)
 const checkoutOpen = ref(false)
 const historyOpen = ref(false)
+/** The "what forked from this" sheet. */
+const lineageOpen = ref(false)
+
+// Every listing has a backing post (0098), so the page can host the very same
+// reaction bar the feed uses. ReactionBar reads its store from an injection, so the
+// page has to PROVIDE one scoped to this listing's post — without this the bar
+// renders inert and silently drops every tap.
+const postIds = computed(() => (item.value?.postId ? [item.value.postId] : []))
+provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(postIds))
+
+/** The shape ReactionBar mutates in place (it bumps like_count optimistically). */
+const interactionPost = reactive({ id: '', like_count: 0 })
+watch(() => item.value?.postId, (postId) => { interactionPost.id = postId ?? '' }, { immediate: true })
+
+/** Follow a link out of the activity feed to another listing. */
+function onOpenAsset(assetId: string) {
+  if (assetId !== item.value?.assetId) openMarketItem(assetId)
+}
 /** Index into the gallery. -1 = the live preview tile is selected. */
 const shot = ref(0)
 
@@ -575,13 +598,70 @@ onBeforeUnmount(() => {
               v{{ item.version }}
               <span v-if="item.lineageSize > 1">/{{ item.lineageSize }}</span>
             </button>
-            <span v-if="item.installCount">{{ t('community.artifact.installs', { n: item.installCount }) }}</span>
+            <!-- Interest and adoption are different signals, and presence is a third
+                 kind of fact again — see MarketplaceAssetLiveRow. -->
+            <MarketplaceAssetLiveRow :asset-id="item.assetId" />
             <span v-if="publishedOn">{{ t('marketplace.item.published', { date: publishedOn }) }}</span>
+          </div>
+
+          <!-- ---- Where this widget came from, and who built on it ---------- -->
+          <!-- The strongest thing a listing can say is not how many installed it but
+               that someone took it further. Both facts are lineage-only, so they are
+               absent for kinds that have no lineage rather than shown as zero. -->
+          <div
+            v-if="item.forkedFromLineageId || item.forkCount"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px]"
+          >
+            <span v-if="item.forkedFromLineageId" class="inline-flex items-center gap-1 text-dimmed">
+              <UIcon name="i-lucide-git-fork" class="size-3 text-primary/70" />
+              {{ t('marketplace.item.isFork') }}
+            </span>
+            <button
+              v-if="item.forkCount"
+              type="button"
+              class="inline-flex items-center gap-1 font-semibold text-primary transition-opacity hover:opacity-80"
+              @click="lineageOpen = true"
+            >
+              <UIcon name="i-lucide-git-branch" class="size-3" />
+              {{ t('marketplace.item.forkCount', { n: item.forkCount }) }}
+            </button>
+          </div>
+
+          <!-- ---- What people are saying ------------------------------------ -->
+          <!-- Every listing has a backing post (0098), so every listing — free or
+               paid — has the same likes, comments and emoji reactions the feed has.
+               Before, a priced listing had no way to react to it at all. -->
+          <div v-if="item.postId" class="border-t border-default pt-2.5">
+            <CommunityReactionBar
+              :post="interactionPost"
+              :comment-count="null"
+              size="xs"
+              show-chips
+            />
+          </div>
+
+          <!-- ---- The room -------------------------------------------------- -->
+          <!-- Ephemeral: presence, emoji and talk while people are here together.
+               The durable half of "say something" is the reaction bar + comments
+               above; this is the part that is only worth anything live. -->
+          <MarketplaceAssetLiveRoom :asset-id="item.assetId" class="mt-2.5" />
+
+          <!-- ---- This widget's life ---------------------------------------- -->
+          <div v-if="item.lineageId" class="border-t border-default pt-2.5">
+            <p class="mb-1 text-[11px] font-semibold text-muted">{{ t('marketplace.item.activity') }}</p>
+            <MarketplaceActivityFeed dense :lineage-id="item.lineageId" :limit="12" @open="onOpenAsset" />
           </div>
         </div>
       </div>
     </div>
   </Teleport>
+
+  <MarketplaceLineageSheet
+    v-model:open="lineageOpen"
+    :lineage-id="item?.lineageId ?? null"
+    :current-asset-id="item?.assetId ?? null"
+    @open="onOpenAsset"
+  />
 
   <MarketplaceAssetHistory
     v-model:open="historyOpen"

@@ -23,6 +23,9 @@ const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const supabase = useSupabaseClient<Database>()
+// A listing opened from someone's activity opens the marketplace overlay, exactly as
+// it would from the catalogue — a link out of a profile should land somewhere real.
+const { openMarketItem } = useMarketplacePanel()
 const username = computed(() => String(route.params.username ?? '').replace(/^@/, '').toLowerCase())
 const profileSnapshot = import.meta.server
   ? await useAsyncData(
@@ -318,8 +321,8 @@ const authorProps = computed(() => ({
 }))
 
 // --- tabs ------------------------------------------------------------------
-type ProfileTab = 'posts' | 'widgets' | 'boards' | 'replies' | 'likes'
-const VALID_TABS = new Set<ProfileTab>(['posts', 'widgets', 'boards', 'replies', 'likes'])
+type ProfileTab = 'posts' | 'widgets' | 'activity' | 'boards' | 'replies' | 'likes'
+const VALID_TABS = new Set<ProfileTab>(['posts', 'widgets', 'activity', 'boards', 'replies', 'likes'])
 
 function tabFromQuery(raw: unknown): ProfileTab | null {
   const value = Array.isArray(raw) ? raw[0] : raw
@@ -462,6 +465,9 @@ function selectBoard(id: string) {
 const tabItems = computed(() => [
   { value: 'posts' as const, label: t('account.profile.hero.tabs.posts'), icon: 'i-lucide-square-pen' },
   { value: 'widgets' as const, label: t('account.profile.hero.tabs.widgets'), icon: 'i-lucide-box' },
+  // What they have been DOING in the marketplace, as opposed to what they own: their
+  // publications, the widgets they installed, and what they forked from whom.
+  { value: 'activity' as const, label: t('account.profile.hero.tabs.activity'), icon: 'i-lucide-activity' },
   ...(publicBoards.value.length
     ? [{ value: 'boards' as const, label: t('account.profile.hero.tabs.boards'), icon: 'i-lucide-layout-dashboard' }]
     : []),
@@ -750,6 +756,11 @@ useHead(() => ({
           <p v-else class="py-12 text-center text-sm text-muted">
             {{ t('account.profile.hero.emptyPosts') }}
           </p>
+        </div>
+
+        <!-- Marketplace activity -->
+        <div v-else-if="tab === 'activity'" class="flex flex-col gap-3 px-4 py-4 sm:px-6">
+          <MarketplaceActivityFeed :actor-id="profileId ?? undefined" :limit="40" @open="openMarketItem" />
         </div>
 
         <!-- Widgets portfolio -->

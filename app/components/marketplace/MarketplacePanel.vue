@@ -6,9 +6,14 @@
 //
 // The body is mounted only while the panel is open, so browsing costs its RPCs on
 // open (as the tab did on tab switch) instead of on every app boot.
-const { marketplaceOpen } = useMarketplacePanel()
+const { marketplaceOpen, openMarketItem } = useMarketplacePanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('marketplace')
+
+// The live strip sits ABOVE the catalogue rather than inside it, because it is not a
+// tab: what is happening right now is true whichever kind you are browsing. Collapsed
+// state persists — someone who never wants it should only have to say so once.
+const liveOpen = usePersistedBooleanState('nexow-marketplace-live-open', true)
 </script>
 
 <template>
@@ -42,9 +47,56 @@ const panelInfo = usePanelInfoMenu('marketplace')
         />
       </header>
 
+      <!-- What is happening in the marketplace right now: publications, installs and
+           forks, streaming in. Mounted only while the panel is open, like the
+           catalogue, so it costs nothing on boot. -->
+      <section v-if="marketplaceOpen" class="shrink-0 border-b border-default">
+        <button
+          type="button"
+          class="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-[11px] font-semibold text-muted transition-colors hover:text-highlighted"
+          :aria-expanded="liveOpen"
+          @click="liveOpen = !liveOpen"
+        >
+          <UIcon
+            :name="liveOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+            class="size-3.5 shrink-0"
+          />
+          <span class="marketplace-live-dot" aria-hidden="true" />
+          {{ $t('marketplace.activity.live') }}
+        </button>
+        <div v-if="liveOpen" class="max-h-48 overflow-y-auto px-1 pb-1.5">
+          <MarketplaceActivityFeed dense :limit="12" @open="openMarketItem" />
+        </div>
+      </section>
+
       <div class="min-h-0 flex-1 overflow-hidden">
         <MarketplaceCatalogue v-if="marketplaceOpen" />
       </div>
     </div>
   </aside>
 </template>
+
+<style scoped>
+/* The same pulsing dot the listing page uses for presence — one visual language for
+   "this is live", so the strip reads as a stream rather than a stale list. */
+.marketplace-live-dot {
+  height: 5px;
+  width: 5px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--ui-primary);
+  animation: marketplace-live-pulse 2s ease-in-out infinite;
+}
+
+@keyframes marketplace-live-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketplace-live-dot {
+    animation: none;
+    opacity: 0.9;
+  }
+}
+</style>

@@ -12,14 +12,56 @@
     "sortRecent": "Recent",
     "allCategories": "All",
     "empty": {
-      "widget": "No widgets match — try another category or search.",
-      "screen": "No screens match — try another category or search.",
-      "workspace": "No workspaces match — try another category or search.",
-      "bot": "No bots match — try another category or search.",
-      "agent": "No agents match — try another category or search.",
-      "theme": "No themes match — try another category or search."
+      "filteredTitle": "Nothing matches those filters",
+      "filteredBody": "Drop one and this shelf fills back up.",
+      "clear": "Clear filters",
+      "lift": "Remove the {name} filter",
+      "elsewhere": "Shelves with something on them",
+      "elsewhereMatches": "Matches on other shelves",
+      "replay": "Play the animation",
+      "widget": {
+        "title": "No widgets on this shelf yet",
+        "body": "Build one on the canvas, save it to your library, then press Share — it arrives here with its version history intact.",
+        "cta": "Publish a widget"
+      },
+      "screen": {
+        "title": "No screens published yet",
+        "body": "A screen travels whole — every widget, group and link in its layout. Save one to your library and share it from there.",
+        "cta": "Publish a screen"
+      },
+      "workspace": {
+        "title": "No workspaces published yet",
+        "body": "A workspace is several screens under one name. Save yours to the library and share the set in one go.",
+        "cta": "Publish a workspace"
+      },
+      "bot": {
+        "title": "No bots published yet",
+        "body": "A bot travels as its spec — processor, public source and cadence. Your connections and private sources never leave. Publish one from the Bots panel.",
+        "cta": "Publish a bot"
+      },
+      "agent": {
+        "title": "No agents published yet",
+        "body": "An agent shares its instructions, tools and cadence; its memory and your connections stay yours. Publish one from the Agents panel.",
+        "cta": "Publish an agent"
+      },
+      "theme": {
+        "title": "No themes published yet",
+        "body": "A theme travels as a look — colours, fonts, radius, density — and never auto-applies for whoever installs it. Publish one from the Themes panel.",
+        "cta": "Publish a theme"
+      },
+      "listings": {
+        "title": "You haven’t published anything yet",
+        "body": "Publish a widget, screen, workspace, bot, agent or theme and it shows up here with its installs and earnings.",
+        "cta": "Publish something"
+      },
+      "purchases": {
+        "title": "Nothing bought yet",
+        "body": "Anything you buy unlocks the moment the payment settles, and its receipt lands here with the transaction.",
+        "cta": "Browse the shelves"
+      }
     },
     "loadMore": "Show more",
+    "loadingShelf": "Loading the shelf…",
     "publish": {
       "title": "Publish {name}",
       "summaryScreen": "{widgets} widgets on this screen",
@@ -162,6 +204,11 @@
     "themeContents": "Appearance theme",
     "themeAdded": "Theme added to your library — apply it from the Themes panel",
     "themeAddFailed": "Couldn’t add that theme — you may be at the theme limit",
+    "pending": {
+      "title": "Unfinished purchase: {title}",
+      "body": "Your payment is signed and saved ({signature}) — finish it to unlock the asset. You won’t be charged twice.",
+      "unnamed": "an asset"
+    },
     "wallet": {
       "connect": "Connect Phantom",
       "connectHint": "One click. Nexow only ever reads your public address.",
@@ -233,9 +280,6 @@
       "earned": "Earned",
       "sales": "Sales",
       "installs": "Installs",
-      "noListings": "You haven’t published anything yet",
-      "noListingsHint": "Publish a widget, screen, workspace, bot, agent or theme and it shows up here with its installs and earnings.",
-      "noPurchases": "Nothing bought yet.",
       "unlisted": "Hidden",
       "unlist": "Hide",
       "relist": "List again",
@@ -272,7 +316,10 @@
         "schedule": "Runs",
         "model": "Model",
         "cadence": "Runs"
-      }
+      },
+      "isFork": "Forked from another widget",
+      "forkCount": "{n} built on this",
+      "activity": "Activity"
     },
     "seller": {
       "title": "Set up selling",
@@ -310,6 +357,36 @@
         "notSignedIn": "Sign in to sell.",
         "failed": "Couldn’t record that. Try again."
       }
+    },
+    "activity": {
+      "published": "published",
+      "installed": "installed",
+      "forked": "forked",
+      "from": "from",
+      "empty": "Nothing has happened here yet.",
+      "untitled": "Untitled",
+      "live": "Live"
+    },
+    "social": {
+      "viewsHint": "People who have viewed this listing",
+      "installsHint": "Times this has been installed",
+      "viewingNow": "{count} viewing right now"
+    },
+    "lineage": {
+      "title": "This widget’s lineage",
+      "blurb": "Every version this widget has published, and everything anyone forked off it.",
+      "loading": "Loading…",
+      "versions": "{n} versions",
+      "forks": "{n} forks",
+      "empty": "Nothing published from this lineage yet."
+    },
+    "room": {
+      "title": "In the room",
+      "alone": "You’re the only one here",
+      "empty": "No one has said anything yet.",
+      "placeholder": "Say something…",
+      "signIn": "Sign in to say something",
+      "send": "Send"
     }
   }
 }

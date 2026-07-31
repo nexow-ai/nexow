@@ -926,7 +926,8 @@
           "widgets": "Widgets",
           "boards": "Boards",
           "replies": "Replies",
-          "likes": "Likes"
+          "likes": "Likes",
+          "activity": "Activity"
         },
         "emptyPosts": "No posts yet.",
         "emptyWidgets": "No shared widgets yet.",
@@ -995,6 +996,7 @@
       },
       "react": "React",
       "reactWith": "React with {emoji}",
+      "reactMore": "More reactions",
       "reactFailed": "Could not update reaction",
       "comment": "Comment",
       "sendSticker": "Send {name} sticker",
