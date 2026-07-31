@@ -11,7 +11,7 @@ describe('AccountGoogleIcon', () => {
     const wrapper = await mountSuspended(AccountGoogleIcon)
     const svg = wrapper.find('svg')
     expect(svg.exists()).toBe(true)
-    expect(svg.attributes('viewbox')).toBe('0 0 24 24')
+    expect(svg.element.getAttribute('viewBox')).toBe('0 0 24 24')
     // Decorative: the label lives on the button that hosts it.
     expect(svg.attributes('aria-hidden')).toBe('true')
 

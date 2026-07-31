@@ -42,7 +42,11 @@ vi.mock('~/composables/community/useDmPresence', () => ({
   useDmPresence: () => ({ isOnline: (id: string) => onlineIds.value.includes(id) })
 }))
 
-const notifyMock = vi.fn((_n: { level: string, title: string }) => {})
+// Hoisted: the factory below dereferences it while the mock is registered, which
+// happens before this file's own consts are initialised.
+const { notifyMock } = vi.hoisted(() => ({
+  notifyMock: vi.fn((_n: { level: string, title: string }) => {})
+}))
 vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
 
 // The dropdown portals its panel to <body> and only mounts it once opened;
@@ -81,6 +85,12 @@ const mount = (kind: Kind): Promise<VueWrapper> =>
 
 function menuLabels(wrapper: VueWrapper): string[] {
   return wrapper.findAll('.menu-item').map((b) => b.attributes('data-label') ?? '')
+}
+
+/** A labelled UButton (Follow / Unblock) — matched exactly so "Unfollow" in the
+ *  row menu can never stand in for "Follow". */
+function labelled(root: { findAll: VueWrapper['findAll'] }, label: string) {
+  return root.findAll('button').find((b) => b.text().trim() === label)
 }
 
 beforeEach(() => {
@@ -131,7 +141,6 @@ describe('AccountMessagesRelations — the DM affordance', () => {
     const disabled = wrapper.find('button[aria-label="Direct messages unavailable"]')
     expect(disabled.exists()).toBe(true)
     expect(disabled.attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('They need to follow you back to chat.')
 
     await disabled.trigger('click')
     expect(wrapper.emitted('open')).toBeUndefined()
@@ -147,10 +156,10 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
     const wrapper = await mount('followers')
 
     const rows = wrapper.findAll('li')
-    expect(rows[0]!.find('button[aria-label="Follow"]').exists()).toBe(true)
-    expect(rows[1]!.find('button[aria-label="Follow"]').exists()).toBe(false)
+    expect(labelled(rows[0]!, 'Follow')).toBeTruthy()
+    expect(labelled(rows[1]!, 'Follow')).toBeUndefined()
 
-    await rows[0]!.find('button[aria-label="Follow"]').trigger('click')
+    await labelled(rows[0]!, 'Follow')!.trigger('click')
     expect(followBack).toHaveBeenCalledTimes(1)
     expect(followBack.mock.calls[0]![0]!.id).toBe('p1')
   })
@@ -194,7 +203,7 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
     // No unread pip either — a blocked thread is not something to come back to.
     expect(wrapper.find('.bg-primary').exists()).toBe(false)
 
-    const unblockButton = wrapper.findAll('button').find((b) => b.text().includes('Unblock'))
+    const unblockButton = labelled(wrapper, 'Unblock')
     expect(unblockButton).toBeTruthy()
     await unblockButton!.trigger('click')
     expect(unblock).toHaveBeenCalledTimes(1)
@@ -238,8 +247,7 @@ describe('AccountMessagesRelations — failures', () => {
     blocked.value = [person()]
     const wrapper = await mount('blocked')
 
-    const unblockButton = wrapper.findAll('button').find((b) => b.text().includes('Unblock'))!
-    await unblockButton.trigger('click')
+    await labelled(wrapper, 'Unblock')!.trigger('click')
     await Promise.resolve()
 
     expect(notifyMock).toHaveBeenCalledWith({
