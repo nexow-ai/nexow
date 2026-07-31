@@ -33,7 +33,9 @@ interface BalanceBody {
 const state = {
   balances: [] as BalanceBody[],
   balanceError: null as Error | null,
-  reconcile: { fulfilled: [] as { granted: number }[] },
+  /** Verbatim body, bypassing the defaults — for the "sparse payload" case. */
+  rawBalance: null as Record<string, unknown> | null,
+  reconcile: { fulfilled: [] as { granted: number }[] } as Record<string, unknown>,
   reconcileError: null as Error | null
 }
 
@@ -44,6 +46,7 @@ const fetchMock = vi.fn(async (url: string, _opts?: Record<string, unknown>): Pr
     return state.reconcile
   }
   if (state.balanceError) throw state.balanceError
+  if (state.rawBalance) return state.rawBalance
   // Each call consumes the next scripted body; the last one repeats.
   const body = state.balances.length > 1 ? state.balances.shift()! : state.balances[0] ?? {}
   return {
@@ -81,6 +84,7 @@ describe('useCredits', () => {
     localStorage.clear()
     state.balances = [{}]
     state.balanceError = null
+    state.rawBalance = null
     state.reconcile = { fulfilled: [] }
     state.reconcileError = null
   })
@@ -216,6 +220,26 @@ describe('useCredits', () => {
     await flush()
     expect(credits.balance.value).toBe(10)
     expect(credits.loaded.value).toBe(true)
+  })
+
+  // An older/leaner billing backend can omit fields entirely; the defaults must
+  // hold rather than leaking `undefined`/NaN into the chip.
+  it('survives a sparse balance payload', async () => {
+    state.rawBalance = {}
+    state.reconcile = {} // no `fulfilled` key at all
+
+    const credits = useCredits()
+    await credits.load()
+    await flush()
+
+    expect(credits.balance.value).toBe(0)
+    expect(credits.held.value).toBe(0)
+    expect(credits.plan.value).toBe('free')
+    expect(credits.status.value).toBeNull()
+    expect(credits.periodEnd.value).toBeNull()
+    expect(credits.cancelAtPeriodEnd.value).toBe(false)
+    expect(credits.loaded.value).toBe(true)
+    expect(balanceCalls()).toBe(1)
   })
 
   it('refresh() re-fetches without the caller awaiting it', async () => {

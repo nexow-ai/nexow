@@ -21,13 +21,16 @@ function profile(over: Partial<MentionSuggestion> = {}): MentionSuggestion {
 const mount = (profiles: MentionSuggestion[]) =>
   mountSuspended(MentionChips, { props: { profiles } })
 
+// Each chip carries the "will be notified" title; the avatar inside it does not.
+const CHIP = 'span[title]'
+
 describe('CommunityMentionChips', () => {
   it('renders one chip per resolved profile, handle first', async () => {
     const wrapper = await mount([
       profile(),
       profile({ id: 'p2', username: 'grace', display_name: 'Grace Hopper' })
     ])
-    const chips = wrapper.findAll('span.rounded-full')
+    const chips = wrapper.findAll(CHIP)
     expect(chips).toHaveLength(2)
     // The handle is what the mention text contains, so the handle is what the
     // chip shows — not the display name.
@@ -38,7 +41,7 @@ describe('CommunityMentionChips', () => {
 
   it('says who each chip will notify', async () => {
     const wrapper = await mount([profile()])
-    expect(wrapper.find('span.rounded-full').attributes('title')).toBe('@ada will be notified')
+    expect(wrapper.find(CHIP).attributes('title')).toBe('@ada will be notified')
   })
 
   it('shows the avatar of the profile it resolved to', async () => {
@@ -50,12 +53,14 @@ describe('CommunityMentionChips', () => {
   it('renders no chips at all when nothing resolved', async () => {
     // An unresolved @token gets no pill — that is the signal.
     const wrapper = await mount([])
-    expect(wrapper.findAll('span.rounded-full')).toHaveLength(0)
+    expect(wrapper.findAll(CHIP)).toHaveLength(0)
     expect(wrapper.text().trim()).toBe('')
   })
 
   it('never prints a literal null for a profile without a handle', async () => {
-    const wrapper = await mount([profile({ username: null })])
+    const wrapper = await mount([
+      profile({ username: null, avatar_url: 'https://cdn.test/anon.png' })
+    ])
     expect(wrapper.text()).not.toContain('null')
     expect(wrapper.find('img').attributes('alt')).toBe('')
   })

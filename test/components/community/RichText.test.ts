@@ -25,6 +25,11 @@ mockNuxtImport('useCommunity', () => () => ({
 
 const mount = (body: string) => mountSuspended(RichText, { props: { body } })
 
+// This component is a FRAGMENT, so wrapper.text() trims each root node and
+// joins them — which would hide exactly the spacing this first test is about.
+// Read the host element's raw textContent instead.
+const raw = (wrapper: VueWrapper) => wrapper.element.textContent ?? ''
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -32,9 +37,7 @@ beforeEach(() => {
 describe('CommunityRichText', () => {
   it('keeps the plain prose between tokens exactly as written', async () => {
     const wrapper = await mount('hey @ada, look at #nexow — it ships!')
-    expect(wrapper.text()).toContain('hey ')
-    expect(wrapper.text()).toContain(', look at ')
-    expect(wrapper.text()).toContain(' — it ships!')
+    expect(raw(wrapper)).toBe('hey @ada, look at #nexow — it ships!')
   })
 
   it('renders a mention as a real link to the public profile', async () => {

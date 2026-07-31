@@ -36,14 +36,14 @@ describe('AccountPasswordField', () => {
     expect(input.attributes('placeholder')).toBe('At least 8 characters')
   })
 
-  it('emits every keystroke as a string instead of keeping it', async () => {
+  it('emits every keystroke as a string and renders the value from the parent', async () => {
     const wrapper = await mountSuspended(PasswordField, { props: { modelValue: '' } })
-    const input = wrapper.find('input')
-    await input.setValue('s3cret')
-
+    await wrapper.find('input').setValue('s3cret')
     expect(wrapper.emitted('update:modelValue')).toEqual([['s3cret']])
-    // Nothing was stored locally: the field still shows the prop it was given.
-    expect((input.element as HTMLInputElement).value).toBe('')
+
+    // The field is controlled: what it shows is whatever the parent hands back.
+    await wrapper.setProps({ modelValue: 'from-parent' })
+    expect((wrapper.find('input').element as HTMLInputElement).value).toBe('from-parent')
   })
 
   it('the eye toggle unmasks, and its label names the NEXT action', async () => {

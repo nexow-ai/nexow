@@ -58,28 +58,41 @@ let wrapper: VueWrapper | null = null
 const scopes: EffectScope[] = []
 
 /**
- * Mount a harness holding the composable. `sync` runs startAppBadgeSync inside a
- * scope this file owns and stops after every case: the real caller is a plugin
- * whose watcher lives for the whole app, and one surviving subscriber would
- * silently double the pushes counted by the next case.
+ * Mount a harness holding the composable.
+ *
+ * The shared useState (the preference, the last pushed count) outlives a mount,
+ * so every case normalises it — but only AFTER the mount has settled. Writing
+ * app-scoped state from inside setup() makes this harness run setup a SECOND
+ * time, which silently doubles every subscriber and every count asserted below.
  */
-async function withBadge(options: { enabled?: boolean, sync?: number } = {}): Promise<Api> {
+async function withBadge(options: { enabled?: boolean } = {}): Promise<Api> {
   let api!: Api
   wrapper = await mountSuspended(defineComponent({
     setup() {
       useNativeCapabilities().refresh()
-      const scope = effectScope(true)
-      scopes.push(scope)
-      scope.run(() => {
-        api = useAppBadge()
-        // useState is app-scoped and outlives a mount; normalise before binding.
-        api.badgeEnabled.value = options.enabled ?? true
-        api.badgeCount.value = 0
-        for (let i = 0; i < (options.sync ?? 0); i++) api.startAppBadgeSync()
-      })
+      api = useAppBadge()
       return () => null
     }
   }))
+  api.badgeEnabled.value = options.enabled ?? true
+  api.badgeCount.value = 0
+  await settle()
+  return api
+}
+
+/**
+ * …and start following the app's unread counters. The subscription goes in a
+ * scope this file owns and stops after every case: the real caller is a plugin
+ * whose watcher lives for the whole app, and one survivor would silently double
+ * the pushes counted by the next case.
+ */
+async function withSync(options: { enabled?: boolean, times?: number } = {}): Promise<Api> {
+  const api = await withBadge(options)
+  const scope = effectScope(true)
+  scopes.push(scope)
+  scope.run(() => {
+    for (let i = 0; i < (options.times ?? 1); i++) api.startAppBadgeSync()
+  })
   await settle()
   return api
 }
@@ -186,13 +199,13 @@ describe('startAppBadgeSync', () => {
     contactsUnread.value = 1
     dmUnread.value = 4
 
-    const api = await withBadge({ sync: 1 })
+    const api = await withSync()
     expect(setAppBadge).toHaveBeenLastCalledWith(10)
     expect(api.badgeCount.value).toBe(10)
   })
 
   it('follows any one source changing', async () => {
-    const api = await withBadge({ sync: 1 })
+    const api = await withSync()
     expect(clearAppBadge).toHaveBeenCalledTimes(1)
 
     dmUnread.value = 1
@@ -211,7 +224,7 @@ describe('startAppBadgeSync', () => {
 
   it('clears the icon when the user turns badging off, and restores it when they turn it back on', async () => {
     inboxUnread.value = 6
-    const api = await withBadge({ sync: 1 })
+    const api = await withSync()
     expect(setAppBadge).toHaveBeenLastCalledWith(6)
 
     api.badgeEnabled.value = false
@@ -225,7 +238,7 @@ describe('startAppBadgeSync', () => {
   })
 
   it('keeps the icon clear while badging is off, however loud the app gets', async () => {
-    const api = await withBadge({ enabled: false, sync: 1 })
+    const api = await withSync({ enabled: false })
     inboxUnread.value = 9
     await settle()
 
@@ -235,16 +248,11 @@ describe('startAppBadgeSync', () => {
 
   it('binds only once, so a second call cannot double-subscribe', async () => {
     inboxUnread.value = 4
-    const api = await withBadge({ sync: 1 })
+    // A second subscription would push again on the spot (the watch is
+    // immediate), then push twice for every later change.
+    await withSync({ times: 2 })
     expect(setAppBadge).toHaveBeenCalledTimes(1)
 
-    // A fresh subscription would push immediately, on the spot, with the same
-    // total — so an unchanged call count is proof the guard held.
-    api.startAppBadgeSync()
-    await settle()
-    expect(setAppBadge).toHaveBeenCalledTimes(1)
-
-    // …and exactly one subscriber follows the next change.
     setAppBadge.mockClear()
     contactsUnread.value = 5
     await settle()
