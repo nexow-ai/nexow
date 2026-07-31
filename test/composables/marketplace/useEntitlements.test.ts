@@ -36,29 +36,47 @@ const bus = {
   subscribed: 0
 }
 
+// Other app-wide composables subscribe on this same client when the signed-in id
+// changes (agent deployments, for one), so the bookkeeping is scoped by channel
+// name — otherwise their channels land in these assertions.
+const MARKET = 'market-entitlements:'
+
 const client = {
   channel: vi.fn((name: string): FakeChannel => {
-    bus.created.push(name)
+    const mine = name.startsWith(MARKET)
+    if (mine) bus.created.push(name)
     const ch: FakeChannel = {
       name,
       on: (_event: string, filter: Record<string, unknown>, handler: PgHandler) => {
-        bus.filters.push(filter)
-        bus.handlers.push(handler)
+        if (mine) {
+          bus.filters.push(filter)
+          bus.handlers.push(handler)
+        }
         return ch
       },
       subscribe: () => {
-        bus.subscribed++
+        if (mine) bus.subscribed++
         return ch
       }
     }
     return ch
   }),
   removeChannel: vi.fn((ch: FakeChannel) => {
-    bus.removed.push(ch.name)
-  })
+    if (String(ch?.name ?? '').startsWith(MARKET)) bus.removed.push(ch.name)
+  }),
+  // The app's auth plugin reads this on boot; a client without it throws into an
+  // unrelated watcher and buries the real output.
+  auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
+  }
 }
 
-const auth = { userId: ref<string | null>('buyer-1') }
+const auth = {
+  userId: ref<string | null>('buyer-1'),
+  isAuthenticated: ref(true),
+  profile: ref<Record<string, unknown> | null>(null)
+}
 
 mockNuxtImport('useSupabaseClient', () => () => client)
 mockNuxtImport('useAuth', () => () => auth)

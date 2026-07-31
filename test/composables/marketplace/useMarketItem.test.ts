@@ -77,7 +77,13 @@ const h = {
   })
 }
 
-mockNuxtImport('useAuth', () => () => ({ userId: h.userId }))
+mockNuxtImport('useAuth', () => () => ({
+  userId: h.userId,
+  // Part of the real shape, read by app-wide watchers on boot: a mock without it
+  // throws inside them and buries this file's output.
+  isAuthenticated: ref(true),
+  profile: ref(null)
+}))
 mockNuxtImport('useMarketplaceAssets', () => () => ({ detail: h.detail }))
 mockNuxtImport('useMarketplacePanel', () => () => ({
   marketItemId: h.marketItemId,

@@ -47,10 +47,20 @@ const client = {
   rpc: vi.fn(async (_fn: string, _args?: Record<string, unknown>) => {
     if (state.throws) throw new Error('offline')
     return { data: state.data, error: state.error }
-  })
+  }),
+  // The app's auth plugin reads this on boot; a client without it throws into an
+  // unrelated watcher and buries the real output.
+  auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
+  }
 }
 
-const auth = { userId: ref<string | null>('author-1') }
+const auth = {
+  userId: ref<string | null>('author-1'),
+  isAuthenticated: ref(true),
+  profile: ref<Record<string, unknown> | null>(null)
+}
 
 mockNuxtImport('useSupabaseClient', () => () => client)
 mockNuxtImport('useAuth', () => () => auth)

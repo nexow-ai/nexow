@@ -40,28 +40,37 @@ const room = {
   removed: 0
 }
 
+// Other app-wide composables subscribe on this same client when the signed-in id
+// changes, so the bookkeeping is scoped to this listing's channel — otherwise their
+// channels and teardowns land in these assertions.
+const ASSET = 'asset:'
+
 function makeChannel(name: string, config: unknown) {
-  room.name = name
-  room.config = config
-  room.handlers = new Map()
-  room.subscribeCb = null
-  room.sent = []
-  room.tracked = []
+  const mine = name.startsWith(ASSET)
+  if (mine) {
+    room.name = name
+    room.config = config
+    room.handlers = new Map()
+    room.subscribeCb = null
+    room.sent = []
+    room.tracked = []
+  }
   const channel = {
+    name,
     on(type: string, filter: { event?: string }, handler: (arg: ChannelArg) => void) {
-      room.handlers.set(`${type}:${filter.event ?? ''}`, handler)
+      if (mine) room.handlers.set(`${type}:${filter.event ?? ''}`, handler)
       return channel
     },
     subscribe(callback: (status: string) => void) {
-      room.subscribeCb = callback
+      if (mine) room.subscribeCb = callback
       return channel
     },
     send: async (message: { type: string; event: string; payload: unknown }) => {
-      room.sent.push(message)
+      if (mine) room.sent.push(message)
       return 'ok'
     },
     track: async (payload: unknown) => {
-      room.tracked.push(payload)
+      if (mine) room.tracked.push(payload)
       return 'ok'
     },
     presenceState: () => room.presence
@@ -89,13 +98,20 @@ const client = {
     return { data: state.recordedView }
   }),
   channel: vi.fn((name: string, config?: unknown) => makeChannel(name, config)),
-  removeChannel: vi.fn(async (_channel: unknown) => {
-    room.removed++
-  })
+  removeChannel: vi.fn(async (channel: { name?: string }) => {
+    if (String(channel?.name ?? '').startsWith(ASSET)) room.removed++
+  }),
+  // The app's auth plugin reads this on boot; a client without it throws into an
+  // unrelated watcher and buries the real output.
+  auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
+  }
 }
 
 const auth = {
   userId: ref<string | null>('me'),
+  isAuthenticated: ref(true),
   profile: ref<{ username: string | null; avatar_url: string | null } | null>({
     username: 'alice',
     avatar_url: 'https://img/alice.png'
@@ -208,15 +224,17 @@ describe('useAssetSocial', () => {
     await open()
     expect(room.name).toBe('asset:asset-1')
     expect(room.config).toMatchObject({
-      presence: { key: 'me' },
-      broadcast: { self: false, ack: false }
+      config: {
+        presence: { key: 'me' },
+        broadcast: { self: false, ack: false }
+      }
     })
   })
 
   it('an anonymous visitor joins under their device token, not as a person', async () => {
     auth.userId.value = null
     await open()
-    const key = (room.config as { presence: { key: string } }).presence.key
+    const key = (room.config as { config: { presence: { key: string } } }).config.presence.key
     expect(key).toMatch(/^anon-/)
   })
 
@@ -406,13 +424,14 @@ describe('useAssetSocial', () => {
 
     it('an empty id closes the room without counting a view', async () => {
       await open()
-      const before = client.rpc.mock.calls.length
+      const views = () => client.rpc.mock.calls.filter((call) => call[0] === 'record_asset_view').length
+      const before = views()
 
       assetId.value = null
       await flush()
 
       expect(room.removed).toBe(1)
-      expect(client.rpc.mock.calls.length).toBe(before)
+      expect(views()).toBe(before)
       expect(api.say('anyone?')).toBe(false)
     })
 
