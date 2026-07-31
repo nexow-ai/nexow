@@ -525,17 +525,18 @@ export default defineNuxtConfig({
           // reaches the filename and the glob would silently match nothing; the
           // chunkFileNames override is what actually makes the exclusion work.
           manualChunks: (id: string) => {
-            // Rollup's CJS interop helpers (getDefaultExportFromCjs /
-            // getAugmentedNamespace) are shared by every chunk that consumes a
-            // CommonJS dependency. Left unnamed they are small enough for Rollup to
-            // park them INSIDE the ccxt chunk, and then the entry chunk imports ccxt
-            // *statically* just to reach them — which drags the 5 MB "lazy" bundle
-            // onto the critical boot path and makes any top-level failure inside it
-            // fatal (an unresolved ccxt peer dep becomes a top-level `throw`, the
-            // entry never evaluates, and the app hangs on the splash forever).
-            // Naming the helpers keeps them in their own tiny chunk so ccxt stays
-            // reachable only through its dynamic import.
-            if (id.includes('commonjsHelpers')) return 'cjs-helpers'
+            // Vite's `__vitePreload` helper and Rollup's CJS interop helpers
+            // (getDefaultExportFromCjs / getAugmentedNamespace) are shared by every
+            // chunk that has a dynamic import or consumes a CommonJS dependency —
+            // which is nearly all of them. Left unnamed they are small enough for
+            // Rollup to park them INSIDE the ccxt chunk, and then every other chunk
+            // imports ccxt *statically* just to reach them. That silently drags the
+            // 5 MB "lazy" bundle onto the critical boot path, and makes any top-level
+            // failure inside it fatal: an unresolved ccxt peer dep becomes a
+            // top-level `throw`, the entry never evaluates, Vue never mounts, and the
+            // app hangs on the boot splash at 88% forever. Naming the helpers keeps
+            // them out, so ccxt is reachable only through its dynamic import.
+            if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'chunk-helpers'
             if (id.includes('node_modules/ccxt/')) return 'ccxt'
             return undefined
           },
