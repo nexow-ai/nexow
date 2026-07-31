@@ -5,7 +5,11 @@
 import { computed, onBeforeUnmount, ref, watch, type InjectionKey } from 'vue'
 import type { Database } from '~/types/database.types'
 
-export const PROFILE_REACTION_EMOJIS = ['👍', '❤️', '🔥', '😂', '😮', '🎉'] as const
+/** The quick row on the reaction bar. The full catalogue lives one click deeper
+ *  (AccountMessagesEmojiPicker) — this is the shortlist, not the vocabulary. Kept in
+ *  step with the DM bar's QUICK_REACTIONS so a reaction means the same thing in both
+ *  places. */
+export const PROFILE_REACTION_EMOJIS = ['👍', '❤️', '🔥', '😂', '🎉', '😮', '😢', '🙏'] as const
 
 export type ProfileReactionEmoji = (typeof PROFILE_REACTION_EMOJIS)[number]
 
