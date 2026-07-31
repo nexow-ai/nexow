@@ -177,6 +177,15 @@ offers **Finish purchase** instead of asking for money again. Settlement also
 accepts an order whose one-hour window lapsed mid-payment — the money is on the
 chain, and refusing to deliver over a timer would be taking it for nothing.
 
+That only helps somebody who knows to go back to the exact listing, though, which is
+a fine plan for whoever wrote the code and no plan at all for a buyer — so
+**`MarketplacePendingPayments`** names any stranded receipt at the top of the
+catalogue, above the shelf tabs, and one tap reopens the listing it belongs to.
+Mobile is what made that necessary rather than tidy: a deep-link payment leaves the
+browser entirely and returns on a cold load, so an interrupted trip could otherwise
+leave money spent with no thread back to it. Receipts expire after 30 days on their
+own, so the banner cannot become permanent furniture.
+
 ### Repricing and re-dressing
 
 Price, payout address, media and subcategory are the only columns an author may
@@ -338,6 +347,33 @@ directly" claim is checkable rather than merely stated.
 is the server's, exactly as it is for the catalogue. Unlisted versions still open
 (somebody's link points at them, and they may already own it) and say so.
 
+## An empty shelf is a surface, not an error
+
+A young marketplace is mostly empty shelves, and for a while the empty state is the
+most-seen screen in the panel — six kinds plus the seller's two ledgers. It gets
+treated as a real surface (`MarketplaceEmptyShelf`, `MarketplaceEmptyArt`):
+
+- **Animated art per kind.** Cards stacking for widgets, tiles assembling for
+  screens, a deck shuffling for workspaces, a bot blinking, an agent's tools in
+  orbit, a palette drifting through hue, a price tag on an empty hook, a receipt
+  printing. CSS-only motion; every animation stops under `prefers-reduced-motion`,
+  and the pointer-lean is gated on the same query in JS because a transform written
+  to a style attribute is not something a media query can switch off. The art is a
+  `<button>` — it leans toward the pointer and throws sparks when clicked.
+- **Two states, told apart.** *Filtered* (the shelf has things, this view doesn't)
+  shows the filters themselves, each liftable on its own, plus clear-everything.
+  *Unpublished* (nobody has made one) shows the way to publish THIS kind — the
+  library tab for widgets/screens/workspaces, the Bots/Agents/Themes panel for the
+  rest, since a catalogue panel cannot publish anything itself.
+- **Where else to look.** While a shelf is empty the catalogue probes every other
+  kind under the *current* filters (capped at 9, cached per filter combination) and
+  offers the ones with hits. So searching "binance" on Widgets can answer "2 on
+  Screens" instead of nothing at all, and a bare shelf can say whether the whole
+  marketplace is empty or only this corner.
+
+Loading is card-shaped ghosts rather than a spinner, so the shelf keeps its shape
+while it fills and nothing jumps when the real cards land.
+
 ## Configuration
 
 Everything is optional — the defaults settle on mainnet with Circle's USDC. See
@@ -369,11 +405,14 @@ they cost is paid only by someone actually at checkout.
 | The one connect control (four states, both mobile routes) | `app/components/marketplace/WalletButton.vue`, `app/components/marketplace/WalletRow.vue` |
 | Mobile deep link (encryption, intents, return parsing) | `app/marketplace/phantomLink.ts`, `app/plugins/phantom-link.client.ts` |
 | Stranded-payment receipts (written from a cold load) | `app/marketplace/receipts.ts` |
+| Surfacing a stranded payment so it can be finished | `app/components/marketplace/PendingPayments.vue` |
 | Solana / Phantom brand marks | `app/components/ui/SolanaMark.vue`, `app/components/ui/PhantomMark.vue` |
 | On-chain verification | `server/utils/solana.ts`, `server/api/marketplace/confirm.post.ts` |
 | Agent / theme capture + install | `app/marketplace/agentAssets.ts`, `app/marketplace/themeAssets.ts` |
 | Live entitlement (one shared realtime subscription) | `app/composables/marketplace/useEntitlements.ts` |
 | The listing page + its loader | `app/components/marketplace/AssetPage.vue`, `app/composables/marketplace/useMarketItem.ts` |
+| Empty shelves (two states, publish routing) | `app/components/marketplace/EmptyShelf.vue` |
+| The per-kind animated art | `app/components/marketplace/EmptyArt.vue` |
 | Seller terms (message, signature, acceptance) | `app/composables/marketplace/useSellerSetup.ts`, `app/components/marketplace/SellerSetupModal.vue` |
 | Schema, entitlement, locked previews, orders | `supabase/migrations/0081_marketplace_paid_assets.sql` |
 | Media, subcategory, public detail RPC, orders realtime, seller terms | `supabase/migrations/0087_marketplace_listing_pages.sql` |
