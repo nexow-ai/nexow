@@ -3,6 +3,7 @@
 // source → target subtitle and enable/disable + delete actions.
 const { dashboards, activeDashboard, addWidget } = useDashboards()
 const { links, rename: renameLink, remove: removeLink, toggle: toggleLink } = useLinks()
+const { layout, gridClass } = useLibraryLayout()
 
 // Title lookup for the source ↔ target subtitle.
 const widgetTitleById = computed(() => {
@@ -33,11 +34,13 @@ function createWidget() {
   />
   <template v-else>
     <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('library.linksCount', { count: links.length }) }}</div>
-    <div class="flex flex-col gap-1">
+    <div :class="gridClass">
       <LibraryRow
         v-for="l in links"
         :key="l.id"
         :draggable="false"
+        :layout="layout"
+        icon="i-lucide-link"
         :title="l.title"
         :subtitle="linkSubtitle(l)"
         @rename="renameLink(l.id, $event)"
@@ -58,7 +61,7 @@ function createWidget() {
             variant="ghost"
             size="xs"
             square
-            class="opacity-0 transition-opacity group-hover:opacity-100"
+            class="opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
             :aria-label="$t('library.deleteLink')"
             @click="removeLink(l.id)"
           />

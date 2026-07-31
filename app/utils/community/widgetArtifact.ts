@@ -1,5 +1,36 @@
-import type { WidgetArtifact } from '~/types/profileFeed'
-import type { WidgetMeta, WidgetVersion } from '~/widgets/db'
+import type {
+  PublishedChatMessage,
+  WidgetArtifact,
+  WidgetPublishScope
+} from '~/types/profileFeed'
+import type {
+  WidgetChatMessage,
+  WidgetMeta,
+  WidgetVersion,
+  WidgetVersionProvenance
+} from '~/widgets/db'
+import {
+  ancestryForInstall,
+  parsePublicHistory,
+  publishableHistory,
+  type PublicCommit
+} from '~/widgets/history'
+import { parseLineage, type WidgetLineage } from '~/widgets/lineage'
+
+/** The default answer, and the one every payload published before the question
+ *  existed is read as: the runnable head, and nothing the author typed. */
+export const DEFAULT_PUBLISH_SCOPE: WidgetPublishScope = { versions: 'latest', chat: false }
+
+/** Most versions one publish may carry. Generous — a widget with forty commits is a
+ *  real build history — but bounded, because the server caps it too and a payload
+ *  that gets truncated server-side would install as something the author never saw. */
+export const MAX_PUBLISHED_VERSIONS = 40
+
+/** Most conversation turns one publish may carry. */
+export const MAX_PUBLISHED_CHAT = 200
+
+/** Longest single published turn. Enough for a full explanation; short of a novel. */
+const MAX_CHAT_CHARS = 4000
 
 /** Version count for display — sanitized feed payloads may carry `versionCount`
  *  without the full history array. */
@@ -30,25 +61,71 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
   versions: WidgetVersion[]
   activeVersionId: string | null
   meta?: WidgetMeta
+  lineage?: WidgetLineage
+  ancestry?: PublicCommit[]
+  chat?: WidgetChatMessage[]
 } {
   const description = artifact.description?.trim() ?? ''
   const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim())
   const meta: WidgetMeta | undefined = description || tags.length
     ? { description, category: artifact.category?.trim() || 'other', tags }
     : undefined
+  // The published history minus the commits arriving as real versions, so the one
+  // runnable commit isn't listed twice — once as an ancestor, once as itself.
+  const ancestry = ancestryForInstall(parsePublicHistory(artifact.history), artifact.versions ?? [])
+  const chat = chatFromArtifact(artifact)
   return {
     title: artifact.title,
     versions: artifact.versions,
     activeVersionId: artifact.activeVersionId,
-    ...(meta ? { meta } : {})
+    ...(meta ? { meta } : {}),
+    ...(artifact.lineage ? { lineage: parseLineage(artifact.lineage) } : {}),
+    ...(ancestry.length ? { ancestry } : {}),
+    ...(chat.length ? { chat } : {})
   }
 }
 
+/**
+ * The conversation an installed copy gets, when the author published one.
+ *
+ * Ids are minted here rather than carried: a message id is a local handle, and two
+ * installs of the same widget on one device must not collide. Everything a live
+ * thread computes for itself — pending flags, issues, actions, spend — is absent by
+ * construction, because the wire shape never had it.
+ */
+export function chatFromArtifact(artifact: WidgetArtifact): WidgetChatMessage[] {
+  const chat = Array.isArray(artifact.chat) ? artifact.chat : []
+  const out: WidgetChatMessage[] = []
+  for (const [index, message] of chat.entries()) {
+    if (message?.role !== 'user' && message?.role !== 'assistant') continue
+    const content = typeof message.content === 'string' ? message.content.trim() : ''
+    if (!content) continue
+    out.push({
+      id: `pub-${index}-${Math.random().toString(36).slice(2, 10)}`,
+      role: message.role,
+      content,
+      ...(typeof message.at === 'number' ? { builtAt: message.at } : {}),
+      ...(message.versionId ? { versionId: message.versionId, builtVersion: true } : {})
+    })
+    if (out.length >= MAX_PUBLISHED_CHAT) break
+  }
+  return out
+}
+
 /** Reduce a full library artifact to what a community post should carry: the
- *  active version's code only — prompts and provenance stripped, the same
- *  projection sanitize_widget_artifact applies server-side on feed reads — plus
- *  the version count and the reviewed discovery metadata. Returns null when
- *  there is no runnable active version (nothing to share). */
+ *  active version's code only — prompts and spend stripped, the same projection
+ *  sanitize_widget_artifact applies server-side on feed reads — plus the version
+ *  count, the reviewed discovery metadata, and the widget's IDENTITY: its lineage
+ *  and its public commit history.
+ *
+ *  Identity travels where the prompts do not. `lineage` + `history` are metadata
+ *  (who, when, content hash, fork markers), so publishing them leaks nothing the
+ *  author typed while making a shared widget traceable back to its inception by
+ *  whoever ends up holding it — including the ATTRIBUTION on the one version that
+ *  does travel, which used to be stripped along with the prompt and left an added
+ *  widget looking authorless.
+ *
+ *  Returns null when there is no runnable active version (nothing to share). */
 export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | null {
   const versions = artifact.versions ?? []
   const active = (artifact.activeVersionId
@@ -57,16 +134,146 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
   if (!active?.code?.trim()) return null
   const description = artifact.description?.trim() ?? ''
   const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim()).slice(0, 8)
+  const history = publishableHistory(artifact.history, versions)
   return {
     kind: 'widget',
     title: artifact.title,
     activeVersionId: active.id,
-    versionCount: versions.length,
-    versions: [{ id: active.id, prompt: '', code: active.code, createdAt: active.createdAt }],
+    versionCount: Math.max(versions.length, history.length),
+    versions: [{
+      id: active.id,
+      prompt: '',
+      code: active.code,
+      createdAt: active.createdAt,
+      // Attribution rides along; the prompt and the usage do not.
+      ...(active.provenance ? { provenance: publicProvenance(active.provenance) } : {})
+    }],
     connectors: (artifact.connectors ?? []).slice(0, 20),
+    ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
+    ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
     ...(artifact.category ? { category: artifact.category } : {}),
     ...(tags.length ? { tags } : {})
+  }
+}
+
+/**
+ * A build conversation reduced to what may travel: who said what, and which version
+ * a turn produced.
+ *
+ * Everything else about a turn is either private or meaningless to a reader —
+ * attachments (file names off the author's machine), token spend, reasoning traces,
+ * lint diagnostics, retry bookkeeping, and the `pending` flags of a turn that was
+ * still streaming. A turn that is still streaming is dropped outright: half a
+ * sentence published forever is nobody's idea of a transcript.
+ */
+export function publishableChat(chat: readonly WidgetChatMessage[] | undefined): PublishedChatMessage[] {
+  if (!chat?.length) return []
+  const out: PublishedChatMessage[] = []
+  for (const message of chat) {
+    if (message.pending) continue
+    const content = (message.content ?? '').trim()
+    if (!content) continue
+    if (message.role !== 'user' && message.role !== 'assistant') continue
+    out.push({
+      role: message.role,
+      content: content.slice(0, MAX_CHAT_CHARS),
+      ...(typeof message.builtAt === 'number' ? { at: message.builtAt } : {}),
+      ...(message.versionId ? { versionId: message.versionId } : {})
+    })
+    if (out.length >= MAX_PUBLISHED_CHAT) break
+  }
+  return out
+}
+
+/**
+ * The widget payload a publish actually sends, given what the author chose.
+ *
+ * This is the AUTHOR-SIDE half of the publish boundary, and it is deliberately not
+ * the only one: sanitize_widget_artifact re-applies the same rules server-side over
+ * whatever arrives. Two halves because they answer different questions — the server
+ * one is a guarantee to READERS about what a payload can contain, this one is a
+ * promise to the AUTHOR that what they didn't tick never left the device in the
+ * first place. Sending everything and trusting the server to forget it is not the
+ * same promise.
+ *
+ * The two switches are independent and both default off:
+ *
+ *   versions 'all'  every version's CODE, oldest first — the build history as an
+ *                   installable rail rather than a single head
+ *   chat true       the conversation, and with it the prompt on each version. They
+ *                   are one disclosure: the prompt IS what the author typed, so
+ *                   publishing the transcript while blanking the prompts would be a
+ *                   distinction without a difference.
+ *
+ * Returns null when there is no runnable active version — a draft has nothing to
+ * publish, whatever else it carries.
+ */
+export function publishWidgetArtifact(
+  // `chat` is replaced rather than intersected: what goes IN is the live thread off
+  // the local record, what comes OUT is the published projection of it, and the two
+  // are different shapes wearing the same name.
+  artifact: Omit<WidgetArtifact, 'chat'> & { chat?: readonly WidgetChatMessage[] },
+  scope: WidgetPublishScope = DEFAULT_PUBLISH_SCOPE
+): WidgetArtifact | null {
+  const versions = artifact.versions ?? []
+  const active = (artifact.activeVersionId
+    ? versions.find((v) => v.id === artifact.activeVersionId)
+    : undefined) ?? (versions.length === 1 ? versions[0] : undefined)
+  if (!active?.code?.trim()) return null
+
+  // Oldest first, and always ending on the head: an installer reading the rail
+  // top-to-bottom should be reading the widget being built. When the history is
+  // longer than the cap it is the OLDEST that go — the recent past is the part that
+  // explains the code someone is about to run.
+  const runnable = scope.versions === 'all'
+    ? versions.filter((v) => v.code?.trim()).slice(-MAX_PUBLISHED_VERSIONS)
+    : [active]
+  // A capped history that dropped the active version would install with no head.
+  if (!runnable.some((v) => v.id === active.id)) runnable.push(active)
+
+  const description = artifact.description?.trim() ?? ''
+  const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim()).slice(0, 8)
+  const history = publishableHistory(artifact.history, runnable)
+  const chat = scope.chat ? publishableChat(artifact.chat) : []
+
+  return {
+    kind: 'widget',
+    title: artifact.title,
+    activeVersionId: active.id,
+    versionCount: Math.max(versions.length, history.length),
+    scope: { versions: scope.versions, chat: scope.chat },
+    versions: runnable.map((version) => ({
+      id: version.id,
+      // The prompt travels only with the conversation, and for the same reason.
+      prompt: scope.chat ? (version.prompt ?? '') : '',
+      code: version.code,
+      createdAt: version.createdAt,
+      // Attribution rides along; the usage does not.
+      ...(version.provenance ? { provenance: publicProvenance(version.provenance) } : {})
+    })),
+    connectors: (artifact.connectors ?? []).slice(0, 20),
+    ...(chat.length ? { chat } : {}),
+    ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
+    ...(history.length ? { history } : {}),
+    ...(description ? { description } : {}),
+    ...(artifact.category ? { category: artifact.category } : {}),
+    ...(tags.length ? { tags } : {})
+  }
+}
+
+/** A version stamp reduced to what may be published: who made it, of what kind, from
+ *  which code. `mode` is dropped — whether the author used their own key or platform
+ *  credits is their business, not the installer's. */
+function publicProvenance(p: WidgetVersionProvenance): WidgetVersionProvenance {
+  return {
+    origin: p.origin,
+    ...(p.authorId ? { authorId: p.authorId } : {}),
+    ...(p.authorUsername ? { authorUsername: p.authorUsername } : {}),
+    ...(p.codeHash ? { codeHash: p.codeHash } : {}),
+    ...(p.model ? { model: p.model } : {}),
+    ...(p.fork ? { fork: true } : {}),
+    ...(p.upstream ? { upstream: p.upstream } : {})
   }
 }
 

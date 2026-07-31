@@ -14,6 +14,9 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const { myListings, myPurchases, updateListing } = useMarketplaceAssets()
 const wallet = useSolanaWallet()
+// The purchases tab's empty state sends people back to a shelf — the catalogue is
+// this component's parent, so the request travels through the panel's tab state.
+const { openMarketplace } = useMarketplacePanel()
 
 const tab = ref<'listings' | 'purchases'>('listings')
 const listings = ref<MyListing[]>([])
@@ -53,12 +56,15 @@ const editing = ref<MyListing | null>(null)
 const editOpen = ref(false)
 const priceText = ref('')
 const walletText = ref('')
+/** Hand-typing an address is the escape hatch here too — see ShareAssetModal. */
+const manualWallet = ref(false)
 const saving = ref(false)
 
 function openEdit(listing: MyListing) {
   editing.value = listing
   priceText.value = listing.priceUsdc > 0 ? String(listing.priceUsdc) : ''
   walletText.value = listing.sellerWallet || wallet.address.value || ''
+  manualWallet.value = false
   editOpen.value = true
 }
 
@@ -109,17 +115,18 @@ function explorer(signature: string | null): string | null {
 
     <!-- Listings ------------------------------------------------------------- -->
     <div v-else-if="tab === 'listings'" class="flex min-h-0 flex-1 flex-col gap-2">
-      <div v-if="!listings.length" class="flex flex-col items-center gap-2 p-8 text-center">
-        <UIcon name="i-lucide-store" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('marketplace.mine.noListings') }}</p>
-        <p class="max-w-[22rem] text-[11px] leading-4 text-dimmed">{{ t('marketplace.mine.noListingsHint') }}</p>
-      </div>
+      <!-- Nothing published yet: the same animated empty shelf the catalogue uses,
+           wearing the seller's own art and pointing at the library. -->
+      <MarketplaceEmptyShelf v-if="!listings.length" kind="listings" />
 
       <template v-else>
         <!-- Lifetime totals. -->
         <div class="grid shrink-0 grid-cols-3 gap-1.5">
           <div class="rounded-lg border border-default bg-elevated/40 p-2 text-center">
-            <p class="text-sm font-semibold tabular-nums text-highlighted">{{ formatUsdc(totals.earned) }}</p>
+            <p class="flex items-center justify-center gap-1 text-sm font-semibold tabular-nums text-highlighted">
+              <UiSolanaMark :size="13" />
+              {{ formatUsdc(totals.earned) }}
+            </p>
             <p class="text-[10px] uppercase tracking-wide text-dimmed">{{ t('marketplace.mine.earned') }}</p>
           </div>
           <div class="rounded-lg border border-default bg-elevated/40 p-2 text-center">
@@ -194,10 +201,13 @@ function explorer(signature: string | null): string | null {
 
     <!-- Purchases ------------------------------------------------------------ -->
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="!purchases.length" class="flex flex-col items-center gap-2 p-8 text-center">
-        <UIcon name="i-lucide-receipt" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('marketplace.mine.noPurchases') }}</p>
-      </div>
+      <!-- Nothing bought yet. Its one action is the opposite of the listings tab's:
+           back to the shelves, since you fill this one by buying. -->
+      <MarketplaceEmptyShelf
+        v-if="!purchases.length"
+        kind="purchases"
+        @pick="(next: string) => openMarketplace(next)"
+      />
       <div v-else class="flex flex-col gap-1.5 pb-2">
         <div
           v-for="order in purchases"
@@ -261,27 +271,32 @@ function explorer(signature: string | null): string | null {
           </div>
 
           <div v-if="(nextPrice ?? 0) > 0" class="flex flex-col gap-1.5">
-            <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-wallet" class="size-4 shrink-0 text-muted" />
-              <span class="text-[11px] font-medium text-muted">{{ t('marketplace.publish.payoutLabel') }}</span>
-              <UButton
-                v-if="wallet.installed.value"
-                :label="t('marketplace.publish.connectWallet')"
-                icon="i-lucide-link"
-                color="primary"
-                variant="soft"
-                size="3xs"
-                class="ml-auto"
-                :loading="wallet.connecting.value"
-                @click="wallet.connect().then((a) => { if (a) walletText = a })"
+            <!-- Same one-click control as the share dialog, so repointing a listing
+                 is the same act as pricing one — and works on a phone. -->
+            <MarketplaceWalletRow
+              :label="t('marketplace.publish.payoutLabel')"
+              :address="isSolanaAddress(walletText) ? walletText : ''"
+              @connected="(address: string) => { walletText = address; manualWallet = false }"
+            />
+            <button
+              type="button"
+              class="flex items-center gap-1 self-start text-[11px] font-medium text-muted transition-colors hover:text-highlighted"
+              @click="manualWallet = !manualWallet"
+            >
+              <UIcon
+                :name="manualWallet ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                class="size-3"
               />
-            </div>
+              {{ t('marketplace.wallet.manual') }}
+            </button>
             <UInput
+              v-if="manualWallet"
               v-model="walletText"
               size="sm"
               class="font-mono"
               :placeholder="t('marketplace.publish.payoutPlaceholder')"
               :color="walletText && !isSolanaAddress(walletText) ? 'error' : undefined"
+              :aria-label="t('marketplace.publish.payoutLabel')"
             />
           </div>
 

@@ -74,7 +74,7 @@ function makeBridge() {
     theme: () => widgetTheme(false),
     ...cb
   })
-  const evt = (data: unknown) => ({ source: win, data }) as MessageEvent
+  const evt = (data: unknown) => ({ source: win, data }) as unknown as MessageEvent
   return { bridge, win, cb, evt }
 }
 

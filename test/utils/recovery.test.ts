@@ -9,7 +9,7 @@ import {
 import { isSealed } from '~/utils/security/deviceVault'
 import type { BackupBundle } from '~/backup'
 
-const conn = { id: 'c1', venueId: 'binance', credentials: { apiKey: 'SECRET-KEY' } } as never
+const conn = { id: 'c1', venueId: 'binance', credentials: { apiKey: 'SECRET-KEY' } }
 
 function bundle(overrides: Partial<BackupBundle> = {}): BackupBundle {
   return {
@@ -19,7 +19,7 @@ function bundle(overrides: Partial<BackupBundle> = {}): BackupBundle {
     includesSecrets: true,
     local: { 'nexow:workspaces:v1': '{}' },
     widgets: { widgets: [{ widgetId: 'w' } as never], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
-    connections: [conn],
+    connections: [conn as never],
     secrets: [{ name: 'anthropic', value: 'sk-SECRET' }],
     ...overrides
   }

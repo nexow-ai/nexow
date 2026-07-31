@@ -184,7 +184,7 @@ describe('WidgetBox', () => {
   it('archives to the library and opens the share dialog from the header', async () => {
     const wrapper = await mount()
 
-    await wrapper.find('[aria-label="Share to community"]').trigger('click')
+    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
 
     const host = shareHostState()
     await vi.waitFor(() => {
@@ -199,7 +199,7 @@ describe('WidgetBox', () => {
     saveWidgetToLibrary.mockResolvedValueOnce({ ...libraryEntry, title: 'Old name' })
     const wrapper = await mount({ widget: { title: 'Renamed widget' } })
 
-    await wrapper.find('[aria-label="Share to community"]').trigger('click')
+    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
 
     const host = shareHostState()
     await vi.waitFor(() => {
@@ -212,7 +212,7 @@ describe('WidgetBox', () => {
     authUserId.value = null
     const wrapper = await mount()
 
-    await wrapper.find('[aria-label="Share to community"]').trigger('click')
+    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
 
     expect(openAuth).toHaveBeenCalledWith('email')
     expect(saveWidgetToLibrary).not.toHaveBeenCalled()

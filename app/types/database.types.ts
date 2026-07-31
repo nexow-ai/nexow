@@ -179,6 +179,7 @@ export interface Database {
           visibility: string
           position: number
           cover_url: string | null
+          is_featured: boolean
           created_at: string
           updated_at: string
         }
@@ -190,6 +191,7 @@ export interface Database {
           visibility?: string
           position?: number
           cover_url?: string | null
+          is_featured?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -201,6 +203,7 @@ export interface Database {
           visibility?: string
           position?: number
           cover_url?: string | null
+          is_featured?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -1517,6 +1520,49 @@ export interface Database {
       // Append-only publication history for shareable assets (widget / screen /
       // workspace). Rows are immutable apart from install_count, unlisted and the
       // announcement-post pointer — hence the narrow Update shape.
+      marketplace_activity: {
+        Row: {
+          id: string
+          /** 'published' | 'installed' | 'forked' */
+          kind: string
+          asset_id: string | null
+          /** Denormalized so an event survives its asset being withdrawn. */
+          lineage_id: string | null
+          actor_id: string | null
+          actor_username: string
+          title: string
+          /** The asset kind the event is about ('widget' | 'screen' | …). */
+          kind_of: string
+          /** For 'forked'/'installed': whose work it was. */
+          origin_username: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          kind: string
+          asset_id?: string | null
+          lineage_id?: string | null
+          actor_id?: string | null
+          actor_username?: string
+          title?: string
+          kind_of?: string
+          origin_username?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          kind?: string
+          asset_id?: string | null
+          lineage_id?: string | null
+          actor_id?: string | null
+          actor_username?: string
+          title?: string
+          kind_of?: string
+          origin_username?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       marketplace_assets: {
         Row: {
           id: string
@@ -1537,11 +1583,16 @@ export interface Database {
           payload: Json
           media: Json
           install_count: number
+          view_count: number
           unlisted: boolean
           post_id: string | null
           published_at: string
           price_usdc: number
           seller_wallet: string
+          /** The widget lineage this listing publishes (0099) — indexed, so forks are
+           *  a lookup rather than a jsonb scan. Null for kinds with no widget lineage. */
+          lineage_id: string | null
+          forked_from_lineage_id: string | null
         }
         Insert: {
           id?: string
@@ -2161,6 +2212,7 @@ export interface Database {
           connectors: Json
           media: Json
           install_count: number
+          view_count: number
           published_at: string
           unlisted: boolean
           author_id: string | null
@@ -2171,6 +2223,9 @@ export interface Database {
           origin_author_username: string
           is_remake: boolean
           lineage_size: number
+          lineage_id: string | null
+          forked_from_lineage_id: string | null
+          fork_count: number
           preview: Json
           post_id: string | null
           price_usdc: number
@@ -2252,6 +2307,31 @@ export interface Database {
       marketplace_asset_install: {
         Args: { p_asset_id: string }
         Returns: Json
+      }
+      /** Idempotent per viewer; returns the resulting total (0099). */
+      record_asset_view: {
+        Args: { p_asset_id: string; p_viewer_key?: string | null }
+        Returns: number
+      }
+      /** Every published version of a widget lineage, plus everything forked off it. */
+      widget_lineage: {
+        Args: { p_lineage_id: string }
+        Returns: {
+          asset_id: string
+          kind: string
+          title: string
+          version: number
+          author_id: string | null
+          author_username: string
+          lineage_id: string | null
+          forked_from: string | null
+          install_count: number
+          view_count: number
+          price_usdc: number
+          published_at: string
+          /** 'version' (same lineage) | 'fork' (descended from it) */
+          relation: string
+        }[]
       }
       profile_activity: {
         Args: {

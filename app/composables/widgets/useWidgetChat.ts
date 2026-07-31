@@ -215,9 +215,21 @@ export function useWidgetChat(widgetId: () => string) {
       turnId,
       ...(staged.length ? { attachments: staged.map(toChatAttachment) } : {})
     }
+    // If this reply matches a quick-reply on the last unanswered ask, stamp the
+    // pick onto that assistant turn so the choice stays checked in the transcript.
+    const prior = chatMessages.value
+    let stamped: typeof prior = prior
+    for (let i = prior.length - 1; i >= 0; i--) {
+      const m = prior[i]!
+      if (m.role !== 'assistant' || !m.options?.length || m.selectedOption) continue
+      if (m.options.includes(t)) {
+        stamped = prior.map((msg, idx) => (idx === i ? { ...msg, selectedOption: t } : msg))
+      }
+      break
+    }
     const asstId = uid()
     chatMessages.value = [
-      ...chatMessages.value,
+      ...stamped,
       userMsg,
       // pendingSince stamps when this turn took ownership of the thread, so hydrate()
       // can tell a live turn from a bubble abandoned by a crashed/unmounted one.

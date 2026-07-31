@@ -36,6 +36,13 @@ const toggleVenue = vi.fn((id: string) => {
 const stagedAttachments = ref<any[]>([])
 const removeAttachment = vi.fn()
 
+// Who is looking. The rail's jump is gated on the viewer owning the thread, which is
+// decided by comparing the signed-in id against each version's commit-time stamp.
+const userId = ref<string | null>('me')
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: vi.fn(() => ({ userId }))
+}))
+
 vi.mock('~/composables/widgets/useWidgetChatPrefs', () => ({
   useWidgetChatPrefs: vi.fn(() => ({
     prefs,
@@ -94,7 +101,19 @@ const stubs = {
   // The live build stage (tested on its own in CodeStream.test.ts) — stubbed to a
   // findable marker so this suite can assert WHEN the composer shows it.
   WidgetsCodeStream: { template: '<div class="code-stage-stub" />' },
-  WidgetsVersionHistory: true,
+  // The version timeline (tested on its own in VersionRail.test.ts) — a findable
+  // marker here so this suite can assert WHEN the rail is shown, what the host feeds
+  // it, and how the host answers each of its two clicks. The jumpable ids are
+  // published into the DOM because deciding them (account + thread) is the HOST's
+  // job, and that decision is what this suite is here to pin down.
+  WidgetsVersionRail: {
+    props: ['history', 'activeVersionId', 'jumpableIds'],
+    emits: ['select', 'jump'],
+    template: `<div class="version-rail-stub" :data-jumpable="(jumpableIds || []).join(',')">
+      <button class="rail-select" @click="$emit('select', history[0].id)" />
+      <button class="rail-jump" @click="$emit('jump', history[0].id)" />
+    </div>`
+  },
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
 }
 
@@ -108,6 +127,7 @@ beforeEach(() => {
   isFirstPrompt.value = false
   prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
   stagedAttachments.value = []
+  userId.value = 'me'
   vi.clearAllMocks()
   generateTitle.mockResolvedValue('BTC Candles')
 })
@@ -248,9 +268,10 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('button.composer-plus').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Web"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
-    // Tips and the textarea itself fold away — generating spinner + Stop stay.
+    // Tips and the textarea itself fold away — the stage + Stop stay.
     expect(wrapper.find('.composer-input--folded').exists()).toBe(true)
-    expect(wrapper.find('.composer-generating').exists()).toBe(true)
+    // No second busy mark down here: the stage above carries the live status.
+    expect(wrapper.text()).not.toContain('Crafting')
     expect(wrapper.text()).not.toContain('Design a trend analysis dashboard')
   })
 
@@ -362,5 +383,167 @@ describe('WidgetsPromptChat', () => {
     await nextTick()
     await nextTick()
     expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
+  })
+
+  // The stage used to be a fixed slice of the panel: the code was there, but you
+  // couldn't give it more room (or less) without waiting for the build to end.
+  it('keeps the resize handle live mid-build and resizes the stage with it', async () => {
+    const wrapper = await mount()
+    const box = () => wrapper.find('.composer-box')
+    const height = () =>
+      Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+
+    sending.value = true
+    await nextTick()
+    await nextTick()
+
+    const handle = wrapper.find('[role="separator"]')
+    expect(handle.exists()).toBe(true)
+    expect(handle.attributes('aria-label')).toBe('Resize build view')
+
+    const before = height()
+    await handle.trigger('pointerdown', { clientY: 300 })
+    // Dragging DOWN pushes the stage back to a glance. (Up is what gives it more
+    // room, but a headless panel measures 0 tall, so the stage opens already at its
+    // ceiling and only has slack downwards.)
+    window.dispatchEvent(new PointerEvent('pointermove', { clientY: 340 }))
+    await nextTick()
+    expect(height()).toBe(before - 40)
+
+    window.dispatchEvent(new PointerEvent('pointerup', { clientY: 340 }))
+    await nextTick()
+
+    // Resizing the stage must not resize the prompt box the run settles back into.
+    sending.value = false
+    await nextTick()
+    await nextTick()
+    expect(height()).toBe(160)
+  })
+
+  // ---- Version timeline ---------------------------------------------------
+  // The version record lives in a per-instance ref that starts EMPTY, and this
+  // panel's instance is not the one PromptPanel refreshes. Without a read on mount
+  // the rail was invisible on every widget you had already built — it only appeared
+  // after a build or a store ping filled `history` later in the session.
+  it('reads the version history on mount, not just when a build lands', async () => {
+    await mount()
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it('shows the version rail only once the widget has versions', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.version-rail-stub').exists()).toBe(false)
+
+    history.value = [{ id: 'v1', prompt: 'chart', code: '', createdAt: 1 }]
+    await nextTick()
+    expect(wrapper.find('.version-rail-stub').exists()).toBe(true)
+  })
+
+  // Picking a version LOADS its code and leaves the user in the conversation —
+  // browsing history shouldn't cost them their place in the thread.
+  it('restores the picked version without flipping to the widget view', async () => {
+    restore.mockResolvedValue(true as never)
+    record.value = { activeVersionId: 'v2' }
+    history.value = [
+      { id: 'v2', prompt: 'newer', code: '', createdAt: 2 },
+      { id: 'v1', prompt: 'older', code: '', createdAt: 1 }
+    ]
+    const wrapper = await mount()
+
+    // The stub emits the FIRST entry's id, so aim it at a non-active version.
+    history.value = [{ id: 'v1', prompt: 'older', code: '', createdAt: 1 }]
+    await nextTick()
+    await wrapper.find('.rail-select').trigger('click')
+    await nextTick()
+
+    expect(restore).toHaveBeenCalledWith('v1')
+  })
+
+  it('ignores a click on the version that is already loaded', async () => {
+    record.value = { activeVersionId: 'v1' }
+    history.value = [{ id: 'v1', prompt: 'only', code: '', createdAt: 1 }]
+    const wrapper = await mount()
+
+    await wrapper.find('.rail-select').trigger('click')
+    await nextTick()
+
+    expect(restore).not.toHaveBeenCalled()
+  })
+
+  // ---- Jumping from the rail back into the conversation --------------------
+  // The rail may only offer a jump it can honour: the viewer has to own the thread,
+  // and the turn that produced the version has to still be in it.
+  it('marks a version jumpable only when this thread built it', async () => {
+    messages.value = [
+      { id: 'm1', role: 'user', content: 'chart' },
+      { id: 'm2', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v2' }
+    ]
+    history.value = [
+      { id: 'v2', prompt: 'chart', code: '', createdAt: 2 },
+      // Never built here — no message carries it (pruned thread / installed copy).
+      { id: 'v1', prompt: 'older', code: '', createdAt: 1 }
+    ]
+    const wrapper = await mount()
+
+    expect(wrapper.find('.version-rail-stub').attributes('data-jumpable')).toBe('v2')
+  })
+
+  // An installed widget arrives carrying someone else's versions and never their
+  // chat, so nothing in this thread can be the turn that built them.
+  it('offers no jump when the history was committed by another account', async () => {
+    messages.value = [{ id: 'm2', role: 'assistant', content: 'built it', versionId: 'v2' }]
+    history.value = [
+      { id: 'v2', prompt: 'chart', code: '', createdAt: 2, provenance: { origin: 'ai', authorId: 'someone-else' } }
+    ]
+    const wrapper = await mount()
+
+    expect(wrapper.find('.version-rail-stub').attributes('data-jumpable')).toBe('')
+  })
+
+  // Versions with no stamp at all predate provenance or were committed with no
+  // account (privacy mode, signed out) — local either way, so they stay the user's.
+  it('still offers the jump for unattributed versions', async () => {
+    userId.value = null
+    messages.value = [{ id: 'm2', role: 'assistant', content: 'built it', versionId: 'v2' }]
+    history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
+    const wrapper = await mount()
+
+    expect(wrapper.find('.version-rail-stub').attributes('data-jumpable')).toBe('v2')
+  })
+
+  // The jump answers "show me this version" in the CONVERSATION. Loading the code is
+  // the other answer, and it belongs to the "Built …" chip on the message it lands
+  // you at — swapping the running widget out here would be an unasked-for side effect.
+  it('flashes the build message on a jump without loading the version', async () => {
+    record.value = { activeVersionId: 'v1' }
+    messages.value = [
+      { id: 'm1', role: 'user', content: 'chart' },
+      { id: 'm2', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v2' }
+    ]
+    history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
+    const wrapper = await mount()
+
+    await wrapper.find('.rail-jump').trigger('click')
+    await nextTick()
+    await nextTick()
+
+    expect(restore).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-message-id="m2"]').classes()).toContain('message-flash')
+    expect(wrapper.find('[data-message-id="m1"]').classes()).not.toContain('message-flash')
+  })
+
+  // The rail only offers a jump it believes in, but the thread can change under it —
+  // a version whose message has gone still has to do something useful.
+  it('falls back to loading the version when its build message is gone', async () => {
+    restore.mockResolvedValue(true as never)
+    record.value = { activeVersionId: 'v1' }
+    messages.value = []
+    history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
+    const wrapper = await mount()
+
+    await wrapper.find('.rail-jump').trigger('click')
+    await nextTick()
+
+    expect(restore).toHaveBeenCalledWith('v2')
   })
 })

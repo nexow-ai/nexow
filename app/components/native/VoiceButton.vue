@@ -52,20 +52,20 @@ function onClick() {
 </script>
 
 <template>
-  <button
-    v-if="voiceSupported"
-    type="button"
-    class="voice-btn"
-    :class="[size === 'sm' ? 'voice-btn--sm' : '', listening ? 'voice-btn--on' : '']"
-    :disabled="disabled"
-    :aria-pressed="listening"
-    :aria-label="label"
-    :title="title"
-    @click="onClick"
-  >
-    <UIcon :name="listening ? 'i-lucide-mic' : 'i-lucide-mic-off'" :class="size === 'sm' ? 'size-4' : 'size-3.5'" />
-    <span v-if="listening" class="voice-pulse" aria-hidden="true" />
-  </button>
+  <UTooltip v-if="voiceSupported" :text="title" :delay-duration="200">
+    <button
+      type="button"
+      class="voice-btn"
+      :class="[size === 'sm' ? 'voice-btn--sm' : '', listening ? 'voice-btn--on' : '']"
+      :disabled="disabled"
+      :aria-pressed="listening"
+      :aria-label="label"
+      @click="onClick"
+    >
+      <UIcon :name="listening ? 'i-lucide-mic' : 'i-lucide-mic-off'" :class="size === 'sm' ? 'size-4' : 'size-3.5'" />
+      <span v-if="listening" class="voice-pulse" aria-hidden="true" />
+    </button>
+  </UTooltip>
 </template>
 
 <style scoped>

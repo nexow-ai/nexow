@@ -125,6 +125,9 @@ async function onSaveCode() {
 async function onUpdateCurrent() {
   if (await links.updateCurrent(props.linkId, codeDraft.value)) syncDraft()
 }
+function onCancelCode() {
+  syncDraft()
+}
 </script>
 
 <template>
@@ -240,6 +243,7 @@ async function onUpdateCurrent() {
           :is-modified="isModified"
           @save="onSaveCode"
           @update-current="onUpdateCurrent"
+          @cancel="onCancelCode"
         />
         <WidgetsVersionHistory
           :history="history"

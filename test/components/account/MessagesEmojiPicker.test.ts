@@ -1,0 +1,168 @@
+// The DM emoji/sticker picker. One component serves two callers, and the whole
+// point is that they get DIFFERENT panels: the composer may send sticker art,
+// the per-bubble reaction bar may not (you react with an emoji). Beyond that it
+// promises a rail of categories over one grid, a "Recent" tab that only exists
+// while it has contents (and survives to the next use), and the right closing
+// behaviour per kind — an emoji leaves the panel open so you can add another,
+// a sticker IS the message, so picking one closes it.
+
+import { describe, it, expect, beforeEach } from 'vitest'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import type { VueWrapper } from '@vue/test-utils'
+import MessagesEmojiPicker from '~/components/account/MessagesEmojiPicker.vue'
+import { usePersistedJsonState } from '~/composables/ui-chrome/usePersistedState'
+import { EMOJI_GROUPS, STICKER_PACKS } from '~/utils/community/chatEmoji'
+
+// The real popover portals its panel to <body> and only mounts it on open;
+// rendering the trigger and the #content slot inline keeps every assertion on
+// the wrapper. The panel's own open/close is still observed through the model.
+const stubs = {
+  UPopover: {
+    props: ['content'],
+    template: `<div><slot />
+      <div class="panel" :data-side="content?.side" :data-align="content?.align"><slot name="content" /></div>
+    </div>`
+  }
+}
+
+const recentState = () => usePersistedJsonState<string[]>('nexow-dm-emoji-recent', () => [])
+
+function mount(props: Record<string, unknown> = {}): Promise<VueWrapper> {
+  return mountSuspended(MessagesEmojiPicker, {
+    props: { open: true, ...props },
+    slots: { default: '<button class="trigger">open</button>' },
+    global: { stubs }
+  }) as Promise<VueWrapper>
+}
+
+/** The category rail buttons, in render order. */
+function railLabels(wrapper: VueWrapper): string[] {
+  return wrapper.findAll('.panel button[aria-pressed]').map((b) => b.attributes('aria-label') ?? '')
+}
+
+function railButton(wrapper: VueWrapper, label: string) {
+  return wrapper.find(`.panel button[aria-label="${label}"]`)
+}
+
+/** The emoji currently in the grid (sticker buttons carry a sentence label). */
+function gridEmojis(wrapper: VueWrapper): string[] {
+  return wrapper
+    .findAll('.panel button:not([aria-pressed])')
+    .map((b) => b.attributes('aria-label') ?? '')
+    .filter((label) => !label.startsWith('Send sticker'))
+}
+
+beforeEach(() => {
+  recentState().value = []
+})
+
+describe('AccountMessagesEmojiPicker', () => {
+  it('renders the caller own trigger and one rail tab per catalogue group', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('button.trigger').exists()).toBe(true)
+    // No recents yet, so the rail is exactly the groups plus the sticker tab.
+    expect(railLabels(wrapper)).toEqual([
+      'Smileys', 'Gestures', 'Hearts', 'Animals & nature', 'Food & drink',
+      'Activity', 'Travel & places', 'Objects', 'Markets', 'Symbols', 'Stickers'
+    ])
+    expect(railLabels(wrapper)).not.toContain('Recent')
+  })
+
+  it('opens on the first category and swaps the grid when another is chosen', async () => {
+    const wrapper = await mount()
+    expect(railButton(wrapper, 'Smileys').attributes('aria-pressed')).toBe('true')
+    expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS[0]!.emojis)
+
+    await railButton(wrapper, 'Hearts').trigger('click')
+    expect(railButton(wrapper, 'Hearts').attributes('aria-pressed')).toBe('true')
+    expect(railButton(wrapper, 'Smileys').attributes('aria-pressed')).toBe('false')
+    expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS.find((g) => g.id === 'hearts')!.emojis)
+  })
+
+  it('emits a picked emoji and leaves the panel open for the next one', async () => {
+    const wrapper = await mount()
+    await wrapper.find('.panel button[aria-label="😀"]').trigger('click')
+
+    expect(wrapper.emitted('select')).toEqual([['😀', 'emoji']])
+    // Closing here would make picking a second emoji a two-click job.
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('remembers what was picked, newest first and without duplicates', async () => {
+    const first = await mount()
+    await first.find('.panel button[aria-label="😀"]').trigger('click')
+    await first.find('.panel button[aria-label="😃"]').trigger('click')
+    expect(recentState().value).toEqual(['😃', '😀'])
+
+    // Re-picking an old one moves it to the front rather than adding it twice.
+    await first.find('.panel button[aria-label="😀"]').trigger('click')
+    expect(recentState().value).toEqual(['😀', '😃'])
+
+    // The next open leads with Recent, holding what the last one left.
+    const next = await mount()
+    expect(railLabels(next)[0]).toBe('Recent')
+    await railButton(next, 'Recent').trigger('click')
+    expect(gridEmojis(next)).toEqual(['😀', '😃'])
+  })
+
+  it('caps the remembered list so the tab stays a shortlist', async () => {
+    recentState().value = EMOJI_GROUPS[0]!.emojis.slice(0, 24)
+    const oldest = recentState().value[23]!
+    const wrapper = await mount()
+
+    await railButton(wrapper, 'Markets').trigger('click')
+    await wrapper.find('.panel button[aria-label="📈"]').trigger('click')
+
+    expect(recentState().value).toHaveLength(24)
+    expect(recentState().value[0]).toBe('📈')
+    expect(recentState().value).not.toContain(oldest)
+  })
+
+  it('falls back to the first category when the active tab stops existing', async () => {
+    recentState().value = ['😀']
+    const wrapper = await mount()
+    await railButton(wrapper, 'Recent').trigger('click')
+    expect(gridEmojis(wrapper)).toEqual(['😀'])
+
+    // Recents cleared elsewhere (another device, a reset): the panel must not
+    // render an empty grid for a tab that is gone.
+    recentState().value = []
+    await wrapper.vm.$nextTick()
+    expect(railLabels(wrapper)).not.toContain('Recent')
+    expect(railButton(wrapper, 'Smileys').attributes('aria-pressed')).toBe('true')
+    expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS[0]!.emojis)
+  })
+
+  it('sends a sticker straight away and closes, and never remembers it as an emoji', async () => {
+    const wrapper = await mount()
+    await railButton(wrapper, 'Stickers').trigger('click')
+
+    // Packs are labelled so the grid reads as a catalogue, not a wall.
+    for (const pack of ['Reactions', 'Markets', 'Vibes', 'Love']) {
+      expect(wrapper.find('.panel').text()).toContain(pack)
+    }
+
+    const sticker = STICKER_PACKS[0]!.stickers[0]!
+    await wrapper.find(`.panel button[aria-label="Send sticker ${sticker}"]`).trigger('click')
+
+    expect(wrapper.emitted('select')).toEqual([[sticker, 'sticker']])
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+    expect(recentState().value).toEqual([])
+  })
+
+  it('offers no stickers to the reaction bar — you react with an emoji', async () => {
+    const wrapper = await mount({ stickers: false })
+    expect(railLabels(wrapper)).not.toContain('Stickers')
+    expect(wrapper.find('.panel').text()).not.toContain('Reactions')
+    expect(gridEmojis(wrapper)).toEqual(EMOJI_GROUPS[0]!.emojis)
+  })
+
+  it('places the panel where the caller asked — the reaction bar hangs it elsewhere', async () => {
+    const composer = await mount()
+    expect(composer.find('.panel').attributes('data-side')).toBe('top')
+    expect(composer.find('.panel').attributes('data-align')).toBe('start')
+
+    const reactionBar = await mount({ stickers: false, side: 'top', align: 'end' })
+    expect(reactionBar.find('.panel').attributes('data-align')).toBe('end')
+  })
+})

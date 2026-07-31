@@ -19,7 +19,7 @@ const { openAuth } = useAuthModal()
 async function onPublish(meta: ShareMeta) {
   const current = request.value
   if (!current) return
-  const { payload, connectors } = current.build()
+  const { payload, connectors } = current.build(meta.scope)
 
   const { result, error } = await publish({
     kind: current.kind,
@@ -79,6 +79,8 @@ async function onPublish(meta: ShareMeta) {
     :origin-is-mine="host.originIsMine(request.origin)"
     :saved-wallet="savedWallet"
     :publishing="publishing"
+    :version-count="request.versionCount ?? 0"
+    :chat-count="request.chatCount ?? 0"
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
   />

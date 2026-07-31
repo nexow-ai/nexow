@@ -1,8 +1,8 @@
 import { effectScope } from 'vue'
 import {
+  getLibrary,
   getWidgetRecord,
   createWidgetRecord,
-  isDraftEntry,
   setWidgetChat,
   type LibraryEntry,
   type WidgetChatMessage,
@@ -15,7 +15,9 @@ import {
   contentExtents,
   dropGeometry,
   fillGaps,
+  makeRoom,
   MIN_PX,
+  nearestFreeRect,
   nextSlotGeometry,
   orderFlowItems,
   presetSlotGeometry,
@@ -25,6 +27,8 @@ import {
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
+import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
 import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
@@ -1125,6 +1129,79 @@ export function useDashboards() {
     Object.assign(b, tmp)
   }
 
+  /**
+   * Settle the free canvas after a drag drop: `boxId` KEEPS the spot the user
+   * released it on, and every box it landed on top of is shoved out of the way,
+   * the push cascading outward (see makeRoom).
+   *
+   * This is the other half of what makes the canvas drag free. The gesture itself
+   * stopped treating neighbours as walls — you can carry a widget straight across
+   * the screen — which means a drop routinely lands on occupied ground; this is
+   * where that overlap is resolved, once, on release. Individually locked boxes
+   * are pinned: a lock means "nothing rearranges this", including someone else's
+   * drop. When the canvas is too packed to shove (or the only escape route is
+   * through a locked box), only the dropped box moves, to the nearest free spot.
+   *
+   * `prefer` is the axis the drop travelled along, so a widget pushed sideways
+   * pushes its row-mates sideways rather than dropping one out of the row to save
+   * a handful of pixels.
+   */
+  function makeRoomFor(dashboardId: string, boxId: string, prefer: 'x' | 'y' | null = null) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const b = bounds()
+    if (!b.w || !b.h) return
+    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
+    const before = topLevelGeom(d).map((it) => ({
+      id: it.id,
+      x: it.fx * b.w,
+      y: it.fy * b.h,
+      w: it.fw * b.w,
+      h: it.fh * b.h
+    }))
+    const groups = d.groups ?? []
+    const immovable = [
+      ...d.widgets.filter((w) => !w.groupId && w.locked),
+      ...groups.filter((g) => g.locked)
+    ].map((x) => x.id)
+
+    let result = makeRoom(before, boxId, screen, { merge: BORDER_MERGE_PX, immovable, prefer })
+    if (!result) {
+      const slid = nearestFreeRect(before, boxId, screen, { merge: BORDER_MERGE_PX })
+      // Nowhere on the canvas fits it: leave the drop as it landed rather than
+      // yanking the widget somewhere the user didn't aim.
+      if (!slid) return
+      result = new Map([[boxId, slid]])
+    }
+
+    const origin = new Map(before.map((r) => [r.id, r]))
+    const moved: string[] = []
+    for (const [id, r] of result) {
+      const was = origin.get(id)
+      if (!was || (Math.abs(was.x - r.x) < 0.5 && Math.abs(was.y - r.y) < 0.5)) continue
+      const frac = { fx: r.x / b.w, fy: r.y / b.h }
+      const w = d.widgets.find((x) => x.id === id && !x.groupId)
+      if (w) {
+        Object.assign(w, frac)
+        moved.push(id)
+        continue
+      }
+      const g = groups.find((x) => x.id === id)
+      if (g) {
+        Object.assign(g, frac)
+        moved.push(id)
+      }
+    }
+    if (!moved.length) return
+    // No-op inside the drag gesture that called this (it already snapshotted);
+    // a programmatic caller still gets its own undo entry.
+    snapshot()
+    d.handArranged = true
+    // The dropped box was placed by hand — only the boxes it displaced should
+    // read as "the screen rearranging itself" around it.
+    markArranging(moved.filter((id) => id !== boxId))
+  }
+
   /** Canvas-level boxes (free widgets + groups) in current phone-stack order. */
   function mobileStack(d: Dashboard): string[] {
     const items = [
@@ -1280,6 +1357,33 @@ export function useDashboards() {
   }
 
   /**
+   * The conversation THIS user already has for a widget lineage, if any.
+   *
+   * The library is per-account and local, so everything in it is the holder's own
+   * work — which is what makes this safe: it can only ever return a thread the user
+   * typed themselves. Matching is by lineage id, the one identity that survives the
+   * publish → install round trip (widget ids and version ids are both re-minted).
+   *
+   * Returns undefined for a widget with no lineage, and for one whose archive holds
+   * no thread — the common case for someone else's widget, which never had one here.
+   */
+  async function ownChatForLineage(lineage?: WidgetLineage): Promise<WidgetChatMessage[] | undefined> {
+    if (!import.meta.client || !lineage?.id) return undefined
+    try {
+      const entries = await getLibrary()
+      // Newest archive wins: it is the furthest the conversation got.
+      const match = entries
+        .filter((e) => e.lineage?.id === lineage.id && e.chat?.length)
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+      return match?.chat
+    } catch {
+      // A library read failing must never block an install — the widget still works,
+      // it just arrives without the thread.
+      return undefined
+    }
+  }
+
+  /**
    * Place a fresh copy on the active screen. Writes the cloned record FIRST
    * (WidgetBox reads its code on mount), then drops it at `at` or the next slot.
    */
@@ -1289,12 +1393,19 @@ export function useDashboards() {
     activeVersionId: string | null,
     at?: { x: number; y: number },
     fromThumbId?: string,
-    /** Restore this conversation onto the new widget. ONLY for resuming an archived
-     *  DRAFT (a thread with no build yet) — a genuine copy must never inherit the
-     *  source's conversation, which is exactly why createWidgetRecord drops it. */
+    /** Restore this conversation onto the new widget. For the owner's own archive
+     *  coming back (a resumed draft, or a library entry redeployed), and for the one
+     *  case where someone else's thread may travel: a widget whose author explicitly
+     *  chose to publish the conversation with it. Never inferred — createWidgetRecord
+     *  still drops chat, and a payload without `scope.chat` carries none. */
     resumeChat?: WidgetChatMessage[],
     /** Discovery metadata describing the copied code (carried, unlike the chat). */
     meta?: WidgetMeta,
+    /** The source's identity — a copy is the same widget somewhere else, so it keeps
+     *  the lineage even though this instance's id is freshly minted. */
+    lineage?: WidgetLineage,
+    /** Commits that predate this copy (metadata only — see ~/widgets/history). */
+    ancestry?: PublicCommit[],
     /** Provenance of the copied code (marketplace install / feed import) — carried on
      *  the live record so a later archive + republish keeps the lineage. */
     origin?: AssetOrigin
@@ -1303,11 +1414,17 @@ export function useDashboards() {
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
-    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, origin)
+    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin)
     // Resuming a draft: the conversation IS the payload, so write it explicitly.
     // View.vue then finds a chat with no code and opens the thread rather than the
     // welcome hero, so the user picks the build up where they left off.
-    if (resumeChat?.length) await setWidgetChat(newId, resumeChat)
+    //
+    // Reinstalling a widget you built: the thread is not in the payload — it never
+    // travels — but it may still be in YOUR OWN archive, and the lineage id is what
+    // finds it. Without this, installing your own published widget on a new device
+    // handed you the code with the conversation that produced it apparently gone.
+    const chat = resumeChat?.length ? resumeChat : await ownChatForLineage(lineage)
+    if (chat?.length) await setWidgetChat(newId, chat)
     // Clone the source's rendered preview onto the copy so its panel row shows an
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
@@ -1320,8 +1437,30 @@ export function useDashboards() {
    *  entry (an archived conversation with no build yet), resume that conversation on
    *  a fresh widget so a widget closed mid-chat can be picked back up. */
   async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
-    const resumeChat = isDraftEntry(entry) ? entry.chat : undefined
-    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id, resumeChat, entry.meta, entry.origin)
+    // A library entry is THIS user's own archived widget, so redeploying it brings
+    // back the conversation as well as the code — not only for a draft, which is all
+    // it used to restore. Closing a widget and putting it back handed you the code
+    // with the thread that produced it silently dropped: the owner lost their own
+    // history to an ordinary round trip.
+    //
+    // The trade-off is deliberate: deploying one entry twice yields two widgets that
+    // start from the same thread and then diverge. That is the owner's own text in
+    // both copies, which is a far smaller harm than destroying it. It stays limited
+    // to the LIBRARY path — an installed or community-added widget carries no chat to
+    // inherit, because publishing never puts one on the wire.
+    const resumeChat = entry.chat?.length ? entry.chat : undefined
+    await placeCopy(
+      entry.title,
+      entry.versions,
+      entry.activeVersionId,
+      at,
+      entry.id,
+      resumeChat,
+      entry.meta,
+      entry.lineage,
+      entry.ancestry,
+      entry.origin
+    )
   }
 
   /**
@@ -1330,11 +1469,36 @@ export function useDashboards() {
    * local library), so its panel row re-captures a preview on first codegen.
    */
   async function deployWidgetArtifact(
-    artifact: { title: string; versions: WidgetVersion[]; activeVersionId: string | null; meta?: WidgetMeta },
+    artifact: {
+      title: string
+      versions: WidgetVersion[]
+      activeVersionId: string | null
+      meta?: WidgetMeta
+      /** The published widget's identity + the commits that predate this copy. Both
+       *  are carried onto the record so the added widget shows the whole history it
+       *  came with, and stays traceable to the lineage it belongs to. */
+      lineage?: WidgetLineage
+      ancestry?: PublicCommit[]
+      /** The build conversation, when the author published one with it. */
+      chat?: WidgetChatMessage[]
+    },
     at?: { x: number; y: number },
+    /** How this copy arrived, stamped onto the carried lineage. */
+    install?: LineageInstall,
     origin?: AssetOrigin
   ) {
-    await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at, undefined, undefined, artifact.meta, origin)
+    await placeCopy(
+      artifact.title,
+      artifact.versions,
+      artifact.activeVersionId,
+      at,
+      undefined,
+      artifact.chat,
+      artifact.meta,
+      artifact.lineage && install ? copiedLineage(artifact.lineage, install) : artifact.lineage,
+      artifact.ancestry,
+      origin
+    )
   }
 
   /**
@@ -1955,6 +2119,7 @@ export function useDashboards() {
     applyAutoLayout,
     tidyLayout,
     swapBoxes,
+    makeRoomFor,
     swapMobileOrder,
     setMobileHeight,
     removeWidget,

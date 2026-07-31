@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   artifactVersionCount,
+  feedWidgetArtifact,
   libraryInputFromArtifact,
   parseWidgetArtifact,
   resolveActiveWidgetCode
@@ -77,5 +78,87 @@ describe('widgetArtifact', () => {
     expect(input.versions).toHaveLength(1)
     expect(input.versions[0]!.id).toBe('v2')
     expect(input.versions.every((v) => v.prompt === '')).toBe(true)
+  })
+
+  // ---- traceability round trip -------------------------------------------
+  // A published widget must arrive carrying the record of everyone who made it, and
+  // an id that ties it back to its inception — while the author's prompts and spend
+  // stay home. Before this, an added widget was authorless and historyless: exactly
+  // one code blob, indistinguishable from something the installer had just built.
+  const traceable: WidgetArtifact = {
+    kind: 'widget',
+    title: 'Bitcoin Price',
+    activeVersionId: 'v2',
+    lineage: {
+      id: 'lin-1',
+      createdAt: 1,
+      originAuthorId: 'alice-id',
+      originAuthorUsername: 'alice'
+    },
+    versions: [
+      {
+        id: 'v1',
+        prompt: 'my private first prompt',
+        code: 'old',
+        createdAt: 1,
+        usage: { inputTokens: 900, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        provenance: { origin: 'ai', codeHash: 'h1', authorId: 'alice-id', authorUsername: 'alice', mode: 'private' }
+      },
+      {
+        id: 'v2',
+        prompt: 'my private second prompt',
+        code: 'export async function render(ctx){ ctx.mount.innerHTML = "live" }',
+        createdAt: 2,
+        provenance: { origin: 'ai', codeHash: 'h2', authorId: 'bob-id', authorUsername: 'bob', fork: true, mode: 'platform' }
+      }
+    ]
+  }
+
+  it('publishes the commit record and the identity, but never the prompts or spend', () => {
+    const published = feedWidgetArtifact(traceable)!
+
+    expect(published.lineage?.id).toBe('lin-1')
+    expect(published.history?.map((c) => c.authorUsername)).toEqual(['alice', 'bob'])
+    expect(published.history?.[1]!.fork).toBe(true)
+    // The one version that travels keeps its attribution — it used to be stripped
+    // along with the prompt, which is what made an added widget authorless.
+    expect(published.versions[0]!.provenance?.authorUsername).toBe('bob')
+
+    const wire = JSON.stringify(published)
+    expect(wire).not.toContain('my private first prompt')
+    expect(wire).not.toContain('my private second prompt')
+    expect(wire).not.toContain('900')
+    // Whether the author used their own key or platform credits is their business.
+    expect(published.versions[0]!.provenance?.mode).toBeUndefined()
+  })
+
+  it('counts the whole history, not just the versions that travelled', () => {
+    expect(artifactVersionCount(feedWidgetArtifact(traceable)!)).toBe(2)
+  })
+
+  it('installs with the lineage intact and the older commits as ancestry', () => {
+    const input = libraryInputFromArtifact(feedWidgetArtifact(traceable)!)
+
+    // Same widget, somewhere else: the id is preserved, so this copy is traceable
+    // back to the original by anyone holding either of them.
+    expect(input.lineage?.id).toBe('lin-1')
+    expect(input.lineage?.originAuthorUsername).toBe('alice')
+    // The commit whose code travelled is a real version; the one before it survives
+    // as ancestry — attributable, and honestly marked as code this device lacks.
+    expect(input.versions).toHaveLength(1)
+    expect(input.ancestry?.map((c) => c.codeHash)).toEqual(['h1'])
+    expect(input.ancestry?.[0]!.authorUsername).toBe('alice')
+  })
+
+  it('carries nothing when the publisher had no traceability to carry', () => {
+    const input = libraryInputFromArtifact(sanitized)
+    expect(input.lineage).toBeUndefined()
+    expect(input.ancestry).toBeUndefined()
+  })
+
+  // A forged payload must not be able to hand a widget an identity that looks real.
+  it('refuses a lineage with no usable id', () => {
+    const forged = { ...traceable, lineage: { createdAt: 1 } as never }
+    expect(libraryInputFromArtifact(feedWidgetArtifact(forged)!).lineage).toBeUndefined()
   })
 })

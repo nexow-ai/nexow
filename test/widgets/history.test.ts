@@ -1,0 +1,157 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import type { WidgetVersion } from '~/widgets/db'
+import {
+  ancestryAfterPrune,
+  ancestryForInstall,
+  MAX_PUBLIC_HISTORY,
+  parsePublicHistory,
+  publishableHistory,
+  toPublicCommit,
+  type PublicCommit
+} from '~/widgets/history'
+
+// The public commit record is what lets an installed widget show its whole past.
+// It carries WHO/WHEN/WHICH-CODE and nothing the author would not want published:
+// no prompt, no token spend, no historical code bodies.
+
+function version(over: Partial<WidgetVersion> = {}): WidgetVersion {
+  return {
+    id: over.id ?? 'v1',
+    prompt: over.prompt ?? 'make me a chart',
+    code: over.code ?? 'export function render() {}',
+    createdAt: over.createdAt ?? 1_000,
+    usage: over.usage,
+    provenance: over.provenance ?? { origin: 'ai', codeHash: 'hash-1', authorUsername: 'alice' }
+  }
+}
+
+describe('public commit history', () => {
+  it('projects a version to metadata only — no prompt, code or spend', () => {
+    const commit = toPublicCommit(version({
+      prompt: 'my private prompt',
+      code: 'secret',
+      usage: { inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      provenance: { origin: 'ai', codeHash: 'hash-1', authorId: 'alice', authorUsername: 'alice', model: 'claude', mode: 'private' }
+    }))
+
+    expect(commit).toEqual({
+      createdAt: 1_000,
+      origin: 'ai',
+      codeHash: 'hash-1',
+      authorId: 'alice',
+      authorUsername: 'alice',
+      model: 'claude'
+    })
+    expect(JSON.stringify(commit)).not.toContain('my private prompt')
+    expect(JSON.stringify(commit)).not.toContain('secret')
+    // `mode` (own key vs platform credits) is the author's business.
+    expect(JSON.stringify(commit)).not.toContain('private')
+  })
+
+  it('joins inherited commits and local ones into one chronological record', () => {
+    const ancestry: PublicCommit[] = [
+      { createdAt: 10, origin: 'ai', codeHash: 'h1', authorUsername: 'alice' },
+      { createdAt: 20, origin: 'ai', codeHash: 'h2', authorUsername: 'alice' }
+    ]
+    const local = [version({ createdAt: 30, provenance: { origin: 'ai', codeHash: 'h3', authorUsername: 'bob', fork: true } })]
+
+    const published = publishableHistory(ancestry, local)
+    expect(published.map((c) => c.codeHash)).toEqual(['h1', 'h2', 'h3'])
+    expect(published.map((c) => c.authorUsername)).toEqual(['alice', 'alice', 'bob'])
+    expect(published[2]!.fork).toBe(true)
+  })
+
+  // A copy's ancestry already describes the commit its own version was materialised
+  // from; without dedup, republishing would show every early commit twice.
+  it('dedupes by content hash across the seam', () => {
+    const ancestry: PublicCommit[] = [{ createdAt: 10, origin: 'ai', codeHash: 'h1', authorUsername: 'alice' }]
+    const local = [version({ createdAt: 10, provenance: { origin: 'import', codeHash: 'h1' } })]
+    expect(publishableHistory(ancestry, local)).toHaveLength(1)
+  })
+
+  it('keeps the OLDEST commits when the record is over the cap', () => {
+    const ancestry: PublicCommit[] = Array.from({ length: MAX_PUBLIC_HISTORY + 50 }, (_, i) => ({
+      createdAt: i + 1,
+      origin: 'ai' as const,
+      codeHash: `h${i}`
+    }))
+    const published = publishableHistory(ancestry, [])
+    expect(published).toHaveLength(MAX_PUBLIC_HISTORY)
+    // Inception is the part nobody else can reconstruct.
+    expect(published[0]!.codeHash).toBe('h0')
+  })
+
+  describe('ancestryForInstall', () => {
+    it('excludes commits that arrived as real local versions', () => {
+      const published: PublicCommit[] = [
+        { createdAt: 10, origin: 'ai', codeHash: 'h1' },
+        { createdAt: 20, origin: 'ai', codeHash: 'h2' }
+      ]
+      const materialized = [version({ provenance: { origin: 'import', codeHash: 'h2' } })]
+      expect(ancestryForInstall(published, materialized).map((c) => c.codeHash)).toEqual(['h1'])
+    })
+
+    it('is empty when nothing was published', () => {
+      expect(ancestryForInstall(undefined, [version()])).toEqual([])
+    })
+  })
+
+  // Pruning is a storage decision (each version holds a full copy of the code) that
+  // was silently also a history decision: a dropped version took its author with it,
+  // so a contributor could be erased from a widget purely because its holder kept
+  // iterating. Demoting keeps the commit even though the code is gone.
+  describe('ancestryAfterPrune', () => {
+    it('demotes dropped versions to ancestry instead of losing them', () => {
+      const before = [
+        version({ id: 'v1', createdAt: 10, provenance: { origin: 'ai', codeHash: 'h1', authorUsername: 'alice' } }),
+        version({ id: 'v2', createdAt: 20, provenance: { origin: 'ai', codeHash: 'h2', authorUsername: 'bob' } }),
+        version({ id: 'v3', createdAt: 30, provenance: { origin: 'ai', codeHash: 'h3', authorUsername: 'bob' } })
+      ]
+      const after = [before[0]!, before[2]!]
+
+      const ancestry = ancestryAfterPrune(undefined, before, after)
+      expect(ancestry.map((c) => c.codeHash)).toEqual(['h2'])
+      expect(ancestry[0]!.authorUsername).toBe('bob')
+    })
+
+    it('leaves ancestry untouched when nothing was pruned', () => {
+      const versions = [version({ id: 'v1' })]
+      const existing: PublicCommit[] = [{ createdAt: 5, origin: 'ai', codeHash: 'h0' }]
+      expect(ancestryAfterPrune(existing, versions, versions)).toEqual(existing)
+    })
+
+    it('merges with inherited ancestry, oldest first, without duplicating a commit', () => {
+      const inherited: PublicCommit[] = [{ createdAt: 5, origin: 'ai', codeHash: 'h0', authorUsername: 'alice' }]
+      const before = [
+        version({ id: 'v1', createdAt: 10, provenance: { origin: 'ai', codeHash: 'h1' } }),
+        version({ id: 'v2', createdAt: 20, provenance: { origin: 'ai', codeHash: 'h0' } })
+      ]
+      const merged = ancestryAfterPrune(inherited, before, [before[0]!])
+      expect(merged.map((c) => c.codeHash)).toEqual(['h0'])
+    })
+  })
+
+  describe('parsePublicHistory', () => {
+    it('parses a well-formed record', () => {
+      const parsed = parsePublicHistory([
+        { createdAt: 10, origin: 'manual', codeHash: 'h1', authorUsername: 'alice', fork: true, model: 'claude' }
+      ])
+      expect(parsed).toEqual([
+        { createdAt: 10, origin: 'manual', codeHash: 'h1', authorUsername: 'alice', fork: true, model: 'claude' }
+      ])
+    })
+
+    // Published payloads are jsonb from the network: nothing is believed unchecked.
+    it('drops entries with no usable timestamp, and defaults an unknown origin', () => {
+      expect(parsePublicHistory([{ origin: 'ai' }, null, 'nope', { createdAt: Number.NaN }])).toEqual([])
+      expect(parsePublicHistory([{ createdAt: 1, origin: 'nonsense' }])).toEqual([{ createdAt: 1, origin: 'ai' }])
+    })
+
+    it('ignores a non-array payload and caps a huge one', () => {
+      expect(parsePublicHistory({ createdAt: 1 })).toEqual([])
+      const huge = Array.from({ length: MAX_PUBLIC_HISTORY + 100 }, (_, i) => ({ createdAt: i + 1, origin: 'ai' }))
+      expect(parsePublicHistory(huge)).toHaveLength(MAX_PUBLIC_HISTORY)
+    })
+  })
+})

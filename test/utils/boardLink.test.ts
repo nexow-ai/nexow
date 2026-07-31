@@ -29,9 +29,9 @@ describe('parseBoardLinkMeta', () => {
   })
 
   it('drops thumbnails and canonical urls that are not https', () => {
-    expect(parseBoardLinkMeta({ provider: 'web', thumbnailUrl: 'javascript:alert(1)' }).thumbnailUrl).toBeUndefined()
-    expect(parseBoardLinkMeta({ provider: 'web', thumbnailUrl: 'http://cdn.test/a.jpg' }).thumbnailUrl).toBeUndefined()
-    expect(parseBoardLinkMeta({ provider: 'web', canonicalUrl: 'javascript:alert(1)' }).canonicalUrl).toBeUndefined()
+    expect(parseBoardLinkMeta({ provider: 'web', thumbnailUrl: 'javascript:alert(1)' })!.thumbnailUrl).toBeUndefined()
+    expect(parseBoardLinkMeta({ provider: 'web', thumbnailUrl: 'http://cdn.test/a.jpg' })!.thumbnailUrl).toBeUndefined()
+    expect(parseBoardLinkMeta({ provider: 'web', canonicalUrl: 'javascript:alert(1)' })!.canonicalUrl).toBeUndefined()
   })
 
   it('returns null for anything that is not an object', () => {

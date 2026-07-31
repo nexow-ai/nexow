@@ -63,6 +63,11 @@
       "publicHint": "Público: cualquiera puede ver este tablero en tu perfil.",
       "privateHint": "Privado: solo tú puedes ver este tablero.",
       "visibilityFailed": "No se pudo cambiar la visibilidad del tablero.",
+      "feature": "Destacar en el perfil",
+      "unfeature": "Quitar de destacados",
+      "featureHint": "Destaca este tablero: los visitantes lo abren primero en tu perfil público.",
+      "featuredHint": "Destacado en tu perfil público — toca para quitarlo.",
+      "featureFailed": "No se pudo actualizar el tablero destacado.",
       "menu": "Opciones del tablero",
       "delete": "Eliminar tablero",
       "deleteConfirmTitle": "¿Eliminar este tablero?",
@@ -301,7 +306,11 @@
       "openDashboard": "Abrir el panel",
       "connect": "Conectar",
       "connectorMissing": "{name} no está conectado — el widget funciona igualmente, pero sin datos en vivo. Haz clic para conectarlo.",
-      "missingConnections": "Usa {names} — conéctalo para verlo con datos en vivo."
+      "missingConnections": "Usa {names} — conéctalo para verlo con datos en vivo.",
+      "viewProfile": "Ver el perfil de {'@'}{name}",
+      "messageAuthor": "Enviar un mensaje a {'@'}{name}",
+      "connectAuthor": "Pedir conexión con {'@'}{name}",
+      "connectPending": "Solicitud de conexión pendiente con {'@'}{name}"
     },
     "actions": {
       "like": "Me gusta",

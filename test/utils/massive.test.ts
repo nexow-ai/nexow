@@ -125,7 +125,7 @@ describe('massive futures candles routing', () => {
   })
 
   it('routes a futures symbol to /futures/v1/aggs with a session resolution and ns window', async () => {
-    const mock = vi.fn(async () => ({
+    const mock = vi.fn(async (_url: string, _opts?: any) => ({
       status: 'OK',
       results: [{ window_start: 1_700_000_000_000_000_000, open: 10, high: 12, low: 9, close: 11, volume: 5 }]
     }))
@@ -144,7 +144,7 @@ describe('massive futures candles routing', () => {
   })
 
   it('keeps non-futures symbols on the /v2/aggs family', async () => {
-    const mock = vi.fn(async () => ({ status: 'OK', results: [] }))
+    const mock = vi.fn(async (_url: string, _opts?: any) => ({ status: 'OK', results: [] }))
     vi.stubGlobal('$fetch', mock)
     await massive.fetchHistory({ symbol: 'AAPL', interval: '1d', limit: 10 }, conn)
     const [, opts] = mock.mock.calls[0] as [string, { body: { path: string } }]
@@ -160,7 +160,7 @@ describe('massive.fetchEconomic', () => {
   })
 
   it('maps a dataset to its /fed path and normalizes rows to { date, values }', async () => {
-    const mock = vi.fn(async () => ({
+    const mock = vi.fn(async (_url: string, _opts?: any) => ({
       status: 'OK',
       results: [
         { date: '2026-07-01', yield_10_year: 4.2, yield_2_year: 3.9, note: 'text ignored', missing: null },
@@ -262,7 +262,7 @@ describe('massive.restGet', () => {
 
   it('forwards an arbitrary read path + params through the proxy and returns raw JSON', async () => {
     const raw = { status: 'OK', results: [{ title: 'AAPL beats' }], next_url: 'https://…' }
-    const mock = vi.fn(async () => raw)
+    const mock = vi.fn(async (_url: string, _opts?: any) => raw)
     vi.stubGlobal('$fetch', mock)
 
     const res = await massive.restGet!(
@@ -279,7 +279,7 @@ describe('massive.restGet', () => {
   })
 
   it('rejects relative/traversal paths client-side and surfaces body errors', async () => {
-    const mock = vi.fn(async () => ({ status: 'ERROR', error: 'not entitled' }))
+    const mock = vi.fn(async (_url: string, _opts?: any) => ({ status: 'ERROR', error: 'not entitled' }))
     vi.stubGlobal('$fetch', mock)
 
     await expect(massive.restGet!({ path: 'v2/reference/news' }, conn)).rejects.toThrow(/absolute REST path/)
@@ -303,7 +303,7 @@ describe('massive.fetchOptionsChain', () => {
   })
 
   function stubFetch(response: unknown) {
-    const mock = vi.fn(async () => response)
+    const mock = vi.fn(async (_url: string, _opts?: any) => response)
     vi.stubGlobal('$fetch', mock)
     return mock
   }

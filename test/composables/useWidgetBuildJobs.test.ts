@@ -36,7 +36,7 @@ const client = {
     }
     return chain
   }),
-  channel: vi.fn(() => channelMock),
+  channel: vi.fn((..._args: any[]) => channelMock),
   removeChannel: vi.fn()
 }
 

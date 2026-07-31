@@ -34,7 +34,11 @@ function writeChain(table: string, op: 'insert' | 'delete') {
 }
 
 const client = {
-  rpc: vi.fn(async () => ({ data: state.rpcRows, error: state.rpcError })),
+  // The parameters are declared, though unused, so `rpc.mock.calls` is typed
+  // `[string, Record<string, unknown>][]`. Without them the call tuple is `[]` and
+  // the `calls.at(-1)![1]` reads below — which are how these tests assert the RPC
+  // arguments — cannot be indexed.
+  rpc: vi.fn(async (_fn: string, _args?: Record<string, unknown>) => ({ data: state.rpcRows, error: state.rpcError })),
   from: vi.fn((table: string) => ({
     insert: () => writeChain(table, 'insert'),
     delete: () => writeChain(table, 'delete')

@@ -205,6 +205,7 @@ describe('widgetDb — chat', () => {
           }
         ]),
         options: reactive(['Try a chart']),
+        selectedOption: 'Try a chart',
         usage: reactive({ inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }),
         durationMs: 1234,
         pending: false,
@@ -229,6 +230,7 @@ describe('widgetDb — chat', () => {
           }
         ],
         options: ['Try a chart'],
+        selectedOption: 'Try a chart',
         usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 },
         durationMs: 1234
       }

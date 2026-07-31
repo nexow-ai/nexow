@@ -155,7 +155,7 @@ describe('remote browser embeds', () => {
   })
 
   it('starts a configured remote browser session and returns the viewer URL', async () => {
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn(async (..._args: any[]) => ({
       ok: true,
       json: async () => ({ viewerUrl: 'https://viewer.example.com/session/abc', expiresAt: '2026-07-08T22:00:00Z' })
     } as Response))
@@ -187,7 +187,7 @@ describe('remote browser embeds', () => {
   })
 
   it('starts a Browserbase session, navigates it, and returns the live view URL', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = input.toString()
       if (url === 'https://api.browserbase.com/v1/sessions') {
         return {
@@ -264,7 +264,7 @@ describe('remote browser embeds', () => {
   })
 
   it('rejects an agent response that only contains a websocket transport', async () => {
-    globalThis.fetch = vi.fn(async () => ({
+    globalThis.fetch = vi.fn(async (..._args: any[]) => ({
       ok: true,
       json: async () => ({ websocketUrl: 'wss://agent.example.com/session/abc' })
     } as Response)) as unknown as typeof fetch

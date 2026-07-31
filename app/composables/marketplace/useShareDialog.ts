@@ -7,6 +7,7 @@
 // lives here and every surface asks for it.
 
 import type { AssetMedia, AssetOrigin } from '~/marketplace/assetTypes'
+import type { WidgetPublishScope } from '~/types/profileFeed'
 
 /** What the share dialog emits — the same shape whatever is being shared. */
 export interface ShareMeta {
@@ -23,6 +24,12 @@ export interface ShareMeta {
   sellerWallet: string
   /** Screenshots / demo clips shown on the listing page. */
   media: AssetMedia[]
+  /**
+   * How much of a widget travels: the head alone or every version, and whether the
+   * conversation goes with it. Meaningless for the other kinds, which have no
+   * version rail and no thread — they get the default and ignore it.
+   */
+  scope: WidgetPublishScope
 }
 
 export function useShareDialog() {

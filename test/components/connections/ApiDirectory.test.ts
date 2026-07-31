@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import { nextTick } from 'vue'
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 // Explicit import: sibling auto-imports are not reliable under mountSuspended.
 import ApiDirectory from '~/components/connections/ApiDirectory.vue'
@@ -12,7 +12,10 @@ import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 import directory from '~/assets/connections/public_apis_directory.json'
 
-type Wrapper = Awaited<ReturnType<typeof mountSuspended>>
+// VueWrapper, not `Awaited<ReturnType<typeof mountSuspended>>`: mountSuspended is
+// generic, so naming it without a type argument resolves the wrapper to `any` and
+// every findAll callback below silently becomes an implicit-any parameter.
+type Wrapper = VueWrapper
 
 /** One rendered API row — each links out to its docs. */
 const rows = (w: Wrapper) => w.findAll('.api-row')

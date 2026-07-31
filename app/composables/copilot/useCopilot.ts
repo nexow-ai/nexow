@@ -543,6 +543,23 @@ export function useCopilot() {
     ]
     const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now() }
 
+    // Stamp a matching quick-reply on the most recent unanswered ask so the pick
+    // stays checked in the timeline after this turn.
+    if (body) {
+      outer: for (let mi = session.messages.value.length - 1; mi >= 0; mi--) {
+        const msg = session.messages.value[mi]!
+        if (msg.role !== 'assistant' || !msg.events?.length) continue
+        for (let ei = msg.events.length - 1; ei >= 0; ei--) {
+          const ev = msg.events[ei]!
+          if (ev.type !== 'tool' || !ev.ask?.options?.length || ev.ask.selected) continue
+          if (ev.ask.options.includes(body)) {
+            ev.ask = { ...ev.ask, selected: body }
+          }
+          break outer
+        }
+      }
+    }
+
     // Platform mode needs a session; private/BYOK mode needs the user's key.
     const needsAuthGate =
       (mode.value === 'platform' && !auth.isAuthenticated.value)

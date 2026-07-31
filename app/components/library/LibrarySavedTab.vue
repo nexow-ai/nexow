@@ -2,13 +2,15 @@
 // The Library tab of the widgets panel: persisted, reusable widget entries.
 // The list auto-fills (every closed non-empty widget archives here), so it
 // ships the anti-clutter kit: title search, sort (recently edited by default),
-// a persisted grid ⇄ list toggle, and a selection mode for bulk deletion.
+// and a selection mode for bulk deletion. List ⇄ card grid is not a control
+// here — like every other tab it follows the panel's width (useLibraryLayout).
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
 import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
-import { usePersistedBooleanState, usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
+import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -16,12 +18,12 @@ const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
 const { thumbnailFor, isFresh } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
+const { layout, gridClass } = useLibraryLayout()
 
 // --- Search + sort ----------------------------------------------------------
 type LibrarySort = 'recent' | 'name' | 'versions'
 const query = ref('')
 const sort = usePersistedStringState<LibrarySort>('nexow-library-sort', 'recent')
-const gridView = usePersistedBooleanState('nexow-library-grid')
 
 const sortItems = computed(() => [
   { value: 'recent' as const, label: t('library.sortRecent') },
@@ -148,9 +150,10 @@ async function onPublish(meta: ShareMeta) {
   if (!entry) return
   const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
   const connectors = detectWidgetConnectors(code)
-  const { result, error } = await publish({
-    kind: 'widget',
-    payload: {
+  // Projected to exactly what the author chose to publish — the head alone or the
+  // whole rail, with or without the conversation. What isn't ticked never leaves.
+  const payload = publishWidgetArtifact(
+    {
       kind: 'widget',
       title: entry.title,
       versions: entry.versions,
@@ -158,8 +161,20 @@ async function onPublish(meta: ShareMeta) {
       connectors,
       description: meta.description,
       category: meta.category,
-      tags: meta.tags
+      tags: meta.tags,
+      ...(entry.lineage ? { lineage: entry.lineage } : {}),
+      ...(entry.ancestry?.length ? { history: entry.ancestry } : {}),
+      ...(entry.chat?.length ? { chat: entry.chat } : {})
     },
+    meta.scope
+  )
+  if (!payload) {
+    notify({ level: 'error', title: t('marketplace.publish.failed') })
+    return
+  }
+  const { result, error } = await publish({
+    kind: 'widget',
+    payload,
     description: meta.description,
     category: meta.category,
     subcategory: meta.subcategory,
@@ -222,17 +237,6 @@ function createWidget() {
         class="w-28 shrink-0"
         :aria-label="$t('library.sortLabel')"
       />
-      <UTooltip :text="gridView ? $t('library.viewList') : $t('library.viewGrid')">
-        <UButton
-          :icon="gridView ? 'i-lucide-list' : 'i-lucide-layout-grid'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="gridView ? $t('library.viewList') : $t('library.viewGrid')"
-          @click="gridView = !gridView"
-        />
-      </UTooltip>
       <UTooltip :text="$t('library.selectMode')">
         <UButton
           icon="i-lucide-copy-check"
@@ -303,111 +307,23 @@ function createWidget() {
     </p>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <!-- Grid: the thumbnail is the strongest recall cue. -->
-      <div v-if="gridView" class="grid grid-cols-2 gap-2 pb-2">
-        <div
-          v-for="entry in entries"
-          :key="entry.id"
-          class="group relative cursor-grab select-none overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default active:cursor-grabbing"
-          :class="selecting && selected.has(entry.id) ? 'ring-2 ring-inset ring-primary' : ''"
-          :draggable="!selecting"
-          @dragstart="startDrag($event, 'library', entry.id, entry.title)"
-          @dragend="endLibraryDrag"
-          @click="selecting && toggleSelected(entry.id)"
-        >
-          <!-- rounded-t + overflow here (not just on the card): the cover image
-               must never poke past the card's top corners or bleed over the
-               hover actions. -->
-          <div
-            class="relative flex h-20 items-center justify-center overflow-hidden rounded-t-[min(var(--radius-lg),0.75rem)] bg-elevated"
-            :class="isFresh(entry.id) ? 'lib-thumb-fresh' : ''"
-          >
-            <img
-              v-if="thumbnailFor(entry.id)"
-              :src="thumbnailFor(entry.id)"
-              :alt="entry.title"
-              class="size-full object-cover"
-              draggable="false"
-            >
-            <UIcon
-              v-else
-              :name="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
-              class="size-6 text-dimmed"
-            />
-            <span
-              v-if="isDraft(entry)"
-              class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight text-warning"
-            >{{ t('library.draftBadge') }}</span>
-            <span
-              v-else-if="entry.versions.length > 1"
-              class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight text-primary"
-            >v{{ entry.versions.length }}</span>
-            <span
-              v-if="selecting"
-              class="absolute left-1.5 top-1.5 flex size-4 items-center justify-center rounded-full border border-default bg-default/90"
-            >
-              <UIcon v-if="selected.has(entry.id)" name="i-lucide-check" class="size-3 text-primary" />
-            </span>
-            <!-- Actions ride on an opaque chip so they stay legible whatever
-                 the thumbnail underneath looks like. -->
-            <div
-              v-if="!selecting"
-              class="absolute right-1 top-1 flex gap-0.5 rounded-md border border-default bg-default/90 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100"
-            >
-              <UButton
-                icon="i-lucide-trash-2"
-                color="error"
-                variant="ghost"
-                size="3xs"
-                square
-                :aria-label="$t('library.deleteSavedWidget')"
-                @click.stop="pendingDelete = entry"
-              />
-              <UButton
-                v-if="!isDraft(entry)"
-                icon="i-lucide-upload"
-                color="neutral"
-                variant="ghost"
-                size="3xs"
-                square
-                :aria-label="t('library.publish')"
-                @click.stop="openPublish(entry)"
-              />
-              <UButton
-                :icon="isDraft(entry) ? 'i-lucide-play' : 'i-lucide-plus'"
-                color="neutral"
-                variant="ghost"
-                size="3xs"
-                square
-                :aria-label="isDraft(entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
-                @click.stop="deployFromLibrary(entry)"
-              />
-            </div>
-          </div>
-          <div class="px-2 py-1.5">
-            <UiEditableLabel
-              :model-value="entry.title"
-              :editable="!selecting"
-              label-class="block truncate text-xs font-medium text-highlighted"
-              input-class="w-full bg-transparent text-xs font-medium text-highlighted outline-none"
-              @update:model-value="renameLibrary(entry.id, $event)"
-            />
-            <span class="block truncate text-[10px] text-dimmed">{{ editedAgo(entry) }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- List -->
-      <div v-else class="flex flex-col gap-1 pb-2">
+      <!-- One shape per item, chosen by the panel's width: strips in a narrow
+           column, cards once there is room for the thumbnail to carry recall. -->
+      <div class="pb-2" :class="gridClass">
         <LibraryRow
           v-for="entry in entries"
           :key="entry.id"
           :title="entry.title"
           :subtitle="editedAgo(entry)"
           preview
+          :layout="layout"
           :draggable="!selecting"
+          :editable="!selecting"
+          :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
           :thumbnail="thumbnailFor(entry.id)"
           :version="entry.versions.length"
+          :badge="isDraft(entry) ? t('library.draftBadge') : undefined"
+          badge-class="text-warning"
           :fresh="isFresh(entry.id)"
           :class="selecting && selected.has(entry.id) ? 'ring-2 ring-inset ring-primary' : ''"
           @rename="renameLibrary(entry.id, $event)"
@@ -428,9 +344,9 @@ function createWidget() {
                 variant="ghost"
                 size="xs"
                 square
-                class="opacity-0 transition-opacity group-hover:opacity-100"
+                class="opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
                 :aria-label="$t('library.deleteSavedWidget')"
-                @click="pendingDelete = entry"
+                @click.stop="pendingDelete = entry"
               />
               <UTooltip v-if="!isDraft(entry)" :text="t('library.publish')">
                 <UButton
@@ -440,17 +356,17 @@ function createWidget() {
                   size="xs"
                   square
                   :aria-label="t('library.publish')"
-                  @click="openPublish(entry)"
+                  @click.stop="openPublish(entry)"
                 />
               </UTooltip>
               <UButton
-                icon="i-lucide-plus"
+                :icon="isDraft(entry) ? 'i-lucide-play' : 'i-lucide-plus'"
                 color="neutral"
                 variant="soft"
                 size="xs"
                 square
-                :aria-label="$t('library.addCopyToCanvas')"
-                @click="deployFromLibrary(entry)"
+                :aria-label="isDraft(entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
+                @click.stop="deployFromLibrary(entry)"
               />
             </template>
           </template>
@@ -492,30 +408,9 @@ function createWidget() {
     :origin-is-mine="originIsMine"
     :saved-wallet="savedWallet"
     :publishing="publishing"
+    :version-count="publishTarget?.versions.length ?? 0"
+    :chat-count="publishTarget?.chat?.length ?? 0"
     @publish="onPublish"
   />
 </template>
 
-<style scoped>
-.lib-thumb-fresh {
-  animation: lib-thumb-pulse 1.4s ease-out 2;
-}
-
-@keyframes lib-thumb-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 55%, transparent);
-  }
-  70% {
-    box-shadow: 0 0 0 5px color-mix(in oklch, var(--ui-primary) 0%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 0%, transparent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lib-thumb-fresh {
-    animation: none;
-  }
-}
-</style>

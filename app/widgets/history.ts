@@ -1,0 +1,156 @@
+// PUBLIC COMMIT HISTORY — the part of a widget's past that travels with it.
+//
+// A widget's local history is WidgetVersion[]: prompt, code, usage, provenance. Most
+// of that must not be published. The prompt is the author's own words, the token
+// usage is their billing, and shipping every historical code blob would multiply the
+// payload by the number of builds. That is why publishing used to ship exactly one
+// code blob with no history at all — and why an installed widget arrived looking as
+// though it had been born, complete, on the installer's canvas.
+//
+// A PublicCommit is the honest middle: it says a commit happened, when, by whom, of
+// what kind, and — through the content hash — WHICH code it produced, without
+// carrying the prompt, the spend, or the body. That is enough to answer the questions
+// traceability is actually about:
+//
+//   Who has touched this widget, and in what order?
+//   Which of those commits am I running right now?
+//   Where did this copy split off from someone else's?
+//
+// The commits before a copy existed land on the record as `ancestry` (they have no
+// local code and never will); commits made here are ordinary versions. The rail draws
+// both as one timeline, which is what makes an installed widget's past visible at all.
+
+import type { WidgetVersion, WidgetVersionOrigin } from '~/widgets/db'
+import type { LineageActor } from '~/widgets/lineage'
+
+/** One commit, as it travels: metadata only, no prompt / code / spend. */
+export interface PublicCommit extends LineageActor {
+  /** Content hash of the code this commit produced (see hashWidgetCode). The only
+   *  version identity that survives a copy, since version ids are re-minted. */
+  codeHash?: string
+  createdAt: number
+  origin: WidgetVersionOrigin
+  /** This commit is where the widget forked off another lineage. */
+  fork?: boolean
+  /** Model that wrote it, for `origin: 'ai'`. Named because "which AI built this"
+   *  is part of what an installer is entitled to know about code they will run. */
+  model?: string
+}
+
+/** Ancestry is unbounded by nature (a widget can be forked forever), and it rides in
+ *  every published payload — so it is capped. The oldest commits are kept: inception
+ *  and the early authors are the part nobody else can reconstruct. */
+export const MAX_PUBLIC_HISTORY = 200
+
+/** Project one local version to its publishable form. */
+export function toPublicCommit(v: WidgetVersion): PublicCommit {
+  const p = v.provenance
+  return {
+    createdAt: v.createdAt,
+    origin: p?.origin ?? 'ai',
+    ...(p?.codeHash ? { codeHash: p.codeHash } : {}),
+    ...(p?.authorId ? { authorId: p.authorId } : {}),
+    ...(p?.authorUsername ? { authorUsername: p.authorUsername } : {}),
+    ...(p?.fork ? { fork: true } : {}),
+    ...(p?.model ? { model: p.model } : {})
+  }
+}
+
+/**
+ * The full history to publish with a widget: what it inherited, then what happened
+ * here. This is the "commit record since inception" that must survive every install.
+ *
+ * Deduplicated by content hash, because a copy's ancestry already describes the
+ * commits its own versions were materialised from — without this, installing a widget
+ * you published would show every early commit twice.
+ */
+export function publishableHistory(
+  ancestry: readonly PublicCommit[] | undefined,
+  versions: readonly WidgetVersion[]
+): PublicCommit[] {
+  const out: PublicCommit[] = []
+  const seen = new Set<string>()
+  const push = (c: PublicCommit) => {
+    const key = c.codeHash ? `h:${c.codeHash}` : `t:${c.createdAt}:${c.authorId ?? ''}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push(c)
+  }
+  for (const c of ancestry ?? []) push(c)
+  for (const v of versions) push(toPublicCommit(v))
+  out.sort((a, b) => a.createdAt - b.createdAt)
+  // Keep the OLDEST when over the cap: recent commits are represented by the local
+  // versions travelling alongside, inception is not represented by anything else.
+  return out.slice(0, MAX_PUBLIC_HISTORY)
+}
+
+/**
+ * The ancestry an installed copy should record: the published history MINUS the
+ * commits that arrived as real local versions, so the rail never shows a commit twice
+ * (once as an ancestor, once as the version holding its code).
+ */
+export function ancestryForInstall(
+  published: readonly PublicCommit[] | undefined,
+  materialized: readonly WidgetVersion[]
+): PublicCommit[] {
+  if (!published?.length) return []
+  const local = new Set(
+    materialized.map((v) => v.provenance?.codeHash).filter((h): h is string => !!h)
+  )
+  return published.filter((c) => !c.codeHash || !local.has(c.codeHash))
+}
+
+/**
+ * The ancestry a record should carry after pruning dropped some of its versions.
+ *
+ * Pruning is a STORAGE decision — each version holds a full copy of the code, so an
+ * aggressively iterated widget cannot keep them all — but it was also silently a
+ * HISTORY decision: a dropped version took its author, its timestamp and its place in
+ * the chain with it, and a contributor could be erased from a widget purely because
+ * the person holding it kept iterating.
+ *
+ * Demoting rather than deleting fixes that. The code is still gone (that is the point
+ * of pruning), but the commit is still recorded, and the rail still names whoever made
+ * it. Ancestry is metadata, so this trades bytes-per-version for tens of bytes.
+ */
+export function ancestryAfterPrune(
+  existing: readonly PublicCommit[] | undefined,
+  before: readonly WidgetVersion[],
+  after: readonly WidgetVersion[]
+): PublicCommit[] {
+  if (before.length === after.length) return [...(existing ?? [])]
+  const kept = new Set(after.map((v) => v.id))
+  const dropped = before.filter((v) => !kept.has(v.id)).map(toPublicCommit)
+  if (!dropped.length) return [...(existing ?? [])]
+  return publishableHistory(existing, []).concat(dropped).sort((a, b) => a.createdAt - b.createdAt)
+    .filter((c, i, all) => {
+      // Dedupe by content hash: a commit demoted twice (pruned, then its copy pruned
+      // again) must not appear twice on the timeline.
+      if (!c.codeHash) return true
+      return all.findIndex((x) => x.codeHash === c.codeHash) === i
+    })
+    .slice(0, MAX_PUBLIC_HISTORY)
+}
+
+/** Parse untrusted history off a payload — published artifacts are jsonb from the
+ *  network, so every field is checked before it is believed. */
+export function parsePublicHistory(value: unknown): PublicCommit[] {
+  if (!Array.isArray(value)) return []
+  const out: PublicCommit[] = []
+  for (const raw of value.slice(0, MAX_PUBLIC_HISTORY)) {
+    if (!raw || typeof raw !== 'object') continue
+    const c = raw as Record<string, unknown>
+    if (typeof c.createdAt !== 'number' || !Number.isFinite(c.createdAt)) continue
+    const origin = c.origin
+    out.push({
+      createdAt: c.createdAt,
+      origin: origin === 'manual' || origin === 'import' || origin === 'amend' ? origin : 'ai',
+      ...(typeof c.codeHash === 'string' ? { codeHash: c.codeHash } : {}),
+      ...(typeof c.authorId === 'string' ? { authorId: c.authorId } : {}),
+      ...(typeof c.authorUsername === 'string' ? { authorUsername: c.authorUsername } : {}),
+      ...(c.fork === true ? { fork: true } : {}),
+      ...(typeof c.model === 'string' ? { model: c.model } : {})
+    })
+  }
+  return out
+}

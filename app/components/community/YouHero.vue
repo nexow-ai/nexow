@@ -209,7 +209,7 @@ const compactLabelOpacity = computed(() => Math.min(1, Math.max(0, (c.value - 0.
           <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             <span>
               <span class="font-semibold tabular-nums text-highlighted">{{ stats.posts }}</span>
-              {{ ' ' + t('account.profile.hero.posts', stats.posts) }}
+              {{ t('account.profile.hero.posts', stats.posts) }}
             </span>
             <button
               type="button"
@@ -217,7 +217,7 @@ const compactLabelOpacity = computed(() => Math.min(1, Math.max(0, (c.value - 0.
               @click="openRelations('followers')"
             >
               <span class="font-semibold tabular-nums text-highlighted">{{ stats.followers }}</span>
-              {{ ' ' + t('account.profile.hero.followers', stats.followers) }}
+              {{ t('account.profile.hero.followers', stats.followers) }}
             </button>
             <button
               type="button"
@@ -225,7 +225,7 @@ const compactLabelOpacity = computed(() => Math.min(1, Math.max(0, (c.value - 0.
               @click="openRelations('following')"
             >
               <span class="font-semibold tabular-nums text-highlighted">{{ stats.following }}</span>
-              {{ ' ' + t('account.profile.hero.following') }}
+              {{ t('account.profile.hero.following') }}
             </button>
           </div>
         </div>

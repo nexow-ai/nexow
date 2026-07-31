@@ -276,14 +276,7 @@ onBeforeUnmount(() => {
               : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <div class="relative shrink-0">
-              <UIcon :name="p.icon" class="size-4" />
-              <span
-                v-if="p.id === 'account'"
-                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
-                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-              />
-            </div>
+            <UIcon :name="p.icon" class="size-4 shrink-0" />
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
@@ -327,29 +320,20 @@ onBeforeUnmount(() => {
                 :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
                 @click="item.panel.toggle()"
               >
-                <!-- Labeled mode: the auth dot anchors to the icon, not the
-                     container corner (which sits far from the icon here). -->
-                <span class="relative shrink-0">
-                  <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
-                  <span class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-success" />
-                </span>
+                <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
                 <span class="panel-button-label">{{ item.panel.label }}</span>
               </button>
-              <template v-else>
-                <UButton
-                  :icon="item.panel.icon"
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  square
-                  :aria-label="item.panel.label"
-                  :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
-                  @click="item.panel.toggle()"
-                />
-                <span
-                  class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
-                />
-              </template>
+              <UButton
+                v-else
+                :icon="item.panel.icon"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :aria-label="item.panel.label"
+                :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
+                @click="item.panel.toggle()"
+              />
             </div>
             <template #content>
               <div class="w-56 p-2">
@@ -385,22 +369,9 @@ onBeforeUnmount(() => {
                 :aria-label="item.panel.label"
                 @click="item.panel.toggle()"
               >
-                <!-- Labeled mode: auth dot anchored to the icon (see above). -->
-                <span class="relative shrink-0">
-                  <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
-                  <span
-                    v-if="item.panel.id === 'account'"
-                    class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
-                    :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-                  />
-                </span>
+                <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
                 <span class="panel-button-label">{{ item.panel.label }}</span>
               </button>
-              <span
-                v-if="item.panel.id === 'account' && !showPanelLabels"
-                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
-                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-              />
             </div>
           </UTooltip>
         </template>
@@ -433,14 +404,7 @@ onBeforeUnmount(() => {
               : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <div class="relative shrink-0">
-              <UIcon :name="p.icon" class="size-4" />
-              <span
-                v-if="p.id === 'account'"
-                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
-                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-              />
-            </div>
+            <UIcon :name="p.icon" class="size-4 shrink-0" />
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />

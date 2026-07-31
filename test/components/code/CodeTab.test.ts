@@ -71,7 +71,7 @@ describe('CodeTab', () => {
     expect(wrapper.emitted('update:modelValue')).toBeFalsy()
   })
 
-  it('surfaces save actions when modified and emits save / updateCurrent', async () => {
+  it('surfaces save actions when modified and emits save / updateCurrent / cancel', async () => {
     const wrapper = await mountSuspended(CodeTab, {
       props: {
         modelValue: 'const a = 2',
@@ -80,10 +80,15 @@ describe('CodeTab', () => {
       },
     })
     const buttons = wrapper.findAll('button')
+    const cancelBtn = buttons.find((b) => b.text().includes('Cancel'))
     const updateBtn = buttons.find((b) => b.text().includes('Update current version'))
     const saveBtn = buttons.find((b) => b.text().includes('Save as new version'))
+    expect(cancelBtn).toBeTruthy()
     expect(updateBtn).toBeTruthy()
     expect(saveBtn).toBeTruthy()
+
+    await cancelBtn!.trigger('click')
+    expect(wrapper.emitted('cancel')).toBeTruthy()
 
     await updateBtn!.trigger('click')
     expect(wrapper.emitted('updateCurrent')).toBeTruthy()

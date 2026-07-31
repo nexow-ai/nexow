@@ -37,9 +37,14 @@ import { absoluteMarketLink } from '~/deeplink/params'
 import { explorerAddressUrl, formatUsdc, shortAddress } from '~/marketplace/usdc'
 import { PROVIDERS } from '~/connections'
 import type { WidgetArtifact } from '~/types/profileFeed'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
 
 const { t } = useI18n({ useScope: 'global' })
 const { item, loading, missing, refresh, close } = useMarketItem()
+const { openMarketItem } = useMarketplacePanel()
 const { installOrPrice } = useAssetInstall()
 const { userId } = useAuth()
 const wallet = useSolanaWallet()
@@ -47,6 +52,24 @@ const wallet = useSolanaWallet()
 const busy = ref(false)
 const checkoutOpen = ref(false)
 const historyOpen = ref(false)
+/** The "what forked from this" sheet. */
+const lineageOpen = ref(false)
+
+// Every listing has a backing post (0103), so the page can host the very same
+// reaction bar the feed uses. ReactionBar reads its store from an injection, so the
+// page has to PROVIDE one scoped to this listing's post — without this the bar
+// renders inert and silently drops every tap.
+const postIds = computed(() => (item.value?.postId ? [item.value.postId] : []))
+provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(postIds))
+
+/** The shape ReactionBar mutates in place (it bumps like_count optimistically). */
+const interactionPost = reactive({ id: '', like_count: 0 })
+watch(() => item.value?.postId, (postId) => { interactionPost.id = postId ?? '' }, { immediate: true })
+
+/** Follow a link out of the activity feed to another listing. */
+function onOpenAsset(assetId: string) {
+  if (assetId !== item.value?.assetId) openMarketItem(assetId)
+}
 /** Index into the gallery. -1 = the live preview tile is selected. */
 const shot = ref(0)
 
@@ -165,6 +188,40 @@ function buy() {
   }
   checkoutOpen.value = true
 }
+
+// Coming back from the Phantom app on a phone.
+//
+// A deep-link payment leaves this browser entirely and returns as a COLD LOAD on
+// `/?market=<asset>`, so nothing about "a purchase was in progress" survives except
+// the reply in the query string — which the return plugin has already decrypted and
+// banked as a receipt. Reopening the checkout is therefore all that is left to do:
+// it re-quotes the same order, finds that receipt and settles it. Somebody who has
+// just approved a payment must land on the thing they bought, not on a page that
+// looks exactly as it did before they paid.
+watch(
+  () => wallet.linkReturn.value,
+  (returned) => {
+    if (!returned) return
+    // A payment coming back, or trip one of two: a phone that had never linked has to
+    // connect before Phantom will sign anything, and `resume` is what says that
+    // connection was on its way to a purchase. Anything else belongs to another
+    // surface and is left alone.
+    const mine = returned.action === 'pay'
+      || (returned.action === 'connect' && returned.intent?.resume === 'pay')
+    if (!mine) return
+    wallet.linkReturn.value = null
+    if (returned.error) {
+      // A dismissed approval sheet is a normal outcome, not a failure to shout about.
+      notify({
+        level: returned.error === 'rejected' ? 'info' : 'error',
+        title: t(`marketplace.buy.errors.${returned.error}`, t('marketplace.buy.errors.failed'))
+      })
+      return
+    }
+    checkoutOpen.value = true
+  },
+  { immediate: true }
+)
 
 /** Settled: nobody pays 20 USDC to then hunt for an Add button. */
 async function onPurchased() {
@@ -393,7 +450,10 @@ onBeforeUnmount(() => {
 
             <!-- One decision, one button. -->
             <div class="flex shrink-0 flex-col items-end gap-1.5">
-              <p class="text-xl font-semibold tabular-nums text-highlighted">
+              <p class="flex items-center gap-1.5 text-xl font-semibold tabular-nums text-highlighted">
+                <!-- The chain a price settles on belongs next to the price, not
+                     three paragraphs down in the payout note. -->
+                <UiSolanaMark v-if="item.priceUsdc > 0" :size="16" />
                 {{ item.priceUsdc > 0 ? formatUsdc(item.priceUsdc) : t('marketplace.free') }}
               </p>
               <UButton
@@ -510,7 +570,7 @@ onBeforeUnmount(() => {
             v-if="item.priceUsdc > 0 && item.sellerWallet"
             class="flex items-start gap-2 rounded-lg border border-default bg-elevated/30 p-2.5"
           >
-            <UIcon name="i-lucide-wallet" class="mt-0.5 size-4 shrink-0 text-muted" />
+            <UiSolanaMark class="mt-1" :size="15" />
             <div class="min-w-0 flex-1 text-[11px] leading-4 text-muted">
               <p>{{ t('marketplace.item.paysTo', { name: authorName }) }}</p>
               <p class="truncate font-mono text-dimmed">{{ shortAddress(item.sellerWallet, 8, 8) }}</p>
@@ -538,13 +598,70 @@ onBeforeUnmount(() => {
               v{{ item.version }}
               <span v-if="item.lineageSize > 1">/{{ item.lineageSize }}</span>
             </button>
-            <span v-if="item.installCount">{{ t('community.artifact.installs', { n: item.installCount }) }}</span>
+            <!-- Interest and adoption are different signals, and presence is a third
+                 kind of fact again — see MarketplaceAssetLiveRow. -->
+            <MarketplaceAssetLiveRow :asset-id="item.assetId" />
             <span v-if="publishedOn">{{ t('marketplace.item.published', { date: publishedOn }) }}</span>
+          </div>
+
+          <!-- ---- Where this widget came from, and who built on it ---------- -->
+          <!-- The strongest thing a listing can say is not how many installed it but
+               that someone took it further. Both facts are lineage-only, so they are
+               absent for kinds that have no lineage rather than shown as zero. -->
+          <div
+            v-if="item.forkedFromLineageId || item.forkCount"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px]"
+          >
+            <span v-if="item.forkedFromLineageId" class="inline-flex items-center gap-1 text-dimmed">
+              <UIcon name="i-lucide-git-fork" class="size-3 text-primary/70" />
+              {{ t('marketplace.item.isFork') }}
+            </span>
+            <button
+              v-if="item.forkCount"
+              type="button"
+              class="inline-flex items-center gap-1 font-semibold text-primary transition-opacity hover:opacity-80"
+              @click="lineageOpen = true"
+            >
+              <UIcon name="i-lucide-git-branch" class="size-3" />
+              {{ t('marketplace.item.forkCount', { n: item.forkCount }) }}
+            </button>
+          </div>
+
+          <!-- ---- What people are saying ------------------------------------ -->
+          <!-- Every listing has a backing post (0103), so every listing — free or
+               paid — has the same likes, comments and emoji reactions the feed has.
+               Before, a priced listing had no way to react to it at all. -->
+          <div v-if="item.postId" class="border-t border-default pt-2.5">
+            <CommunityReactionBar
+              :post="interactionPost"
+              :comment-count="null"
+              size="xs"
+              show-chips
+            />
+          </div>
+
+          <!-- ---- The room -------------------------------------------------- -->
+          <!-- Ephemeral: presence, emoji and talk while people are here together.
+               The durable half of "say something" is the reaction bar + comments
+               above; this is the part that is only worth anything live. -->
+          <MarketplaceAssetLiveRoom :asset-id="item.assetId" class="mt-2.5" />
+
+          <!-- ---- This widget's life ---------------------------------------- -->
+          <div v-if="item.lineageId" class="border-t border-default pt-2.5">
+            <p class="mb-1 text-[11px] font-semibold text-muted">{{ t('marketplace.item.activity') }}</p>
+            <MarketplaceActivityFeed dense :lineage-id="item.lineageId" :limit="12" @open="onOpenAsset" />
           </div>
         </div>
       </div>
     </div>
   </Teleport>
+
+  <MarketplaceLineageSheet
+    v-model:open="lineageOpen"
+    :lineage-id="item?.lineageId ?? null"
+    :current-asset-id="item?.assetId ?? null"
+    @open="onOpenAsset"
+  />
 
   <MarketplaceAssetHistory
     v-model:open="historyOpen"

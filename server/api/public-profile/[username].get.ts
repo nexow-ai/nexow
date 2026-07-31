@@ -109,6 +109,7 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     .select('*')
     .eq('profile_id', profile.id)
     .eq('visibility', 'public')
+    .order('is_featured', { ascending: false })
     .order('position', { ascending: true })
     .order('created_at', { ascending: true })
   if (boardsError) {

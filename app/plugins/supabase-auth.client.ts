@@ -15,6 +15,7 @@
 import { notify } from '~/utils/notify'
 import { ACCOUNT_SWITCH_TOAST_ID, isAccountSwitchInProgress } from '~/composables/account/useAccounts'
 import { bootState, setBootState, setBootRetry } from '~/composables/account/useAppBoot'
+import { onSecondFactorCleared } from '~/composables/account/useMfa'
 import { setSyncSession } from '~/sync/session'
 import { setStorageMode, type StorageMode } from '~/sync/mode'
 import { installLocalMirrorReplication } from '~/sync/localMirror'
@@ -459,13 +460,15 @@ export default defineNuxtPlugin((nuxtApp) => {
           // including OAuth, which returns through a redirect and never touches the
           // modal's own sign-in handler. A session that owes a code is not finished
           // signing in, so this gate outranks the pick-a-handle one.
-          if (await owesSecondFactor()) {
+          const owesCode = await owesSecondFactor()
+          if (owesCode) {
             openAuth('mfa')
           } else if (!isReset && profile.value && !profile.value.username) {
             openAuth('claim-username')
           }
 
-          if (!reloading && !isAccountSwitchInProgress()) {
+          const startBoot = async (): Promise<void> => {
+            if (reloading || isAccountSwitchInProgress()) return
             // An in-progress account switch runs its own hydration as part of the
             // swap; double-hydrating here would race it. The RESET path boots too:
             // the set-password modal overlays the hydrating/ready app — without a
@@ -476,6 +479,22 @@ export default defineNuxtPlugin((nuxtApp) => {
             // prompt for an account that is already up.
             if (!alreadyLive) aiProvider.queueOnSignIn()
           }
+
+          if (!owesCode) {
+            await startBoot()
+            return
+          }
+
+          // Hydration WAITS for the code. Since 0093 an aal1 session on an account
+          // with a verified factor reads nothing at all — RLS refuses it — so
+          // booting now would fill the workspace behind the prompt with an empty
+          // account and hand the replication layer "empty" as this device's truth.
+          // The gate opens either way out of the prompt: the right six digits, or a
+          // recovery code that removes the factor.
+          const stop = onSecondFactorCleared(() => {
+            stop()
+            void nuxtApp.runWithContext(() => startBoot())
+          })
         })
         if (isReset) {
           openAuth('set-password')

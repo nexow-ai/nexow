@@ -339,6 +339,20 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
   }
 }
 
+// Runtime forwards dblclick from the sandboxed iframe via postMessage. The
+// Builder (prompt) panel is host DOM, so nothing was listening — double-click
+// to maximize only worked in UI mode. Skip interactive targets so word-select
+// in the composer / chat still behaves normally.
+const INTERACTIVE_DBLCLICK =
+  'input, textarea, select, button, a, label, [contenteditable="true"], [role="textbox"], [role="button"], [role="tab"], [role="menuitem"], [role="option"], .monaco-editor'
+
+function onBuilderDblClick(e: MouseEvent) {
+  const t = e.target
+  if (!(t instanceof Element)) return
+  if (t.closest(INTERACTIVE_DBLCLICK)) return
+  emit('requestMaximize')
+}
+
 onMounted(() => registerHandler(props.widget.id, handleShortcutAction))
 onBeforeUnmount(() => unregisterHandler(props.widget.id))
 watch(
@@ -361,6 +375,7 @@ watch(
       :logs="logs"
       :siblings="siblings"
       :link-target-id="linkTargetId"
+      @dblclick="onBuilderDblClick"
       @generated="onGenerated"
       @rename="emit('update', { title: $event })"
       @clear-logs="clearLogs"

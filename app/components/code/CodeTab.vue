@@ -24,6 +24,8 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
   save: []
   updateCurrent: []
+  /** Discard unsaved edits and restore the active version's code. */
+  cancel: []
 }>()
 
 // Brand-new widget: show the starter skeleton in the editor without pushing it into
@@ -46,6 +48,14 @@ const starterDoc = computed(() =>
       @update:model-value="emit('update:modelValue', $event)"
     />
     <div v-if="!generating && isModified" class="flex shrink-0 items-center gap-2">
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-x"
+        :label="$t('widget.code.cancel')"
+        @click="emit('cancel')"
+      />
       <UButton
         size="xs"
         color="neutral"

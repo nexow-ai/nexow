@@ -19,6 +19,7 @@ import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 import { isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
 import type { BackupBundle } from '~/backup'
+import type { PlanKey } from '~/billing/plans'
 
 /** Social + reputation counts cached on the switcher card.
  *  Contacts and reputation need a live session to refresh; parked accounts
@@ -41,6 +42,12 @@ export interface StoredAccount {
   lastActiveAt: number
   /** Last-known social counts for the card grid. Optional — older rows omit it. */
   stats?: StoredAccountStats
+  /**
+   * Billing plan (`free` / `supporter` / `sponsor` / `partner`) cached while
+   * this account was live. `credit_accounts` is owner-RLS, so parked rows keep
+   * the last value rather than re-fetching under another session.
+   */
+  planKey?: PlanKey
 }
 
 /** A per-account snapshot of this device's local workspace. `bundle` is the same

@@ -274,7 +274,7 @@ describe('persistBuildResult — idempotency on the turn id', () => {
       usage: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
       durationMs: 1,
       model: 'claude-test'
-    } as const
+    }
 
     const first = await persistBuildResult(db, { ...args })
     expect(docsOf('widget-version')).toHaveLength(1)
@@ -299,7 +299,7 @@ describe('persistBuildResult — idempotency on the turn id', () => {
     const base = {
       userId: 'u1', widgetId: 'w1', text: 'ok', code: 'C',
       thinking: '', actions: [], usage: null, durationMs: 1
-    } as const
+    }
     await persistBuildResult(db, { ...base, turnId: 'turn-1', userText: 'first' })
     await persistBuildResult(db, { ...base, turnId: 'turn-2', userText: 'second' })
     expect(docsOf('widget-version')).toHaveLength(2)

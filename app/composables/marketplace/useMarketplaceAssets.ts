@@ -59,6 +59,17 @@ export interface AssetDetail extends CatalogueAsset {
   /** The author retracted THIS version. It still opens — somebody's link points at
    *  it, and they may already own it — but the page says so. */
   unlisted: boolean
+  /** People who have looked at this listing (0099). Distinct from installs: interest
+   *  and adoption are different signals and a page that only showed the second one
+   *  said nothing about the first. */
+  viewCount: number
+  /** The widget lineage this listing publishes, and the one it forked off — lifted
+   *  out of the payload so they can be queried (see ~/widgets/lineage). */
+  lineageId: string | null
+  forkedFromLineageId: string | null
+  /** Listings that forked THIS widget. "Others built on this" is the strongest trust
+   *  signal a listing carries, and it was previously uncomputable. */
+  forkCount: number
 }
 
 export interface BrowseOptions {
@@ -179,6 +190,7 @@ export function useMarketplaceAssets() {
       connectors: row.connectors,
       media: parseAssetMedia(row.media),
       installCount: row.install_count,
+      viewCount: row.view_count ?? 0,
       publishedAt: row.published_at,
       unlisted: row.unlisted === true,
       authorId: row.author_id,
@@ -189,6 +201,9 @@ export function useMarketplaceAssets() {
       originAuthorUsername: row.origin_author_username,
       isRemake: row.is_remake,
       lineageSize: row.lineage_size,
+      lineageId: row.lineage_id ?? null,
+      forkedFromLineageId: row.forked_from_lineage_id ?? null,
+      forkCount: row.fork_count ?? 0,
       preview: row.preview,
       postId: row.post_id,
       priceUsdc: Number(row.price_usdc ?? 0),

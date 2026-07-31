@@ -26,7 +26,10 @@ import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheGet, __resetDocCache } from '~/sync/cache'
 import { __resetOutbox } from '~/sync/outbox'
 const notifySpy = vi.hoisted(() => vi.fn())
-vi.mock('~/utils/notify', () => ({ notify: (...a: unknown[]) => notifySpy(...a) }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: (...a: unknown[]) => notifySpy(...a)
+}))
 
 import {
   hydrateVaultCache,

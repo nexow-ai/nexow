@@ -257,8 +257,83 @@ export function useProfileBoards() {
       .eq('id', board.id)
     if (err) return { error: message(err, 'Could not update board visibility') }
     board.visibility = visibility
+    // DB trigger clears featured on private; mirror locally so the You tab
+    // doesn't keep showing a star on a board that is no longer public.
+    if (visibility === 'private') board.is_featured = false
     boards.value = [...boards.value]
     return {}
+  }
+
+  /** Mark (or unmark) one board as the profile's featured public board. Only one
+   *  per profile — clearing siblings first keeps the partial unique index happy.
+   *  Featuring also forces public so the public page can show it. */
+  async function setFeatured(board: ProfileBoard, featured: boolean): Promise<{ error?: string }> {
+    const uid = requireUid()
+    if (!uid) return { error: 'notSignedIn' }
+    if (featured) {
+      if (board.visibility !== 'public') {
+        const vis = await setVisibility(board, 'public')
+        if (vis.error) return vis
+      }
+      const { error: clearErr } = await supabase
+        .from('profile_boards')
+        .update({ is_featured: false })
+        .eq('profile_id', uid)
+        .eq('is_featured', true)
+      if (clearErr) return { error: message(clearErr, 'Could not update featured board') }
+      const { error: err } = await supabase
+        .from('profile_boards')
+        .update({ is_featured: true })
+        .eq('id', board.id)
+      if (err) return { error: message(err, 'Could not update featured board') }
+      for (const row of boards.value) row.is_featured = row.id === board.id
+      boards.value = [...boards.value]
+      return {}
+    }
+    const { error: err } = await supabase
+      .from('profile_boards')
+      .update({ is_featured: false })
+      .eq('id', board.id)
+    if (err) return { error: message(err, 'Could not update featured board') }
+    board.is_featured = false
+    boards.value = [...boards.value]
+    return {}
+  }
+
+  /** Public boards for any profile (RLS: visibility=public, or own private).
+   *  Used by the in-app profile peek; the SSR public page uses the API snapshot. */
+  async function loadPublicBoards(profileId: string): Promise<{
+    boards: Array<{ board: ProfileBoard, items: ProfileBoardItem[] }>
+    error?: string
+  }> {
+    const { data, error: err } = await supabase
+      .from('profile_boards')
+      .select('*')
+      .eq('profile_id', profileId)
+      .eq('visibility', 'public')
+      .order('is_featured', { ascending: false })
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true })
+    if (err) return { boards: [], error: message(err, 'Could not load boards') }
+    const list = data ?? []
+    if (!list.length) return { boards: [] }
+    const { data: items, error: itemsErr } = await supabase
+      .from('profile_board_items')
+      .select('*')
+      .in('board_id', list.map((board) => board.id))
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true })
+    if (itemsErr) return { boards: [], error: message(itemsErr, 'Could not load board items') }
+    const byBoard = new Map<string, ProfileBoardItem[]>()
+    for (const item of items ?? []) {
+      const parsed = parseItem(item)
+      const bucket = byBoard.get(item.board_id) ?? []
+      bucket.push(parsed)
+      byBoard.set(item.board_id, bucket)
+    }
+    return {
+      boards: list.map((board) => ({ board, items: byBoard.get(board.id) ?? [] }))
+    }
   }
 
   async function deleteBoard(board: ProfileBoard): Promise<{ error?: string }> {
@@ -485,6 +560,8 @@ export function useProfileBoards() {
     createBoard,
     renameBoard,
     setVisibility,
+    setFeatured,
+    loadPublicBoards,
     deleteBoard,
     addWidgetItem,
     addMediaItem,

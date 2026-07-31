@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 
 const { connectMock, queryMock, endMock, ClientMock, getLastConfig } = vi.hoisted(() => {
   const connectMock = vi.fn(async () => {})
-  const queryMock = vi.fn(async () => ({ rows: [] }))
+  const queryMock = vi.fn(async (..._args: any[]) => ({ rows: [] }))
   const endMock = vi.fn(async () => {})
   let lastConfig: Record<string, unknown> | undefined
   const ClientMock = vi.fn(function (config: Record<string, unknown>) {
@@ -27,7 +27,7 @@ const { connectMock, queryMock, endMock, ClientMock, getLastConfig } = vi.hoiste
 
 vi.mock('pg', () => ({ Client: ClientMock, default: { Client: ClientMock } }))
 
-const fetchMock = vi.fn()
+const fetchMock = vi.fn<(...args: any[]) => any>()
 
 beforeAll(() => {
   ;(globalThis as Record<string, unknown>).$fetch = fetchMock

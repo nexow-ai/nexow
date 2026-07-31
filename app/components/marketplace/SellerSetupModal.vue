@@ -15,13 +15,18 @@
 // checkbox it proves the holder of the payout key agreed to be paid at it, which is
 // exactly the claim being made.
 //
+// On a phone there is no extension to sign with, so the wallet row hands the session
+// over to Phantom's own browser and the terms get signed there. That is a real
+// difference from what this screen used to do, which was disable the Sign button and
+// offer an install link for software a phone browser could never have talked to.
+//
 // Mounted ONCE at the app root, not inside whatever asked for it. Two reasons: the
 // same setup is reached from more than one surface, and it has to survive the
 // dialog that opened it being closed mid-signature (a wallet popup takes as long as
 // it takes). The outcome travels back through `lastAccepted` rather than an event,
 // so the asking surface never has to be this one's parent.
 import { TERMS_VERSION, termsMessage } from '~/composables/marketplace/useSellerSetup'
-import { shortAddress } from '~/marketplace/usdc'
+import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
 const wallet = useSolanaWallet()
@@ -30,8 +35,26 @@ const seller = useSellerSetup()
 const address = computed(() => wallet.address.value ?? '')
 const showMessage = ref(false)
 
+/** A signer is reachable: a provider in this browser, or the Phantom app a tap away. */
+const canSign = computed(() => wallet.installed.value || wallet.canLink.value)
+
 /** The four facts, in the order they matter to someone about to charge money. */
 const TERMS = ['direct', 'noCut', 'final', 'public'] as const
+
+// This component is mounted at the app root for the whole session, which makes it the
+// right place to catch a signature that was made in the Phantom app: the reply lands
+// on a cold page load, long after whatever dialog asked for it has gone.
+//
+// A success closes this dialog, so it has to say so out loud — someone who has just
+// approved a signature in another app and been dropped back on a page that looks
+// unchanged has no way to know it worked.
+onMounted(async () => {
+  // 'connected' reopens this dialog on the step that is now possible and says so
+  // there, so it needs no toast of its own.
+  if (await seller.resumeFromLink() === 'accepted') {
+    notify({ level: 'success', title: t('marketplace.seller.accepted') })
+  }
+})
 
 async function onAccept() {
   await seller.accept()
@@ -71,48 +94,15 @@ async function onAccept() {
           </li>
         </ul>
 
-        <!-- The wallet that will be paid. -->
-        <div class="flex flex-col gap-2 rounded-lg border border-default bg-elevated/30 p-2.5">
-          <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-wallet" class="size-4 shrink-0 text-muted" />
-            <div class="min-w-0 flex-1">
-              <p class="text-[11px] font-medium text-muted">{{ t('marketplace.seller.walletLabel') }}</p>
-              <p class="truncate font-mono text-[12px] text-highlighted">
-                {{ address ? shortAddress(address, 8, 8) : t('marketplace.buy.notConnected') }}
-              </p>
-            </div>
-            <UButton
-              v-if="!wallet.installed.value"
-              :to="wallet.installUrl"
-              target="_blank"
-              :label="t('marketplace.buy.getPhantom')"
-              icon="i-lucide-external-link"
-              color="primary"
-              variant="soft"
-              size="xs"
-            />
-            <UButton
-              v-else-if="!address"
-              :label="t('marketplace.buy.connect')"
-              icon="i-lucide-link"
-              color="primary"
-              variant="soft"
-              size="xs"
-              :loading="wallet.connecting.value"
-              @click="wallet.connect()"
-            />
-            <UButton
-              v-else
-              :label="t('marketplace.buy.change')"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              :disabled="seller.working.value"
-              @click="wallet.disconnect()"
-            />
-          </div>
-          <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.seller.walletHint') }}</p>
-        </div>
+        <!-- The wallet that will be paid. One control, which knows whether to
+             connect, hand off to Phantom's app or offer the extension. -->
+        <MarketplaceWalletRow
+          :label="t('marketplace.seller.walletLabel')"
+          :lead="8"
+          :tail="8"
+          :disabled="seller.working.value"
+          :hint="address ? t('marketplace.seller.walletHint') : undefined"
+        />
 
         <!-- Nothing is signed blind: the exact text is one click away. -->
         <div v-if="address" class="flex flex-col gap-1.5">
@@ -153,12 +143,22 @@ async function onAccept() {
           :disabled="seller.working.value"
           @click="seller.close()"
         />
+        <!-- Nothing here can sign and nothing can be reached that would, so the only
+             honest primary action is the one that gets a signer: the extension on a
+             desktop, the Phantom app on a phone. A disabled Sign button with no way
+             to un-disable it is how this screen used to end on mobile. -->
+        <MarketplaceWalletButton
+          v-if="!canSign"
+          size="md"
+          variant="solid"
+          :allow-change="false"
+        />
         <UButton
+          v-else
           :label="t('marketplace.seller.sign')"
           icon="i-lucide-pen-line"
           color="primary"
           :loading="seller.working.value"
-          :disabled="!wallet.installed.value"
           @click="onAccept"
         />
       </div>

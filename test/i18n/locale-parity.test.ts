@@ -95,7 +95,7 @@ function staticI18nKeys(): Map<string, string[]> {
     const source = readFileSync(path, 'utf-8')
 
     for (const match of source.matchAll(STATIC_I18N_CALL_RE)) {
-      const key = match[2]
+      const key = match[2]!
       const file = relative(process.cwd(), path)
       refs.set(key, [...(refs.get(key) ?? []), file])
     }
@@ -110,7 +110,7 @@ describe('i18n locale parity', () => {
     codes.map((code) => [code, mergeLocale(code) as Json])
   )
   const keysByCode = Object.fromEntries(
-    codes.map((code) => [code, leafKeys(messagesByCode[code]).sort()])
+    codes.map((code) => [code, leafKeys(messagesByCode[code]!).sort()])
   )
 
   it('keeps every locale file declared in the manifest', () => {
@@ -161,8 +161,7 @@ describe('i18n locale parity', () => {
     const enKeys = keysByCode.en ?? []
 
     for (const code of codes.filter((locale) => locale !== 'en')) {
-      const localeKeys = keysByCode[code]
-
+      const localeKeys = keysByCode[code]!
       expect(
         enKeys.filter((key) => !localeKeys.includes(key)),
         `${code} is missing keys from en`
@@ -179,7 +178,7 @@ describe('i18n locale parity', () => {
     const refsByKey = staticI18nKeys()
 
     for (const code of codes) {
-      const messages = messagesByCode[code]
+      const messages = messagesByCode[code]!
       const missing = [...refsByKey.entries()]
         .filter(([key]) => !hasKey(messages, key))
         .map(([key, refs]) => `${key} <- ${refs[0]}`)

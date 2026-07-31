@@ -124,7 +124,10 @@ vi.mock('~/backup/recovery', () => ({
 vi.mock('~/composables/account/rehydrateWorkspace', () => ({
   rehydrateWorkspace: vi.fn(async () => {})
 }))
-vi.mock('~/utils/notify', () => ({ notify: vi.fn() }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: vi.fn()
+}))
 vi.mock('~/composables/account/useAuthModal', () => ({
   useAuthModal: () => ({ openAuth: h.openAuth })
 }))

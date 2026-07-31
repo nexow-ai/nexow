@@ -12,6 +12,7 @@ import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
 } from '~/composables/account/useProfilePostInteractions'
+import type { BoardWithItems, ProfileBoard, ProfileBoardItem } from '~/types/boards'
 import type { ProfileFeedPost, PublicProfile } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -210,6 +211,26 @@ const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned
 const regularPosts = computed(() => feed.posts.value.filter((post) => !post.pinned_at))
 let countsRequestSeq = 0
 
+// Public moodboards for the in-app peek (Community panel). Only shown when the
+// peeked profile has at least one public board — mirrors the public page Boards
+// tab. BoardPickerModal lives on CommunityPanel; do not remount it here.
+const boardsStore = useProfileBoards()
+const peekBoards = ref<Array<{ board: ProfileBoard, items: ProfileBoardItem[] }>>([])
+const peekActiveBoardId = ref<string | null>(null)
+const peekActiveBoard = computed(() =>
+  peekBoards.value.find((entry) => entry.board.id === peekActiveBoardId.value)
+  ?? peekBoards.value.find((entry) => entry.board.is_featured)
+  ?? peekBoards.value[0]
+  ?? null
+)
+
+async function loadPeekBoards(profileId: string) {
+  const { boards } = await boardsStore.loadPublicBoards(profileId)
+  peekBoards.value = boards
+  const featured = boards.find((entry) => entry.board.is_featured)
+  peekActiveBoardId.value = featured?.board.id ?? boards[0]?.board.id ?? null
+}
+
 // --- connect ----------------------------------------------------------------
 // This component is also the dashboard's profile peek, which is where an in-app
 // user actually meets someone. Without a Connect button here the only way to ask
@@ -309,10 +330,13 @@ watch(
     if (!profileId) {
       countsRequestSeq++
       profileCounts.value = { posts: 0, followers: 0, following: 0 }
+      peekBoards.value = []
+      peekActiveBoardId.value = null
       return
     }
     profileCounts.value = null
     void loadProfileCounts(profileId)
+    if (!props.editable && !props.heroOnly) void loadPeekBoards(profileId)
   },
   { immediate: true }
 )
@@ -749,6 +773,32 @@ async function setPinned(post: ProfileFeedPost, pinned: boolean) {
             </template>
           </div>
         </div>
+      </section>
+
+      <section v-if="!heroOnly && !editable && peekBoards.length" class="flex flex-col gap-2">
+        <div class="flex items-center gap-1.5">
+          <UIcon name="i-lucide-layout-dashboard" class="size-3.5 text-primary" />
+          <h2 class="text-sm font-semibold text-highlighted">{{ $t('account.profile.hero.tabs.boards') }}</h2>
+        </div>
+        <div v-if="peekBoards.length > 1" class="flex flex-wrap items-center gap-1.5">
+          <UButton
+            v-for="entry in peekBoards"
+            :key="entry.board.id"
+            size="xs"
+            :color="peekActiveBoard?.board.id === entry.board.id ? 'primary' : 'neutral'"
+            :variant="peekActiveBoard?.board.id === entry.board.id ? 'soft' : 'ghost'"
+            :label="entry.board.title"
+            :icon="entry.board.is_featured ? 'i-lucide-star' : undefined"
+            @click="peekActiveBoardId = entry.board.id"
+          />
+        </div>
+        <CommunityBoardView
+          v-if="peekActiveBoard"
+          :key="peekActiveBoard.board.id"
+          :board="peekActiveBoard.board"
+          :items="peekActiveBoard.items"
+          class="overflow-hidden rounded-lg border border-default"
+        />
       </section>
 
       <section v-if="!heroOnly && pinnedPosts.length" class="flex flex-col gap-2">

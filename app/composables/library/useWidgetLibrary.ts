@@ -19,6 +19,8 @@ import {
   type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
+import type { WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
@@ -91,6 +93,11 @@ export function useWidgetLibrary() {
     activeVersionId: string | null,
     meta?: WidgetMeta,
     chat?: WidgetChatMessage[],
+    /** The widget's identity and inherited commits. Archiving must carry them or a
+     *  close → redeploy round trip would strip a widget of its whole ancestry — and
+     *  of the id that makes its chat findable again after a reinstall. */
+    lineage?: WidgetLineage,
+    ancestry?: PublicCommit[],
     /** Provenance carried from the live record (marketplace install / feed import),
      *  so republishing the archived entry continues the lineage. */
     origin?: AssetOrigin
@@ -109,7 +116,7 @@ export function useWidgetLibrary() {
       ? null
       : current.find((e) => e.versions.length && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
     if (!entry) {
-      entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, origin })
+      entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin })
     } else if (origin && !entry.origin) {
       // The dedupe matched an entry saved before provenance travelled this path
       // (or by an unstamped duplicate): attach it rather than losing the credit.
@@ -124,7 +131,7 @@ export function useWidgetLibrary() {
   async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
     const rec = await getWidgetRecord(widgetId)
     if (!rec) return null
-    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, undefined, rec.origin)
+    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, undefined, rec.lineage, rec.ancestry, rec.origin)
   }
 
   /**
@@ -141,7 +148,16 @@ export function useWidgetLibrary() {
   async function archiveWidget(widget: { id: string; title: string }) {
     const rec = await getWidgetRecord(widget.id)
     if (rec && (rec.versions.length || rec.chat?.length)) {
-      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.origin)
+      const entry = await snapshotToLibrary(
+        widget.title,
+        rec.versions,
+        rec.activeVersionId,
+        rec.meta,
+        rec.chat,
+        rec.lineage,
+        rec.ancestry,
+        rec.origin
+      )
       if (entry) await copyThumbnail(widget.id, entry.id)
     }
     await deleteWidgetRecord(widget.id)
@@ -189,7 +205,7 @@ export function useWidgetLibrary() {
         || firstAsk?.slice(0, 60)
         || rec.versions[0]?.prompt?.slice(0, 60)
         || 'Widget'
-      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.origin)
+      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin)
       if (!entry) continue
       await copyThumbnail(id, entry.id).catch(() => {})
       await deleteWidgetRecord(id)

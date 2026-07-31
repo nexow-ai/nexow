@@ -9,6 +9,11 @@
 // the app — bot/agent alerts, community notifications, DMs — so the icon can
 // never disagree with the dock. One source, three renderers.
 
+/** Once per app load — shared across useAppBadge() calls so the native plugin
+ *  and a later component cannot each attach their own unread watcher. */
+let bound = false
+let stopSync: (() => void) | null = null
+
 export function useAppBadge() {
   const badgeEnabled = usePersistedBooleanState('nexow-app-badge', true)
   const { isSupported } = useNativeCapabilities()
@@ -16,8 +21,6 @@ export function useAppBadge() {
   const badgeSupported = computed(() => isSupported('badge'))
   /** Last value we pushed to the OS — so the manager only writes on change. */
   const badgeCount = useState<number>('native-badge-count', () => 0)
-
-  let bound = false
 
   async function setBadge(count: number): Promise<void> {
     if (!import.meta.client || !badgeSupported.value) return
@@ -56,7 +59,7 @@ export function useAppBadge() {
       + dmGroups.unreadGroupCount.value
     )
 
-    watch(
+    stopSync = watch(
       [total, badgeEnabled, badgeSupported],
       ([count, enabled]) => { void setBadge(enabled ? count : 0) },
       { immediate: true }
@@ -64,4 +67,12 @@ export function useAppBadge() {
   }
 
   return { badgeEnabled, badgeSupported, badgeCount, setBadge, clearBadge, startAppBadgeSync }
+}
+
+/** Drop the once-per-load latch so a suite can re-bind after the native plugin
+ *  already started sync at Nuxt boot. Production never calls this. */
+export function resetAppBadgeSyncForTests(): void {
+  stopSync?.()
+  stopSync = null
+  bound = false
 }

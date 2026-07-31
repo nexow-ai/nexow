@@ -19,19 +19,23 @@ under the same label and the same share-arrow icon:
 | `agent` | Agents panel → footer → **Share** |
 | `theme` | Themes panel → My themes → a theme's menu |
 
-The dialog asks four questions, in the order people actually ask them:
+The dialog asks five questions, in the order people actually ask them:
 
-1. **Where does it go?** Always listed in the Marketplace. The community-feed
+1. **How much of it?** Widgets only — see [Publish scope](#publish-scope-widgets).
+   The active version alone (the default) or the whole build history, and whether
+   the conversation goes with the code. First, because it is the only question about
+   the *thing*; everything below it is about the listing.
+2. **Where does it go?** Always listed in the Marketplace. The community-feed
    announcement is a separate, opt-in act — and the dialog says *why* when the feed
    isn't available (bots/agents/themes have no feed card; paid listings skip it
    because a feed attachment installs in one tap, which is the wrong affordance for
    something people pay for). It never promises a post the server will silently drop.
-2. **What does it cost?** Free (default) or a USDC price. Choosing *Paid* for the
+3. **What does it cost?** Free (default) or a USDC price. Choosing *Paid* for the
    first time opens the [seller terms](#setting-up-to-sell); after that it reveals
    the payout wallet, because a price with nowhere to send the money is refused
    server-side — better to make it part of the same step than a later surprise.
-3. **How is it found?** Description, category, **subcategory**, tags.
-4. **How does it look?** Screenshots and a demo clip, by link — the gallery the
+4. **How is it found?** Description, category, **subcategory**, tags.
+5. **How does it look?** Screenshots and a demo clip, by link — the gallery the
    [listing page](#a-listing-is-a-page) leads with. Up to 8; the first is the cover.
 
 …and then it **stops and asks**. Publishing is append-only and public, the lineage
@@ -56,7 +60,7 @@ private parts, and the SQL sanitizer independently refuses to store them.
 
 | Kind | Travels | Never travels |
 | --- | --- | --- |
-| `widget` | the active version's code | prompts, chat history, older versions |
+| `widget` | the active version's code — plus older versions and/or the conversation, [if the author says so](#publish-scope-widgets) | token spend, AI mode, attachments, reasoning traces |
 | `screen` / `workspace` | geometry, widget code, links | prompts, chat history |
 | `bot` | processor, public source, params, schedule | connection ids, wallet addresses, webhook/db sinks |
 | `agent` | model, instructions, skills, tool grants, cadence, notes | cloud connection ids, the agent's memory, unattended-trading consent |
@@ -66,6 +70,46 @@ Installed bots arrive **paused**; installed agents arrive **undeployed** with th
 grants intact but no connections behind them; installed themes are added to the
 library but **never auto-applied**. In each case the first run is something the new
 owner chose.
+
+### Publish scope (widgets)
+
+A widget is the one kind with a *history*: a rail of versions, and the conversation
+that argued them into shape. The default is still the narrow one — the active
+version's code, nothing anyone typed — and it is what every listing published before
+this existed still means. But an author teaching with their work can now send more,
+by ticking it:
+
+| Switch | Off (default) | On |
+| --- | --- | --- |
+| Versions | the active version's code only | every version's code, oldest first, capped at 40 (the oldest are dropped, never the head) |
+| Conversation | no chat, prompts blanked | the build thread **and** the prompt on each version |
+
+The prompt and the transcript are deliberately **one** switch. A prompt *is* what the
+author typed; blanking it while publishing the thread would be a distinction with no
+difference to whoever reads it.
+
+Both halves of the boundary enforce this:
+
+* **Author-side**, `publishWidgetArtifact()` (`app/utils/community/widgetArtifact.ts`)
+  projects the payload *before it is uploaded*, so what wasn't ticked never leaves the
+  device.
+* **Server-side**, `sanitize_widget_artifact` (migration `0098`) rebuilds the payload
+  from a whitelist, reading the author's answer out of `scope` on the payload. Token
+  spend, AI mode, attachment metadata, reasoning traces, lint output and streaming
+  state have no route out whatever the client sends and whichever switch is on.
+
+Two properties matter more than the feature:
+
+* **Absent scope means the old answer.** Migration `0065` re-sanitizes artifacts at
+  rest through an insert trigger and backfilled every existing row, so a change of
+  default would have retroactively published thousands of prompts nobody offered.
+* **Sanitizing is idempotent.** `scope` is echoed into the output rather than
+  consumed, so the second pass over an already-sanitized payload can see what the
+  first one was told and does not erode it.
+
+An installed copy gets what was published: the whole rail lands in the version list,
+and a published conversation is restored as the widget's thread — so someone can read
+how it was built and carry on from there.
 
 ## Paid listings
 
@@ -133,6 +177,15 @@ offers **Finish purchase** instead of asking for money again. Settlement also
 accepts an order whose one-hour window lapsed mid-payment — the money is on the
 chain, and refusing to deliver over a timer would be taking it for nothing.
 
+That only helps somebody who knows to go back to the exact listing, though, which is
+a fine plan for whoever wrote the code and no plan at all for a buyer — so
+**`MarketplacePendingPayments`** names any stranded receipt at the top of the
+catalogue, above the shelf tabs, and one tap reopens the listing it belongs to.
+Mobile is what made that necessary rather than tidy: a deep-link payment leaves the
+browser entirely and returns on a cold load, so an interrupted trip could otherwise
+leave money spent with no thread back to it. Receipts expire after 30 days on their
+own, so the banner cannot become permanent furniture.
+
 ### Repricing and re-dressing
 
 Price, payout address, media and subcategory are the only columns an author may
@@ -153,6 +206,113 @@ all flip from **Buy** to **Install** without a poll or a refresh.
 each opening a websocket would be a dozen websockets), and the checkout also marks
 its own settlement locally so the surface behind it updates without waiting for the
 round trip.
+
+## Connecting a wallet
+
+Four surfaces need a wallet — the checkout (*paying from*), the seller terms
+(*payout wallet*), the share dialog (*paid to*) and repricing — and they all go
+through **one** control, `MarketplaceWalletRow` / `MarketplaceWalletButton`, which
+knows the four situations a viewer can be in:
+
+| Situation | What is offered |
+| --- | --- |
+| connected | **Change** — hand it back, pick another account |
+| provider injected | **Connect Phantom** — one click, nothing to type |
+| phone, no provider | **Connect Phantom** — same button, reaches the app (below) |
+| desktop, no provider | **Get Phantom** — install the extension |
+
+A phone deliberately gets the *same label and the same button* as a desktop:
+connecting is the same act, and `wallet.connect()` already knows whether it has a
+provider to call or an app to leave for. Anything that pays or signs must gate on
+**`installed || canLink`**, never on `installed` alone — that is exactly what left
+every phone looking at a permanently disabled *Pay*.
+
+Connecting is the path; **typing an address is the escape hatch**, folded behind
+*Enter an address by hand* in the share and reprice dialogs. It still exists — a
+hardware wallet, a treasury or someone else's address cannot be connected from this
+browser — but a hand-typed payout address is the one field here where a typo
+silently redirects every future sale, so it is not what the dialog puts in front of
+you.
+
+### Mobile
+
+**No phone browser can inject a wallet provider.** Extensions do not exist on iOS or
+Android, so "install Phantom" is advice that leads nowhere: the app installs and the
+page still cannot talk to it. The marketplace used to end there on every phone — a
+disabled *Pay* button and a link to a Chrome extension store.
+
+There are two ways through, and both ship.
+
+#### 1 · The deep link (the default)
+
+`app/marketplace/phantomLink.ts` speaks Phantom's universal-link protocol, so the
+phone's **own** browser keeps its tabs and its Nexow session:
+
+```
+this app → phantom.app/ul/v1/<connect | signAndSendTransaction | signMessage>
+                              ?dapp_encryption_public_key&nonce&payload&redirect_link
+        ← redirect_link?phantom=<action>&nonce&data      (encrypted answer)
+```
+
+The payload is encrypted with x25519-xsalsa20-poly1305 (NaCl `box`, via `tweetnacl`)
+between a keypair this browser generates and one Phantom returns on connect — not
+optional and not ours to choose, because a query string travels through the OS,
+browser history and anything watching the redirect, and one of its fields is the
+session token. That x25519 secret is **not** a spending key and cannot sign
+anything, which is why `localStorage` is the right home for it: it has to outlive a
+full page load, and that *is* the mechanism.
+
+Everything else follows from one fact: **the app is not running for the middle
+step.** So whatever must survive is on disk before we leave —
+
+- `rememberIntent` / `takeIntent` — *why* we left. Phantom returns a signature and no
+  idea what it was for; without this, a page coming back from a payment knows money
+  moved and not which order it settled. Consumed exactly once (a reload must never
+  re-settle), 20-minute TTL.
+- `app/marketplace/receipts.ts` — the signature itself. Lifted out of the checkout
+  composable precisely so `plugins/phantom-link.client.ts` can bank a receipt from a
+  cold load with no dialog, no Supabase client and no component in sight, on the same
+  tick it decrypts. After that the mobile and desktop paths are identical:
+  `checkout.start()` re-quotes the same order, finds the receipt, and settles.
+
+There is no separate mobile state machine, because *"the wallet signed and we haven't
+settled yet"* was already a state this had to survive.
+
+Phantom will not sign anything without a session, so buying (or accepting the terms)
+from a phone that has never linked is **two** trips, not one. The connect intent
+carries `resume: 'pay' | 'terms'`, which is what lets the second trip start by
+itself — the listing page reopens its checkout, the seller dialog reopens on the step
+that is now possible. Without it the first trip ends with someone connected, on a
+page that has forgotten what they were doing.
+
+#### 2 · The browse hand-off (the fallback)
+
+```
+https://phantom.app/ul/browse/<url-encoded current URL>?ref=<url-encoded origin>
+```
+
+Reopens the page inside **Phantom's own in-app browser**, which injects the provider
+exactly as the extension does, after which every function in
+`app/marketplace/solana.ts` runs unchanged. The current URL is carried verbatim and
+every marketplace surface is addressable (`/?market=<asset-id>`), so the buyer lands
+on the listing they left. Its cost is why it is the fallback: Phantom's browser is a
+separate browser with its own storage, so signing in to Nexow happens again inside
+it. Offered as a quiet secondary link under the wallet row, for people who would
+rather browse from inside the wallet — or whose Nexow sign-in already lives there.
+
+### Detection is state, not a snapshot
+
+Whether a wallet is reachable was a `computed` with no reactive dependency: it
+answered once, at the first render of the first surface that asked, and never again.
+A provider that finished injecting a moment later stayed invisible for the rest of
+the session — most sharply inside Phantom's in-app browser, where the provider and
+the page race. It is now `useState` plus `waitForPhantom()`, which polls briefly and
+resolves as soon as one appears.
+
+The wallet's own events (`accountChanged`, `disconnect`) are followed too, because
+neither goes through `connect()`. Without that, switching account in Phantom leaves
+the app naming an address the user has left — as a **payout** address, which is
+money.
 
 ## Setting up to sell
 
@@ -187,6 +347,33 @@ directly" claim is checkable rather than merely stated.
 is the server's, exactly as it is for the catalogue. Unlisted versions still open
 (somebody's link points at them, and they may already own it) and say so.
 
+## An empty shelf is a surface, not an error
+
+A young marketplace is mostly empty shelves, and for a while the empty state is the
+most-seen screen in the panel — six kinds plus the seller's two ledgers. It gets
+treated as a real surface (`MarketplaceEmptyShelf`, `MarketplaceEmptyArt`):
+
+- **Animated art per kind.** Cards stacking for widgets, tiles assembling for
+  screens, a deck shuffling for workspaces, a bot blinking, an agent's tools in
+  orbit, a palette drifting through hue, a price tag on an empty hook, a receipt
+  printing. CSS-only motion; every animation stops under `prefers-reduced-motion`,
+  and the pointer-lean is gated on the same query in JS because a transform written
+  to a style attribute is not something a media query can switch off. The art is a
+  `<button>` — it leans toward the pointer and throws sparks when clicked.
+- **Two states, told apart.** *Filtered* (the shelf has things, this view doesn't)
+  shows the filters themselves, each liftable on its own, plus clear-everything.
+  *Unpublished* (nobody has made one) shows the way to publish THIS kind — the
+  library tab for widgets/screens/workspaces, the Bots/Agents/Themes panel for the
+  rest, since a catalogue panel cannot publish anything itself.
+- **Where else to look.** While a shelf is empty the catalogue probes every other
+  kind under the *current* filters (capped at 9, cached per filter combination) and
+  offers the ones with hits. So searching "binance" on Widgets can answer "2 on
+  Screens" instead of nothing at all, and a bare shelf can say whether the whole
+  marketplace is empty or only this corner.
+
+Loading is card-shaped ghosts rather than a spinner, so the shelf keeps its shape
+while it fills and nothing jumps when the real cards land.
+
 ## Configuration
 
 Everything is optional — the defaults settle on mainnet with Circle's USDC. See
@@ -210,14 +397,23 @@ they cost is paid only by someone actually at checkout.
 
 | Concern | File |
 | --- | --- |
+| What a widget publish actually sends (the scope projection) | `app/utils/community/widgetArtifact.ts` |
 | Money primitives (amounts, addresses, memos) | `app/marketplace/usdc.ts` |
 | Phantom + the USDC transfer | `app/marketplace/solana.ts` |
 | Purchase state machine + stranded-receipt recovery | `app/composables/marketplace/useMarketplaceCheckout.ts` |
 | Wallet, shared by seller and buyer surfaces | `app/composables/marketplace/useSolanaWallet.ts` |
+| The one connect control (four states, both mobile routes) | `app/components/marketplace/WalletButton.vue`, `app/components/marketplace/WalletRow.vue` |
+| Mobile deep link (encryption, intents, return parsing) | `app/marketplace/phantomLink.ts`, `app/plugins/phantom-link.client.ts` |
+| Stranded-payment receipts (written from a cold load) | `app/marketplace/receipts.ts` |
+| Surfacing a stranded payment so it can be finished | `app/components/marketplace/PendingPayments.vue` |
+| Solana / Phantom brand marks | `app/components/ui/SolanaMark.vue`, `app/components/ui/PhantomMark.vue` |
 | On-chain verification | `server/utils/solana.ts`, `server/api/marketplace/confirm.post.ts` |
 | Agent / theme capture + install | `app/marketplace/agentAssets.ts`, `app/marketplace/themeAssets.ts` |
 | Live entitlement (one shared realtime subscription) | `app/composables/marketplace/useEntitlements.ts` |
 | The listing page + its loader | `app/components/marketplace/AssetPage.vue`, `app/composables/marketplace/useMarketItem.ts` |
+| Empty shelves (two states, publish routing) | `app/components/marketplace/EmptyShelf.vue` |
+| The per-kind animated art | `app/components/marketplace/EmptyArt.vue` |
 | Seller terms (message, signature, acceptance) | `app/composables/marketplace/useSellerSetup.ts`, `app/components/marketplace/SellerSetupModal.vue` |
 | Schema, entitlement, locked previews, orders | `supabase/migrations/0081_marketplace_paid_assets.sql` |
 | Media, subcategory, public detail RPC, orders realtime, seller terms | `supabase/migrations/0087_marketplace_listing_pages.sql` |
+| Publish scope: version history + conversation | `supabase/migrations/0102_widget_publish_scope.sql` |

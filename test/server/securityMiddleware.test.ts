@@ -24,6 +24,8 @@ const authState = vi.hoisted(() => ({
 const dbState = vi.hoisted(() => ({
   plan: { plan_key: 'sponsor', subscription_status: 'active' } as Record<string, unknown> | null,
   policy: null as Record<string, unknown> | null,
+  factors: [{ id: 'f1', status: 'verified' }] as Array<Record<string, unknown>>,
+  factorsFail: false,
   fail: false,
   reads: 0
 }))
@@ -34,6 +36,15 @@ vi.mock('#supabase/server', () => ({
 
 vi.mock('~~/server/utils/supabaseService', () => ({
   serviceRoleClient: () => ({
+    auth: {
+      admin: {
+        mfa: {
+          listFactors: async () => (dbState.factorsFail
+            ? { data: null, error: { message: 'gotrue unreachable' } }
+            : { data: { factors: dbState.factors }, error: null })
+        }
+      }
+    },
     from: (table: string) => ({
       select: () => ({
         eq: (_col: string, _v: unknown) => {
@@ -97,6 +108,8 @@ beforeEach(() => {
   authState.user = { sub: 'user-1', aal: 'aal1' }
   dbState.plan = { plan_key: 'sponsor', subscription_status: 'active' }
   dbState.policy = null
+  dbState.factors = [{ id: 'f1', status: 'verified' }]
+  dbState.factorsFail = false
   dbState.fail = false
   dbState.reads = 0
 })
@@ -177,6 +190,29 @@ describe('vault step-up', () => {
         data: { stepUp: 'mfa' }
       })
     }
+  })
+
+  it('tells an account whose factor is GONE to enrol, not to verify', async () => {
+    // The live path that produces this: a recovery code removes the factor while
+    // step-up stays armed. "Verify your authenticator app" is then advice nobody
+    // can follow — the way out is to set a new factor up.
+    dbState.policy = { alerts_enabled: false, allowed_countries: [], require_mfa_for_vault: true }
+    dbState.factors = []
+    await expect(vaultStepUp(request('/api/vault/list'))).rejects.toMatchObject({
+      statusCode: 403,
+      data: { stepUp: 'enrol' }
+    })
+  })
+
+  it('assumes the factor is still there when GoTrue cannot be reached', async () => {
+    // Guessing "enrol" here would tell someone holding a working authenticator to
+    // throw it away. The refusal stands either way; only the advice differs.
+    dbState.policy = { alerts_enabled: false, allowed_countries: [], require_mfa_for_vault: true }
+    dbState.factorsFail = true
+    await expect(vaultStepUp(request('/api/vault/list'))).rejects.toMatchObject({
+      statusCode: 403,
+      data: { stepUp: 'mfa' }
+    })
   })
 
   it('lets a stepped-up session through', async () => {

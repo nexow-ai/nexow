@@ -12,16 +12,58 @@
     "sortRecent": "Recientes",
     "allCategories": "Todos",
     "empty": {
-      "widget": "Ningún widget coincide — prueba otra categoría o búsqueda.",
-      "screen": "Ninguna pantalla coincide — prueba otra categoría o búsqueda.",
-      "workspace": "Ningún espacio coincide — prueba otra categoría o búsqueda.",
-      "bot": "Ningún bot coincide — prueba otra categoría o búsqueda.",
-      "agent": "Ningún agente coincide — prueba otra categoría o búsqueda.",
-      "theme": "Ningún tema coincide — prueba otra categoría o búsqueda."
+      "filteredTitle": "Nada coincide con esos filtros",
+      "filteredBody": "Quita uno y este estante vuelve a llenarse.",
+      "clear": "Quitar filtros",
+      "lift": "Quitar el filtro {name}",
+      "elsewhere": "Estantes que sí tienen algo",
+      "elsewhereMatches": "Coincidencias en otros estantes",
+      "replay": "Reproducir la animación",
+      "widget": {
+        "title": "Aún no hay widgets en este estante",
+        "body": "Crea uno en el lienzo, guárdalo en tu biblioteca y pulsa Compartir — llega aquí con todo su historial de versiones.",
+        "cta": "Publicar un widget"
+      },
+      "screen": {
+        "title": "Aún no hay pantallas publicadas",
+        "body": "Una pantalla viaja entera — cada widget, grupo y enlace de su diseño. Guarda una en tu biblioteca y compártela desde ahí.",
+        "cta": "Publicar una pantalla"
+      },
+      "workspace": {
+        "title": "Aún no hay espacios publicados",
+        "body": "Un espacio son varias pantallas bajo un mismo nombre. Guarda el tuyo en la biblioteca y comparte el conjunto de una vez.",
+        "cta": "Publicar un espacio"
+      },
+      "bot": {
+        "title": "Aún no hay bots publicados",
+        "body": "Un bot viaja como su especificación — procesador, fuente pública y cadencia. Tus conexiones y fuentes privadas nunca salen. Publica uno desde el panel de Bots.",
+        "cta": "Publicar un bot"
+      },
+      "agent": {
+        "title": "Aún no hay agentes publicados",
+        "body": "Un agente comparte sus instrucciones, herramientas y cadencia; su memoria y tus conexiones siguen siendo tuyas. Publica uno desde el panel de Agentes.",
+        "cta": "Publicar un agente"
+      },
+      "theme": {
+        "title": "Aún no hay temas publicados",
+        "body": "Un tema viaja como un aspecto — colores, tipografías, radio, densidad — y nunca se aplica solo a quien lo instala. Publica uno desde el panel de Temas.",
+        "cta": "Publicar un tema"
+      },
+      "listings": {
+        "title": "Aún no has publicado nada",
+        "body": "Publica un widget, pantalla, espacio, bot, agente o tema y aparecerá aquí con sus instalaciones y ganancias.",
+        "cta": "Publicar algo"
+      },
+      "purchases": {
+        "title": "Todavía no has comprado nada",
+        "body": "Lo que compres se desbloquea en cuanto se liquida el pago, y su recibo llega aquí con la transacción.",
+        "cta": "Ver los estantes"
+      }
     },
     "loadMore": "Mostrar más",
+    "loadingShelf": "Cargando el estante…",
     "publish": {
-      "title": "Compartir {name}",
+      "title": "Publicar {name}",
       "summaryScreen": "{widgets} widgets en esta pantalla",
       "summaryWorkspace": "{screens} pantallas · {widgets} widgets",
       "summaryWidget": "Se publica la versión activa de este widget",
@@ -40,10 +82,10 @@
       "bodyPlaceholder": "Nota opcional para el post del feed…",
       "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
       "botPrivacyNote": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de wallet y destinos webhook o de base de datos nunca viajan — quien instala conecta los suyos.",
-      "publish": "Compartir",
-      "publishUpdate": "Compartir actualización",
-      "failed": "No se pudo compartir",
-      "published": "Compartido como v{version}",
+      "publish": "Publicar",
+      "publishUpdate": "Publicar actualización",
+      "failed": "No se pudo publicar",
+      "published": "Publicado como v{version}",
       "whereTitle": "Dónde se publica",
       "priceTitle": "Cuánto cuesta",
       "detailsTitle": "Cómo lo encuentran",
@@ -65,12 +107,12 @@
       "payoutSummary": "{price} por instalación → {address}",
       "connectWallet": "Conectar Phantom",
       "error": {
-        "failed": "No se pudo compartir",
+        "failed": "No se pudo publicar",
         "noWallet": "Añade un monedero de cobro antes de poner un precio",
-        "notSignedIn": "Inicia sesión para compartir"
+        "notSignedIn": "Inicia sesión para publicar"
       },
       "privacy": {
-        "widget": "Los widgets publicados son públicos. Tus prompts y tu historial de chat nunca se incluyen — solo el código de la versión activa.",
+        "widget": "Los widgets publicados son públicos. Solo viaja lo que elegiste arriba — tus demás widgets, tus credenciales y tu cuenta nunca lo hacen.",
         "screen": "Las pantallas publicadas son públicas. Nunca se incluyen credenciales privadas ni historial de chat.",
         "workspace": "Los espacios publicados son públicos. Nunca se incluyen credenciales privadas ni historial de chat.",
         "bot": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de monedero y destinos webhook o de base de datos nunca viajan — quien lo instale pone los suyos.",
@@ -95,8 +137,24 @@
         "permanent": "Las versiones publicadas son permanentes: puedes retirarlas del catálogo, pero nunca editarlas ni borrarlas.",
         "feed": "Se publica un mensaje anunciándolo en el feed de la comunidad.",
         "credit": "Se acredita como una versión del trabajo de {'@'}{name}.",
-        "noEscrow": "Los pagos se liquidan en Solana, de cartera a cartera. No hay depósito en garantía ni botón de reembolso."
-      }
+        "noEscrow": "Los pagos se liquidan en Solana, de cartera a cartera. No hay depósito en garantía ni botón de reembolso.",
+        "versionsLatest": "Solo viaja el código de la versión activa.",
+        "versionsAll": "Viajan las {n} versiones — el historial completo queda instalable.",
+        "chat": "La conversación viaja con él: {n} mensajes, públicos y permanentes."
+      },
+      "scope": {
+        "title": "Cuánto viaja con él",
+        "latest": "Última versión",
+        "all": "Todas las versiones",
+        "latestHint": "Solo la versión que está en marcha. Quien lo instale parte de un punto limpio.",
+        "allHint": "Las {n} versiones, de la más antigua a la más nueva — quien lo instale recibe todo el historial para leerlo y volver atrás.",
+        "chat": "Publicar la conversación ({n} mensajes)",
+        "chatHint": "Las indicaciones y respuestas que construyeron este widget, para que se vea cómo se hizo — y se pueda continuar desde ahí.",
+        "chatWarn": "Tus palabras pasan a ser públicas y permanentes. Revisa el hilo por si hay algo personal antes de publicar."
+      },
+      "summaryWidgetAll": "Publica las {n} versiones de este widget",
+      "summaryWidgetChat": "Publica la versión activa de este widget y la conversación",
+      "summaryWidgetAllChat": "Publica las {n} versiones y la conversación"
     },
     "history": {
       "title": "Historial del activo",
@@ -147,6 +205,31 @@
     "themeContents": "Tema de apariencia",
     "themeAdded": "Tema añadido a tu biblioteca — aplícalo desde el panel de Temas",
     "themeAddFailed": "No se pudo añadir ese tema — puede que hayas llegado al límite",
+    "pending": {
+      "title": "Compra sin finalizar: {title}",
+      "body": "Tu pago está firmado y guardado ({signature}) — finalízalo para desbloquear el activo. No se te cobrará dos veces.",
+      "unnamed": "un activo"
+    },
+    "wallet": {
+      "connect": "Conectar Phantom",
+      "connectHint": "Un clic. Nexow solo lee tu dirección pública.",
+      "change": "Cambiar",
+      "getPhantom": "Instalar Phantom",
+      "installHint": "Phantom es un monedero de Solana gratuito para Chrome, Firefox, Edge y Brave. Se configura en un minuto.",
+      "linkHint": "Abre la app de Phantom para aprobar y te devuelve aquí al momento.",
+      "openInPhantom": "Abrir en el navegador de Phantom",
+      "openInPhantomHint": "Es otro navegador — allí volverás a iniciar sesión en Nexow.",
+      "notConnected": "Sin monedero conectado",
+      "viewOnExplorer": "Ver esta dirección en Solscan",
+      "network": "USDC en Solana",
+      "manual": "Escribir una dirección a mano",
+      "manualHint": "Solo si tus ventas deben cobrarse en un monedero distinto del que puedes conectar aquí.",
+      "errors": {
+        "failed": "No se pudo acceder a tu monedero. Inténtalo de nuevo.",
+        "noWallet": "No se encontró un monedero de Solana en este navegador.",
+        "rejected": "Cerraste el monedero sin conectar."
+      }
+    },
     "buy": {
       "title": "Completa tu compra",
       "by": "de {'@'}{name}",
@@ -198,9 +281,6 @@
       "earned": "Ganado",
       "sales": "Ventas",
       "installs": "Instalaciones",
-      "noListings": "Aún no has compartido nada",
-      "noListingsHint": "Comparte un widget, pantalla, espacio, bot, agente o tema y aparecerá aquí con sus instalaciones y ganancias.",
-      "noPurchases": "Todavía no has comprado nada.",
       "unlisted": "Oculto",
       "unlist": "Ocultar",
       "relist": "Volver a publicar",
@@ -237,7 +317,10 @@
         "schedule": "Se ejecuta",
         "model": "Modelo",
         "cadence": "Se ejecuta"
-      }
+      },
+      "isFork": "Bifurcado de otro widget",
+      "forkCount": "{n} han construido sobre esto",
+      "activity": "Actividad"
     },
     "seller": {
       "title": "Configurar la venta",
@@ -245,6 +328,7 @@
       "needed": "Firma primero las condiciones de venta",
       "neededHint": "Es un momento y solo ocurre una vez.",
       "setUp": "Configurar",
+      "accepted": "Ya puedes vender — pon precio a lo que publiques.",
       "sign": "Firmar con Phantom",
       "showMessage": "Ver qué estás firmando",
       "walletLabel": "Cartera de cobro",
@@ -274,6 +358,36 @@
         "notSignedIn": "Inicia sesión para vender.",
         "failed": "No se pudo registrar. Inténtalo de nuevo."
       }
+    },
+    "activity": {
+      "published": "publicó",
+      "installed": "instaló",
+      "forked": "bifurcó",
+      "from": "de",
+      "empty": "Aquí todavía no ha pasado nada.",
+      "untitled": "Sin título",
+      "live": "En vivo"
+    },
+    "social": {
+      "viewsHint": "Personas que han visto esta publicación",
+      "installsHint": "Veces que se ha instalado",
+      "viewingNow": "{count} viéndolo ahora"
+    },
+    "lineage": {
+      "title": "Linaje de este widget",
+      "blurb": "Cada versión que este widget ha publicado, y todo lo que alguien ha bifurcado a partir de él.",
+      "loading": "Cargando…",
+      "versions": "{n} versiones",
+      "forks": "{n} bifurcaciones",
+      "empty": "Todavía no se ha publicado nada de este linaje."
+    },
+    "room": {
+      "title": "En la sala",
+      "alone": "Eres la única persona aquí",
+      "empty": "Todavía nadie ha dicho nada.",
+      "placeholder": "Di algo…",
+      "signIn": "Inicia sesión para escribir",
+      "send": "Enviar"
     }
   }
 }

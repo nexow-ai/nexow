@@ -54,6 +54,7 @@ function board(over: Partial<ProfileBoard> = {}): ProfileBoard {
     visibility: 'public',
     position: 0,
     cover_url: null,
+    is_featured: false,
     created_at: '2026-07-01T00:00:00Z',
     updated_at: '2026-07-01T00:00:00Z',
     ...over
@@ -116,6 +117,7 @@ describe('CommunityBoardView', () => {
     expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Remove from board"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Board options"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Feature on profile"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Add widget')
   })
 

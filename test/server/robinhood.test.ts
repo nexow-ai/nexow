@@ -30,10 +30,15 @@ describe('robinhoodAuthMessage', () => {
   })
 })
 
+/** node:crypto accepts a KeyObject here, but the @types/node overloads this
+ *  project resolves list only the binary/JWK inputs. */
+const publicKeyOf = (key: ReturnType<typeof robinhoodPrivateKey>) =>
+  createPublicKey(key as unknown as Parameters<typeof createPublicKey>[0])
+
 describe('robinhoodPrivateKey', () => {
   it('builds the same key from the 32-byte seed and the 64-byte nacl form', () => {
-    const a = createPublicKey(robinhoodPrivateKey(SEED_B64)).export({ format: 'der', type: 'spki' })
-    const b = createPublicKey(robinhoodPrivateKey(NACL64_B64)).export({ format: 'der', type: 'spki' })
+    const a = publicKeyOf(robinhoodPrivateKey(SEED_B64)).export({ format: 'der', type: 'spki' })
+    const b = publicKeyOf(robinhoodPrivateKey(NACL64_B64)).export({ format: 'der', type: 'spki' })
     expect(Buffer.compare(a as Buffer, b as Buffer)).toBe(0)
   })
 
@@ -50,7 +55,7 @@ describe('robinhoodSign', () => {
 
   it('verifies against the public key derived from the same seed', () => {
     const sig = Buffer.from(robinhoodSign(SEED_B64, MESSAGE), 'base64')
-    const pub = createPublicKey(robinhoodPrivateKey(SEED_B64))
+    const pub = publicKeyOf(robinhoodPrivateKey(SEED_B64))
     expect(verify(null, Buffer.from(MESSAGE, 'utf8'), pub, sig)).toBe(true)
     // A tampered message must NOT verify.
     expect(verify(null, Buffer.from(`${MESSAGE}x`, 'utf8'), pub, sig)).toBe(false)

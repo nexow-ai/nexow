@@ -4,12 +4,15 @@
 
 import { describe, it, expect } from 'vitest'
 import { nextTick } from 'vue'
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ConnectionsCatalog from '~/components/connections/ConnectionsCatalog.vue'
 import { filterCatalog, type ConnectionsTab } from '~/connections/connectionCatalog'
 
-type Wrapper = Awaited<ReturnType<typeof mountSuspended>>
+// VueWrapper, not `Awaited<ReturnType<typeof mountSuspended>>`: mountSuspended is
+// generic, so naming it without a type argument resolves the wrapper to `any` and
+// every findAll callback below silently becomes an implicit-any parameter.
+type Wrapper = VueWrapper
 
 async function mount(tab: ConnectionsTab): Promise<Wrapper> {
   const wrapper = await mountSuspended(ConnectionsCatalog, { props: { tab } })

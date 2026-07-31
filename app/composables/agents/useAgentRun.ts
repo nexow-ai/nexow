@@ -25,6 +25,7 @@ import {
 } from '~/agents/runContract'
 import { AGENT_DEPLOY_MAX_ROUNDS, noGrants, normalizeToolGrants, type AgentToolsConfig } from '~/agents/deployContract'
 import { agentClientTools, agentServerTools, makeAgentExecutor } from '~/agents/agentTools'
+import { abortAgentRun, clearAgentRunController, setAgentRunController } from '~/agents/runControllers'
 import { runCopilotAgentLoop, type AnthropicLike, type LoopEvent } from '~/copilot/copilotAgentLoop'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { makeCopilotExecutor } from '~/copilot/copilotTools'
@@ -44,9 +45,8 @@ export type AgentRunStatus = 'idle' | 'streaming' | 'error'
 /** Cap on a tool result stored in the timeline / test-run record. */
 const EVENT_RESULT_MAX_CHARS = 1000
 
-/** Per-agent AbortControllers. Kept at module scope (not in useState) because an
- *  AbortController is neither serializable nor something to make reactive. */
-const controllers = new Map<string, AbortController>()
+// Per-agent AbortControllers live in ~/agents/runControllers so App Lock can stop
+// every run without importing this module (and with it the whole agent runtime).
 
 function uid(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -188,7 +188,7 @@ export function useAgentRun() {
     const cfg = agentRunToolsConfig(agent)
     const memoryOn = !!agent.spec.harness.memory?.enabled
     const controller = new AbortController()
-    controllers.set(agent.id, controller)
+    setAgentRunController(agent.id, controller)
 
     // ── LoopEvent → timeline sink (mutate live event objects in place; Vue deep
     // reactivity keeps delta painting cheap). ──
@@ -343,13 +343,13 @@ export function useAgentRun() {
         void recordUsage({ kind: 'agent', mode: mode.value, model, label: body, usage })
       }
     } finally {
-      controllers.delete(agent.id)
+      clearAgentRunController(agent.id)
     }
   }
 
   /** Cancel the in-flight turn for one agent. */
   function stop(id: string): void {
-    controllers.get(id)?.abort()
+    abortAgentRun(id)
   }
 
   /** Wipe an agent's transcript (and cancel any in-flight turn). */

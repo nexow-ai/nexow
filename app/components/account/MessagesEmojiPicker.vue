@@ -56,9 +56,14 @@ const tabs = computed<Tab[]>(() => {
 })
 
 const activeKey = ref('')
-// The recent tab appears and disappears with its contents; fall back rather
-// than render an empty panel when the stored key is gone.
-const active = computed<Tab>(() => tabs.value.find((tab) => tab.key === activeKey.value) ?? tabs.value[0]!)
+// Prefer a catalogue group over Recent when nothing is selected yet — otherwise
+// the first pick inserts Recent at the front of `tabs` and the empty-key
+// fallback would yank the grid off the category the user is browsing.
+const active = computed<Tab>(() =>
+  tabs.value.find((tab) => tab.key === activeKey.value)
+  ?? tabs.value.find((tab) => tab.kind === 'emoji')
+  ?? tabs.value[0]!
+)
 
 function remember(emoji: string) {
   recent.value = [emoji, ...recent.value.filter((e) => e !== emoji)].slice(0, RECENT_MAX)

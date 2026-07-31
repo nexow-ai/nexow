@@ -45,6 +45,7 @@
     "example4": "Build a widget charting BTC vs ETH",
     "tryOne": "Try one",
     "answer": "Answer",
+    "chose": "Chosen",
     "build": {
       "built": "Widget built",
       "updated": "Widget updated",

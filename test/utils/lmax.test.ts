@@ -207,9 +207,9 @@ describe('LMAX Account API signing (server)', () => {
   })
 
   it('maps venues + environments to the right Account API hosts', () => {
-    expect(LMAX_ACCOUNT_HOSTS.lmax.live).toBe('https://account-api.london.lmax.com')
-    expect(LMAX_ACCOUNT_HOSTS.lmax.practice).toBe('https://account-api.london-demo.lmax.com')
-    expect(LMAX_ACCOUNT_HOSTS.lmax_digital.live).toBe('https://account-api.london-digital.lmax.com')
-    expect(LMAX_ACCOUNT_HOSTS.lmax_digital.practice).toBe('https://account-api.digital-uat.lmax.com')
+    expect(LMAX_ACCOUNT_HOSTS.lmax!.live).toBe('https://account-api.london.lmax.com')
+    expect(LMAX_ACCOUNT_HOSTS.lmax!.practice).toBe('https://account-api.london-demo.lmax.com')
+    expect(LMAX_ACCOUNT_HOSTS.lmax_digital!.live).toBe('https://account-api.london-digital.lmax.com')
+    expect(LMAX_ACCOUNT_HOSTS.lmax_digital!.practice).toBe('https://account-api.digital-uat.lmax.com')
   })
 })

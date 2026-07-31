@@ -51,11 +51,25 @@ function concat(...parts: Uint8Array[]): Uint8Array {
   return out
 }
 
+/**
+ * Hand a byte view to WebCrypto.
+ *
+ * Since TypeScript 5.7 `Uint8Array` is generic over its backing buffer, so
+ * `new Uint8Array(…)` is `Uint8Array<ArrayBufferLike>` while the crypto signatures
+ * want a view over a plain `ArrayBuffer`. The bytes are identical — only the type
+ * parameter differs — so this is a typing adapter, not a reinterpretation.
+ *
+ * Targets `NodeJS.BufferSource` and not the DOM `BufferSource`: this file drives
+ * `webcrypto` from `node:crypto`, whose overloads are declared with Node's own
+ * variant, and the two are not mutually assignable.
+ */
+const asBytes = (v: Uint8Array): NodeJS.BufferSource => v as NodeJS.BufferSource
+
 async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, length: number) {
-  const saltKey = await subtle.importKey('raw', salt, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const prk = new Uint8Array(await subtle.sign('HMAC', saltKey, ikm))
-  const prkKey = await subtle.importKey('raw', prk, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const out = new Uint8Array(await subtle.sign('HMAC', prkKey, concat(info, new Uint8Array([1]))))
+  const saltKey = await subtle.importKey('raw', asBytes(salt), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const prk = new Uint8Array(await subtle.sign('HMAC', saltKey, asBytes(ikm)))
+  const prkKey = await subtle.importKey('raw', asBytes(prk), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const out = new Uint8Array(await subtle.sign('HMAC', prkKey, asBytes(concat(info, new Uint8Array([1])))))
   return out.slice(0, length)
 }
 
@@ -155,7 +169,7 @@ describe('vapidAuthHeader', () => {
     // otherwise every push service returns 401 and nothing explains why.
     const verifyKey = await subtle.importKey(
       'raw',
-      keys.publicKeyBytes,
+      asBytes(keys.publicKeyBytes),
       { name: 'ECDSA', namedCurve: 'P-256' },
       false,
       ['verify']
@@ -163,7 +177,7 @@ describe('vapidAuthHeader', () => {
     const valid = await subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
       verifyKey,
-      b64urlDecode(s!),
+      asBytes(b64urlDecode(s!)),
       new TextEncoder().encode(`${h}.${p}`)
     )
     expect(valid).toBe(true)

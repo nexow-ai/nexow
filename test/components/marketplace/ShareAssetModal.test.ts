@@ -59,7 +59,7 @@ async function publishFromForm(wrapper: Awaited<ReturnType<typeof mount>>) {
   click('Review')
   await wrapper.vm.$nextTick()
   await wrapper.vm.$nextTick()
-  click('Share')
+  click('Publish')
 }
 
 function type(input: HTMLInputElement, value: string) {
@@ -152,7 +152,7 @@ describe('MarketplaceShareAssetModal', () => {
     })
   })
 
-  it('refuses to share a priced listing with nowhere to send the money', async () => {
+  it('refuses to publish a priced listing with nowhere to send the money', async () => {
     const wrapper = await mount()
 
     click('Paid')
@@ -166,12 +166,47 @@ describe('MarketplaceShareAssetModal', () => {
     expect(wrapper.emitted('publish')).toBeFalsy()
   })
 
+  // Connecting a wallet is one click and cannot be mistyped, so it is the path the
+  // dialog puts in front of you. Typing an address is still possible — a hardware
+  // wallet or a treasury can't be connected from this browser — but it is folded
+  // away, because a hand-typed payout address is the one field here where a typo
+  // silently redirects every future sale.
+  it('asks you to connect rather than to type an address', async () => {
+    // A browser with a wallet in it — which is the situation the one-click path
+    // exists for. Without one the row correctly offers to go and get Phantom.
+    ;(window as unknown as { phantom?: unknown }).phantom = {
+      solana: { isPhantom: true, connect: () => {}, disconnect: () => {}, signAndSendTransaction: () => {} }
+    }
+    useState('nexow-wallet-installed').value = true
+
+    const wrapper = await mount()
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+
+    expect(bodyText()).toContain('Connect Phantom')
+    expect(document.body.querySelector('input[placeholder="Your Solana address"]')).toBeNull()
+
+    click('Enter an address by hand')
+    await wrapper.vm.$nextTick()
+
+    expect(document.body.querySelector('input[placeholder="Your Solana address"]')).not.toBeNull()
+
+    delete (window as unknown as { phantom?: unknown }).phantom
+    useState('nexow-wallet-installed').value = false
+  })
+
   it('refuses a priced listing whose wallet is not a Solana address', async () => {
     const wrapper = await mount()
 
     click('Paid')
     await wrapper.vm.$nextTick()
     click('20')
+    await wrapper.vm.$nextTick()
+
+    // The address field lives behind the disclosure now — connecting is the path,
+    // typing is the escape hatch.
+    click('Enter an address by hand')
     await wrapper.vm.$nextTick()
 
     // The likeliest wrong paste. (Targeted by placeholder: the tags field sits
@@ -199,5 +234,66 @@ describe('MarketplaceShareAssetModal', () => {
   it('explains why a bot has no feed post at all', async () => {
     await mount({ kind: 'bot', title: 'Funding alert', widgetCount: 0, summary: 'Every 15m' })
     expect(bodyText()).toContain('The community feed has no card for this yet')
+  })
+})
+
+// How much of a widget travels is the author's call, and the dialog's job is to make
+// that call visible and narrow by default. Publishing your own words is not something
+// anyone should discover having done.
+describe('MarketplaceShareAssetModal · how much of it travels', () => {
+  const widget = (props: Record<string, unknown> = {}) =>
+    mount({ kind: 'widget', title: 'BTC chart', widgetCount: 1, versionCount: 6, chatCount: 4, ...props })
+
+  const switches = () => [...document.body.querySelectorAll('button[role="switch"]')]
+
+  it('offers the history and the conversation when there is more than one of each', async () => {
+    await widget()
+    expect(bodyText()).toContain('How much of it travels')
+    expect(bodyText()).toContain('All versions')
+    expect(bodyText()).toContain('Publish the conversation (4 messages)')
+  })
+
+  it('publishes the head alone, and none of the words, unless asked', async () => {
+    const wrapper = await widget()
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      scope: { versions: 'latest', chat: false }
+    })
+  })
+
+  it('carries the choice through the review screen to the emit', async () => {
+    const wrapper = await widget()
+
+    click('All versions')
+    await wrapper.vm.$nextTick()
+    switches()[0]!.dispatchEvent(new Event('click'))
+    await wrapper.vm.$nextTick()
+
+    // Said out loud on the way past, because neither can be taken back.
+    click('Review')
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(bodyText()).toContain('All 6 versions travel')
+    expect(bodyText()).toContain('build conversation travels with it')
+
+    click('Publish')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      scope: { versions: 'all', chat: true }
+    })
+  })
+
+  // An option that can only mean one thing is not a choice — it is a decoration that
+  // makes the dialog longer.
+  it('hides a control with nothing to choose', async () => {
+    await widget({ versionCount: 1, chatCount: 0 })
+    expect(bodyText()).not.toContain('How much of it travels')
+  })
+
+  it('never offers it for a kind that has no versions or thread', async () => {
+    await mount()
+    expect(bodyText()).not.toContain('How much of it travels')
   })
 })

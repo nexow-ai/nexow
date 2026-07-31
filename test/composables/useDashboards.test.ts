@@ -49,7 +49,7 @@ describe('useDashboards', () => {
     const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    expect(activeDashboard.value.id).toBe(d.id)
+    expect(activeDashboard.value!.id).toBe(d.id)
     // addWidget returns the new widget's id (null when refused), so a caller can
     // address the box it just made.
     const newId = addWidget()
@@ -70,7 +70,7 @@ describe('useDashboards', () => {
     const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    expect(activeDashboard.value.id).toBe(d.id)
+    expect(activeDashboard.value!.id).toBe(d.id)
     expect(addWidget(d.id, { size: 'card' })).toBe(d.widgets[0]!.id)
     const w = d.widgets[0]!
     expect(w.fw).toBeCloseTo(0.28)
@@ -340,6 +340,77 @@ describe('useDashboards', () => {
     b!.locked = true
     swapBoxes(d.id, a!.id, b!.id)
     expect(a).toMatchObject({ fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 })
+  })
+
+  it('makeRoomFor keeps the dropped box put and shoves what it landed on aside', () => {
+    const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    // 'a' has just been dragged 100px into 'b' (the free drag lets it overlap).
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 },
+        { id: b!.id, fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 }
+      ],
+      d.id
+    )
+    makeRoomFor(d.id, a!.id)
+
+    // The drop stands exactly where the user released it…
+    expect(a).toMatchObject({ fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 })
+    // …and its neighbour moved off it, keeping its size.
+    expect(b!.fx * 1000).toBeCloseTo(499, 5)
+    expect(b!.fw).toBe(0.3)
+    expect(d.handArranged).toBe(true)
+  })
+
+  it('makeRoomFor never displaces a locked neighbour — the drop slides instead', () => {
+    const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 },
+        { id: b!.id, fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 }
+      ],
+      d.id
+    )
+    b!.locked = true
+    makeRoomFor(d.id, a!.id)
+
+    expect(b).toMatchObject({ fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 })
+    // Neither may be shoved, so the dropped box takes the nearest free spot.
+    expect(a!.fx + a!.fw).toBeLessThanOrEqual(0.4 + 1e-6)
+  })
+
+  it('makeRoomFor is a no-op on a locked screen and on a layout already clean', () => {
+    const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0, fy: 0, fw: 0.3, fh: 0.25 },
+        { id: b!.id, fx: 0.5, fy: 0, fw: 0.3, fh: 0.25 }
+      ],
+      d.id
+    )
+    makeRoomFor(d.id, a!.id)
+    expect(b).toMatchObject({ fx: 0.5, fy: 0, fw: 0.3, fh: 0.25 })
+
+    // Overlapping, but the screen is locked: nothing rearranges.
+    b!.fx = 0.2
+    d.locked = true
+    makeRoomFor(d.id, a!.id)
+    expect(b!.fx).toBe(0.2)
   })
 
   // ---- Phone layout ---------------------------------------------------------

@@ -41,7 +41,7 @@ function tx(over: Record<string, unknown> = {}) {
 }
 
 let response: unknown
-const fetchMock = vi.fn(async () => ({
+const fetchMock = vi.fn(async (..._args: any[]) => ({
   ok: true,
   json: async () => ({ result: response })
 }))

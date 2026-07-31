@@ -29,6 +29,8 @@ import { plainWidgetChat } from './plainChat'
 import { hashWidgetCode } from './codeHash'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
+import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
+import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
 
 export { newId, pruneVersions } from './prune'
 
@@ -81,6 +83,15 @@ export interface WidgetVersionProvenance {
   /** Model + AI mode that produced it, for `origin: 'ai'`. */
   model?: string
   mode?: 'platform' | 'private'
+  /**
+   * This commit is where the widget FORKED: the first change made by someone who is
+   * not the author of the history above it (see ~/widgets/lineage).
+   *
+   * Kept on the version, not just on the record's lineage, because the fork point has
+   * to survive being copied again — an installer of this copy reads the version list
+   * and must still be able to see where the split happened, and under whom.
+   */
+  fork?: boolean
   /** Content hash of `code` (see hashWidgetCode). Detects tampering and lets two copies of
    *  the same code be recognized as the same code even though their ids differ — version ids
    *  are re-minted on every copy, so they cannot serve as a cross-user identity. */
@@ -139,6 +150,9 @@ export interface WidgetChatMessage {
   content: string
   /** Quick-reply suggestions parsed from a trailing "Options:" line. */
   options?: string[]
+  /** Which option the user picked (exact option text). Durable so the choice stays
+   *  checked in the transcript after the turn — and across reloads. */
+  selectedOption?: string
   /** Files sent with this user turn — metadata only (see WidgetChatAttachment),
    *  rendered as chips under the bubble so the transcript stays honest about what
    *  the model was shown. */
@@ -203,6 +217,28 @@ export interface WidgetRecord {
   widgetId: string
   versions: WidgetVersion[]
   activeVersionId: string | null
+  /**
+   * WHAT this widget is, as opposed to where this copy lives (see ~/widgets/lineage).
+   *
+   * `widgetId` is re-minted on every copy/install, so it cannot answer "is this the
+   * same widget?" across users or devices. `lineage.id` is minted once at inception
+   * and preserved through every copy, install and add-from-community; a copy someone
+   * else edits forks it, taking a new id that records the edge it came off.
+   *
+   * Absent on records created before lineage existed — ensureLineage() adopts those
+   * in place the first time they are read, so the id is stable from then on.
+   */
+  lineage?: WidgetLineage
+  /**
+   * Commits that happened BEFORE this copy existed — the published history of the
+   * widget it was installed/added from (see ~/widgets/history).
+   *
+   * They have no local code and never will: publishing carries commit metadata, not
+   * every historical body. What they carry is who committed what, when, and where the
+   * forks were — so an installed widget can show its whole past instead of appearing
+   * to have been born complete on the installer's canvas.
+   */
+  ancestry?: PublicCommit[]
   /** The creator chat thread (persisted so it survives reloads + rides cloud sync).
    *  Absent on records that predate chat persistence / were never chatted with. */
   chat?: WidgetChatMessage[]
@@ -270,10 +306,17 @@ export interface LibraryEntry {
    * only ever kept `versions`. An entry with a chat and no versions is a DRAFT
    * (see isDraftEntry): resumable, not deployable.
    *
-   * Never published: the marketplace payload is built from `versions` alone, and
-   * publishing paths take an explicit field list (see app/marketplace/capture.ts).
+   * Published only on purpose: a screen or workspace payload is built from
+   * `versions` alone, and a standalone widget carries this thread only when its
+   * author ticks "publish the conversation" in the publish dialog (see
+   * publishWidgetArtifact and docs/marketplace-payments.md § Publish scope).
    */
   chat?: WidgetChatMessage[]
+  /** The widget's identity, preserved through archive → deploy so a library round
+   *  trip never launders a widget into an anonymous new one (see ~/widgets/lineage). */
+  lineage?: WidgetLineage
+  /** Commits that predate this copy (see ~/widgets/history). */
+  ancestry?: PublicCommit[]
 }
 
 /** A library entry that holds a conversation but no built version yet — archived
@@ -560,20 +603,30 @@ export async function addVersion(
   // atomically so a concurrent writer can't clobber the result.
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const lineage = resolveCommitLineage(existing, version, uid)
   const versions = existing ? [...existing.versions, version] : [version]
   // SPREAD the existing record rather than re-listing its fields. Enumerating them
   // by hand meant every field not on the list was silently dropped on each build —
   // `chat` was carried forward explicitly, but `meta` was not (and neither would any
   // provenance/attribution field added later). Spreading makes "keep what you don't
   // touch" the default instead of something each new field must opt into.
+  const kept = existing ? pruneVersions(versions, version.id) : versions
   const record: WidgetRecord = existing
     ? {
         ...existing,
         widgetId,
-        versions: pruneVersions(versions, version.id),
-        activeVersionId: version.id
+        versions: kept,
+        activeVersionId: version.id,
+        lineage,
+        // Pruning drops CODE, never the record of who committed it: the dropped
+        // versions land in ancestry, so a contributor can't be erased from a widget
+        // just because its holder kept iterating.
+        ...(() => {
+          const ancestry = ancestryAfterPrune(existing.ancestry, versions, kept)
+          return ancestry.length ? { ancestry } : {}
+        })()
       }
-    : { widgetId, versions: [version], activeVersionId: version.id }
+    : { widgetId, versions: [version], activeVersionId: version.id, lineage }
   try {
     await tx.store.put(record)
     await tx.done
@@ -894,6 +947,11 @@ export async function saveToLibrary(input: {
   origin?: AssetOrigin
   /** The build conversation — see LibraryEntry.chat. */
   chat?: WidgetChatMessage[]
+  /** The widget's identity and the commits that predate this copy. Archiving must
+   *  preserve both, or deploying from the library would silently launder a widget
+   *  into an anonymous new one. */
+  lineage?: WidgetLineage
+  ancestry?: PublicCommit[]
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -908,7 +966,9 @@ export async function saveToLibrary(input: {
     updatedAt: now,
     ...(input.meta ? { meta: input.meta } : {}),
     ...(input.origin ? { origin: input.origin } : {}),
-    ...(input.chat?.length ? { chat: plainWidgetChat(input.chat) } : {})
+    ...(input.chat?.length ? { chat: plainWidgetChat(input.chat) } : {}),
+    ...(input.lineage ? { lineage: input.lineage } : {}),
+    ...(input.ancestry?.length ? { ancestry: input.ancestry } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry
@@ -1188,13 +1248,26 @@ export async function createWidgetRecord(
    *  marketplace widget arrives with no description/category/tags, and re-publishing
    *  it pays for a fresh AI meta generation that may describe it differently. */
   meta?: WidgetMeta,
+  /** The SOURCE's lineage, carried onto the copy (see ~/widgets/lineage): a copy is
+   *  the same widget somewhere else, so it keeps the widget's identity even though
+   *  its widgetId and version ids are freshly minted. Callers that hold a source
+   *  lineage pass copiedLineage(source, install); omitting it starts a new lineage,
+   *  which is right only for a widget with no ancestry. */
+  lineage?: WidgetLineage,
+  /** Commits that predate this copy (see ~/widgets/history) — the part of the past
+   *  that travels as metadata because its code does not. */
+  ancestry?: PublicCommit[],
   /** Provenance to carry onto the copy (marketplace install / feed import / library
    *  deploy of a stamped entry) — see WidgetRecord.origin. */
   origin?: AssetOrigin
 ): Promise<void> {
-  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, origin)
-  // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain.
+  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin)
+  // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain — the
+  // versions that fall out are demoted to ancestry rather than dropped, so a copy
+  // cannot launder away the people who built what it copied.
+  const sourceVersions = versions
   versions = pruneVersions(versions, activeVersionId)
+  ancestry = ancestryAfterPrune(ancestry, sourceVersions, versions)
   const idMap = new Map<string, string>()
   for (const v of versions) idMap.set(v.id, uid())
   const cloned: WidgetVersion[] = versions.map((v) => ({
@@ -1210,6 +1283,14 @@ export async function createWidgetRecord(
     versions: cloned,
     activeVersionId: activeVersionId ? (idMap.get(activeVersionId) ?? null) : null,
     ...(meta ? { meta } : {}),
+    // A copy with no source lineage is a widget with no ancestry to preserve, so it
+    // starts one of its own — dating it from the oldest version it carries, which is
+    // as close to "inception" as the record can honestly claim.
+    lineage: lineage ?? newLineage(uid(), cloned[0]?.createdAt ?? Date.now(), {
+      authorId: cloned[0]?.provenance?.authorId,
+      authorUsername: cloned[0]?.provenance?.authorUsername
+    }),
+    ...(ancestry?.length ? { ancestry } : {}),
     ...(origin ? { origin } : {})
   }
   await (await db()).put(STORE, record)

@@ -3,14 +3,18 @@
 // screen, a whole workspace, a bot, an agent, a theme — so "how do I share this?"
 // has exactly one answer and one shape no matter where you started.
 //
-// It is organised as four plain questions, in the order people actually ask them:
+// It is organised as five plain questions, in the order people actually ask them:
 //
-//   1. WHERE does it go?   Always listed in the marketplace; the community feed
+//   1. HOW MUCH of it?     Widgets only: the active version alone or the whole build
+//                          history, and whether the conversation goes with the code.
+//                          First, because it is the only question about the THING —
+//                          everything below is about the listing.
+//   2. WHERE does it go?   Always listed in the marketplace; the community feed
 //                          announcement is a separate, opt-in act.
-//   2. WHAT does it cost?  Free (the default) or a USDC price, paid straight from
+//   3. WHAT does it cost?  Free (the default) or a USDC price, paid straight from
 //                          the buyer's wallet to yours — no escrow, no cut.
-//   3. HOW is it found?    Description, category, subcategory, tags.
-//   4. HOW does it LOOK?   Screenshots and a demo clip for the listing page.
+//   4. HOW is it found?    Description, category, subcategory, tags.
+//   5. HOW does it LOOK?   Screenshots and a demo clip for the listing page.
 //
 // …and then it stops and ASKS. Publishing is append-only and public: the row can
 // never be edited into something else, the lineage records it forever, and a price
@@ -39,6 +43,8 @@ import {
   type AssetOrigin
 } from '~/marketplace/assetTypes'
 import { formatUsdc, isSolanaAddress, parsePrice, shortAddress } from '~/marketplace/usdc'
+import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import { MAX_PUBLISHED_VERSIONS } from '~/utils/community/widgetArtifact'
 
 const props = defineProps<{
   open: boolean
@@ -60,21 +66,16 @@ const props = defineProps<{
   publishing?: boolean
   /** Payout address remembered from a previous listing (profiles.payout_wallet). */
   savedWallet?: string | null
+  /** How many versions and conversation turns this widget has — what the "how much
+   *  of it travels" controls are offering. 0 hides the control it belongs to: an
+   *  option that can only mean one thing is not a choice. */
+  versionCount?: number
+  chatCount?: number
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  publish: [value: {
-    description: string
-    category: string
-    subcategory: string
-    tags: string[]
-    body: string
-    shareToFeed: boolean
-    priceUsdc: number
-    sellerWallet: string
-    media: AssetMedia[]
-  }]
+  publish: [value: ShareMeta]
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -92,10 +93,18 @@ const shareToFeed = ref(false)
 const pricing = ref<'free' | 'paid'>('free')
 const priceText = ref('')
 const walletText = ref('')
+/** Typing an address is the ESCAPE HATCH, not the path. Connecting is one click and
+ *  cannot produce a typo that sends every future sale into the void, so the field
+ *  stays folded away until someone says they want a different wallet. */
+const manualWallet = ref(false)
 const media = ref<AssetMedia[]>([])
 const mediaUrl = ref('')
 /** 'form' collects, 'confirm' shows what is about to happen. */
 const stage = ref<'form' | 'confirm'>('form')
+/** How much of a widget travels. Both default to the narrow answer: publishing more
+ *  of yourself should be something you chose, never something you didn't notice. */
+const versionScope = ref<'latest' | 'all'>('latest')
+const includeChat = ref(false)
 
 // Refill from the entry each time the dialog opens, so reopening after a cancel
 // doesn't show the previous entry's metadata.
@@ -114,9 +123,12 @@ watch(
     media.value = []
     mediaUrl.value = ''
     stage.value = 'form'
+    versionScope.value = 'latest'
+    includeChat.value = false
     // Prefer a wallet already connected in this session; fall back to the one the
     // last paid listing used.
     walletText.value = wallet.address.value || props.savedWallet || ''
+    manualWallet.value = false
     // Silent — never opens Phantom's popup for someone who only wants to share.
     void wallet.restore()
   },
@@ -148,6 +160,11 @@ function tagList(): string[] {
 }
 
 const summary = computed(() => {
+  // A widget's summary is the one that can change while the dialog is open: it
+  // states what is in the box, and the controls above decide that. Saying "this
+  // widget's active version" under a form where the author has just asked for all
+  // twelve of them would be the dialog contradicting itself.
+  if (props.kind === 'widget') return widgetSummary.value
   if (props.summary) return props.summary
   return props.kind === 'workspace'
     ? t('marketplace.publish.summaryWorkspace', {
@@ -156,6 +173,47 @@ const summary = computed(() => {
       })
     : t('marketplace.publish.summaryScreen', { widgets: props.widgetCount })
 })
+
+// ---- How much of it travels --------------------------------------------------
+
+/** Only a widget has a version rail and a build thread. The other kinds publish
+ *  whole and have nothing to choose here. */
+const canChooseScope = computed(() => props.kind === 'widget')
+const versionTotal = computed(() => Math.max(props.versionCount ?? 0, 1))
+const chatTotal = computed(() => props.chatCount ?? 0)
+/** Offering "all versions" for a widget that has exactly one is offering nothing. */
+const canPublishHistory = computed(() => canChooseScope.value && versionTotal.value > 1)
+const canPublishChat = computed(() => canChooseScope.value && chatTotal.value > 0)
+/** What "all" will actually send — the tail, when the rail is longer than the cap. */
+const publishedVersions = computed(() =>
+  versionScope.value === 'all' ? Math.min(versionTotal.value, MAX_PUBLISHED_VERSIONS) : 1
+)
+
+/** What the box contains, in one line that follows the switches above it. */
+const widgetSummary = computed(() => {
+  const all = scope.value.versions === 'all'
+  const n = publishedVersions.value
+  if (all && scope.value.chat) return t('marketplace.publish.summaryWidgetAllChat', { n })
+  if (all) return t('marketplace.publish.summaryWidgetAll', { n })
+  if (scope.value.chat) return t('marketplace.publish.summaryWidgetChat')
+  return props.summary || t('marketplace.publish.summaryWidget')
+})
+
+const versionItems = computed(() => [
+  { value: 'latest', label: t('marketplace.publish.scope.latest'), icon: 'i-lucide-file-code' },
+  { value: 'all', label: t('marketplace.publish.scope.all'), icon: 'i-lucide-git-commit-horizontal' }
+])
+
+const versionHint = computed(() =>
+  versionScope.value === 'all'
+    ? t('marketplace.publish.scope.allHint', { n: publishedVersions.value })
+    : t('marketplace.publish.scope.latestHint')
+)
+
+const scope = computed(() => ({
+  versions: canPublishHistory.value ? versionScope.value : ('latest' as const),
+  chat: canPublishChat.value && includeChat.value
+}))
 
 // ---- Where it goes -----------------------------------------------------------
 
@@ -185,7 +243,10 @@ const PRICE_PRESETS = [5, 10, 20, 50]
 
 const price = computed(() => parsePrice(priceText.value))
 const priceValid = computed(() => isPaid.value ? price.value !== null && price.value > 0 : true)
-const walletValid = computed(() => !isPaid.value || isSolanaAddress(walletText.value))
+/** Is the payout address itself usable? Separate from `walletValid` so the wallet
+ *  row can name it (and only it) — a half-typed address is not an address to show. */
+const payoutValid = computed(() => isSolanaAddress(walletText.value))
+const walletValid = computed(() => !isPaid.value || payoutValid.value)
 /** Selling needs the terms signed. Sharing for free never does. */
 const needsSellerSetup = computed(() => isPaid.value && !seller.accepted.value)
 const canPublish = computed(
@@ -210,9 +271,12 @@ const priceHint = computed(() =>
     : t('marketplace.publish.pricePlaceholderHint')
 )
 
-async function connectWallet() {
-  const address = await wallet.connect()
-  if (address) walletText.value = address
+/** A wallet was just connected from the row: adopt it outright. The author asked
+ *  for THIS wallet by connecting it, so it wins over whatever was prefilled — and
+ *  the hand-typed field folds away again, having been made unnecessary. */
+function onWalletConnected(address: string) {
+  walletText.value = address
+  manualWallet.value = false
 }
 
 // ---- How it looks ------------------------------------------------------------
@@ -243,7 +307,7 @@ function removeMedia(url: string) {
 
 /** Everything the publish will carry, assembled once so the confirm screen and the
  *  emit can never describe two different things. */
-const draft = computed(() => ({
+const draft = computed<ShareMeta>(() => ({
   description: description.value.trim(),
   category: category.value || 'other',
   subcategory: subcategory.value.trim().slice(0, 40),
@@ -252,7 +316,8 @@ const draft = computed(() => ({
   shareToFeed: canShareToFeed.value && shareToFeed.value,
   priceUsdc: isPaid.value ? (price.value ?? 0) : 0,
   sellerWallet: isPaid.value ? walletText.value.trim() : '',
-  media: media.value
+  media: media.value,
+  scope: scope.value
 }))
 
 /** The confirm screen's bullet list: the handful of facts that are irreversible. */
@@ -270,6 +335,24 @@ const confirmFacts = computed(() => {
     },
     { icon: 'i-lucide-git-branch', text: t('marketplace.publish.confirm.permanent') }
   ]
+  // What of the author's own work is in the box. Said on the confirm screen because
+  // both of these are irreversible disclosures: a published version can be unlisted
+  // but never unsaid, and a conversation is the author's own words.
+  if (canChooseScope.value) {
+    facts.splice(1, 0, {
+      icon: draft.value.scope.versions === 'all' ? 'i-lucide-git-commit-horizontal' : 'i-lucide-file-code',
+      text: draft.value.scope.versions === 'all'
+        ? t('marketplace.publish.confirm.versionsAll', { n: publishedVersions.value })
+        : t('marketplace.publish.confirm.versionsLatest')
+    })
+    if (draft.value.scope.chat) {
+      facts.splice(2, 0, {
+        icon: 'i-lucide-messages-square',
+        text: t('marketplace.publish.confirm.chat', { n: chatTotal.value }),
+        warn: true
+      })
+    }
+  }
   if (draft.value.shareToFeed) {
     facts.push({ icon: 'i-lucide-megaphone', text: t('marketplace.publish.confirm.feed') })
   }
@@ -299,10 +382,12 @@ function onPublish() {
 </script>
 
 <template>
+  <!-- No `description`: the entity card at the top of the body already names the
+       kind and says what is in the box, and a modal header repeating it verbatim
+       cost two lines of the tallest, most-scrolled dialog in the app. -->
   <UiModal
     :open="props.open"
     :title="t('marketplace.publish.title', { name: props.title })"
-    :description="summary"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
     <template #body>
@@ -408,7 +493,34 @@ function onPublish() {
           </div>
         </div>
 
-        <!-- 1 · Where it goes ------------------------------------------------- -->
+        <!-- 1 · How much of it travels ---------------------------------------- -->
+        <section v-if="canPublishHistory || canPublishChat" class="flex flex-col gap-2">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+            {{ t('marketplace.publish.scope.title') }}
+          </h3>
+
+          <div v-if="canPublishHistory" class="flex flex-col gap-1.5">
+            <UiSegmentedControl v-model="versionScope" :items="versionItems" size="sm" />
+            <p class="text-[11px] leading-4 text-muted">{{ versionHint }}</p>
+          </div>
+
+          <!-- The conversation is the author's own words, so it is a switch that
+               starts off and says plainly what it hands over. -->
+          <div v-if="canPublishChat" class="flex flex-col gap-1.5 rounded-lg border border-default p-2.5">
+            <USwitch
+              v-model="includeChat"
+              size="sm"
+              :label="t('marketplace.publish.scope.chat', { n: chatTotal })"
+              :description="t('marketplace.publish.scope.chatHint')"
+            />
+            <p v-if="includeChat" class="flex items-start gap-1.5 text-[11px] leading-4 text-warning">
+              <UIcon name="i-lucide-eye" class="mt-px size-3.5 shrink-0" />
+              {{ t('marketplace.publish.scope.chatWarn') }}
+            </p>
+          </div>
+        </section>
+
+        <!-- 2 · Where it goes ------------------------------------------------- -->
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.whereTitle') }}
@@ -442,7 +554,7 @@ function onPublish() {
           </div>
         </section>
 
-        <!-- 2 · What it costs ------------------------------------------------- -->
+        <!-- 3 · What it costs ------------------------------------------------- -->
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.priceTitle') }}
@@ -479,6 +591,13 @@ function onPublish() {
               />
             </div>
 
+            <!-- Which money, on which chain. Named in words everywhere else in this
+                 dialog; the mark is what makes it register before it is read. -->
+            <div class="flex items-center gap-1.5 text-[11px] font-medium text-dimmed">
+              <UiSolanaMark :size="13" />
+              <span>{{ t('marketplace.wallet.network') }}</span>
+            </div>
+
             <div class="flex items-center gap-1.5">
               <UInput
                 v-model="priceText"
@@ -508,56 +627,54 @@ function onPublish() {
             <p class="text-[11px] leading-4 text-muted">{{ priceHint }}</p>
 
             <!-- Where the money lands. A price without this is refused server-side,
-                 so it is part of setting a price rather than a separate errand. -->
+                 so it is part of setting a price rather than a separate errand —
+                 and it is one click, because an address nobody has to retype is an
+                 address nobody can mistype. -->
             <div class="flex flex-col gap-1.5 border-t border-default pt-2.5">
-              <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-wallet" class="size-4 shrink-0 text-muted" />
-                <span class="text-[11px] font-medium text-muted">{{ t('marketplace.publish.payoutLabel') }}</span>
-                <UButton
-                  v-if="!wallet.installed.value"
-                  :to="wallet.installUrl"
-                  target="_blank"
-                  :label="t('marketplace.buy.getPhantom')"
-                  icon="i-lucide-external-link"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  class="ml-auto"
-                />
-                <UButton
-                  v-else
-                  :label="t('marketplace.publish.connectWallet')"
-                  icon="i-lucide-link"
-                  color="primary"
-                  variant="soft"
-                  size="3xs"
-                  class="ml-auto"
-                  :loading="wallet.connecting.value"
-                  @click="connectWallet"
-                />
-              </div>
-              <UInput
-                v-model="walletText"
-                size="sm"
-                class="font-mono"
-                :placeholder="t('marketplace.publish.payoutPlaceholder')"
-                :color="walletText && !walletValid ? 'error' : undefined"
-                :aria-label="t('marketplace.publish.payoutLabel')"
+              <MarketplaceWalletRow
+                :label="t('marketplace.publish.payoutLabel')"
+                :address="payoutValid ? walletText : ''"
+                @connected="onWalletConnected"
               />
+
+              <!-- The escape hatch, folded away: a wallet that should be paid but
+                   can't be connected from this browser (a hardware wallet, someone
+                   else's, a treasury). -->
+              <button
+                type="button"
+                class="flex items-center gap-1 self-start text-[11px] font-medium text-muted transition-colors hover:text-highlighted"
+                @click="manualWallet = !manualWallet"
+              >
+                <UIcon
+                  :name="manualWallet ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                  class="size-3"
+                />
+                {{ t('marketplace.wallet.manual') }}
+              </button>
+              <template v-if="manualWallet">
+                <UInput
+                  v-model="walletText"
+                  size="sm"
+                  class="font-mono"
+                  :placeholder="t('marketplace.publish.payoutPlaceholder')"
+                  :color="walletText && !walletValid ? 'error' : undefined"
+                  :aria-label="t('marketplace.publish.payoutLabel')"
+                />
+                <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.wallet.manualHint') }}</p>
+              </template>
+
               <p
                 v-if="walletText && !walletValid"
                 class="text-[11px] leading-4 text-error"
               >{{ t('marketplace.publish.payoutInvalid') }}</p>
-              <p v-else class="text-[11px] leading-4 text-dimmed">
-                {{ walletValid && walletText
-                  ? t('marketplace.publish.payoutReady', { address: shortAddress(walletText) })
-                  : t('marketplace.publish.payoutHint') }}
+              <p v-else-if="walletValid && walletText" class="text-[11px] leading-4 text-dimmed">
+                {{ t('marketplace.publish.payoutReady', { address: shortAddress(walletText) }) }}
               </p>
             </div>
           </div>
         </section>
 
-        <!-- 3 · How it is found ----------------------------------------------- -->
+        <!-- 4 · How it is found ----------------------------------------------- -->
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.detailsTitle') }}
@@ -597,7 +714,7 @@ function onPublish() {
           />
         </section>
 
-        <!-- 4 · How it looks --------------------------------------------------- -->
+        <!-- 5 · How it looks --------------------------------------------------- -->
         <section class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.mediaTitle') }}

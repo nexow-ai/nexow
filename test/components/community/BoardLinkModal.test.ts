@@ -22,7 +22,10 @@ const { addLinkItemMock, notifyMock, fetchMock } = vi.hoisted(() => ({
 }))
 
 mockNuxtImport('useProfileBoards', () => () => ({ addLinkItem: addLinkItemMock }))
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 const board: ProfileBoard = {
   id: 'b1',
@@ -32,6 +35,7 @@ const board: ProfileBoard = {
   visibility: 'public',
   position: 0,
   cover_url: null,
+  is_featured: false,
   created_at: '2026-07-01T00:00:00Z',
   updated_at: '2026-07-01T00:00:00Z'
 }
