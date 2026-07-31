@@ -81,18 +81,21 @@ async function withBadge(options: { enabled?: boolean } = {}): Promise<Api> {
 }
 
 /**
- * …and start following the app's unread counters. The subscription goes in a
- * scope this file owns and stops after every case: the real caller is a plugin
- * whose watcher lives for the whole app, and one survivor would silently double
- * the pushes counted by the next case.
+ * Start following the app's unread counters, in a scope this file owns and stops
+ * after every case — the real caller is a plugin whose watcher lives for the
+ * whole app, and one survivor would silently double the next case's pushes.
  */
-async function withSync(options: { enabled?: boolean, times?: number } = {}): Promise<Api> {
-  const api = await withBadge(options)
+function bindSync(api: Api, times = 1): void {
   const scope = effectScope(true)
   scopes.push(scope)
   scope.run(() => {
-    for (let i = 0; i < (options.times ?? 1); i++) api.startAppBadgeSync()
+    for (let i = 0; i < times; i++) api.startAppBadgeSync()
   })
+}
+
+async function withSync(options: { enabled?: boolean, times?: number } = {}): Promise<Api> {
+  const api = await withBadge(options)
+  bindSync(api, options.times ?? 1)
   await settle()
   return api
 }

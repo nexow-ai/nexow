@@ -23,7 +23,7 @@ import { useWidgetContextMenu } from '~/composables/widgets/useWidgetContextMenu
 
 /** What the panel's <aside @contextmenu> hands the composable. */
 function rightClick(clientX: number, clientY: number): MouseEvent {
-  return { clientX, clientY } as MouseEvent
+  return { clientX, clientY } as unknown as MouseEvent
 }
 
 describe('usePanelInfoMenu', () => {

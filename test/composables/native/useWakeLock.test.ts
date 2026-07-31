@@ -252,6 +252,9 @@ describe('the intent → sentinel manager', () => {
     const api = await withWakeLock()
 
     api.startWakeLockManager()
+    // The plugin is the only caller, but binding twice must not stack a second
+    // watcher and a second visibility listener onto the same document.
+    api.startWakeLockManager()
     await nextTick()
     request.mockClear()
 

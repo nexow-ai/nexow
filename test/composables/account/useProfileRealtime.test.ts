@@ -48,7 +48,7 @@ function profile(over: Record<string, unknown> = {}): PublicProfile {
     username: 'ada',
     display_name: 'Ada',
     avatar_url: null,
-    bio: 'hello',
+    description: 'hello',
     accent_color: null,
     ...over
   } as unknown as PublicProfile
@@ -94,7 +94,7 @@ describe('useProfileRealtime', () => {
     last().cb({ new: { id: 'p1', avatar_url: 'https://cdn.test/a.png' } })
     expect(live.value?.avatar_url).toBe('https://cdn.test/a.png')
     // Fields the payload omitted survive — this is the whole point of the merge.
-    expect(live.value?.bio).toBe('hello')
+    expect(live.value?.description).toBe('hello')
     expect(live.value?.username).toBe('ada')
   })
 
@@ -118,7 +118,7 @@ describe('useProfileRealtime', () => {
     const source = ref<PublicProfile | null>(profile())
     const { profile: live } = useProfileRealtime(source)
 
-    source.value = profile({ id: 'p2', username: 'bob', bio: null })
+    source.value = profile({ id: 'p2', username: 'bob', description: null })
     await nextTick()
 
     expect(live.value?.id).toBe('p2')

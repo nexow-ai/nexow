@@ -17,7 +17,7 @@
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { enableAutoUnmount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount } from '@vue/test-utils'
 import { defineComponent, effectScope, h, nextTick, ref, type Ref } from 'vue'
 import { useNowTick, useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
@@ -27,18 +27,15 @@ type Api = ReturnType<typeof useRelativeTime>
 
 enableAutoUnmount(afterEach)
 
-interface Label {
-  wrapper: VueWrapper
-  api: Api
-}
-
 /** A component that renders one relative-time label and nothing else — the shape of
- *  every real caller (PostCard, MessagesConversations, NoticesTab, …). */
+ *  every real caller (PostCard, MessagesConversations, NoticesTab, …). The return
+ *  type is left inferred: mountSuspended is generic, so annotating the wrapper is
+ *  how these suites lose their types. */
 async function mountLabel(
   at: Ref<string | number | null | undefined>,
   nowLabel: Ref<string> = ref('just now'),
   options: Parameters<typeof useRelativeTime>[1] = {}
-): Promise<Label> {
+) {
   let api!: Api
   const wrapper = await mountSuspended(defineComponent({
     setup() {

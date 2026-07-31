@@ -139,6 +139,11 @@ describe('URL → state: surfaces', () => {
     expect(community().communityActiveTab.value).toBe('you')
   })
 
+  it('opens community with no tab at all', () => {
+    links.applyQuery({ community: null })
+    expect(community().communityOpen.value).toBe(true)
+  })
+
   it('opens the copilot, library and settings on their tabs', () => {
     links.applyQuery({ copilot: 'history', library: 'screens', settings: 'security' })
     expect(copilot().copilotOpen.value).toBe(true)
@@ -147,6 +152,16 @@ describe('URL → state: surfaces', () => {
     expect(library().libraryTab.value).toBe('screens')
     expect(settings().settingsOpen.value).toBe(true)
     expect(settings().settingsTab.value).toBe('security')
+  })
+
+  it('opens a panel on a tab this build does not know, without obeying it', () => {
+    links.applyQuery({ library: 'screens' })
+    closeAll()
+    links.applyQuery({ library: 'from-a-newer-build', copilot: 'also-unknown', settings: 'nope' })
+    expect(library().libraryOpen.value).toBe(true)
+    expect(library().libraryTab.value).toBe('screens')
+    expect(copilot().copilotOpen.value).toBe(true)
+    expect(settings().settingsOpen.value).toBe(true)
   })
 
   it('opens a marketplace shelf by asset kind, and "mine"', () => {

@@ -20,7 +20,8 @@ import { useApiKey } from '~/composables/codegen/useApiKey'
 import { encodeUsageTrailer } from '~/codegen/usage'
 
 const recorded = vi.hoisted(() => ({ calls: [] as Record<string, unknown>[] }))
-vi.mock('~/composables/account/useUsage', () => ({
+vi.mock('~/composables/account/useUsage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/composables/account/useUsage')>()),
   recordUsage: async (input: Record<string, unknown>) => { recorded.calls.push(input) }
 }))
 

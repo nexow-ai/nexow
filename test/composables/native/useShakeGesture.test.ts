@@ -59,8 +59,9 @@ function at(ms: number) {
   clock = ms
 }
 
-/** One sensor sample. Only the DELTA between consecutive samples matters. */
-function shakeSample(x: number, y: number, z: number) {
+/** One sensor sample. Only the DELTA between consecutive samples matters.
+ *  Axes are nullable: iOS fills in only the ones it has a reading for. */
+function shakeSample(x: number | null, y: number | null, z: number | null) {
   const event = new Event('devicemotion')
   Object.defineProperty(event, 'accelerationIncludingGravity', {
     value: { x, y, z },
@@ -290,6 +291,23 @@ describe('detecting a shake', () => {
     // Well past the cooldown: a deliberate second shake is allowed through.
     rock(4, start + 4000)
     expect(onShake).toHaveBeenCalledTimes(2)
+  })
+
+  it('copes with axes the sensor reports as null', async () => {
+    // iOS fills in only the axes it has a reading for. A null has to count as
+    // zero: an unguarded null makes the whole delta NaN, and `NaN < 22` is false,
+    // so it would sail past the threshold check on every single sample.
+    withUngatedMotion()
+    const api = await withShake()
+    const onShake = vi.fn()
+    api.startShakeWatch(onShake)
+
+    for (let i = 0; i < 3; i++) {
+      at(clock + 130)
+      shakeSample(null, i % 2 === 0 ? 30 : 0, null)
+    }
+
+    expect(onShake).toHaveBeenCalledTimes(1)
   })
 
   it('ignores a sample with no acceleration payload', async () => {

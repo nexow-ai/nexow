@@ -98,19 +98,40 @@ describe('useLinkAI.generate', () => {
     expect(typeof body.model).toBe('string')
   })
 
-  it('streams partial output into streamedCode before it resolves', async () => {
-    const seen: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['export function ', 'connect(){}'])))
-    const { generate, streamedCode } = useLinkAI()
+  it('publishes the partial module into streamedCode while the run is still open', async () => {
+    const chunks = ['export function ', 'connect(){}']
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    let i = 0
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: async () => {
+            if (i === 1) await gate // hold the stream open after the first chunk
+            return i < chunks.length
+              ? { value: new TextEncoder().encode(chunks[i++]!), done: false }
+              : { value: undefined, done: true }
+          }
+        })
+      },
+      text: async () => '',
+      json: async () => ({})
+    })))
+    const { generate, streamedCode, generating } = useLinkAI()
 
     const p = generate(input())
-    // Sample the live preview as chunks land.
-    const sample = setInterval(() => seen.push(streamedCode.value), 0)
-    const { code } = await p
-    clearInterval(sample)
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
+    expect(generating.value).toBe(true)
+    expect(streamedCode.value).toBe('export function ')
+
+    release()
+    const { code } = await p
     expect(code).toBe('export function connect(){}')
     expect(streamedCode.value).toBe(code)
+    expect(generating.value).toBe(false)
   })
 
   it('reports the tokens the run spent from the stream trailer', async () => {
@@ -172,22 +193,30 @@ describe('useLinkAI cancellation', () => {
     expect(generating.value).toBe(false)
   })
 
-  it('a second generate() cancels the first, and the cancelled one stays silent', async () => {
-    vi.stubGlobal('fetch', hangingFetch())
+  it('a second generate() cancels the first, and the superseded run stays silent', async () => {
+    let call = 0
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: { signal?: AbortSignal }) => {
+      call += 1
+      if (call === 1) {
+        return new Promise<never>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        })
+      }
+      return Promise.resolve(streamingResponse(['export function connect(){}']))
+    }))
     const ai = useLinkAI()
 
     const first = ai.generate(input({ prompt: 'first' }))
     await Promise.resolve()
     const second = ai.generate(input({ prompt: 'second' }))
-    await Promise.resolve()
 
     await expect(first).rejects.toThrow()
+    // Being superseded is not a failure the editor should surface either.
     expect(ai.error.value).toBeNull()
 
-    ai.abort()
-    await expect(second).rejects.toThrow()
+    const { code } = await second
+    expect(code).toBe('export function connect(){}')
     expect(ai.error.value).toBeNull()
-    expect(ai.generating.value).toBe(false)
   })
 
   it('abort() after a completed run is a no-op', async () => {

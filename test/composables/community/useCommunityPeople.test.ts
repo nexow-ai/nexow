@@ -13,6 +13,12 @@
 // Plus the sequence guard: a slow first search must never overwrite a newer
 // one's results. The real useCommunityContacts store backs the local half, so
 // these tests seed IT rather than mocking the graph away.
+//
+// NOTE: the sequence guard has a hole that is NOT pinned here because pinning it
+// would cement it — `search()` returns early for a sub-minimum query without
+// bumping `searchSeq` or clearing `loading`, so an RPC already in flight still
+// lands and repopulates `results` for a query the user has abandoned (and the
+// spinner stays up until it does). Reported as a source defect.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, type Ref } from 'vue'
