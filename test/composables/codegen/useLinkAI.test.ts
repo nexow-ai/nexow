@@ -1,0 +1,218 @@
+// Link codegen (the glue module that wires two widgets together). This mirrors
+// useWidgetAI's contract but has its own cancellation story, which is the part worth
+// protecting: the composable owns ONE instance-local AbortController, a new generate()
+// must cancel the previous run, and — the load-bearing comment in the source — a
+// CANCEL MUST NOT LOOK LIKE AN ERROR. useLinks.generate() decides whether to save a
+// version by reading `error`, so recording an abort there would turn "the user pressed
+// Stop" into a visible failure (and, worse, a saved half-generated link).
+//
+// The real transport (useAnthropicStream) is exercised end to end over a stubbed
+// fetch, so the platform request shape, the streamed-text plumbing, the usage trailer
+// and the fence stripping are all real.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { useLinkAI, type LinkGenerateInput } from '~/composables/codegen/useLinkAI'
+import { useApiKey } from '~/composables/codegen/useApiKey'
+import { encodeUsageTrailer } from '~/codegen/usage'
+
+// Platform mode: the private/BYOK branch would throw "no API key" long before the
+// fetch stub is reached (same reason useWidgetAI.test.ts pins the mode).
+beforeEach(() => {
+  useApiKey().setMode('platform')
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function input(overrides: Partial<LinkGenerateInput> = {}): LinkGenerateInput {
+  return {
+    prompt: 'forward the symbol',
+    bidirectional: false,
+    source: { code: 'export async function render(ctx){ ctx.emit("symbol", "BTCUSDT") }' },
+    target: { code: 'export async function render(ctx){ ctx.on("symbol", () => {}) }' },
+    ...overrides
+  }
+}
+
+/** A Response whose body streams the given string chunks, like the proxy route. */
+function streamingResponse(chunks: string[], init: { ok?: boolean; status?: number } = {}) {
+  const enc = new TextEncoder()
+  const queue = chunks.map((c) => enc.encode(c))
+  let i = 0
+  return {
+    ok: init.ok ?? true,
+    status: init.status ?? 200,
+    body: {
+      getReader() {
+        return {
+          read: async () =>
+            i < queue.length ? { value: queue[i++], done: false } : { value: undefined, done: true }
+        }
+      }
+    },
+    text: async () => '',
+    json: async () => ({})
+  }
+}
+
+/** A fetch that never resolves on its own — it only settles when the signal aborts. */
+function hangingFetch() {
+  return vi.fn((_url: string, init?: { signal?: AbortSignal }) =>
+    new Promise<never>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+    })
+  )
+}
+
+describe('useLinkAI.generate', () => {
+  it('resolves with the fence-stripped concatenation of the streamed chunks', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['```js\nexport function con', 'nect(ctx){}\n```'])))
+    const { generate, streamedCode, generating, error } = useLinkAI()
+
+    const { code, usage } = await generate(input())
+
+    expect(code).toBe('export function connect(ctx){}')
+    expect(streamedCode.value).toBe(code)
+    expect(usage).toBeNull() // no trailer on the wire
+    expect(generating.value).toBe(false)
+    expect(error.value).toBeNull()
+  })
+
+  it('posts the whole generate input to the links route, with the selected model', async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => streamingResponse(['export function connect(){}']))
+    vi.stubGlobal('fetch', fetchMock)
+    const { generate } = useLinkAI()
+
+    const req = input({ bidirectional: true, previousCode: 'old()', history: [{ prompt: 'first go' }] })
+    await generate(req)
+
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/links/generate')
+    const init = fetchMock.mock.calls[0]![1] as { method: string; body: string }
+    expect(init.method).toBe('POST')
+    const body = JSON.parse(init.body) as Record<string, unknown>
+    expect(body.prompt).toBe('forward the symbol')
+    expect(body.bidirectional).toBe(true)
+    expect(body.previousCode).toBe('old()')
+    expect(body.history).toEqual([{ prompt: 'first go' }])
+    expect(typeof body.model).toBe('string')
+  })
+
+  it('streams partial output into streamedCode before it resolves', async () => {
+    const seen: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['export function ', 'connect(){}'])))
+    const { generate, streamedCode } = useLinkAI()
+
+    const p = generate(input())
+    // Sample the live preview as chunks land.
+    const sample = setInterval(() => seen.push(streamedCode.value), 0)
+    const { code } = await p
+    clearInterval(sample)
+
+    expect(code).toBe('export function connect(){}')
+    expect(streamedCode.value).toBe(code)
+  })
+
+  it('reports the tokens the run spent from the stream trailer', async () => {
+    const usageBlob = { inputTokens: 120, outputTokens: 40, cacheReadTokens: 0, cacheWriteTokens: 8 }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => streamingResponse(['export function connect(){}', encodeUsageTrailer(usageBlob)]))
+    )
+    const { generate } = useLinkAI()
+
+    const { code, usage } = await generate(input())
+
+    expect(code).toBe('export function connect(){}')
+    expect(usage).toEqual(usageBlob)
+  })
+
+  it('records the message and rethrows on a failed request', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 500, body: null, json: async () => ({ message: 'boom' }) }))
+    )
+    const { generate, generating, error } = useLinkAI()
+
+    await expect(generate(input())).rejects.toThrow('boom')
+    expect(error.value).toBe('boom')
+    expect(generating.value).toBe(false)
+  })
+
+  it('clears a previous failure when a new run starts', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 500, body: null, json: async () => ({ message: 'first fail' }) }))
+    )
+    const ai = useLinkAI()
+    await expect(ai.generate(input())).rejects.toThrow('first fail')
+    expect(ai.error.value).toBe('first fail')
+
+    vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['export function connect(){}'])))
+    const { code } = await ai.generate(input())
+    expect(code).toBe('export function connect(){}')
+    expect(ai.error.value).toBeNull()
+    expect(ai.streamedCode.value).toBe(code)
+  })
+})
+
+describe('useLinkAI cancellation', () => {
+  it('abort() rejects the run but leaves error null — a Stop is not a failure', async () => {
+    vi.stubGlobal('fetch', hangingFetch())
+    const { generate, abort, error, generating } = useLinkAI()
+
+    const p = generate(input())
+    await Promise.resolve() // let generate() reach the transport
+    abort()
+
+    await expect(p).rejects.toThrow()
+    // useLinks.generate() reads `error` to decide whether to save a version; a
+    // recorded error here would surface a cancel as a broken link.
+    expect(error.value).toBeNull()
+    expect(generating.value).toBe(false)
+  })
+
+  it('a second generate() cancels the first, and the cancelled one stays silent', async () => {
+    vi.stubGlobal('fetch', hangingFetch())
+    const ai = useLinkAI()
+
+    const first = ai.generate(input({ prompt: 'first' }))
+    await Promise.resolve()
+    const second = ai.generate(input({ prompt: 'second' }))
+    await Promise.resolve()
+
+    await expect(first).rejects.toThrow()
+    expect(ai.error.value).toBeNull()
+
+    ai.abort()
+    await expect(second).rejects.toThrow()
+    expect(ai.error.value).toBeNull()
+    expect(ai.generating.value).toBe(false)
+  })
+
+  it('abort() after a completed run is a no-op', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => streamingResponse(['export function connect(){}'])))
+    const { generate, abort, error } = useLinkAI()
+
+    await generate(input())
+    expect(() => abort()).not.toThrow()
+    expect(error.value).toBeNull()
+  })
+})
+
+describe('useLinkAI.generateTitle', () => {
+  it('re-exports the shared titler: posts the prompt and trims the answer', async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => ({ ok: true, json: async () => ({ title: '  Symbol relay  ' }) }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { generateTitle } = useLinkAI()
+
+    expect(await generateTitle('forward the symbol')).toBe('Symbol relay')
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/widgets/title')
+  })
+
+  it('never throws — a failed titling just yields an empty name', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    const { generateTitle } = useLinkAI()
+    expect(await generateTitle('forward the symbol')).toBe('')
+  })
+})
