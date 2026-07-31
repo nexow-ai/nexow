@@ -524,7 +524,21 @@ export default defineNuxtConfig({
           // `_nuxt/[hash].js` — hash only — so a manualChunks NAME alone never
           // reaches the filename and the glob would silently match nothing; the
           // chunkFileNames override is what actually makes the exclusion work.
-          manualChunks: (id: string) => (id.includes('node_modules/ccxt/') ? 'ccxt' : undefined),
+          manualChunks: (id: string) => {
+            // Rollup's CJS interop helpers (getDefaultExportFromCjs /
+            // getAugmentedNamespace) are shared by every chunk that consumes a
+            // CommonJS dependency. Left unnamed they are small enough for Rollup to
+            // park them INSIDE the ccxt chunk, and then the entry chunk imports ccxt
+            // *statically* just to reach them — which drags the 5 MB "lazy" bundle
+            // onto the critical boot path and makes any top-level failure inside it
+            // fatal (an unresolved ccxt peer dep becomes a top-level `throw`, the
+            // entry never evaluates, and the app hangs on the splash forever).
+            // Naming the helpers keeps them in their own tiny chunk so ccxt stays
+            // reachable only through its dynamic import.
+            if (id.includes('commonjsHelpers')) return 'cjs-helpers'
+            if (id.includes('node_modules/ccxt/')) return 'ccxt'
+            return undefined
+          },
           chunkFileNames: (chunk: { name?: string }) =>
             chunk.name === 'ccxt' ? '_nuxt/ccxt.[hash].js' : '_nuxt/[hash].js'
         }
