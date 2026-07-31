@@ -29,24 +29,42 @@ const state = {
 const client = {
   from: vi.fn((table: string) => {
     state.tables.push(table)
-    return {
-      select: (columns: string) => {
-        state.selects.push(columns)
-        return {
-          order: (column: string, opts?: { ascending?: boolean }) => {
-            state.orders.push({ column, ascending: opts?.ascending })
-            return Promise.resolve({ data: state.rows, error: null })
-          }
-        }
-      },
-      delete: () => ({
-        eq: (column: string, value: unknown) => {
-          state.deletes.push({ column, value })
-          return Promise.resolve({ error: state.deleteError })
-        }
-      })
+    const api: Record<string, unknown> = {}
+    const self = () => api
+    api.select = (columns: string) => {
+      state.selects.push(columns)
+      return api
     }
-  })
+    api.eq = self
+    api.in = self
+    api.order = (column: string, opts?: { ascending?: boolean }) => {
+      state.orders.push({ column, ascending: opts?.ascending })
+      return Promise.resolve({ data: state.rows, error: null })
+    }
+    api.delete = () => ({
+      eq: (column: string, value: unknown) => {
+        state.deletes.push({ column, value })
+        return Promise.resolve({ error: state.deleteError })
+      }
+    })
+    api.maybeSingle = async () => ({ data: null, error: null })
+    api.then = (...args: Parameters<Promise<unknown>['then']>) =>
+      Promise.resolve({ data: state.rows, error: null }).then(...args)
+    return api
+  }),
+  channel: vi.fn((name: string) => {
+    const ch = {
+      name,
+      on: () => ch,
+      subscribe: () => ch
+    }
+    return ch
+  }),
+  removeChannel: vi.fn(async () => {}),
+  auth: {
+    getSession: async () => ({ data: { session: null }, error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
+  }
 }
 
 mockNuxtImport('useSupabaseClient', () => () => client)

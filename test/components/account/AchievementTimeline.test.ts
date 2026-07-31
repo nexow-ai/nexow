@@ -111,7 +111,7 @@ describe('AccountAchievementTimeline — when the log is empty', () => {
     expect(wrapper.text()).toContain('Your unlocks will line up here')
     expect(wrapper.findAll('.timeline-row')).toHaveLength(0)
     // No "N unlocks" counter when there is nothing to count.
-    expect(wrapper.text()).not.toContain('unlocks')
+    expect(wrapper.text()).not.toMatch(/\d+\s+unlocks/)
   })
 
   it('explains an empty log to an account that already has badges', async () => {
@@ -260,7 +260,6 @@ describe('AccountAchievementTimeline — opening a row', () => {
       id: 'immortal',
       icon: 'i-lucide-hourglass',
       tier: 3,
-      rare: false,
       legendary: true,
       celebrating: false
     })

@@ -33,7 +33,7 @@ mockNuxtImport('useCommunityNotifications', () => () => ({ unreadCount: notifica
 mockNuxtImport('useCommunityContacts', () => () => ({ totalUnread: contactsUnread }))
 mockNuxtImport('useDmGroups', () => () => ({ unreadGroupCount: dmUnread }))
 
-import { useAppBadge } from '~/composables/native/useAppBadge'
+import { useAppBadge, resetAppBadgeSyncForTests } from '~/composables/native/useAppBadge'
 import { useNativeCapabilities } from '~/composables/native/useNativeCapabilities'
 
 type Api = ReturnType<typeof useAppBadge>
@@ -108,6 +108,9 @@ async function settle(): Promise<void> {
 }
 
 beforeEach(() => {
+  // The native plugin starts sync at Nuxt boot; drop that latch so each case
+  // owns a fresh bind through withSync / bindSync.
+  resetAppBadgeSyncForTests()
   setAppBadge.mockReset()
   setAppBadge.mockResolvedValue(undefined)
   clearAppBadge.mockReset()

@@ -53,7 +53,10 @@ function person(over: Partial<CommunityPerson> = {}): CommunityPerson {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const panel = () => document.body.textContent ?? ''
+const panel = (wrapper: VueWrapper) => {
+  const el = wrapper.find('.people-panel')
+  return el.exists() ? el.text() : ''
+}
 
 beforeEach(() => {
   routeState.path = '/'
@@ -66,8 +69,15 @@ beforeEach(() => {
   searchMock.mockClear()
 })
 
+const stubs = {
+  UPopover: {
+    props: ['open'],
+    template: '<div><slot /><div v-if="open" class="people-panel"><slot name="content" /></div></div>'
+  }
+}
+
 const mount = (): Promise<VueWrapper> =>
-  mountSuspended(CommunityPeopleQuickSearch) as unknown as Promise<VueWrapper>
+  mountSuspended(CommunityPeopleQuickSearch, { global: { stubs } }) as unknown as Promise<VueWrapper>
 
 async function type(wrapper: VueWrapper, value: string) {
   await wrapper.find('input').setValue(value)
@@ -85,7 +95,7 @@ describe('CommunityPeopleQuickSearch', () => {
     const wrapper = await mount()
     await wrapper.find('input').trigger('focus')
     await nextTick()
-    expect(panel()).toContain('Search for people to follow.')
+    expect(panel(wrapper)).toContain('Search for people to follow.')
     expect(searchMock).not.toHaveBeenCalled()
   })
 
@@ -95,7 +105,7 @@ describe('CommunityPeopleQuickSearch', () => {
     await wait(400)
     expect(searchMock).not.toHaveBeenCalled()
     // The panel is open (the user is typing) but still only shows the hint.
-    expect(panel()).toContain('Search for people to follow.')
+    expect(panel(wrapper)).toContain('Search for people to follow.')
   })
 
   it('debounces a real query once two characters are in', async () => {
@@ -121,15 +131,15 @@ describe('CommunityPeopleQuickSearch', () => {
     const wrapper = await mount()
     people.loading.value = true
     await type(wrapper, 'ad')
-    expect(panel()).toContain('Searching…')
-    expect(panel()).not.toContain('No people found.')
+    expect(panel(wrapper)).toContain('Searching…')
+    expect(panel(wrapper)).not.toContain('No people found.')
   })
 
   it('reports an empty result only once a search has actually run', async () => {
     const wrapper = await mount()
     people.searched.value = true
     await type(wrapper, 'zz')
-    expect(panel()).toContain('No people found.')
+    expect(panel(wrapper)).toContain('No people found.')
   })
 
   it('lists matches with handle and relation', async () => {
@@ -138,10 +148,10 @@ describe('CommunityPeopleQuickSearch', () => {
     people.searched.value = true
     await type(wrapper, 'a')
     await type(wrapper, 'ad')
-    expect(panel()).toContain('Ada Lovelace')
-    expect(panel()).toContain('@ada')
-    expect(panel()).toContain('Contact')
-    expect(panel()).toContain('grace')
+    expect(panel(wrapper)).toContain('Ada Lovelace')
+    expect(panel(wrapper)).toContain('@ada')
+    expect(panel(wrapper)).toContain('Contact')
+    expect(panel(wrapper)).toContain('grace')
   })
 
   it('opens a picked profile and closes the panel', async () => {
@@ -149,9 +159,9 @@ describe('CommunityPeopleQuickSearch', () => {
     people.results.value = [person()]
     people.searched.value = true
     await type(wrapper, 'ad')
-    const row = [...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('@ada'))!
+    const row = wrapper.findAll('.people-panel button').find((b) => b.text().includes('@ada'))
     expect(row).toBeTruthy()
-    row.click()
+    await row!.trigger('click')
     await nextTick()
     expect(navigateToMock).toHaveBeenCalledWith('/ada')
   })
@@ -177,7 +187,7 @@ describe('CommunityPeopleQuickSearch', () => {
     await wrapper.find('button[aria-label="Clear search"]').trigger('click')
     await nextTick()
     expect(people.query.value).toBe('')
-    expect(panel()).not.toContain('Search for people to follow.')
+    expect(panel(wrapper)).not.toContain('Search for people to follow.')
   })
 
   it('drops the search when the route changes under it', async () => {
@@ -187,6 +197,6 @@ describe('CommunityPeopleQuickSearch', () => {
     await nextTick()
     await nextTick()
     expect(people.query.value).toBe('')
-    expect(panel()).not.toContain('Search for people to follow.')
+    expect(panel(wrapper)).not.toContain('Search for people to follow.')
   })
 })

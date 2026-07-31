@@ -12,6 +12,20 @@ import PostLikers from '~/components/community/PostLikers.vue'
 
 enableAutoUnmount(afterEach)
 
+// UPopover teleports #content; render it inline. The count button uses
+// @click.stop, so open on the trigger slot click never bubbles — open when
+// the default slot is mounted instead (tests click the count to "ask").
+const popoverStub = {
+  UPopover: {
+    props: ['open'],
+    emits: ['update:open'],
+    template: `<div>
+      <div class="likers-trigger" @click.capture="$emit('update:open', true)"><slot /></div>
+      <div v-if="open" class="likers-pop"><slot name="content" /></div>
+    </div>`
+  }
+}
+
 interface LikeRow { profile_id: string, created_at: string }
 interface ProfileRow { id: string, username: string | null, display_name: string | null, avatar_url: string | null }
 
@@ -68,15 +82,18 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
+const mountLikers = (props: { postId: string, count: number }) =>
+  mountSuspended(PostLikers, { props, global: { stubs: popoverStub } })
+
 describe('CommunityPostLikers', () => {
   it('is inert text when nobody has liked the post', async () => {
-    const wrapper = await mountSuspended(PostLikers, { props: { postId: 'p1', count: 0 } })
+    const wrapper = await mountLikers({ postId: 'p1', count: 0 })
     expect(wrapper.text()).toBe('0')
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
   it('turns the count into a labelled button once there are likes', async () => {
-    const wrapper = await mountSuspended(PostLikers, { props: { postId: 'p1', count: 3 } })
+    const wrapper = await mountLikers({ postId: 'p1', count: 3 })
     const button = wrapper.find('button[aria-label="Liked by"]')
     expect(button.exists()).toBe(true)
     expect(button.text()).toBe('3')
@@ -96,13 +113,13 @@ describe('CommunityPostLikers', () => {
       { id: 'u-2', username: 'bob', display_name: null, avatar_url: null },
       { id: 'u-3', username: 'cy', display_name: 'Cy', avatar_url: null }
     ]
-    const wrapper = await mountSuspended(PostLikers, { props: { postId: 'p1', count: 3 } })
+    const wrapper = await mountLikers({ postId: 'p1', count: 3 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
 
-    const links = [...document.body.querySelectorAll('a[href^="/"]')].map((a) => a.getAttribute('href'))
+    const links = wrapper.findAll('.likers-pop a[href^="/"]').map((a) => a.attributes('href'))
     expect(links).toEqual(['/cy', '/ada', '/bob'])
-    const text = document.body.textContent ?? ''
+    const text = wrapper.find('.likers-pop').text()
     expect(text).toContain('Liked by')
     expect(text).toContain('Ada')
     // No display name falls back to the handle.
@@ -115,20 +132,20 @@ describe('CommunityPostLikers', () => {
   it('says how many likers it is not showing', async () => {
     state.likes = [{ profile_id: 'u-1', created_at: '2026-07-02T00:00:00Z' }]
     state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
-    const wrapper = await mountSuspended(PostLikers, { props: { postId: 'p1', count: 40 } })
+    const wrapper = await mountLikers({ postId: 'p1', count: 40 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
-    expect(document.body.textContent).toContain('and 39 more')
+    expect(wrapper.find('.likers-pop').text()).toContain('and 39 more')
   })
 
   it('still shows a liker who has no public handle, but not as a link', async () => {
     state.likes = [{ profile_id: 'u-9', created_at: '2026-07-02T00:00:00Z' }]
     state.profiles = [{ id: 'u-9', username: null, display_name: null, avatar_url: null }]
-    const wrapper = await mountSuspended(PostLikers, { props: { postId: 'p1', count: 1 } })
+    const wrapper = await mountLikers({ postId: 'p1', count: 1 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
-    expect(document.body.textContent).toContain('Nexow user')
-    expect(document.body.querySelector('a[href^="/"]')).toBeNull()
+    expect(wrapper.find('.likers-pop').text()).toContain('Nexow user')
+    expect(wrapper.find('.likers-pop a[href^="/"]').exists()).toBe(false)
   })
 
   it('drops a liker whose profile row did not come back', async () => {
@@ -137,45 +154,45 @@ describe('CommunityPostLikers', () => {
       { profile_id: 'u-gone', created_at: '2026-07-01T00:00:00Z' }
     ]
     state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
-    const wrapper = await mountSuspended(PostLikers, { props: { postId: 'p1', count: 2 } })
+    const wrapper = await mountLikers({ postId: 'p1', count: 2 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
-    expect(document.body.querySelectorAll('a[href^="/"]')).toHaveLength(1)
-    expect(document.body.textContent).toContain('and 1 more')
+    expect(wrapper.findAll('.likers-pop a[href^="/"]')).toHaveLength(1)
+    expect(wrapper.find('.likers-pop').text()).toContain('and 1 more')
   })
 
   it('peeks a liker in-app on a plain click and closes the list', async () => {
     state.likes = [{ profile_id: 'u-1', created_at: '2026-07-02T00:00:00Z' }]
     state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
-    const wrapper = await mountSuspended(PostLikers, { props: { postId: 'p1', count: 1 } })
+    const wrapper = await mountLikers({ postId: 'p1', count: 1 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
 
-    const link = document.body.querySelector('a[href="/ada"]') as HTMLAnchorElement
-    expect(link).toBeTruthy()
+    const link = wrapper.find('.likers-pop a[href="/ada"]')
+    expect(link.exists()).toBe(true)
     const event = new MouseEvent('click', { bubbles: true, cancelable: true })
-    link.dispatchEvent(event)
+    link.element.dispatchEvent(event)
     await settle()
 
     // Plain click is intercepted — no navigation — and routed to the profile peek.
     expect(event.defaultPrevented).toBe(true)
     expect(useCommunity().profilePeekHandle.value).toBe('ada')
-    expect(document.body.querySelector('a[href="/ada"]')).toBeNull()
+    expect(wrapper.find('.likers-pop a[href="/ada"]').exists()).toBe(false)
   })
 
   it('leaves a modified click to the browser (open in a new tab)', async () => {
     state.likes = [{ profile_id: 'u-1', created_at: '2026-07-02T00:00:00Z' }]
     state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
-    const wrapper = await mountSuspended(PostLikers, { props: { postId: 'p1', count: 1 } })
+    const wrapper = await mountLikers({ postId: 'p1', count: 1 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
 
-    const link = document.body.querySelector('a[href="/ada"]') as HTMLAnchorElement
+    const link = wrapper.find('.likers-pop a[href="/ada"]')
     const event = new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })
-    link.dispatchEvent(event)
+    link.element.dispatchEvent(event)
     await settle()
     expect(event.defaultPrevented).toBe(false)
     // The popover stays open — the click was never ours to handle.
-    expect(document.body.querySelector('a[href="/ada"]')).toBeTruthy()
+    expect(wrapper.find('.likers-pop a[href="/ada"]').exists()).toBe(true)
   })
 })

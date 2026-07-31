@@ -46,6 +46,12 @@ const stubs = {
 const mount = (overlay: boolean) =>
   mountSuspended(PanelStack, { props: { overlay }, global: { stubs } })
 
+/** The stack root — mountSuspended wraps the SFC in Suspense, so wrapper.element
+ *  is an empty outer div; assertions must target .chrome-panel-stack. */
+function stack(wrapper: Awaited<ReturnType<typeof mount>>) {
+  return wrapper.get('.chrome-panel-stack')
+}
+
 /** Child tag names in DOM order. */
 function order(el: Element): string[] {
   return [...el.children].map(c => c.tagName.toLowerCase())
@@ -57,44 +63,44 @@ describe('PanelStack', () => {
     // Every strip button must have a panel behind it.
     expect(PANEL_ACTIONS.filter(a => !COMPONENT_FOR[a.id])).toEqual([])
     const expected = PANEL_ACTIONS.map(a => COMPONENT_FOR[a.id]!)
-    expect(order(wrapper.element)).toEqual(expected)
+    expect(order(stack(wrapper).element)).toEqual(expected)
   })
 
   it('sits in flow and full height in push mode', async () => {
-    const wrapper = await mount(false)
-    expect(wrapper.classes()).toEqual(expect.arrayContaining(['chrome-panel-stack', 'relative', 'z-[70]', 'h-full']))
-    expect(wrapper.classes()).not.toContain('fixed')
-    expect(wrapper.classes()).not.toContain('chrome-panel-stack--overlay')
+    const root = stack(await mount(false))
+    expect(root.classes()).toEqual(expect.arrayContaining(['chrome-panel-stack', 'relative', 'z-[70]', 'h-full']))
+    expect(root.classes()).not.toContain('fixed')
+    expect(root.classes()).not.toContain('chrome-panel-stack--overlay')
   })
 
   it('pins itself to the right edge under the header in overlay mode', async () => {
-    const wrapper = await mount(true)
-    expect(wrapper.classes()).toEqual(
+    const root = stack(await mount(true))
+    expect(root.classes()).toEqual(
       expect.arrayContaining(['chrome-panel-stack--overlay', 'fixed', 'top-7', 'bottom-0', 'right-0', 'z-[70]', 'h-auto'])
     )
-    expect(wrapper.classes()).not.toContain('relative')
+    expect(root.classes()).not.toContain('relative')
   })
 
   it('stays above the header and both docks in either mode', async () => {
     // z-[70] beats the header (z-50), the bottom dock (z-35) and the toolbar dock
     // (z-30) — panel chrome must never be painted over by their glows.
     for (const overlay of [false, true]) {
-      const wrapper = await mount(overlay)
-      expect(wrapper.classes()).toContain('z-[70]')
+      expect(stack(await mount(overlay)).classes()).toContain('z-[70]')
     }
   })
 
   it('keeps every panel mounted when overlay is toggled', async () => {
     const wrapper = await mount(false)
-    const before = order(wrapper.element)
-    const instances = [...wrapper.element.children]
+    const root = stack(wrapper)
+    const before = order(root.element)
+    const instances = [...root.element.children]
 
     await wrapper.setProps({ overlay: true })
-    expect(order(wrapper.element)).toEqual(before)
+    expect(order(root.element)).toEqual(before)
     // Same element objects: a class swap, not a remount.
-    expect([...wrapper.element.children]).toEqual(instances)
+    expect([...root.element.children]).toEqual(instances)
 
     await wrapper.setProps({ overlay: false })
-    expect([...wrapper.element.children]).toEqual(instances)
+    expect([...root.element.children]).toEqual(instances)
   })
 })

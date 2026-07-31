@@ -42,6 +42,19 @@ const bus = {
 const MARKET = 'market-entitlements:'
 
 const client = {
+  from: vi.fn((_table: string) => {
+    const api: Record<string, unknown> = {}
+    const self = () => api
+    api.select = self
+    api.eq = self
+    api.in = self
+    api.order = self
+    api.limit = self
+    api.maybeSingle = async () => ({ data: null, error: null })
+    api.then = (...args: Parameters<Promise<unknown>['then']>) =>
+      Promise.resolve({ data: [], error: null }).then(...args)
+    return api
+  }),
   channel: vi.fn((name: string): FakeChannel => {
     const mine = name.startsWith(MARKET)
     if (mine) bus.created.push(name)

@@ -15,7 +15,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import CommunityComposer from '~/components/community/CommunityComposer.vue'
-import { registerNotifySink, type AppNotice } from '~/utils/notify'
+import { clearNotifyThrottle, registerNotifySink, type AppNotice } from '~/utils/notify'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { PostVisibility } from '~/utils/community/postVisibility'
 import type { LibraryEntry } from '~/widgets/db'
@@ -124,6 +124,7 @@ beforeEach(() => {
   mentions.mentionedProfiles.value = []
   bodyAtSubmit = null
   notices.length = 0
+  clearNotifyThrottle()
   registerNotifySink((n) => { notices.push(n) })
   vi.clearAllMocks()
 })

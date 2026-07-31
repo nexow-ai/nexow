@@ -33,7 +33,14 @@ const auth = {
 const openAuth = vi.fn((_intent: string) => {})
 
 mockNuxtImport('useAuth', () => () => auth)
-mockNuxtImport('useAuthModal', () => () => ({ openAuth }))
+mockNuxtImport('useAuthModal', () => () => ({
+  openAuth,
+  open: ref(false),
+  step: ref('email'),
+  wallMode: ref(false),
+  closeAuth: vi.fn(),
+  setWallMode: vi.fn()
+}))
 
 function origin(over: Partial<AssetOrigin> = {}): AssetOrigin {
   return {

@@ -48,6 +48,24 @@ const client = {
     if (state.throws) throw new Error('offline')
     return { data: state.data, error: state.error }
   }),
+  from: vi.fn((_table: string) => {
+    const api: Record<string, unknown> = {}
+    const self = () => api
+    api.select = self
+    api.eq = self
+    api.in = self
+    api.order = self
+    api.limit = self
+    api.maybeSingle = async () => ({ data: null, error: null })
+    api.then = (...args: Parameters<Promise<unknown>['then']>) =>
+      Promise.resolve({ data: [], error: null }).then(...args)
+    return api
+  }),
+  channel: vi.fn((name: string) => {
+    const ch = { name, on: () => ch, subscribe: () => ch }
+    return ch
+  }),
+  removeChannel: vi.fn(async () => {}),
   // The app's auth plugin reads this on boot; a client without it throws into an
   // unrelated watcher and buries the real output.
   auth: {

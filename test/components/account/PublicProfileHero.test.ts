@@ -86,7 +86,7 @@ describe('AccountPublicProfileHero — identity', () => {
     expect(wrapper.text()).toContain('Building engines.')
     // The flag is emoji text; the accent is an inline-styled dot.
     expect(wrapper.find('h1 span[title="United Kingdom"]').exists()).toBe(true)
-    expect(wrapper.html()).toContain('background-color: rgb(20, 184, 166)')
+    expect(wrapper.html()).toMatch(/background-color:\s*(#14b8a6|rgb\(\s*20,\s*184,\s*166\))/)
   })
 
   it('falls back to the handle, then to a generic name, when there is no display name', async () => {
@@ -175,7 +175,7 @@ describe('AccountPublicProfileHero — follow and message', () => {
     const disabled = oneWay.find('button[aria-label="Message"]')
     expect(disabled.exists()).toBe(true)
     expect(disabled.attributes('disabled')).toBeDefined()
-    expect(oneWay.text()).toContain('They need to follow you back to chat.')
+    expect(oneWay.find('[title="They need to follow you back to chat."]').exists()).toBe(true)
 
     const mutual = await mount({ canDm: true })
     const enabled = mutual.find('button[aria-label="Message"]')

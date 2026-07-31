@@ -104,6 +104,8 @@ export default defineVitestConfig({
       include: ['app/**', 'server/**'],
       exclude: [
         '**/*.d.ts',
+        '**/*.md',
+        '**/*.html',
         '.nuxt/**',
         '.output/**'
       ],

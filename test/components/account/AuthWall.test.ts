@@ -19,6 +19,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import AuthWall from '~/components/account/AuthWall.vue'
 import { useAuthModal } from '~/composables/account/useAuthModal'
+import { COOKIE_CONSENT_EVENT, acceptCookieConsent } from '~/utils/cookieConsent'
 
 // The real modal runs the whole sign-in flow against Supabase; the wall's
 // contract is that it MOUNTS one and drives its open-state, not what it renders.
@@ -35,11 +36,19 @@ async function unmountWall(): Promise<void> {
 }
 
 beforeEach(async () => {
+  // The wall waits for cookie consent before opening auth; grant it so mount
+  // exercises the signed-out arming path these cases are about.
+  acceptCookieConsent()
   const auth = useAuthModal()
   auth.closeAuth()
   auth.setWallMode(false)
   wrapper = (await mountSuspended(AuthWall, { global: { stubs } })) as VueWrapper
   live = true
+  // If mount raced ahead of consent storage, the wall listens once for Accept.
+  if (!auth.wallMode.value) {
+    window.dispatchEvent(new Event(COOKIE_CONSENT_EVENT))
+    await nextTick()
+  }
 })
 
 afterEach(async () => {

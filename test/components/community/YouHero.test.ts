@@ -188,7 +188,7 @@ describe('CommunityYouHero — the social counts', () => {
     await followers!.trigger('click')
     await following!.trigger('click')
     // Both are real buttons wired to the modal, not decorative numbers.
-    expect(wrapper.find('accountprofilerelationsmodal-stub').exists()).toBe(true)
+    expect(wrapper.find('account-profile-relations-modal-stub').exists()).toBe(true)
   })
 })
 

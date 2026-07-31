@@ -44,10 +44,17 @@ function signOutButton(wrapper: VueWrapper) {
   return wrapper.findAll('button').find((b) => b.text().includes('Sign out'))!
 }
 
-/** The sign-out modal teleports its body to <body>. */
+/** The sign-out modal teleports its body to <body>. Privacy-mode actions put
+ *  the title and hint in the same button — match the bank option by its unique
+ *  hint so we do not re-click the menu's "Sign out" trigger. */
 function modalButton(label: string): HTMLButtonElement | undefined {
+  const KEEP = 'Your workspace is saved under your account on this device'
   return [...document.body.querySelectorAll('button')]
-    .find((b) => b.textContent?.trim() === label) as HTMLButtonElement | undefined
+    .find((b) => {
+      const text = (b.textContent ?? '').replace(/\s+/g, ' ').trim()
+      if (label === 'Sign out' && text.includes(KEEP)) return true
+      return text === label
+    }) as HTMLButtonElement | undefined
 }
 
 function setMode(mode: StorageMode) {

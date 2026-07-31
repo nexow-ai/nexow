@@ -20,14 +20,13 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import BuyCreditsModal from '~/components/account/BuyCreditsModal.vue'
 import { CREDIT_PACKS, packCredits } from '~/billing/plans'
 import { DEFAULT_CREDIT_MARGIN_PCT } from '~/billing/pricing'
-import { registerNotifySink, type AppNotice } from '~/utils/notify'
+import { clearNotifyThrottle, registerNotifySink, type AppNotice } from '~/utils/notify'
 
 // A deploy-specific margin, deliberately NOT the library default, so a tile that
 // quietly fell back to the default is a visible failure.
 const MARGIN = 900
 
 const notices: AppNotice[] = []
-registerNotifySink((notice) => { notices.push(notice) })
 
 // notify() throttles identical titles for 8s and every failure here carries the
 // same one ("Buy AI credits"), so nudge the clock forward per case — otherwise a
@@ -84,6 +83,9 @@ beforeEach(() => {
   vi.stubGlobal('$fetch', fetchMock)
   fetchMock.mockClear()
   notices.length = 0
+  clearNotifyThrottle()
+  // Re-bind after the notify plugin may have stolen the sink at Nuxt boot.
+  registerNotifySink((notice) => { notices.push(notice) })
   navigatedTo = null
   state.url = null
   state.error = null

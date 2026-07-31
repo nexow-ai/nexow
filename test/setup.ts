@@ -9,6 +9,7 @@ import { afterEach, beforeEach } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
 import { config } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
+import { clearNotifyThrottle } from '../app/utils/notify'
 
 // @nuxt/ui's UTooltip injects reka-ui's TooltipProviderContext, which is only
 // provided by <UApp>. Component tests mount widgets/headers directly (no UApp),
@@ -23,7 +24,9 @@ const tooltipStub = defineComponent({
     kbds: { type: Array, default: undefined }
   },
   setup(props, { slots, attrs }) {
-    return () => h('div', attrs, slots.default?.())
+    // Surface `text` as a title so suites can assert the hint without a real
+    // TooltipProvider (e.g. the mutual-DM gate on PublicProfileHero).
+    return () => h('div', { ...attrs, title: props.text || undefined }, slots.default?.())
   }
 })
 
@@ -48,6 +51,7 @@ config.global.stubs = {
 beforeEach(() => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).indexedDB = new IDBFactory()
+  clearNotifyThrottle()
 })
 
 afterEach(() => {

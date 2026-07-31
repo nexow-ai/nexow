@@ -85,13 +85,22 @@ const state = {
 }
 
 const client = {
-  from: vi.fn((_table: string) => ({
-    select: (_columns: string) => ({
-      eq: (_column: string, _value: string) => ({
-        maybeSingle: async () => ({ data: state.row })
-      })
-    })
-  })),
+  from: vi.fn((_table: string) => {
+    // Fluent builder: Nuxt plugins (widget-build-jobs, etc.) share this client and
+    // chain `.eq().in()` — a narrow mock that only exposes maybeSingle throws
+    // unhandled rejections into the suite.
+    const api: Record<string, unknown> = {}
+    const self = () => api
+    api.select = self
+    api.eq = self
+    api.in = self
+    api.order = self
+    api.limit = self
+    api.maybeSingle = async () => ({ data: state.row, error: null })
+    api.then = (...args: Parameters<Promise<unknown>['then']>) =>
+      Promise.resolve({ data: [], error: null }).then(...args)
+    return api
+  }),
   // Parameters declared so `rpc.mock.calls[0][1]` is indexable.
   rpc: vi.fn(async (_fn: string, _args?: Record<string, unknown>) => {
     if (state.rpcThrows) throw new Error('rpc down')

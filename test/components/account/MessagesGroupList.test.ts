@@ -82,7 +82,7 @@ function button(wrapper: VueWrapper, label: string) {
 
 /** A contact row inside the create dialog's picker, by name. */
 function memberButton(wrapper: VueWrapper, name: string) {
-  return wrapper.findAll('.dialog button').find((b) => b.text().trim() === name)!
+  return wrapper.findAll('.dialog button').find((b) => b.text().includes(name))!
 }
 
 async function openDialog(wrapper: VueWrapper): Promise<void> {

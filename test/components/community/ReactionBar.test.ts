@@ -14,10 +14,9 @@ import {
   PROFILE_POST_INTERACTIONS_KEY,
   type InteractionPost
 } from '~/composables/account/useProfilePostInteractions'
-import { registerNotifySink, type AppNotice } from '~/utils/notify'
+import { clearNotifyThrottle, registerNotifySink, type AppNotice } from '~/utils/notify'
 
 const notices: AppNotice[] = []
-registerNotifySink((notice) => { notices.push(notice) })
 
 interface Result { error?: string }
 
@@ -69,6 +68,9 @@ beforeEach(() => {
   state.likeResult = {}
   state.reactionResult = {}
   notices.length = 0
+  clearNotifyThrottle()
+  // Re-bind after the notify plugin may have stolen the sink at Nuxt boot.
+  registerNotifySink((notice) => { notices.push(notice) })
   vi.clearAllMocks()
 })
 
