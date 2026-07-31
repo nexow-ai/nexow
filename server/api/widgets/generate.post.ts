@@ -16,8 +16,8 @@ import {
   WEB_SEARCH_TOOL,
   type ChatTurn
 } from '../../../app/codegen/widgetToolLoop'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
-import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, isAdaptiveCodegenModel } from '../../../app/codegen/config'
+import { CODEGEN_MAX_TOKENS, CODEGEN_THINKING_BUDGET } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { encodeActivity } from '../../../app/codegen/activity'
 import { loadServerDoc } from '../../utils/connectionDocs'
@@ -131,13 +131,20 @@ export default defineEventHandler(async (event) => {
   // maxRounds turns (re-sending the growing context each round), so size the input
   // reserve from the payload we send and count that many rounds. Caps the output
   // budget to what the user can afford; two-phase settle at the end (see finally).
+  // With thinking on, the turn must afford the reasoning AND an answer — the fixed
+  // budget_tokens models 400 outright when the cap lands at or under the budget, and
+  // the adaptive ones burn a tiny cap entirely on thinking (empty generation, no
+  // error). Refuse with a 402 so the client shows the top-up prompt instead.
+  const thinkingOn = !body.fast
+  const fixedThinkingBudget = thinkingOn && !isAdaptiveCodegenModel(model) ? CODEGEN_THINKING_BUDGET : 0
   const gate = await openCreditGate(event, {
     model,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + system.length),
     rounds: maxRounds,
     kind: 'widget',
-    route: '/api/widgets/generate'
+    route: '/api/widgets/generate',
+    minOutputTokens: thinkingOn ? Math.max(1024, fixedThinkingBudget + 256) : 512
   })
 
   // Durable-build bookkeeping: a chat turn bound to a widget is recorded as a job
