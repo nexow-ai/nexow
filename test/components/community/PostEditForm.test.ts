@@ -22,9 +22,11 @@ describe('CommunityPostEditForm', () => {
       props: { modelValue: 'before' }
     })
     await wrapper.find('textarea').setValue('after')
+    // No local buffer: the keystroke leaves as an event, and what is rendered
+    // keeps coming from the prop the parent controls.
     expect(wrapper.emitted('update:modelValue')).toEqual([['after']])
-    // The value on screen still tracks the prop — the parent owns the draft.
-    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('before')
+    await wrapper.setProps({ modelValue: 'parent decided' })
+    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('parent decided')
   })
 
   it('offers exactly two exits, and each emits its own intent', async () => {

@@ -11,14 +11,14 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import SavedLinksGrid from '~/components/community/SavedLinksGrid.vue'
 import type { ProfileBoard, ProfileBoardItem } from '~/types/boards'
 
-const { store, loadSavedLinksMock } = vi.hoisted(() => ({
-  store: {
-    savedLinks: ref<ProfileBoardItem[]>([]),
-    boards: ref<ProfileBoard[]>([]),
-    loading: ref(false)
-  },
-  loadSavedLinksMock: vi.fn(async () => ({}))
-}))
+// `ref` is not available inside vi.hoisted (it runs before imports), so the
+// reactive fixtures live at module scope and the mock factory reads them lazily.
+const loadSavedLinksMock = vi.fn(async () => ({}))
+const store = {
+  savedLinks: ref<ProfileBoardItem[]>([]),
+  boards: ref<ProfileBoard[]>([]),
+  loading: ref(false)
+}
 
 mockNuxtImport('useProfileBoards', () => () => ({
   savedLinks: store.savedLinks,
@@ -62,8 +62,9 @@ function link(id: string, over: Partial<ProfileBoardItem> = {}): ProfileBoardIte
   }
 }
 
-const stubs = { CommunityLinkTile: true }
+const stubs = { CommunityLinkTile: { template: '<div class="link-tile" />' } }
 const mount = () => mountSuspended(SavedLinksGrid, { global: { stubs } })
+const TILE = '.link-tile'
 
 beforeEach(() => {
   store.savedLinks.value = []
@@ -91,20 +92,20 @@ describe('CommunitySavedLinksGrid', () => {
     store.savedLinks.value = [link('i1')]
     const wrapper = await mount()
     expect(wrapper.find('.animate-spin').exists()).toBe(false)
-    expect(wrapper.findAll('communitylinktile-stub')).toHaveLength(1)
+    expect(wrapper.findAll(TILE)).toHaveLength(1)
   })
 
   it('explains how links get here when nothing has been saved yet', async () => {
     const wrapper = await mount()
     expect(wrapper.text()).toContain('Nothing saved from other apps yet.')
     expect(wrapper.text()).toContain('Share a TikTok, a Reel or a video into Nexow')
-    expect(wrapper.findAll('communitylinktile-stub')).toHaveLength(0)
+    expect(wrapper.findAll(TILE)).toHaveLength(0)
   })
 
   it('renders one tile per saved link, in the order it was given', async () => {
     store.savedLinks.value = [link('i1'), link('i2'), link('i3')]
     const wrapper = await mount()
-    expect(wrapper.findAll('communitylinktile-stub')).toHaveLength(3)
+    expect(wrapper.findAll(TILE)).toHaveLength(3)
     expect(wrapper.find('.saved-grid').exists()).toBe(true)
   })
 

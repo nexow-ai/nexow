@@ -14,12 +14,15 @@ import type { VueWrapper } from '@vue/test-utils'
 import BoardWidgetPicker from '~/components/community/BoardWidgetPicker.vue'
 import type { LibraryEntry } from '~/widgets/db'
 
-const { library, loadLibraryMock, addWidgetItemMock, notifyMock } = vi.hoisted(() => ({
-  library: ref<LibraryEntry[]>([]),
-  loadLibraryMock: vi.fn(async () => {}),
-  addWidgetItemMock: vi.fn(async (_boardId: string, _entry: LibraryEntry) => ({}) as { error?: string }),
-  notifyMock: vi.fn()
-}))
+// Only vi.mock's factory is hoisted above the imports, so `notify` is the one
+// mock that must come from vi.hoisted; `ref` would be undefined up there.
+const { notifyMock } = vi.hoisted(() => ({ notifyMock: vi.fn() }))
+
+const library = ref<LibraryEntry[]>([])
+const loadLibraryMock = vi.fn(async () => {})
+const addWidgetItemMock = vi.fn(
+  async (_boardId: string, _entry: LibraryEntry) => ({}) as { error?: string }
+)
 
 mockNuxtImport('useWidgetLibrary', () => () => ({
   library,

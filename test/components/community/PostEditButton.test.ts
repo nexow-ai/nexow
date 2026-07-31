@@ -40,8 +40,7 @@ describe('CommunityPostEditButton', () => {
     const fresh = await mountSuspended(PostEditButton, {
       props: { createdAt: minutesAgo(1) }
     })
-    // 59 minutes left rounds up to the "1h" bucket.
-    expect(fresh.findComponent({ name: 'UTooltip' }).props('text')).toBe('Editable for 1h')
+    expect(fresh.findComponent({ name: 'UTooltip' }).props('text')).toBe('Editable for 59m')
 
     const nearlyOver = await mountSuspended(PostEditButton, {
       props: { createdAt: minutesAgo(50) }

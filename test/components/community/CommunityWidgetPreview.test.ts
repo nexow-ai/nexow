@@ -142,12 +142,27 @@ describe('CommunityWidgetPreview', () => {
     expect(wrapper.find('iframe').exists()).toBe(false)
   })
 
-  it('treats a version pointer that resolves to nothing as unavailable', async () => {
+  it('gives up when the version pointer resolves to nothing in a real history', async () => {
     const wrapper = await mount({
       postId: 'p1',
-      artifact: artifact({ activeVersionId: 'missing' })
+      artifact: artifact({
+        versions: [
+          { id: 'v1', prompt: 'a', code: 'export function render(){}', createdAt: 1 },
+          { id: 'v2', prompt: 'b', code: 'export function render(){}', createdAt: 2 }
+        ],
+        activeVersionId: 'missing'
+      })
     })
     expect(wrapper.text()).toContain('This widget preview is unavailable.')
+  })
+
+  it('still previews a single-version share whose pointer was never stamped', async () => {
+    globals.IntersectionObserver = undefined
+    const wrapper = await mount({
+      postId: 'p1',
+      artifact: artifact({ activeVersionId: null })
+    })
+    expect(wrapper.find('iframe').exists()).toBe(true)
   })
 
   it('keeps a 200px floor by default and drops it for a compact strip', async () => {

@@ -1,0 +1,219 @@
+// CommunityCommentNode: one comment in the threaded tree. It owns exactly one
+// piece of state — the inline edit draft — and delegates every write to the
+// thread above it. So what is under test is the delegation contract: who may
+// see the owner controls, which event carries which comment (a reply from a
+// nested child must arrive at the ROOT listener with the child's identity), and
+// the save guards that stop a no-op edit from being sent as a write.
+
+import { describe, it, expect, afterEach } from 'vitest'
+import { nextTick } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { enableAutoUnmount, type VueWrapper } from '@vue/test-utils'
+import CommentNode from '~/components/community/CommunityCommentNode.vue'
+import type { CommunityComment } from '~/types/profileFeed'
+
+enableAutoUnmount(afterEach)
+
+type Branch = CommunityComment & { children: Branch[] }
+
+const NOW = new Date().toISOString()
+
+function comment(over: Partial<Branch> = {}): Branch {
+  return {
+    id: 'c-1',
+    post_id: 'p-1',
+    profile_id: 'u-1',
+    parent_id: null,
+    body: 'nice chart',
+    created_at: NOW,
+    updated_at: NOW,
+    author: { username: 'ada', display_name: 'Ada', avatar_url: null },
+    children: [],
+    ...over
+  }
+}
+
+function mount(props: Record<string, unknown>): Promise<VueWrapper> {
+  return mountSuspended(CommentNode, { props }) as unknown as Promise<VueWrapper>
+}
+
+const buttonWith = (wrapper: VueWrapper, label: string) =>
+  wrapper.findAll('button').find((b) => b.text().includes(label))
+
+describe('CommunityCommentNode — the comment itself', () => {
+  it('shows author, relative time and body', async () => {
+    const wrapper = await mount({ comment: comment(), viewerId: null })
+    const text = wrapper.text()
+    expect(text).toContain('Ada')
+    expect(text).toContain('nice chart')
+    expect(text).toContain('now')
+    expect(wrapper.find('a[href="/ada"]').exists()).toBe(true)
+  })
+
+  it('falls back to the handle, then to the anonymous name', async () => {
+    const handleOnly = await mount({
+      comment: comment({ author: { username: 'bob', display_name: null, avatar_url: null } }),
+      viewerId: null
+    })
+    expect(handleOnly.text()).toContain('bob')
+
+    const nameless = await mount({ comment: comment({ author: null }), viewerId: null })
+    expect(nameless.text()).toContain('Nexow user')
+    // No handle, no profile link — and no empty href left behind.
+    expect(nameless.find('a').exists()).toBe(false)
+  })
+
+  it('marks a comment that was edited after posting', async () => {
+    const untouched = await mount({ comment: comment(), viewerId: null })
+    expect(untouched.text()).not.toContain('edited')
+
+    const edited = await mount({
+      comment: comment({ updated_at: new Date(Date.parse(NOW) + 1000).toISOString() }),
+      viewerId: null
+    })
+    expect(edited.text()).toContain('edited')
+  })
+
+  it('peeks the author in-app on a plain click', async () => {
+    const wrapper = await mount({
+      comment: comment({ author: { username: 'zeno', display_name: 'Zeno', avatar_url: null } }),
+      viewerId: null
+    })
+    const link = wrapper.find('a[href="/zeno"]')
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    link.element.dispatchEvent(event)
+    await nextTick()
+    expect(event.defaultPrevented).toBe(true)
+    expect(useCommunity().profilePeekHandle.value).toBe('zeno')
+  })
+})
+
+describe('CommunityCommentNode — who gets which controls', () => {
+  it('offers Reply to everyone and nothing else to a stranger', async () => {
+    const wrapper = await mount({ comment: comment(), viewerId: 'someone-else' })
+    expect(buttonWith(wrapper, 'Reply')).toBeTruthy()
+    expect(wrapper.find('button[aria-label="Edit comment"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Delete comment"]').exists()).toBe(false)
+  })
+
+  it('gives the author edit and delete', async () => {
+    const target = comment()
+    const wrapper = await mount({ comment: target, viewerId: 'u-1' })
+    expect(wrapper.find('button[aria-label="Edit comment"]').exists()).toBe(true)
+
+    await wrapper.find('button[aria-label="Delete comment"]').trigger('click')
+    expect(wrapper.emitted('delete')).toEqual([[target]])
+  })
+
+  it('withdraws the edit button once the 1-hour window has passed', async () => {
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
+    const wrapper = await mount({
+      comment: comment({ created_at: old, updated_at: old }),
+      viewerId: 'u-1'
+    })
+    expect(wrapper.find('button[aria-label="Edit comment"]').exists()).toBe(false)
+    // Deleting your own comment has no such deadline.
+    expect(wrapper.find('button[aria-label="Delete comment"]').exists()).toBe(true)
+  })
+
+  it('emits the reply intent with the comment being answered', async () => {
+    const target = comment()
+    const wrapper = await mount({ comment: target, viewerId: null })
+    await buttonWith(wrapper, 'Reply')!.trigger('click')
+    expect(wrapper.emitted('reply')).toEqual([[target]])
+  })
+})
+
+describe('CommunityCommentNode — inline editing', () => {
+  it('opens the editor seeded with the current body and hides the action row', async () => {
+    const wrapper = await mount({ comment: comment(), viewerId: 'u-1' })
+    await wrapper.find('button[aria-label="Edit comment"]').trigger('click')
+    await nextTick()
+
+    const textarea = wrapper.find('textarea')
+    expect(textarea.exists()).toBe(true)
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('nice chart')
+    expect(buttonWith(wrapper, 'Reply')).toBeUndefined()
+  })
+
+  it('sends the trimmed new body up to the thread', async () => {
+    const target = comment()
+    const wrapper = await mount({ comment: target, viewerId: 'u-1' })
+    await wrapper.find('button[aria-label="Edit comment"]').trigger('click')
+    await nextTick()
+    await wrapper.find('textarea').setValue('  a better chart  ')
+    await buttonWith(wrapper, 'Save')!.trigger('click')
+    await nextTick()
+
+    expect(wrapper.emitted('edit')).toEqual([[target, 'a better chart']])
+    // Editor closes and the comment goes back to read mode.
+    expect(wrapper.find('textarea').exists()).toBe(false)
+  })
+
+  it('does not send a write when nothing changed, or when the body was emptied', async () => {
+    const wrapper = await mount({ comment: comment(), viewerId: 'u-1' })
+    await wrapper.find('button[aria-label="Edit comment"]').trigger('click')
+    await nextTick()
+    await buttonWith(wrapper, 'Save')!.trigger('click')
+    await nextTick()
+    expect(wrapper.emitted('edit')).toBeUndefined()
+    expect(wrapper.find('textarea').exists()).toBe(false)
+
+    await wrapper.find('button[aria-label="Edit comment"]').trigger('click')
+    await nextTick()
+    await wrapper.find('textarea').setValue('    ')
+    await buttonWith(wrapper, 'Save')!.trigger('click')
+    await nextTick()
+    expect(wrapper.emitted('edit')).toBeUndefined()
+  })
+
+  it('drops the draft on cancel', async () => {
+    const wrapper = await mount({ comment: comment(), viewerId: 'u-1' })
+    await wrapper.find('button[aria-label="Edit comment"]').trigger('click')
+    await nextTick()
+    await wrapper.find('textarea').setValue('never mind')
+    await buttonWith(wrapper, 'Cancel')!.trigger('click')
+    await nextTick()
+
+    expect(wrapper.emitted('edit')).toBeUndefined()
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    expect(wrapper.text()).toContain('nice chart')
+
+    // Reopening starts from the stored body again, not the abandoned draft.
+    await wrapper.find('button[aria-label="Edit comment"]').trigger('click')
+    await nextTick()
+    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('nice chart')
+  })
+})
+
+describe('CommunityCommentNode — the thread below it', () => {
+  it('renders replies recursively, one level deeper', async () => {
+    const reply = comment({ id: 'c-2', body: 'agreed', parent_id: 'c-1', profile_id: 'u-2' })
+    const wrapper = await mount({ comment: comment({ children: [reply] }), viewerId: null })
+
+    expect(wrapper.findAll('li')).toHaveLength(2)
+    expect(wrapper.text()).toContain('agreed')
+    const cards = wrapper.findAll('.comment-card')
+    expect(cards[0]!.classes()).toContain('bg-elevated/35')
+    expect(cards[1]!.classes()).toContain('bg-default/70')
+  })
+
+  it('forwards a nested reply/delete/edit to the root listener with the CHILD comment', async () => {
+    const reply = comment({ id: 'c-2', body: 'agreed', parent_id: 'c-1', profile_id: 'u-2' })
+    const wrapper = await mount({ comment: comment({ children: [reply] }), viewerId: 'u-2' })
+
+    const child = wrapper.findAll('li')[1]!
+    await child.findAll('button').find((b) => b.text().includes('Reply'))!.trigger('click')
+    expect(wrapper.emitted('reply')).toEqual([[reply]])
+
+    await child.find('button[aria-label="Delete comment"]').trigger('click')
+    expect(wrapper.emitted('delete')).toEqual([[reply]])
+
+    await child.find('button[aria-label="Edit comment"]').trigger('click')
+    await nextTick()
+    await child.find('textarea').setValue('strongly agreed')
+    await child.findAll('button').find((b) => b.text().includes('Save'))!.trigger('click')
+    await nextTick()
+    expect(wrapper.emitted('edit')).toEqual([[reply, 'strongly agreed']])
+  })
+})

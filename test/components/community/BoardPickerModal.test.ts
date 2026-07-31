@@ -15,17 +15,18 @@ import type { VueWrapper } from '@vue/test-utils'
 import BoardPickerModal from '~/components/community/BoardPickerModal.vue'
 import type { ProfileBoard } from '~/types/boards'
 
-const {
-  request, boards, clearRequestMock, loadOwnBoardsMock, pinPostMock, createBoardMock, notifyMock
-} = vi.hoisted(() => ({
-  request: ref<{ postId: string, nonce: number } | null>(null),
-  boards: ref<ProfileBoard[]>([]),
-  clearRequestMock: vi.fn(),
-  loadOwnBoardsMock: vi.fn(async () => ({})),
-  pinPostMock: vi.fn(async (_boardId: string, _postId: string) => ({}) as { error?: string }),
-  createBoardMock: vi.fn(async (_title: string) => ({}) as { board?: ProfileBoard, error?: string }),
-  notifyMock: vi.fn()
-}))
+// Only vi.mock's factory is hoisted above the imports, so `notify` is the one
+// mock that must come from vi.hoisted; `ref` would be undefined up there.
+const { notifyMock } = vi.hoisted(() => ({ notifyMock: vi.fn() }))
+
+const request = ref<{ postId: string, nonce: number } | null>(null)
+const boards = ref<ProfileBoard[]>([])
+const clearRequestMock = vi.fn()
+const loadOwnBoardsMock = vi.fn(async () => ({}))
+const pinPostMock = vi.fn(async (_boardId: string, _postId: string) => ({}) as { error?: string })
+const createBoardMock = vi.fn(
+  async (_title: string) => ({}) as { board?: ProfileBoard, error?: string }
+)
 
 mockNuxtImport('useBoardPicker', () => () => ({
   boardPickerRequest: request,
