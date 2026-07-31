@@ -9,22 +9,26 @@
 // vs "Soon" badge each benefit's status earns, and the per-card accent/drift
 // variables the CSS reads.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeAll } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import SignInBenefitsFloat from '~/components/account/SignInBenefitsFloat.vue'
 import { BENEFITS } from '~/components/account/benefits'
 
-const mount = (): Promise<VueWrapper> => mountSuspended(SignInBenefitsFloat) as Promise<VueWrapper>
+// Props-free and stateless: one mount serves every case (a Nuxt-env mount costs
+// ~20s, so remounting per assertion buys nothing but wall-clock).
+let wrapper: VueWrapper
+
+beforeAll(async () => {
+  wrapper = (await mountSuspended(SignInBenefitsFloat)) as VueWrapper
+})
 
 describe('AccountSignInBenefitsFloat', () => {
   it('gives every benefit a floating card — none is silently dropped', async () => {
-    const wrapper = await mount()
     expect(wrapper.findAll('.float-card')).toHaveLength(BENEFITS.length)
   })
 
   it('splits the cards into the left and right margins around the modal', async () => {
-    const wrapper = await mount()
     const left = wrapper.findAll('.float-slot--left')
     const right = wrapper.findAll('.float-slot--right')
     expect(left).toHaveLength(3)
@@ -37,7 +41,6 @@ describe('AccountSignInBenefitsFloat', () => {
   })
 
   it('renders each benefit’s real English copy, not the i18n key', async () => {
-    const wrapper = await mount()
     const text = wrapper.text()
     expect(text).toContain('Sync every device')
     expect(text).toContain('10,000 free AI credits')
@@ -46,7 +49,6 @@ describe('AccountSignInBenefitsFloat', () => {
   })
 
   it('badges shipped features Live and the roadmap Soon', async () => {
-    const wrapper = await mount()
     const live = BENEFITS.filter((b) => b.status === 'live').length
     const soon = BENEFITS.length - live
     expect(wrapper.findAll('.status-badge--live')).toHaveLength(live)
@@ -56,14 +58,12 @@ describe('AccountSignInBenefitsFloat', () => {
   })
 
   it('highlights exactly one featured card', async () => {
-    const wrapper = await mount()
     const featured = BENEFITS.filter((b) => b.featured)
     expect(featured).toHaveLength(1)
     expect(wrapper.findAll('.float-card--featured')).toHaveLength(1)
   })
 
   it('drives each card with its own accent, duration and rotation so nothing bobs in lockstep', async () => {
-    const wrapper = await mount()
     const cards = wrapper.findAll('.float-card')
     const accents = cards.map((c) => (c.element as HTMLElement).style.getPropertyValue('--a'))
     for (const b of BENEFITS) expect(accents).toContain(b.accent)
@@ -79,7 +79,6 @@ describe('AccountSignInBenefitsFloat', () => {
   })
 
   it('staggers the entrance and enters each card from its own edge', async () => {
-    const wrapper = await mount()
     const slots = wrapper.findAll('.float-slot')
     const delays = slots.map((s) => (s.element as HTMLElement).style.animationDelay)
     expect(delays[0]).toBe('0ms')
@@ -92,7 +91,6 @@ describe('AccountSignInBenefitsFloat', () => {
   })
 
   it('hides the whole layer below lg, where the modal fills the viewport', async () => {
-    const wrapper = await mount()
     const root = wrapper.find('.benefits-float')
     expect(root.classes()).toContain('hidden')
     expect(root.classes()).toContain('lg:block')

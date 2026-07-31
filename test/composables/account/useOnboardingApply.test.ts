@@ -9,7 +9,7 @@
 // to apply regardless, signed in or not. The other load-bearing rule is that a
 // favourite colour is not a light-or-dark preference: it lands on BOTH themes.
 
-import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { defineComponent, reactive } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 
@@ -50,8 +50,14 @@ function lastPatch(): Record<string, unknown> {
   return auth.updateProfile.mock.calls.at(-1)![0]
 }
 
+/** The composable logs (never throws) on a failed profile write — silence the
+ *  noise while keeping the call assertable. */
+function silenceWarn() {
+  return vi.spyOn(console, 'warn').mockImplementation(() => {})
+}
+
 describe('useOnboardingApply', () => {
-  let warn: MockInstance
+  let warn: ReturnType<typeof silenceWarn>
 
   beforeEach(async () => {
     __resetAppearanceApplyLayer()
@@ -61,7 +67,7 @@ describe('useOnboardingApply', () => {
     auth.updateProfile.mockResolvedValue({})
     i18n.setLocale.mockReset()
     i18n.setLocale.mockResolvedValue(undefined)
-    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    warn = silenceWarn()
     await mountSuspended(Harness)
     appearance.resetAll()
   })

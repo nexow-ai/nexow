@@ -9,7 +9,7 @@
 // watcher is `immediate` on purpose so the first paint is never the wrong theme.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { defineComponent, ref, type PropType } from 'vue'
+import { defineComponent, nextTick, ref, type PropType } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import { useProfilePageTheme } from '~/composables/account/useProfilePageTheme'
@@ -89,11 +89,11 @@ describe('useProfilePageTheme', () => {
       }
     })
 
-    const wrapper = await mountSuspended(RefPage)
+    await mountSuspended(RefPage)
     expect(profilePageThemeOverride.value).toEqual(ADA)
 
     active.value = false
-    await wrapper.vm.$nextTick()
+    await nextTick()
     expect(profilePageThemeOverride.value).toBeUndefined()
   })
 
