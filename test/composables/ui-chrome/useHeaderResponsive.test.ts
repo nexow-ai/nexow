@@ -1,0 +1,305 @@
+// The header's staged degradation. As the bar narrows the chrome is sacrificed in a
+// fixed priority order — sidebar buttons → wordmark → and only then do the screen
+// tabs overflow — so every tab stays visible as long as possible. That ordering, and
+// the four guards around it, are what this file protects:
+//
+//   * before the first client measurement everything renders EXPANDED (byte-identical
+//     to the SSR markup, so there is no hydration flash);
+//   * hysteresis: dragging the window edge across a stage boundary must not oscillate;
+//   * widening releases ONE stage per tick, so the chrome doesn't snap back;
+//   * an interaction lock freezes the applied layout, so an open popover's anchor
+//     never unmounts under the pointer;
+//   * `fit()` always keeps the ACTIVE tab visible, even when it has to evict from the
+//     tail, and shows a single over-wide tab alone rather than widening the header.
+//
+// The two width sources are deliberately independent (see the file header of the
+// source): the stage decision runs off the header's padding-box, the tab fit off the
+// flex-1 nav's own live width. The fakes below keep them independent too, which is
+// the only way to drive the arithmetic without a layout engine.
+
+import { describe, it, expect, beforeAll, vi } from 'vitest'
+import { nextTick, reactive } from 'vue'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+
+const colorModeState = reactive({ value: 'light', preference: 'system' })
+mockNuxtImport('useColorMode', () => () => colorModeState)
+
+import { useHeaderResponsive, type HeaderResponsiveApi } from '~/composables/ui-chrome/useHeaderResponsive'
+import { useAppearance } from '~/composables/settings/useAppearance'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+
+// The fake header's live geometry. `clientW` drives the STAGE decision; `navW` drives
+// the TAB FIT — separate on purpose, exactly as in the real DOM.
+const view = { clientW: 1000, navW: 500 }
+
+// With no padding, `available` === clientW and the chrome measures 500px wide
+// (nav.left = 200 on the left, clientW − nav.right = 300 on the right). The sidebar
+// saves 300 − 28 = 272 and the full wordmark 120 − 28 = 92, so the cumulative savings
+// by stage are [0, 272, 364]. Four 100px tabs + a 28px add button + 3 × 4px gaps need
+// 440px, which puts the stage boundaries at clientW 940 (→ 0), 668 (→ 1) and 576 (→ 2).
+const SIDEBAR_W = 300
+const BRAND_W = 120
+const BTN_W = 28
+
+function rect(left: number, right: number): DOMRect {
+  return {
+    left, right, width: right - left, top: 0, bottom: 48, height: 48, x: left, y: 0,
+    toJSON: () => ({})
+  } as DOMRect
+}
+
+const header = document.createElement('header')
+const nav = document.createElement('nav')
+const sidebar = document.createElement('div')
+const brand = document.createElement('div')
+const sidebarBtn = document.createElement('button')
+
+Object.defineProperty(header, 'clientWidth', { configurable: true, get: () => view.clientW })
+header.getBoundingClientRect = () => rect(0, view.clientW)
+Object.defineProperty(nav, 'clientWidth', { configurable: true, get: () => view.navW })
+nav.getBoundingClientRect = () => rect(200, view.clientW - 300)
+nav.style.columnGap = '4px'
+sidebar.getBoundingClientRect = () => rect(0, SIDEBAR_W)
+sidebarBtn.getBoundingClientRect = () => rect(0, BTN_W)
+sidebar.appendChild(sidebarBtn)
+brand.getBoundingClientRect = () => rect(0, BRAND_W)
+document.body.appendChild(header)
+
+let api: HeaderResponsiveApi
+let ids: string[] = []
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+/** Change the geometry and take a synchronous measurement, then let the watchers run. */
+async function resize(next: Partial<typeof view>) {
+  Object.assign(view, next)
+  api.registerHeaderEl(header) // registerHeaderEl measures synchronously
+  await nextTick()
+}
+
+function widths(map: Record<string, number>) {
+  api.reportTabWidths(new Map(Object.entries(map)))
+}
+
+const evenWidths = () => Object.fromEntries(ids.map(id => [id, 100]))
+
+beforeAll(async () => {
+  const boards = useDashboards()
+  const appearance = useAppearance()
+  // The full wordmark is the only brand mode stage 2 downgrades.
+  appearance.prefs.value.logo = 'full'
+  // Four screens, so the strip has something to overflow.
+  while (boards.dashboards.value.length < 4) boards.addDashboard()
+  ids = boards.dashboards.value.map(d => d.id)
+  boards.setActive(ids[0]!)
+
+  api = useHeaderResponsive()
+  await nextTick()
+})
+
+describe('before the first measurement', () => {
+  // Must stay first: `measured` is a one-way latch.
+  it('renders fully expanded, identical to the server markup', () => {
+    expect(api.measured.value).toBe(false)
+    expect(api.compact.value).toBe(false)
+    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.brandMode.value).toBe('full')
+    expect(api.tabLayout.value.visibleIds).toEqual(ids)
+    expect(api.tabLayout.value.overflowIds).toEqual([])
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+  })
+})
+
+describe('staged degradation', () => {
+  beforeAll(() => {
+    api.reportChromeEls({ brand, sidebar, tabsNav: nav })
+    widths(evenWidths())
+  })
+
+  it('collapses nothing while the header is wide', async () => {
+    await resize({ clientW: 1000, navW: 500 })
+    expect(api.measured.value).toBe(true)
+    expect(api.compact.value).toBe(false)
+    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.brandMode.value).toBe('full')
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+  })
+
+  it('sacrifices the sidebar first, keeping the wordmark and every tab', async () => {
+    await resize({ clientW: 700, navW: 500 })
+    expect(api.sidebarCollapsed.value).toBe(true)
+    expect(api.compact.value).toBe(true)
+    // Stage 1 only — the brand is still the full wordmark.
+    expect(api.brandMode.value).toBe('full')
+    expect(api.tabLayout.value.visibleIds).toEqual(ids)
+  })
+
+  it('then the wordmark, and only then do the tabs overflow', async () => {
+    await resize({ clientW: 600, navW: 300 })
+    expect(api.sidebarCollapsed.value).toBe(true)
+    expect(api.brandMode.value).toBe('short')
+    // budget = 300 − 28 (add) − 48 (+N chip) − 4 (gap) = 220 → two 100px tabs fit.
+    expect(api.tabLayout.value.visibleIds).toEqual([ids[0], ids[1]])
+    expect(api.tabLayout.value.overflowIds).toEqual([ids[2], ids[3]])
+    expect(api.tabLayout.value.showOverflow).toBe(true)
+  })
+
+  it('never upgrades a brand mode the user did not choose', async () => {
+    const appearance = useAppearance()
+    appearance.prefs.value.logo = 'none'
+    await nextTick()
+    expect(api.brandMode.value).toBe('none')
+
+    appearance.prefs.value.logo = 'full'
+    await nextTick()
+    expect(api.brandMode.value).toBe('short') // still collapsed at stage 2
+  })
+})
+
+describe('the tab fit', () => {
+  it('keeps the ACTIVE tab visible, evicting from the tail to make room', async () => {
+    useDashboards().setActive(ids[3]!)
+    await resize({ clientW: 600, navW: 300 })
+    expect(api.tabLayout.value.visibleIds).toEqual([ids[0], ids[3]])
+    expect(api.tabLayout.value.overflowIds).toEqual([ids[1], ids[2]])
+  })
+
+  it('shows a single over-wide tab alone rather than widening the header', async () => {
+    useDashboards().setActive(ids[1]!)
+    // Only three tabs are reported; the fourth falls back to the MEDIAN of these.
+    widths({ [ids[0]!]: 1000, [ids[1]!]: 1000, [ids[2]!]: 1000 })
+    await resize({ clientW: 600, navW: 300 })
+    expect(api.tabLayout.value.visibleIds).toEqual([ids[1]])
+    expect(api.tabLayout.value.showOverflow).toBe(true)
+  })
+
+  it('falls back to a nominal width when nothing has been measured yet', async () => {
+    useDashboards().setActive(ids[0]!)
+    widths({})
+    await resize({ clientW: 600, navW: 300 })
+    // 120px each → only one fits inside the 220px budget (a second needs 124 more).
+    expect(api.tabLayout.value.visibleIds).toEqual([ids[0]])
+  })
+
+  it('copies the reported widths, so a caller mutating its map cannot reshuffle the strip', async () => {
+    const map = new Map(ids.map(id => [id, 100]))
+    api.reportTabWidths(map)
+    await resize({ clientW: 1000, navW: 500 })
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+
+    map.set(ids[0]!, 4000)
+    await resize({ clientW: 1000, navW: 500 })
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+
+    // …and honours it once it is actually reported.
+    api.reportTabWidths(map)
+    await resize({ clientW: 1000, navW: 500 })
+    expect(api.tabLayout.value.showOverflow).toBe(true)
+    widths(evenWidths())
+  })
+})
+
+describe('hysteresis and staged release', () => {
+  it('holds a stage while the header is still inside the band', async () => {
+    // Settle fully expanded first, so the collapse below is a clean 0 → 1 step and
+    // no release chain from an earlier case is still walking down.
+    await resize({ clientW: 1000, navW: 500 })
+    await wait(160)
+
+    await resize({ clientW: 700 })
+    expect(api.sidebarCollapsed.value).toBe(true)
+
+    // 944 clears the stage-0 boundary (940) by only 4px — inside the 8px band, so a
+    // drag across it must not flip the chrome back and forth.
+    await resize({ clientW: 944 })
+    expect(api.sidebarCollapsed.value).toBe(true)
+
+    await resize({ clientW: 950 })
+    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.compact.value).toBe(false)
+  })
+
+  it('releases one stage at a time when the header suddenly widens', async () => {
+    await resize({ clientW: 500, navW: 300 })
+    expect(api.brandMode.value).toBe('short') // stage 2
+
+    await resize({ clientW: 1000, navW: 500 })
+    // One step only: the wordmark comes back, the sidebar is still merged.
+    expect(api.brandMode.value).toBe('full')
+    expect(api.sidebarCollapsed.value).toBe(true)
+
+    await wait(120)
+    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.compact.value).toBe(false)
+  })
+})
+
+describe('the interaction lock', () => {
+  it('freezes the applied layout, then catches up on unlock', async () => {
+    await resize({ clientW: 1000, navW: 500 })
+    expect(api.sidebarCollapsed.value).toBe(false)
+
+    api.lock()
+    await resize({ clientW: 500, navW: 300 })
+    // Nothing reshuffles under an open popover / drag / rename.
+    expect(api.sidebarCollapsed.value).toBe(false)
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+
+    api.unlock()
+    await nextTick()
+    expect(api.sidebarCollapsed.value).toBe(true)
+    expect(api.brandMode.value).toBe('short')
+    expect(api.tabLayout.value.showOverflow).toBe(true)
+  })
+
+  it('never lets unlock() drive the counter negative', async () => {
+    api.unlock()
+    api.unlock()
+    api.lock()
+    // One lock() must still hold, or a stray unlock would leave the header frozen
+    // open for the rest of the session.
+    await resize({ clientW: 1000, navW: 500 })
+    expect(api.sidebarCollapsed.value).toBe(true)
+
+    api.unlock()
+    await nextTick()
+    await wait(120)
+    expect(api.sidebarCollapsed.value).toBe(false)
+  })
+})
+
+describe('measurement plumbing', () => {
+  it('measures synchronously in environments without requestAnimationFrame', async () => {
+    await resize({ clientW: 1000, navW: 500 })
+    vi.stubGlobal('requestAnimationFrame', undefined)
+    try {
+      view.clientW = 500
+      view.navW = 300
+      // No registerHeaderEl this time: reportChromeEls' scheduleMeasure has to do the
+      // measuring itself, which it can only do without a frame to wait for.
+      api.reportChromeEls({ tabsNav: nav })
+      await nextTick()
+      expect(api.sidebarCollapsed.value).toBe(true)
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stops measuring once the header element is disposed', async () => {
+    await resize({ clientW: 1000, navW: 500 })
+    await wait(160) // let any staged release finish
+    expect(api.sidebarCollapsed.value).toBe(false)
+
+    const dispose = api.registerHeaderEl(header)
+    dispose()
+
+    view.clientW = 400
+    view.navW = 200
+    api.reportChromeEls({ tabsNav: nav })
+    await nextTick()
+    await wait(40)
+    // The observer and the element handle are gone, so nothing re-measures.
+    expect(api.sidebarCollapsed.value).toBe(false)
+  })
+})

@@ -1,0 +1,453 @@
+// The engine behind the URL contract: the registry that turns a query string into
+// app state and app state back into a query string.
+//
+// What this file protects (the rules the file header calls out as load-bearing):
+//
+//   * every registered surface opens from its bare key, with its sub-view routed to
+//     the right tab — and an unrecognised sub-view still opens the surface instead of
+//     throwing the link away;
+//   * `?connectors=<venue>` switches to the shelf holding the venue as well as
+//     selecting it (the panel closes a detail its active tab does not include);
+//   * `?themes=<id>` SELECTS a theme for the editor and never applies it — following
+//     a link must not repaint someone's whole UI;
+//   * one-shot intents fire once and are stripped from the URL, and a sign-in prompt
+//     is never aimed at someone who is already signed in;
+//   * the layout half stays PENDING while the named workspace has not hydrated yet,
+//     which is what keeps a cloud-mode link off the default workspace;
+//   * writing the URL only ever touches this module's own keys — an OAuth `code`, a
+//     campaign tag and the legacy `?panel=` pair all behave;
+//   * bindDeepLinks' ordering: the URL wins ONCE at boot, then state drives the URL,
+//     and only a back/forward move makes the URL authoritative again.
+
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
+import { defineComponent, effectScope, nextTick, reactive } from 'vue'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
+
+// Claims populate a beat after the session lands, so the signup gate has to ask
+// both. Hoisted so the mock factories below can reach the same objects.
+const auth = vi.hoisted(() => ({
+  user: { value: null as { sub: string } | null },
+  session: { value: null as { access_token: string } | null }
+}))
+mockNuxtImport('useSupabaseUser', () => () => auth.user)
+mockNuxtImport('useSupabaseSession', () => () => auth.session)
+// useAppearance (reached through the themes surface) reads the color-mode module.
+const colorModeState = reactive({ value: 'light', preference: 'system' })
+mockNuxtImport('useColorMode', () => () => colorModeState)
+
+import { bindDeepLinks, useDeepLinks } from '~/composables/ui-chrome/useDeepLinks'
+import { SURFACE_KEYS, type DeepLinkQuery } from '~/deeplink/params'
+import { getVenue, tabForVenue } from '~/connections/connectionCatalog'
+import { useAccount } from '~/composables/ui-chrome/useAccount'
+import { useAgentsPanel } from '~/composables/ui-chrome/useAgentsPanel'
+import { useBotsMissionControl } from '~/composables/ui-chrome/useBotsMissionControl'
+import { useBotsPanel } from '~/composables/ui-chrome/useBotsPanel'
+import { useCommunity } from '~/composables/ui-chrome/useCommunity'
+import { useCommunityHashtag } from '~/composables/community/useCommunityHashtag'
+import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
+import { useCopilotPanel } from '~/composables/ui-chrome/useCopilotPanel'
+import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
+import { useMessagesPopup } from '~/composables/ui-chrome/useMessagesPopup'
+import { useNotificationsPopup } from '~/composables/ui-chrome/useNotificationsPopup'
+import { useSettings } from '~/composables/settings/useSettings'
+import { useThemesPanel } from '~/composables/ui-chrome/useThemesPanel'
+import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
+import { useAppearance } from '~/composables/settings/useAppearance'
+import { useAuthModal } from '~/composables/account/useAuthModal'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+
+let links: ReturnType<typeof useDeepLinks>
+
+// Render-nothing harness: useDeepLinks pulls in a dozen composables that want a
+// Nuxt app context, and none of them need a DOM.
+const Harness = defineComponent({
+  setup() {
+    links = useDeepLinks()
+    return () => null
+  }
+})
+
+const account = () => useAccount()
+const community = () => useCommunity()
+const marketplace = () => useMarketplacePanel()
+const copilot = () => useCopilotPanel()
+const library = () => useWidgetLibrary()
+const bots = () => useBotsPanel()
+const agents = () => useAgentsPanel()
+const connections = () => useConnectionsPanel()
+const themes = () => useThemesPanel()
+const settings = () => useSettings()
+const notifications = () => useNotificationsPopup()
+const messages = () => useMessagesPopup()
+const missionControl = () => useBotsMissionControl()
+const appearance = () => useAppearance()
+const hashtag = () => useCommunityHashtag()
+const authModal = () => useAuthModal()
+const boards = () => useDashboards()
+
+/** Every surface closed and every one-shot cleared — useState is file-global. */
+function closeAll() {
+  for (const key of SURFACE_KEYS) links.surfaces[key].setOpen(false, '')
+  marketplace().marketItemId.value = null
+  marketplace().marketplaceQuery.value = ''
+  marketplace().marketplaceTab.value = null
+  bots().activeBotId.value = null
+  agents().activeAgentId.value = null
+  appearance().editingThemeId.value = null
+  hashtag().activeTag.value = null
+  authModal().open.value = false
+  auth.user.value = null
+  auth.session.value = null
+}
+
+/** Let the queued microtask (the signup gate) and any watcher run. */
+async function settle() {
+  await nextTick()
+  await nextTick()
+}
+
+beforeAll(async () => {
+  await mountSuspended(Harness)
+})
+
+beforeEach(() => {
+  closeAll()
+})
+
+describe('URL → state: surfaces', () => {
+  it('opens a bare key with no sub-view (the router hands those over as null)', () => {
+    links.applyQuery({ marketplace: null })
+    expect(marketplace().marketplaceOpen.value).toBe(true)
+  })
+
+  it('routes a sub-view to the panel tab, and still opens on one it does not recognise', () => {
+    links.applyQuery({ account: 'plans' })
+    expect(account().accountOpen.value).toBe(true)
+    expect(account().accountTab.value).toBe('plans')
+
+    closeAll()
+    links.applyQuery({ account: 'not-a-tab' })
+    expect(account().accountOpen.value).toBe(true)
+    // A key this build doesn't understand is ignored, not obeyed.
+    expect(account().accountTab.value).toBe('plans')
+  })
+
+  it('still honours the pre-bare-key form, ?panel=community&tab=you', () => {
+    links.applyQuery({ panel: 'community', tab: 'you' })
+    expect(community().communityOpen.value).toBe(true)
+    expect(community().communityActiveTab.value).toBe('you')
+  })
+
+  it('opens the copilot, library and settings on their tabs', () => {
+    links.applyQuery({ copilot: 'history', library: 'screens', settings: 'security' })
+    expect(copilot().copilotOpen.value).toBe(true)
+    expect(copilot().copilotTab.value).toBe('history')
+    expect(library().libraryOpen.value).toBe(true)
+    expect(library().libraryTab.value).toBe('screens')
+    expect(settings().settingsOpen.value).toBe(true)
+    expect(settings().settingsTab.value).toBe('security')
+  })
+
+  it('opens a marketplace shelf by asset kind, and "mine"', () => {
+    links.applyQuery({ marketplace: 'theme' })
+    expect(marketplace().marketplaceTab.value).toBe('theme')
+
+    links.applyQuery({ marketplace: 'mine' })
+    expect(marketplace().marketplaceTab.value).toBe('mine')
+
+    // Not a shelf → open the catalogue where it already was.
+    links.applyQuery({ marketplace: 'nonsense' })
+    expect(marketplace().marketplaceTab.value).toBe('mine')
+  })
+
+  it('opens a listing page without opening the catalogue behind it', () => {
+    links.applyQuery({ market: 'asset-42' })
+    expect(marketplace().marketItemId.value).toBe('asset-42')
+    // `?market=…` is about that one thing.
+    expect(marketplace().marketplaceOpen.value).toBe(false)
+  })
+
+  it('carries a catalogue search', () => {
+    links.applyQuery({ marketplace: 'widget', q: 'binance' })
+    expect(marketplace().marketplaceQuery.value).toBe('binance')
+  })
+})
+
+describe('URL → state: ?connectors=<venue>', () => {
+  it('selects the venue AND switches to the shelf holding it', () => {
+    const venue = getVenue('binance')
+    expect(venue).toBeDefined()
+    connections().connectionsTab.value = 'socials'
+    connections().selectedVenueId.value = null
+
+    links.applyQuery({ connectors: 'binance' })
+
+    expect(connections().connectionsOpen.value).toBe(true)
+    expect(connections().selectedVenueId.value).toBe('binance')
+    // Without the tab switch the panel would close the detail it just opened.
+    expect(connections().connectionsTab.value).toBe(tabForVenue(venue!))
+  })
+
+  it('a tab name opens the shelf and drops any venue detail', () => {
+    links.applyQuery({ connectors: 'binance' })
+    links.applyQuery({ connectors: 'wallets' })
+    expect(connections().connectionsTab.value).toBe('wallets')
+    expect(connections().selectedVenueId.value).toBeNull()
+  })
+
+  it('a value that is neither just opens the panel where it was', () => {
+    connections().connectionsTab.value = 'services'
+    connections().selectedVenueId.value = null
+    links.applyQuery({ connectors: 'not-a-venue' })
+    expect(connections().connectionsOpen.value).toBe(true)
+    expect(connections().connectionsTab.value).toBe('services')
+    expect(connections().selectedVenueId.value).toBeNull()
+  })
+})
+
+describe('URL → state: bots, agents and themes', () => {
+  it('?bots=mission opens Mission Control — the surface with no other address', () => {
+    links.applyQuery({ bots: 'mission' })
+    expect(bots().botsOpen.value).toBe(true)
+    expect(missionControl().mcOpen.value).toBe(true)
+  })
+
+  it('closing the bots surface takes the cockpit down with it', () => {
+    links.applyQuery({ bots: 'mission' })
+    links.surfaces.bots.setOpen(false, '')
+    expect(bots().botsOpen.value).toBe(false)
+    expect(missionControl().mcOpen.value).toBe(false)
+  })
+
+  it('?bots=<id> and ?agents=<id> open that one entity', () => {
+    links.applyQuery({ bots: 'bot-7', agents: 'agent-3' })
+    expect(bots().activeBotId.value).toBe('bot-7')
+    expect(agents().activeAgentId.value).toBe('agent-3')
+    expect(missionControl().mcOpen.value).toBe(false)
+  })
+
+  it('?themes=<id> opens the theme in the editor but never repaints the app', () => {
+    const before = JSON.stringify(appearance().prefs.value)
+
+    links.applyQuery({ themes: 'theme-abc' })
+
+    expect(themes().themesOpen.value).toBe(true)
+    expect(appearance().editingThemeId.value).toBe('theme-abc')
+    // Repainting someone's whole UI because they followed a link is the hostile
+    // move the installer also refuses to make.
+    expect(JSON.stringify(appearance().prefs.value)).toBe(before)
+  })
+})
+
+describe('URL → state: the dock bubbles share a corner', () => {
+  it('?notifications closes messages, and ?messages closes notifications', () => {
+    messages().messagesOpen.value = true
+    links.applyQuery({ notifications: null })
+    expect(notifications().notificationsOpen.value).toBe(true)
+    expect(messages().messagesOpen.value).toBe(false)
+
+    links.applyQuery({ messages: null })
+    expect(messages().messagesOpen.value).toBe(true)
+    expect(notifications().notificationsOpen.value).toBe(false)
+  })
+})
+
+describe('URL → state: one-shot intents', () => {
+  it('?tag opens the community feed filtered to that hashtag', () => {
+    links.applyQuery({ tag: '#vue' })
+    expect(hashtag().activeTag.value).toBe('vue')
+    expect(community().communityOpen.value).toBe(true)
+  })
+
+  it('?signup pops the auth modal for a signed-out visitor', async () => {
+    links.applyQuery({ signup: null })
+    expect(authModal().open.value).toBe(false) // deferred by a microtask
+    await settle()
+    expect(authModal().open.value).toBe(true)
+    expect(authModal().step.value).toBe('email')
+  })
+
+  it('never aims a sign-in prompt at someone whose session has already landed', async () => {
+    // The beat where the session exists but the claims have not populated yet:
+    // asking only `user` would wrongly read as signed out.
+    auth.session.value = { access_token: 'jwt' }
+    links.applyQuery({ signin: null })
+    await settle()
+    expect(authModal().open.value).toBe(false)
+  })
+
+  it('and not when the claims are the half that has landed', async () => {
+    auth.user.value = { sub: 'u1' }
+    links.applyQuery({ signup: null })
+    await settle()
+    expect(authModal().open.value).toBe(false)
+  })
+})
+
+describe('URL → state: the canvas', () => {
+  it('says there is nothing pending when the link names no layout', () => {
+    expect(links.applyLayout()).toBe(false)
+  })
+
+  it('stays PENDING while the named workspace has not arrived yet', () => {
+    // Cloud mode: the workspaces are several round trips away, so the link is held
+    // rather than dropped onto whatever is showing.
+    const activeBefore = boards().activeWorkspaceId.value
+    expect(links.applyLayout('Nowhere Workspace')).toBe(true)
+    expect(boards().activeWorkspaceId.value).toBe(activeBefore)
+  })
+
+  it('resolves a workspace and screen by name once they exist, and focuses a widget by title', () => {
+    const b = boards()
+    b.setCanvasSize(1000, 800)
+    const ws = b.addWorkspace()
+    b.renameWorkspace(ws.id, 'Deep Link Forex')
+    const first = ws.dashboards[0]!
+    b.renameDashboard(first.id, 'Oanda Desk')
+    const second = b.addDashboard()
+    b.renameDashboard(second.id, 'Second Desk')
+    const widgetId = b.addWidget(second.id)
+    expect(widgetId).not.toBeNull()
+
+    // Slug matching: capitalisation and punctuation must not break a shared link.
+    expect(links.applyLayout('deep-link-forex', 'Oanda Desk')).toBe(false)
+    expect(b.activeWorkspaceId.value).toBe(ws.id)
+    expect(b.activeId.value).toBe(first.id)
+
+    // 1-based position, for links people type by hand.
+    expect(links.applyLayout('Deep Link Forex', '2')).toBe(false)
+    expect(b.activeId.value).toBe(second.id)
+
+    // Widgets match by TITLE as well as id, like screens do.
+    expect(links.applyLayout('Deep Link Forex', 'Second Desk', 'Widget 1')).toBe(false)
+    expect(b.highlightWidgetId.value).toBe(widgetId)
+  })
+
+  it('stays pending on a screen or widget that is not there', () => {
+    expect(links.applyLayout('Deep Link Forex', 'No Such Screen')).toBe(true)
+    expect(links.applyLayout('Deep Link Forex', 'Second Desk', 'No Such Widget')).toBe(true)
+  })
+})
+
+describe('state → URL', () => {
+  it('mirrors what is open and leaves every foreign key strictly alone', () => {
+    account().openAccountTab('usage')
+    const next = links.nextQuery({ code: 'oauth-123', utm_source: 'newsletter' })
+
+    expect(next.account).toBe('usage')
+    expect(next.code).toBe('oauth-123')
+    expect(next.utm_source).toBe('newsletter')
+  })
+
+  it('drops the key of a surface that is closed', () => {
+    account().openAccountTab('usage')
+    expect(links.nextQuery({}).account).toBe('usage')
+
+    account().accountOpen.value = false
+    expect('account' in links.nextQuery({ account: 'usage' })).toBe(false)
+  })
+
+  it('always carries the workspace and screen, so the address bar is copyable at any moment', () => {
+    const next = links.nextQuery({})
+    expect(next.w).toBe(boards().activeWorkspace.value.name)
+    expect(next.screen).toBe(boards().activeDashboard.value!.name)
+  })
+
+  it('strips the one-shot intents so a reload cannot re-fire them', () => {
+    const next = links.nextQuery({ widget: 'Chart', tag: 'vue', signup: '', signin: '' })
+    for (const key of ['widget', 'tag', 'signup', 'signin']) {
+      expect(key in next).toBe(false)
+    }
+  })
+
+  it('rewrites the legacy ?panel= pair rather than encoding the same panel twice', () => {
+    const next = links.nextQuery({ panel: 'settings', tab: 'general' })
+    expect('panel' in next).toBe(false)
+    expect('tab' in next).toBe(false)
+  })
+
+  it('carries ?q only while the catalogue is actually open', () => {
+    marketplace().marketplaceQuery.value = 'binance'
+    marketplace().marketplaceOpen.value = false
+    expect('q' in links.nextQuery({})).toBe(false)
+
+    marketplace().marketplaceOpen.value = true
+    expect(links.nextQuery({}).q).toBe('binance')
+  })
+
+  it('encodes Mission Control back as ?bots=mission', () => {
+    links.applyQuery({ bots: 'mission' })
+    expect(links.nextQuery({}).bots).toBe('mission')
+
+    missionControl().mcOpen.value = false
+    bots().activeBotId.value = 'bot-9'
+    expect(links.nextQuery({}).bots).toBe('bot-9')
+  })
+
+  it('round-trips a surface: what applyQuery opened, nextQuery writes back', () => {
+    links.applyQuery({ library: 'groups', settings: 'devices' })
+    const next = links.nextQuery({})
+    expect(next.library).toBe('groups')
+    expect(next.settings).toBe('devices')
+  })
+})
+
+describe('bindDeepLinks — ordering', () => {
+  interface FakeRoute { path: string, fullPath: string, query: DeepLinkQuery }
+
+  function bind(query: DeepLinkQuery, path = '/') {
+    const rt = reactive<FakeRoute>({ path, fullPath: '/', query })
+    const replace = vi.fn(async (to: { query: Record<string, string> }) => {
+      // Model the router: the address bar now says what we asked for.
+      rt.query = to.query
+    })
+    const scope = effectScope(true)
+    scope.run(() => {
+      bindDeepLinks(
+        rt as unknown as RouteLocationNormalizedLoaded,
+        { replace } as unknown as Router
+      )
+    })
+    return { rt, replace, scope }
+  }
+
+  it('applies the incoming link at boot, then lets app state drive the URL', async () => {
+    const { replace, scope } = bind({ marketplace: null, code: 'keep-me' })
+    expect(marketplace().marketplaceOpen.value).toBe(true)
+    expect(replace).not.toHaveBeenCalled()
+
+    // Closing the panel must not be undone by the link that opened it.
+    marketplace().marketplaceOpen.value = false
+    await settle()
+
+    expect(replace).toHaveBeenCalled()
+    const written = replace.mock.calls[0]![0].query
+    expect('marketplace' in written).toBe(false)
+    // Somebody else's key survives the write.
+    expect(written.code).toBe('keep-me')
+    expect(marketplace().marketplaceOpen.value).toBe(false)
+    scope.stop()
+  })
+
+  it('never writes the URL while the app is off the dashboard', async () => {
+    const { replace, scope } = bind({}, '/community')
+    library().libraryOpen.value = true
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('lets the URL become authoritative again on a back/forward move', async () => {
+    const { rt, scope } = bind({})
+    expect(settings().settingsOpen.value).toBe(false)
+
+    rt.query = { settings: 'security' }
+    rt.fullPath = '/?settings=security'
+    await settle()
+
+    expect(settings().settingsOpen.value).toBe(true)
+    expect(settings().settingsTab.value).toBe('security')
+    scope.stop()
+  })
+})
