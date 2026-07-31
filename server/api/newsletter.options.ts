@@ -1,12 +1,12 @@
 // CORS preflight for POST /api/newsletter from the marketing site.
 
-import { applyNewsletterCors, isNewsletterAllowedOrigin } from '../utils/newsletterCors'
+import { applyMarketingCors, isMarketingAllowedOrigin } from '../utils/marketingCors'
 
 export default defineEventHandler((event) => {
-  applyNewsletterCors(event)
+  applyMarketingCors(event)
 
   const origin = getRequestHeader(event, 'origin')
-  if (!isNewsletterAllowedOrigin(origin)) {
+  if (!isMarketingAllowedOrigin(origin)) {
     throw createError({ statusCode: 403, statusMessage: 'Origin not allowed' })
   }
 

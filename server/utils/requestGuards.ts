@@ -113,6 +113,11 @@ export const FIELD_CAPS = {
   reportDescription: 8_000,
   reportVersion: 64,
   reportDiagnostics: 4_000,
+  // Marketing-site contact form. These mirror the maxlength attributes the form
+  // itself sets, so a normal submission can never trip them.
+  contactName: 120,
+  contactEmail: 254,
+  contactMessage: 4_000,
   vaultValue: 32 * 1024, // one secret's plaintext (a connection's credential JSON / BYOK key)
   vaultNames: 100, // names per delete request
   // Widget-chat attachments (images / PDFs the user staged on a turn). The client
@@ -157,8 +162,9 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/marketplace/')) return 'market'
   if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
-  // Marketing-site newsletter signup.
+  // Marketing-site newsletter signup + contact form.
   if (p === '/api/newsletter') return 'community'
+  if (p === '/api/contact') return 'community'
   if (p.startsWith('/api/auth/')) return 'auth'
   return null
 }
@@ -326,6 +332,19 @@ export function validateReportBody(body: unknown): Violation | null {
     capString('description', b.description, FIELD_CAPS.reportDescription),
     capString('version', b.version, FIELD_CAPS.reportVersion),
     capString('diagnostics', b.diagnostics, FIELD_CAPS.reportDiagnostics)
+  ]
+  return checks.find((c): c is Violation => c !== null) ?? null
+}
+
+/** Validate a POST /api/contact body (marketing-site contact form). Required-ness,
+ *  the email shape and the minimum message length are enforced by the route; this
+ *  only bounds the size of each field. */
+export function validateContactBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const checks: (Violation | null)[] = [
+    capString('name', b.name, FIELD_CAPS.contactName),
+    capString('email', b.email, FIELD_CAPS.contactEmail),
+    capString('message', b.message, FIELD_CAPS.contactMessage)
   ]
   return checks.find((c): c is Violation => c !== null) ?? null
 }
