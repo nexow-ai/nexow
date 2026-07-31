@@ -23,8 +23,13 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # Covers the 404-file test suite too, not just app/ and server/ — see the
+      # `typescript.tsConfig` block in nuxt.config.ts for why that needs saying.
       - name: Typecheck
         run: bun run typecheck
 
-      - name: Test
-        run: bun run test:ci
+      # Coverage rather than a plain run: it executes exactly the same tests, and it
+      # is the only thing that enforces the floor in vitest.config.ts. Running both
+      # would double a suite that already takes ~12 minutes.
+      - name: Test (with coverage floor)
+        run: bun run test:coverage
