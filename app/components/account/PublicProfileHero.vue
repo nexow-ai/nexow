@@ -241,7 +241,7 @@ const overflowMenu = computed(() => [[
       <div class="mt-3 flex items-center gap-4 text-sm">
         <span class="text-muted">
           <span class="font-semibold tabular-nums text-highlighted">{{ postsCount }}</span>
-          {{ ' ' + t('account.profile.hero.posts', postsCount) }}
+          {{ t('account.profile.hero.posts', postsCount) }}
         </span>
         <button
           type="button"
@@ -249,7 +249,7 @@ const overflowMenu = computed(() => [[
           @click="emit('show-relations', 'followers')"
         >
           <span class="font-semibold tabular-nums text-highlighted">{{ followersCount }}</span>
-          {{ ' ' + t('account.profile.hero.followers', followersCount) }}
+          {{ t('account.profile.hero.followers', followersCount) }}
         </button>
         <button
           type="button"
@@ -257,7 +257,7 @@ const overflowMenu = computed(() => [[
           @click="emit('show-relations', 'following')"
         >
           <span class="font-semibold tabular-nums text-highlighted">{{ followingCount }}</span>
-          {{ ' ' + t('account.profile.hero.following') }}
+          {{ t('account.profile.hero.following') }}
         </button>
       </div>
     </div>
