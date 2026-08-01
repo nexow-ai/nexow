@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.7.10](https://github.com/nexow-ai/nexow/compare/v0.7.9...v0.7.10) (2026-08-01)
+
+
+### Bug Fixes
+
+* **widgets:** fallback titles from prompts ([21ee59c](https://github.com/nexow-ai/nexow/commit/21ee59c75e55e94fd87bf956880c5760ee838372))
+
+
+### Features
+
+* **profile:** consolidate profile surface ([13f7a2c](https://github.com/nexow-ai/nexow/commit/13f7a2cd7cd367256c8b540718ab13cfec9b69b1))
+* **widgets:** add starter tiles to empty widgets ([d964c1c](https://github.com/nexow-ai/nexow/commit/d964c1ce550730a4a36229f104bc9125aef9817f))
+
 ## [0.7.9](https://github.com/nexow-ai/nexow/compare/v0.7.8...v0.7.9) (2026-08-01)
 
 
