@@ -58,6 +58,32 @@ export async function liveGet(
   return { status: res.status, acao, json }
 }
 
+/** POST a live endpoint the way a browser would. Some keyless venues take their
+ *  read parameters in a JSON body rather than a query string (Hyperliquid's
+ *  `/info` is the whole API), so a GET-only helper cannot reach them at all. */
+export async function livePost(
+  url: string,
+  body: unknown,
+  opts: { origin?: boolean; headers?: Record<string, string> } = {}
+): Promise<LiveResponse> {
+  const headers: Record<string, string> = {
+    'user-agent': UA,
+    'content-type': 'application/json',
+    ...(opts.headers ?? {})
+  }
+  if (opts.origin !== false) headers.origin = ORIGIN
+  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'follow' })
+  const acao = res.headers.get('access-control-allow-origin')
+  const text = await res.text()
+  let json: unknown = text
+  try {
+    json = JSON.parse(text)
+  } catch {
+    // non-JSON body (error pages, plain-text 401s) stays as text
+  }
+  return { status: res.status, acao, json }
+}
+
 /** Would a browser at ORIGIN be allowed to read this response? (`*` or the
  *  origin reflected — we never send cookies, so wildcard is sufficient.) */
 export function corsAllowed(acao: string | null): boolean {

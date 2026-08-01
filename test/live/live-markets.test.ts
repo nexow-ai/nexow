@@ -56,7 +56,54 @@ import {
 } from '~/connections/providers/lib/lmaxApi'
 import { lmax } from '~/connections/providers/lmax'
 import { lmaxDigital } from '~/connections/providers/lmax-digital'
-import { LIVE, NET, corsAllowed, expectRealCandles, lazyShared, liveGet } from './liveHelpers'
+import { mapOkxCandles, okxBar, okxInstId, type OkxCandleRow } from '~/connections/providers/okx'
+import {
+  bybitCategoryForSymbol,
+  bybitInterval,
+  bybitSymbol,
+  mapBybitKlines,
+  type BybitKlineRow
+} from '~/connections/providers/bybit'
+import { kucoinSymbol, kucoinType, mapKucoinCandles, type KucoinCandleRow } from '~/connections/providers/kucoin'
+import {
+  hyperliquidCoin,
+  hyperliquidInterval,
+  hyperliquidIntervalSeconds,
+  mapHyperliquidCandles,
+  type HyperliquidRawCandle
+} from '~/connections/providers/hyperliquid'
+import {
+  CCXT_BROWSER_EXCHANGES,
+  ccxtSymbol,
+  ccxtTimeframe,
+  mapCcxtOhlcv,
+  resolveCcxtExchangeId,
+  type CcxtOhlcvRow
+} from '~/connections/providers/ccxt'
+import { jupiterChartInterval, jupiterMint, mapJupiterCandles, type JupiterChartBar } from '~/connections/providers/jupiter'
+import {
+  mapPancakeswapBuckets,
+  pancakeswapPeriod,
+  parsePancakeswapSymbol,
+  type PancakeswapBucket
+} from '~/connections/providers/pancakeswap'
+import {
+  curveIntervalSeconds,
+  curvePricePointToCandle,
+  curveTokenInterval,
+  parseCurveSymbol,
+  type CurvePricePoint
+} from '~/connections/providers/curve-finance'
+import {
+  parsePredictitSymbol,
+  pickPredictitContract,
+  predictit,
+  predictitContractToCandle,
+  predictitIntervalSeconds,
+  type PredictitContract
+} from '~/connections/providers/predictit'
+import { KUCOIN_BASE_URL } from '~~/server/utils/kucoin'
+import { LIVE, NET, corsAllowed, expectRealCandles, lazyShared, liveGet, livePost } from './liveHelpers'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
@@ -491,5 +538,259 @@ describe.runIf(LIVE)('live: lmax + lmax digital (browser-direct ticker seed; WS 
     // REST candle API and fetchHistory should be rewritten to use it.
     const { status } = await liveGet(`${LMAX_DIGITAL_HOST}/v1/candles/btc-usd`)
     expect(status, 'LMAX now serves REST candles — replace the ticker-synth seed').toBeGreaterThanOrEqual(400)
+  })
+})
+
+// ===========================================================================
+// The keyless venues added by the 2026-08-02 coverage sweep. Every venue whose
+// adapter declares `requiresKey: false` now has a live test here or in
+// live-social / live-openData — test/utils/keylessCoverage.test.ts fails the
+// hermetic build if that stops being true.
+//
+// Each test drives the venue through the adapter's OWN exported symbol/interval
+// mappers and its OWN candle mapper, so a payload drift breaks the test rather
+// than silently emptying a chart (the Kalshi *_dollars lesson).
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// OKX — DIRECT. okxHistory (okx.ts) fetches keyless /api/v5/market/candles
+// straight from the browser; CORS is asserted because the adapter depends on it.
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: okx (browser-direct keyless candles)', () => {
+  it('/api/v5/market/candles maps through mapOkxCandles to fresh candles', NET, async () => {
+    const instId = okxInstId('BTC/USDT')
+    const bar = okxBar('1h')
+    const url = `https://www.okx.com/api/v5/market/candles?instId=${instId}&bar=${bar}&limit=50`
+    const { status, acao, json } = await liveGet(url)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `OKX ACAO was ${acao}`).toBe(true)
+    const body = json as { code?: string; msg?: string; data?: OkxCandleRow[] }
+    expect(body.code, body.msg).toBe('0')
+    const candles = mapOkxCandles(body.data)
+    // OKX serves NEWEST-first; the mapper must have reversed them into ascending.
+    expectRealCandles(candles, { min: 40, freshWithinSec: 2 * 3600 })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Bybit — DIRECT. bybitHistory fetches keyless /v5/market/kline from the
+// browser. USDT pairs chart as SPOT (bybitCategoryForSymbol), so that is what
+// the URL asserts.
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: bybit (browser-direct keyless klines)', () => {
+  it('/v5/market/kline maps through mapBybitKlines to fresh candles', NET, async () => {
+    const symbol = bybitSymbol('BTC/USDT')
+    const category = bybitCategoryForSymbol(symbol)
+    expect(category).toBe('spot')
+    const interval = bybitInterval('1h')
+    const url = `https://api.bybit.com/v5/market/kline?category=${category}&symbol=${symbol}&interval=${interval}&limit=50`
+    const { status, acao, json } = await liveGet(url)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `Bybit ACAO was ${acao}`).toBe(true)
+    const body = json as { retCode?: number; retMsg?: string; result?: { list?: BybitKlineRow[] } }
+    expect(body.retCode, body.retMsg).toBe(0)
+    const candles = mapBybitKlines(body.result?.list)
+    expectRealCandles(candles, { min: 40, freshWithinSec: 2 * 3600 })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// KuCoin — PROXY. kucoinHistory routes even the keyless read through
+// /api/connections/kucoin because KuCoin serves NO CORS headers at all (this
+// test re-verifies that, since it is the reason the transport is what it is).
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: kucoin (keyless candles via proxy transport)', () => {
+  it('/api/v1/market/candles maps through mapKucoinCandles to fresh candles', NET, async () => {
+    const symbol = kucoinSymbol('BTC/USDT')
+    const type = kucoinType('1h')
+    const url = `${KUCOIN_BASE_URL}/api/v1/market/candles?type=${type}&symbol=${symbol}`
+    const { status, acao, json } = await liveGet(url)
+    expect(status).toBe(200)
+    // Pinned: no CORS is exactly why kucoinHistory goes through the Nitro proxy.
+    // If this flips, KuCoin opened up and the direct path becomes possible.
+    expect(corsAllowed(acao), `KuCoin now sends ACAO ${acao} — the proxy hop could be dropped`).toBe(false)
+    const body = json as { code?: string; data?: KucoinCandleRow[] }
+    expect(body.code).toBe('200000')
+    // Rows are `[time, open, CLOSE, high, low, volume, turnover]` — note the o,c,h,l
+    // order. A naive OHLC read would silently invert high/low, so this is the guard.
+    const candles = mapKucoinCandles(body.data)
+    expectRealCandles(candles, { min: 40, freshWithinSec: 2 * 3600 })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Hyperliquid — DIRECT. The whole public API is one POST endpoint
+// (api.hyperliquid.xyz/info) with a `type` discriminator; hyperliquidHistory
+// posts `candleSnapshot`. CORS is asserted (the adapter calls it from the
+// browser).
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: hyperliquid (browser-direct keyless candleSnapshot)', () => {
+  it('POST /info candleSnapshot maps through mapHyperliquidCandles', NET, async () => {
+    const coin = hyperliquidCoin('BTC-PERP')
+    expect(coin).toBe('BTC')
+    const interval = hyperliquidInterval('1h')
+    const endTime = Date.now()
+    const startTime = endTime - 51 * hyperliquidIntervalSeconds(interval) * 1000
+    const { status, acao, json } = await livePost('https://api.hyperliquid.xyz/info', {
+      type: 'candleSnapshot',
+      req: { coin, interval, startTime, endTime }
+    })
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `Hyperliquid ACAO was ${acao}`).toBe(true)
+    const candles = mapHyperliquidCandles(json as HyperliquidRawCandle[])
+    expectRealCandles(candles, { min: 40, freshWithinSec: 2 * 3600 })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// CCXT — DIRECT, and the only venue whose transport is a LIBRARY rather than a
+// URL this suite can build. So the test drives the real ccxt package the same
+// way ccxtCandles does (loadMarkets + fetchOHLCV) and pushes the rows through
+// mapCcxtOhlcv. A ccxt release that renames a market or changes the row shape
+// breaks here instead of in a user's widget.
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: ccxt (library transport over a CORS-proven exchange)', () => {
+  it('fetchOHLCV on the default exchange maps through mapCcxtOhlcv', { timeout: 60_000, retry: 1 }, async () => {
+    const exchangeId = resolveCcxtExchangeId(CCXT_BROWSER_EXCHANGES[0])
+    const mod = (await import('ccxt')) as unknown as Record<string, unknown> & { default?: Record<string, unknown> }
+    const lib = (mod.default ?? mod) as Record<string, unknown>
+    const Ctor = lib[exchangeId] as new (opts: Record<string, unknown>) => {
+      loadMarkets: () => Promise<unknown>
+      fetchOHLCV: (s: string, tf?: string, since?: number, limit?: number) => Promise<CcxtOhlcvRow[]>
+    }
+    expect(typeof Ctor, `the installed ccxt build has no "${exchangeId}" exchange`).toBe('function')
+    const ex = new Ctor({ enableRateLimit: true })
+    await ex.loadMarkets()
+    const rows = await ex.fetchOHLCV(ccxtSymbol('BTC/USDT'), ccxtTimeframe('1h'), undefined, 50)
+    const candles = mapCcxtOhlcv(rows)
+    expectRealCandles(candles, { min: 40, freshWithinSec: 2 * 3600 })
+  })
+
+  it('every allow-listed exchange id still exists in the installed ccxt build', { timeout: 60_000, retry: 1 }, async () => {
+    // CCXT_BROWSER_EXCHANGES is an allow-list the adapter refuses to go outside.
+    // If ccxt renames or drops one, the connector offers a choice that throws.
+    const mod = (await import('ccxt')) as unknown as Record<string, unknown> & { default?: Record<string, unknown> }
+    const lib = (mod.default ?? mod) as Record<string, unknown>
+    for (const id of CCXT_BROWSER_EXCHANGES) {
+      expect(typeof lib[id], `ccxt no longer ships the "${id}" exchange`).toBe('function')
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Jupiter — DIRECT. jupiterCandles reads datapi /v2/charts for an SPL mint;
+// jupiterSpotPrice (the keyless validate ping) reads lite-api /price/v3.
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: jupiter (browser-direct keyless Solana charts)', () => {
+  it('datapi /v2/charts maps through mapJupiterCandles for the wrapped-SOL mint', NET, async () => {
+    const mint = jupiterMint('SOL')
+    const url =
+      `https://datapi.jup.ag/v2/charts/${mint}?interval=${jupiterChartInterval('1h')}` +
+      `&to=${Date.now()}&candles=50&type=price`
+    const { status, acao, json } = await liveGet(url)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `Jupiter datapi ACAO was ${acao}`).toBe(true)
+    const candles = mapJupiterCandles((json as { candles?: JupiterChartBar[] }).candles)
+    expectRealCandles(candles, { min: 40, freshWithinSec: 2 * 3600 })
+  })
+
+  it('lite-api /price/v3 quotes the mint — the keyless validate ping', NET, async () => {
+    const mint = jupiterMint('SOL')
+    const { status, acao, json } = await liveGet(`https://lite-api.jup.ag/price/v3?ids=${mint}`)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `Jupiter lite-api ACAO was ${acao}`).toBe(true)
+    const price = (json as Record<string, { usdPrice?: number }>)[mint]?.usdPrice
+    expect(Number.isFinite(price), 'no usdPrice for the wrapped-SOL mint').toBe(true)
+    expect(price!).toBeGreaterThan(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// PancakeSwap — DIRECT. pancakeswapCandles reads the explorer's cached token
+// price chart. Data-only by design (placing a swap would need the wallet's
+// private key, which this codebase refuses).
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: pancakeswap (browser-direct keyless token chart)', () => {
+  it('explorer token chart maps through mapPancakeswapBuckets for CAKE on BSC', NET, async () => {
+    // The adapter's own default probe target (CAKE on BSC, v3 — deepest liquidity).
+    const { chain, address, protocol } = parsePancakeswapSymbol('0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82')
+    expect({ chain, protocol }).toEqual({ chain: 'bsc', protocol: 'v3' })
+    const url =
+      `https://explorer.pancakeswap.com/api/cached/tokens/chart/${chain}/${address}/${protocol}/price` +
+      `?period=${pancakeswapPeriod('1h')}`
+    const { status, acao, json } = await liveGet(url)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `PancakeSwap ACAO was ${acao}`).toBe(true)
+    const candles = mapPancakeswapBuckets(json as PancakeswapBucket[])
+    // The 1W period buckets hourly, so the newest bucket is within a couple of hours.
+    expectRealCandles(candles, { min: 20, freshWithinSec: 3 * 3600 })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Curve — DIRECT. curveCandles has TWO shapes: one address = a token's USD price
+// history (flat candles), three = real pair OHLC inside a pool. The token path is
+// the cheap, always-available one, so that is what runs here.
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: curve finance (browser-direct keyless price history)', () => {
+  it('/v1/usd_price/{chain}/{token}/history maps through curvePricePointToCandle', { timeout: 30_000, retry: 1 }, async () => {
+    const parsed = parseCurveSymbol('0x6b175474e89094c44da98b954eedeac495271d0f') // DAI
+    expect(parsed.chain).toBe('ethereum')
+    const end = nowSec()
+    const start = end - curveIntervalSeconds('1h') * 50
+    const url =
+      `https://prices.curve.finance/v1/usd_price/${parsed.chain}/${parsed.token}/history` +
+      `?interval=${curveTokenInterval('1h')}&start=${start}&end=${end}`
+    const { status, acao, json } = await liveGet(url)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `Curve ACAO was ${acao}`).toBe(true)
+    const candles = (json as { data?: CurvePricePoint[] }).data
+      ?.map(curvePricePointToCandle)
+      .filter((c): c is NonNullable<typeof c> => c !== null)
+      .sort((a, b) => a.time - b.time)
+    expectRealCandles(candles ?? [], { min: 20, freshWithinSec: 6 * 3600 })
+    // DAI is a USD stablecoin: a price far off $1 means the mapper read the wrong field.
+    for (const c of candles ?? []) expect(Math.abs(c.close - 1)).toBeLessThan(0.2)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// PredictIt — PROXY (no CORS headers), and the one keyless venue with NO history
+// at all: fetchHistory throws by design and `subscribe` polls the live price into
+// flat candles. Market ids CHURN as markets resolve, so the test DISCOVERS one
+// from /all rather than hardcoding an id that would rot.
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: predictit (keyless market snapshot via proxy transport)', () => {
+  const all = lazyShared(() => liveGet('https://www.predictit.org/api/marketdata/all/'))
+
+  it('/all lists live markets whose contracts price as probabilities', NET, async () => {
+    const { status, acao, json } = await all()
+    expect(status).toBe(200)
+    // Pinned: no CORS is why the adapter reads PredictIt through /api/connections/http.
+    expect(corsAllowed(acao), `PredictIt now sends ACAO ${acao} — the proxy hop could be dropped`).toBe(false)
+    const markets = (json as { markets?: { id?: number; contracts?: PredictitContract[] }[] }).markets ?? []
+    expect(markets.length).toBeGreaterThan(0)
+
+    // Drive the adapter's own parse -> pick -> candle chain on a real market.
+    const market = markets.find((m) => (m.contracts ?? []).length > 0)!
+    expect(market, 'no PredictIt market carried any contracts').toBeTruthy()
+    const parsed = parsePredictitSymbol(String(market.id))
+    expect(parsed.marketId).toBe(String(market.id))
+    const contract = pickPredictitContract(market.contracts)
+    const candle = predictitContractToCandle(contract, nowSec(), predictitIntervalSeconds('1h'))
+    expect(candle, 'the picked contract quoted no price at all').toBeTruthy()
+    // PredictIt prices are dollars in [0, 1] = implied probability.
+    expect(candle!.close).toBeGreaterThan(0)
+    expect(candle!.close).toBeLessThanOrEqual(1)
+    // Synthesized bars are flat by construction (point-in-time price, not OHLC).
+    expect(candle!.open).toBe(candle!.close)
+    expect(candle!.high).toBe(candle!.close)
+    expect(candle!.low).toBe(candle!.close)
+  })
+
+  it('fetchHistory refuses instead of pretending — PredictIt has no history API', NET, async () => {
+    // The honest-claims guard: this venue's charts come from polling alone, and
+    // the adapter says so rather than returning an empty series.
+    await expect(predictit.fetchHistory({ symbol: '7589', interval: '1h' }, null)).rejects.toThrow(/no history endpoint/i)
   })
 })
