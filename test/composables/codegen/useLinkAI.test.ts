@@ -239,9 +239,9 @@ describe('useLinkAI.generateTitle', () => {
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/widgets/title')
   })
 
-  it('never throws — a failed titling just yields an empty name', async () => {
+  it('never throws — an offline titling falls back to the prompt\'s own words', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
     const { generateTitle } = useLinkAI()
-    expect(await generateTitle('forward the symbol')).toBe('')
+    expect(await generateTitle('forward the symbol')).toBe('Forward The Symbol')
   })
 })

@@ -10,7 +10,7 @@
 // (with the full buffer so far) and resolve with the final raw text.
 
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
-import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
+import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle, titleFromPrompt } from '~/codegen/titleContract'
 import {
   runWidgetToolLoop,
   type ChatTurn,
@@ -261,9 +261,14 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
 
 /**
  * Short human title for a prompt. Mirrors server/api/widgets/title.post.ts in
- * private mode. Never throws — returns '' so auto-naming fails silently and the
- * default title stays in place. Auto-naming spends (a few dozen) tokens too, so
- * each successful call records a 'title' event in the usage history.
+ * private mode. Never throws, and every path that can't reach the model — no key,
+ * no credits, offline, or an answer that turned out to be a refusal rather than a
+ * name — falls back to a title derived from the prompt itself, so a widget is
+ * never left sitting on the canvas as "Widget 3". Returns '' only when the prompt
+ * yields nothing to name it after, and then the placeholder stands.
+ *
+ * Auto-naming spends (a few dozen) tokens, so each successful call records a
+ * 'title' event in the usage history.
  */
 export async function generateTitle(prompt: string): Promise<string> {
   const text = prompt.trim()
@@ -275,7 +280,7 @@ export async function generateTitle(prompt: string): Promise<string> {
   }
   try {
     if (mode.value === 'private') {
-      if (!apiKey.value) return ''
+      if (!apiKey.value) return titleFromPrompt(text)
       const client = await createBrowserAnthropic(apiKey.value)
       const message = await client.messages.create({
         model: TITLE_MODEL,
@@ -287,18 +292,18 @@ export async function generateTitle(prompt: string): Promise<string> {
       const raw = message.content
         .map((b) => (b.type === 'text' ? b.text : ''))
         .join('')
-      return sanitizeTitle(raw)
+      return resolveWidgetTitle(raw, text)
     }
     const res = await fetch('/api/widgets/title', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ prompt: text })
     })
-    if (!res.ok) return ''
+    if (!res.ok) return titleFromPrompt(text)
     const data = (await res.json()) as { title?: string; usage?: unknown }
     logUsage(coerceUsage(data.usage))
-    return (data.title ?? '').trim()
+    return (data.title ?? '').trim() || titleFromPrompt(text)
   } catch {
-    return ''
+    return titleFromPrompt(text)
   }
 }
