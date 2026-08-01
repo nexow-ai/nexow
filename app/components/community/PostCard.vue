@@ -205,7 +205,7 @@ async function importArtifact(): Promise<WidgetArtifact | null> {
 // asset version they announce. Installing through it is what stamps the local copy
 // with its provenance, so editing and resharing continues the chain instead of
 // forking a new one. Legacy posts have no asset and keep the original import path.
-const { installFromMarketplace, installOrPrice } = useAssetInstall()
+const { installOrPrice } = useAssetInstall()
 const widgetAssetId = computed<string | null>(() => {
   const id = (props.post.artifact as { assetId?: unknown } | null)?.assetId
   return typeof id === 'string' && id ? id : null
@@ -877,7 +877,7 @@ function commentsLeave(el: Element) {
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
           <p class="text-[11px] text-dimmed">
-            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template>
+            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(listingStamps.priceUsdc) : t('marketplace.owned') }}</span></template>
           </p>
         </div>
         <!-- Priced and unpaid: Buy REPLACES the install actions. A disabled Add
