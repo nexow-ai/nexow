@@ -268,6 +268,19 @@ function openPromptFromWelcome() {
   emit('focus')
 }
 
+// The empty-hero's photo/camera/embed tiles write a starter version straight
+// onto this (already codeless) widget via the dashboards store — bypassing the
+// AI codegen flow entirely, so neither the `revision` watcher nor the prompt
+// panel's `generated` emit fires for it. Mirror what they do after a version
+// lands: reload the code, show it, and refresh the library snapshot + preview
+// exactly like a saved AI generation would.
+async function onEmptyHeroApplied() {
+  await loadCode()
+  view.set(props.widget.id, 'ui')
+  emit('focus')
+  void refreshLibraryAndPreview()
+}
+
 onMounted(() => {
   document.addEventListener('pointerdown', onDocumentPointerDown)
 })
@@ -403,15 +416,17 @@ watch(
     >
       <UIcon name="i-lucide-layout-dashboard" class="size-5 opacity-30" />
     </div>
-    <button
+    <!-- Empty widget: the hero owns its own starter tiles, so it must NOT sit
+         inside a click-through wrapper button — nested buttons are invalid and a
+         tile click would bubble straight into the prompt composer. -->
+    <WidgetsEmptyHero
       v-else
+      class="widget-body-panel"
+      :widget-id="widget.id"
       :disabled="isLocked"
-      class="group/empty widget-body-panel flex h-full w-full flex-col items-stretch justify-center overflow-hidden border-0 bg-transparent p-0 text-left transition-colors enabled:cursor-pointer disabled:cursor-default"
-      :aria-label="isLocked ? $t('widget.locked') : $t('widget.emptyHeroCta')"
-      @click="openPromptFromWelcome"
-    >
-      <WidgetsEmptyHero :disabled="isLocked" />
-    </button>
+      @create-prompt="openPromptFromWelcome"
+      @applied="onEmptyHeroApplied"
+    />
   </div>
 </template>
 

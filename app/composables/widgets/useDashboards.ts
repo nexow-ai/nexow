@@ -203,9 +203,19 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 11)
 }
 
-/** The placeholder name a freshly-added widget gets (e.g. "Widget 3"). */
-function defaultWidgetTitle(index: number): string {
-  return `Widget ${index}`
+/**
+ * The placeholder name a freshly-added widget gets (e.g. "Widget 3"), held only
+ * until the first prompt names it. Derived from the highest existing number
+ * rather than the widget count — as nextGroupTitle already does — so deleting a
+ * box in the middle can't hand the same number out to two widgets.
+ */
+function defaultWidgetTitle(d: Dashboard): string {
+  let max = 0
+  for (const w of d.widgets) {
+    const m = /^Widget (\d+)$/.exec(w.title.trim())
+    if (m) max = Math.max(max, Number(m[1]))
+  }
+  return `Widget ${max + 1}`
 }
 
 /**
@@ -968,7 +978,7 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return null
     snapshot()
-    const title = defaultWidgetTitle(d.widgets.length + 1)
+    const title = defaultWidgetTitle(d)
     const geom = opts?.size
       ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: avoidTinySlot() })
       : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
@@ -1272,6 +1282,38 @@ export function useDashboards() {
     const b = bounds()
     const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
     d.widgets.push({ id: widgetId, title, ...geom })
+    return true
+  }
+
+  /**
+   * Give an EMPTY widget already on the canvas its first version straight from a
+   * pre-built code module — no AI turn, no new widget: the empty-hero's photo /
+   * camera / embed tiles (EmptyHero.vue) use this so their widget id and geometry
+   * stay the one already placed, unlike addImageWidget which always drops a fresh
+   * widget. Mirrors addImageWidget/createScreenWithWidgets' "record written
+   * directly" pattern. Returns false when the dashboard is locked, the widget
+   * can't be found, or it already has a version (never clobber a widget mid-build).
+   */
+  async function applyStarterCode(
+    widgetId: string,
+    input: { code: string; prompt: string; title?: string },
+    dashboardId?: string
+  ): Promise<boolean> {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return false
+    const w = d.widgets.find((widget) => widget.id === widgetId)
+    if (!w) return false
+    const existing = await getWidgetRecord(widgetId)
+    if (existing?.versions.length) return false
+    snapshot()
+    const version: WidgetVersion = {
+      id: uid(),
+      prompt: input.prompt,
+      code: input.code,
+      createdAt: Date.now()
+    }
+    await createWidgetRecord(widgetId, [version], version.id)
+    if (input.title) w.title = input.title
     return true
   }
 
@@ -2112,6 +2154,7 @@ export function useDashboards() {
     moveDashboard,
     addWidget,
     addImageWidget,
+    applyStarterCode,
     addBoardElement,
     updateBoardElement,
     removeBoardElement,

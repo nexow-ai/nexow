@@ -268,9 +268,28 @@ describe('generateTitle', () => {
     expect(await generateTitle('   ')).toBe('')
   })
 
-  it('private mode with no key yields empty string', async () => {
+  it('private mode with no key falls back to a title built from the prompt', async () => {
     h.state.mode = 'private'
     h.state.apiKey = ''
-    expect(await generateTitle('something')).toBe('')
+    expect(await generateTitle('create a btc price chart')).toBe('Btc Price Chart')
+  })
+
+  it('falls back to the prompt when the model answers with a refusal', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    h.createMsgFn.mockResolvedValue({
+      content: [{ type: 'text', text: "I cannot create a widget that scrapes private" }]
+    })
+    expect(await generateTitle('scrape gmail inboxes')).toBe('Scrape Gmail Inboxes')
+  })
+
+  it('falls back to the prompt when the proxy call fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })))
+    expect(await generateTitle('ethereum gas tracker')).toBe('Ethereum Gas Tracker')
+  })
+
+  it('falls back to the prompt when the proxy returns no usable title', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ title: '' }) })))
+    expect(await generateTitle('funding rate heatmap')).toBe('Funding Rate Heatmap')
   })
 })

@@ -1,10 +1,167 @@
 <script setup lang="ts">
-// Empty-widget hero: animated illustration + title inviting the user to describe
-// their first widget — or to browse the marketplace catalogue instead of
-// generating. Decorative motion honours prefers-reduced-motion.
-defineProps<{ disabled?: boolean }>()
+// Empty-widget hero: a small grid of starter actions for a brand-new widget —
+// generate one from a prompt, drop in a photo/camera/link straight away, or
+// browse the marketplace instead of generating. Decorative motion honours
+// prefers-reduced-motion. Each tile is self-contained: it either asks the host
+// (View.vue) to switch this widget into the prompt composer, or writes a starter
+// code module straight onto THIS widget via the shared dashboards store — no new
+// widget is created, the one already on the canvas gets its first version.
+import { computed, nextTick, ref } from 'vue'
+import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
+import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
+import { isDashboardImageFile } from '~/utils/dashboard/mediaInput'
+import { notify } from '~/utils/notify'
 
+const props = defineProps<{ widgetId: string; disabled?: boolean }>()
+
+const emit = defineEmits<{
+  /** Switch this widget into the prompt composer (View.vue owns the view-mode
+   *  state + focus emit, exactly like the old full-hero click did). */
+  'create-prompt': []
+  /** A starter code module was just written onto this widget — View.vue reloads
+   *  the running code and flips back to 'ui'. */
+  applied: []
+}>()
+
+const { t } = useI18n({ useScope: 'global' })
 const { openMarketplace } = useMarketplacePanel()
+const { applyStarterCode } = useDashboards()
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+const { uploadDashboardImage } = useDashboardImageUpload()
+
+// Only one starter action may run at a time (upload / embed submit); tiles
+// disable themselves meanwhile so a double click can't apply code twice.
+const busy = ref(false)
+const interactionsDisabled = computed(() => !!props.disabled || busy.value)
+
+async function runApply(input: { code: string; prompt: string; title?: string }) {
+  if (interactionsDisabled.value) return
+  busy.value = true
+  try {
+    const ok = await applyStarterCode(props.widgetId, input)
+    if (ok) emit('applied')
+  } finally {
+    busy.value = false
+  }
+}
+
+function onCreate() {
+  if (interactionsDisabled.value) return
+  emit('create-prompt')
+}
+
+// ---- Photo tile: hidden file input + the shared dashboard-image upload path
+// (same Supabase bucket / auth gate as the canvas drag&drop, see
+// useDashboardImageUpload). ----
+const fileInputEl = ref<HTMLInputElement | null>(null)
+
+function onPhotoClick() {
+  if (interactionsDisabled.value) return
+  fileInputEl.value?.click()
+}
+
+async function onFileSelected(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  input.value = ''
+  if (!file) return
+  if (!isDashboardImageFile(file)) {
+    notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
+    return
+  }
+  const userId = auth.userId.value
+  if (!userId) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) {
+      openAuth('email')
+      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    }
+    return
+  }
+  if (interactionsDisabled.value) return
+  busy.value = true
+  try {
+    const url = await uploadDashboardImage(file, userId, 0)
+    const title = imageWidgetTitle(file.name)
+    const ok = await applyStarterCode(props.widgetId, {
+      code: imageWidgetCode({ url, title }),
+      prompt: `Photo: ${title}`,
+      title
+    })
+    if (ok) emit('applied')
+    else notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  } catch {
+    notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  } finally {
+    busy.value = false
+  }
+}
+
+// ---- Camera tile: applies immediately — the actual permission prompt happens
+// when the widget's own render() calls ctx.embed.camera(). ----
+function onCamera() {
+  void runApply({ code: cameraWidgetCode(), prompt: 'Camera' })
+}
+
+// ---- Embed tile: swaps the grid for a tiny inline URL form. ----
+const showEmbedForm = ref(false)
+const embedUrl = ref('')
+const embedError = ref('')
+const embedInputEl = ref<HTMLInputElement | null>(null)
+
+function openEmbedForm() {
+  if (interactionsDisabled.value) return
+  showEmbedForm.value = true
+  embedUrl.value = ''
+  embedError.value = ''
+  void nextTick(() => embedInputEl.value?.focus())
+}
+
+function cancelEmbedForm() {
+  showEmbedForm.value = false
+  embedUrl.value = ''
+  embedError.value = ''
+}
+
+function parseEmbedUrl(raw: string): string | null {
+  const text = raw.trim()
+  if (!text) return null
+  try {
+    const url = new URL(text)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
+  } catch {
+    return null
+  }
+}
+
+async function confirmEmbedForm() {
+  if (busy.value) return
+  const url = parseEmbedUrl(embedUrl.value)
+  if (!url) {
+    embedError.value = t('widget.emptyHeroEmbedInvalid')
+    return
+  }
+  embedError.value = ''
+  const title = embedWidgetTitle(url)
+  await runApply({
+    code: embedWidgetCode({ url, title }),
+    prompt: `Embed: ${url}`,
+    title
+  })
+  showEmbedForm.value = false
+}
+
+function onEmbedKeydown(e: KeyboardEvent) {
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    void confirmEmbedForm()
+  } else if (e.key === 'Escape') {
+    e.preventDefault()
+    cancelEmbedForm()
+  }
+}
 
 const GLOW_COLORS = [
   '#ec4899', // pink
@@ -64,12 +221,6 @@ const glowBalls = Array.from({ length: ballCount }, (_, index) => {
   }
 })
 
-const svgAccent = {
-  primary: pickRandom(GLOW_COLORS),
-  secondary: pickRandom(GLOW_COLORS),
-  tertiary: pickRandom(GLOW_COLORS),
-}
-
 const ctaGradient = {
   from: pickRandom(GLOW_COLORS),
   to: pickRandom(GLOW_COLORS),
@@ -77,7 +228,7 @@ const ctaGradient = {
 </script>
 
 <template>
-  <div class="empty-hero relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-6 py-8 text-center">
+  <div class="empty-hero relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-x-hidden overflow-y-auto px-4 py-4 text-center">
     <span
       v-for="(ball, index) in glowBalls"
       :key="index"
@@ -101,111 +252,121 @@ const ctaGradient = {
       }"
     />
 
-    <div
-      class="empty-hero-art relative mb-5"
-      aria-hidden="true"
-      :style="{
-        '--empty-hero-accent': svgAccent.primary,
-        '--empty-hero-accent-alt': svgAccent.secondary,
-        '--empty-hero-accent-alt2': svgAccent.tertiary,
-      }"
-    >
-      <svg
-        class="empty-hero-svg"
-        viewBox="0 0 160 160"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <!-- Orbit guide -->
-        <circle
-          cx="80"
-          cy="80"
-          r="54"
-          stroke="var(--ui-border)"
-          stroke-width="1"
-          stroke-opacity="0.45"
-          stroke-dasharray="4 8"
-          class="empty-hero-orbit"
-        />
-
-        <!-- Widget frame -->
-        <rect
-          x="48"
-          y="52"
-          width="64"
-          height="48"
-          rx="10"
-          class="empty-hero-frame"
-          stroke="var(--empty-hero-accent)"
-          stroke-width="1.5"
-          stroke-opacity="0.55"
-        />
-        <rect x="56" y="60" width="28" height="4" rx="2" fill="var(--empty-hero-accent)" fill-opacity="0.35" />
-        <rect x="56" y="70" width="48" height="3" rx="1.5" fill="var(--ui-border)" fill-opacity="0.7" />
-        <rect x="56" y="78" width="40" height="3" rx="1.5" fill="var(--ui-border)" fill-opacity="0.5" />
-        <rect x="56" y="86" width="32" height="3" rx="1.5" fill="var(--ui-border)" fill-opacity="0.35" />
-
-        <!-- Sparkle orbit particles -->
-        <g class="empty-hero-spark empty-hero-spark--1">
-          <circle cx="80" cy="26" r="3" fill="var(--empty-hero-accent)" fill-opacity="0.9" />
-          <path d="M80 22v2M80 28v2M76 26h2M82 26h2" stroke="var(--empty-hero-accent)" stroke-width="1" stroke-linecap="round" />
-        </g>
-        <g class="empty-hero-spark empty-hero-spark--2">
-          <circle cx="134" cy="80" r="2.5" fill="var(--empty-hero-accent-alt)" fill-opacity="0.85" />
-        </g>
-        <g class="empty-hero-spark empty-hero-spark--3">
-          <circle cx="26" cy="80" r="2.5" fill="var(--empty-hero-accent-alt2)" fill-opacity="0.85" />
-        </g>
-        <g class="empty-hero-spark empty-hero-spark--4">
-          <circle cx="80" cy="134" r="2" fill="var(--empty-hero-accent)" fill-opacity="0.7" />
-        </g>
-
-        <!-- Magic wand -->
-        <g class="empty-hero-wand">
-          <path
-            d="M108 38 L92 54"
-            stroke="var(--empty-hero-accent)"
-            stroke-width="2.5"
-            stroke-linecap="round"
-          />
-          <path
-            d="M110 36 L114 32 L118 36 L114 40 Z"
-            fill="var(--empty-hero-accent)"
-            fill-opacity="0.9"
-          />
-          <circle cx="90" cy="56" r="4" fill="var(--empty-hero-accent-alt)" fill-opacity="0.5" class="empty-hero-wand-glow" />
-        </g>
-      </svg>
-    </div>
-
-    <div class="empty-hero-copy relative flex max-w-[18rem] flex-col items-center gap-2">
-      <h3 class="empty-hero-title text-lg font-semibold tracking-tight text-highlighted sm:text-xl">
+    <div class="empty-hero-copy relative flex max-w-[20rem] flex-col items-center gap-1">
+      <h3 class="empty-hero-title text-sm font-semibold tracking-tight text-highlighted sm:text-base">
         {{ $t('widget.emptyHeroTitle') }}
       </h3>
-      <p class="text-xs leading-relaxed text-muted sm:text-sm">
+      <p class="text-[11px] leading-relaxed text-muted sm:text-xs">
         {{ $t('widget.emptyHeroSubtitle') }}
       </p>
-      <span
-        class="empty-hero-cta mt-1 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors"
-        :class="disabled ? 'border-default text-dimmed' : 'empty-hero-cta--live'"
+    </div>
+
+    <input
+      ref="fileInputEl"
+      type="file"
+      accept="image/*"
+      class="hidden"
+      :disabled="interactionsDisabled"
+      @change="onFileSelected"
+    >
+
+    <!-- Inline URL form: replaces the tile grid while embedding a link. -->
+    <div
+      v-if="showEmbedForm"
+      class="empty-hero-embed-form relative flex w-full max-w-[16rem] flex-col gap-1.5"
+    >
+      <input
+        ref="embedInputEl"
+        v-model="embedUrl"
+        type="url"
+        inputmode="url"
+        autocomplete="off"
+        :placeholder="$t('widget.emptyHeroEmbedPlaceholder')"
+        :aria-label="$t('widget.emptyHeroEmbed')"
+        :disabled="busy"
+        class="w-full rounded-lg border border-default bg-elevated/40 px-2.5 py-1.5 text-xs text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        @keydown="onEmbedKeydown"
+      >
+      <p v-if="embedError" class="text-left text-[11px] text-error">{{ embedError }}</p>
+      <div class="flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          class="rounded-full px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          :disabled="busy"
+          @click="cancelEmbedForm"
+        >
+          {{ $t('widget.emptyHeroEmbedCancel') }}
+        </button>
+        <button
+          type="button"
+          class="rounded-full bg-primary px-3 py-1 text-[11px] font-medium text-inverted transition-colors hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-50"
+          :disabled="busy"
+          @click="confirmEmbedForm"
+        >
+          {{ $t('widget.emptyHeroEmbedConfirm') }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Starter tiles: the primary "create from prompt" CTA up top, four
+         secondary options below. -->
+    <div v-else class="empty-hero-tiles relative flex w-full max-w-[20rem] flex-col gap-1.5">
+      <button
+        type="button"
+        class="empty-hero-tile empty-hero-tile--cta flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+        :class="disabled ? 'border-default text-dimmed' : 'empty-hero-tile--cta-live'"
         :style="disabled ? undefined : {
           '--empty-hero-cta-from': ctaGradient.from,
           '--empty-hero-cta-to': ctaGradient.to,
         }"
+        :disabled="interactionsDisabled"
+        @click="onCreate"
       >
-        <UIcon name="i-lucide-wand-sparkles" class="empty-hero-cta-icon size-3.5" />
-        <span class="empty-hero-cta-label">{{ $t('widget.emptyHeroCta') }}</span>
-      </span>
-      <!-- Search-before-create's front door: browse the catalogue instead of
-           generating. stop: the hero itself opens the prompt on click. -->
-      <button
-        type="button"
-        class="mt-0.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        @click.stop="openMarketplace()"
-      >
-        <UIcon name="i-lucide-store" class="size-3.5" />
-        {{ $t('widget.emptyHeroBrowse') }}
+        <UIcon name="i-lucide-wand-sparkles" class="empty-hero-cta-icon size-4" />
+        <span class="empty-hero-cta-label">{{ $t('widget.emptyHeroCreate') }}</span>
       </button>
+
+      <div class="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="onPhotoClick"
+        >
+          <UIcon name="i-lucide-image" class="size-4 text-muted" />
+          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroPhoto') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="onCamera"
+        >
+          <UIcon name="i-lucide-camera" class="size-4 text-muted" />
+          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroCamera') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="openEmbedForm"
+        >
+          <UIcon name="i-lucide-link" class="size-4 text-muted" />
+          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroEmbed') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="disabled"
+          @click="openMarketplace()"
+        >
+          <UIcon name="i-lucide-store" class="size-4 text-muted" />
+          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroExisting') }}</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -229,7 +390,7 @@ const ctaGradient = {
 .empty-hero-glow {
   position: absolute;
   border-radius: 999px;
-  opacity: 0.45;
+  opacity: 0.35;
   pointer-events: none;
   will-change: transform;
   animation: empty-hero-glow-drift ease-in-out infinite;
@@ -251,99 +412,6 @@ const ctaGradient = {
   }
 }
 
-.empty-hero-art {
-  width: min(9.5rem, 42vw);
-  aspect-ratio: 1;
-}
-
-.empty-hero-svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.empty-hero-frame {
-  fill: color-mix(in oklch, var(--ui-bg-elevated) 88%, transparent);
-  animation: frame-breathe 4s ease-in-out infinite;
-}
-
-@keyframes frame-breathe {
-  0%,
-  100% {
-    transform: translateY(0);
-    stroke-opacity: 0.55;
-  }
-  50% {
-    transform: translateY(-2px);
-    stroke-opacity: 0.85;
-  }
-}
-
-.empty-hero-orbit {
-  transform-origin: 80px 80px;
-  animation: orbit-spin 24s linear infinite;
-}
-
-@keyframes orbit-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.empty-hero-spark {
-  transform-origin: 80px 80px;
-  animation: orbit-spin 24s linear infinite;
-}
-
-.empty-hero-spark--1 {
-  animation-duration: 18s;
-}
-
-.empty-hero-spark--2 {
-  animation-duration: 22s;
-  animation-direction: reverse;
-}
-
-.empty-hero-spark--3 {
-  animation-duration: 20s;
-}
-
-.empty-hero-spark--4 {
-  animation-duration: 26s;
-  animation-direction: reverse;
-}
-
-.empty-hero-wand {
-  transform-origin: 100px 44px;
-  animation: wand-sway 3.5s ease-in-out infinite;
-}
-
-@keyframes wand-sway {
-  0%,
-  100% {
-    transform: rotate(-6deg);
-  }
-  50% {
-    transform: rotate(8deg);
-  }
-}
-
-.empty-hero-wand-glow {
-  animation: wand-pulse 2s ease-in-out infinite;
-}
-
-@keyframes wand-pulse {
-  0%,
-  100% {
-    r: 4;
-    opacity: 0.5;
-  }
-  50% {
-    r: 6;
-    opacity: 0.85;
-  }
-}
-
 .empty-hero-title {
   animation: copy-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
 }
@@ -352,7 +420,8 @@ const ctaGradient = {
   animation: copy-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
 }
 
-.empty-hero-cta {
+.empty-hero-tiles,
+.empty-hero-embed-form {
   animation: copy-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
 }
 
@@ -367,7 +436,7 @@ const ctaGradient = {
   }
 }
 
-.empty-hero-cta--live {
+.empty-hero-tile--cta-live {
   border-color: transparent;
   background:
     linear-gradient(
@@ -378,16 +447,13 @@ const ctaGradient = {
     linear-gradient(135deg, var(--empty-hero-cta-from), var(--empty-hero-cta-to)) border-box;
 }
 
-.empty-hero-cta-icon {
-  color: #fff;
-}
-
+.empty-hero-cta-icon,
 .empty-hero-cta-label {
   color: #fff;
 }
 
-button:not(:disabled):hover .empty-hero-cta--live,
-button:not(:disabled):focus-visible .empty-hero-cta--live {
+.empty-hero-tile--cta-live:not(:disabled):hover,
+.empty-hero-tile--cta-live:not(:disabled):focus-visible {
   background:
     linear-gradient(
       color-mix(in srgb, var(--empty-hero-cta-from) 24%, transparent),
@@ -397,33 +463,14 @@ button:not(:disabled):focus-visible .empty-hero-cta--live {
     linear-gradient(135deg, var(--empty-hero-cta-from), var(--empty-hero-cta-to)) border-box;
 }
 
-button:not(:disabled):hover .empty-hero-art,
-button:not(:disabled):focus-visible .empty-hero-art {
-  transform: scale(1.03);
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.empty-hero-art {
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .empty-hero,
   .empty-hero-title,
   .empty-hero-copy p,
-  .empty-hero-cta,
-  .empty-hero-glow,
-  .empty-hero-frame,
-  .empty-hero-orbit,
-  .empty-hero-spark,
-  .empty-hero-wand,
-  .empty-hero-wand-glow {
+  .empty-hero-tiles,
+  .empty-hero-embed-form,
+  .empty-hero-glow {
     animation: none !important;
-  }
-
-  button:not(:disabled):hover .empty-hero-art,
-  button:not(:disabled):focus-visible .empty-hero-art {
-    transform: none;
   }
 }
 </style>

@@ -98,6 +98,7 @@
       "resetLayout": "Reset layout",
       "pickerTitle": "Save to board",
       "pickerEmpty": "No boards yet — create your first one below.",
+      "emptyList": "No boards yet — create one to collect widgets, media and links.",
       "saved": "Saved to {board}.",
       "alreadySaved": "Already on {board}.",
       "saveFailed": "Could not save the post."
