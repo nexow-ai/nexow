@@ -1,0 +1,75 @@
+// How many columns a card grid gets, from the width it actually has.
+//
+// A CSS `repeat(auto-fill, minmax(…))` would size the grid on its own, but the span
+// grid needs the COUNT in JavaScript too: a tile may not span more tracks than exist
+// (a 3-wide card in a 2-column grid overflows its row), and the resize grip clamps
+// against the same number. So the count is measured once, here, and both the CSS and
+// the span logic read it.
+//
+// This lives in the Marketplace panel, whose width the user drags — a media query
+// would answer about the viewport, which is the wrong element entirely.
+
+import { MAX_TILE_SPAN } from '~/utils/community/tileSpan'
+
+export interface GridColumnsOptions {
+  /** Narrowest a single card may be before a column is dropped. */
+  minCardPx?: number
+  /** Track gap, so the arithmetic matches what the grid actually renders. */
+  gapPx?: number
+  /** Hard cap. Never above MAX_TILE_SPAN — a tile cannot span more than 3. */
+  max?: number
+}
+
+export function useGridColumns(
+  el: Ref<HTMLElement | null>,
+  options: GridColumnsOptions = {}
+) {
+  const minCard = options.minCardPx ?? 190
+  const gap = options.gapPx ?? 6
+  const max = Math.min(options.max ?? MAX_TILE_SPAN, MAX_TILE_SPAN)
+
+  const width = ref(0)
+  const columns = computed(() => {
+    if (width.value <= 0) return 1
+    // n columns need n * minCard + (n - 1) * gap; solved for n and floored.
+    const fit = Math.floor((width.value + gap) / (minCard + gap))
+    return Math.min(Math.max(fit, 1), max)
+  })
+
+  let observer: ResizeObserver | null = null
+
+  function measure(target: HTMLElement) {
+    width.value = target.clientWidth
+  }
+
+  onMounted(() => {
+    if (typeof ResizeObserver === 'undefined') {
+      // No observer (happy-dom, ancient browsers): one measurement is still better
+      // than assuming a single column forever.
+      if (el.value) measure(el.value)
+      return
+    }
+    observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (entry) width.value = entry.contentRect.width
+    })
+    watch(
+      el,
+      (next, previous) => {
+        if (previous) observer?.unobserve(previous)
+        if (next) {
+          measure(next)
+          observer?.observe(next)
+        }
+      },
+      { immediate: true }
+    )
+  })
+
+  onBeforeUnmount(() => {
+    observer?.disconnect()
+    observer = null
+  })
+
+  return { columns, width }
+}

@@ -30,6 +30,15 @@ export interface CatalogueAsset {
   tags: unknown
   connectors: unknown
   installCount: number
+  /** People who opened the listing (0103). Interest and adoption are different
+   *  signals; a card that showed only the second said nothing about the first. */
+  viewCount: number
+  /** Listings that forked this one's lineage — "others built on this". */
+  forkCount: number
+  /** Likes and comments on the listing's backing post: the same social layer the
+   *  community sees, summarised on the card. */
+  likeCount: number
+  commentCount: number
   publishedAt: string
   authorId: string | null
   authorUsername: string | null
@@ -38,6 +47,9 @@ export interface CatalogueAsset {
   originAuthorUsername: string
   isRemake: boolean
   lineageSize: number
+  /** The widget lineage this listing publishes, when it has one. Cards key their
+   *  live fork counter on it. */
+  lineageId: string | null
   preview: unknown
   postId: string | null
   /** 0 for a free listing; otherwise what installing it costs in USDC. */
@@ -59,17 +71,9 @@ export interface AssetDetail extends CatalogueAsset {
   /** The author retracted THIS version. It still opens — somebody's link points at
    *  it, and they may already own it — but the page says so. */
   unlisted: boolean
-  /** People who have looked at this listing (0103). Distinct from installs: interest
-   *  and adoption are different signals and a page that only showed the second one
-   *  said nothing about the first. */
-  viewCount: number
-  /** The widget lineage this listing publishes, and the one it forked off — lifted
-   *  out of the payload so they can be queried (see ~/widgets/lineage). */
-  lineageId: string | null
+  /** The lineage this one forked off, when the payload records a fork edge (the
+   *  lineage it publishes, `lineageId`, comes with every catalogue row). */
   forkedFromLineageId: string | null
-  /** Listings that forked THIS widget. "Others built on this" is the strongest trust
-   *  signal a listing carries, and it was previously uncomputable. */
-  forkCount: number
 }
 
 export interface BrowseOptions {
@@ -144,6 +148,10 @@ export function useMarketplaceAssets() {
       tags: row.tags,
       connectors: row.connectors,
       installCount: row.install_count,
+      viewCount: row.view_count ?? 0,
+      forkCount: row.fork_count ?? 0,
+      likeCount: row.like_count ?? 0,
+      commentCount: row.comment_count ?? 0,
       publishedAt: row.published_at,
       authorId: row.author_id,
       authorUsername: row.author_username,
@@ -152,6 +160,7 @@ export function useMarketplaceAssets() {
       originAuthorUsername: row.origin_author_username,
       isRemake: row.is_remake,
       lineageSize: row.lineage_size,
+      lineageId: row.lineage_id ?? null,
       preview: row.preview,
       postId: row.post_id,
       priceUsdc: Number(row.price_usdc ?? 0),
@@ -191,6 +200,11 @@ export function useMarketplaceAssets() {
       media: parseAssetMedia(row.media),
       installCount: row.install_count,
       viewCount: row.view_count ?? 0,
+      forkCount: row.fork_count ?? 0,
+      // The detail RPC answers about the listing, not its backing post — the page
+      // renders the real comment thread rather than a count, so these stay at zero.
+      likeCount: 0,
+      commentCount: 0,
       publishedAt: row.published_at,
       unlisted: row.unlisted === true,
       authorId: row.author_id,
@@ -203,7 +217,6 @@ export function useMarketplaceAssets() {
       lineageSize: row.lineage_size,
       lineageId: row.lineage_id ?? null,
       forkedFromLineageId: row.forked_from_lineage_id ?? null,
-      forkCount: row.fork_count ?? 0,
       preview: row.preview,
       postId: row.post_id,
       priceUsdc: Number(row.price_usdc ?? 0),

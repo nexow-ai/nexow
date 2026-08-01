@@ -8,11 +8,21 @@
 // seventh tab, MINE, is the seller's side: what you have listed, what it earned,
 // and what you have bought.
 //
-// Cards act directly (add to the canvas / save to the library) and every card
-// carries its provenance: the version number, whether it is a remake, and a History
-// button that opens the whole lineage. Data comes from browse_marketplace_assets,
-// which returns ONE card per creator per lineage (their latest version) — so an
-// author's update replaces their card while somebody else's remake stands beside it.
+// It is a RESIZABLE MOSAIC, not a list. A single column gave a four-colour theme
+// swatch exactly as much room as a live trading widget somebody is deciding whether
+// to buy, which is the wrong allocation in both directions. Cards sit on a dense
+// span grid whose column count follows the panel's own width, each card can be
+// dragged (or tapped, or arrow-keyed) between 1×1 and 3×3, and every card decides
+// what it can honestly show at its size — see MarketplaceAssetCard. Sizes are
+// remembered per listing, locally: it is a reading preference, not shared state.
+//
+// Data comes from browse_marketplace_assets, which returns ONE card per creator per
+// lineage (their latest version) — so an author's update replaces their card while
+// somebody else's remake stands beside it — and every card carries its provenance:
+// version, remake credit, and a History button onto the whole lineage.
+//
+// The numbers on a card are LIVE (useMarketplaceLive): an install or a fork
+// anywhere in the marketplace moves them while the shelf is open.
 //
 // PRICED cards look different on purpose. Their preview is the one the server sends
 // for someone who hasn't bought: a widget's code, an agent's instructions, a bot's
@@ -34,11 +44,8 @@ import {
   type ThemeAssetPreview,
   type WorkspaceAssetPreview
 } from '~/marketplace/assetTypes'
-import { formatUsdc } from '~/marketplace/usdc'
-import { PROCESSOR_ICON, sourceSummary } from '~/bots/builder'
-import { botNeedsSetup } from '~/marketplace/botAssets'
-import { agentNeedsSetup } from '~/marketplace/agentAssets'
-import type { ProcessorKind } from '~/bots/contract'
+import { clampAxis, type TileSpan } from '~/utils/community/tileSpan'
+import { defaultAssetSpan } from '~/composables/marketplace/useMarketplaceTileSpans'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
 
@@ -276,10 +283,34 @@ watch(query, (next) => {
   marketplaceQuery.value = next
 })
 
+// The shelf, live. One channel for the whole grid — an install or a fork anywhere
+// moves the number on the card it belongs to, and a listing published while you are
+// looking gets announced rather than waiting for the next fetch.
+const freshCount = ref(0)
+const live = useMarketplaceLive(() => rows.value, {
+  onEvent: (event) => {
+    // Only "something NEW exists" needs an invitation to refetch; installs and forks
+    // have already patched the cards they belong to.
+    if (event.kind !== 'published' || !isAssetTab.value) return
+    if (rows.value.some((row) => row.assetId === event.assetId)) return
+    freshCount.value += 1
+  }
+})
+
+/** Take the "new listings" pill up on its offer. */
+function loadFresh() {
+  freshCount.value = 0
+  void fetchPage(true)
+}
+
+// Counters that ticked while a card was off-screen land when it arrives.
+watch(rows, () => live.reconcile())
+
 onMounted(() => {
   void fetchPage(true)
   void loadConnectors()
   entitlements.bind()
+  live.start()
 })
 
 // A purchase settled anywhere — another tab, another device, the listing page in
@@ -356,23 +387,6 @@ function themePreview(row: CatalogueAsset): ThemeAssetPreview | null {
   return row.kind === 'theme' ? ((previewOf(row) as ThemeAssetPreview | null) ?? null) : null
 }
 
-/** Bot card lines: processor label + icon (falling back for a processor this
- *  build doesn't know) and the keyless source summary. */
-function botProcessorLabel(bot: BotAssetPreview): string {
-  return t(`bots.proc.${bot.processor}`, bot.processor)
-}
-function botIcon(bot: BotAssetPreview): string {
-  return PROCESSOR_ICON[bot.processor as ProcessorKind] ?? 'i-lucide-bot'
-}
-function botSourceLine(bot: BotAssetPreview): string {
-  return sourceSummary(bot.source)
-}
-
-/** Agent card lines: the tool families it uses, in the drawer's own words. */
-function agentToolLabels(agent: AgentAssetPreview): string[] {
-  return (agent.grants ?? []).slice(0, 4).map((g) => t(`agents.toolsCfg.grant.${g}`, g))
-}
-
 function categoryLabel(slug: string): string {
   return t(`widget.categories.${slug}`, slug)
 }
@@ -404,44 +418,71 @@ function authorName(row: CatalogueAsset): string {
   return row.authorDisplayName || row.authorUsername || t('community.post.unnamed')
 }
 
-function rowTags(row: CatalogueAsset): string[] {
-  return Array.isArray(row.tags)
-    ? (row.tags as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 4)
-    : []
-}
-
-/** What a card says it contains, under its title. */
-function contents(row: CatalogueAsset): string {
-  if (row.kind === 'bot') {
-    const preview = botPreview(row)
-    return preview
-      ? `${t('marketplace.botContents')} · ${t('bots.every')} ${preview.schedule}`
-      : t('marketplace.botContents')
-  }
-  if (row.kind === 'agent') {
-    const preview = agentPreview(row)
-    return preview
-      ? t('marketplace.agentContents', { n: preview.harnesses?.length ?? 0 })
-      : t('marketplace.kinds.agent')
-  }
-  if (row.kind === 'theme') return t('marketplace.themeContents')
-  if (row.kind === 'screen') {
-    const preview = screenPreview(row)
-    return t('library.screens.widgetCount', { n: preview?.widgetCount ?? 0 }, preview?.widgetCount ?? 0)
-  }
-  if (row.kind === 'workspace') {
-    const preview = workspacePreview(row)
-    const screens = preview?.screenCount ?? 0
-    const widgets = (preview?.screens ?? []).reduce((n, s) => n + s.widgetCount, 0)
-    return `${t('library.workspaces.screenCount', { n: screens }, screens)} · ${t('library.screens.widgetCount', { n: widgets }, widgets)}`
-  }
-  return t('community.artifact.widget')
-}
-
 /** Bot/agent/theme install into exactly one place, so their card shows one button. */
 function isSingleTarget(row: CatalogueAsset): boolean {
   return (SINGLE_TARGET_KINDS as readonly string[]).includes(row.kind)
 }
+
+// ---- The mosaic ---------------------------------------------------------------
+//
+// Columns follow the PANEL, not the viewport: this is a side panel whose width the
+// user drags, so a media query would answer about the wrong element. A tile may
+// never span more tracks than exist, which is why the count is needed in JS as well
+// as in CSS.
+
+const grid = ref<HTMLElement | null>(null)
+const { columns } = useGridColumns(grid, { minCardPx: 176, gapPx: 6 })
+
+const { spanFor: storedSpan, setSpan, resetSpans, hasCustomSpans } = useMarketplaceTileSpans()
+
+/** Position in the current page, which is what gives the default layout its rhythm
+ *  (see defaultAssetSpan) — recomputed per page rather than threaded through. */
+const indexById = computed(() => new Map(rows.value.map((row, index) => [row.assetId, index])))
+
+/** The size a listing opens at: whatever the reader last chose for it, else the
+ *  default its content earns. Always clamped to the columns that exist right now —
+ *  a 3-wide card remembered on a wide panel must not overflow a narrow one. */
+function spanOf(assetId: string): TileSpan {
+  const row = rows.value.find((r) => r.assetId === assetId)
+  const fallback = row
+    ? defaultAssetSpan({
+        kind: row.kind,
+        index: indexById.value.get(assetId) ?? 0,
+        hasPreview: !!widgetPreview(row),
+        hasCover: row.cover?.type === 'image'
+      })
+    : { x: 1 as const, y: 1 as const }
+  const span = storedSpan(assetId, fallback)
+  return { x: clampAxis(span.x, columns.value), y: span.y }
+}
+
+const resize = useTileResize({
+  spanOf,
+  commit: (id, span) => setSpan(id, span),
+  tileSelector: '[data-marketplace-tile]',
+  scrollerSelector: '[data-marketplace-scroller]',
+  gapPx: 6,
+  // Horizontally bounded by the grid; vertically always free, so a card in a
+  // one-column panel can still be given room to breathe.
+  max: () => columns.value,
+  maxY: 3
+})
+const { resizing, justResized } = resize
+
+const COL_SPAN: Record<number, string> = { 1: '', 2: 'col-span-2', 3: 'col-span-3' }
+const ROW_SPAN: Record<number, string> = { 1: '', 2: 'row-span-2', 3: 'row-span-3' }
+
+function tileClass(row: CatalogueAsset): string[] {
+  const span = resize.spanFor(row.assetId)
+  return [
+    COL_SPAN[span.x] ?? '',
+    ROW_SPAN[span.y] ?? '',
+    resizing.value?.id === row.assetId ? 'tile-resizing' : '',
+    justResized.value === row.assetId ? 'tile-settle' : ''
+  ]
+}
+
+onBeforeUnmount(() => resize.dispose())
 
 // ---- Installing --------------------------------------------------------------
 

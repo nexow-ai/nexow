@@ -35,17 +35,25 @@ function snapAxis(px: number, unitPx: number, gapPx: number, max: number): TileA
   return clampAxis((px + gapPx) / (unitPx + gapPx), max)
 }
 
-/** Snap a dragged tile size to the nearest span, capped at `max` tracks/axis. */
+/**
+ * Snap a dragged tile size to the nearest span, capped at `max` tracks/axis.
+ *
+ * `maxY` exists because a grid can be narrower than it is tall: the marketplace
+ * shelf drops to one or two columns in a narrow panel, where a card must still be
+ * allowed to grow DOWNWARDS. Omit it and both axes share `max`, which is what the
+ * square Explore mosaic wants.
+ */
 export function snapSpan(
   widthPx: number,
   heightPx: number,
   unit: TileUnit,
   gapPx = 0,
-  max: number = MAX_TILE_SPAN
+  max: number = MAX_TILE_SPAN,
+  maxY: number = max
 ): TileSpan {
   return {
     x: snapAxis(widthPx, unit.w, gapPx, max),
-    y: snapAxis(heightPx, unit.h, gapPx, max)
+    y: snapAxis(heightPx, unit.h, gapPx, maxY)
   }
 }
 
@@ -59,11 +67,18 @@ export function snapSpan(
  * regardless of where the tile sits, so minimum and maximum are always at most
  * two taps away.
  */
-export function nextTileSize(span: TileSpan, max: number = MAX_TILE_SPAN): TileSpan {
-  const cap = Math.max(1, Math.round(max))
+export function nextTileSize(
+  span: TileSpan,
+  max: number = MAX_TILE_SPAN,
+  maxY: number = max
+): TileSpan {
+  // The ladder runs to whichever axis can go furthest, and each axis then clamps to
+  // its own cap. In a one-column grid that turns the cycle into a HEIGHT cycle
+  // (1×1 → 1×2 → 1×3) rather than into no cycle at all.
+  const cap = Math.max(1, Math.round(Math.max(max, maxY)))
   const current = Math.max(span.x, span.y)
   const next = current >= cap ? 1 : current + 1
-  return { x: clampAxis(next, cap), y: clampAxis(next, cap) }
+  return { x: clampAxis(next, max), y: clampAxis(next, maxY) }
 }
 
 /** Nudge one axis a track at a time — keyboard resizing on the focused grip. */
@@ -71,11 +86,12 @@ export function stepSpan(
   span: TileSpan,
   dx: number,
   dy: number,
-  max: number = MAX_TILE_SPAN
+  max: number = MAX_TILE_SPAN,
+  maxY: number = max
 ): TileSpan {
   return {
     x: clampAxis(span.x + dx, max),
-    y: clampAxis(span.y + dy, max)
+    y: clampAxis(span.y + dy, maxY)
   }
 }
 
