@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
-import type { Database } from '~/types/database.types'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import type { BoardElementKind } from '~/utils/dashboard/boardElement'
-import { claimDashboardImagePasteEvent, clipboardImageFiles, dashboardImageFileExtension, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
+import { claimDashboardImagePasteEvent, clipboardImageFiles, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
@@ -55,7 +54,7 @@ const {
 
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-const supabase = useSupabaseClient<Database>()
+const { uploadDashboardImage } = useDashboardImageUpload()
 const { library } = useWidgetLibrary()
 const { readDrop, libraryDragging, endLibraryDrag } = useWidgetDnD()
 const { links } = useLinks()
@@ -483,11 +482,6 @@ function clearDropPreview() {
   }
 }
 
-function randomPathId(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
-
 function hasFileDrag(e: DragEvent): boolean {
   return Array.from(e.dataTransfer?.types ?? []).includes('Files')
 }
@@ -531,18 +525,6 @@ function onGlobalDragLeave(e: DragEvent) {
 
 function onGlobalDrop() {
   fileDragging.value = false
-}
-
-async function uploadDashboardImage(file: File, userId: string, index: number): Promise<string> {
-  const ext = dashboardImageFileExtension(file)
-  const path = `${userId}/dashboard-media/${Date.now()}-${index}-${randomPathId()}.${ext}`
-  const { error } = await supabase.storage
-    .from('profile-posts')
-    .upload(path, file, { cacheControl: '3600', contentType: file.type || undefined })
-  if (error) throw error
-  const { data } = supabase.storage.from('profile-posts').getPublicUrl(path)
-  if (!data.publicUrl) throw new Error('Missing public URL for uploaded dashboard image')
-  return data.publicUrl
 }
 
 async function handleImageDrop(files: File[], at: { x: number; y: number }) {
