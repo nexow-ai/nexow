@@ -75,6 +75,15 @@ export function createPlatformAnthropic(endpoint: string = ENDPOINT): AnthropicL
           }
           buf += decoder.decode()
           yield* handle(buf)
+
+          // The route always closes a successful body with the `__final` frame. A clean
+          // EOF without it means the stream was cut upstream (Workers/proxy drop, or a
+          // server error raised after the 200 headers were already sent) — without this
+          // check a truncated turn is indistinguishable from a successful empty one and
+          // the UI shows "thinking" then silence.
+          if (finalMsg === null) {
+            throw new Error('The Copilot stream was interrupted before the answer completed. Please retry.')
+          }
         }
 
         const gen = iterate()

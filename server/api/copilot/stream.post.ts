@@ -86,13 +86,19 @@ export default defineEventHandler(async (event) => {
   // (rounds: 1); the client drives further rounds with fresh POSTs. Size the input
   // reserve from the serialized history + system we're about to send.
   const inputChars = JSON.stringify(messages).length + JSON.stringify(body?.system ?? '').length
+  // With thinking enabled the turn must afford the reasoning AND an answer: on the
+  // fixed-budget models the API hard-400s when budget_tokens ≥ max_tokens, and on the
+  // adaptive ones a tiny cap gets fully consumed by thinking (stop_reason max_tokens,
+  // zero text — the "thinks then goes silent" turn). Refuse with a 402 instead.
+  const fixedThinkingBudget = typeof thinking?.budget_tokens === 'number' ? thinking.budget_tokens : 0
   const gate = await openCreditGate(event, {
     model,
     maxTokens: COPILOT_MAX_TOKENS,
     inputCap: estimateTokens(inputChars),
     rounds: 1,
     kind: 'copilot',
-    route: '/api/copilot/stream'
+    route: '/api/copilot/stream',
+    minOutputTokens: thinking ? Math.max(1024, fixedThinkingBudget + 256) : 256
   })
 
   setHeader(event, 'content-type', 'application/x-ndjson; charset=utf-8')
