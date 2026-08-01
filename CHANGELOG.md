@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.7.9](https://github.com/nexow-ai/nexow/compare/v0.7.8...v0.7.9) (2026-08-01)
+
+
+### Bug Fixes
+
+* **ai:** reject underfunded thinking turns ([b34a224](https://github.com/nexow-ai/nexow/commit/b34a224edab73453e903958ea2dcbed7927f88ee))
+* **build:** keep browser externals out of ccxt chunk ([945c130](https://github.com/nexow-ai/nexow/commit/945c1309d8203410bc2b23a73e28910b39a90d90))
+* **pwa:** prompt service worker updates ([2c3ec3b](https://github.com/nexow-ai/nexow/commit/2c3ec3bffdf2e2173f83ee959ac0d4ff5b979fbf))
+
+
+### Features
+
+* **boot:** improve cloud hydration splash ([de478fe](https://github.com/nexow-ai/nexow/commit/de478fe77e1f2ca8672f41dfaced39f15fe30442))
+
 ## [0.7.8](https://github.com/nexow-ai/nexow/compare/v0.7.7...v0.7.8) (2026-07-31)
 
 
