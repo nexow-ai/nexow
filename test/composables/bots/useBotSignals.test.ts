@@ -12,7 +12,7 @@ import { useBotSignals } from '~/composables/bots/useBotSignals'
 
 const { onWake } = vi.hoisted(() => ({
   // Returns its unbind, the way the real one does — stop() has to call it.
-  onWake: vi.fn(() => vi.fn())
+  onWake: vi.fn<(cb: () => void) => () => void>(() => vi.fn())
 }))
 // The wake bus has its own suite; here it is a handle, so a case can thaw the tab.
 vi.mock('~/sync/wake', async (importOriginal) => ({

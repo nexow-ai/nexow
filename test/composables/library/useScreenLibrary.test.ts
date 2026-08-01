@@ -33,7 +33,7 @@ const ORIGIN: AssetOrigin = {
   version: 2,
   authorId: 'u1',
   authorUsername: 'ada',
-  creatorUsername: 'ada'
+  originAuthorUsername: 'ada'
 }
 const META: WidgetMeta = { description: 'A saved screen', category: 'markets', tags: ['btc'] }
 

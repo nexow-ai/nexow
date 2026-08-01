@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useDevices } from '~/composables/settings/useDevices'
-import type { DeviceRecord, DevicesResponse } from '~/devices/deviceContract'
+import type { DeviceLoginRecord, DeviceRecord, DevicesResponse } from '~/devices/deviceContract'
 
 const { deviceKey } = vi.hoisted(() => ({ deviceKey: vi.fn<() => string | null>(() => 'this-device') }))
 vi.mock('~/devices/deviceIdentity', async (importOriginal) => ({
@@ -133,7 +133,7 @@ function device(over: Partial<DeviceRecord> = {}): DeviceRecord {
     org: null,
     firstSeenAt: '2026-07-01T00:00:00.000Z',
     lastSeenAt: '2026-08-01T10:00:00.000Z',
-    lastLoginAt: null,
+    lastLoginAt: '2026-08-01T09:00:00.000Z',
     loginCount: 1,
     revokedAt: null,
     revokedReason: null,
@@ -142,7 +142,23 @@ function device(over: Partial<DeviceRecord> = {}): DeviceRecord {
 }
 
 function response(over: Partial<DevicesResponse> = {}): DevicesResponse {
-  return { devices: [], logins: [], blocks: [], ...over } as DevicesResponse
+  return { devices: [], logins: [], blocks: [], ...over }
+}
+
+function login(over: Partial<DeviceLoginRecord> = {}): DeviceLoginRecord {
+  return {
+    id: 'l1',
+    deviceId: 'd1',
+    occurredAt: '2026-08-01T09:00:00.000Z',
+    kind: 'login',
+    ip: '1.2.3.4',
+    city: null,
+    region: null,
+    country: null,
+    countryCode: null,
+    org: null,
+    ...over
+  }
 }
 
 /** The row shape realtime delivers (snake_case, straight off the table). */
@@ -194,9 +210,9 @@ describe('useDevices', () => {
           device({ id: 'old', lastSeenAt: '2026-08-01T08:00:00.000Z' }),
           device({ id: 'new', lastSeenAt: '2026-08-01T20:00:00.000Z' })
         ],
-        logins: [{ id: 'l1', deviceId: 'old' }],
+        logins: [login({ id: 'l1', deviceId: 'old' })],
         blocks: [{ id: 'b1', ip: '5.5.5.5', note: null, createdAt: '2026-08-01T00:00:00.000Z' }]
-      } as Partial<DevicesResponse>))
+      }))
       const d = useDevices()
 
       await d.load()
@@ -246,7 +262,7 @@ describe('useDevices', () => {
       fetchMock.mockResolvedValue(response({ devices: [device()], logins: [] }))
       await d.load()
 
-      fetchMock.mockResolvedValue(response({ devices: [], logins: [{ id: 'l2', deviceId: 'd1' }] } as Partial<DevicesResponse>))
+      fetchMock.mockResolvedValue(response({ devices: [], logins: [login({ id: 'l2', deviceId: 'd1' })] } as Partial<DevicesResponse>))
       await d.reloadLogins()
 
       expect(d.logins.value).toHaveLength(1)
@@ -291,8 +307,8 @@ describe('useDevices', () => {
 
     it('scopes login history to one device', async () => {
       fetchMock.mockResolvedValue(response({
-        logins: [{ id: 'l1', deviceId: 'd1' }, { id: 'l2', deviceId: 'd2' }]
-      } as Partial<DevicesResponse>))
+        logins: [login({ id: 'l1', deviceId: 'd1' }), login({ id: 'l2', deviceId: 'd2' })]
+      }))
       const d = useDevices()
       await d.load()
 
@@ -363,8 +379,8 @@ describe('useDevices', () => {
     it('removes a device and its history', async () => {
       fetchMock.mockResolvedValue(response({
         devices: [device({ id: 'd1' }), device({ id: 'd2' })],
-        logins: [{ id: 'l1', deviceId: 'd1' }, { id: 'l2', deviceId: 'd2' }]
-      } as Partial<DevicesResponse>))
+        logins: [login({ id: 'l1', deviceId: 'd1' }), login({ id: 'l2', deviceId: 'd2' })]
+      }))
       const d = useDevices()
       await d.load()
       fetchMock.mockResolvedValue({})
@@ -505,8 +521,8 @@ describe('useDevices', () => {
       const d = useDevices()
       fetchMock.mockResolvedValue(response({
         devices: [device({ id: 'd1' })],
-        logins: [{ id: 'l1', deviceId: 'd1' }]
-      } as Partial<DevicesResponse>))
+        logins: [login({ id: 'l1', deviceId: 'd1' })]
+      }))
       await d.load()
       d.startLive('u1')
 
@@ -557,7 +573,7 @@ describe('useDevices', () => {
 
     it('reset clears the whole ledger', async () => {
       const d = useDevices()
-      fetchMock.mockResolvedValue(response({ devices: [device()], logins: [{ id: 'l1', deviceId: 'd1' }] } as Partial<DevicesResponse>))
+      fetchMock.mockResolvedValue(response({ devices: [device()], logins: [login({ id: 'l1', deviceId: 'd1' })] } as Partial<DevicesResponse>))
       await d.load()
       d.startLive('u1')
 

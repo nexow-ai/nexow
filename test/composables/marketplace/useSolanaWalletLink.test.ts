@@ -314,7 +314,7 @@ describe('useSolanaWallet — leaving for the Phantom app', () => {
 
   describe('the wallet’s answer', () => {
     const answer = (action: PhantomReturn['action']): PhantomReturn =>
-      ({ action, ok: true } as PhantomReturn)
+      ({ action, intent: null, signature: 'SIG' })
 
     // Consuming it is the point: two surfaces must never both act on one reply.
     it('is handed over exactly once', async () => {

@@ -357,7 +357,7 @@ describe('useAgentRun', () => {
 
     it('marks a failed search', async () => {
       runLoop.mockImplementation(async (opts: LoopOpts) => {
-        opts.onEvent({ kind: 'search-result', toolUseId: 's1', query: 'btc', results: [], error: true } as LoopEvent)
+        opts.onEvent({ kind: 'search-result', toolUseId: 's1', query: 'btc', results: [], error: 'upstream refused' } as LoopEvent)
       })
       const r = await run()
 
@@ -424,8 +424,8 @@ describe('useAgentRun', () => {
     })
 
     it.each([
-      ['out of credits', () => new InsufficientCreditsError('no credits')],
-      ['signed out', () => new AuthRequiredError('sign in')]
+      ['out of credits', () => new InsufficientCreditsError(0)],
+      ['signed out', () => new AuthRequiredError()]
     ])('has its own inline answer when %s', async (_label, make) => {
       runLoop.mockImplementation(async () => { throw make() })
       const r = await run()
@@ -435,8 +435,8 @@ describe('useAgentRun', () => {
       const msg = r.messagesFor('a1')[1]!
       expect(msg.error).toBe(true)
       // Not the generic "Run failed: <msg>" text — these have a fix to point at.
-      expect(msg.content).not.toContain('no credits')
-      expect(msg.content).not.toContain('sign in')
+      expect(msg.content).not.toContain('insufficient_credits')
+      expect(msg.content).not.toContain('auth_required')
       expect(r.statusFor('a1')).toBe('error')
     })
 

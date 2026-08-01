@@ -42,7 +42,7 @@ const ORIGIN: AssetOrigin = {
   version: 3,
   authorId: 'u1',
   authorUsername: 'ada',
-  creatorUsername: 'ada'
+  originAuthorUsername: 'ada'
 }
 const META: WidgetMeta = { description: 'A saved workspace', category: 'markets', tags: ['desk'] }
 
