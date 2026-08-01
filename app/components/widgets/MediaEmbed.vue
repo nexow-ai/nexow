@@ -11,6 +11,9 @@ const { connectionsOpen, connectionsTab, selectedVenueId } = useConnectionsPanel
 // Which rungs of the ladder this account has bought. Server preview and remote
 // browser are Sponsor because they cost money to serve; the plain iframe is not.
 const webAccess = useWebEmbedAccess()
+// Pulled out because the two paid rungs are referenced in half a dozen places
+// between the blocked panel and the toolbar.
+const { canServerPreview, canRemoteBrowser } = webAccess
 
 type WebEmbedCheckResponse = {
   finalUrl?: string
@@ -101,7 +104,7 @@ const blockedStatus = computed(() => {
 // otherwise → just open it.
 const remoteActionLabel = computed(() => {
   if (remoteLoading.value) return t('widget.web.opening')
-  if (!webAccess.canRemoteBrowser.value) return t('widget.web.unlockRemoteBrowser')
+  if (!canRemoteBrowser.value) return t('widget.web.unlockRemoteBrowser')
   if (needsOwnKey.value && !hasBrowserbaseConnection.value) return t('widget.web.addBrowserbaseKey')
   return t('widget.web.remoteBrowser')
 })
@@ -115,10 +118,6 @@ const remoteActionIcon = computed(() => {
   if (!canRemoteBrowser.value) return 'i-lucide-lock'
   return needsOwnKey.value && !hasBrowserbaseConnection.value ? 'i-lucide-plug' : 'i-lucide-cloud-cog'
 })
-
-// Destructured for the template — the two paid rungs are referenced in half a dozen
-// places between the panel and the toolbar.
-const { canServerPreview, canRemoteBrowser } = webAccess
 
 const webZoomLabel = computed(() => `${Math.round(webZoom.value * 100)}%`)
 const webZoomStyle = computed(() => ({
