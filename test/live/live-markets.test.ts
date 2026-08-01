@@ -788,9 +788,11 @@ describe.runIf(LIVE)('live: predictit (keyless market snapshot via proxy transpo
     expect(candle!.low).toBe(candle!.close)
   })
 
-  it('fetchHistory refuses instead of pretending — PredictIt has no history API', NET, async () => {
+  it('fetchHistory refuses instead of pretending — PredictIt has no history API', NET, () => {
     // The honest-claims guard: this venue's charts come from polling alone, and
-    // the adapter says so rather than returning an empty series.
-    await expect(predictit.fetchHistory({ symbol: '7589', interval: '1h' }, null)).rejects.toThrow(/no history endpoint/i)
+    // the adapter SAYS so rather than returning an empty series that reads as a
+    // broken connector. (It throws synchronously rather than rejecting; every
+    // caller awaits it inside an async function, so both land in the same catch.)
+    expect(() => predictit.fetchHistory({ symbol: '7589', interval: '1h' }, null)).toThrow(/no history endpoint/i)
   })
 })
