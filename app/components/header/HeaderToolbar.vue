@@ -32,6 +32,7 @@ const { t } = useI18n({ useScope: 'global' })
 const toast = useToast()
 const screenCapture = useScreenCapture()
 const communityCompose = useCommunityCompose()
+const { show: showInsertWebModal } = useInsertWebModal()
 
 const colorMode = useColorMode()
 const { toggleMode } = useAppearance()
@@ -158,6 +159,20 @@ function toolbarButton(id: string): ToolbarButton | null {
         color: 'neutral',
         variant: 'ghost',
         onClick: () => addWidget()
+      }
+    case 'add-web':
+      // Opens the dialog rather than creating anything: a web element needs a URL,
+      // and the dialog is also where an unentitled account learns what it costs.
+      // No drop point from here — the layout picks a free slot.
+      return {
+        id,
+        icon: 'i-lucide-globe',
+        tooltip: t('header.toolbar.addWeb'),
+        kbds: kbdsFor('add-web'),
+        color: 'neutral',
+        variant: 'ghost',
+        disabled: !!activeDashboard.value?.locked,
+        onClick: () => showInsertWebModal()
       }
     case 'auto-layout':
       return {
