@@ -59,7 +59,7 @@ export interface AssetDetail extends CatalogueAsset {
   /** The author retracted THIS version. It still opens — somebody's link points at
    *  it, and they may already own it — but the page says so. */
   unlisted: boolean
-  /** People who have looked at this listing (0099). Distinct from installs: interest
+  /** People who have looked at this listing (0103). Distinct from installs: interest
    *  and adoption are different signals and a page that only showed the second one
    *  said nothing about the first. */
   viewCount: number

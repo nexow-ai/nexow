@@ -1589,7 +1589,7 @@ export interface Database {
           published_at: string
           price_usdc: number
           seller_wallet: string
-          /** The widget lineage this listing publishes (0099) — indexed, so forks are
+          /** The widget lineage this listing publishes (0103) — indexed, so forks are
            *  a lookup rather than a jsonb scan. Null for kinds with no widget lineage. */
           lineage_id: string | null
           forked_from_lineage_id: string | null
@@ -2308,7 +2308,7 @@ export interface Database {
         Args: { p_asset_id: string }
         Returns: Json
       }
-      /** Idempotent per viewer; returns the resulting total (0099). */
+      /** Idempotent per viewer; returns the resulting total (0103). */
       record_asset_view: {
         Args: { p_asset_id: string; p_viewer_key?: string | null }
         Returns: number
