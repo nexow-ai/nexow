@@ -388,6 +388,18 @@
       "placeholder": "Say something…",
       "signIn": "Sign in to say something",
       "send": "Send"
+    },
+    "openListing": "Open this listing",
+    "openAuthor": "Open {name}'s profile",
+    "resetSizes": "Reset card sizes",
+    "freshListings": "1 new listing | {n} new listings",
+    "lockedPostHint": "The creator sells this widget. Buying pays them directly in USDC and unlocks the code, which then installs like any other.",
+    "stats": {
+      "installs": "{n} install | {n} installs",
+      "views": "{n} view | {n} views",
+      "forks": "{n} fork | {n} forks",
+      "likes": "{n} like | {n} likes",
+      "comments": "{n} comment | {n} comments"
     }
   }
 }

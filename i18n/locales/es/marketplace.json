@@ -388,6 +388,18 @@
       "placeholder": "Di algo…",
       "signIn": "Inicia sesión para escribir",
       "send": "Enviar"
+    },
+    "openListing": "Abrir esta publicación",
+    "openAuthor": "Abrir el perfil de {name}",
+    "resetSizes": "Restablecer tamaños",
+    "freshListings": "1 publicación nueva | {n} publicaciones nuevas",
+    "lockedPostHint": "La persona creadora vende este widget. Al comprarlo le pagas directamente en USDC y se desbloquea el código, que después se instala como cualquier otro.",
+    "stats": {
+      "installs": "{n} instalación | {n} instalaciones",
+      "views": "{n} visita | {n} visitas",
+      "forks": "{n} bifurcación | {n} bifurcaciones",
+      "likes": "{n} me gusta | {n} me gusta",
+      "comments": "{n} comentario | {n} comentarios"
     }
   }
 }
