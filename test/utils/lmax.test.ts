@@ -8,8 +8,11 @@ import { describe, it, expect } from 'vitest'
 import { createHmac } from 'node:crypto'
 import {
   foldTickIntoCandle,
+  isLmaxTerminal,
   lmaxBucketStart,
+  lmaxClosedMessage,
   lmaxInstrumentId,
+  lmaxInstrumentsUrl,
   lmaxIntervalSeconds,
   lmaxTickerPrice,
   mapLmaxOrder,
@@ -154,6 +157,41 @@ describe('LMAX provider adapters', () => {
     expect(DIRECT_FLAG_KEYS).not.toHaveProperty('lmax_digital')
     expect(DIRECT_BLOCKED_VENUES.lmax).toBe('connections.detail.directBlockedLmax')
     expect(DIRECT_BLOCKED_VENUES.lmax_digital).toBe('connections.detail.directBlockedLmax')
+  })
+})
+
+describe('closed-session reporting (LmaxDataError)', () => {
+  // LMAX answers a ticker whose trading session is CLOSED with 204 No Content.
+  // That used to unwind into an empty candle array and a permanently blank chart
+  // with no message — the "keyless public data that isn't" case. These pin the
+  // contract that lets the widget say what is actually happening.
+  it('isLmaxTerminal separates unrecoverable states from retryable ones', () => {
+    const closed = Object.assign(new Error('closed'), { terminal: true, sessionClosed: true })
+    const rateLimited = new Error('LMAX rate limit reached (1 request/second) — retrying shortly.')
+    expect(isLmaxTerminal(closed)).toBe(true)
+    expect(isLmaxTerminal(rateLimited)).toBe(false)
+    // Never throws on the shapes a catch block really sees.
+    expect(isLmaxTerminal(null)).toBe(false)
+    expect(isLmaxTerminal(undefined)).toBe(false)
+    expect(isLmaxTerminal('a string rejection')).toBe(false)
+  })
+
+  it('lmaxClosedMessage names the instrument and points at the 24/7 alternative', () => {
+    const msg = lmaxClosedMessage('eur-usd')
+    expect(msg).toContain('eur-usd')
+    expect(msg).toMatch(/trading session is closed/i)
+    // The actionable half: LMAX Digital quotes at any hour.
+    expect(msg).toMatch(/24\/7/)
+  })
+
+  it('lmaxInstrumentsUrl builds the keyless catalog URL for a host', () => {
+    expect(lmaxInstrumentsUrl('https://example.lmax.com')).toBe('https://example.lmax.com/v1/instruments')
+  })
+
+  it('seedCandlesFromTicker yields nothing for an unquoted ticker — hence the error path', () => {
+    // The empty body a 204 parses to carries no price, so there is no bar to seed
+    // and no stream tick coming either: returning [] silently is the bug.
+    expect(seedCandlesFromTicker({}, 3600, 1_700_000_000)).toEqual([])
   })
 })
 
