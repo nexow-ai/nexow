@@ -12,12 +12,13 @@ import { useAgentRun, agentRunToolsConfig } from '~/composables/agents/useAgentR
 import { makeAgent, type Agent } from '~/agents/contract'
 import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
 import type { LoopEvent } from '~/copilot/copilotAgentLoop'
+import type { TokenUsage } from '~/codegen/usage'
 
 interface LoopOpts {
   model: string
   messages: Array<{ role: string, content: string }>
   onEvent: (e: LoopEvent) => void
-  onUsage: (u: { inputTokens: number, outputTokens: number }) => void
+  onUsage: (u: TokenUsage) => void
   signal: AbortSignal
 }
 
@@ -132,6 +133,11 @@ function agent(mut: (a: Agent) => void = () => {}): Agent {
   return a
 }
 
+/** A complete TokenUsage — addUsage sums every field, so a partial one is NaN. */
+function usage(inputTokens: number, outputTokens: number): TokenUsage {
+  return { inputTokens, outputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 }
+}
+
 /** The options the composable handed the loop on its most recent call. */
 const lastOpts = (): LoopOpts => runLoop.mock.calls.at(-1)![0] as LoopOpts
 
@@ -199,7 +205,8 @@ describe('useAgentRun', () => {
       runLoop.mockImplementation(() => new Promise<void>((res) => { release = res }))
 
       const first = r.send(agent(), 'one')
-      await Promise.resolve()
+      // send() awaits the key store before it reaches the loop.
+      await new Promise(res => setTimeout(res, 0))
       await r.send(agent(), 'two')
       expect(runLoop).toHaveBeenCalledTimes(1)
 
@@ -229,7 +236,8 @@ describe('useAgentRun', () => {
       await r.send(agent(), 'third')
 
       const sent = lastOpts().messages
-      expect(sent.map(m => m.content)).toEqual(['first', 'Hello', 'doomed'])
+      // The prompt that failed is still context; the "Run failed…" reply is not.
+      expect(sent.map(m => m.content)).toEqual(['first', 'Hello', 'doomed', 'third'])
       expect(sent.some(m => m.content.includes('boom'))).toBe(false)
     })
 
@@ -465,7 +473,7 @@ describe('useAgentRun', () => {
     // Tokens were spent before the failure; not accounting them is free usage.
     it('still records the tokens a failed turn burned', async () => {
       runLoop.mockImplementation(async (opts: LoopOpts) => {
-        opts.onUsage({ inputTokens: 100, outputTokens: 20 })
+        opts.onUsage(usage(100, 20))
         throw new Error('boom')
       })
       const r = await run()
@@ -487,7 +495,7 @@ describe('useAgentRun', () => {
       runLoop.mockImplementation(async (opts: LoopOpts) => {
         opts.onEvent({ kind: 'text-start', blockKey: 'b1' } as LoopEvent)
         opts.onEvent({ kind: 'text-delta', blockKey: 'b1', delta: 'done' } as LoopEvent)
-        opts.onUsage({ inputTokens: 10, outputTokens: 5 })
+        opts.onUsage(usage(10, 5))
       })
       const r = await run()
 
