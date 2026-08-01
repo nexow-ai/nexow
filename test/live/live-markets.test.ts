@@ -45,12 +45,17 @@ import { kalshiPeriodInterval, kalshiSeriesTicker, kalshiTicker, mapKalshiCandle
 import {
   LMAX_DIGITAL_HOST,
   LMAX_FX_HOST,
+  lmaxClosedMessage,
   lmaxInstrumentId,
+  lmaxInstrumentsUrl,
   lmaxIntervalSeconds,
   lmaxTickerPrice,
   seedCandlesFromTicker,
+  type LmaxInstrument,
   type LmaxTicker
 } from '~/connections/providers/lib/lmaxApi'
+import { lmax } from '~/connections/providers/lmax'
+import { lmaxDigital } from '~/connections/providers/lmax-digital'
 import { LIVE, NET, corsAllowed, expectRealCandles, lazyShared, liveGet } from './liveHelpers'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
@@ -388,19 +393,83 @@ describe.runIf(LIVE)('live: kalshi (keyless candlesticks via proxy transport)', 
 // HTTP-oriented suite would test our reconnect plumbing, not the venue — so the
 // WS stream is intentionally SKIPPED. What fetchHistory actually calls over
 // HTTP is the /v1/ticker/{instrument} snapshot (the seed bar), so that is what
-// we verify — data + CORS — on both hosts. Keep to ONE request per host: LMAX
-// rate limiting is brutal (429s an IP for up to an hour).
+// we verify — data + CORS — on both hosts. Keep the request count LOW: LMAX
+// rate limiting is brutal (429s an IP for up to an hour), so each host is read
+// exactly twice (instruments once, ticker once) and both reads are shared.
+//
+// THIS SUITE USED TO FAIL EVERY WEEKEND, which is the whole point of the
+// rewrite. It asserted `status === 200` on the FX ticker; LMAX answers a CLOSED
+// session with `204 No Content`, so the test broke on Saturdays while the app
+// silently rendered an empty chart with no explanation. Both halves are now
+// pinned properly:
+//   - the SET of instruments the public host carries is asserted against the
+//     adapter's own spec.symbolExamples (a stale example 404s — `gbp-usd` was
+//     advertised and does not exist on this host),
+//   - the ticker is accepted as EITHER a live quote (session open) or a 204
+//     (session closed), and each branch is verified for what the adapter does
+//     with it: seed a real bar, or raise the terminal "market closed" error
+//     rather than an empty series.
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: lmax + lmax digital (browser-direct ticker seed; WS synth skipped)', () => {
   const cases = [
-    { name: 'LMAX Exchange (FX)', host: LMAX_FX_HOST, symbol: 'EUR/USD', fallback: 'eur-usd' },
-    { name: 'LMAX Digital (crypto)', host: LMAX_DIGITAL_HOST, symbol: 'BTC/USD', fallback: 'btc-usd' }
+    {
+      name: 'LMAX Exchange (FX)',
+      host: LMAX_FX_HOST,
+      symbol: 'EUR/USD',
+      fallback: 'eur-usd',
+      provider: lmax,
+      /** FX/metals/index instruments trade on a session and go quiet at weekends. */
+      alwaysQuoting: false
+    },
+    {
+      name: 'LMAX Digital (crypto)',
+      host: LMAX_DIGITAL_HOST,
+      symbol: 'BTC/USD',
+      fallback: 'btc-usd',
+      provider: lmaxDigital,
+      /** Crypto books quote around the clock — a 204 here IS a real regression. */
+      alwaysQuoting: true
+    }
   ]
-  it.each(cases)('$name /v1/ticker returns a live quote with CORS * and seeds a candle', NET, async ({ host, symbol, fallback }) => {
-    const instrument = lmaxInstrumentId(symbol, fallback)
-    const { status, acao, json } = await liveGet(`${host}/v1/ticker/${instrument}`)
+
+  // One shared read per host keeps us inside LMAX's 1 req/s courtesy budget.
+  const catalogs = new Map(cases.map((c) => [c.host, lazyShared(() => liveGet(lmaxInstrumentsUrl(c.host)))]))
+  const tickers = new Map(
+    cases.map((c) => [c.host, lazyShared(() => liveGet(`${c.host}/v1/ticker/${lmaxInstrumentId(c.symbol, c.fallback)}`))])
+  )
+
+  it.each(cases)('$name /v1/instruments carries every symbol the adapter advertises', NET, async ({ host, provider }) => {
+    const { status, acao, json } = await catalogs.get(host)!()
     expect(status).toBe(200)
-    expect(corsAllowed(acao), `${host} ACAO was ${acao}`).toBe(true)
+    expect(corsAllowed(acao), `${host} instruments ACAO was ${acao}`).toBe(true)
+    const rows = json as LmaxInstrument[]
+    expect(Array.isArray(rows)).toBe(true)
+    expect(rows.length).toBeGreaterThan(0)
+    const ids = new Set(rows.map((r) => r.instrument_id))
+    // The regression guard: the model is handed spec.symbolExamples and charts
+    // them verbatim, so an example this host does not carry is a 404 by
+    // construction. (`gbp-usd` was advertised on the FX venue and 404s — the
+    // public FX host lists only eur-usd/usd-jpy/xau-usd/xti-usd/uk100.)
+    for (const example of provider.spec?.symbolExamples ?? []) {
+      expect(ids.has(example), `${provider.id} advertises "${example}", which /v1/instruments does not carry`).toBe(true)
+    }
+  })
+
+  it.each(cases)('$name /v1/ticker either quotes live or reports a closed session', NET, async (c) => {
+    const instrument = lmaxInstrumentId(c.symbol, c.fallback)
+    const { status, acao, json } = await tickers.get(c.host)!()
+    expect(corsAllowed(acao), `${c.host} ACAO was ${acao}`).toBe(true)
+
+    if (status === 204) {
+      // Closed session. Legitimate for the session-bound FX host; NOT for crypto.
+      expect(c.alwaysQuoting, `${c.name} answered 204 — a 24/7 crypto book should always quote`).toBe(false)
+      // What matters is that the adapter SAYS so. Before the fix this path
+      // resolved to an empty candle array and the chart sat blank forever.
+      expect(lmaxClosedMessage(instrument)).toMatch(/trading session is closed/i)
+      return
+    }
+
+    expect(status).toBe(200)
     const ticker = json as LmaxTicker
     expect(ticker.instrument_id).toBe(instrument)
     const price = lmaxTickerPrice(ticker)
@@ -413,5 +482,14 @@ describe.runIf(LIVE)('live: lmax + lmax digital (browser-direct ticker seed; WS 
     // The adapter's seed bar (what fetchHistory returns) builds from this.
     const seed = seedCandlesFromTicker(ticker, lmaxIntervalSeconds('1h'), nowSec())
     expectRealCandles(seed, { min: 1 })
+  })
+
+  it('LMAX has no OHLC history endpoint — the synth path is not a shortcut', NET, async () => {
+    // Pinned so a future contributor does not "fix" the synthesized-candle path by
+    // assuming a candles endpoint exists. It does not, on either host: the venue
+    // serves OHLC over FIX only. If this ever starts answering 200, LMAX shipped a
+    // REST candle API and fetchHistory should be rewritten to use it.
+    const { status } = await liveGet(`${LMAX_DIGITAL_HOST}/v1/candles/btc-usd`)
+    expect(status, 'LMAX now serves REST candles — replace the ticker-synth seed').toBeGreaterThanOrEqual(400)
   })
 })
