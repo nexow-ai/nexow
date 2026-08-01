@@ -262,7 +262,7 @@ describe('useDevices', () => {
       fetchMock.mockResolvedValue(response({ devices: [device()], logins: [] }))
       await d.load()
 
-      fetchMock.mockResolvedValue(response({ devices: [], logins: [login({ id: 'l2', deviceId: 'd1' })] } as Partial<DevicesResponse>))
+      fetchMock.mockResolvedValue(response({ devices: [], logins: [login({ id: 'l2', deviceId: 'd1' })] }))
       await d.reloadLogins()
 
       expect(d.logins.value).toHaveLength(1)
@@ -573,7 +573,7 @@ describe('useDevices', () => {
 
     it('reset clears the whole ledger', async () => {
       const d = useDevices()
-      fetchMock.mockResolvedValue(response({ devices: [device()], logins: [login({ id: 'l1', deviceId: 'd1' })] } as Partial<DevicesResponse>))
+      fetchMock.mockResolvedValue(response({ devices: [device()], logins: [login({ id: 'l1', deviceId: 'd1' })] }))
       await d.load()
       d.startLive('u1')
 
