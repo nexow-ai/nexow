@@ -866,6 +866,7 @@ function commentsLeave(el: Element) {
       :kind="assetPostKind"
       :artifact="post.artifact"
       :install-count="installCount"
+      :seller="authorName"
     />
 
     <div
