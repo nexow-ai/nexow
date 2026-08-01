@@ -757,6 +757,7 @@ flowchart LR
 | [PRIVACY.md](./PRIVACY.md) | User-facing data handling |
 | [SECURITY.md](./SECURITY.md) | BYOK, proxy hardening, v-html sinks |
 | [browser-direct-connectors.md](./browser-direct-connectors.md) | CORS-direct venue calls |
+| [web-embeds.md](./web-embeds.md) | Web elements: the iframe → server → remote-browser ladder |
 | [public-profile-rendering.md](./public-profile-rendering.md) | Hybrid SSR/SPA routing |
 | [provider-capabilities.md](./provider-capabilities.md) | Adapter data-shape seams |
 | [supabase/README.md](../supabase/README.md) | Migrations, auth config |
