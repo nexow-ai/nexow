@@ -100,6 +100,10 @@ export interface Database {
           like_count: number
           comment_count: number
           install_count: number
+          /** False for listing-backing posts that must not be advertised in the
+           *  discover feed (bots/agents/themes, withdrawn listings). They stay
+           *  readable, likeable and commentable on the listing itself. */
+          feed_listed: boolean
           pinned_at: string | null
           created_at: string
           updated_at: string
@@ -114,6 +118,7 @@ export interface Database {
           like_count?: number
           comment_count?: number
           install_count?: number
+          feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
@@ -128,6 +133,7 @@ export interface Database {
           like_count?: number
           comment_count?: number
           install_count?: number
+          feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
@@ -1535,6 +1541,9 @@ export interface Database {
           kind_of: string
           /** For 'forked'/'installed': whose work it was. */
           origin_username: string
+          /** For 'forked': the lineage that was forked, so an open catalogue can
+           *  bump the source listing's fork counter live. */
+          origin_lineage_id: string | null
           created_at: string
         }
         Insert: {
@@ -1547,6 +1556,7 @@ export interface Database {
           title?: string
           kind_of?: string
           origin_username?: string
+          origin_lineage_id?: string | null
           created_at?: string
         }
         Update: {
@@ -1559,6 +1569,7 @@ export interface Database {
           title?: string
           kind_of?: string
           origin_username?: string
+          origin_lineage_id?: string | null
           created_at?: string
         }
         Relationships: []
@@ -2180,6 +2191,10 @@ export interface Database {
           tags: Json
           connectors: Json
           install_count: number
+          view_count: number
+          fork_count: number
+          like_count: number
+          comment_count: number
           published_at: string
           author_id: string | null
           author_username: string | null
@@ -2188,6 +2203,7 @@ export interface Database {
           origin_author_username: string
           is_remake: boolean
           lineage_size: number
+          lineage_id: string | null
           preview: Json
           post_id: string | null
           price_usdc: number
