@@ -679,26 +679,52 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         </button>
       </div>
 
-      <!-- Catalogue -->
-      <div class="min-h-0 flex-1 overflow-y-auto">
+      <!-- Catalogue: a dense span grid whose column count follows the panel's own
+           width. `grid-auto-flow: dense` is what lets a 1×1 fall back into the hole
+           a 2×2 leaves beside it, so resizing never strands empty tracks. -->
+      <div
+        ref="scroller"
+        class="marketplace-scroller relative min-h-0 flex-1 overflow-y-auto"
+        data-marketplace-scroller
+      >
+        <!-- Something new was published while you were looking. An offer, not a
+             jump: refetching under a reader mid-scroll is a hostile refresh. -->
+        <Transition name="fresh">
+          <button
+            v-if="freshCount && rows.length"
+            type="button"
+            class="sticky top-1 z-20 mx-auto flex items-center gap-1.5 rounded-full border border-primary/30 bg-default/95 px-3 py-1 text-[11px] font-semibold text-primary shadow-sm backdrop-blur transition-colors hover:bg-primary/10"
+            @click="loadFresh"
+          >
+            <UIcon name="i-lucide-arrow-up" class="size-3" />
+            {{ t('marketplace.freshListings', { n: freshCount }, freshCount) }}
+          </button>
+        </Transition>
+
         <!-- Loading: card-shaped ghosts rather than a spinner, so the shelf keeps
              its shape while it fills and nothing jumps when the real cards land. -->
-        <div v-if="loading && !rows.length" class="flex flex-col gap-1.5 pb-2" role="status">
+        <div
+          v-if="loading && !rows.length"
+          class="marketplace-grid grid gap-1.5 pb-2"
+          :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
+          role="status"
+        >
           <span class="sr-only">{{ t('marketplace.loadingShelf') }}</span>
           <div
-            v-for="i in 3"
+            v-for="i in ghostCount"
             :key="i"
             class="ghost overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
+            :class="i % 4 === 1 ? 'row-span-2' : ''"
             :style="{ '--i': i - 1 }"
             aria-hidden="true"
           >
-            <div class="h-20 border-b border-default bg-elevated/40" />
+            <div class="h-1/2 border-b border-default bg-elevated/40" />
             <div class="flex flex-col gap-1.5 p-2">
               <div class="h-3 w-1/2 rounded bg-elevated" />
               <div class="h-2 w-3/4 rounded bg-elevated/70" />
               <div class="flex items-center gap-1.5 pt-0.5">
                 <div class="size-4 shrink-0 rounded-full bg-elevated" />
-                <div class="h-2 w-20 rounded bg-elevated/70" />
+                <div class="h-2 w-16 rounded bg-elevated/70" />
               </div>
             </div>
           </div>
@@ -718,294 +744,55 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
           @pick="(next: AssetKind) => (kind = next)"
         />
 
-        <div v-else class="flex flex-col gap-1.5 pb-2">
+        <template v-else>
           <div
-            v-for="row in rows"
-            :key="row.assetId"
-            class="overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border transition-colors"
-            :class="isLocked(row) ? 'border-primary/30 hover:border-primary/50' : 'border-default hover:border-accented'"
+            ref="grid"
+            class="marketplace-grid grid gap-1.5 pb-2 [grid-auto-flow:dense]"
+            :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
           >
-            <!-- Locked: the pitch, with the price front and centre. Nothing that
-                 could be reconstructed into the asset is on this card. -->
             <div
-              v-if="isLocked(row)"
-              class="flex items-center gap-2.5 border-b border-default bg-primary/5 p-2.5"
+              v-for="row in rows"
+              :key="row.assetId"
+              class="group/tile relative min-w-0"
+              :class="tileClass(row)"
+              data-marketplace-tile
             >
-              <!-- The author's own cover shot, when they gave one: the whole point
-                   of a locked card is to show what you would be buying, and a
-                   screenshot does that without shipping the product. -->
-              <span
-                v-if="row.cover?.type === 'image'"
-                class="size-9 shrink-0 overflow-hidden rounded-full border border-default"
-              >
-                <img :src="row.cover.url" alt="" class="size-full object-cover" loading="lazy">
-              </span>
-              <!-- A theme still shows its swatch: four colours identify it without
-                   giving away the look. -->
-              <span
-                v-else-if="themePreview(row)?.swatch?.length"
-                class="flex size-9 shrink-0 overflow-hidden rounded-full border border-default"
-                aria-hidden="true"
-              >
-                <span
-                  v-for="(color, i) in themePreview(row)!.swatch.slice(0, 4)"
-                  :key="i"
-                  class="flex-1"
-                  :style="{ background: color }"
-                />
-              </span>
-              <span
-                v-else
-                class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10"
-              >
-                <UIcon name="i-lucide-lock" class="size-4 text-primary" />
-              </span>
-              <div class="min-w-0 flex-1">
-                <p class="flex items-center gap-1 text-[12px] font-semibold text-highlighted">
-                  <UiSolanaMark :size="12" />
-                  {{ formatUsdc(row.priceUsdc) }}
-                </p>
-                <p class="truncate text-[10px] leading-4 text-muted">{{ t('marketplace.lockedHint') }}</p>
-              </div>
-              <UButton
-                :label="t('marketplace.buyFor', { price: formatUsdc(row.priceUsdc) })"
-                icon="i-lucide-coins"
-                color="primary"
-                size="xs"
-                :disabled="!!busy"
-                @click="openCheckout(row)"
+              <MarketplaceAssetCard
+                :row="row"
+                :span="resize.spanFor(row.assetId)"
+                :busy="busy"
+                :resizing="resizing?.id === row.assetId"
+                :widget-preview="widgetPreview(row)"
+                :screen-preview="screenPreview(row)"
+                :workspace-preview="workspacePreview(row)"
+                :bot-preview="botPreview(row)"
+                :agent-preview="agentPreview(row)"
+                :theme-preview="themePreview(row)"
+                @open="openMarketItem(row.assetId)"
+                @expand="openPreview(row)"
+                @history="openHistory(row)"
+                @buy="openCheckout(row)"
+                @install="(target) => install(row, target)"
               />
-            </div>
 
-            <!-- Widgets: the live sandbox preview. Click for the interactive version. -->
-            <button
-              v-else-if="widgetPreview(row)"
-              type="button"
-              class="group/preview relative block h-28 w-full cursor-zoom-in border-b border-default"
-              :aria-label="t('marketplace.expandPreview')"
-              @click="openPreview(row)"
-            >
-              <CommunityWidgetPreview
-                :post-id="row.assetId"
-                :artifact="widgetPreview(row)!"
-                compact
-                class="pointer-events-none h-full w-full"
+              <!-- Sizing grip: drag to snap the card anywhere the grid allows, tap
+                   to cycle small → medium → large, arrow keys to nudge one axis —
+                   the only two that work for a card against the panel edge, where
+                   there is no room left to drag outwards. -->
+              <CommunityTileResizeGrip
+                class="absolute bottom-1 right-1 z-10 opacity-0 transition-opacity group-hover/tile:opacity-90 group-focus-within/tile:opacity-100"
+                @resize-start="resize.start(row.assetId, $event)"
+                @resize="resize.move($event)"
+                @resize-end="resize.end(row.assetId, $event)"
+                @tap="resize.cycle(row.assetId)"
+                @step="resize.step(row.assetId, $event)"
               />
-              <span
-                class="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full border border-default bg-default/90 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/preview:opacity-100"
-              >
-                <UIcon name="i-lucide-maximize-2" class="size-3 text-muted" />
-              </span>
-            </button>
-
-            <!-- Screens: the layout wireframe. -->
-            <div v-else-if="screenPreview(row)" class="border-b border-default p-1.5">
-              <MarketplaceLayoutPreview :boxes="screenPreview(row)!.boxes" />
-            </div>
-
-            <!-- Workspaces: one wireframe per screen. -->
-            <div v-else-if="workspacePreview(row)" class="flex gap-1 border-b border-default p-1.5">
-              <MarketplaceLayoutPreview
-                v-for="(screen, i) in workspacePreview(row)!.screens.slice(0, 4)"
-                :key="i"
-                :boxes="screen.boxes"
-                dense
-                class="min-w-0 flex-1"
-              />
-              <div
-                v-if="workspacePreview(row)!.screens.length > 4"
-                class="flex w-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-[10px] font-medium text-dimmed"
-              >
-                +{{ workspacePreview(row)!.screens.length - 4 }}
-              </div>
-            </div>
-
-            <!-- Bots: the spec read back — processor, keyless source, cadence. -->
-            <div v-else-if="botPreview(row)" class="flex items-center gap-2 border-b border-default p-2">
-              <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                <UIcon :name="botIcon(botPreview(row)!)" class="size-4 text-primary" />
-              </span>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-[11px] font-medium text-highlighted">{{ botProcessorLabel(botPreview(row)!) }}</p>
-                <p class="truncate font-mono text-[10px] text-muted">{{ botSourceLine(botPreview(row)!) }}</p>
-                <!-- Account/wallet bots travel without the author's private source —
-                     the installer plugs in their own connection or address. -->
-                <p v-if="botNeedsSetup(botPreview(row)!)" class="truncate text-[10px] text-warning">
-                  {{ t('marketplace.botNeedsSetup') }}
-                </p>
-              </div>
-              <span class="shrink-0 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted">
-                {{ t('bots.every') }} {{ botPreview(row)!.schedule }}
-              </span>
-            </div>
-
-            <!-- Agents: the harness read back — model, tools, cadence. -->
-            <div v-else-if="agentPreview(row)" class="flex items-center gap-2 border-b border-default p-2">
-              <span
-                class="flex size-8 shrink-0 items-center justify-center rounded-full"
-                :style="{ backgroundColor: (agentPreview(row)!.accent ?? '#6366f1') + '1a' }"
-              >
-                <UIcon
-                  :name="agentPreview(row)!.icon || 'i-lucide-brain-circuit'"
-                  class="size-4"
-                  :style="{ color: agentPreview(row)!.accent ?? undefined }"
-                />
-              </span>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-[11px] font-medium text-highlighted">
-                  {{ (agentPreview(row)!.model || 'claude').replace(/^claude-/, '') }}
-                </p>
-                <p class="truncate text-[10px] text-muted">
-                  {{ agentToolLabels(agentPreview(row)!).join(', ') || t('agents.deployCtl.noTools') }}
-                </p>
-                <p v-if="agentNeedsSetup(agentPreview(row)!)" class="truncate text-[10px] text-warning">
-                  {{ t('marketplace.agentNeedsSetup') }}
-                </p>
-              </div>
-              <span class="shrink-0 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted">
-                {{ agentPreview(row)!.cadence }}
-              </span>
-            </div>
-
-            <!-- Themes: the swatch, big enough to judge. -->
-            <div v-else-if="themePreview(row)" class="flex items-center gap-2 border-b border-default p-2">
-              <span
-                class="flex h-9 w-16 shrink-0 overflow-hidden rounded-md border border-default"
-                aria-hidden="true"
-              >
-                <span
-                  v-for="(color, i) in themePreview(row)!.swatch.slice(0, 4)"
-                  :key="i"
-                  class="flex-1"
-                  :style="{ background: color }"
-                />
-              </span>
-              <p class="min-w-0 flex-1 truncate text-[11px] text-muted">{{ t('marketplace.themeContents') }}</p>
-            </div>
-
-            <div class="p-2">
-              <div class="flex items-start gap-2">
-                <div class="min-w-0 flex-1">
-                  <!-- The title is the way to the listing's own page — the same
-                       thing a `?market=<id>` link opens, so a card and a shared
-                       link never lead anywhere different. -->
-                  <button
-                    type="button"
-                    class="block max-w-full truncate text-left text-xs font-semibold text-highlighted transition-colors hover:text-primary"
-                    @click="openMarketItem(row.assetId)"
-                  >
-                    {{ row.title || t(`marketplace.kinds.${row.kind}`) }}
-                  </button>
-                  <p class="truncate text-[10px] text-dimmed">{{ contents(row) }}</p>
-                  <p v-if="row.description" class="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted">
-                    {{ row.description }}
-                  </p>
-                </div>
-                <div class="flex shrink-0 flex-col items-end gap-1">
-                  <!-- Price badge: on every priced card, including ones you own, so
-                       "what does this cost" is never a question you have to click. -->
-                  <span
-                    v-if="row.priceUsdc > 0"
-                    class="rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums"
-                    :class="row.owned ? 'bg-elevated text-muted' : 'bg-primary/10 text-primary'"
-                  >
-                    {{ row.owned ? t('marketplace.owned') : formatUsdc(row.priceUsdc) }}
-                  </span>
-                  <span
-                    v-if="row.category"
-                    class="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary"
-                  >
-                    {{ categoryLabel(row.category) }}
-                  </span>
-                  <span
-                    v-if="row.subcategory"
-                    class="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-muted"
-                  >
-                    {{ row.subcategory }}
-                  </span>
-                </div>
-              </div>
-
-              <div v-if="rowTags(row).length" class="mt-1 flex flex-wrap gap-1">
-                <span
-                  v-for="tag in rowTags(row)"
-                  :key="tag"
-                  class="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-muted"
-                >#{{ tag }}</span>
-              </div>
-
-              <!-- Provenance: version, remake credit, and the way into the full history. -->
-              <div class="mt-1.5 flex items-center gap-1.5">
-                <UAvatar :src="row.authorAvatarUrl ?? undefined" :alt="authorName(row)" size="3xs" />
-                <div class="min-w-0 flex-1">
-                  <p class="truncate text-[10px] text-dimmed">
-                    {{ authorName(row) }}
-                    <template v-if="row.isRemake">
-                      · {{ t('marketplace.remakeOf', { name: row.originAuthorUsername }) }}
-                    </template>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  class="flex shrink-0 items-center gap-0.5 rounded-full bg-elevated px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted transition-colors hover:text-highlighted"
-                  :aria-label="t('marketplace.history.open')"
-                  @click="openHistory(row)"
-                >
-                  <UIcon name="i-lucide-git-branch" class="size-3" />
-                  v{{ row.version }}
-                  <span v-if="row.lineageSize > 1" class="text-dimmed">/{{ row.lineageSize }}</span>
-                </button>
-                <span v-if="row.installCount" class="shrink-0 text-[10px] tabular-nums text-dimmed">
-                  {{ t('community.artifact.installs', { n: row.installCount }) }}
-                </span>
-
-                <!-- Buy replaces the add actions until it is paid for. -->
-                <UButton
-                  v-if="isLocked(row)"
-                  :label="t('marketplace.buyShort')"
-                  icon="i-lucide-coins"
-                  color="primary"
-                  variant="soft"
-                  size="3xs"
-                  :disabled="!!busy"
-                  @click="openCheckout(row)"
-                />
-                <template v-else>
-                  <!-- Bots, agents and themes install into exactly one place, so
-                       they get a single Add. -->
-                  <UTooltip v-if="!isSingleTarget(row)" :text="t('community.artifact.add')">
-                    <UButton
-                      icon="i-lucide-library"
-                      color="neutral"
-                      variant="soft"
-                      size="3xs"
-                      square
-                      :loading="busy === `library:${row.assetId}`"
-                      :disabled="!!busy"
-                      :aria-label="t('community.artifact.add')"
-                      @click="addToLibrary(row)"
-                    />
-                  </UTooltip>
-                  <UTooltip :text="addLabel[row.kind]">
-                    <UButton
-                      icon="i-lucide-plus"
-                      color="primary"
-                      variant="soft"
-                      size="3xs"
-                      square
-                      :loading="busy === `canvas:${row.assetId}` || busy === `library:${row.assetId}`"
-                      :disabled="!!busy"
-                      :aria-label="addLabel[row.kind]"
-                      @click="isSingleTarget(row) ? addToLibrary(row) : addToCanvas(row)"
-                    />
-                  </UTooltip>
-                </template>
-              </div>
             </div>
           </div>
 
-          <div v-if="!done" class="flex justify-center py-2">
+          <div class="flex items-center justify-center gap-2 py-2">
             <UButton
+              v-if="!done"
               :label="t('marketplace.loadMore')"
               color="neutral"
               variant="ghost"
@@ -1013,8 +800,19 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
               :loading="loading"
               @click="fetchPage(false)"
             />
+            <!-- Hand-set sizes are a reading preference, so there has to be a way
+                 back out of one. Only offered once there is something to undo. -->
+            <UButton
+              v-if="hasCustomSpans"
+              :label="t('marketplace.resetSizes')"
+              icon="i-lucide-grid-2x2"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              @click="resetSpans()"
+            />
           </div>
-        </div>
+        </template>
       </div>
     </template>
 
