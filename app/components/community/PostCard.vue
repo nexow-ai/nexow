@@ -22,6 +22,7 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
 import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import { originFromFeedPost, type AssetOrigin } from '~/marketplace/assetTypes'
+import { formatUsdc } from '~/marketplace/usdc'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
@@ -963,12 +964,50 @@ function commentsLeave(el: Element) {
           <span class="truncate">{{ t('widget.connections.custom') }}</span>
         </span>
       </div>
+      <!-- Locked: the pitch, and nothing that could be reassembled into the widget.
+           There is no sandbox here because there is no code here — the preview the
+           server sent for an unpaid viewer carries none. -->
+      <div
+        v-if="locked"
+        class="flex flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
+      >
+        <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
+          <UIcon name="i-lucide-lock" class="size-5 text-primary" />
+        </span>
+        <p class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+          <UiSolanaMark :size="13" />
+          {{ formatUsdc(listingStamps.priceUsdc) }}
+        </p>
+        <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
+        <UButton
+          :label="t('marketplace.buyShort')"
+          icon="i-lucide-coins"
+          color="primary"
+          variant="soft"
+          size="xs"
+          @click="openCheckout"
+        />
+      </div>
       <CommunityWidgetPreview
+        v-else
         :post-id="post.id"
         :artifact="widgetArtifact"
         class="h-[min(360px,52vh)]"
       />
     </div>
+
+    <!-- Checkout for a listing bought straight from the feed: quote → pay → verify.
+         Mounted only for priced posts, so an ordinary card carries no dialog. -->
+    <MarketplaceCheckoutModal
+      v-if="priced && widgetAssetId"
+      v-model:open="checkoutOpen"
+      :asset-id="widgetAssetId"
+      kind="widget"
+      :title="widgetArtifact?.title ?? ''"
+      :seller="authorName"
+      :price-usdc="listingStamps.priceUsdc"
+      @purchased="onPurchased"
+    />
 
     <CommunityReactionBar
       v-if="showInteractions"
