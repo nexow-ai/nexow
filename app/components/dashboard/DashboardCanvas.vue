@@ -68,6 +68,7 @@ const { autoHide, toggleAutoHide } = useHeaderChrome()
 const { railAutoHide, toggleAutoHide: toggleRailAutoHide } = useWorkspaceRail()
 const { trayVisible, toggleTray } = useToolbar()
 const { show: showReportBugModal } = useReportBugModal()
+const { show: showInsertWebModal } = useInsertWebModal()
 
 // Canvas-level items: free widgets render as WidgetBoxes; grouped widgets render
 // INSIDE their GroupBox (so they're excluded from the flat loop below).
@@ -673,6 +674,16 @@ function insertBoardElement(kind: BoardElementKind) {
   autoEditBoardId.value = id
 }
 
+// Insert web page. The URL needs a field, so this opens the dialog rather than
+// creating anything — but it carries the pointer position through, so the box
+// still lands where the menu was opened. Offered at every tier: the dialog is
+// where an account that can't have one finds out what it costs.
+function insertWebPage() {
+  const p = menuClientPoint.value
+  const at = p ? canvasPoint(p.x, p.y) : null
+  showInsertWebModal({ at: at ?? null, dashboardId: props.dashboard.id })
+}
+
 const BOARD_MENU: { kind: BoardElementKind; icon: string }[] = [
   { kind: 'text', icon: 'i-lucide-type' },
   { kind: 'note', icon: 'i-lucide-sticky-note' },
@@ -691,6 +702,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       kbds: kbdsFor('add-widget'),
       disabled: locked.value,
       onSelect: () => addWidget(props.dashboard.id)
+    },
+    {
+      label: t('widget.web.insert'),
+      icon: 'i-lucide-globe',
+      disabled: locked.value,
+      onSelect: () => insertWebPage()
     },
     {
       label: t('widget.board.insert'),
