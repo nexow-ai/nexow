@@ -674,25 +674,25 @@ onBeforeUnmount(() => {
         v-if="!serverHtml && !remoteUrl && !blockedWeb"
         type="button"
         class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
-        :title="sponsorRequirement"
+        :title="canServerPreview ? t('widget.web.serverServiceHint') : paidHint"
         :disabled="serverLoading"
         @click="useServerService"
       >
-        <UIcon name="i-lucide-server-cog" class="size-3.5 shrink-0" />
-        <span>{{ serverLoading ? 'Loading...' : 'Server service' }}</span>
+        <UIcon
+          :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
+          class="size-3.5 shrink-0"
+        />
+        <span>{{ serverActionLabel }}</span>
       </button>
       <button
         v-if="!remoteUrl && (serverHtml || (!blockedWeb && serverError))"
         type="button"
         class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
-        :title="hasBrowserbaseConnection ? sponsorRequirement : browserbaseRequirement"
+        :title="canRemoteBrowser ? t('widget.web.remoteBrowserHint') : paidHint"
         :disabled="remoteLoading"
         @click="useRemoteBrowser"
       >
-        <UIcon
-          :name="hasBrowserbaseConnection ? 'i-lucide-cloud-cog' : 'i-lucide-plug'"
-          class="size-3.5 shrink-0"
-        />
+        <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
         <span>{{ remoteActionLabel }}</span>
       </button>
       <a
