@@ -290,7 +290,8 @@ create or replace function public.publish_marketplace_asset(
   p_price_usdc    numeric default 0,
   p_seller_wallet text default null,
   p_media         jsonb default '[]'::jsonb,
-  p_subcategory   text default ''
+  p_subcategory   text default '',
+  p_source_post_id uuid default null
 )
 returns table (
   asset_id     uuid,
@@ -355,6 +356,20 @@ begin
       raise exception 'a % cannot descend from a %', p_kind, v_parent_kind using errcode = '22023';
     end if;
     v_version := v_version + 1;
+  elsif p_source_post_id is not null then
+    -- Feed-share provenance: this copy was imported from someone's post, not from a
+    -- marketplace asset. The lineage still starts here (own root, v1) — the credit
+    -- is what carries: the ORIGIN AUTHOR is the post's author, read from the post
+    -- row itself so it cannot be forged into arbitrary text. Publishing your own
+    -- post's widget stays self-origin (no-op), and a vanished post falls through to
+    -- self-origin rather than failing the publish.
+    select pp.profile_id, pr.username
+      into v_origin_id, v_origin_username
+      from public.profile_posts pp
+      join public.profiles pr on pr.id = pp.profile_id
+      where pp.id = p_source_post_id
+        and pp.kind = p_kind
+        and pp.profile_id <> v_uid;
   end if;
 
   v_root := coalesce(v_root, v_id);
@@ -423,7 +438,7 @@ end;
 $$;
 
 grant execute on function public.publish_marketplace_asset(
-  text, jsonb, text, text, jsonb, jsonb, uuid, text, boolean, numeric, text, jsonb, text
+  text, jsonb, text, text, jsonb, jsonb, uuid, text, boolean, numeric, text, jsonb, text, uuid
 ) to authenticated;
 
 -- Installs join the stream too — "@carol installed Weather Board" is the event that
