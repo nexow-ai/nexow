@@ -80,10 +80,12 @@ const DEFAULT_WIDTH = 160
 // plus a tight 3px ring and the 1px border on each side — deliberately less
 // breathing room than the expanded pill's p-1.5, so the folded dock reads as a
 // logo button rather than a blob with something in it. The component pins the
-// puck at the matching `right-1`, and squares the box off with the same number,
-// so it is a true circle at every size. Known up front rather than measured, so
-// the anchored edge stays put on the very frame the pill folds — a
-// ResizeObserver correction lands a frame late and reads as a jump.
+// puck at the matching `right-[3px]`, and squares the box off with the same
+// number, so it is a true circle at every size. (Must stay 3px — `right-1` is
+// 4px and leaves the mark a pixel left of center inside the border-box.) Known
+// up front rather than measured, so the anchored edge stays put on the very
+// frame the pill folds — a ResizeObserver correction lands a frame late and
+// reads as a jump.
 const COLLAPSED_WIDTHS: Record<DockSize, number> = {
   xs: 36, sm: 44, md: 52, lg: 56, xl: 64
 }

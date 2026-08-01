@@ -435,7 +435,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     <button
       type="button"
       data-dock-puck
-      class="absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
+      class="absolute right-[3px] top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
       :class="[buttonSize, collapsed
         ? 'opacity-100 delay-150 duration-200'
         : 'pointer-events-none opacity-0 duration-100']"
