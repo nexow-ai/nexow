@@ -587,6 +587,10 @@ const addLabel = computed<Record<AssetKind, string>>(() => ({
   agent: t('marketplace.addAgent'),
   theme: t('marketplace.addTheme')
 }))
+
+/** How many card ghosts to draw while the first page is out: enough to fill the
+ *  columns that exist, so the shelf keeps its shape instead of collapsing to one. */
+const ghostCount = computed(() => Math.max(4, columns.value * 3))
 </script>
 
 <template>
