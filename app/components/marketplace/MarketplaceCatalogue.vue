@@ -682,11 +682,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
       <!-- Catalogue: a dense span grid whose column count follows the panel's own
            width. `grid-auto-flow: dense` is what lets a 1×1 fall back into the hole
            a 2×2 leaves beside it, so resizing never strands empty tracks. -->
-      <div
-        ref="scroller"
-        class="marketplace-scroller relative min-h-0 flex-1 overflow-y-auto"
-        data-marketplace-scroller
-      >
+      <div class="relative min-h-0 flex-1 overflow-y-auto" data-marketplace-scroller>
         <!-- Something new was published while you were looking. An offer, not a
              jump: refetching under a reader mid-scroll is a hostile refresh. -->
         <Transition name="fresh">
@@ -906,6 +902,46 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 </template>
 
 <style scoped>
+/* A fixed row track rather than a square one (which is what the Explore mosaic
+   uses): a marketplace card is mostly TEXT, and tying its height to the column
+   width would make every card taller as the panel widens — exactly backwards, since
+   a wider panel is where the text needs less height, not more. 9.5rem is the
+   smallest a 1×1 can be and still hold a title, a creator and an action. */
+.marketplace-grid {
+  grid-auto-rows: 9.5rem;
+}
+
+/* Mid-drag the card is lifted above its neighbours so the outline is never clipped
+   by the tile the preview is growing into. */
+.tile-resizing {
+  z-index: 10;
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+  border-radius: min(var(--radius-lg), 0.75rem);
+}
+
+.tile-settle {
+  animation: tile-settle 420ms cubic-bezier(0.2, 1.7, 0.36, 1);
+}
+
+@keyframes tile-settle {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.015); }
+  100% { transform: scale(1); }
+}
+
+/* The "new listings" pill drops in from the top of the scroller. */
+.fresh-enter-active,
+.fresh-leave-active {
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.fresh-enter-from,
+.fresh-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
 /* Ghost cards breathe out of phase, which reads as loading rather than as three
    broken cards. */
 .ghost {
@@ -927,6 +963,15 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
   .ghost {
     animation: none;
     opacity: 0.6;
+  }
+
+  .tile-settle {
+    animation: none;
+  }
+
+  .fresh-enter-active,
+  .fresh-leave-active {
+    transition: none;
   }
 }
 </style>
