@@ -220,12 +220,44 @@ describe('WidgetRuntime', () => {
     } satisfies EmbeddedMedia)
     await nextTick()
 
-    expect(wrapper.text()).toContain('Sign in to use Server service and Remote browser. Sponsor plan is required.')
+    expect(wrapper.text()).toContain('Sign in to load this site through the server or a remote browser.')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)
     const signInButton = wrapper.findAll('button').find((button) => button.text() === 'Sign in to continue')
     expect(signInButton).toBeTruthy()
     await signInButton!.trigger('click')
     expect(authMock.openAuth).toHaveBeenCalledWith('email')
+  })
+
+  it('offers the plan, not the tool, to an account whose tier does not reach it', async () => {
+    // Signed in and on a paid plan, but a Supporter: the direct iframe is theirs, the
+    // two rungs that spend money are not. The panel must say what it costs rather
+    // than showing a button that would come back 402 from the route.
+    setPremiumTier('supporter')
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    opts.onEmbed({
+      kind: 'iframe',
+      provider: 'web',
+      url: 'https://www.forexfactory.com/',
+      title: 'Forex Factory Calendar',
+      allow: 'fullscreen',
+      sandbox: 'allow-scripts allow-same-origin',
+      blocked: {
+        reason: 'frame-ancestors',
+        message: 'This site blocks browser embeds with its Content Security Policy.',
+        header: 'content-security-policy',
+        headerValue: "frame-ancestors 'self'"
+      }
+    } satisfies EmbeddedMedia)
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Unlock this with the Sponsor plan.')
+    // The button is still there — a lock that leads somewhere, not a dead end.
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Unlock server service')).toBe(true)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)
   })
 
   it('renders host-provided camera embeds without using an iframe source', async () => {
