@@ -204,11 +204,73 @@ async function importArtifact(): Promise<WidgetArtifact | null> {
 // asset version they announce. Installing through it is what stamps the local copy
 // with its provenance, so editing and resharing continues the chain instead of
 // forking a new one. Legacy posts have no asset and keep the original import path.
-const { installFromMarketplace } = useAssetInstall()
+const { installFromMarketplace, installOrPrice } = useAssetInstall()
 const widgetAssetId = computed<string | null>(() => {
   const id = (props.post.artifact as { assetId?: unknown } | null)?.assetId
   return typeof id === 'string' && id ? id : null
 })
+
+// ---- Paid listings in the feed ------------------------------------------------
+//
+// A priced listing gets a post like any other, so it can be liked, commented on and
+// reacted to — that is the whole point of 0103. What it does NOT get is its product:
+// the post carries the server's locked preview (0104), so there is no code here to
+// run and no code here to import. The card advertises, and the paywall is where it
+// has always been, on the install RPC.
+//
+// `locked` is the server's word, echoed. Entitlement can also land LIVE while the
+// card is on screen (another tab settles a purchase), which is what the entitlement
+// stream is for.
+const entitlements = useEntitlements()
+const listingStamps = computed(() => {
+  const artifact = props.post.artifact as
+    | { locked?: unknown; priceUsdc?: unknown; rootId?: unknown }
+    | null
+  return {
+    locked: artifact?.locked === true,
+    priceUsdc: typeof artifact?.priceUsdc === 'number' ? artifact.priceUsdc : 0,
+    rootId: typeof artifact?.rootId === 'string' ? artifact.rootId : null
+  }
+})
+
+/** Bought since this card rendered — the stamps are a snapshot of publish time. */
+const unlockedHere = ref(false)
+watch(entitlements.rev, () => {
+  if (listingStamps.value.rootId && entitlements.owns(listingStamps.value.rootId)) {
+    unlockedHere.value = true
+  }
+})
+
+const priced = computed(() => listingStamps.value.priceUsdc > 0)
+const locked = computed(() => listingStamps.value.locked && !unlockedHere.value)
+
+onMounted(() => entitlements.bind())
+
+const checkoutOpen = ref(false)
+function openCheckout() {
+  if (!auth.userId.value) {
+    notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
+    return
+  }
+  checkoutOpen.value = true
+}
+
+/** Settled: install straight away rather than making someone who has just paid go
+ *  and find an Add button. The card can't show the widget — its preview is still
+ *  the locked one — so it says so and points at the library. */
+async function onPurchased(assetId: string) {
+  unlockedHere.value = true
+  if (listingStamps.value.rootId) entitlements.markPaid(listingStamps.value.rootId)
+  try {
+    const { kind } = await installOrPrice(assetId, 'library')
+    if (!kind) throw new Error('unavailable')
+    props.post.install_count = installCount.value + 1
+    added.value = true
+    notifyInstalled(t('community.artifact.added'))
+  } catch {
+    notify({ level: 'error', title: t('community.artifact.addFailed') })
+  }
+}
 
 // Self-delete from surfaces without an owner toolbar (post modal, permalink,
 // community feed). Same row-then-storage order as useProfileFeed.deletePost;
@@ -241,7 +303,14 @@ async function addToLibrary() {
   adding.value = true
   try {
     if (widgetAssetId.value) {
-      if (!(await installFromMarketplace(widgetAssetId.value, 'library'))) throw new Error('unavailable')
+      // A price the card didn't know about (the author repriced while this was on
+      // screen) comes back as the checkout, not as a failure.
+      const { kind, payment } = await installOrPrice(widgetAssetId.value, 'library')
+      if (payment) {
+        openCheckout()
+        return
+      }
+      if (!kind) throw new Error('unavailable')
       props.post.install_count = installCount.value + 1
     } else {
       const art = await importArtifact()
@@ -262,7 +331,12 @@ async function addToCanvas() {
   deploying.value = true
   try {
     if (widgetAssetId.value) {
-      if (!(await installFromMarketplace(widgetAssetId.value, 'canvas'))) throw new Error('unavailable')
+      const { kind, payment } = await installOrPrice(widgetAssetId.value, 'canvas')
+      if (payment) {
+        openCheckout()
+        return
+      }
+      if (!kind) throw new Error('unavailable')
       props.post.install_count = installCount.value + 1
     } else {
       const art = await importArtifact()
@@ -805,7 +879,19 @@ function commentsLeave(el: Element) {
             {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template>
           </p>
         </div>
-        <div class="flex shrink-0 items-center gap-1">
+        <!-- Priced and unpaid: Buy REPLACES the install actions. A disabled Add
+             would be an action you can see and cannot take; the honest control is
+             the one that leads somewhere. -->
+        <UButton
+          v-if="locked"
+          :label="t('marketplace.buyFor', { price: formatUsdc(listingStamps.priceUsdc) })"
+          icon="i-lucide-coins"
+          color="primary"
+          size="3xs"
+          class="shrink-0"
+          @click="openCheckout"
+        />
+        <div v-else class="flex shrink-0 items-center gap-1">
           <UButton
             icon="i-lucide-layout-dashboard"
             color="neutral"

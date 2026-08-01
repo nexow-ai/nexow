@@ -33,6 +33,10 @@ function asset(over: Partial<AssetDetail> = {}): AssetDetail {
     tags: [],
     connectors: [],
     installCount: 4,
+    viewCount: 12,
+    forkCount: 0,
+    likeCount: 0,
+    commentCount: 0,
     publishedAt: '2026-07-01T00:00:00Z',
     authorId: 'author-1',
     authorUsername: 'alice',
@@ -50,10 +54,8 @@ function asset(over: Partial<AssetDetail> = {}): AssetDetail {
     media: [],
     authorAbout: '',
     unlisted: false,
-    viewCount: 12,
     lineageId: null,
     forkedFromLineageId: null,
-    forkCount: 0,
     ...over
   }
 }

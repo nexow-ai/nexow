@@ -53,6 +53,24 @@ export interface WidgetArtifact {
    * token spend, reasoning traces and the streaming transients never travel.
    */
   chat?: PublishedChatMessage[]
+  /**
+   * Which marketplace listing this artifact announces, and whether what arrived is
+   * the LOCKED preview rather than the widget (migration 0104).
+   *
+   * These survive `sanitize_widget_artifact`, which is what lets a community feed
+   * card install through the gated `marketplace_asset_install` RPC — counting the
+   * install, stamping provenance, and refusing a listing the viewer hasn't paid for
+   * — instead of falling back to the legacy post-import path that did none of the
+   * three. A locked artifact's `versions` array is empty by construction: the code
+   * is not there to run, which is the paywall rather than a rendering decision.
+   *
+   * Never authoritative. `assetId` addresses an RPC that re-checks entitlement, and
+   * `priceUsdc` is a label — checkout is quoted by the server.
+   */
+  assetId?: string
+  rootId?: string
+  locked?: boolean
+  priceUsdc?: number
 }
 
 /** The author's answer to "how much of this goes with it?". */
@@ -78,8 +96,14 @@ export interface PublishedChatMessage {
 export type PostArtifact = WidgetArtifact
 export type ProfileFeedMedia = Database['public']['Tables']['profile_post_media']['Row']
 export type ProfileFeedPostRow = Database['public']['Tables']['profile_posts']['Row']
-export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact'> & {
+// `feed_listed` (0104) says whether a post is ADVERTISED in the discover feed —
+// a listing-backing post for a bot or a withdrawn asset is not. Profile surfaces
+// select their own column list and mostly don't ask for it, so it is optional here
+// rather than required: the flag governs one query's WHERE clause, not what a post
+// card can render.
+export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact' | 'feed_listed'> & {
   artifact: unknown | null
+  feed_listed?: boolean
   media: ProfileFeedMedia[]
 }
 

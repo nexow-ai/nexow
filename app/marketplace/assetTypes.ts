@@ -252,43 +252,53 @@ export function screenPreviewOf(payload: ScreenPayload): ScreenPreview {
   }
 }
 
-export interface ScreenAssetPreview extends ScreenPreview {
-  kind: 'screen'
+/**
+ * What a preview carries about the LISTING it came from, rather than about the
+ * asset itself (migration 0104).
+ *
+ * These ride on the preview stored in a listing's backing `profile_posts` row, so a
+ * community card can address the gated install RPC and can tell a paid listing from
+ * a free one without a second query. None of them is authoritative: `assetId`
+ * selects which listing to ask about — and that RPC re-checks entitlement — while
+ * `priceUsdc` is a label, since the amount charged comes from the server's quote.
+ */
+export interface AssetListingStamps {
   /** Present on feed posts, where the card needs the asset to install from. */
   assetId?: string
+  /** The lineage root, which is what an entitlement is held against. */
+  rootId?: string
+  /** The viewer has not bought this priced listing: what arrived is the pitch. */
+  locked?: boolean
+  /** The sticker price, for display. Absent on free listings. */
+  priceUsdc?: number
 }
 
-export interface WorkspaceAssetPreview {
+export interface ScreenAssetPreview extends ScreenPreview, AssetListingStamps {
+  kind: 'screen'
+}
+
+export interface WorkspaceAssetPreview extends AssetListingStamps {
   kind: 'workspace'
   title: string
   icon?: string
   screenCount: number
   screens: ScreenPreview[]
-  assetId?: string
 }
 
-/** A bot card's preview is its full payload — tiny and code-free by construction. */
-export interface BotAssetPreview extends BotAssetArtifact {
-  assetId?: string
-  /** Set when the viewer hasn't bought this priced asset: params/signal are blanked. */
-  locked?: boolean
-}
+/** A bot card's preview is its full payload — tiny and code-free by construction.
+ *  Locked, its params and signal payload are blanked. */
+export interface BotAssetPreview extends BotAssetArtifact, AssetListingStamps {}
 
 /** Same for agents — except a LOCKED one arrives without its instructions, which
  *  are the part someone is paying for. */
-export interface AgentAssetPreview extends AgentAssetArtifact {
-  assetId?: string
-  locked?: boolean
-}
+export interface AgentAssetPreview extends AgentAssetArtifact, AssetListingStamps {}
 
 /** A theme card's preview: the swatch always, the look only when it is unlocked. */
-export interface ThemeAssetPreview {
+export interface ThemeAssetPreview extends AssetListingStamps {
   kind: 'theme'
   title: string
   swatch: string[]
   prefs?: unknown
-  assetId?: string
-  locked?: boolean
 }
 
 export type AssetPreview =
