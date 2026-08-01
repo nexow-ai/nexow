@@ -85,6 +85,9 @@ describe('useSolanaWallet — leaving for the Phantom app', () => {
     w.error.value = null
     w.connecting.value = false
     w.linkReturn.value = null
+    // `chain` is app-wide state; a devnet answer from one case must not become
+    // the next case's starting point.
+    w.chain.value = { cluster: 'mainnet-beta', usdcMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', currency: 'USDC' }
     useState<boolean>('nexow-wallet-chain-loaded').value = false
     useState<boolean>('nexow-wallet-installed').value = false
     useState<boolean>('nexow-wallet-mobile').value = true
@@ -195,8 +198,8 @@ describe('useSolanaWallet — leaving for the Phantom app', () => {
     })
 
     it('clears the busy flag and reports the failure when the hand-off throws', async () => {
-      fetchMock.mockImplementation(() => { throw new Error('boom') })
-      link.connectUrl.mockImplementation(() => { throw new Error('bad url') })
+      // Once, so the thrown URL cannot leak into the cases that follow.
+      link.connectUrl.mockImplementationOnce(() => { throw new Error('bad url') })
       const w = await wallet()
 
       expect(await w.connect()).toBeNull()
