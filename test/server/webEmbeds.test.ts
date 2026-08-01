@@ -230,7 +230,8 @@ describe('remote browser embeds', () => {
       url: 'https://www.forexfactory.com/',
       viewerUrl: 'https://www.browserbase.com/sessions/bb-session-1/live?navbar=false',
       provider: 'browserbase',
-      expiresAt: '2026-07-08T22:00:00Z'
+      expiresAt: '2026-07-08T22:00:00Z',
+      sessionId: 'bb-session-1'
     })
 
     expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://api.browserbase.com/v1/sessions', expect.objectContaining({

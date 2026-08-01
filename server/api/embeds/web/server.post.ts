@@ -1,14 +1,21 @@
+// Rung 2 of the web-embed ladder: we fetch the page ourselves, strip everything
+// that executes, and hand back static HTML for an srcdoc iframe. Enough to read a
+// site that refuses to be framed; not enough to use one.
+//
+// Sponsor-gated (server/utils/webEmbedAccess.ts) — it spends a server fetch on an
+// arbitrary third-party URL, so it is not something an unpaid account gets to
+// point wherever it likes.
+
 import { createError, defineEventHandler, readBody, setResponseHeader } from 'h3'
-import { serverSupabaseUser } from '#supabase/server'
 import { fetchServerEmbed } from '../../../utils/webEmbeds'
+import { requireWebEmbedTier } from '../../../utils/webEmbedAccess'
 
 interface Body {
   url?: string
 }
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to use server service' })
+  await requireWebEmbedTier(event, 'serverPreview')
 
   const body = await readBody<Body>(event)
   setResponseHeader(event, 'cache-control', 'no-store')

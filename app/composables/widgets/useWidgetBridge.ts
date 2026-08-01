@@ -107,6 +107,7 @@ export function useWidgetBridge(opts: {
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
   const orderConfirm = useOrderConfirm()
+  const webAccess = useWebEmbedAccess()
 
   // A request may target a specific account on a venue via connectionId/account;
   // otherwise it resolves to that venue's default connection.
@@ -332,6 +333,11 @@ export function useWidgetBridge(opts: {
   }
 
   async function resolveCheckedWebEmbed(params: { url: string; title?: string }): Promise<EmbeddedMedia> {
+    // The paid rung starts here, not at the buttons inside MediaEmbed: `ctx.embed.web`
+    // is a door of its own, and a widget asking for a page is the same product as the
+    // Insert web dialog asking for one. Media and camera embeds are deliberately NOT
+    // gated — a chart with a YouTube explainer in it is not the feature being sold.
+    if (!webAccess.allows('insert')) throw new Error(webAccess.lockedMessage('insert'))
     const media = resolveWebEmbed(params.url, params)
     try {
       if (typeof window === 'undefined' || typeof fetch !== 'function') return media

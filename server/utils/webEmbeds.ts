@@ -26,6 +26,16 @@ export interface WebEmbedRemoteBrowserResult {
   viewerUrl: string
   provider?: string
   expiresAt?: string
+  /**
+   * The provider's session id, when the provider is one we can hang up on.
+   *
+   * A remote browser is billed by the hour and the plan caps how many can run at
+   * once, so the client is expected to hand it back (see releaseRemoteBrowser)
+   * the moment the widget closes or points somewhere else — rather than leaving
+   * a real Chrome idling until `timeout` expires. Absent for the generic
+   * browser-agent provider, which owns its own lifecycle.
+   */
+  sessionId?: string
 }
 
 export interface RemoteBrowserViewport {
@@ -536,8 +546,12 @@ function parseWebDriverSessionId(data: unknown): string {
   return sessionId
 }
 
-async function releaseBrowserbaseSession(sessionId: string, apiKey: string): Promise<void> {
-  await fetch(browserbaseApiUrl(`/sessions/${encodeURIComponent(sessionId)}`), {
+/** Ask Browserbase to end a session. Never throws — every caller is already on a
+ *  path where nothing better can be done (an error unwind, or a widget being torn
+ *  down), and the session's own `timeout` is the backstop. Returns whether the
+ *  provider actually confirmed it, so a caller that reports back can be honest. */
+async function releaseBrowserbaseSession(sessionId: string, apiKey: string): Promise<boolean> {
+  const res = await fetch(browserbaseApiUrl(`/sessions/${encodeURIComponent(sessionId)}`), {
     method: 'POST',
     signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
     headers: {
@@ -546,7 +560,8 @@ async function releaseBrowserbaseSession(sessionId: string, apiKey: string): Pro
       'x-bb-api-key': apiKey
     },
     body: JSON.stringify({ status: 'REQUEST_RELEASE' })
-  }).catch(() => undefined)
+  }).catch(() => null)
+  return !!res?.ok
 }
 
 async function createBrowserbaseSession(
@@ -642,7 +657,8 @@ async function startBrowserbaseEmbed(
       url: url.toString(),
       viewerUrl: browserbaseViewerUrl(viewerUrl),
       provider: 'browserbase',
-      expiresAt: session.expiresAt
+      expiresAt: session.expiresAt,
+      sessionId: session.id
     }
   } catch (err) {
     if (session?.id) await releaseBrowserbaseSession(session.id, apiKey)
@@ -707,4 +723,29 @@ export async function startRemoteBrowserEmbed(
     expiresAt: optionalString((data as Record<string, unknown> | null)?.expiresAt) ??
       optionalString((data as Record<string, unknown> | null)?.expires_at)
   }
+}
+
+/** Browserbase session ids are opaque, but they are ids — not paths. Anything
+ *  else is refused before it can be interpolated into a provider URL. */
+const BROWSERBASE_SESSION_ID_RE = /^[A-Za-z0-9_-]{8,128}$/
+
+export function normalizeRemoteBrowserSessionId(raw: unknown): string {
+  const id = typeof raw === 'string' ? raw.trim() : ''
+  if (!BROWSERBASE_SESSION_ID_RE.test(id)) throw safeError('Invalid remote browser session id')
+  return id
+}
+
+/**
+ * Hand a remote browser back before its timeout expires.
+ *
+ * Best-effort on purpose: this runs on widget teardown, so a failure here must
+ * never surface as an error the user has to deal with — the session's own
+ * `timeout` is the backstop. Returns whether the provider confirmed the release,
+ * so the answer means "it's gone", not "we sent something".
+ */
+export async function releaseRemoteBrowser(rawSessionId: unknown, config: RemoteBrowserConfig): Promise<boolean> {
+  const sessionId = normalizeRemoteBrowserSessionId(rawSessionId)
+  const apiKey = optionalString(config.browserbaseApiKey)
+  if (!apiKey) return false
+  return await releaseBrowserbaseSession(sessionId, apiKey)
 }

@@ -24,8 +24,9 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
-import { appearanceTier, meetsTier, type AppearanceTier } from '~/billing/entitlements'
+import { meetsTier, type AppearanceTier } from '~/billing/entitlements'
 import { clampLabel } from '~/devices/deviceContract'
+import { readAccountTier } from './accountTier'
 import {
   DEFAULT_SECURITY_POLICY,
   EVENT_SEVERITY,
@@ -63,15 +64,13 @@ export type SecurityFeature = keyof typeof SECURITY_FEATURE_TIER
 
 /** The account's tier. Falls back to 'free' on any read failure — a billing blip
  *  must never silently grant a paid guard, and must never keep enforcing one we
- *  can no longer confirm was paid for. */
+ *  can no longer confirm was paid for.
+ *
+ *  Kept as a named door onto the generic reader so the security handlers read as
+ *  security code; the query itself lives in accountTier.ts because web embeds
+ *  need the same answer. */
 export async function readSecurityTier(supabase: ServiceClient, userId: string): Promise<AppearanceTier> {
-  const { data, error } = await supabase
-    .from('credit_accounts')
-    .select('plan_key, subscription_status')
-    .eq('user_id', userId)
-    .maybeSingle()
-  if (error || !data) return 'free'
-  return appearanceTier(data.plan_key, data.subscription_status)
+  return await readAccountTier(supabase, userId)
 }
 
 export function entitledTo(tier: AppearanceTier, feature: SecurityFeature): boolean {
