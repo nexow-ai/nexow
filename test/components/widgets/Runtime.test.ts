@@ -3,6 +3,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
+import { setPremiumTier } from '~/billing/entitlements'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
 // stub it so the mount stays inert and deterministic (no real protocol, no
@@ -41,6 +42,10 @@ describe('WidgetRuntime', () => {
   beforeEach(() => {
     authMock.isAuthenticated.value = true
     authMock.openAuth.mockClear()
+    // The paid rungs of the web-embed ladder (server preview, remote browser) are
+    // Sponsor. Most cases here are about the EMBED, not the paywall, so start
+    // entitled; the tests that are about the paywall set their own tier.
+    setPremiumTier('sponsor')
   })
 
   it('renders a sandboxed iframe with a non-empty srcdoc', async () => {
@@ -141,7 +146,7 @@ describe('WidgetRuntime', () => {
     await nextTick()
 
     expect(wrapper.text()).toContain('This site blocks browser embeds.')
-    expect(wrapper.text()).toContain('Server service and Remote browser require signing in with the Sponsor plan.')
+    expect(wrapper.text()).toContain('Load it through the server or a remote browser instead.')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(false)
     expect(wrapper.find('a[href="https://www.forexfactory.com/"]').text()).toBe('Open original')
@@ -181,7 +186,7 @@ describe('WidgetRuntime', () => {
       } satisfies EmbeddedMedia)
 
       await vi.waitFor(() => expect(wrapper.text()).toContain('This site blocks browser embeds.'))
-      expect(wrapper.text()).toContain('Server service and Remote browser require signing in with the Sponsor plan.')
+      expect(wrapper.text()).toContain('Load it through the server or a remote browser instead.')
       expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(true)
       expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(false)
       const players = wrapper.findAll('iframe')

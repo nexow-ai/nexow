@@ -73,8 +73,15 @@ const browserbaseConnection = computed(() => {
   return conn?.apiKey?.trim() ? conn : null
 })
 const hasBrowserbaseConnection = computed(() => !!browserbaseConnection.value)
-/** The plan the paid rungs need, named for copy: "Unlock with Sponsor". */
-const paidHint = computed(() => webAccess.lockedHint('remoteBrowser'))
+/** The badge over the blocked panel, and the tooltip on the two paid buttons. Says
+ *  "Unlock with Sponsor" to someone who can't yet, "Included with your Sponsor plan"
+ *  to someone who can — a badge that keeps advertising a plan you already bought
+ *  reads as a bug. */
+const paidHint = computed(() =>
+  canRemoteBrowser.value
+    ? t('themes.editor.tier.unlockedHint', { tier: webAccess.planName('remoteBrowser') })
+    : webAccess.lockedHint('remoteBrowser')
+)
 const signInRequirement = computed(() => t('widget.web.signInRequired'))
 const upgradeRequirement = computed(() => t('widget.web.tierRequired', { tier: webAccess.planName('remoteBrowser') }))
 const browserbaseRequirement = computed(() => t('widget.web.needsBrowserbase'))
@@ -109,9 +116,26 @@ const remoteActionLabel = computed(() => {
   return t('widget.web.remoteBrowser')
 })
 
+// Two labels, deliberately: the toolbar button names the tool ("Server service"),
+// the blocked panel's button is a sentence about what pressing it does ("Use server
+// service"). They are never on screen at once, and the difference is what tells them
+// apart in the tests.
 const serverActionLabel = computed(() => {
   if (serverLoading.value) return t('widget.web.loading')
   return canServerPreview.value ? t('widget.web.serverService') : t('widget.web.unlockServerService')
+})
+
+const serverPanelLabel = computed(() => {
+  if (serverLoading.value) return t('widget.web.loading')
+  return canServerPreview.value ? t('widget.web.useServerService') : t('widget.web.unlockServerService')
+})
+
+// What the blocked panel says under its heading, in the three states a reader can be
+// in: signed out (sign in), signed in but not entitled (what it costs), entitled
+// (which button to press).
+const blockedHint = computed(() => {
+  if (!isSignedIn.value) return signInRequirement.value
+  return canRemoteBrowser.value ? t('widget.web.blockedPaidHint') : upgradeRequirement.value
 })
 
 const remoteActionIcon = computed(() => {
@@ -545,7 +569,7 @@ onBeforeUnmount(() => {
           {{ t('widget.web.blocked') }}
         </p>
         <p class="text-xs leading-5 text-muted">
-          {{ isSignedIn ? t('widget.web.blockedPaidHint') : signInRequirement }}
+          {{ blockedHint }}
         </p>
         <div class="flex flex-wrap justify-center gap-1.5">
           <button
@@ -568,7 +592,7 @@ onBeforeUnmount(() => {
               :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
               class="size-3.5 shrink-0"
             />
-            <span>{{ serverActionLabel }}</span>
+            <span>{{ serverPanelLabel }}</span>
           </button>
           <button
             v-else

@@ -13,7 +13,6 @@
 
 const { t } = useI18n({ useScope: 'global' })
 const { open, request, close } = useInsertWebModal()
-const { addWebWidget } = useDashboards()
 const { canInsert, planName, promptUpgrade } = useWebEmbedAccess()
 
 const url = ref('')
@@ -52,6 +51,10 @@ async function submit(): Promise<void> {
   busy.value = true
   error.value = ''
   try {
+    // Resolved here rather than in setup: this component is mounted at the app root,
+    // on every route including the public profile pages, and reaching for the canvas
+    // state there would load a workspace nobody asked for.
+    const { addWebWidget } = useDashboards()
     const id = await addWebWidget(
       { url: candidate, ...(request.value.at ? { at: request.value.at } : {}) },
       request.value.dashboardId ?? undefined
