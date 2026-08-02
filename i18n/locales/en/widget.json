@@ -286,7 +286,8 @@
         "writing": "Wrote the widget",
         "thinking": "Reasoning",
         "results": "{count} results"
-      }
+      },
+      "unknownAuthor": "Unknown author"
     },
     "needKey": {
       "title": "Set up AI to generate",
@@ -325,7 +326,8 @@
       "noCode": "No code yet. Generate a widget, or switch to Edit to write the module.",
       "cancel": "Cancel",
       "updateCurrentVersion": "Update current version",
-      "saveAsNewVersion": "Save as new version"
+      "saveAsNewVersion": "Save as new version",
+      "compiledReadOnly": "This widget was published compiled: you can read and run it, but it has no build history to change or re-version."
     },
     "matches": {
       "title": "Existing widgets match your idea",

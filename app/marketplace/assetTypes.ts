@@ -425,6 +425,18 @@ export interface AssetOrigin {
   publishedAt?: string
   /** When this device installed it. */
   installedAt: number
+  /**
+   * The version this copy came from was published COMPILED: one runnable version, no
+   * source rail, no conversation, and not meant to be taken apart (see
+   * WidgetPublishVisibility).
+   *
+   * Carried on the origin rather than as its own parameter because that is what it
+   * actually is — a fact about the published version this copy descends from — and
+   * because the origin already reaches every path that materialises a copy
+   * (createWidgetRecord, saveToLibrary, placeCopy, deployWidgetArtifact) without any of
+   * them growing another argument.
+   */
+  compiled?: boolean
 }
 
 /** The provenance stamp for a widget imported from a community feed post (no
@@ -831,6 +843,10 @@ export function parseInstallResult(value: unknown): AssetInstallResult | null {
 
 /** The provenance stamp to persist on the local copy an install produced. */
 export function originFromInstall(result: AssetInstallResult, installedAt: number): AssetOrigin {
+  // Read off the payload the server handed back, so "this copy may not be taken apart"
+  // is decided by what was actually published rather than by anything the installing
+  // client chose to believe.
+  const scope = (result.payload as { scope?: { compiled?: unknown } } | undefined)?.scope
   return {
     kind: result.kind,
     assetId: result.assetId,
@@ -840,6 +856,7 @@ export function originFromInstall(result: AssetInstallResult, installedAt: numbe
     authorUsername: result.authorUsername,
     originAuthorUsername: result.originAuthorUsername,
     publishedAt: result.publishedAt,
-    installedAt
+    installedAt,
+    ...(scope?.compiled === true ? { compiled: true } : {})
   }
 }

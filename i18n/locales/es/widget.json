@@ -286,7 +286,8 @@
         "writing": "Escribió el widget",
         "thinking": "Razonando",
         "results": "{count} resultados"
-      }
+      },
+      "unknownAuthor": "Autor desconocido"
     },
     "needKey": {
       "title": "Configura la IA para generar",
@@ -325,7 +326,8 @@
       "noCode": "Aún no hay código. Genera un widget o cambia a Editar para escribir el módulo.",
       "cancel": "Cancelar",
       "updateCurrentVersion": "Actualizar versión actual",
-      "saveAsNewVersion": "Guardar como nueva versión"
+      "saveAsNewVersion": "Guardar como nueva versión",
+      "compiledReadOnly": "Este widget se publicó compilado: puedes leerlo y ejecutarlo, pero no tiene historial de creación que modificar ni versionar."
     },
     "matches": {
       "title": "Widgets existentes coinciden con tu idea",

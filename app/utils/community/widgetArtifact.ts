@@ -104,8 +104,22 @@ export function chatFromArtifact(artifact: WidgetArtifact): WidgetChatMessage[] 
       id: `pub-${index}-${Math.random().toString(36).slice(2, 10)}`,
       role: message.role,
       content,
-      ...(typeof message.at === 'number' ? { builtAt: message.at } : {}),
-      ...(message.versionId ? { versionId: message.versionId, builtVersion: true } : {})
+      // The published `at` is when the turn was SENT, so it restores to `at`. It was
+      // being written to `builtAt` — "when this turn's build landed" — which made every
+      // imported turn look like a build and dated turns that had produced nothing.
+      ...(typeof message.at === 'number' ? { at: message.at } : {}),
+      ...(message.versionId ? { versionId: message.versionId, builtVersion: true } : {}),
+      // Attribution survives the install: this is what lets a remixer's copy still show
+      // the original creators beside their turns, linked to their profiles.
+      ...(message.authorId || message.authorUsername
+        ? {
+            author: {
+              ...(message.authorId ? { id: message.authorId } : {}),
+              ...(message.authorUsername ? { username: message.authorUsername } : {}),
+              ...(message.authorAvatarUrl ? { avatarUrl: message.authorAvatarUrl } : {})
+            }
+          }
+        : {})
     })
     if (out.length >= MAX_PUBLISHED_CHAT) break
   }
@@ -178,8 +192,19 @@ export function publishableChat(chat: readonly WidgetChatMessage[] | undefined):
     out.push({
       role: message.role,
       content: content.slice(0, MAX_CHAT_CHARS),
-      ...(typeof message.builtAt === 'number' ? { at: message.builtAt } : {}),
-      ...(message.versionId ? { versionId: message.versionId } : {})
+      // `at` is the send time. `builtAt` is only set on turns that produced a version,
+      // so reading it alone dated a handful of turns and left the rest of the
+      // transcript undated — and the server sanitizer, which has read `at` since 0102,
+      // found nothing to read at all.
+      ...(typeof message.at === 'number'
+        ? { at: message.at }
+        : typeof message.builtAt === 'number' ? { at: message.builtAt } : {}),
+      ...(message.versionId ? { versionId: message.versionId } : {}),
+      // WHO. Without this a remixed thread credits everyone's words to whoever
+      // published it last — see PublishedChatMessage.
+      ...(message.author?.id ? { authorId: message.author.id } : {}),
+      ...(message.author?.username ? { authorUsername: message.author.username } : {}),
+      ...(message.author?.avatarUrl ? { authorAvatarUrl: message.author.avatarUrl } : {})
     })
     if (out.length >= MAX_PUBLISHED_CHAT) break
   }
@@ -222,11 +247,20 @@ export function publishWidgetArtifact(
     : undefined) ?? (versions.length === 1 ? versions[0] : undefined)
   if (!active?.code?.trim()) return null
 
+  // COMPILED collapses the other two switches rather than sitting beside them: a
+  // finished program has exactly one version and no words, so honouring a stray
+  // `versions: 'all'` alongside it would publish the source rail the author just said
+  // not to. Normalised here (not only in the dialog) so no caller can assemble an
+  // inconsistent scope, and so the value echoed into the payload is the one enforced.
+  const effective: WidgetPublishScope = scope.compiled
+    ? { versions: 'latest', chat: false, compiled: true }
+    : { versions: scope.versions, chat: scope.chat }
+
   // Oldest first, and always ending on the head: an installer reading the rail
   // top-to-bottom should be reading the widget being built. When the history is
   // longer than the cap it is the OLDEST that go — the recent past is the part that
   // explains the code someone is about to run.
-  const runnable = scope.versions === 'all'
+  const runnable = effective.versions === 'all'
     ? versions.filter((v) => v.code?.trim()).slice(-MAX_PUBLISHED_VERSIONS)
     : [active]
   // A capped history that dropped the active version would install with no head.
@@ -234,19 +268,23 @@ export function publishWidgetArtifact(
 
   const description = artifact.description?.trim() ?? ''
   const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim()).slice(0, 8)
+  // A compiled widget still carries its LINEAGE and its commit record. Those are
+  // metadata — who committed what, when, of which code hash — and they are what keeps
+  // the asset traceable and its royalty chain honest. Withholding the source is not the
+  // same as withholding the credit, and only the first was asked for.
   const history = publishableHistory(artifact.history, runnable)
-  const chat = scope.chat ? publishableChat(artifact.chat) : []
+  const chat = effective.chat ? publishableChat(artifact.chat) : []
 
   return {
     kind: 'widget',
     title: artifact.title,
     activeVersionId: active.id,
     versionCount: Math.max(versions.length, history.length),
-    scope: { versions: scope.versions, chat: scope.chat },
+    scope: effective,
     versions: runnable.map((version) => ({
       id: version.id,
       // The prompt travels only with the conversation, and for the same reason.
-      prompt: scope.chat ? (version.prompt ?? '') : '',
+      prompt: effective.chat ? (version.prompt ?? '') : '',
       code: version.code,
       createdAt: version.createdAt,
       // Attribution rides along; the usage does not.
