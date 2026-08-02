@@ -64,7 +64,10 @@ beforeEach(() => {
   state.mode.value = 'cloud'
   state.profile.value = { default_post_visibility: 'public' }
   vi.clearAllMocks()
-  state.activate.mockResolvedValue({})
+  // `undecryptable` is part of the real summary and the done panel reads its
+  // length — an empty object here made the panel's render throw, which surfaced
+  // as an unhandled rejection that failed the RUN while every case still passed.
+  state.activate.mockResolvedValue({ undecryptable: [] })
   state.deactivate.mockResolvedValue({})
   state.updateProfile.mockResolvedValue({ error: null })
 })
@@ -242,7 +245,7 @@ describe('PrivacySection', () => {
       modalButton('Move to this device')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
       await vi.waitFor(() => expect(wrapper.text()).toContain('keep this tab open'))
-      release({})
+      release({ undecryptable: [] })
     })
 
     // Flipping the switch mid-move would start a second one over the first.
@@ -255,7 +258,10 @@ describe('PrivacySection', () => {
       modalButton('Move to this device')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
       await vi.waitFor(() => expect(toggle(wrapper).props('disabled')).toBe(true))
-      release({})
+      // A real summary, even though this case only cares about the disabled
+      // switch: it resolves as the next test mounts, and a shape the done panel
+      // can't render throws there instead of here.
+      release({ undecryptable: [] })
     })
   })
 
