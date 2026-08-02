@@ -30,7 +30,13 @@ import {
 } from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
-import { AuthRequiredError, InsufficientCreditsError, aiTransportError } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AuthRequiredError,
+  InsufficientCreditsError,
+  aiErrorFromFrame,
+  aiTransportError
+} from '~/codegen/credits'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In
@@ -204,8 +210,18 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // emits no records leaves the code text untouched (backward compatible).
   let codeBuffer = '' // code text, records stripped (still carries \f and the \x1f trailer)
   let pending = '' // trailing bytes holding a not-yet-complete activity record
+  // How the stream ENDED, which is the difference between "the model answered" and
+  // "the connection died before it said anything". The proxy answers 200 the moment
+  // it opens the stream, so an upstream failure after that point arrives as a
+  // truncated body, not a status — and a zero-byte truncation used to be returned
+  // from here as a perfectly ordinary empty generation.
+  let failure: Extract<ActivityEvent, { t: 'error' }> | null = null
+  let sawDone = false
+  let sawWidgetCode = false
   const dispatch = (ev: ActivityEvent) => {
-    if (ev.t === 'thinking') { opts.onPhase?.('thinking'); opts.onThinking?.(ev.d) }
+    if (ev.t === 'done') sawDone = true
+    else if (ev.t === 'error') failure = ev
+    else if (ev.t === 'thinking') { opts.onPhase?.('thinking'); opts.onThinking?.(ev.d) }
     else if (ev.t === 'phase') opts.onPhase?.(ev.phase as ActivityLoopPhase)
     else if (ev.t === 'tool') {
       const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown> }
@@ -219,8 +235,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       if (ev.done) opts.onSearchResult?.({ toolUseId, results: ev.results ?? [], error: ev.error })
       else opts.onSearchStart?.({ toolUseId, query: ev.query })
     }
-    else if (ev.t === 'widget-delta') opts.onWidgetCodeDelta?.(ev.code)
-    else if (ev.t === 'widget') opts.onWidgetCode?.(ev.code)
+    else if (ev.t === 'widget-delta') { sawWidgetCode = true; opts.onWidgetCodeDelta?.(ev.code) }
+    else if (ev.t === 'widget') { sawWidgetCode = true; opts.onWidgetCode?.(ev.code) }
   }
   // Drop everything up to and including the last turn-reset marker, so a server-run
   // tool loop's intermediate turns never pollute the final code.
@@ -253,9 +269,20 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   keepLastTurn()
   const { text, usage } = splitUsageTrailer(codeBuffer)
   if (usage) opts.onUsage?.(usage)
-  opts.onText(text)
-  // The server just settled this generation's credit spend — sync the balance.
+  // The server settled this generation's credit spend either way (a failed turn
+  // releases its hold in full) — sync the balance before deciding the outcome.
   useCredits().refresh()
+
+  // The proxy told us it failed, in the only channel it had left. Re-type the frame so
+  // the caller sees the same typed error a pre-stream HTTP failure would have raised.
+  if (failure) throw aiErrorFromFrame(failure, 'Generation failed')
+  // Nothing at all came back: no text, no widget code, no usage, and no clean-finish
+  // marker. That is a truncated response, NOT a successful empty generation — which is
+  // what it used to be returned as, giving the widget builder a blank assistant bubble
+  // with no error, no Retry and no way forward. Nothing was charged; it is safe to retry.
+  if (!sawDone && !text.trim() && !sawWidgetCode && !usage) throw new AiStreamInterruptedError()
+
+  opts.onText(text)
   return text
 }
 
