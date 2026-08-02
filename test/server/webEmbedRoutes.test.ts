@@ -325,7 +325,9 @@ describe('POST /api/embeds/web/check', () => {
     // A HEAD, not a GET: the route is inspecting headers, not pulling the page.
     expect(netCalls).toHaveLength(1)
     expect(netCalls[0]!.url).toBe('https://news.example.test/markets')
-    expect(netCalls[0]!.init).toMatchObject({ method: 'HEAD', redirect: 'follow' })
+    // `manual`, not `follow`: the private-host gate only ever sees the URL it is
+    // handed, so redirects are followed by hand and re-checked per hop.
+    expect(netCalls[0]!.init).toMatchObject({ method: 'HEAD', redirect: 'manual' })
   })
 
   it('reports the block reason when the target refuses this origin', async () => {
