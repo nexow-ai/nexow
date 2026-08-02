@@ -26,7 +26,7 @@ import {
 import { addUsage, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
-import { upstreamAiError } from '../../utils/aiProviderError'
+import { aiErrorFrame } from '../../utils/aiProviderError'
 import { estimateTokens, openCreditGate } from '../../utils/billing/credits'
 
 interface StreamBody {
@@ -150,7 +150,19 @@ export default defineEventHandler(async (event) => {
           // then surface a mapped error: an operator-side outage must not reach the
           // user as "your credit balance is too low".
           await gate.finish({ usage, outChars, label })
-          controller.error(upstreamAiError(err, '/api/copilot/stream'))
+          // The error goes IN BAND as a terminal `__error` frame, not through
+          // controller.error(). By now the route has answered 200 and the status is
+          // unsendable, so erroring the stream just truncated the body — and a
+          // truncated NDJSON stream carries no `__final`, which the adapter used to
+          // resolve as an empty end_turn. The Copilot then rendered a blank answer
+          // for what was really an upstream outage.
+          const frame = aiErrorFrame(err, '/api/copilot/stream')
+          try {
+            controller.enqueue(line({ type: '__error', ...frame }))
+            controller.close()
+          } catch {
+            controller.error(err instanceof Error ? err : new Error(String(err)))
+          }
         }
       } finally {
         clearTimeout(timeout)
