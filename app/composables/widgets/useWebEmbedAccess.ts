@@ -11,15 +11,20 @@
 // bearing for cost. What it is load-bearing for is honesty: never show someone a
 // button that will 402, and never make a lock a dead end.
 
-import { computed } from 'vue'
+import { computed, getCurrentInstance } from 'vue'
 import { useI18n } from '#imports'
 import { webEmbedEntitled, webEmbedTier, type WebEmbedFeature } from '~/billing/webEmbedTiers'
 
 export function useWebEmbedAccess() {
-  // Global scope: callers are components and other composables with no i18n block of
-  // their own, and a local scope there would resolve nothing (the convention shared
-  // with useCanvasLink / usePanelBehaviorMenuItems).
-  const { t } = useI18n({ useScope: 'global' })
+  // Instance-safe translator, the useCopilot pattern: this is reached through
+  // useWidgetBridge, which a test harness may build outside a component — and there
+  // vue-i18n's useI18n() throws "Must be called at the top of a `setup` function".
+  // The app has no component-local messages, so the global scope is identical either
+  // way. Keeping it optional also means the gate can never be the reason a widget
+  // runtime fails to construct.
+  const t = getCurrentInstance()
+    ? useI18n({ useScope: 'global' }).t
+    : (useNuxtApp().$i18n as { t: (key: string, named?: Record<string, unknown>) => string }).t
   const { tier, promptUpgrade } = usePremiumUi()
 
   function allows(feature: WebEmbedFeature): boolean {

@@ -1,6 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { defineComponent } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { widgetTheme } from '~/widgets/theme'
 import { setPremiumTier } from '~/billing/entitlements'
@@ -56,15 +54,7 @@ vi.mock('~/composables/links/useWidgetBus', () => ({
   })
 }))
 
-/**
- * Build a bridge inside a throwaway component.
- *
- * WidgetRuntime is its only real caller, and the bridge reaches for setup-scoped
- * things of its own (the web-embed entitlement copy needs `useI18n`, which throws
- * outside a setup). Mounting a host is the house pattern for that — see
- * test/composables/ui-chrome/usePanelBehaviorMenuItems.test.ts.
- */
-async function makeBridge() {
+function makeBridge() {
   const win = { postMessage: vi.fn() }
   const iframe = {
     contentWindow: win,
@@ -78,32 +68,25 @@ async function makeBridge() {
     onLog: vi.fn(),
     onEmbed: vi.fn()
   }
-  let bridge: ReturnType<typeof useWidgetBridge> | null = null
-  const Host = defineComponent({
-    setup() {
-      bridge = useWidgetBridge({
-        iframe: () => iframe,
-        widgetId: () => 'w1',
-        code: () => 'CODE',
-        theme: () => widgetTheme(false),
-        ...cb
-      })
-      return () => null
-    }
+  const bridge = useWidgetBridge({
+    iframe: () => iframe,
+    widgetId: () => 'w1',
+    code: () => 'CODE',
+    theme: () => widgetTheme(false),
+    ...cb
   })
-  await mountSuspended(Host)
   const evt = (data: unknown) => ({ source: win, data }) as unknown as MessageEvent
-  return { bridge: bridge!, win, cb, evt }
+  return { bridge, win, cb, evt }
 }
 
 describe('useWidgetBridge', () => {
-  let h: Awaited<ReturnType<typeof makeBridge>>
-  beforeEach(async () => {
+  let h: ReturnType<typeof makeBridge>
+  beforeEach(() => {
     widgetStates.clear()
     // Web embeds are a paid rung; most cases here are about message dispatch, not
     // the paywall, so start entitled. The gate has its own test below.
     setPremiumTier('supporter')
-    h = await makeBridge()
+    h = makeBridge()
   })
 
   it('ignores messages from a foreign source', () => {
@@ -224,7 +207,7 @@ describe('useWidgetBridge', () => {
     // reaches the widget as an ordinary rejected promise, so its own catch renders the
     // reason in the box — and the host embed is cleared rather than left half-open.
     setPremiumTier('free')
-    h = await makeBridge()
+    h = makeBridge()
 
     h.bridge.onMessage(h.evt({
       __nexow: true,
@@ -250,7 +233,7 @@ describe('useWidgetBridge', () => {
     // Only `provider: 'web'` is the paid product. A chart with a YouTube explainer in
     // it, or a widget showing the device camera, is not something anyone bought.
     setPremiumTier('free')
-    h = await makeBridge()
+    h = makeBridge()
 
     h.bridge.onMessage(h.evt({
       __nexow: true,
