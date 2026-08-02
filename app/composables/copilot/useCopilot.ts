@@ -528,8 +528,46 @@ export function useCopilot() {
     }
   }
 
-  /** Submit the composer: text + any staged attachments, then run the agent loop. */
+  /**
+   * Submit the composer: text + any staged attachments, then run the agent loop.
+   *
+   * TOTAL BY CONTRACT. The panel calls this from an event handler with no catch, and a
+   * turn is bracketed by a `streaming` session status that gates the composer — so a
+   * rejection escaping here is a Copilot that is locked with nothing on screen to say
+   * why. runSend owns per-turn recovery; this owns the guarantee that SOMETHING always
+   * settles, including for the pre-flight work that runs before the turn exists.
+   */
   async function send(text: string) {
+    // What the turn bound itself to, reported back the moment both exist. NOT re-read
+    // from activeSession() here: the run deliberately captures its session up front so
+    // it keeps streaming into its own transcript when the user opens another thread
+    // mid-run — and re-reading would settle whichever thread happens to be on screen.
+    // Also not captured before the call: activeSession() CREATES a session, and send()
+    // no-ops on empty input, which would leave an empty tab behind.
+    let bound: { session: CopilotSession, assistantId: string } | null = null
+    try {
+      await runSend(text, (b) => { bound = b })
+    } catch (err) {
+      console.error('[nexow] copilot turn failed outside its own error handling', err)
+      notify({ level: 'error', title: t('copilot.sendError') })
+    } finally {
+      // The composer is gated on the RUN REGISTRY, not on the session status — so a
+      // leaked `runningIds` entry is the thing that locks the panel, and it is only
+      // cleared by the inner finally, which a throw before that try never reaches.
+      const b = bound as { session: CopilotSession, assistantId: string } | null
+      if (b && isRunning(b.session.id)) {
+        markStopped(b.session.id)
+        b.session.status.value = 'error'
+        const turn = b.session.messages.value.find((m) => m.id === b.assistantId)
+        if (turn && turn.status === 'running') {
+          turn.status = 'error'
+          turn.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.streamInterruptedInline') })
+        }
+      }
+    }
+  }
+
+  async function runSend(text: string, onBind: (b: { session: CopilotSession, assistantId: string }) => void) {
     const body = text.trim()
     // isStreaming here is the VIEW: it blocks a second send into the SAME conversation
     // while it's running. To run another in parallel the user opens a New chat first.
@@ -599,6 +637,10 @@ export function useCopilot() {
     const controller = new AbortController()
     session.controller = controller
     markRunning(session.id)
+    // Both halves the outer guarantee needs now exist: which conversation this turn
+    // owns, and which bubble in it. Reported before any of the remaining setup, so a
+    // throw from that setup still lands on the right thread.
+    onBind({ session, assistantId: assistantMsg.id })
     let usage = zeroUsage()
     // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
     // actually waits, shown next to the tokens it spent.
