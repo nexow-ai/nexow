@@ -554,11 +554,16 @@ export function useCopilot() {
       // The composer is gated on the RUN REGISTRY, not on the session status — so a
       // leaked `runningIds` entry is the thing that locks the panel, and it is only
       // cleared by the inner finally, which a throw before that try never reaches.
+      // Two more ways the same throw surfaces, depending on exactly where it landed:
+      // a bubble left spinning, and a session left 'streaming'. Checked independently
+      // because the setup between them is not atomic — a turn that settled normally
+      // is none of the three, so this can never clobber a real done/error result.
       const b = bound as { session: CopilotSession, assistantId: string } | null
-      if (b && isRunning(b.session.id)) {
+      const turn = b ? b.session.messages.value.find((m) => m.id === b.assistantId) : undefined
+      const stuck = !!b && (isRunning(b.session.id) || turn?.status === 'running' || b.session.status.value === 'streaming')
+      if (b && stuck) {
         markStopped(b.session.id)
         b.session.status.value = 'error'
-        const turn = b.session.messages.value.find((m) => m.id === b.assistantId)
         if (turn && turn.status === 'running') {
           turn.status = 'error'
           turn.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.streamInterruptedInline') })
@@ -627,6 +632,11 @@ export function useCopilot() {
 
     const assistantMsg: CopilotMessage = { id: copilotUid(), role: 'assistant', events: [], status: 'running', createdAt: Date.now() }
     session.messages.value = [...session.messages.value, userMsg, assistantMsg]
+    // Both halves the outer guarantee needs now exist: which conversation this turn
+    // owns, and which bubble in it. Reported HERE — the FIRST line after the spinner
+    // is on screen — so every statement from this point on is covered. The gap between
+    // painting a spinner and reaching the run's own try is exactly where a freeze hides.
+    onBind({ session, assistantId: assistantMsg.id })
     clearPending()
     session.status.value = 'streaming'
     session.reasoningLevel = copilotPrefs.value.reasoningLevel
@@ -637,10 +647,6 @@ export function useCopilot() {
     const controller = new AbortController()
     session.controller = controller
     markRunning(session.id)
-    // Both halves the outer guarantee needs now exist: which conversation this turn
-    // owns, and which bubble in it. Reported before any of the remaining setup, so a
-    // throw from that setup still lands on the right thread.
-    onBind({ session, assistantId: assistantMsg.id })
     let usage = zeroUsage()
     // Wall-clock for the WHOLE turn (every round of the tool loop) — what the user
     // actually waits, shown next to the tokens it spent.
