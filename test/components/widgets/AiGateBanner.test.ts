@@ -16,6 +16,7 @@ import AiGateBanner from '~/components/widgets/AiGateBanner.vue'
 
 interface GateState {
   authed: Ref<boolean>
+  modalOpen: Ref<boolean>
   setMode: ReturnType<typeof vi.fn>
   openAuth: ReturnType<typeof vi.fn>
 }
@@ -24,10 +25,14 @@ const { state } = vi.hoisted(() => ({
   state: { setMode: vi.fn(), openAuth: vi.fn() } as unknown as GateState
 }))
 state.authed = ref(false)
+// `open` as well as `openAuth`: initAiProviderPrompt watches authModal.open, and a
+// mock without it makes that watcher throw on every flush — eight unhandled
+// rejections that fail the RUN while every assertion here still passes.
+state.modalOpen = ref(false)
 
 mockNuxtImport('useApiKey', () => () => ({ setMode: state.setMode }))
 mockNuxtImport('useAuth', () => () => ({ isAuthenticated: state.authed }))
-mockNuxtImport('useAuthModal', () => () => ({ openAuth: state.openAuth }))
+mockNuxtImport('useAuthModal', () => () => ({ openAuth: state.openAuth, open: state.modalOpen }))
 
 beforeEach(() => {
   state.authed.value = false
