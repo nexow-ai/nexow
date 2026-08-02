@@ -4,6 +4,12 @@
     "close": "Cerrar comunidad",
     "expand": "Expandir comunidad",
     "collapse": "Contraer a la barra lateral",
+    "link": {
+      "playOn": "Reproducir esta publicación de {provider}",
+      "close": "Cerrar reproductor",
+      "playsInPost": "se reproduce en la publicación",
+      "open": "Abrir original"
+    },
     "live": "En vivo",
     "navigation": {
       "openingProfile": "Abriendo perfil...",

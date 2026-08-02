@@ -4,6 +4,12 @@
     "close": "Close community",
     "expand": "Expand community",
     "collapse": "Collapse to sidebar",
+    "link": {
+      "playOn": "Play this {provider} post",
+      "close": "Close player",
+      "playsInPost": "plays in the post",
+      "open": "Open original"
+    },
     "live": "Live",
     "navigation": {
       "openingProfile": "Opening profile...",

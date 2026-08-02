@@ -8,6 +8,8 @@ import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
 import { linkArtifactDomain } from '~/utils/community/postLink'
+import { linkProviderLabel } from '~/utils/community/linkProviders'
+import { tryResolveMediaEmbed } from '~/widgets/embedMedia'
 import type { LibraryEntry } from '~/widgets/db'
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
@@ -35,6 +37,18 @@ function tagListFrom(raw: string): string[] {
 }
 
 const mentions = useMentionSuggestions(body)
+
+// What the draft's link will look like once posted: whose logo it wears, and
+// whether readers will be able to play it without leaving the feed.
+const linkPreviewLabel = computed(() => {
+  const preview = linkPreview.value
+  if (!preview) return ''
+  return linkProviderLabel(preview.provider, preview.url, preview.siteName) || linkArtifactDomain(preview)
+})
+const linkPreviewPlayable = computed(() => {
+  const preview = linkPreview.value
+  return !!preview && !!tryResolveMediaEmbed(preview.url, { fallbackUrl: preview.canonicalUrl ?? null })
+})
 
 // Unfurl the draft's first URL into the removable preview card, debounced so we
 // don't hit the resolver on every keystroke while an address is being typed.
@@ -226,8 +240,13 @@ function expandComposer() {
         <p v-if="linkPreview.description" class="line-clamp-1 text-[11px] text-muted">
           {{ linkPreview.description }}
         </p>
-        <p class="truncate text-[10px] uppercase tracking-wide text-dimmed">
-          {{ linkPreview.siteName || linkArtifactDomain(linkPreview) }}
+        <!-- The source, with its logo — the same mark the published post wears. -->
+        <p class="flex items-center gap-1 truncate text-[10px] uppercase tracking-wide text-dimmed">
+          <CommunityLinkProviderLogo :provider="linkPreview.provider" :icon-url="linkPreview.iconUrl" size="xs" />
+          <span class="truncate">{{ linkPreviewLabel }}</span>
+          <span v-if="linkPreviewPlayable" class="flex shrink-0 items-center gap-0.5 text-primary">
+            <UIcon name="i-lucide-play" class="size-2.5" />{{ $t('community.link.playsInPost') }}
+          </span>
         </p>
       </div>
       <UButton

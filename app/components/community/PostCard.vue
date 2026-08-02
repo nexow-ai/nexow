@@ -20,7 +20,7 @@ import { useWidgetConnectionRows, type VenueRow } from '~/composables/widgets/us
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 import { useConnections } from '~/composables/connections/useConnections'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
-import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
+import { parsePostLinkArtifact } from '~/utils/community/postLink'
 import { originFromFeedPost, type AssetOrigin } from '~/marketplace/assetTypes'
 import { formatUsdc } from '~/marketplace/usdc'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
@@ -769,40 +769,9 @@ function commentsLeave(el: Element) {
     />
     <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default"><CommunityRichText :body="post.body" /></p>
 
-    <!-- Link post: the WhatsApp-style preview card. One <a>, opens the original
-         in a new tab; @click.stop so the card never triggers post-level clicks. -->
-    <a
-      v-if="linkArtifact"
-      :href="linkArtifact.url"
-      target="_blank"
-      rel="noopener noreferrer nofollow"
-      class="group/link mt-3 block overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/30 transition-colors hover:bg-elevated/60"
-      @click.stop
-    >
-      <img
-        v-if="linkArtifact.thumbnailUrl"
-        :src="linkArtifact.thumbnailUrl"
-        :alt="linkArtifact.title ?? ''"
-        class="max-h-56 w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
-        loading="lazy"
-        referrerpolicy="no-referrer"
-      >
-      <span class="flex items-start gap-2 px-3 py-2">
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm font-medium text-highlighted group-hover/link:underline">
-            {{ linkArtifact.title || linkArtifact.url }}
-          </span>
-          <span v-if="linkArtifact.description" class="mt-0.5 line-clamp-2 block text-xs leading-5 text-muted">
-            {{ linkArtifact.description }}
-          </span>
-          <span class="mt-1 flex items-center gap-1 text-[11px] text-dimmed">
-            <UIcon name="i-lucide-link" class="size-3 shrink-0" />
-            <span class="truncate">{{ linkArtifact.siteName || linkArtifactDomain(linkArtifact) }}</span>
-          </span>
-        </span>
-        <UIcon name="i-lucide-external-link" class="mt-0.5 size-3.5 shrink-0 text-dimmed" />
-      </span>
-    </a>
+    <!-- Link post: the shared URL's card — its source's logo, and its video
+         playing in place when it has one (CommunityPostLinkCard). -->
+    <CommunityPostLinkCard v-if="linkArtifact" :artifact="linkArtifact" class="mt-3" />
 
     <div
       v-if="post.media.length"

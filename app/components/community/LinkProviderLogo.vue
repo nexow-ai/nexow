@@ -16,10 +16,15 @@ const props = withDefaults(defineProps<{
   /** The site's favicon from the stored snapshot (https-gated on the way in). */
   iconUrl?: string | null
   size?: 'xs' | 'sm' | 'md' | 'lg'
+  /** 'light' = sitting on a dark overlay (the chip over a poster). Marks that
+   *  follow the surface would render near-black there in light theme, which is
+   *  invisible — on that tone they go white instead. */
+  tone?: 'auto' | 'light'
 }>(), {
   provider: null,
   iconUrl: null,
-  size: 'sm'
+  size: 'sm',
+  tone: 'auto'
 })
 
 const SIZE_CLASS: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
@@ -32,6 +37,7 @@ const SIZE_CLASS: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
 const mark = computed(() => linkProviderMark(props.provider))
 const tint = computed(() => linkProvider(props.provider)?.color)
 const sizeClass = computed(() => SIZE_CLASS[props.size])
+const inheritClass = computed(() => (props.tone === 'light' ? 'text-white' : 'text-highlighted'))
 
 const iconBroken = ref(false)
 watch(() => props.iconUrl, () => { iconBroken.value = false })
@@ -43,7 +49,7 @@ const showFavicon = computed(() => !mark.value && !!props.iconUrl && !iconBroken
        follows the surface so it stays visible in both themes. -->
   <svg
     v-if="mark"
-    :class="[sizeClass, 'shrink-0', mark.color ? '' : 'text-highlighted']"
+    :class="[sizeClass, 'shrink-0', mark.color ? '' : inheritClass]"
     :style="mark.color ? { color: mark.color } : undefined"
     viewBox="0 0 24 24"
     fill="currentColor"
@@ -66,7 +72,7 @@ const showFavicon = computed(() => !mark.value && !!props.iconUrl && !iconBroken
   <UIcon
     v-else
     :name="linkProviderIcon(provider)"
-    :class="[sizeClass, 'shrink-0']"
+    :class="[sizeClass, 'shrink-0', !tint && tone === 'light' ? 'text-white' : '']"
     :style="tint ? { color: tint } : undefined"
   />
 </template>
