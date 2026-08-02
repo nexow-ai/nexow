@@ -175,6 +175,8 @@ export function parseHtmlPreview(html: string, baseUrl?: string): Omit<LinkPrevi
   const siteName = metaContent(head, 'og:site_name')
   const authorName = metaContent(head, 'article:author') ?? metaContent(head, 'twitter:creator')
   const canonicalUrl = metaContent(head, 'og:url')
+  // Same gate as every other scraped URL: it ends up as an <img src> on our page.
+  const iconUrl = safePublicUrl(absoluteUrl(parseIconHref(head), baseUrl))
 
   return {
     ...(title ? { title } : {}),
@@ -182,6 +184,7 @@ export function parseHtmlPreview(html: string, baseUrl?: string): Omit<LinkPrevi
     ...(thumbnailUrl ? { thumbnailUrl } : {}),
     ...(siteName ? { siteName } : {}),
     ...(authorName ? { authorName } : {}),
+    ...(iconUrl ? { iconUrl } : {}),
     ...(canonicalUrl ? { canonicalUrl } : {})
   }
 }
@@ -246,7 +249,7 @@ async function fetchPagePreview(target: string): Promise<{ preview: Omit<LinkPre
   const contentType = res.headers.get('content-type') || ''
   if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) return null
   const finalUrl = res.url || target
-  return { preview: parseHtmlPreview(await readCapped(res, MAX_PAGE_BYTES)), finalUrl }
+  return { preview: parseHtmlPreview(await readCapped(res, MAX_PAGE_BYTES), finalUrl), finalUrl }
 }
 
 /**
@@ -292,10 +295,16 @@ export async function resolveLinkPreview(rawUrl: unknown): Promise<LinkPreview> 
     ? await fetchOembed(retryEndpoint, retryTarget).catch(() => null)
     : null
 
+  // Plenty of sites serve /favicon.ico without ever declaring it. Guessing it
+  // costs nothing here (we don't fetch it) and the card drops the image on a
+  // load error, so a wrong guess degrades to the generic glyph.
+  const iconUrl = page.preview.iconUrl ?? safePublicUrl(absoluteUrl('/favicon.ico', page.finalUrl))
+
   return {
     ...base,
     provider: resolvedProvider,
     ...page.preview,
+    ...(iconUrl ? { iconUrl } : {}),
     ...(canonicalUrl ? { canonicalUrl } : {}),
     ...(retried ?? {})
   }
