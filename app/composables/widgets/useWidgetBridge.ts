@@ -4,6 +4,10 @@
 // the user's connection (the host holds the keys; the iframe only sees results)
 // and stream subscriptions back in. Behaviour is identical to the old inline
 // implementation in WidgetRuntime.vue — only the dispatch was tidied into a map.
+//
+// Call it from a component's setup: it resolves i18n (for the web-embed
+// entitlement message) alongside the stores, so building one outside a component
+// throws. WidgetRuntime is the only caller in the app; tests mount a throwaway host.
 import type {
   Candle,
   ClosePositionParams,
@@ -107,6 +111,9 @@ export function useWidgetBridge(opts: {
   const widgetConn = useWidgetConnections()
   const bus = useWidgetBus()
   const orderConfirm = useOrderConfirm()
+  // Web embeds are a paid rung (see ~/billing/webEmbedTiers). Resolved here, at
+  // setup time, because it reads i18n — which is also why the bridge has to be
+  // built inside a component, as WidgetRuntime does.
   const webAccess = useWebEmbedAccess()
 
   // A request may target a specific account on a venue via connectionId/account;
