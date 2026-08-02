@@ -140,9 +140,29 @@ export default defineNuxtPlugin((nuxtApp) => {
     })
   }
 
+  /**
+   * Run a chain nothing is awaiting, and keep its failures local.
+   *
+   * Auth work is almost all fire-and-forget: it hangs off watchers and event handlers
+   * that cannot await, so a rejection has no call site to surface at and escapes as an
+   * unhandled rejection — a console error nobody can attribute in the browser, and a
+   * failed exit code with no failing test under vitest. Logging with the name of the
+   * step that broke is strictly more than an escaped promise ever told anyone.
+   */
+  function detached(run: () => Promise<unknown> | undefined, what: string): void {
+    try {
+      void Promise.resolve(run()).catch((e: unknown) => {
+        console.warn(`[nexow] ${what} failed`, e)
+      })
+    } catch (e) {
+      // A synchronous throw before the promise even exists.
+      console.warn(`[nexow] ${what} failed`, e)
+    }
+  }
+
   /** Re-populate useSupabaseUser when a live session briefly lost its claims ref. */
   function recoverClaimsFromSession(): void {
-    void client.auth.getClaims().then(async ({ data }) => {
+    detached(() => client.auth.getClaims().then(async ({ data }) => {
       if (data?.claims && !user.value) {
         user.value = data.claims
         return
@@ -159,13 +179,13 @@ export default defineNuxtPlugin((nuxtApp) => {
           email: authUser.email
         } as NonNullable<typeof user.value>
       }
-    })
+    }), 'recovering claims from the session')
   }
 
   /** Show the auth wall only when there is truly no session (not a claims flicker). */
   function wallIfSignedOut(): void {
     if (user.value || session.value || pendingExchange) return
-    void client.auth.getSession().then(({ data }) => {
+    detached(() => client.auth.getSession().then(({ data }) => {
       if (user.value || pendingExchange) return
       if (data.session) {
         session.value = data.session
@@ -173,7 +193,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         return
       }
       setBootState('wall')
-    })
+    }), 'checking the session before showing the auth wall')
   }
 
   function reloadJsonLocalState(key: string, fallback: Record<string, boolean> = {}) {
@@ -269,7 +289,12 @@ export default defineNuxtPlugin((nuxtApp) => {
       }
       if (has('nexow-locale')) {
         const locale = localStorage.getItem('nexow-locale')
-        if (locale) void (nuxtApp.$i18n as { setLocale?: (l: string) => Promise<void> })?.setLocale?.(locale)
+        if (locale) {
+          detached(
+            () => (nuxtApp.$i18n as { setLocale?: (l: string) => Promise<void> })?.setLocale?.(locale),
+            'applying a locale changed on another device'
+          )
+        }
       }
     } catch {
       /* a failed live re-read self-heals on the next boot */
@@ -288,7 +313,7 @@ export default defineNuxtPlugin((nuxtApp) => {
    * forgotten, leaving the credential invisible until the next boot.
    */
   function applyRemoteVaultChange(): void {
-    void syncVaultNow()
+    detached(() => syncVaultNow(), 'refreshing the vault after a remote change')
   }
 
   // Account-level bookkeeping docs. Two independent signals share the collection:
@@ -299,7 +324,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   //    just emptied) and reboot into the profile-driven local path.
   //  * the vault-rev marker — a secret changed somewhere else.
   registerCollectionApplier('meta', (ids) => {
-    void import('~/sync/privacyMode').then((m) => m.handleRemoteStorageMode(ids))
+    detached(
+      () => import('~/sync/privacyMode').then((m) => m.handleRemoteStorageMode(ids)),
+      'applying a remote storage-mode change'
+    )
     if (ids.includes(META_VAULT_REV_DOC_ID)) applyRemoteVaultChange()
   })
 
@@ -416,7 +444,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     // Re-read the profile too: an unreadable profile row is itself a boot error
     // (see the fail-closed gate above), and retrying with the stale null would
     // error forever.
-    void loadProfile().then(() => bootWithContext(u))
+    detached(() => loadProfile().then(() => bootWithContext(u)), 'retrying the boot')
   })
 
   // If the auth modal closes during an add-account flow without a new sign-in,
@@ -455,7 +483,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         // Consume the recovery marker: it gates THIS sign-in only.
         const isReset = wantsReset
         wantsReset = false
-        void loadProfile().then(async () => {
+        detached(() => loadProfile().then(async () => {
           const reloading = await accounts.onSignedIn(u, profile.value)
           accounts.clearSwitchNotice()
           toast.remove(ACCOUNT_SWITCH_TOAST_ID)
@@ -497,9 +525,9 @@ export default defineNuxtPlugin((nuxtApp) => {
           // recovery code that removes the factor.
           const stop = onSecondFactorCleared(() => {
             stop()
-            void nuxtApp.runWithContext(() => startBoot())
+            detached(() => nuxtApp.runWithContext(() => startBoot()), 'booting after the second factor cleared')
           })
-        })
+        }), 'completing sign-in')
         if (isReset) {
           openAuth('set-password')
           cleanUrl()
@@ -513,7 +541,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           recoverClaimsFromSession()
           return
         }
-        void client.auth.getSession().then(({ data }) => {
+        detached(() => client.auth.getSession().then(({ data }) => {
           if (user.value) return
           if (data.session) {
             session.value = data.session
@@ -526,7 +554,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           stopDocFeed()
           bootedUid = null
           setBootState('wall')
-        })
+        }), 'confirming a lost session')
       } else if (!u && !pendingExchange) {
         // First boot with no claims yet: stay pending while a session may still be
         // attaching claims. Only wall once we're sure there is no session.
@@ -557,7 +585,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       // restored session before that ref populates, so a re-seal reading the ref would bail
       // and leave a stale token sealed. Defer — see the navigator-lock caveat above.
       queueMicrotask(() => {
-        void accounts.persistSession(session)
+        detached(() => accounts.persistSession(session), 'sealing the rotated session')
       })
     }
   })
