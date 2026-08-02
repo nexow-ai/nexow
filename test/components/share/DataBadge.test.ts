@@ -10,9 +10,14 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import DataBadge from '~/components/share/DataBadge.vue'
+import type { WidgetShareMode } from '~/types/sharedScreens'
 
-const mount = (props: Record<string, unknown>) =>
-  mountSuspended(DataBadge, { props })
+const mount = (props: {
+  mode: WidgetShareMode
+  snapshotDate?: string
+  venues?: string
+  overlay?: boolean
+}) => mountSuspended(DataBadge, { props })
 
 describe('DataBadge', () => {
   describe('a live widget', () => {

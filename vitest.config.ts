@@ -115,10 +115,11 @@ export default defineVitestConfig({
       /**
        * A RATCHET, not a target.
        *
-       * Measured 2026-07-31: 53.95 / 44.99 / 48.32 / 56.31, up from 52.38 / 43.28 /
-       * 47.30 / 54.60 the day before — the billing surface, the cron sweeps, the
-       * sealed-credential routes, the public snapshots, push and the widget queue
-       * routes all went from 0% to 95–100%.
+       * Measured 2026-08-02: 67.55 / 58.53 / 62.35 / 69.78, up from 53.95 / 44.99 /
+       * 48.32 / 56.31 two days before — test/** joined the typecheck, the billing
+       * surface, the cron sweeps, the sealed-credential routes, the public
+       * snapshots, push and the widget queue routes went from 0% to 95–100%, and
+       * every composable plus a third of the component tree gained a suite.
        *
        * The margin below that measurement is
        * deliberate: v8 drifts slightly run to run, and newly added SOURCE dilutes the
@@ -130,10 +131,10 @@ export default defineVitestConfig({
        * build pass — that is the one move that turns a ratchet back into a suggestion.
        */
       thresholds: {
-        statements: 52,
-        branches: 43,
-        functions: 46,
-        lines: 54
+        statements: 65,
+        branches: 56,
+        functions: 60,
+        lines: 67
       }
     }
   }

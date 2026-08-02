@@ -300,6 +300,44 @@ describe('useAgentRun', () => {
       await r.send(agent(), 'hi')
       expect(apiKeyState.whenHydrated).toHaveBeenCalled()
     })
+
+    // …but WAITING is not the same as REQUIRING. whenHydrated reads storage, and it
+    // runs before the user's message is appended: a rejection there meant they tapped
+    // send and nothing whatsoever happened — no bubble, no error, no spinner.
+    it('still sends when the key store fails to hydrate', async () => {
+      apiKeyState.whenHydrated.mockRejectedValueOnce(new Error('IndexedDB unavailable'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const r = await run()
+
+      await expect(r.send(agent(), 'hi')).resolves.toBeUndefined()
+      warn.mockRestore()
+
+      expect(runLoop).toHaveBeenCalled()
+      expect(r.messagesFor('a1')).toHaveLength(2)
+    })
+
+    // The composer is gated on this status, so 'streaming' is a lock. The ~90 lines of
+    // per-turn setup between flipping it and the run's own try had no handler at all:
+    // anything that threw there left the agent locked forever behind an empty bubble.
+    it('never leaves a turn locked in streaming, whatever escapes', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      // A spec the setup cannot digest — stands in for any throw in that window.
+      const broken = agent()
+      Object.defineProperty(broken, 'spec', {
+        get() { throw new TypeError('unreadable spec') }
+      })
+      const r = await run()
+
+      await expect(r.send(broken, 'hi')).resolves.toBeUndefined()
+      warn.mockRestore()
+      err.mockRestore()
+
+      expect(r.statusFor('a1')).toBe('error')
+      const msgs = r.messagesFor('a1')
+      expect(msgs.at(-1)).toMatchObject({ role: 'assistant', error: true })
+      expect(msgs.at(-1)!.content).toBeTruthy()
+    })
   })
 
   describe('timeline', () => {

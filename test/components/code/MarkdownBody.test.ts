@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import MarkdownBody from '~/components/code/MarkdownBody.vue'
 
-const mount = (props: Record<string, unknown>) =>
+const mount = (props: { source: string, active?: boolean }) =>
   mountSuspended(MarkdownBody, { props, global: { stubs: { CodeBlock: true } } })
 
 const codeBlock = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'CodeBlock' })

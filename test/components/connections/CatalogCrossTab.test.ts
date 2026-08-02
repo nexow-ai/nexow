@@ -101,7 +101,8 @@ describe('CatalogCrossTab', () => {
   ])('matches a %i-column host grid', async (gridCols, expected) => {
     const wrapper = await mount({ groups: [group('data', [venue('postgres')])], gridCols })
 
-    expect(wrapper.find('.gap-1\\.5').classes()).toContain(expected)
+    // The heading row shares the gap class; the card container is the last one.
+    expect(wrapper.findAll('.gap-1\\.5').at(-1)!.classes()).toContain(expected)
   })
 
   it('passes the host\'s card layout through', async () => {

@@ -4,7 +4,15 @@ import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 // Control the IndexedDB library layer so the composable's state logic is tested
 // deterministically without a real DB.
 const db = vi.hoisted(() => ({
-  entries: [] as Array<{ id: string; title: string; versions: unknown[]; activeVersionId: string | null; updatedAt: number }>,
+  entries: [] as Array<{
+    id: string
+    title: string
+    versions: unknown[]
+    activeVersionId: string | null
+    updatedAt: number
+    /** Folded in by a dedupe rather than discarded — see mergeLibraryEntryHistory. */
+    chat?: { id: string; role: string; content: string }[]
+  }>,
   records: {} as Record<string, { versions: { id: string; code: string }[]; activeVersionId: string | null; chat?: { id: string; role: string; content: string }[] }>
 }))
 
@@ -22,12 +30,20 @@ vi.mock('~/widgets/db', () => ({
   deleteLibraryEntry: vi.fn(async (id: string) => {
     db.entries = db.entries.filter((x) => x.id !== id)
   }),
+  // A dedupe MERGES into the matched entry rather than discarding what the caller
+  // brought (0111-era fix): the entry filed after a build carries no conversation, so
+  // returning it unchanged destroyed the thread of every widget being closed.
+  mergeLibraryEntryHistory: vi.fn(async (id: string, patch: Record<string, unknown>) => {
+    const e = db.entries.find((x) => x.id === id)
+    if (!e) return
+    if (Array.isArray(patch.chat) && patch.chat.length) e.chat = patch.chat
+  }),
   getWidgetRecord: vi.fn(async (id: string) => db.records[id]),
   deleteWidgetRecord: vi.fn(async () => {}),
   copyThumbnail: vi.fn(async () => {})
 }))
 
-import { deleteWidgetRecord, saveToLibrary } from '~/widgets/db'
+import { deleteWidgetRecord, mergeLibraryEntryHistory, saveToLibrary } from '~/widgets/db'
 
 describe('useWidgetLibrary', () => {
   beforeEach(() => {
@@ -49,9 +65,34 @@ describe('useWidgetLibrary', () => {
     await saveWidgetToLibrary('w1', 'Saved')
     expect(saveToLibrary).toHaveBeenCalledTimes(1)
     expect(library.value.some((e) => e.title === 'Saved')).toBe(true)
-    // Re-saving identical code does not duplicate.
+    // Re-saving identical code does not duplicate — it folds into what is there.
     await saveWidgetToLibrary('w1', 'Saved')
     expect(saveToLibrary).toHaveBeenCalledTimes(1)
+    expect(mergeLibraryEntryHistory).toHaveBeenCalledTimes(1)
+  })
+
+  // THE conversation-loss bug. An entry is filed after every build with no chat on
+  // it; closing the widget then deduped onto that entry and deleted the record, so
+  // the only two copies of the thread went at once.
+  it('folds a closing widget\'s conversation into the entry it dedupes onto', async () => {
+    db.records['w-chat'] = {
+      versions: [{ id: 'v1', code: 'SAME' }],
+      activeVersionId: 'v1',
+      chat: [{ id: 'm1', role: 'user', content: 'build me a chart' }]
+    }
+    const { saveWidgetToLibrary, archiveWidget } = useWidgetLibrary()
+    // The post-build snapshot files the entry…
+    await saveWidgetToLibrary('w-chat', 'Chart')
+    // …and closing the widget archives onto it rather than past it.
+    await archiveWidget({ id: 'w-chat', title: 'Chart' })
+
+    expect(saveToLibrary).toHaveBeenCalledTimes(1)
+    expect(mergeLibraryEntryHistory).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ chat: [{ id: 'm1', role: 'user', content: 'build me a chart' }] })
+    )
+    expect(db.entries[0]!.chat).toHaveLength(1)
+    expect(deleteWidgetRecord).toHaveBeenCalledWith('w-chat')
   })
 
   it('archiveWidget snapshots then deletes the record; empty widgets are just deleted', async () => {

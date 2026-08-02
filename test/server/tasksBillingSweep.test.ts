@@ -1,10 +1,12 @@
 // @vitest-environment node
 //
-// The two cron sweeps that nobody watches: `billing:sweep` (every ~5 min) and
-// `bots:tick` (every minute). Both run unattended on a Cloudflare scheduled
-// invocation, so a regression here is silent — the failure mode is money quietly
-// stuck in `held`, or a fleet of bots that stops firing, and no request ever 500s
-// to tell anyone.
+// `billing:sweep`, the reconciler nobody watches (every ~5 min). It runs unattended
+// on a Cloudflare scheduled invocation, so a regression here is silent — the failure
+// mode is money quietly stuck in `held`, and no request ever 500s to tell anyone.
+//
+// `bots:tick` used to be tested here too. It moved to test/server/tasksBotsTick.test.ts
+// when it grew a claim: the sweep now WRITES (leases, retention deletes), which this
+// read-only stand-in cannot model.
 //
 // Same harness as test/server/vault.test.ts and test/server/devices.test.ts: Nitro
 // auto-imports on globalThis (`defineTask` here), and `serviceRoleClient` replaced
@@ -23,10 +25,7 @@
 //   * job isolation — one failing RPC (or one failing read) must not cost the other
 //     two jobs, and must never throw out of the scheduled invocation;
 //   * the drift check stays a REPORT: it flags a mismatch, refuses to cry wolf on a
-//     capped sample, and never writes;
-//   * bots:tick selects only enabled + due bots, oldest first, bounded, and isolates
-//     a bot that blows up. `runAndPersistBot` is mocked — test/server/botRunner.test.ts
-//     owns what one bot run does.
+//     capped sample, and never writes.
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 
@@ -38,8 +37,7 @@ const db = vi.hoisted(() => ({
   tables: {
     credit_accounts: [] as Row[],
     credit_lots: [] as Row[],
-    credit_holds: [] as Row[],
-    bots: [] as Row[]
+    credit_holds: [] as Row[]
   } as Record<string, Row[]>,
   /** Every operation the task issued, as `op:table` / `rpc:name` — the sweep's
    *  invariant job is read-only, and this is how a stray write gets caught. */
@@ -53,14 +51,6 @@ const db = vi.hoisted(() => ({
   /** table → message: the read rejects (transport-level failure). */
   readThrow: {} as Record<string, string>
 }))
-
-const runBot = vi.hoisted(() =>
-  vi.fn(async (_client: unknown, _row: Record<string, unknown>, _now: number) => ({
-    outcome: { status: 'ok' }
-  }))
-)
-
-vi.mock('~~/server/utils/botRunner', () => ({ runAndPersistBot: runBot }))
 
 vi.mock('~~/server/utils/supabaseService', () => {
   type Filter = { kind: 'eq' | 'gt' | 'lte'; col: string; value: unknown }
@@ -220,25 +210,17 @@ interface SweepSummary {
   invariant?: Invariant
   errors?: string[]
 }
-interface TickSummary {
-  due: number
-  ok: number
-  failed: number
-  error?: string
-}
 interface Task<T> {
   meta: { name: string }
   run: () => Promise<{ result: T }>
 }
 
 let billingSweep: Task<SweepSummary>
-let botsTick: Task<TickSummary>
 
 beforeAll(async () => {
   const g = globalThis as Record<string, unknown>
   g.defineTask = (def: unknown) => def
   billingSweep = (await import('~~/server/tasks/billing/sweep')).default as unknown as Task<SweepSummary>
-  botsTick = (await import('~~/server/tasks/bots/tick')).default as unknown as Task<TickSummary>
 })
 
 // Mirrors INVARIANT_CAP in server/tasks/billing/sweep.ts.
@@ -257,8 +239,6 @@ beforeEach(() => {
   db.rpcError = {}
   db.readError = {}
   db.readThrow = {}
-  runBot.mockReset()
-  runBot.mockResolvedValue({ outcome: { status: 'ok' } })
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
@@ -424,112 +404,5 @@ describe('billing:sweep — drift check', () => {
     expect(result.invariant?.capped).toBe(true)
     expect(result.invariant?.heldDrift).toBe(-INVARIANT_CAP)
     expect(warn).not.toHaveBeenCalled()
-  })
-})
-
-// ---------------------------------------------------------------------------
-
-describe('bots:tick', () => {
-  const NOW_MS = Date.parse(NOW)
-  const at = (offsetMs: number) => new Date(NOW_MS + offsetMs).toISOString()
-
-  function seedBot(id: string, nextRunAt: string, enabled = true) {
-    db.tables.bots!.push({
-      id,
-      user_id: 'user-1',
-      enabled,
-      next_run_at: nextRunAt,
-      schedule: '15m',
-      spec: {},
-      state: {},
-      delivery: ['bus']
-    })
-  }
-
-  const ranIds = () => runBot.mock.calls.map((call) => call[1].id as string)
-
-  beforeEach(() => {
-    vi.useFakeTimers()
-    vi.setSystemTime(NOW_MS)
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it('runs the due, enabled bots — oldest first — and nothing else', async () => {
-    seedBot('recent', at(-60_000))
-    seedBot('overdue', at(-15 * 60_000))
-    seedBot('exactly-now', at(0))
-    seedBot('not-yet', at(60_000))
-    seedBot('paused', at(-60 * 60_000), false)
-
-    const { result } = await botsTick.run()
-
-    // A 15m bot only fires every 15m because of next_run_at; a paused one never does.
-    expect(ranIds()).toEqual(['overdue', 'recent', 'exactly-now'])
-    expect(result).toEqual({ due: 3, ok: 3, failed: 0 })
-    // Each bot is run with the sweep's logical timestamp.
-    expect(runBot).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'overdue' }), NOW_MS)
-  })
-
-  it('does nothing at all when no bot is due', async () => {
-    seedBot('not-yet', at(60_000))
-    seedBot('paused', at(-60_000), false)
-
-    const { result } = await botsTick.run()
-
-    expect(runBot).not.toHaveBeenCalled()
-    expect(result).toEqual({ due: 0, ok: 0, failed: 0 })
-  })
-
-  it('isolates a bot that throws — the rest of the fleet still runs', async () => {
-    seedBot('a', at(-3 * 60_000))
-    seedBot('boom', at(-2 * 60_000))
-    seedBot('c', at(-60_000))
-    runBot.mockImplementation(async (_client, row) => {
-      if (row.id === 'boom') throw new Error('insert into bot_runs failed')
-      return { outcome: { status: 'ok' } }
-    })
-
-    const { result } = await botsTick.run()
-
-    expect(ranIds()).toEqual(['a', 'boom', 'c'])
-    expect(result).toEqual({ due: 3, ok: 2, failed: 1 })
-  })
-
-  it('counts a bot whose processor errored as failed, not as a sweep failure', async () => {
-    seedBot('broken', at(-60_000))
-    seedBot('healthy', at(-30_000))
-    runBot.mockImplementation(async (_client, row) => ({
-      outcome: { status: row.id === 'broken' ? 'error' : 'ok' }
-    }))
-
-    const { result } = await botsTick.run()
-
-    expect(result).toEqual({ due: 2, ok: 1, failed: 1 })
-  })
-
-  it('bounds one sweep, leaving the overflow due for the next minute', async () => {
-    // 60 due bots, oldest first: the batch cap must hold or a backlog blows the
-    // scheduled invocation's CPU budget.
-    for (let i = 0; i < 60; i++) seedBot(`bot-${String(i).padStart(2, '0')}`, at(-(60 - i) * 60_000))
-
-    const { result } = await botsTick.run()
-
-    expect(result).toEqual({ due: 50, ok: 50, failed: 0 })
-    expect(ranIds()).toHaveLength(50)
-    expect(ranIds()[0]).toBe('bot-00')
-    expect(ranIds()).not.toContain('bot-50')
-  })
-
-  it('reports a failed read instead of throwing out of the scheduled invocation', async () => {
-    seedBot('a', at(-60_000))
-    db.readError.bots = 'statement timeout'
-
-    const { result } = await botsTick.run()
-
-    expect(result).toEqual({ due: 0, ok: 0, failed: 0, error: 'statement timeout' })
-    expect(runBot).not.toHaveBeenCalled()
   })
 })

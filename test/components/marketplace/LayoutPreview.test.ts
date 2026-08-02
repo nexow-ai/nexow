@@ -15,7 +15,7 @@ import type { AssetBox } from '~/marketplace/assetTypes'
 const box = (over: Partial<AssetBox> = {}): AssetBox =>
   ({ fx: 0, fy: 0, fw: 0.5, fh: 0.5, ...over }) as AssetBox
 
-const mount = (props: Record<string, unknown>) =>
+const mount = (props: { boxes: AssetBox[], dense?: boolean }) =>
   mountSuspended(LayoutPreview, { props })
 
 const boxes = (w: Awaited<ReturnType<typeof mount>>) => w.findAll('.absolute')

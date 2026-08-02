@@ -12,7 +12,7 @@
 //   * EVENTS FOR OFF-SCREEN CARDS ARE HELD, not dropped. Paging to a listing whose
 //     count ticked ten minutes ago must not show the number the first fetch saw.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ref } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useMarketplaceLive } from '~/composables/marketplace/useMarketplaceLive'
@@ -230,20 +230,27 @@ describe('useMarketplaceLive', () => {
 // in the app, so it is the one table here that genuinely needs a SERVER-side filter —
 // and these counters can go DOWN, so the monotonic rule must not apply to them.
 describe('useMarketplaceLive — likes and comments', () => {
+  // The resubscribe is debounced (typing in the search box rewrites the shelf on every
+  // keystroke). Faking the clock makes that deterministic and stops a pending timer
+  // from one test firing inside the next one.
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
   const listed = (over: Partial<CatalogueAsset> = {}) =>
     asset({ postId: 'post-1', likeCount: 2, commentCount: 1, ...over })
 
-  /** The rebuild is debounced, so the social channel appears a moment after reconcile. */
-  async function settle(live: { reconcile: () => void }) {
-    live.reconcile()
-    await vi.waitFor(() => expect(handlers.has('UPDATE:profile_posts')).toBe(true))
+  /** Start, and let the debounced social subscription land. */
+  function live(rows: () => CatalogueAsset[]) {
+    const l = useMarketplaceLive(rows)
+    l.start()
+    l.reconcile()
+    vi.advanceTimersByTime(1600)
+    return l
   }
 
-  it('moves a card’s likes and comments when its post is interacted with', async () => {
+  it('moves a card’s likes and comments when its post is interacted with', () => {
     const rows = ref<CatalogueAsset[]>([listed()])
-    const live = useMarketplaceLive(() => rows.value)
-    live.start()
-    await settle(live)
+    live(() => rows.value)
 
     emitPostUpdate({ id: 'post-1', like_count: 9, comment_count: 4 })
 
@@ -252,11 +259,9 @@ describe('useMarketplaceLive — likes and comments', () => {
   })
 
   // Somebody unliking is not an out-of-order delivery — it is the news.
-  it('lets a like count FALL, unlike installs and views', async () => {
+  it('lets a like count FALL, unlike installs and views', () => {
     const rows = ref<CatalogueAsset[]>([listed({ likeCount: 9 })])
-    const live = useMarketplaceLive(() => rows.value)
-    live.start()
-    await settle(live)
+    live(() => rows.value)
 
     emitPostUpdate({ id: 'post-1', like_count: 8 })
 
@@ -266,40 +271,66 @@ describe('useMarketplaceLive — likes and comments', () => {
   // The post counts every install the widget ever had, including pre-marketplace feed
   // imports; the card is showing this LISTING's installs. Crossing them would make the
   // card disagree with its own listing page.
-  it('never takes install counts from the post', async () => {
+  it('never takes install counts from the post', () => {
     const rows = ref<CatalogueAsset[]>([listed({ installCount: 4 })])
-    const live = useMarketplaceLive(() => rows.value)
-    live.start()
-    await settle(live)
+    live(() => rows.value)
 
     emitPostUpdate({ id: 'post-1', like_count: 3, install_count: 900 })
 
     expect(rows.value[0]!.installCount).toBe(4)
   })
 
-  it('narrows the subscription to the posts actually on the shelf', async () => {
+  it('leaves a card whose post is not the one that changed alone', () => {
     const rows = ref<CatalogueAsset[]>([listed(), listed({ assetId: 'asset-2', postId: 'post-2' })])
-    const live = useMarketplaceLive(() => rows.value)
-    live.start()
-    await settle(live)
+    live(() => rows.value)
+
+    emitPostUpdate({ id: 'post-2', like_count: 40 })
+
+    expect(rows.value[0]!.likeCount).toBe(2)
+    expect(rows.value[1]!.likeCount).toBe(40)
+  })
+
+  // profile_posts carries every like in the app — this is the one subscription here
+  // that has to be narrowed at the server rather than in the handler.
+  it('narrows the subscription to the posts actually on the shelf', () => {
+    const rows = ref<CatalogueAsset[]>([listed(), listed({ assetId: 'asset-2', postId: 'post-2' })])
+    live(() => rows.value)
 
     expect(filters.at(-1)).toBe('id=in.(post-1,post-2)')
   })
 
-  it('does not open a social channel for a shelf whose listings have no posts', async () => {
-    const rows = ref<CatalogueAsset[]>([asset({ postId: null })])
-    const live = useMarketplaceLive(() => rows.value)
-    live.start()
-    live.reconcile()
-    await vi.waitFor(() => expect(opened).toEqual(['marketplace-shelf']))
+  it('does not churn the socket when the same shelf reconciles again', () => {
+    const rows = ref<CatalogueAsset[]>([listed()])
+    const l = live(() => rows.value)
+
+    l.reconcile()
+    vi.advanceTimersByTime(1600)
+
+    expect(opened).toEqual(['marketplace-shelf', opened[1]])
+    expect(opened).toHaveLength(2)
   })
 
-  it('takes both channels down together', async () => {
+  it('resubscribes when the shelf pages to different listings', () => {
     const rows = ref<CatalogueAsset[]>([listed()])
-    const live = useMarketplaceLive(() => rows.value)
-    live.start()
-    await settle(live)
-    live.stop()
+    const l = live(() => rows.value)
+
+    rows.value = [listed({ assetId: 'asset-3', postId: 'post-3' })]
+    l.reconcile()
+    vi.advanceTimersByTime(1600)
+
+    expect(filters.at(-1)).toBe('id=in.(post-3)')
+  })
+
+  it('opens no social channel for a shelf whose listings have no posts', () => {
+    const rows = ref<CatalogueAsset[]>([asset({ postId: null })])
+    live(() => rows.value)
+
+    expect(opened).toEqual(['marketplace-shelf'])
+  })
+
+  it('takes both channels down together', () => {
+    const rows = ref<CatalogueAsset[]>([listed()])
+    live(() => rows.value).stop()
 
     expect(removed).toHaveLength(2)
     expect(removed).toContain('marketplace-shelf')

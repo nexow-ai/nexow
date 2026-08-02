@@ -103,8 +103,10 @@ describe('Insert web — dialog through to a widget on the screen', () => {
     expect(record).toBeTruthy()
     const active = record!.versions.find((v) => v.id === record!.activeVersionId)
     expect(active?.code).toContain('ctx.embed.web(')
-    // The bare host the person typed, promoted to https by the dialog.
-    expect(active?.code).toContain('"https://example.com"')
+    // The bare host the person typed, promoted to https by the dialog and then put
+    // through `new URL()` by the embed gate — hence the trailing slash. Asserting the
+    // normalised form on purpose: it is what actually gets embedded.
+    expect(active?.code).toContain('"https://example.com/"')
 
     await vi.waitFor(() => expect(useInsertWebModal().open.value).toBe(false))
   })
