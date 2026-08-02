@@ -55,6 +55,10 @@ vi.mock('~/utils/notify', async (importOriginal) => ({
 // The dropdown portals its panel to <body> and only mounts it once opened;
 // rendering the item groups inline is what lets this suite assert WHICH actions
 // each view offers, which is the part that differs per kind.
+//
+// The contact-tag controls are stubbed to markers: their own suites cover what
+// they render, and left real their tag list would land in `.menu-item` too and
+// drown the row actions this suite is about.
 const stubs = {
   UDropdownMenu: {
     props: ['items'],
@@ -67,6 +71,14 @@ const stubs = {
         @click="item.onSelect()"
       >{{ item.label }}</button>
     </div>`
+  },
+  CommunityContactTagMenu: {
+    props: ['contactId', 'isContact'],
+    template: '<span class="tag-menu" :data-contact="contactId" :data-can-tag="String(isContact)" />'
+  },
+  CommunityContactTagChips: {
+    props: ['contactId'],
+    template: '<span class="tag-chips" :data-contact="contactId" />'
   }
 }
 
@@ -193,6 +205,32 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
     await wrapper.find('.menu-item[data-label="Block"]').trigger('click')
     expect(block).toHaveBeenCalledTimes(1)
     expect(block.mock.calls[0]![0]!.id).toBe('p1')
+  })
+
+  it('offers tagging on mutual rows only, and never on a blocked one', async () => {
+    // A contact IS a mutual follow, so the Contacts view is all-enabled.
+    contacts.value = [person()]
+    let wrapper = await mount('contacts')
+    expect(wrapper.find('.tag-menu').attributes()).toMatchObject({
+      'data-contact': 'p1',
+      'data-can-tag': 'true'
+    })
+
+    // The same control stays visible on a one-way row but disabled — that is
+    // where the "connect first" rule is easiest to learn.
+    following.value = [person({ followsViewer: false })]
+    wrapper = await mount('following')
+    expect(wrapper.find('.tag-menu').attributes('data-can-tag')).toBe('false')
+
+    // A follower you follow back is a contact seen from the other side.
+    followers.value = [person({ followedByViewer: true, followsViewer: true })]
+    wrapper = await mount('followers')
+    expect(wrapper.find('.tag-menu').attributes('data-can-tag')).toBe('true')
+
+    blocked.value = [person({ followsViewer: false, followedByViewer: false })]
+    wrapper = await mount('blocked')
+    expect(wrapper.find('.tag-menu').exists()).toBe(false)
+    expect(wrapper.find('.tag-chips').exists()).toBe(false)
   })
 
   it('reduces the Blocked view to a single way out', async () => {
