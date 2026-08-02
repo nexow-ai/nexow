@@ -574,17 +574,7 @@ describe('POST /api/contact — rejection', () => {
   })
 })
 
-describe('GET /api/health', () => {
-  it('has no handler at all — the uptime probe answers 500 (SOURCE DEFECT)', async () => {
-    // server/api/health.get.ts is zero bytes. Nitro still registers the route, and both
-    // server/middleware/1.ipblock.ts and `guardScope` deliberately exempt /api/health as
-    // the uptime probe — so the one URL an external monitor watches is the one that
-    // cannot answer. There is no statement to exercise, so this is a canary, not a test
-    // of behaviour: when the handler lands, DELETE this and assert what it returns.
-    const mod = await import('~~/server/api/health.get')
-    expect(
-      (mod as { default?: unknown }).default,
-      'health.get.ts now has a handler — replace this canary with real assertions on it'
-    ).toBeUndefined()
-  })
-})
+// The canary that used to live here — asserting health.get.ts was zero bytes and
+// therefore 500ing every probe — has done its job: the handler landed, so per its
+// own instructions it is gone. Real assertions on what the route returns are in
+// test/server/health.get.test.ts.
