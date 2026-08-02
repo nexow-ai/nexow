@@ -6,10 +6,11 @@
 // The client calls this on teardown and whenever the widget is pointed at a
 // different URL.
 //
-// Best-effort by contract: it always answers 200 with whether the provider was
-// actually asked. A failed hang-up is not something the user can act on, the
+// Best-effort by contract: it always answers 200 with whether the provider actually
+// confirmed the release. A failed hang-up is not something the user can act on, the
 // session timeout is the backstop, and turning teardown into an error path would
-// only produce noise while a widget is being destroyed.
+// only produce noise while a widget is being destroyed. The one thing it does still
+// refuse is a session id that isn't one — the id is interpolated into a provider URL.
 
 import { defineEventHandler, readBody, setResponseHeader } from 'h3'
 import { releaseRemoteBrowser } from '../../../utils/webEmbeds'

@@ -48,7 +48,9 @@ export function webWidgetTitle(url: string, title?: string): string {
  * fails here at the keyboard rather than three layers down at render time.
  */
 export function resolveWebWidget(input: WebWidgetInput): WebWidgetSpec {
-  const media = resolveWebEmbed(input.url, { title: input.title ?? '' })
+  // Called for the URL and the validation, not the title: the embed's own fallback
+  // is the raw hostname, and a widget header wants the bare one.
+  const media = resolveWebEmbed(input.url)
   const title = webWidgetTitle(media.url, input.title)
   return {
     url: media.url,

@@ -291,11 +291,18 @@ function openBrowserbaseConnector(): void {
   selectedVenueId.value = 'browserbase'
 }
 
-/** Turn a route failure into something the panel can say. 402 means the client's
- *  idea of the plan is staler than the server's (a lapse that hasn't reached the
- *  balance endpoint yet) — say what it costs rather than echoing an HTTP error. */
-function embedErrorMessage(err: unknown): string {
-  if (err instanceof EmbedRouteError && err.status === 402) return upgradeRequirement.value
+/**
+ * A 402 here means the client's idea of the plan is staler than the server's — a
+ * lapse that hasn't reached /api/billing/balance yet. It is not a failure of the
+ * tool, so it is recorded as an ACCESS problem: the panel then says what the rung
+ * costs instead of "the server couldn't load this site", and doesn't offer the next
+ * rung down as if this one had been tried and failed.
+ */
+function isPlanRefusal(err: unknown): boolean {
+  return err instanceof EmbedRouteError && err.status === 402
+}
+
+function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
@@ -311,7 +318,8 @@ async function useServerService(): Promise<void> {
     if (!res.html) throw new Error('Server service returned an empty preview')
     serverHtml.value = res.html
   } catch (err) {
-    serverError.value = embedErrorMessage(err)
+    if (isPlanRefusal(err)) accessError.value = upgradeRequirement.value
+    else serverError.value = errorText(err)
   } finally {
     serverLoading.value = false
   }
@@ -359,8 +367,10 @@ async function useRemoteBrowser(): Promise<void> {
       needsOwnKey.value = true
       remoteError.value = browserbaseRequirement.value
       if (!browserbase) openBrowserbaseConnector()
+    } else if (isPlanRefusal(err)) {
+      accessError.value = upgradeRequirement.value
     } else {
-      remoteError.value = embedErrorMessage(err)
+      remoteError.value = errorText(err)
     }
   } finally {
     remoteLoading.value = false

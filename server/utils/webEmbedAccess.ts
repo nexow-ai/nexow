@@ -1,5 +1,5 @@
 // Who may use which rung of the web-embed ladder, and whose Browserbase key pays
-// for it. Shared by the three /api/embeds/web routes so the answer can't drift
+// for it. Shared by the /api/embeds/web routes so the answer can't drift
 // between them.
 //
 // Two jobs:

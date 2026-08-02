@@ -10,9 +10,10 @@ Two doors lead here:
 - **Insert web page** — the header toolbar's globe button and the canvas right-click
   menu, both opening `UiInsertWebModal`. The context menu passes the pointer position
   so the box lands where you clicked; the toolbar lets the layout pick a free slot.
-- **`ctx.embed.web({ url })`** — widget code asking for a page directly. The AI-bypass
-  fast path in `useWidgetAI` also writes this call when a prompt is just a URL, so
-  typing a new address into an existing web element's composer re-points it for free.
+- **`ctx.embed.web({ url })`** — widget code asking for a page directly. `useWidgetAI`
+  writes this call itself, without calling the model, when a prompt is an action word
+  plus an `https://` URL (`simpleWebEmbedRequest`) — so typing a new address into an
+  existing web element's composer re-points it for free, costing no credits.
 
 Both end in the same place: `app/components/widgets/MediaEmbed.vue`.
 

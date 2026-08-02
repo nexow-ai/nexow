@@ -11,12 +11,15 @@
 // bearing for cost. What it is load-bearing for is honesty: never show someone a
 // button that will 402, and never make a lock a dead end.
 
-import { computed, type Ref } from 'vue'
-import type { AppearanceTier } from '~/billing/entitlements'
+import { computed } from 'vue'
+import { useI18n } from '#imports'
 import { webEmbedEntitled, webEmbedTier, type WebEmbedFeature } from '~/billing/webEmbedTiers'
 
 export function useWebEmbedAccess() {
-  const { t } = useI18n()
+  // Global scope: callers are components and other composables with no i18n block of
+  // their own, and a local scope there would resolve nothing (the convention shared
+  // with useCanvasLink / usePanelBehaviorMenuItems).
+  const { t } = useI18n({ useScope: 'global' })
   const { tier, promptUpgrade } = usePremiumUi()
 
   function allows(feature: WebEmbedFeature): boolean {
@@ -39,17 +42,7 @@ export function useWebEmbedAccess() {
     return t('widget.web.tierRequired', { tier: planName(feature) })
   }
 
-  /** Gate an action: true to proceed, or false having already opened the plans
-   *  page. Every refusal offers the way forward — see components/themes/TierGate.vue. */
-  function requireTier(feature: WebEmbedFeature): boolean {
-    if (allows(feature)) return true
-    promptUpgrade()
-    return false
-  }
-
   return {
-    /** The account's tier today; `readonly`, written only by the balance fetch. */
-    tier: tier as Readonly<Ref<AppearanceTier>>,
     /** Put a web element on the canvas at all, and use `ctx.embed.web`. */
     canInsert: computed(() => allows('insert')),
     /** Sanitised static-HTML fallback for a site that refuses to be framed. */
@@ -60,7 +53,7 @@ export function useWebEmbedAccess() {
     planName,
     lockedHint,
     lockedMessage,
-    requireTier,
+    /** Open the plans page. Paired with every refusal, never used alone. */
     promptUpgrade
   }
 }

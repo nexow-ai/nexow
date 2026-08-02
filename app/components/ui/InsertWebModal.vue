@@ -29,12 +29,13 @@ watch(open, (isOpen) => {
 })
 
 /** Type "example.com" and mean it. A bare host is what people write; https is what
- *  the embed gate requires, so fill it in rather than refusing over a prefix. A
- *  typed scheme is left alone — including http, which is then honestly rejected. */
+ *  the embed gate requires, so fill it in rather than refusing over a missing prefix.
+ *  An explicit `scheme://` is left alone — including `http://`, which is then rejected
+ *  by name instead of being silently upgraded to a page the user didn't ask for. */
 function normalizeTyped(raw: string): string {
   const text = raw.trim()
   if (!text) return ''
-  return /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`
 }
 
 async function submit(): Promise<void> {
