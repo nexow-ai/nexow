@@ -285,9 +285,11 @@ watch([filter, query], () => {
 </script>
 
 <template>
-  <div class="badge-grid flex flex-col gap-3" @keydown.esc="expandedId = null">
+  <!-- @container, not viewport breakpoints: this wall lives in a ~320px side
+       panel on a 1500px screen, and `lg:` would give it three columns there. -->
+  <div class="badge-grid @container flex flex-col gap-3" @keydown.esc="expandedId = null">
     <!-- Filter + search -->
-    <div class="flex items-center gap-1.5">
+    <div class="flex flex-wrap items-center gap-1.5">
       <UiSegmentedControl
         :model-value="filter"
         :items="filterItems"
@@ -298,7 +300,7 @@ watch([filter, query], () => {
         v-model="query"
         size="xs"
         icon="i-lucide-search"
-        class="ms-auto w-32 min-w-0 flex-1 sm:max-w-44"
+        class="ms-auto min-w-28 flex-1 @md:max-w-44"
         :placeholder="t('account.reputation.grid.search')"
         :aria-label="t('account.reputation.grid.search')"
       />
@@ -331,12 +333,12 @@ watch([filter, query], () => {
           </span>
         </div>
 
-        <ul class="grid list-none grid-cols-2 gap-2 p-0 lg:grid-cols-3">
+        <ul class="grid list-none grid-cols-2 gap-2 p-0 @lg:grid-cols-3 @3xl:grid-cols-4">
           <li
             v-for="(card, index) in section.cards"
             :key="card.id"
             class="badge-cell flex"
-            :class="expandedId === card.id ? 'col-span-2 lg:col-span-3' : ''"
+            :class="expandedId === card.id ? 'col-span-full' : ''"
             :style="{ '--d': `${Math.min(index, 12) * 40}ms` }"
           >
             <div
@@ -431,7 +433,7 @@ watch([filter, query], () => {
                   </span>
                 </p>
 
-                <div class="grid gap-2 sm:grid-cols-2">
+                <div class="grid gap-2 @lg:grid-cols-2">
                   <section class="rounded-lg border border-default bg-elevated/25 px-2.5 py-2 text-start">
                     <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-dimmed">
                       {{ t('account.reputation.badgeModal.what') }}
@@ -446,7 +448,7 @@ watch([filter, query], () => {
                       {{ t(`account.reputation.achievements.${card.id}.why`) }}
                     </p>
                   </section>
-                  <section class="rounded-lg border border-default bg-elevated/25 px-2.5 py-2 text-start sm:col-span-2">
+                  <section class="rounded-lg border border-default bg-elevated/25 px-2.5 py-2 text-start @lg:col-span-2">
                     <p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-dimmed">
                       {{ card.earned
                         ? t('account.reputation.badgeModal.how')

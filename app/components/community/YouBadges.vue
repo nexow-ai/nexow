@@ -44,7 +44,7 @@ const earnedTotal = computed(() => {
     </div>
 
     <template v-else-if="summary">
-      <AccountReputationLevelCard :summary="summary">
+      <AccountReputationLevelCard :summary="summary" class="shrink-0">
         <template #actions>
           <UTooltip :text="t('account.reputation.timeline.title')">
             <UButton
@@ -60,11 +60,13 @@ const earnedTotal = computed(() => {
         </template>
       </AccountReputationLevelCard>
 
-      <p v-if="!earnedTotal" class="px-1 text-[11px] leading-snug text-dimmed">
+      <p v-if="!earnedTotal" class="shrink-0 px-1 text-[11px] leading-snug text-dimmed">
         {{ t('account.reputation.hint') }}
       </p>
 
-      <AccountBadgeGrid :summary="summary" />
+      <!-- shrink-0: in a scrolling flex column the wall must keep its natural
+           height, not be squeezed to fit the panel. -->
+      <AccountBadgeGrid :summary="summary" class="shrink-0" />
     </template>
   </div>
 </template>
