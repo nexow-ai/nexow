@@ -9,7 +9,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useSecurityCenter } from '~/composables/account/useSecurityCenter'
-import { DEFAULT_SECURITY_POLICY, type SecurityOverviewResponse } from '~/utils/security/securityContract'
+import {
+  DEFAULT_SECURITY_POLICY,
+  type SecurityEventRecord,
+  type SecurityOverviewResponse
+} from '~/utils/security/securityContract'
 
 type Handler = (payload: Record<string, unknown>) => void
 
@@ -96,9 +100,27 @@ function overview(over: Partial<SecurityOverviewResponse> = {}): SecurityOvervie
     recovery: { remaining: 8, total: 10, createdAt: '2026-07-01T00:00:00.000Z' },
     tier: 'supporter',
     ...over
-  } as SecurityOverviewResponse
+  }
 }
 
+/** The mapped record the overview endpoint returns. */
+function event(over: Partial<SecurityEventRecord> = {}): SecurityEventRecord {
+  return {
+    id: 'e1',
+    occurredAt: '2026-08-01T10:00:00.000Z',
+    kind: 'new_device',
+    severity: 'warning',
+    ip: '1.2.3.4',
+    city: 'Madrid',
+    country: 'Spain',
+    countryCode: 'ES',
+    subject: null,
+    deviceId: 'd1',
+    ...over
+  }
+}
+
+/** The raw row realtime delivers (snake_case, straight off the table). */
 function eventRow(over: Record<string, unknown> = {}) {
   return {
     id: 'e1',
@@ -136,9 +158,9 @@ describe('useSecurityCenter', () => {
     it('adopts the whole overview', async () => {
       fetchMock.mockResolvedValue(overview({
         policy: { alertsEnabled: false, allowedCountries: ['ES', 'PT'], requireMfaForVault: true },
-        events: [{ id: 'e1', occurredAt: '2026-08-01T10:00:00.000Z', kind: 'sign_in', severity: 'info' }],
+        events: [event()],
         tier: 'sponsor'
-      } as Partial<SecurityOverviewResponse>))
+      }))
       const s = useSecurityCenter()
 
       await s.load()
