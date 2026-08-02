@@ -164,6 +164,14 @@ function codeChannel(raw: string): string {
   return drainActivity(raw).text
 }
 
+/** The other half of the wire: the activity records themselves, in order. The
+ *  terminal `done` / `error` records ride here too — they are how a stream says how
+ *  it ENDED, which is the only thing that distinguishes a finished turn from a
+ *  connection that died before the model said a word. */
+function records(raw: string) {
+  return drainActivity(raw).events
+}
+
 const fakeEvent = () => ({}) as unknown
 
 describe('POST /api/widgets/generate', () => {
@@ -350,14 +358,33 @@ describe('POST /api/widgets/generate', () => {
     expect(streamState.ctorArgs).toMatchObject({ apiKey: 'sk-env-key' })
   })
 
-  it('surfaces an Anthropic failure as a stream error', async () => {
+  it('surfaces an Anthropic failure as a terminal error record, not a truncated stream', async () => {
+    // The route answered 200 the moment it opened this stream, so its status is spent.
+    // Erroring the stream here reported NOTHING to the browser — it just stopped the
+    // body, and a body that stops with zero bytes is indistinguishable from a
+    // successful empty generation. That is exactly how an overloaded upstream became a
+    // blank assistant bubble with no error and no Retry. The failure has to be ON the
+    // wire, and the stream then has to close normally so the frame is delivered.
     streamFn.mockImplementationOnce(() => ({
       on() {
         return this
       },
       finalMessage: () => Promise.reject(new Error('upstream boom'))
     }))
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const result = await handler(fakeEvent())
-    await expect(drain(result)).rejects.toThrow('upstream boom')
+    const raw = await drain(result)
+    spy.mockRestore()
+
+    expect(records(raw)).toContainEqual({ t: 'error', status: 500, message: 'upstream boom' })
+    // …and never the clean-finish marker, which is what tells the client it can trust
+    // an empty body.
+    expect(records(raw)).not.toContainEqual({ t: 'done' })
+  })
+
+  it('marks a successful stream done, so an empty one is provably a broken one', async () => {
+    streamState.deltas = ['export async function render() {}']
+    const raw = await drain(await handler(fakeEvent()))
+    expect(records(raw).at(-1)).toEqual({ t: 'done' })
   })
 })

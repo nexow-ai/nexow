@@ -63,7 +63,14 @@ export function aiErrorFrame(err: unknown, route: string): AiErrorFrame {
     return { status: 503, code: AI_PROVIDER_UNAVAILABLE }
   }
 
-  if (status === 429) return { status: 429, code: AI_PROVIDER_RATE_LIMITED }
+  // Logged like the rest: a shared operator key hitting Anthropic's per-minute limits
+  // is one of the FASTEST ways a turn can die (a few hundred ms), and until the
+  // failure had a channel to travel on it reached the user as nothing at all. The
+  // operator needs to be able to see it in the logs to raise the limit.
+  if (status === 429) {
+    console.error(`[ai] ${route}: upstream rate-limited the operator key (429). No user credits were charged.`)
+    return { status: 429, code: AI_PROVIDER_RATE_LIMITED }
+  }
 
   // 5xx (including 529 "overloaded") — transient on the provider's side.
   if (status >= 500) {

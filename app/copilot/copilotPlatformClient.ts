@@ -19,6 +19,7 @@ import {
   aiErrorFromFrame,
   aiTransportError
 } from '~/codegen/credits'
+import { stallGuarded } from '~/codegen/streamWatchdog'
 import type { AnthropicLike } from './copilotAgentLoop'
 
 const ENDPOINT = '/api/copilot/stream'
@@ -67,7 +68,10 @@ export function createPlatformAnthropic(endpoint: string = ENDPOINT): AnthropicL
             throw await aiTransportError(res, 'Copilot request failed')
           }
 
-          const reader = res.body.getReader()
+          // Stall-guarded: a black-holed connection never closes and never errors, so an
+          // unguarded read() would hang forever — leaving the conversation permanently
+          // 'streaming' and its composer locked (see codegen/streamWatchdog.ts).
+          const reader = stallGuarded(res.body.getReader())
           const decoder = new TextDecoder()
           let buf = ''
           const handle = function* (raw: string): Generator<Record<string, unknown>> {

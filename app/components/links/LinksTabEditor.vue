@@ -22,6 +22,23 @@ const links = useLinks()
 const { generating, streamedCode, error } = links
 const linkLogs = useLinkLogs()
 
+// The AI layer's typed failures carry a machine CODE as their message
+// (see ~/codegen/credits) — printing it verbatim, as this did, showed the user
+// "ai_unavailable" and left them to guess. Translate the ones that mean something
+// specific; anything else is a real diagnostic and keeps its detail.
+const AI_ERROR_KEYS: Record<string, string> = {
+  ai_unavailable: 'links.aiUnavailable',
+  ai_stream_interrupted: 'links.aiInterrupted',
+  insufficient_credits: 'links.needCredits',
+  auth_required: 'links.needAuth'
+}
+const errorText = computed(() => {
+  const raw = error.value
+  if (!raw) return ''
+  const key = AI_ERROR_KEYS[raw]
+  return key ? t(key) : raw
+})
+
 const titleById = computed(() => {
   const m = new Map<string, string>()
   for (const w of props.siblings) m.set(w.id, w.title)
@@ -207,7 +224,7 @@ function onCancelCode() {
       />
     </div>
 
-    <p v-if="error" class="shrink-0 text-xs text-error">{{ error }}</p>
+    <p v-if="errorText" class="shrink-0 text-xs text-error">{{ errorText }}</p>
 
     <!-- Live stream while generating (busy also covers the title step). -->
     <div v-if="busy" class="min-h-40 flex-1 overflow-auto">

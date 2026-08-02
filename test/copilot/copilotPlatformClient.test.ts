@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
-import { InsufficientCreditsError, AuthRequiredError, AiUnavailableError } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AiUnavailableError,
+  AuthRequiredError,
+  InsufficientCreditsError
+} from '~/codegen/credits'
 
 /** Serialize a list of frames as the NDJSON the server route emits. */
 function ndjson(frames: unknown[]): string {
@@ -124,5 +129,57 @@ describe('createPlatformAnthropic', () => {
     expect(got).toHaveLength(1)
     expect(got[0]!.delta.text).toBe('A')
     expect(((await stream.finalMessage()) as { stop_reason: string }).stop_reason).toBe('end_turn')
+  })
+
+  // ─────────────── how the stream ENDED (the silent-failure class) ───────────────
+  //
+  // The route answers 200 the instant it opens its stream, so every failure after
+  // that point arrives as a 200 whose body is short — not as a status. This adapter
+  // used to resolve exactly that case as `{ content: [], stop_reason: 'end_turn' }`,
+  // so an upstream outage reached the Copilot as a successful EMPTY answer: a blank
+  // block, no error, no Retry, and the panel apparently just broken.
+
+  it('re-types an in-band __error frame, so a post-header outage is not a blank answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response(
+      ndjson([{ type: '__error', status: 503, code: 'ai_provider_unavailable' }]),
+      { status: 200 }
+    )))
+    const stream = createPlatformAnthropic().messages.stream({ messages: [] })
+    let caught: unknown
+    try { await drain(stream) } catch (e) { caught = e }
+    expect(caught).toBeInstanceOf(AiUnavailableError)
+    expect((caught as Error).message).not.toMatch(/credit balance/i)
+  })
+
+  it('re-types an in-band rate limit the same way a 429 response is typed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response(
+      ndjson([{ type: '__error', status: 429, code: 'ai_provider_rate_limited' }]),
+      { status: 200 }
+    )))
+    const stream = createPlatformAnthropic().messages.stream({ messages: [] })
+    let caught: unknown
+    try { await drain(stream) } catch (e) { caught = e }
+    expect((caught as AiUnavailableError).rateLimited).toBe(true)
+  })
+
+  it('throws when the stream ends without __final — a truncated turn is not an empty one', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response(
+      ndjson([{ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'half' } }]),
+      { status: 200 }
+    )))
+    const stream = createPlatformAnthropic().messages.stream({ messages: [] })
+    await expect(drain(stream)).rejects.toBeInstanceOf(AiStreamInterruptedError)
+  })
+
+  it('throws on a completely empty 200 body — the exact shape of the silent break', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response('', { status: 200 })))
+    const stream = createPlatformAnthropic().messages.stream({ messages: [] })
+    await expect(drain(stream)).rejects.toBeInstanceOf(AiStreamInterruptedError)
+  })
+
+  it('refuses to invent a final message when finalMessage() is asked without draining', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => new Response('', { status: 200 })))
+    const stream = createPlatformAnthropic().messages.stream({ messages: [] })
+    await expect(stream.finalMessage()).rejects.toBeInstanceOf(AiStreamInterruptedError)
   })
 })

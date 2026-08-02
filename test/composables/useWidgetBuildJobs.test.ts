@@ -46,6 +46,11 @@ function flush() {
   return new Promise((r) => setTimeout(r))
 }
 
+/** A job row the server touched just now. Fixtures MUST be fresh: the mirror drops
+ *  rows nothing has touched for STALE_BUILD_MS, because a job stuck 'running' locks
+ *  the widget's composer and would otherwise do so forever. */
+const fresh = () => new Date().toISOString()
+
 describe('useWidgetBuildJobs', () => {
   beforeEach(() => {
     // Tear down the module-level channel binding a previous test left behind.
@@ -70,7 +75,7 @@ describe('useWidgetBuildJobs', () => {
 
   it('start queries active jobs filtered on the user and mirrors them by widget id', async () => {
     state.rows = [
-      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: '2026-07-01T00:00:00Z' }
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: fresh() }
     ]
     const { start, builds } = useWidgetBuildJobs()
     start('user-1')
@@ -103,7 +108,7 @@ describe('useWidgetBuildJobs', () => {
 
   it('stop tears the channel down and clears the mirror', async () => {
     state.rows = [
-      { id: 'job-1', widget_id: 'w-1', status: 'queued', phase: null, updated_at: '2026-07-01T00:00:00Z' }
+      { id: 'job-1', widget_id: 'w-1', status: 'queued', phase: null, updated_at: fresh() }
     ]
     const { start, stop, builds } = useWidgetBuildJobs()
     start('user-1')
@@ -112,5 +117,43 @@ describe('useWidgetBuildJobs', () => {
     stop()
     expect(client.removeChannel).toHaveBeenCalled()
     expect(builds.value).toEqual({})
+  })
+
+  // A mirrored job LOCKS the widget: send() no-ops while one is present. Nothing but a
+  // server-side write ever clears the row, so a sweep that stops claiming (the
+  // PostgREST `.or()`-on-UPDATE incident did exactly that) used to strand the build
+  // 'running' forever — the panel showed "building in the background" and the user
+  // could never type into their own widget again.
+  it('ignores a job nothing has touched in a very long time, so the widget unlocks', async () => {
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: '2026-07-01T00:00:00Z' }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toBeUndefined()
+  })
+
+  it('still trusts a job touched recently — the cutoff must not cancel live builds', async () => {
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: new Date(Date.now() - 60_000).toISOString() },
+      { id: 'job-2', widget_id: 'w-2', status: 'queued', phase: null, updated_at: fresh() }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(Object.keys(builds.value).sort()).toEqual(['w-1', 'w-2'])
+  })
+
+  it('keeps a row whose timestamp is unparseable rather than silently dropping the build', async () => {
+    // Erring the other way would cancel the lock on a build that IS running, letting
+    // the user start (and pay for) a second turn beside it.
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: null, updated_at: 'not a date' }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1' })
   })
 })

@@ -89,6 +89,7 @@
       "refused": "El sistema de seguridad del modelo rechazó esta petición. Prueba a reformularla.",
       "error": "La ejecución falló: {msg}",
       "needAuthInline": "Inicia sesión para ejecutar agentes con créditos de la plataforma, o añade tu propia clave de Anthropic en Ajustes → General.",
+      "aiUnavailableInline": "El servicio de IA no está disponible temporalmente — esto es cosa nuestra, no de tus créditos (no se te ha cobrado). Inténtalo de nuevo en un momento, o cambia a tu propia clave de Anthropic en Ajustes → General.",
       "stepSearch": "web.search",
       "stepResults": "{n} resultados"
     },

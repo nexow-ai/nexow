@@ -540,8 +540,18 @@ export function useCopilot() {
     // another thread mid-run, this one keeps streaming into its own transcript.
     const session = activeSession()
 
-    await whenHydrated()
-    await ensurePlatformAiWhenSignedIn()
+    // Pre-flight, tolerated rather than required. Both read storage — the second also
+    // re-reads the account vault — so on a flaky connection either can reject, and a
+    // rejection HERE happened before the user's message was appended: they tapped send
+    // and nothing whatsoever occurred. No bubble, no error, no spinner, their text gone
+    // from the composer. Whatever these two would have refreshed is already in memory
+    // from boot, so the turn goes out on that.
+    try {
+      await whenHydrated()
+      await ensurePlatformAiWhenSignedIn()
+    } catch (err) {
+      console.warn('[nexow] copilot AI-mode pre-flight failed — sending with the loaded settings', err)
+    }
 
     const parts: CopilotPart[] = [
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
@@ -586,9 +596,6 @@ export function useCopilot() {
     // first message — even if it's still building when the user walks away from it.
     void persistSession(session)
 
-    const history = buildHistory(session.messages.value.filter((m) => m.id !== assistantMsg.id))
-    const { onEvent, onProgress } = makeEventSink(session, assistantMsg.id)
-
     const controller = new AbortController()
     session.controller = controller
     markRunning(session.id)
@@ -609,6 +616,13 @@ export function useCopilot() {
     }
 
     try {
+      // INSIDE the try on purpose. Both used to run after `status = 'streaming'` and
+      // before it, so a throw from either (buildHistory walks every prior turn's
+      // content, including attachments) escaped send() with the session pinned to
+      // 'streaming' and the assistant message pinned to 'running' — a Copilot frozen
+      // mid-thought with nothing on screen to explain it and no way back but a reload.
+      const history = buildHistory(session.messages.value.filter((m) => m.id !== assistantMsg.id))
+      const { onEvent, onProgress } = makeEventSink(session, assistantMsg.id)
       // Private mode → browser-direct with the user's key; platform mode → the
       // credit-gated Nexow proxy adapter. Both satisfy the same loop client contract.
       const client = mode.value === 'platform'
@@ -693,6 +707,14 @@ export function useCopilot() {
       if (turn) {
         turn.durationMs = Date.now() - startedAt
         if (usage.inputTokens + usage.outputTokens > 0) turn.usage = usage
+        // Last-resort settle. Every branch above already resolves the turn, but a throw
+        // from anywhere unforeseen (or a future edit) must not be able to leave it
+        // 'running': that is a spinner that never stops, a composer that stays locked
+        // behind isStreaming, and no error anywhere to say why. Keyed on the turn still
+        // being running right now, so it cannot clobber a real done/error status.
+        if (turn.status === 'running') {
+          failTurn(t('copilot.streamInterruptedInline'))
+        }
       }
       if (usage.inputTokens + usage.outputTokens > 0) {
         session.usage.value = addUsage(session.usage.value, usage)

@@ -184,18 +184,28 @@ export function useWidgetChat(widgetId: () => string) {
    *  Every other persist merges, so a turn another device appended while this tab's
    *  copy was stale can never be deleted by an ordinary settle. */
   function persist(opts?: { replace?: boolean }): void {
-    const durable = chatMessages.value
-      .filter((m) => !m.pending)
-      .map((m) => {
-        const copy = { ...m }
-        delete copy.pending
-        delete copy.pendingSince
-        return copy
+    // TOTAL BY CONTRACT. persist() is called from send()'s catch and finally — the two
+    // places whose whole job is to resolve a turn that already went wrong — and once
+    // from between appending the `pending: true` placeholder and the try that guards it.
+    // A throw from any of those (a synchronous one from setWidgetChat, an exotic message
+    // that won't spread) would either replace the real error or strand the placeholder
+    // forever, which is the failure this function exists to prevent, not cause.
+    try {
+      const durable = chatMessages.value
+        .filter((m) => !m.pending)
+        .map((m) => {
+          const copy = { ...m }
+          delete copy.pending
+          delete copy.pendingSince
+          return copy
+        })
+      void setWidgetChat(widgetId(), durable, opts).catch(() => {
+        // setWidgetChat already surfaces storage failures; keep fire-and-forget
+        // persistence from becoming an unhandled promise rejection in the console.
       })
-    void setWidgetChat(widgetId(), durable, opts).catch(() => {
-      // setWidgetChat already surfaces storage failures; keep fire-and-forget
-      // persistence from becoming an unhandled promise rejection in the console.
-    })
+    } catch (err) {
+      console.warn('[nexow] widget chat persist failed — the thread stays in memory', err)
+    }
   }
 
   /**
@@ -219,6 +229,21 @@ export function useWidgetChat(widgetId: () => string) {
     const t = text.trim()
     // One turn at a time — including a detached background build for this widget.
     if (!t || generating.value || builds.value[widgetId()]) return null
+    // A COMPILED copy cannot be iterated on: there is no build history for the agent to
+    // work from and no source its author agreed to hand over. Refused before the request
+    // is billed, not after — a turn that can never commit its result must not be paid for.
+    //
+    // The refresh is tolerated, not required. It reads storage, so on a flaky phone it
+    // can reject — and rejecting HERE, before a single message is on screen, meant the
+    // user tapped Send and absolutely nothing happened: no bubble, no error, no spinner,
+    // just a composer that had eaten their text. The read-only gate below then runs on
+    // whatever the panel already has, which is the record it is currently rendering.
+    try {
+      await versions.refresh()
+    } catch (err) {
+      console.warn('[nexow] widget chat could not refresh versions — sending against the loaded record', err)
+    }
+    if (versions.readOnly.value) return null
 
     // The files staged on the composer ride THIS turn. They stay staged until the
     // turn settles cleanly, so a failed/interrupted build can be retried with the
@@ -285,85 +310,99 @@ export function useWidgetChat(widgetId: () => string) {
     // then offers an "interrupted, retry" card instead of a blank widget.
     persist()
 
-    // Build the model context exactly like one-shot generation: capability cards for
-    // every venue + authoritative briefs and reference-doc index for the venues this
-    // message (and the current code) plausibly targets. Only the CURRENT user turn
-    // carries this heavy context; earlier turns replay as plain text.
-    //
-    // This whole block used to run OUTSIDE the try below, so a failure here escaped
-    // send() and left the `pending: true` placeholder appended above stranded
-    // forever: the composer looked idle (`sending` is false), and hydrate() then
-    // refused to touch the thread for the rest of the session ("a real local pending
-    // turn owns the thread"), so no ping or remote update could repair the panel.
-    // connectedVenueBriefs reaches a lazy import.meta.glob chunk, which rejects when
-    // offline or after a redeploy (stale chunk hash) — i.e. this is routine.
-    // Context is an OPTIMIZATION, never a precondition: degrade to none and build.
-    //
-    // On top of the automatic match, the venues the user PINNED from the composer's
-    // connections picker are always included — that pick is an explicit instruction,
-    // and it is the only way a keyless venue (no stored credential, so invisible to
-    // the connected-venue scan) can contribute its docs at all.
-    const pinnedIds = prefs.value.venueIds
-    const pinned = pinnedIds.map((id) => ({ id, name: getVenue(id)?.name ?? id }))
-    let currentCode = ''
-    let providersWithBriefs: ReturnType<typeof providerInfo> = []
-    let docIndex: ReturnType<typeof connectedVenueDocs> = []
-    try {
-      await versions.refresh()
-      currentCode = versions.activeVersion.value?.code ?? ''
-      const relevantTo = `${t}\n${currentCode}`
-      const providers = providerInfo()
-      const briefs = [...(await connectedVenueBriefs(relevantTo)), ...(await venueBriefs(pinnedIds))]
-      const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
-      providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
-      docIndex = mergeDocIndex(connectedVenueDocs(relevantTo), venueDocs(pinnedIds))
-    } catch (err) {
-      // Keep whatever we did get. providerInfo() is synchronous and cheap, so retry
-      // it alone — losing the capability cards would make the model forget every
-      // connection the user has.
-      console.warn('[nexow] widget chat context assembly failed — building without venue docs', err)
-      try {
-        providersWithBriefs = providerInfo()
-      } catch {
-        providersWithBriefs = []
-      }
-    }
-
-    // Prior turns (plain text) + the current user turn (built with context). Skip the
-    // still-streaming placeholder and the current user turn (it becomes `latest`).
-    const priorTurns = chatMessages.value
-      .filter((m) => m.id !== userMsg.id && m.id !== asstId && !m.pending && m.content)
-      .map((m) => ({ role: m.role, content: m.content }))
-    // SELF-REPAIR CONTEXT. What went wrong with the code currently running: the lint
-    // findings from the last build plus any runtime errors the sandbox reported. Both were
-    // previously dead ends — lint issues were computed and discarded, and console/runtime
-    // errors went only to the Logs tab, which nothing ever read back. So a broken widget
-    // stayed broken unless the user noticed the red chip, opened the tab, and RETYPED the
-    // error into chat from memory. Handing it to the model is the difference between an
-    // agent that can fix its own output and one that cannot see it.
-    const turnText = buildChatTurn({
-      text: t,
-      previousCode: currentCode,
-      providers: providersWithBriefs,
-      docIndex,
-      pinned,
-      knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null)
-    })
-    // Attachments turn the current turn into a content-block list (media first, then
-    // the built text). Earlier turns replay as plain text — their bytes are gone by
-    // design, and the model already answered with them in view.
-    const blocks = attachmentBlocks(staged)
-    const latest = {
-      role: 'user' as const,
-      content: blocks.length ? [...blocks, { type: 'text', text: turnText }] : turnText
-    }
-    const apiMessages = [...priorTurns, latest]
-
     // Wall-clock for THIS turn: what the user actually waits, so the cost of turning
     // reasoning on is visible next to the tokens it spent.
     const startedAt = Date.now()
+    // Whether the request actually left. The catch below reads a settled-but-error-free
+    // AI layer as "the user pressed Stop" and retracts the turn — true only once a turn
+    // is in flight. Before that the same state means the turn died while being ASSEMBLED,
+    // and retracting the user's message for it would delete what they typed.
+    let started = false
 
+    // EVERYTHING from here to the end of the turn is inside the try, because everything
+    // here can throw and the `pending: true` placeholder appended above is already on
+    // screen. A throw that escapes send() strands it forever: the composer looks idle
+    // (`sending` is false), and hydrate() then refuses to touch the thread for the rest
+    // of the session ("a real local pending turn owns the thread"), so no ping, remote
+    // update or background build can ever repair the panel — only a reload. The context
+    // block below had already been pulled in for exactly this reason; buildChatTurn,
+    // recentIssues and attachmentBlocks were still outside it.
     try {
+      // Build the model context exactly like one-shot generation: capability cards for
+      // every venue + authoritative briefs and reference-doc index for the venues this
+      // message (and the current code) plausibly targets. Only the CURRENT user turn
+      // carries this heavy context; earlier turns replay as plain text.
+      //
+      // This whole block used to run OUTSIDE the try below, so a failure here escaped
+      // send() and left the `pending: true` placeholder appended above stranded
+      // forever: the composer looked idle (`sending` is false), and hydrate() then
+      // refused to touch the thread for the rest of the session ("a real local pending
+      // turn owns the thread"), so no ping or remote update could repair the panel.
+      // connectedVenueBriefs reaches a lazy import.meta.glob chunk, which rejects when
+      // offline or after a redeploy (stale chunk hash) — i.e. this is routine.
+      // Context is an OPTIMIZATION, never a precondition: degrade to none and build.
+      //
+      // On top of the automatic match, the venues the user PINNED from the composer's
+      // connections picker are always included — that pick is an explicit instruction,
+      // and it is the only way a keyless venue (no stored credential, so invisible to
+      // the connected-venue scan) can contribute its docs at all.
+      const pinnedIds = prefs.value.venueIds
+      const pinned = pinnedIds.map((id) => ({ id, name: getVenue(id)?.name ?? id }))
+      let currentCode = ''
+      let providersWithBriefs: ReturnType<typeof providerInfo> = []
+      let docIndex: ReturnType<typeof connectedVenueDocs> = []
+      try {
+        await versions.refresh()
+        currentCode = versions.activeVersion.value?.code ?? ''
+        const relevantTo = `${t}\n${currentCode}`
+        const providers = providerInfo()
+        const briefs = [...(await connectedVenueBriefs(relevantTo)), ...(await venueBriefs(pinnedIds))]
+        const briefById = new Map(briefs.map((b) => [b.id, b.brief]))
+        providersWithBriefs = providers.map((p) => (briefById.has(p.id) ? { ...p, brief: briefById.get(p.id) } : p))
+        docIndex = mergeDocIndex(connectedVenueDocs(relevantTo), venueDocs(pinnedIds))
+      } catch (err) {
+        // Keep whatever we did get. providerInfo() is synchronous and cheap, so retry
+        // it alone — losing the capability cards would make the model forget every
+        // connection the user has.
+        console.warn('[nexow] widget chat context assembly failed — building without venue docs', err)
+        try {
+          providersWithBriefs = providerInfo()
+        } catch {
+          providersWithBriefs = []
+        }
+      }
+
+      // Prior turns (plain text) + the current user turn (built with context). Skip the
+      // still-streaming placeholder and the current user turn (it becomes `latest`).
+      const priorTurns = chatMessages.value
+        .filter((m) => m.id !== userMsg.id && m.id !== asstId && !m.pending && m.content)
+        .map((m) => ({ role: m.role, content: m.content }))
+      // SELF-REPAIR CONTEXT. What went wrong with the code currently running: the lint
+      // findings from the last build plus any runtime errors the sandbox reported. Both were
+      // previously dead ends — lint issues were computed and discarded, and console/runtime
+      // errors went only to the Logs tab, which nothing ever read back. So a broken widget
+      // stayed broken unless the user noticed the red chip, opened the tab, and RETYPED the
+      // error into chat from memory. Handing it to the model is the difference between an
+      // agent that can fix its own output and one that cannot see it.
+      const turnText = buildChatTurn({
+        text: t,
+        previousCode: currentCode,
+        providers: providersWithBriefs,
+        docIndex,
+        pinned,
+        knownIssues: await recentIssues(versions.activeVersion.value?.id ?? null)
+      })
+      // Attachments turn the current turn into a content-block list (media first, then
+      // the built text). Earlier turns replay as plain text — their bytes are gone by
+      // design, and the model already answered with them in view.
+      const blocks = attachmentBlocks(staged)
+      const latest = {
+        role: 'user' as const,
+        content: blocks.length ? [...blocks, { type: 'text', text: turnText }] : turnText
+      }
+      const apiMessages = [...priorTurns, latest]
+
+      started = true
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
         apiMessages,
         docIndex,
@@ -448,8 +487,11 @@ export function useWidgetChat(widgetId: () => string) {
     } catch (e) {
       // A user cancel (Stop) is not an error: drop the empty placeholder and the user
       // turn so the thread doesn't strand a blank bubble. The user turn was already
-      // persisted at send time — retract it from the stored copy too.
-      if (generating.value === false && ai.error.value == null) {
+      // persisted at send time — retract it from the stored copy too. Gated on the turn
+      // having actually STARTED: an assembly failure leaves the AI layer idle and
+      // error-free too, and reading that as a cancel would silently delete what the
+      // user typed instead of offering them a Retry.
+      if (started && generating.value === false && ai.error.value == null) {
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
         persist({ replace: true })
         return null

@@ -20,6 +20,10 @@
     "generatingComment": "// Generating…",
     "code": "Code",
     "logs": "Logs",
-    "iframeTitle": "link"
+    "iframeTitle": "link",
+    "aiUnavailable": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or add your own Anthropic key in Settings → General.",
+    "aiInterrupted": "The connection to the AI dropped before it wrote anything. Nothing was charged — try again.",
+    "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep generating links — or add your own Anthropic key in Settings → General.",
+    "needAuth": "Sign in to generate links on platform credits — or add your own Anthropic key in Settings → General."
   }
 }

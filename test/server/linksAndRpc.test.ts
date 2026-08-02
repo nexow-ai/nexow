@@ -45,6 +45,7 @@ import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/codegen/linkContract'
 import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
 import { CODEGEN_TIMEOUT_MS, FIELD_CAPS } from '~~/server/utils/requestGuards'
 import { totalTokens, type TokenUsage } from '~/codegen/usage'
+import { drainActivity } from '~/codegen/activity'
 
 // ---- shapes the mocks and the assertions share -------------------------------
 interface GateOpts {
@@ -210,7 +211,7 @@ const fakeEvent = () => ({}) as unknown
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 /** Drains a ReadableStream<Uint8Array> into a decoded string. */
-async function drain(stream: ReadableStream<Uint8Array>): Promise<string> {
+async function drainWire(stream: ReadableStream<Uint8Array>): Promise<string> {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let out = ''
@@ -221,6 +222,14 @@ async function drain(stream: ReadableStream<Uint8Array>): Promise<string> {
   }
   return out
 }
+
+/** The CODE channel: the wire minus its \x1e activity records, which is what the
+ *  client transport parses. The terminal `done` / `error` records ride on the record
+ *  channel (see `recordsOf`) — they say how the stream ended, which is the only thing
+ *  that separates a finished generation from a connection that died silently. The
+ *  \x1f usage trailer is not a record and passes through untouched. */
+const drain = async (stream: ReadableStream<Uint8Array>) => drainActivity(await drainWire(stream)).text
+const recordsOf = (wire: string) => drainActivity(wire).events
 
 /** The request the Anthropic SDK was handed, in the shape the assertions read it. */
 function streamArgs() {
@@ -594,14 +603,22 @@ describe('POST /api/links/generate', () => {
       expect(closed).toBe(true)
     })
 
-    it('settles the partial spend when the upstream call fails mid-stream, then errors the stream', async () => {
+    it('settles the partial spend when the upstream call fails mid-stream, and says so on the wire', async () => {
+      // NOT controller.error(): the route answered 200 when it opened the stream, so
+      // erroring it reports nothing and merely truncates the body — which the client
+      // cannot tell apart from a generation that simply produced nothing.
       sdk.deltas = ['export function connect(ctx){ /* truncated']
       sdk.final = async () => {
         throw new Error('upstream boom')
       }
       bodyToReturn = { prompt: 'wire it' }
 
-      await expect(drain(await generate(fakeEvent()))).rejects.toThrow('upstream boom')
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const wire = await drainWire(await generate(fakeEvent()))
+      spy.mockRestore()
+
+      expect(recordsOf(wire)).toContainEqual({ t: 'error', status: 500, message: 'upstream boom' })
+      expect(recordsOf(wire)).not.toContainEqual({ t: 'done' })
       expect(gate.finishes).toHaveLength(1)
       expect(gate.finishes[0]!.outChars).toBe(sdk.deltas.join('').length)
       expect(gate.finishes[0]!.label).toBe('wire it')
@@ -703,14 +720,18 @@ describe('POST /api/links/generate', () => {
       abortableFinal()
       bodyToReturn = { prompt: 'wire it' }
 
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
       const stream = await generate(fakeEvent())
-      const outcome = drain(stream).catch((err: unknown) => err)
+      const outcome = drainWire(stream)
       expect(vi.getTimerCount()).toBe(1) // the wall-clock budget is armed
 
       await vi.advanceTimersByTimeAsync(CODEGEN_TIMEOUT_MS)
 
       expect(sdk.opts?.signal?.aborted).toBe(true)
-      expect(await outcome).toMatchObject({ message: 'aborted' })
+      // Our own deadline, told to the reader in band — a timed-out turn that just
+      // stopped writing looked exactly like a turn with nothing to say.
+      expect(recordsOf(await outcome)).toContainEqual({ t: 'error', status: 500, message: 'aborted' })
+      spy.mockRestore()
       expect(gate.finishes).toHaveLength(1) // a stalled generation still gets billed/refunded
       expect(vi.getTimerCount()).toBe(0) // ...and the timer is cleared, not leaked
     })

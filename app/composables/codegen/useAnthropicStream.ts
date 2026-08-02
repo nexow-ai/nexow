@@ -19,6 +19,7 @@ import {
   type WidgetSearchResult
 } from '~/codegen/widgetToolLoop'
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
+import { stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import {
   USAGE_MARKER,
@@ -201,7 +202,10 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     }
     throw await aiTransportError(res, 'Generation failed')
   }
-  const reader = res.body.getReader()
+  // Stall-guarded: a black-holed connection never closes and never errors, so an
+  // unguarded read() would hang forever — holding `generating` true and the composer
+  // locked for the rest of the session (see codegen/streamWatchdog.ts).
+  const reader = stallGuarded(res.body.getReader())
   const decoder = new TextDecoder()
   // The platform stream interleaves activity records (ACTIVITY_MARKER + JSON + '\n')
   // with the code text, plus TURN_RESET between turns and a USAGE_MARKER trailer at

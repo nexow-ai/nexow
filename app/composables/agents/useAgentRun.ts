@@ -34,7 +34,12 @@ import { useAgentMemory } from '~/composables/agents/useAgentMemory'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, totalTokens, zeroUsage } from '~/codegen/usage'
-import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AiUnavailableError,
+  AuthRequiredError,
+  InsufficientCreditsError
+} from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { isCloudMode } from '~/sync/mode'
@@ -324,6 +329,12 @@ export function useAgentRun() {
         setStatus(agent.id, 'error')
       } else if (err instanceof AuthRequiredError) {
         paint(t('agents.run.needAuthInline'), true)
+        setStatus(agent.id, 'error')
+      } else if (err instanceof AiUnavailableError || err instanceof AiStreamInterruptedError) {
+        // The provider is down / rate-limiting, or the stream died before the answer
+        // began. Nothing was charged and there is nothing for the user to fix — say
+        // that, rather than painting a raw 'ai_unavailable' / 'ai_stream_interrupted'.
+        paint(t('agents.run.aiUnavailableInline'), true)
         setStatus(agent.id, 'error')
       } else {
         const msg = err instanceof Error ? err.message : String(err)
