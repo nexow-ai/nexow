@@ -311,34 +311,65 @@ export function useConnections() {
    * methods exist, symbol/interval spec from `provider.spec`) so the model-facing
    * card can never drift from runtime behaviour. The `brief` is attached later, per
    * connected venue, by connectedVenueBriefs().
+   *
+   * WHY OPEN-DATA SERVICES ARE HERE NOW. This used to drop EVERY `kind: 'service'`
+   * venue, on the reasoning that service venues are browser tools with no data
+   * capability card. That was true when the only services were Browserbase and
+   * friends — but the open-data wave put weather, ECB FX rates, World Bank
+   * indicators, live earthquakes, Wikipedia, public holidays, geocoding, flight
+   * tracking and the ~700-API Public APIs directory behind the same `kind`. All of
+   * them are KEYLESS and reachable from a widget through ctx.data.http(), and all
+   * of them were invisible to the builder: ask for a weather dashboard and the
+   * model had no idea Open-Meteo was one call away, so it invented demo data or
+   * refused. The filter now turns on what a widget can actually CALL rather than
+   * on `kind`:
+   *   - keyless service  -> included, advertising the `http` capability (its
+   *                         description carries the exact public URL to fetch);
+   *   - KEYED service    -> still excluded, because ctx.data.http() attaches no
+   *                         credentials (see server/api/connections/http.post.ts),
+   *                         so a widget genuinely cannot call FRED/Guardian/
+   *                         Firecrawl even when the user has connected them.
+   *                         Advertising those would only produce code that 401s.
    */
   function providerInfo(): GenProvider[] {
-    return PROVIDER_LIST.filter((p) => getVenue(p.id)?.kind !== 'service').map((p) => ({
-      id: p.id,
-      name: p.name,
-      connected: isVenueConnected(p.id),
-      description: p.description,
-      requiresKey: p.requiresKey,
-      // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable
-      // one is a SOCIAL venue (kind=social) — they serve SQL results / vector
-      // points / a posts feed, not candles — so they do NOT advertise the candle
-      // `data` capability.
-      capabilities: {
-        data: !p.query && !p.vectorSearch && !p.fetchFeed,
-        account: !!p.fetchAccount,
-        trading: !!p.placeOrder,
-        query: !!p.query,
-        vector: !!p.vectorSearch,
-        social: !!p.fetchFeed,
-        // Coexist with candle `data`: an options-reference / economy venue still charts.
-        options: !!p.fetchOptionsChain,
-        economy: !!p.fetchEconomic,
-        rest: !!p.restGet
-      },
-      environments: p.environments?.map((e) => e.value) ?? [],
-      multiAccount: !!p.multiAccount,
-      spec: p.spec
-    }))
+    return PROVIDER_LIST.filter((p) => {
+      // A service venue serves no typed capability — only raw public HTTP — so it
+      // is useful to a widget exactly when it needs no key.
+      if (getVenue(p.id)?.kind !== 'service') return true
+      return p.requiresKey === false
+    }).map((p) => {
+      // Open-data services throw from fetchHistory/subscribe by construction
+      // (providers/lib/openData.ts), so they must NOT advertise candle `data` —
+      // that is what would send the model to ctx.data.history() for the weather.
+      const openData = getVenue(p.id)?.kind === 'service'
+      return {
+        id: p.id,
+        name: p.name,
+        connected: isVenueConnected(p.id),
+        description: p.description,
+        requiresKey: p.requiresKey,
+        // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable
+        // one is a SOCIAL venue (kind=social) — they serve SQL results / vector
+        // points / a posts feed, not candles — so they do NOT advertise the candle
+        // `data` capability.
+        capabilities: {
+          data: !p.query && !p.vectorSearch && !p.fetchFeed && !openData,
+          account: !!p.fetchAccount,
+          trading: !!p.placeOrder,
+          query: !!p.query,
+          vector: !!p.vectorSearch,
+          social: !!p.fetchFeed,
+          // Coexist with candle `data`: an options-reference / economy venue still charts.
+          options: !!p.fetchOptionsChain,
+          economy: !!p.fetchEconomic,
+          rest: !!p.restGet,
+          http: openData
+        },
+        environments: p.environments?.map((e) => e.value) ?? [],
+        multiAccount: !!p.multiAccount,
+        spec: p.spec
+      }
+    })
   }
 
   /**

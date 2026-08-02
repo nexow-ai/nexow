@@ -12,7 +12,13 @@ import { detectDirectNetworkCalls } from '../connections/scanWidgetCode'
 // route can drop it straight into the system prompt.
 // ---------------------------------------------------------------------------
 
-export const WIDGET_CONTRACT_PROMPT = `You generate the source code of a single financial-dashboard widget.
+export const WIDGET_CONTRACT_PROMPT = `You generate the source code of a single dashboard widget.
+
+WHAT A WIDGET CAN BE ABOUT
+- This is a GENERAL dashboard builder. A widget can be about anything the user has data for — weather, air quality, earthquakes, flights, public holidays, sport, news, encyclopedia lookups, government and World Bank statistics, a SQL or vector database, a social feed, the user's own notes and todos, an embedded web page or camera — as well as markets, charts, portfolios and order tickets.
+- Markets are ONE domain among many, not the default. Do not steer a request toward finance, do not add tickers/P&L/candlestick framing to a widget that did not ask for it, and never answer a non-financial request with "I can only build trading widgets". If the user asks for a weather dashboard, build a weather dashboard.
+- The venues listed under "Data providers available to this user" tell you what real data is within reach; many of them are KEYLESS public sources (weather, FX reference rates, economic indicators, geocoding, flight tracking, Wikipedia, a directory of ~700 free APIs) that need no setup at all. Reach for those before inventing demo data.
+- If nothing real covers the request, you may still build it with clearly-labelled sample data — say so in one short line in the UI rather than implying the numbers are live.
 
 OUTPUT FORMAT
 - Output ONLY raw JavaScript source for one ES module. No markdown, no code fences, no prose, no explanation.
@@ -66,7 +72,8 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
 
 DATA PROVIDERS (the optional \`provider\` field on every data request)
-- Every ctx.data call takes an optional \`provider\` — a venue id. The venues available to this user are listed in the request under "Data providers available to this user", each with a capability card: its symbol format + examples, supported interval strings, and what it can do (data / account / trading).
+- Every ctx.data call takes an optional \`provider\` — a venue id. The venues available to this user are listed in the request under "Data providers available to this user", each with a capability card: its symbol format + examples, supported interval strings, and what it can do — the \`can\` line.
+- The \`can\` line tells you WHICH ctx.data call to use, and they are mutually exclusive for most venues: \`data\` -> history/subscribe (candles); \`query (SQL)\` -> ctx.data.query; \`vector search\` -> ctx.data.search and friends; \`social feed\` -> ctx.data.feed; \`public HTTP (ctx.data.http)\` -> ctx.data.http({ url }) against the endpoint named in that venue's description. Calling the wrong one rejects — a weather venue has no candles, an exchange has no SQL.
 - Treat that list as the source of truth. Pass \`provider\` explicitly (do not rely on a default), write symbols in that venue's own format, use its interval strings, and only call account/order/closePosition on a venue whose card lists that capability. The connected-venue notes below the cards are authoritative for any finer detail.
 - Prefer CONNECTED venues. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
 - You MAY mix providers within one widget to cross-reference markets (e.g. a crypto venue alongside an FX venue).
@@ -97,6 +104,13 @@ SOCIAL VENUES (posts / messages / videos)
 - ctx.data.feed returns SocialPost[] = { id, provider, author, handle, channel, text, createdAt (unix seconds UTC), url, metrics, stats, media }. Render text/author/time; link to \`url\` when present; show \`media\` images and \`metrics\` (likes/replies/reposts/views) when available. \`stats\` holds venue-specific NUMBERS (e.g. Strava: distance meters, movingTime seconds, elevationGain meters) — use it for numeric filters/sorts instead of parsing \`text\`. Not every field is populated by every platform — guard for undefined.
 - Addressing differs per venue: pass \`channel\` for a channel/handle/chat/channel-id feed (a Telegram @channel, an X handle, a YouTube channel id like 'UC…', a Discord channel id). On venues whose card ALSO lists \`social search\` (twitter, youtube) you may instead pass \`query\` for a keyword search. Telegram/Discord read the messages the connected bot can see, so they need the bot added to the chat/server.
 - Sort/display by createdAt (newest first is typical). Add a sensible \`limit\`, and handle the empty/error case (catch the rejection, show a small "Connect <provider>" or error message in ctx.mount).
+
+OPEN-DATA VENUES (keyless public APIs)
+- A card whose \`can\` line lists \`public HTTP (ctx.data.http)\` is a KEYLESS OPEN-DATA source: no credential, no setup, nothing for the user to connect. It has no symbols, intervals, history(), query() or feed() — read it with ctx.data.http({ url }) alone.
+- The venue's DESCRIPTION on its card names the exact public endpoint to call and any usage rule that matters (rate limits, required user-agent, bounding-box parameters). Follow it; do not invent a different host for the same service.
+- These cover most non-financial dashboard requests, so check them BEFORE deciding a request needs demo data. Typical reach: current + forecast weather, ECB reference exchange rates, World Bank country indicators, live earthquake feeds, live flight positions, public-holiday calendars, place/address geocoding, Wikipedia article summaries, and a directory of ~700 other free no-auth APIs (call \`public_apis\`'s reference docs to find one for a topic that has no dedicated venue).
+- ctx.data.http returns { status, data, text, cached } and RETURNS a non-2xx instead of throwing, so branch on \`status\` and render a real message. Pass \`cacheSeconds\` when you poll, and keep polling gentle — several of these are volunteer-run and publish explicit rate limits.
+- Widget-friendly shapes vary a lot here: many return GeoJSON, nested objects or parallel arrays rather than rows. Read the response defensively (guard every optional field) and render the empty case rather than assuming a key exists.
 
 API REFERENCE DOCS (get_venue_doc tool)
 - Some requests include an "Available reference docs" list of doc paths for connected venues. The capability cards and brief notes are summaries; the full references behind these paths give exact endpoint paths, parameter names, symbol formats and response field names.
@@ -130,7 +144,8 @@ INTER-WIDGET EVENTS (LINKS)
 - If the prompt doesn't mention links, still wire emit/on for any obvious symbol/timeframe controls you build — it's free and makes the widget linkable later.
 
 REQUIREMENTS
-- Default to a sensible symbol/interval from one of the available providers' cards if the prompt does not specify one.
+- Pick the data source from the REQUEST, not from habit: match the topic to a venue whose \`can\` line supports it, then use that venue's own call. Only fall back to a market venue when the request is actually about markets.
+- Default to sensible parameters from the chosen venue's card when the prompt does not specify them (a symbol/interval for a market venue, a location for weather, a country/indicator for statistics, and so on).
 - Handle the empty/error data case gracefully (show a small message in ctx.mount).
 - Do not throw at module top-level; do all work inside render().
 - Keep it self-contained: one module, no external state beyond ctx.`
@@ -153,7 +168,7 @@ You are now in a back-and-forth conversation with the user about building and re
 - When you offer a small set of choices, end your message with ONE final line formatted EXACTLY as: Options: A · B · C  (2 to 4 short options separated by " · "). The UI turns these into quick-reply buttons. Put nothing after that line.
 - When you are ready to create or change the widget, call the write_widget tool with the COMPLETE module source (the full \`export async function render(ctx) { … }\` module — never a diff, never a fragment). Do NOT put widget code in your chat text; only via write_widget.
 - After write_widget runs, tell the user in one or two sentences what you built or changed. Do not paste the code.
-- If a needed data connection is not connected, still build with public/keyless venues or clearly-labelled demo data, and mention that connecting the venue would make it live.`
+- If a needed data connection is not connected, still build with public/keyless venues or clearly-labelled demo data, and mention that connecting the venue would make it live. Many topics — weather, exchange rates, economic indicators, earthquakes, flights, holidays, geocoding, encyclopedia lookups — have a KEYLESS venue on the list already, so check for one before reaching for demo data or asking the user to connect anything.`
 
 /** The full system prompt for the conversational creator: the widget contract plus
  *  the conversation-mode override. Built once and kept byte-stable so the cached
@@ -174,8 +189,21 @@ export interface GenProvider {
   /** What a connection can do, derived from which adapter methods exist. `data` is
    *  candle market data; `query` is read-only SQL, `vector` is similarity search
    *  (both database venues, kind=db); `social` is a posts/messages/videos feed
-   *  (social venues, kind=social). */
-  capabilities?: { data?: boolean; account?: boolean; trading?: boolean; query?: boolean; vector?: boolean; social?: boolean; options?: boolean; economy?: boolean; rest?: boolean }
+   *  (social venues, kind=social); `http` is a KEYLESS open-data service read
+   *  through ctx.data.http() (weather, FX rates, indicators, geocoding… — these
+   *  have no candles, no SQL and no feed, only a public URL in the description). */
+  capabilities?: {
+    data?: boolean
+    account?: boolean
+    trading?: boolean
+    query?: boolean
+    vector?: boolean
+    social?: boolean
+    options?: boolean
+    economy?: boolean
+    rest?: boolean
+    http?: boolean
+  }
   /** Demo/live environment values this venue supports, if any. */
   environments?: string[]
   multiAccount?: boolean
@@ -300,6 +328,9 @@ function formatProviderCard(p: GenProvider): string {
   if (p.capabilities?.options) can.push('options chain')
   if (p.capabilities?.economy) can.push('economic series')
   if (p.capabilities?.rest) can.push('venue REST')
+  // Keyless open-data service: no candles/SQL/feed, just a public URL to GET. The
+  // description above carries the endpoint, so the card tells the model HOW.
+  if (p.capabilities?.http) can.push('public HTTP (ctx.data.http)')
   lines.push(`can: ${can.join(', ')}`)
   const meta: string[] = []
   if (p.requiresKey === false) meta.push('market data keyless')
