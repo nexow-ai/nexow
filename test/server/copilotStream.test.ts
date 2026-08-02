@@ -395,7 +395,9 @@ describe('POST /api/copilot/stream — auth and the credit hold', () => {
       // One POST = one assistant turn; the browser drives further rounds itself.
       rounds: 1,
       kind: 'copilot',
-      route: '/api/copilot/stream'
+      route: '/api/copilot/stream',
+      // No thinking requested by this body → only the bare answer floor applies.
+      minOutputTokens: 256
     })
 
     // The request carries the AFFORDABLE cap, not the raw ask — a nearly-empty

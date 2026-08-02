@@ -397,6 +397,20 @@ export default defineNuxtPlugin((nuxtApp) => {
         setStorageMode('cloud')
         const panelSettings = !rebooting ? capturePanelSettings() : []
         installLocalMirrorReplication()
+        // The layout row lives in its own table and the useDashboards chunk is
+        // pure code — start both WHILE hydrateFromCloud's paged pull is on the
+        // wire instead of after it. These were serial round-trips under the
+        // splash for no ordering reason; adoption/seeding still happens after
+        // hydration, inside startLayoutSync. (fetchLayoutRowOnce never rejects,
+        // so an abandoned promise on a failed hydration is inert.)
+        const layoutSyncMod = import('~/sync/layoutSync')
+        const layoutRow = layoutSyncMod.then((m) => m.fetchLayoutRowOnce(uid))
+        const dashboardsMod = import('~/composables/widgets/useDashboards')
+        // A hydration failure below abandons these before they are awaited; mark
+        // a chunk-load rejection handled so it cannot surface as an unhandled
+        // rejection (the awaits further down still see and propagate it).
+        layoutRow.catch(() => {})
+        dashboardsMod.catch(() => {})
         await hydrateFromCloud()
         if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
         if (rebooting) await rehydrate()
@@ -405,10 +419,10 @@ export default defineNuxtPlugin((nuxtApp) => {
         // signed-in cloud users — reconcile (remote wins, absent row seeded from
         // the device cache) and go live BEFORE the app is declared ready.
         {
-          const { startLayoutSync } = await import('~/sync/layoutSync')
+          const { startLayoutSync } = await layoutSyncMod
           const { adoptWorkspacesBlob } = await import('~/sync/replicator')
-          const { createDefaultState } = await import('~/composables/widgets/useDashboards')
-          await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState)
+          const { createDefaultState } = await dashboardsMod
+          await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState, layoutRow)
         }
         setBootState('ready')
       } catch (err) {
@@ -483,6 +497,10 @@ export default defineNuxtPlugin((nuxtApp) => {
         // Consume the recovery marker: it gates THIS sign-in only.
         const isReset = wantsReset
         wantsReset = false
+        // The MFA probe reads only auth state — run it alongside the profile
+        // fetch instead of after it (one fewer serial round-trip under the
+        // splash). It never rejects (failures read as "no code owed").
+        const owesCodePromise = owesSecondFactor()
         detached(() => loadProfile().then(async () => {
           const reloading = await accounts.onSignedIn(u, profile.value)
           accounts.clearSwitchNotice()
@@ -492,7 +510,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           // including OAuth, which returns through a redirect and never touches the
           // modal's own sign-in handler. A session that owes a code is not finished
           // signing in, so this gate outranks the pick-a-handle one.
-          const owesCode = await owesSecondFactor()
+          const owesCode = await owesCodePromise
           if (owesCode) {
             openAuth('mfa')
           } else if (!isReset && profile.value && !profile.value.username) {

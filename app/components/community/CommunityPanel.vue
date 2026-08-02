@@ -404,7 +404,13 @@ watch(
             />
           </div>
           <div class="min-h-0 flex-1 overflow-y-auto">
-            <AccountPublicProfile :key="profilePeekHandle" :username="profilePeekHandle" panel />
+            <!-- The same surface the public page renders, at panel scale — a
+                 peeked profile and its /<username> page must not disagree. -->
+            <AccountProfileSurface
+              :key="profilePeekHandle"
+              :username="profilePeekHandle"
+              variant="panel"
+            />
           </div>
         </div>
 

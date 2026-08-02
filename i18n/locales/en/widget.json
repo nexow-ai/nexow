@@ -138,8 +138,16 @@
     "unlock": "Unlock",
     "locked": "Locked",
     "emptyHeroTitle": "Build anything you imagine!",
-    "emptyHeroSubtitle": "Describe what you want to see — charts, dashboards, tools — and we'll build the first version for you.",
-    "emptyHeroCta": "Click to describe your widget",
+    "emptyHeroSubtitle": "Pick how you'd like to start this widget.",
+    "emptyHeroCreate": "Create my own widget",
+    "emptyHeroPhoto": "Add a photo",
+    "emptyHeroCamera": "Share my camera",
+    "emptyHeroEmbed": "Embed a link",
+    "emptyHeroExisting": "Use an existing widget",
+    "emptyHeroEmbedPlaceholder": "https://example.com",
+    "emptyHeroEmbedConfirm": "Add",
+    "emptyHeroEmbedCancel": "Cancel",
+    "emptyHeroEmbedInvalid": "Enter a valid http(s) URL",
     "describeThisWidget": "Describe this widget",
     "iframeTitle": "widget",
     "connections": {
@@ -335,7 +343,6 @@
       "fromLibrary": "From your library",
       "fromMarketplace": "By {name} on the marketplace"
     },
-    "emptyHeroBrowse": "Browse existing widgets",
     "categories": {
       "trading": "Trading",
       "markets": "Markets",

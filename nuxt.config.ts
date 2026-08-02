@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
 import pkg from './package.json'
 import { localeFiles } from './i18n/locale-manifest'
 import { parseChangelogHighlights } from './app/utils/parseChangelog'
@@ -9,10 +10,19 @@ const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 
 // Precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
 // The shell is rendered by the worker, not emitted as a file, so workbox can't hash it
-// and we have to supply a version ourselves. It MUST change every build: the shell
-// carries the hashed <script> tags of the current bundle, so a stale cached copy would
-// point installed clients at chunk URLs the new deploy no longer serves.
-const shellRevision = `${pkg.version}-${Date.now().toString(36)}`
+// and we have to supply a version ourselves. It must change on every DEPLOY (the shell
+// carries the hashed <script> tags of the current bundle), but it must be STABLE for a
+// given source state: the previous `Date.now()` suffix made every build — even a no-op
+// rebuild — mint a byte-different sw.js, so every deploy forced an update cycle on
+// every installed client. Version + commit hash changes exactly when the source does.
+const gitRef = (() => {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return '' // no git in the build environment — version alone still versions releases
+  }
+})()
+const shellRevision = gitRef ? `${pkg.version}-${gitRef}` : pkg.version
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -321,7 +331,14 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   pwa: {
-    registerType: 'autoUpdate',
+    // 'prompt', NOT 'autoUpdate': autoUpdate makes vite-plugin-pwa call
+    // window.location.reload() the moment an updated worker activates — on the first
+    // open after every deploy the app fully booted, the new worker finished
+    // precaching, and the page then reloaded itself (the "app loads twice" bug), and
+    // the hourly update check could do the same mid-session, killing in-flight
+    // Copilot runs. In prompt mode the new worker waits; plugins/pwa-update.client.ts
+    // watches $pwa.needRefresh and offers a "Restart now" notice instead.
+    registerType: 'prompt',
     includeAssets: ['favicon.png', 'favicon-black.png', 'logo-black.png', 'logo-white.png', 'apple-touch-icon.png'],
     manifest: {
       name: 'nexow',
@@ -536,7 +553,14 @@ export default defineNuxtConfig({
             // top-level `throw`, the entry never evaluates, Vue never mounts, and the
             // app hangs on the boot splash at 88% forever. Naming the helpers keeps
             // them out, so ccxt is reachable only through its dynamic import.
-            if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) return 'chunk-helpers'
+            if (
+              id.includes('vite/preload-helper')
+              || id.includes('commonjsHelpers')
+              // Vite's empty stubs for node builtins (crypto, buffer…): shared by
+              // ccxt's bundled CJS deps AND app code (tweetnacl), so rollup hoists
+              // them into whichever chunk it likes — force them out of ccxt.
+              || id.includes('__vite-browser-external')
+            ) return 'chunk-helpers'
             if (id.includes('node_modules/ccxt/')) return 'ccxt'
             return undefined
           },

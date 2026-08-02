@@ -48,20 +48,25 @@ const { data } = await useAsyncData(
 ```
 
 The server endpoint `server/api/public-profile/[username].get.ts` returns only public
-profile/feed fields. The page passes that snapshot to `AccountPublicProfile`, so the
-first HTML response already contains the profile card, feed text, and media tags.
-After hydration, the same component starts Supabase Realtime and updates the feed
-dynamically.
+profile/feed fields (profile row, posts, public boards, shared dashboards). The page
+passes that snapshot to `AccountProfileSurface`, so the first HTML response already
+contains the profile card, feed text, and media tags. After hydration, the same
+component starts Supabase Realtime and re-reads the posts through the RLS-filtered
+client, so a signed-in follower also sees the tiers the anonymous snapshot omits.
 
-## Owner edit mode
+## One surface, three hosts
 
-The account panel reuses the same public profile component in editable mode:
+`AccountProfileSurface` is the profile: hero, tab set (Posts / Widgets / Activity /
+Dashboards / Boards / Replies / Likes) and every action on them. Three hosts render it,
+so a profile looks and behaves the same wherever it is opened:
 
-- public page: `AccountPublicProfile` with `initialProfile` / `initialPosts`
-- account panel: `AccountPublicProfile editable panel`
+- public page: `app/pages/[username]/index.vue` — `managed` (it owns the SSR snapshot),
+  plus the page chrome, the profile theme, SEO and the live room
+- Community → You: `own variant="panel"` — adds the composer, private boards and the
+  owner-only tabs (Inbox / Requests / Saved)
+- Community profile peek: `variant="panel"` — fetches its own snapshot
 
-This keeps the owner view visually identical to the public page, with small edit
-controls and the post composer added only for the authenticated owner.
+The owner's edit form is `AccountProfileEditor`, expanded in place by the You tab.
 
 ## Checklist for changes
 

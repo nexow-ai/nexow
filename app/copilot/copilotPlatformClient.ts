@@ -103,6 +103,10 @@ export function createPlatformAnthropic(endpoint: string = ENDPOINT): AnthropicL
           // nothing at all when the connection itself died. Both used to end up at
           // finalMessage()'s empty-end_turn fallback, so an upstream outage rendered as a
           // blank Copilot answer — successful-looking, unretryable, and silent.
+          //
+          // AiStreamInterruptedError supersedes the plain Error dev raised here: it is the
+          // same "clean EOF with no __final" condition, typed so the panel can translate it
+          // and offer a retry instead of printing a sentence at the user.
           if (failure) throw aiErrorFromFrame(failure, 'Copilot request failed')
           if (!finalMsg) throw new AiStreamInterruptedError()
         }

@@ -66,6 +66,31 @@ describe('useDashboards', () => {
     expect(w.title).toBe('Widget 1')
   })
 
+  it('addWidget numbers the placeholder from the highest existing one, not the count', () => {
+    const { addDashboard, addWidget, removeWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const second = addWidget(d.id)!
+    addWidget(d.id)
+    expect(d.widgets.map((w) => w.title)).toEqual(['Widget 1', 'Widget 2', 'Widget 3'])
+
+    // Deleting from the middle used to make the count hand out "Widget 3" twice.
+    removeWidget(d.id, second)
+    addWidget(d.id)
+    expect(d.widgets.map((w) => w.title)).toEqual(['Widget 1', 'Widget 3', 'Widget 4'])
+  })
+
+  it('addWidget ignores user-renamed widgets when numbering the next placeholder', () => {
+    const { addDashboard, addWidget, updateWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const first = addWidget(d.id)!
+    updateWidget(d.id, first, { title: 'BTC Price Chart' })
+    addWidget(d.id)
+    expect(d.widgets.map((w) => w.title)).toEqual(['BTC Price Chart', 'Widget 1'])
+  })
+
   it('addWidget honors a size preset for content-shaped slots', () => {
     const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)

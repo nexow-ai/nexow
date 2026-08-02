@@ -342,6 +342,26 @@ export async function flushLayoutPush(): Promise<LayoutPushOutcome> {
   return 'adopted'
 }
 
+/** One read of the account's authoritative layout row. Exposed so the boot can
+ *  START this fetch while hydrateFromCloud's paged pull is still on the wire
+ *  (workspace_layouts is independent of user_docs) and hand the in-flight
+ *  promise to startLayoutSync — which still ADOPTS/SEEDS only after hydration,
+ *  in its original order. Never rejects: failures come back as `error`, and
+ *  land on the same read-only reconcile-retry path a direct fetch failure does.
+ *  Slight staleness from the early read self-heals — the realtime join's gap
+ *  recovery re-reads the row, and higher-rev events win over the adopted copy. */
+export async function fetchLayoutRowOnce(
+  uid: string
+): Promise<{ data: { layout?: unknown; rev?: number | null } | null; error: { message: string } | null }> {
+  const client = syncClient()
+  if (!client) return { data: null, error: { message: 'sync client unavailable' } }
+  try {
+    return await client.from(TABLE).select('layout, rev').eq('user_id', uid).maybeSingle()
+  } catch (e) {
+    return { data: null, error: { message: e instanceof Error ? e.message : String(e) } }
+  }
+}
+
 /**
  * Start the layout sync for a signed-in cloud user: reconcile once (remote
  * wins; an absent row is seeded from the device cache) and go live on
@@ -353,7 +373,10 @@ export async function startLayoutSync(
   adopt: (blob: WorkspacesBlob) => void,
   /** Fresh-canvas factory, used instead of the device cache when the cache
    *  belongs to another account (see WORKSPACES_OWNER_KEY). */
-  makeDefault?: () => WorkspacesBlob
+  makeDefault?: () => WorkspacesBlob,
+  /** An already-in-flight fetchLayoutRowOnce(uid) started by the boot to
+   *  overlap this round-trip with cloud hydration. Absent → fetch here. */
+  prefetched?: ReturnType<typeof fetchLayoutRowOnce>
 ): Promise<void> {
   stopLayoutSync()
   if (!uid) return
@@ -364,11 +387,7 @@ export async function startLayoutSync(
   const client = syncClient()
   if (!client) return
 
-  const { data, error } = await client
-    .from(TABLE)
-    .select('layout, rev')
-    .eq('user_id', uid)
-    .maybeSingle()
+  const { data, error } = await (prefetched ?? fetchLayoutRowOnce(uid))
   if (!error && data) {
     _reconciled = true
     adoptRemote(data)

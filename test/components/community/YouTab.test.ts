@@ -1,5 +1,6 @@
-// CommunityYouTab: signed-out prompt, and the signed-in hero + feed/boards tab
-// row with inline board creation.
+// CommunityYouTab: the signed-out prompt, and the signed-in profile surface —
+// the public hero + public tab set, plus the owner-only tabs and the in-place
+// profile editor.
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { nextTick } from 'vue'
@@ -26,7 +27,7 @@ const { authMock, openAuthMock, state } = vi.hoisted(() => ({
 }))
 
 function chain(table: string) {
-  // `count: 0` rides along for the reputation strip's head-count queries.
+  // `count: 0` rides along for the hero/reputation head-count queries.
   const result = () => Promise.resolve({ data: state.selectByTable[table] ?? [], count: 0, error: null })
   const links: Record<string, unknown> = {
     eq: () => links,
@@ -34,6 +35,7 @@ function chain(table: string) {
     or: () => links,
     order: () => links,
     limit: () => links,
+    maybeSingle: () => result(),
     then: (...args: Parameters<Promise<unknown>['then']>) => result().then(...args)
   }
   return links
@@ -64,6 +66,33 @@ mockNuxtImport('useSupabaseClient', () => () => client)
 mockNuxtImport('useAuth', () => () => authMock)
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: openAuthMock }))
 
+const OWNER = {
+  id: 'uid-1',
+  username: 'ada',
+  display_name: 'Ada',
+  avatar_url: null,
+  description: null,
+  accent_color: null,
+  banner_url: null,
+  country_code: null,
+  show_country_on_posts: true,
+  show_accent_on_posts: true
+}
+
+function signIn() {
+  authMock.isAuthenticated.value = true
+  authMock.userId.value = 'uid-1'
+  authMock.profile.value = { ...OWNER }
+}
+
+/** Mount, then let the snapshot fetch, the board load and the feed read settle. */
+async function mountYouTab() {
+  const wrapper = await mountSuspended(YouTab)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await nextTick()
+  return wrapper
+}
+
 describe('CommunityYouTab', () => {
   beforeEach(() => {
     authMock.isAuthenticated.value = false
@@ -86,49 +115,41 @@ describe('CommunityYouTab', () => {
     expect(openAuthMock).toHaveBeenCalledWith('email')
   })
 
-  it('signed in: renders the hero and the feed + boards tab row', async () => {
-    authMock.isAuthenticated.value = true
-    authMock.userId.value = 'uid-1'
-    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
-    // Boards arrive through loadOwnBoards (fired by the auth watcher on mount).
-    state.selectByTable.profile_boards = [{
-      id: 'b1',
-      profile_id: 'uid-1',
-      title: 'Inspiration',
-      description: null,
-      visibility: 'private',
-      position: 0,
-      cover_url: null,
-      is_featured: false,
-      created_at: '2026-07-01T00:00:00Z',
-      updated_at: '2026-07-01T00:00:00Z'
-    }]
+  it('signed in: the public hero and the public tab set, plus the owner tabs', async () => {
+    signIn()
+    const wrapper = await mountYouTab()
 
-    const wrapper = await mountSuspended(YouTab)
-    // loadOwnBoards resolves async after the auth watcher fires on mount.
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
+    // The same hero the public page shows: identity + social counts.
     expect(wrapper.text()).toContain('Ada')
-    expect(wrapper.find('button[aria-label="Feed"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Inspiration"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('@ada')
+    expect(wrapper.text()).toContain('followers')
+
+    // The public tab set, in the public order…
+    for (const label of ['Posts', 'Widgets', 'Activity', 'Boards', 'Replies', 'Likes']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
+    }
+    // …then the owner surfaces that have no public equivalent. Badges is one of
+    // them by necessity: reputation is computed from data only the owner can read.
+    for (const label of ['Inbox', 'Requests', 'Saved', 'Badges']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
+    }
+    // The merged-activity filter row is gone — Posts/Replies/Likes are tabs now.
+    expect(wrapper.find('button[aria-label="All"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
-    // The reputation strip renders under the hero once its stats load (spans
-    // supabase mocks + an IndexedDB library read — poll). Its chrome opens the
-    // Badges section in this tab, so it is labelled for that, not for Account.
+
+    // Posts is the landing tab: the owner's empty-feed prompt.
+    expect(wrapper.text()).toContain('Your public feed is empty')
+
+    // The reputation strip still sits under the hero (spans supabase mocks + an
+    // IndexedDB library read — poll). Its chrome opens the Badges tab of this same
+    // surface, so it is labelled for that rather than for the Account panel.
     await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
     expect(wrapper.text()).toContain('pts')
-    // Feed tab active by default → empty activity state (mocked rpc is empty).
-    expect(wrapper.text()).toContain('Your posts and interactions will show up here.')
   })
 
-  it('opens the badges section from the strip, without leaving Community', async () => {
-    authMock.isAuthenticated.value = true
-    authMock.userId.value = 'uid-1'
-    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
-
-    const wrapper = await mountSuspended(YouTab)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
+  it('opens the badges wall from the strip, without leaving Community', async () => {
+    signIn()
+    const wrapper = await mountYouTab()
 
     await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
     await wrapper.find('button[aria-label="Open your badges"]').trigger('click')
@@ -139,92 +160,101 @@ describe('CommunityYouTab', () => {
     // section opened right here.
     await vi.waitFor(() => expect(wrapper.text()).toContain('Storyteller'))
     expect(wrapper.find('input[aria-label="Search badges"]').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('Your posts and interactions will show up here.')
+    expect(wrapper.text()).not.toContain('Your public feed is empty')
   })
 
-  it('filters the feed by activity kind through the profile_activity rpc', async () => {
-    authMock.isAuthenticated.value = true
-    authMock.userId.value = 'uid-1'
-    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
+  it('lists the owner boards under the Boards tab, private ones included', async () => {
+    signIn()
+    const board = (id: string, title: string, visibility: string) => ({
+      id,
+      profile_id: 'uid-1',
+      title,
+      description: null,
+      visibility,
+      position: 0,
+      cover_url: null,
+      is_featured: false,
+      created_at: '2026-07-01T00:00:00Z',
+      updated_at: '2026-07-01T00:00:00Z'
+    })
+    state.selectByTable.profile_boards = [
+      board('b1', 'Inspiration', 'private'),
+      board('b2', 'Références', 'public')
+    ]
 
-    const wrapper = await mountSuspended(YouTab)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    const wrapper = await mountYouTab()
+    await wrapper.find('button[aria-label="Boards"]').trigger('click')
     await nextTick()
 
-    // The filter row renders on the feed tab, "All" selected by default.
-    expect(wrapper.find('button[aria-label="All"]').exists()).toBe(true)
+    // One Boards tab holding every board — the private one included, exactly as
+    // the public page lists the public ones.
+    expect(wrapper.text()).toContain('Inspiration')
+    expect(wrapper.text()).toContain('Références')
+  })
+
+  it('loads replies through the profile_activity rpc', async () => {
+    signIn()
+    const wrapper = await mountYouTab()
     client.rpc.mockClear()
 
-    const likes = wrapper.find('button[aria-label="Likes"]')
-    expect(likes.exists()).toBe(true)
-    await likes.trigger('click')
+    await wrapper.find('button[aria-label="Replies"]').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
 
     expect(client.rpc).toHaveBeenCalledWith(
       'profile_activity',
-      expect.objectContaining({ p_type: 'like' })
+      expect.objectContaining({ p_type: 'comment' })
     )
-    // Empty result under an active filter → the filter-specific empty state.
-    expect(wrapper.text()).toContain('No activity of this kind yet.')
+    expect(wrapper.text()).toContain('No replies yet.')
   })
 
-  it('expands the profile editor full-panel — reputation, tabs and feed hide until done', async () => {
-    authMock.isAuthenticated.value = true
-    authMock.userId.value = 'uid-1'
-    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
+  it('expands the profile editor full-panel — the surface hides until done', async () => {
+    signIn()
+    const wrapper = await mountYouTab()
 
-    const wrapper = await mountSuspended(YouTab)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-
-    // Before editing, the inner tab row is there.
-    expect(wrapper.find('button[aria-label="Feed"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Posts"]').exists()).toBe(true)
 
     const edit = wrapper.findAll('button').find((button) => button.text().includes('Edit profile'))
     expect(edit).toBeTruthy()
     await edit!.trigger('click')
     await nextTick()
 
-    // Editing gets the whole panel: reputation strip, tab row, composer and feed
-    // are hidden so nothing competes with the form.
-    expect(wrapper.find('button[aria-label="Feed"]').exists()).toBe(false)
+    // Editing gets the whole panel: nothing competes with the form.
+    expect(wrapper.find('button[aria-label="Posts"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(false)
-    // The compact hero swapped for the expanded editor region.
-    expect(wrapper.findAll('button').some((button) => button.text().includes('Edit profile'))).toBe(false)
+    expect(wrapper.text()).toContain('Profile theme')
   })
 
-  it('lets the owner delete a post from the feed after confirming', async () => {
-    authMock.isAuthenticated.value = true
-    authMock.userId.value = 'uid-1'
-    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
-    state.rpcRows = [{
-      activity_type: 'post',
-      activity_at: '2026-07-01T00:00:00Z',
-      activity_id: 'act-1',
-      comment_body: null,
-      post_id: 'post-1',
-      post_body: 'my own post',
-      post_kind: 'text',
-      post_created_at: '2026-07-01T00:00:00Z',
+  it('lets the owner delete a post from the Posts tab after confirming', async () => {
+    signIn()
+    state.selectByTable.profile_posts = [{
+      id: 'post-1',
+      profile_id: 'uid-1',
+      body: 'my own post',
+      kind: 'text',
+      artifact: null,
+      visibility: 'public',
       like_count: 1,
       comment_count: 0,
-      is_own_post: true,
-      author_id: 'uid-1',
-      author_username: 'ada',
-      author_display_name: 'Ada',
-      author_avatar_url: null,
-      author_country_code: null,
-      author_accent_color: null,
-      author_profile_theme: null,
-      media: [{ id: 'm1', post_id: 'post-1', profile_id: 'uid-1', url: 'u', storage_path: 'uid-1/post-1/0.jpg', media_type: 'image', position: 0, created_at: 'x' }]
+      install_count: 0,
+      pinned_at: null,
+      created_at: '2026-07-01T00:00:00Z',
+      updated_at: '2026-07-01T00:00:00Z'
+    }]
+    state.selectByTable.profile_post_media = [{
+      id: 'm1',
+      post_id: 'post-1',
+      profile_id: 'uid-1',
+      url: 'u',
+      storage_path: 'uid-1/post-1/0.jpg',
+      media_type: 'image',
+      position: 0,
+      created_at: 'x'
     }]
 
-    const wrapper = await mountSuspended(YouTab)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-
+    const wrapper = await mountYouTab()
     expect(wrapper.text()).toContain('my own post')
+
     const remove = wrapper.find('button[aria-label="Delete post"]')
     expect(remove.exists()).toBe(true)
     await remove.trigger('click')
