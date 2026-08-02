@@ -225,6 +225,60 @@
           "desc": "Una medalla rara por abrir una red de conversaciones por DM.",
           "how": "Abre {threshold} hilos de DM — más allá del oro de Amigo por carta.",
           "why": "Toda bandeja parece conducir aquí — estatus raro de conector."
+        },
+        "tagFriend": {
+          "title": "Amigo",
+          "desc": "Contactos que has etiquetado como amigos: la gente a la que escribirías un sábado.",
+          "how": "Abre el perfil de un contacto y etiquétalo como Amigo. Bronce con {bronze}, plata con {silver}, oro con {gold} amigos.",
+          "why": "Las etiquetas son notas privadas que solo ves tú, y te permiten filtrar el feed hasta quedarte con quien de verdad importa."
+        },
+        "tagFamily": {
+          "title": "Familia",
+          "desc": "Los contactos que has archivado como familia.",
+          "how": "Etiqueta contactos como Familia desde su perfil. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
+          "why": "Un filtro de Familia convierte un feed ruidoso en las pocas novedades que nunca querrías perderte."
+        },
+        "tagWork": {
+          "title": "Compañero",
+          "desc": "Los contactos que has archivado como trabajo.",
+          "how": "Etiqueta contactos como Trabajo desde su perfil. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
+          "why": "Separar el trabajo es lo que te deja leerlo cuando quieres, y saltártelo cuando no."
+        },
+        "tagTeam": {
+          "title": "Equipo",
+          "desc": "Los contactos con los que construyes.",
+          "how": "Etiqueta contactos como Equipo desde su perfil. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
+          "why": "Un filtro de equipo es la forma más rápida de ver qué publica la gente con la que trabajas."
+        },
+        "tagSchool": {
+          "title": "Compañero de clase",
+          "desc": "Los contactos que conoces de estudiar.",
+          "how": "Etiqueta contactos como Estudios desde su perfil. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
+          "why": "Las promociones se dispersan. Una etiqueta las mantiene localizables mucho después del último curso."
+        },
+        "tagMentor": {
+          "title": "Mentor",
+          "desc": "Los contactos de los que aprendes.",
+          "how": "Etiqueta contactos como Mentor desde su perfil. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
+          "why": "Nombrar a quien te enseña facilita volver y leerlo con calma."
+        },
+        "tagFavorite": {
+          "title": "Favoritos",
+          "desc": "Los contactos que nunca quieres pasar de largo.",
+          "how": "Etiqueta contactos como Favorito desde su perfil. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
+          "why": "Un filtro de favoritos es tu feed los días en que solo tienes cinco minutos."
+        },
+        "tagPartner": {
+          "title": "Media naranja",
+          "desc": "Una medalla rara por etiquetar a tu pareja.",
+          "how": "Etiqueta {threshold} contacto como Pareja. Una persona, una medalla: aquí no hay niveles.",
+          "why": "Hay relaciones que no son una clasificación. Esta solo cuenta, en silencio."
+        },
+        "rolodex": {
+          "title": "Agenda",
+          "desc": "Una medalla rara por una agenda con verdadero alcance.",
+          "how": "Usa {threshold} etiquetas de contacto distintas al menos una vez cada una.",
+          "why": "Amplitud, no profundidad: significa que de verdad ordenas a la gente que conoces en vez de amontonarla."
         }
       },
       "rare": "Raras",

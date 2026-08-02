@@ -123,3 +123,61 @@ to Discover would filter the feed by a row the viewer can no longer see.
   `app/components/ui/Dock.vue` (the one always-mounted component) so switching
   accounts without a reload can't leave one person's chips on another's
   contacts.
+
+---
+
+## Badges
+
+Tagging is also something you can earn a badge for. Seven tags get a three-tier
+achievement in Account → Reputation, each wearing **its own tag icon** — so a
+gold Work badge and a Work chip on a contact are visibly the same thing.
+
+| Badge | Stat | Bronze / silver / gold |
+|---|---|---|
+| Friend | `friendTags` | 1 / 10 / 30 |
+| Family | `familyTags` | 1 / 5 / 15 |
+| Colleague | `workTags` | 1 / 10 / 30 |
+| Teammate | `teamTags` | 1 / 8 / 25 |
+| Classmate | `schoolTags` | 1 / 5 / 20 |
+| Mentor | `mentorTags` | 1 / 3 / 10 |
+| Favourites | `favoriteTags` | 1 / 5 / 15 |
+
+Thresholds are scaled to how many people each relationship plausibly covers: a
+gold Family at thirty would be nonsense, a gold Friend at three would be free.
+
+Two rare medals round it out:
+
+- **Plus one** (`tagPartner`, threshold 1). Partner is deliberately *not* a
+  tiered badge. It is a one-person relationship, tiers must strictly increase,
+  and "gold: three partners" is not a ladder this app should draw — so it is a
+  single medal instead.
+- **Rolodex** (`rolodex`, threshold 8) for using eight different tags at least
+  once each. Breadth, not depth.
+
+### Two decisions worth keeping
+
+**Tagging pays no raw points.** There is no `POINT_WEIGHTS` entry for any tag
+stat — points come only from tier bonuses. A tag is a private label you apply
+for free, so paying per unit would make reputation a reward for relabelling your
+own address book. The tier bonuses are bounded by actually having the contacts.
+
+**Rolodex's threshold is a literal, not `CONTACT_TAGS.length`.** Tying it to the
+registry would un-earn the medal for everyone the day a ninth tag ships, and an
+earned badge must never be taken back.
+
+### Adding a tag later
+
+`ReputationStats` extends the tag stats:
+
+```ts
+export type ContactTagStats = Record<`${ContactTag}Tags`, number>
+```
+
+so a new tag in the registry immediately breaks the build at every place stats
+are constructed. That is the point: you can't add a tag without deciding what it
+means for reputation. Give it an entry in `CONTACT_TAG_TIERS` for a tiered
+badge, or leave it out for none — but the decision is forced, not forgotten.
+
+The badge surfaces (`ReputationTab`, `AchievementTimeline`, `BadgeModal`,
+`ReputationStrip`) resolve titles, descriptions and thresholds from the id, so
+none of them needed changing.

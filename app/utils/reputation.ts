@@ -1,3 +1,5 @@
+import { CONTACT_TAGS, contactTagStyle, type ContactTag } from '~/utils/community/contactTags'
+
 // Reputation scoring: pure math over a snapshot of the user's Nexow activity.
 // GitHub-achievements-style: each achievement has three tiers (bronze → silver
 // → gold thresholds on one stat), plus one-shot rare and legendary medals with
@@ -6,7 +8,27 @@
 // from data the user can already read — private to the owner (a server-side
 // public version can layer on later without changing these shapes).
 
-export interface ReputationStats {
+/**
+ * One count per contact tag: how many contacts the owner filed under it.
+ * Derived from the tag registry so a new tag cannot be added without deciding
+ * what it means for reputation — the key appears here, and every construction
+ * site stops compiling until it is filled in.
+ */
+export type ContactTagStats = Record<`${ContactTag}Tags`, number>
+
+/** The stat key a tag's badge reads. */
+export function contactTagStatKey(tag: ContactTag): keyof ContactTagStats {
+  return `${tag}Tags`
+}
+
+/** The achievement id a tag's badge uses — also its i18n leaf. */
+export function contactTagBadgeId(tag: ContactTag): string {
+  return `tag${tag.charAt(0).toUpperCase()}${tag.slice(1)}`
+}
+
+export interface ReputationStats extends ContactTagStats {
+  /** Distinct tags the owner has used at least once (breadth, not depth). */
+  tagKindsUsed: number
   posts: number
   likesReceived: number
   commentsReceived: number
@@ -39,6 +61,45 @@ export interface AchievementDef {
   tiers: readonly [number, number, number]
 }
 
+/**
+ * Thresholds per contact tag, scaled to how many people that relationship
+ * plausibly covers — a gold "Family" at thirty would be nonsense, and a gold
+ * "Friend" at three would be free.
+ *
+ * `partner` is deliberately absent: it is a one-person relationship, so it is a
+ * single-threshold RARE medal below rather than a three-tier badge. Tiers must
+ * strictly increase, and "gold: three partners" is not a ladder this app should
+ * be drawing.
+ *
+ * A tag with no entry here simply has no tiered badge. Adding a tag to the
+ * registry still forces a decision, because ReputationStats gains its key and
+ * every construction site stops compiling.
+ */
+const CONTACT_TAG_TIERS: Partial<Record<ContactTag, readonly [number, number, number]>> = {
+  friend: [1, 10, 30],
+  family: [1, 5, 15],
+  work: [1, 10, 30],
+  team: [1, 8, 25],
+  school: [1, 5, 20],
+  mentor: [1, 3, 10],
+  favorite: [1, 5, 15]
+}
+
+/** Each tag's badge wears the tag's own icon, so a gold Work badge and a Work
+ *  chip on a contact are visibly the same thing. */
+function contactTagAchievements(): AchievementDef[] {
+  return CONTACT_TAGS.flatMap((tag) => {
+    const tiers = CONTACT_TAG_TIERS[tag]
+    if (!tiers) return []
+    return [{
+      id: contactTagBadgeId(tag),
+      icon: contactTagStyle(tag).icon,
+      stat: contactTagStatKey(tag),
+      tiers
+    }]
+  })
+}
+
 // Ids are i18n leaves: account.reputation.achievements.<id>.{title,desc}.
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'pioneer', icon: 'i-lucide-rocket', stat: 'accountAgeDays', tiers: [1, 30, 365] },
@@ -58,7 +119,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'cheerleader', icon: 'i-lucide-party-popper', stat: 'likesGiven', tiers: [25, 250, 1000] },
   { id: 'emojiSommelier', icon: 'i-lucide-smile-plus', stat: 'reactionsGiven', tiers: [10, 100, 500] },
   { id: 'nightOwl', icon: 'i-lucide-moon', stat: 'nightPosts', tiers: [1, 15, 75] },
-  { id: 'penPal', icon: 'i-lucide-mail', stat: 'dmThreads', tiers: [1, 10, 40] }
+  { id: 'penPal', icon: 'i-lucide-mail', stat: 'dmThreads', tiers: [1, 10, 40] },
+  ...contactTagAchievements()
 ] as const
 
 /** Single-threshold prestige medal (rare or legendary). */
@@ -85,7 +147,13 @@ export const RARE_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'warden', icon: 'i-lucide-shield-check', stat: 'reportsFiled', threshold: 100 },
   { id: 'benefactor', icon: 'i-lucide-hand-heart', stat: 'likesGiven', threshold: 10000 },
   { id: 'midnightSun', icon: 'i-lucide-moon-star', stat: 'nightPosts', threshold: 500 },
-  { id: 'nexus', icon: 'i-lucide-radio-tower', stat: 'dmThreads', threshold: 200 }
+  { id: 'nexus', icon: 'i-lucide-radio-tower', stat: 'dmThreads', threshold: 200 },
+  // A partner is one person, so it is one medal rather than a ladder.
+  { id: 'tagPartner', icon: 'i-lucide-handshake', stat: 'partnerTags', threshold: 1 },
+  // Breadth across the tag set. The threshold is a LITERAL, not CONTACT_TAGS.length:
+  // tying it to the registry would un-earn the medal for everyone the day a ninth
+  // tag ships, and an earned badge must never be taken back.
+  { id: 'rolodex', icon: 'i-lucide-contact-round', stat: 'tagKindsUsed', threshold: 8 }
 ] as const
 
 // One-shot ultra prestige medals: no tiers, just an outrageous bar.
@@ -98,7 +166,13 @@ export const LEGENDARY_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'overmind', icon: 'i-lucide-brain-circuit', stat: 'bots', threshold: 50 }
 ] as const
 
-/** Raw-activity weights (points per unit). nightPosts is badge-only (subset of posts). */
+/**
+ * Raw-activity weights (points per unit). nightPosts is badge-only (subset of
+ * posts). Contact tags are badge-only too, and on purpose: a tag is a private
+ * label the owner applies for free, so paying per unit would make points a
+ * reward for relabelling your address book. The tier bonuses are enough — and
+ * they are bounded by having the contacts in the first place.
+ */
 const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   posts: 5,
   likesReceived: 2,

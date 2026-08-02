@@ -225,6 +225,60 @@
           "desc": "A rare medal for opening a web of DM conversations.",
           "how": "Start {threshold} DM threads — past gold Pen pal.",
           "why": "Every inbox seems to lead here — rare connector status."
+        },
+        "tagFriend": {
+          "title": "Friend",
+          "desc": "Contacts you've tagged as friends — the people you'd actually text on a Saturday.",
+          "how": "Open a contact's profile and tag them Friend. Bronze at {bronze}, silver at {silver}, gold at {gold} friends.",
+          "why": "Tags are private notes only you can see, and they let you filter the feed down to the people who matter most."
+        },
+        "tagFamily": {
+          "title": "Family",
+          "desc": "The contacts you've filed under family.",
+          "how": "Tag contacts Family from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "A Family filter turns a noisy feed into the handful of updates you'd never want to miss."
+        },
+        "tagWork": {
+          "title": "Colleague",
+          "desc": "The contacts you've filed under work.",
+          "how": "Tag contacts Work from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "Keeping work separate is what lets you read it when you want to — and skip it when you don't."
+        },
+        "tagTeam": {
+          "title": "Teammate",
+          "desc": "The contacts you build alongside.",
+          "how": "Tag contacts Team from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "A team filter is the fastest way to catch what the people you ship with are posting."
+        },
+        "tagSchool": {
+          "title": "Classmate",
+          "desc": "The contacts you know from studying.",
+          "how": "Tag contacts School from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "Old cohorts scatter. A tag keeps them findable long after the course ended."
+        },
+        "tagMentor": {
+          "title": "Mentor",
+          "desc": "The contacts you learn from.",
+          "how": "Tag contacts Mentor from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "Naming who you learn from makes it easy to go back and read them properly."
+        },
+        "tagFavorite": {
+          "title": "Favourites",
+          "desc": "The contacts you never want to scroll past.",
+          "how": "Tag contacts Favourite from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "A favourites filter is your feed on the days you only have five minutes."
+        },
+        "tagPartner": {
+          "title": "Plus one",
+          "desc": "A rare medal for tagging your partner.",
+          "how": "Tag {threshold} contact as Partner. One person, one medal — no tiers here.",
+          "why": "Some relationships aren't a leaderboard. This one just quietly counts."
+        },
+        "rolodex": {
+          "title": "Rolodex",
+          "desc": "A rare medal for an address book with real range.",
+          "how": "Use {threshold} different contact tags at least once each.",
+          "why": "Breadth, not depth: it means you actually sort the people you know instead of lumping them together."
         }
       },
       "rare": "Rare",
