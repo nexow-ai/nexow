@@ -645,6 +645,9 @@ function commentsLeave(el: Element) {
                 {{ authorName }}
               </span>
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+              <!-- Icons only here: the header is dense, and the colour + shape
+                   are enough to place the author once you know the palette. -->
+              <CommunityContactTagChips :contact-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -682,6 +685,9 @@ function commentsLeave(el: Element) {
                 {{ authorName }}
               </span>
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+              <!-- Icons only here: the header is dense, and the colour + shape
+                   are enough to place the author once you know the palette. -->
+              <CommunityContactTagChips :contact-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"

@@ -705,6 +705,7 @@ async function setPinned(post: ProfileFeedPost, pinned: boolean) {
                       :style="{ backgroundColor: profile.accent_color }"
                       :title="$t('account.profile.color')"
                     />
+                    <CommunityContactTagChips v-if="!editable" :contact-id="profile.id" class="shrink-0" />
                   </div>
                   <p v-if="profile.username" class="text-sm text-primary">@{{ profile.username }}</p>
                   <p v-if="profile.description" class="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">
@@ -734,6 +735,16 @@ async function setPinned(post: ProfileFeedPost, pinned: boolean) {
                       size="xs"
                       :loading="connectPending"
                       @click="onConnectClick"
+                    />
+                  </div>
+                  <!-- Connected: the ask is done, so the peek offers the next
+                       question instead — Friend, Family, Work? -->
+                  <div v-else-if="!editable && connectState === 'connected'" class="mt-3 flex flex-wrap gap-2">
+                    <CommunityContactTagMenu
+                      :contact-id="profile.id"
+                      is-contact
+                      :name="displayName"
+                      size="xs"
                     />
                   </div>
                   <div v-if="editable" class="mt-3 flex flex-wrap gap-2">
