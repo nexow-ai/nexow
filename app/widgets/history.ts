@@ -30,6 +30,17 @@ export interface PublicCommit extends LineageActor {
   codeHash?: string
   createdAt: number
   origin: WidgetVersionOrigin
+  /**
+   * Position since inception, 1-based — assigned while the whole history was still
+   * present, and carried from then on.
+   *
+   * It has to travel, because a number derived from position in the surviving list
+   * stops being true the moment the list is capped: a widget whose middle commits were
+   * dropped would renumber what remains and report `v201` for the 245th commit, and two
+   * copies that trimmed differently would disagree about which commit `v201` even is.
+   * Absent on records published before this was recorded — those fall back to counting.
+   */
+  n?: number
   /** This commit is where the widget forked off another lineage. */
   fork?: boolean
   /** Model that wrote it, for `origin: 'ai'`. Named because "which AI built this"
@@ -38,9 +49,41 @@ export interface PublicCommit extends LineageActor {
 }
 
 /** Ancestry is unbounded by nature (a widget can be forked forever), and it rides in
- *  every published payload — so it is capped. The oldest commits are kept: inception
- *  and the early authors are the part nobody else can reconstruct. */
+ *  every published payload — so it is capped. */
 export const MAX_PUBLIC_HISTORY = 200
+
+/**
+ * Number a chronological run of commits, preserving any ordinal that already travelled.
+ *
+ * An ordinal assigned upstream is the authoritative one: it was set while the commits
+ * either side of it still existed. Renumbering by position would erase exactly the gap
+ * that a cap left behind. Commits with no ordinal (the local versions appended on this
+ * device) simply continue from the last one seen.
+ */
+function numberCommits(chronological: readonly PublicCommit[]): PublicCommit[] {
+  let last = 0
+  return chronological.map((c) => {
+    const n = typeof c.n === 'number' && Number.isFinite(c.n) && c.n > last ? Math.floor(c.n) : last + 1
+    last = n
+    return { ...c, n }
+  })
+}
+
+/**
+ * Trim an over-long history from the MIDDLE, keeping both ends.
+ *
+ * Keeping only the oldest — which is what this used to do — threw away the run the
+ * local versions attach to, so an installed copy numbered its own versions as though
+ * they followed commit 200 when they actually followed commit 245. Inception is still
+ * the half nobody else can reconstruct, so it keeps the larger share; the recent half
+ * is what makes the numbering of everything after it correct.
+ */
+function capHistory(chronological: readonly PublicCommit[]): PublicCommit[] {
+  if (chronological.length <= MAX_PUBLIC_HISTORY) return [...chronological]
+  const head = Math.ceil(MAX_PUBLIC_HISTORY / 2)
+  const tail = MAX_PUBLIC_HISTORY - head
+  return [...chronological.slice(0, head), ...chronological.slice(chronological.length - tail)]
+}
 
 /** Project one local version to its publishable form. */
 export function toPublicCommit(v: WidgetVersion): PublicCommit {

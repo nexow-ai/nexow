@@ -143,11 +143,47 @@ export interface WidgetChatAttachment {
 /** One turn in the widget creator's chat thread. Persisted on the WidgetRecord so
  *  the thread — with each turn's recorded actions and reasoning — survives the
  *  prompt panel unmounting AND page reloads, and rides the cloud snapshot. */
+/**
+ * WHO wrote a turn, stamped at send time and never rewritten.
+ *
+ * A widget's thread stops being single-author the moment it is published, installed and
+ * iterated on by someone else: the remix carries the original conversation and then adds
+ * to it. Without a per-message stamp the merged transcript reads as one anonymous voice,
+ * and the people who argued the widget into shape are erased by the person who forked it.
+ *
+ * Denormalized for the same reason WidgetVersionProvenance is: usernames are user-settable,
+ * so a live join would silently rewrite the record of who said what. `avatarUrl` is a
+ * convenience for rendering a published thread without N profile lookups; the live profile
+ * is authoritative wherever it can be resolved.
+ *
+ * Absent on turns typed in privacy mode / signed out, which is honest — there is no account
+ * to attribute them to.
+ */
+export interface WidgetChatAuthor {
+  /** profiles.id. */
+  id?: string
+  /** Username AS IT WAS when the turn was sent — also the /<username> profile link. */
+  username?: string
+  avatarUrl?: string
+}
+
 export interface WidgetChatMessage {
   id: string
   role: 'user' | 'assistant'
   /** The visible text (assistant prose or the user's message; code lives in versions). */
   content: string
+  /**
+   * When the turn was sent (epoch ms).
+   *
+   * Every other durable record in the app is timestamped and this one was not: a thread
+   * could be ordered but not DATED, so a transcript could not say when a widget was
+   * argued into shape, and the publish sanitizer's `at` field (which has read this key
+   * since 0102) always found nothing to read.
+   */
+  at?: number
+  /** Who sent it — see WidgetChatAuthor. Assistant turns carry the account whose
+   *  session produced them, so a remixed thread still shows whose build it was. */
+  author?: WidgetChatAuthor
   /** Quick-reply suggestions parsed from a trailing "Options:" line. */
   options?: string[]
   /** Which option the user picked (exact option text). Durable so the choice stays
