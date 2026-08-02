@@ -11,10 +11,34 @@
 // which uses a relative URL that wouldn't resolve server-side) belong here.
 
 import { binance } from '~/connections/providers/binance'
+import { okx } from '~/connections/providers/okx'
+import { bybit } from '~/connections/providers/bybit'
+import { hyperliquid } from '~/connections/providers/hyperliquid'
+import { jupiter } from '~/connections/providers/jupiter'
+import { pancakeswap } from '~/connections/providers/pancakeswap'
+import { curveFinance } from '~/connections/providers/curve-finance'
+import { polymarket } from '~/connections/providers/polymarket'
 import type { MarketProvider } from '~/connections/providers/lib/types'
 
+// Membership is decided by ONE test, not by reading the code: does fetchHistory
+// return real candles when called with no browser and no Nitro route to resolve a
+// relative URL? test/live/live-serverside.test.ts asks each of these that question
+// against the real venues.
+//
+// The venues NOT here are excluded on evidence, not suspicion. KuCoin and Kalshi
+// both route history through the relative `/api/connections/<venue>` proxy and fail
+// server-side with `Failed to parse URL from /api/connections/kucoin` — exactly the
+// hazard this list exists to keep out. Adding either would give a bot a data source
+// that throws on every tick.
 export const KEYLESS_PROVIDERS: Record<string, MarketProvider> = {
-  binance
+  binance,
+  okx,
+  bybit,
+  hyperliquid,
+  jupiter,
+  pancakeswap,
+  curve_finance: curveFinance,
+  polymarket
 }
 
 export const KEYLESS_PROVIDER_IDS = Object.keys(KEYLESS_PROVIDERS)

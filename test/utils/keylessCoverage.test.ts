@@ -32,7 +32,8 @@ const LIVE_FILES = [
   'test/live/live-markets.test.ts',
   'test/live/live-social.test.ts',
   'test/live/live-openData.test.ts',
-  'test/live/live-wallets.test.ts'
+  'test/live/live-wallets.test.ts',
+  'test/live/live-serverside.test.ts'
 ]
 
 /**
