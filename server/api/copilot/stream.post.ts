@@ -26,7 +26,7 @@ import {
 import { addUsage, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
-import { aiErrorFrame } from '../../utils/aiProviderError'
+import { failAiNdjsonStream } from '../../utils/aiStreamFrames'
 import { estimateTokens, openCreditGate } from '../../utils/billing/credits'
 
 interface StreamBody {
@@ -156,13 +156,7 @@ export default defineEventHandler(async (event) => {
           // truncated NDJSON stream carries no `__final`, which the adapter used to
           // resolve as an empty end_turn. The Copilot then rendered a blank answer
           // for what was really an upstream outage.
-          const frame = aiErrorFrame(err, '/api/copilot/stream')
-          try {
-            controller.enqueue(line({ type: '__error', ...frame }))
-            controller.close()
-          } catch {
-            controller.error(err instanceof Error ? err : new Error(String(err)))
-          }
+          failAiNdjsonStream(controller, err, '/api/copilot/stream')
         }
       } finally {
         clearTimeout(timeout)

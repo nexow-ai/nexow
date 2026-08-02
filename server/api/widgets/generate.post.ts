@@ -19,7 +19,7 @@ import {
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
-import { encodeActivity, type ActivityEvent } from '../../../app/codegen/activity'
+import { encodeActivity } from '../../../app/codegen/activity'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import {
   CODEGEN_TIMEOUT_MS,
@@ -28,7 +28,7 @@ import {
   validateWidgetChatBody
 } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
-import { aiErrorFrame } from '../../utils/aiProviderError'
+import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { createBuildJob, jobWasCancelled, markJobError, requeueJob, requeueTimeoutOnce } from '../../utils/widgetBuildJobs'
@@ -226,21 +226,6 @@ export default defineEventHandler(async (event) => {
   const encoder = new TextEncoder()
   return new ReadableStream({
     async start(controller) {
-      // Terminal frames. Once this stream is open the route has already answered 200,
-      // so a failure can no longer be reported as an HTTP status — erroring the stream
-      // sends a truncated (often zero-byte) 200 that the browser reads as a perfectly
-      // successful EMPTY answer. That is exactly how a rate-limited or overloaded
-      // upstream turned into a blank chat bubble with no error and no Retry. So the
-      // outcome rides IN BAND: `error` for a failure, `done` for a clean finish.
-      const emitFrame = (ev: ActivityEvent) => {
-        try {
-          controller.enqueue(encoder.encode(encodeActivity(ev)))
-          return true
-        } catch {
-          // The consumer is already gone — nothing to tell.
-          return false
-        }
-      }
       // write_widget's module source rides back as a `widget` activity record; the
       // client turns it into a new version. Available only now that the stream is open.
       emitWidgetCode = (code) => controller.enqueue(encoder.encode(encodeActivity({ t: 'widget', code })))
@@ -300,8 +285,7 @@ export default defineEventHandler(async (event) => {
         if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
         // Clean end-of-stream marker. Its absence is what lets the client tell a
         // finished turn from a connection that died before the model said anything.
-        emitFrame({ t: 'done' })
-        controller.close()
+        closeAiTextStream(controller)
       } catch (err) {
         // On a client-disconnect cancel the stream is already torn down (cancel()
         // settles); only settle + surface here for a timeout / upstream failure.
@@ -325,9 +309,7 @@ export default defineEventHandler(async (event) => {
           // here reported nothing at all: the status was long since sent as 200 and
           // the browser only saw the body stop, which it could not distinguish from a
           // successful empty reply.
-          const frame = aiErrorFrame(err, '/api/widgets/generate')
-          if (emitFrame({ t: 'error', ...frame })) controller.close()
-          else controller.error(err instanceof Error ? err : new Error(String(err)))
+          failAiTextStream(controller, err, '/api/widgets/generate')
         }
       } finally {
         clearTimeout(timeout)
