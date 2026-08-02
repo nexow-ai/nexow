@@ -1,0 +1,153 @@
+# The one suite that tests something we do not control: the venues themselves. It
+# fetches REAL data from every keyless connector and asserts the adapter's own
+# mapper still parses it, so it fails when an upstream API changes shape, retires
+# an endpoint, or goes down — none of which a hermetic test can see. That is
+# exactly why it must NOT live in ci.yml: a venue outage is not a reason to block
+# a pull request. It runs on a timer instead, and tells us by filing an issue.
+#
+# The failure signal is the point. Without this, test/live only ever runs when
+# somebody remembers to type `bun run test:live`, which means a connector can
+# advertise "public data" for weeks after it stopped serving any.
+
+name: Live connectors
+
+on:
+  schedule:
+    # 06:17 UTC daily. Deliberately off the hour: Kalshi's tradeable KXBTCD
+    # markets are HOURLY, and right on the boundary the busiest one has just
+    # closed while its successor has not printed a candle yet.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+# A slow run must never overlap the next day's.
+concurrency:
+  group: live-connectors
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Same dummy Supabase config as ci.yml — `nuxt prepare` (postinstall) needs
+      # them present, and nothing here talks to Supabase.
+      NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # continue-on-error so the reporting steps below still run on a red suite;
+      # the job is failed explicitly at the end.
+      - name: Run live connector suite
+        id: live
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          bun run test:live 2>&1 | tee live-output.txt
+
+      - name: Keep the full output for triage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-output
+          path: live-output.txt
+          retention-days: 30
+
+      # One issue per outage, not one per day: an existing open report gets a
+      # comment so the history of a long-running breakage stays in one thread.
+      - name: Report or update the failure issue
+        if: steps.live.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const TITLE = 'Live connector check failing'
+            const raw = fs.existsSync('live-output.txt') ? fs.readFileSync('live-output.txt', 'utf8') : '(no output captured)'
+            // Keep the tail — vitest prints the failure summary last.
+            const tail = raw.length > 12000 ? raw.slice(-12000) : raw
+            const body = [
+              `The scheduled live connector suite failed on \`${context.sha.slice(0, 7)}\`.`,
+              '',
+              `[Run log](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`,
+              '',
+              'A red run here means a **venue** changed or went down, not that our code broke —',
+              'check whether the connector still advertises what it can deliver before "fixing" a test.',
+              '',
+              '<details><summary>Output tail</summary>',
+              '',
+              '```',
+              tail,
+              '```',
+              '',
+              '</details>'
+            ].join('\n')
+
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100
+            })
+            const existing = open.find((i) => i.title === TITLE && !i.pull_request)
+
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `Still failing.\n\n${body}`
+              })
+              core.notice(`Updated issue #${existing.number}`)
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: TITLE,
+                body
+              })
+              core.notice(`Opened issue #${created.data.number}`)
+            }
+
+      # Self-maintaining: a venue that comes back closes its own report, so an
+      # open issue always means "a connector is broken right now".
+      - name: Close the failure issue on recovery
+        if: steps.live.outcome == 'success'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const TITLE = 'Live connector check failing'
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100
+            })
+            const existing = open.find((i) => i.title === TITLE && !i.pull_request)
+            if (!existing) return
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: existing.number,
+              body: `Recovered — the live connector suite passed on \`${context.sha.slice(0, 7)}\`. Closing.`
+            })
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: existing.number,
+              state: 'closed'
+            })
+
+      - name: Fail the job if the suite failed
+        if: steps.live.outcome == 'failure'
+        run: |
+          echo 'Live connector suite failed — see the issue and the live-output artifact.'
+          exit 1
