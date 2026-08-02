@@ -148,6 +148,10 @@ describe('AnthropicKeyModal', () => {
       await vi.waitFor(() => expect(state.setKey).toHaveBeenCalled())
       expect(state.setMode).not.toHaveBeenCalled()
       expect(wrapper.emitted('update:open')?.at(-1)).not.toEqual([false])
+      // …and it SAYS so. Staying open silently leaves the user pressing a button
+      // that appears to do nothing, and the reason escaping as an unhandled
+      // rejection reaches no one.
+      await vi.waitFor(() => expect(body().textContent).toContain('idb closed'))
     })
   })
 

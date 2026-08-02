@@ -313,7 +313,8 @@
     "keyModal": {
       "title": "Add your Anthropic key",
       "description": "Runs privately in your browser — your key never leaves this device.",
-      "save": "Save & generate"
+      "save": "Save & generate",
+      "saveFailed": "Couldn't save the key"
     },
     "tabs": {
       "prompt": "Builder",

@@ -313,7 +313,8 @@
     "keyModal": {
       "title": "Añade tu clave de Anthropic",
       "description": "Se ejecuta de forma privada en tu navegador — tu clave nunca sale de este dispositivo.",
-      "save": "Guardar y generar"
+      "save": "Guardar y generar",
+      "saveFailed": "No se pudo guardar la clave"
     },
     "tabs": {
       "prompt": "Constructor",
