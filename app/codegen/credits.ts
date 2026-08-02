@@ -173,6 +173,43 @@ export class AiUnavailableError extends Error {
 }
 
 /**
+ * Thrown when a platform AI stream ended before the model had said anything — the
+ * response body was truncated (or empty) with no terminal frame.
+ *
+ * This is the failure that used to be INVISIBLE. A streaming route answers 200 the
+ * instant it opens its stream, so an upstream failure a few hundred ms later could
+ * no longer be reported as a status: the browser just saw a clean, empty 200 and
+ * every consumer read that as a successful empty answer — a blank chat bubble, no
+ * error, no Retry, the panel simply dead. Nothing is charged for a turn that
+ * produced nothing (the server releases the credit hold in full), so this is always
+ * safe to retry.
+ */
+export class AiStreamInterruptedError extends Error {
+  constructor() {
+    super('ai_stream_interrupted')
+    this.name = 'AiStreamInterruptedError'
+  }
+}
+
+/**
+ * Re-type a terminal error frame that arrived INSIDE a stream body (the only channel
+ * left once the route has answered 200) into the same typed errors a pre-stream HTTP
+ * failure would have produced — so both UIs keep exactly one set of error branches.
+ */
+export function aiErrorFromFrame(
+  frame: { status?: number, code?: string, message?: string, balance?: number },
+  fallback: string
+): Error {
+  const code = frame.code ?? ''
+  const status = Number(frame.status ?? 0)
+  if (status === 402 || code === 'insufficient_credits') return new InsufficientCreditsError(Number(frame.balance ?? 0))
+  if (status === 401) return new AuthRequiredError()
+  if (status === 503 || code === 'ai_provider_unavailable') return new AiUnavailableError()
+  if (status === 429 || code === 'ai_provider_rate_limited') return new AiUnavailableError(true)
+  return new Error(frame.message || code || fallback)
+}
+
+/**
  * True when Anthropic rejected the call because the ACCOUNT BEHIND THE KEY has no funds.
  *
  * Only meaningful in private/BYOK mode, where the key is the USER's — so the message is
