@@ -25,26 +25,37 @@ const handlers = new Map<string, Handler>()
 const removed: string[] = []
 
 interface ChannelStub {
-  name?: string
-  on: (type: string, filter: { event: string, table: string }, handler: Handler) => ChannelStub
+  name: string
+  on: (
+    type: string,
+    filter: { event: string, table: string, filter?: string },
+    handler: Handler
+  ) => ChannelStub
   subscribe: () => ChannelStub
 }
 
-const channelStub: ChannelStub = {
-  on(_type, filter, handler) {
-    handlers.set(`${filter.event}:${filter.table}`, handler)
-    return channelStub
-  },
-  subscribe() {
-    return channelStub
+/** Channels opened, in order. A fresh object per call — the social channel is a
+ *  SECOND subscription, and a shared stub could not tell the two apart. */
+const opened: string[] = []
+/** Every server-side filter string subscribed with, newest last. */
+const filters: string[] = []
+
+function makeChannel(name: string): ChannelStub {
+  const stub: ChannelStub = {
+    name,
+    on(_type, filter, handler) {
+      handlers.set(`${filter.event}:${filter.table}`, handler)
+      if (filter.filter) filters.push(filter.filter)
+      return stub
+    },
+    subscribe: () => stub
   }
+  opened.push(name)
+  return stub
 }
 
 mockNuxtImport('useSupabaseClient', () => () => ({
-  channel: (name: string) => {
-    channelStub.name = name
-    return channelStub
-  },
+  channel: (name: string) => makeChannel(name),
   removeChannel: (channel: { name?: string }) => {
     removed.push(channel.name ?? '')
     return Promise.resolve('ok')
@@ -53,6 +64,10 @@ mockNuxtImport('useSupabaseClient', () => () => ({
 
 function emitAssetUpdate(row: Record<string, unknown>) {
   handlers.get('UPDATE:marketplace_assets')?.({ new: row })
+}
+
+function emitPostUpdate(row: Record<string, unknown>) {
+  handlers.get('UPDATE:profile_posts')?.({ new: row })
 }
 
 function emitActivity(row: Record<string, unknown>) {
@@ -99,6 +114,8 @@ function asset(over: Partial<CatalogueAsset> = {}): CatalogueAsset {
 beforeEach(() => {
   handlers.clear()
   removed.length = 0
+  opened.length = 0
+  filters.length = 0
 })
 
 describe('useMarketplaceLive', () => {
@@ -199,5 +216,92 @@ describe('useMarketplaceLive', () => {
     live.stop()
 
     expect(removed).toEqual(['marketplace-shelf'])
+  })
+})
+
+// THE SOCIAL HALF — likes and comments, which do NOT live on the asset.
+//
+// Every listing has a backing post (0103), and that is where its likes and comments
+// are counted. Without this the shelf and the community panel disagree about the same
+// listing on the same screen, which is the specific thing that makes live counters
+// worth having at all.
+//
+// Two things separate this from the counters above. `profile_posts` carries every like
+// in the app, so it is the one table here that genuinely needs a SERVER-side filter —
+// and these counters can go DOWN, so the monotonic rule must not apply to them.
+describe('useMarketplaceLive — likes and comments', () => {
+  const listed = (over: Partial<CatalogueAsset> = {}) =>
+    asset({ postId: 'post-1', likeCount: 2, commentCount: 1, ...over })
+
+  /** The rebuild is debounced, so the social channel appears a moment after reconcile. */
+  async function settle(live: { reconcile: () => void }) {
+    live.reconcile()
+    await vi.waitFor(() => expect(handlers.has('UPDATE:profile_posts')).toBe(true))
+  }
+
+  it('moves a card’s likes and comments when its post is interacted with', async () => {
+    const rows = ref<CatalogueAsset[]>([listed()])
+    const live = useMarketplaceLive(() => rows.value)
+    live.start()
+    await settle(live)
+
+    emitPostUpdate({ id: 'post-1', like_count: 9, comment_count: 4 })
+
+    expect(rows.value[0]!.likeCount).toBe(9)
+    expect(rows.value[0]!.commentCount).toBe(4)
+  })
+
+  // Somebody unliking is not an out-of-order delivery — it is the news.
+  it('lets a like count FALL, unlike installs and views', async () => {
+    const rows = ref<CatalogueAsset[]>([listed({ likeCount: 9 })])
+    const live = useMarketplaceLive(() => rows.value)
+    live.start()
+    await settle(live)
+
+    emitPostUpdate({ id: 'post-1', like_count: 8 })
+
+    expect(rows.value[0]!.likeCount).toBe(8)
+  })
+
+  // The post counts every install the widget ever had, including pre-marketplace feed
+  // imports; the card is showing this LISTING's installs. Crossing them would make the
+  // card disagree with its own listing page.
+  it('never takes install counts from the post', async () => {
+    const rows = ref<CatalogueAsset[]>([listed({ installCount: 4 })])
+    const live = useMarketplaceLive(() => rows.value)
+    live.start()
+    await settle(live)
+
+    emitPostUpdate({ id: 'post-1', like_count: 3, install_count: 900 })
+
+    expect(rows.value[0]!.installCount).toBe(4)
+  })
+
+  it('narrows the subscription to the posts actually on the shelf', async () => {
+    const rows = ref<CatalogueAsset[]>([listed(), listed({ assetId: 'asset-2', postId: 'post-2' })])
+    const live = useMarketplaceLive(() => rows.value)
+    live.start()
+    await settle(live)
+
+    expect(filters.at(-1)).toBe('id=in.(post-1,post-2)')
+  })
+
+  it('does not open a social channel for a shelf whose listings have no posts', async () => {
+    const rows = ref<CatalogueAsset[]>([asset({ postId: null })])
+    const live = useMarketplaceLive(() => rows.value)
+    live.start()
+    live.reconcile()
+    await vi.waitFor(() => expect(opened).toEqual(['marketplace-shelf']))
+  })
+
+  it('takes both channels down together', async () => {
+    const rows = ref<CatalogueAsset[]>([listed()])
+    const live = useMarketplaceLive(() => rows.value)
+    live.start()
+    await settle(live)
+    live.stop()
+
+    expect(removed).toHaveLength(2)
+    expect(removed).toContain('marketplace-shelf')
   })
 })
