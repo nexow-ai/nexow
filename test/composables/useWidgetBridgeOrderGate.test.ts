@@ -50,27 +50,39 @@ vi.mock('~/composables/links/useWidgetBus', () => ({
   })
 }))
 
+import { defineComponent } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { widgetTheme } from '~/widgets/theme'
 
-function makeBridge() {
+/** WidgetRuntime is the bridge's only real caller, and the bridge reaches for
+ *  setup-scoped things of its own (`useI18n`, for the web-embed entitlement copy),
+ *  so it has to be built inside a component. */
+async function makeBridge() {
   const win = { postMessage: vi.fn() }
   const iframe = { contentWindow: win, getBoundingClientRect: () => ({ left: 0, top: 0 }) } as unknown as HTMLIFrameElement
-  const bridge = useWidgetBridge({
-    iframe: () => iframe,
-    widgetId: () => 'w1',
-    code: () => 'CODE',
-    theme: () => widgetTheme(false),
-    onContextMenu: vi.fn(),
-    onDblClick: vi.fn(),
-    onFocus: vi.fn(),
-    onShortcutKey: vi.fn(),
-    onLog: vi.fn(),
-    onEmbed: vi.fn()
+  let bridge: ReturnType<typeof useWidgetBridge> | null = null
+  const Host = defineComponent({
+    setup() {
+      bridge = useWidgetBridge({
+        iframe: () => iframe,
+        widgetId: () => 'w1',
+        code: () => 'CODE',
+        theme: () => widgetTheme(false),
+        onContextMenu: vi.fn(),
+        onDblClick: vi.fn(),
+        onFocus: vi.fn(),
+        onShortcutKey: vi.fn(),
+        onLog: vi.fn(),
+        onEmbed: vi.fn()
+      })
+      return () => null
+    }
   })
+  await mountSuspended(Host)
   const evt = (data: unknown) => ({ source: win, data }) as unknown as MessageEvent
-  return { bridge, win, evt }
+  return { bridge: bridge!, win, evt }
 }
 
 const orderMsg = {
@@ -92,7 +104,7 @@ describe('useWidgetBridge — order consent gate (#6)', () => {
   })
 
   it('does not place the order until the user confirms, then executes it', async () => {
-    const h = makeBridge()
+    const h = await makeBridge()
     h.bridge.onMessage(h.evt(orderMsg))
 
     // A confirmation is queued and NOTHING has been sent to the provider yet.
@@ -112,7 +124,7 @@ describe('useWidgetBridge — order consent gate (#6)', () => {
   })
 
   it('never touches the provider when the user declines, and errors back to the widget', async () => {
-    const h = makeBridge()
+    const h = await makeBridge()
     h.bridge.onMessage(h.evt(orderMsg))
 
     await vi.waitFor(() => expect(confirm.hasPending.value).toBe(true))
