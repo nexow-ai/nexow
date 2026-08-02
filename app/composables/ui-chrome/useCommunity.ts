@@ -7,7 +7,7 @@ export const COMMUNITY_ICON = 'i-lucide-share-2'
 // open, 'messages'/'inbox' → the floating dock popups.
 export type CommunityOpenTarget = 'discover' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
 /** The You tab's fixed inner sections (boards add their own ids at runtime). */
-export type YouSection = 'feed' | 'inbox' | 'requests' | 'saved'
+export type YouSection = 'feed' | 'inbox' | 'requests' | 'saved' | 'badges'
 
 let profileNavigationTimer: number | null = null
 

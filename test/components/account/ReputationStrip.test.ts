@@ -10,11 +10,13 @@
 // useReputation is mocked: it fans out across Supabase and IndexedDB and has its
 // own suite. What is under test here is the strip's reading of a summary.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { ref } from 'vue'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { nextTick, ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import ReputationStrip from '~/components/account/ReputationStrip.vue'
+import { clearNoticeEvents, getNoticeEvents, putNoticeEvents } from '~/account/noticeDb'
+import { __resetNoticeHistory } from '~/composables/ui-chrome/useNoticeHistory'
 import type { AchievementState, PrestigeState, ReputationSummary } from '~/utils/reputation'
 import type { BadgeModalItem } from '~/composables/account/useBadgeModal'
 import type { AccountPanelTab } from '~/composables/ui-chrome/useAccount'
@@ -101,12 +103,27 @@ function badgeLabels(wrapper: VueWrapper): string[] {
     .filter((label) => label.includes('Tap for details'))
 }
 
-const mount = () => mountSuspended(ReputationStrip)
+const mount = (props: { inline?: boolean } = {}) => mountSuspended(ReputationStrip, { props })
 
-beforeEach(() => {
+/** The strip reads unlock dates through IndexedDB after mount. */
+async function settle() {
+  for (let i = 0; i < 30; i++) {
+    await getNoticeEvents()
+    await nextTick()
+  }
+}
+
+beforeEach(async () => {
   summaryRef.value = refs.summary
   authedRef.value = refs.authed
+  __resetNoticeHistory()
+  await clearNoticeEvents()
   vi.clearAllMocks()
+})
+
+afterEach(async () => {
+  __resetNoticeHistory()
+  await clearNoticeEvents()
 })
 
 describe('CommunityReputationStrip — before there is anything to show', () => {
@@ -158,6 +175,22 @@ describe('CommunityReputationStrip — the summary line', () => {
     expect(spies.openAccountTab).toHaveBeenNthCalledWith(1, 'reputation')
     expect(spies.openAccountTab).toHaveBeenNthCalledWith(2, 'reputation')
     expect(spies.showDetail).not.toHaveBeenCalled()
+  })
+
+  it('hands the chrome taps to the host when it hosts the wall itself', async () => {
+    // Community → You shows the badges section in-tab; jumping to the Account
+    // panel from there would be a worse answer than the one already on screen.
+    summaryRef.value = summary({ points: 10 })
+    const wrapper = await mount({ inline: true })
+    const buttons = wrapper.findAll('button')
+    await buttons[0]!.trigger('click')
+    await buttons[1]!.trigger('click')
+
+    expect(wrapper.emitted('openWall')).toHaveLength(2)
+    expect(spies.openAccountTab).not.toHaveBeenCalled()
+    // With its own name: "Badges" is the tab it opens and "See all badges" is the
+    // badge modal's way OUT of Community — neither can be reused here.
+    expect(buttons[0]!.attributes('aria-label')).toBe('Open your badges')
   })
 })
 
@@ -215,6 +248,34 @@ describe('CommunityReputationStrip — the badge row', () => {
       nextThreshold: 50,
       tiers: [1, 10, 50]
     })
+  })
+
+  it('dates the badge it opens from the unlock log', async () => {
+    const at = Date.now() - 4 * 86_400_000
+    await putNoticeEvents([{
+      id: 'n1',
+      at,
+      level: 'success',
+      kind: 'achievement',
+      source: 'reputation',
+      title: 'Badge unlocked',
+      meta: { badge: 'storyteller', tier: 1 }
+    }])
+    summaryRef.value = summary({
+      achievements: [achievement({ id: 'storyteller', tier: 1, value: 4 })]
+    })
+    const wrapper = await mount()
+    await settle()
+
+    await wrapper.findAll('button')
+      .find((b) => (b.attributes('aria-label') ?? '').includes('Tap for details'))!
+      .trigger('click')
+
+    // The modal can say "since when" because the strip carried the date along.
+    expect(spies.showDetail).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'storyteller',
+      earnedAt: at
+    }))
   })
 
   it('opens prestige medals at max tier, flagged as rare or legendary', async () => {

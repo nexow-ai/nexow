@@ -37,6 +37,7 @@
       "signIn": "Iniciar sesión",
       "feedTab": "Actividad",
       "inboxTab": "Buzón",
+      "badgesTab": "Insignias",
       "feedEmpty": "Aquí aparecerán tus publicaciones e interacciones.",
       "feedEmptyFiltered": "Aún no hay actividad de este tipo.",
       "activityFilter": {

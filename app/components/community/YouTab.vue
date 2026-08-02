@@ -53,6 +53,7 @@ const feedScroller = ref<HTMLElement | null>(null)
 const boardView = ref<{ $el?: HTMLElement } | null>(null)
 const inboxView = ref<{ $el?: HTMLElement } | null>(null)
 const requestsView = ref<{ $el?: HTMLElement } | null>(null)
+const badgesView = ref<{ $el?: HTMLElement } | null>(null)
 
 function collapseFromScrollTop(scrollTop: number) {
   heroCollapse.value = Math.min(1, Math.max(0, scrollTop / HERO_COLLAPSE_DISTANCE))
@@ -79,6 +80,9 @@ function activeScrollerEl(): HTMLElement | null {
   }
   if (innerTab.value === 'requests') {
     return requestsView.value?.$el instanceof HTMLElement ? requestsView.value.$el : null
+  }
+  if (innerTab.value === 'badges') {
+    return badgesView.value?.$el instanceof HTMLElement ? badgesView.value.$el : null
   }
   const scroller = boardView.value?.$el?.querySelector?.('.board-scroller')
   return scroller instanceof HTMLElement ? scroller : null
@@ -160,8 +164,9 @@ onBeforeUnmount(() => boardsStore.stopBoardsFeed())
 // Opening a board tab loads its items; a deleted board falls back to the feed.
 watch([innerTab, () => boardsStore.boards.value], ([current, boards]) => {
   if (current === 'feed' || current === 'inbox' || current === 'requests') return
-  // 'saved' is a cross-board view, not a board — it loads itself.
-  if (current === 'saved') return
+  // 'saved' is a cross-board view and 'badges' is the trophy case — neither is a
+  // board, and both load themselves.
+  if (current === 'saved' || current === 'badges') return
   if (!boards.some((board) => board.id === current)) {
     innerTab.value = 'feed'
     return
@@ -184,6 +189,7 @@ const tabItems = computed(() => [
     chip: { show: connectionRequests.incomingCount.value > 0 }
   },
   { value: 'saved', label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' },
+  { value: 'badges', label: t('community.you.badgesTab'), icon: 'i-lucide-award' },
   ...boardsStore.boards.value.map((board) => ({
     value: board.id,
     label: board.title,
@@ -304,7 +310,9 @@ onBeforeUnmount(() => observer?.disconnect())
       @edit="editingProfile = true"
     />
 
-    <!-- Reputation at a glance: level + points + earned badges → full wall.
+    <!-- Reputation at a glance: level + points + earned badges. The chrome opens
+         the Badges section right here rather than sending the user off to the
+         Account panel; a single badge still opens its detail modal.
          Compresses with the hero so the collapsed chrome is a single header. -->
     <div
       v-if="!editingProfile"
@@ -315,7 +323,7 @@ onBeforeUnmount(() => observer?.disconnect())
         pointerEvents: heroCollapse > 0.85 ? 'none' : undefined
       }"
     >
-      <AccountReputationStrip />
+      <AccountReputationStrip inline @open-wall="innerTab = 'badges'" />
     </div>
 
     <!-- Feed + one tab per board + inline create -->
@@ -378,6 +386,14 @@ onBeforeUnmount(() => observer?.disconnect())
     <!-- Everything saved in from other platforms, across every board -->
     <CommunitySavedLinksGrid
       v-else-if="!editingProfile && innerTab === 'saved'"
+      class="min-h-0 flex-1"
+      @scroll="onContentScroll"
+    />
+
+    <!-- Trophy case: every badge, with what it means and since when -->
+    <CommunityYouBadges
+      v-else-if="!editingProfile && innerTab === 'badges'"
+      ref="badgesView"
       class="min-h-0 flex-1"
       @scroll="onContentScroll"
     />

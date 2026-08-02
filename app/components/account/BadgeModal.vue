@@ -4,9 +4,10 @@
 import type { BadgeModalItem } from '~/composables/account/useBadgeModal'
 import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS } from '~/utils/reputation'
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
 const { open, current, remaining, dismiss, dismissAll, setOpen } = useBadgeModal()
 const { openAccountTab } = useAccount()
+const { relativeTime } = useRelativeTime(() => t('account.notices.now'), { locale: () => locale.value })
 
 const TIER_LEVEL_IDS = ['', 'bronze', 'silver', 'gold'] as const
 const TIER_VARIANTS = ['locked', 'bronze', 'silver', 'gold'] as const
@@ -91,6 +92,19 @@ function viewWall() {
   openAccountTab('reputation')
 }
 
+/** "Since 3 Mar 2026" for an earned badge whose unlock the log caught. */
+const sinceLabel = computed(() => {
+  const at = current.value?.earnedAt
+  if (at == null) return null
+  return t('account.reputation.since', {
+    date: new Date(at).toLocaleDateString(locale.value, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    })
+  })
+})
+
 const primaryLabel = computed(() =>
   remaining.value > 0
     ? t('account.reputation.badgeModal.next')
@@ -152,6 +166,14 @@ const primaryLabel = computed(() =>
           >
             {{ tierLabel(current) }}
           </UBadge>
+          <p
+            v-if="sinceLabel && !current.celebrating"
+            class="flex items-center gap-1 text-[11px] text-dimmed"
+          >
+            <UIcon name="i-lucide-calendar-check" class="size-3.5 shrink-0" />
+            <span class="text-muted">{{ sinceLabel }}</span>
+            <span class="tabular-nums">· {{ relativeTime(current.earnedAt) }}</span>
+          </p>
           <p
             v-if="remaining > 0 && current.celebrating"
             class="text-[11px] tabular-nums text-dimmed"

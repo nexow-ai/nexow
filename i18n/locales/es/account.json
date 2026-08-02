@@ -318,6 +318,23 @@
         "emptyLegacy": "Los nuevos desbloqueos aparecerán aquí. Las insignias que ya tenías antes de este registro siguen en el muro de arriba.",
         "loading": "Cargando tus desbloqueos…",
         "upNext": "Siguiente"
+      },
+      "since": "Desde el {date}",
+      "sinceUnknown": "Conseguida antes de que empezara el registro",
+      "grid": {
+        "search": "Buscar insignias",
+        "open": "Abrir tus insignias",
+        "all": "Todas",
+        "earned": "Conseguidas",
+        "locked": "Bloqueadas",
+        "empty": "Ninguna insignia coincide.",
+        "clearFilters": "Ver todas las insignias",
+        "ladder": "Niveles",
+        "reach": "Llega a {n}",
+        "earlier": "Conseguida antes",
+        "notEarnedYet": "Aún no conseguida",
+        "expand": "Toca para ver qué significa y desde cuándo.",
+        "collapse": "Toca para cerrar."
       }
     },
     "tabUsage": "Uso",

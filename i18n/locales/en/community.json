@@ -37,6 +37,7 @@
       "signIn": "Sign in",
       "feedTab": "Feed",
       "inboxTab": "Inbox",
+      "badgesTab": "Badges",
       "feedEmpty": "Your posts and interactions will show up here.",
       "feedEmptyFiltered": "No activity of this kind yet.",
       "activityFilter": {

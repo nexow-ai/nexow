@@ -113,11 +113,33 @@ describe('CommunityYouTab', () => {
     expect(wrapper.find('button[aria-label="Inspiration"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
     // The reputation strip renders under the hero once its stats load (spans
-    // supabase mocks + an IndexedDB library read — poll).
-    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(true))
+    // supabase mocks + an IndexedDB library read — poll). Its chrome opens the
+    // Badges section in this tab, so it is labelled for that, not for Account.
+    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
     expect(wrapper.text()).toContain('pts')
     // Feed tab active by default → empty activity state (mocked rpc is empty).
     expect(wrapper.text()).toContain('Your posts and interactions will show up here.')
+  })
+
+  it('opens the badges section from the strip, without leaving Community', async () => {
+    authMock.isAuthenticated.value = true
+    authMock.userId.value = 'uid-1'
+    authMock.profile.value = { id: 'uid-1', username: 'ada', display_name: 'Ada', avatar_url: null, description: null, accent_color: null, banner_url: null }
+
+    const wrapper = await mountSuspended(YouTab)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
+    await wrapper.find('button[aria-label="Open your badges"]').trigger('click')
+    await nextTick()
+
+    // The trophy case takes over the tab body: the wall's own chrome plus the
+    // badges themselves. The feed is gone, so nothing navigated away — the
+    // section opened right here.
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Storyteller'))
+    expect(wrapper.find('input[aria-label="Search badges"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Your posts and interactions will show up here.')
   })
 
   it('filters the feed by activity kind through the profile_activity rpc', async () => {

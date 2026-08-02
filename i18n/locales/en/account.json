@@ -318,6 +318,23 @@
         "emptyLegacy": "New unlocks will appear here. Badges you already had before this log started stay on the wall above.",
         "loading": "Loading your unlocks…",
         "upNext": "Up next"
+      },
+      "since": "Since {date}",
+      "sinceUnknown": "Earned before the badge log started",
+      "grid": {
+        "search": "Search badges",
+        "open": "Open your badges",
+        "all": "All",
+        "earned": "Earned",
+        "locked": "Locked",
+        "empty": "No badges match that.",
+        "clearFilters": "Show every badge",
+        "ladder": "Tiers",
+        "reach": "Reach {n}",
+        "earlier": "Earned earlier",
+        "notEarnedYet": "Not earned yet",
+        "expand": "Tap to read what it means and since when.",
+        "collapse": "Tap to close."
       }
     },
     "tabUsage": "Usage",
