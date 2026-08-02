@@ -408,19 +408,23 @@ function actionLabel(a: WidgetChatAction): string {
   }
 }
 
-// The retryable error card comes in three flavors: an interrupted build (the
-// page/device closed mid-run — synthesized on hydrate), the AI service being
-// unavailable, and a plain transport failure (body = the raw message).
+// The retryable error card comes in four flavors: an interrupted build (the
+// page/device closed mid-run — synthesized on hydrate), a turn that came back
+// completely empty (the stream died before the model said anything), the AI service
+// being unavailable, and a plain transport failure (body = the raw message).
 function errorCardIcon(m: WidgetChatMessage): string {
   if (m.interrupted) return 'i-lucide-unplug'
+  if (m.emptyReply) return 'i-lucide-message-square-off'
   return m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'
 }
 function errorCardTitle(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedTitle')
+  if (m.emptyReply) return t('widget.chat.emptyReplyTitle')
   return m.aiUnavailable ? t('widget.chat.aiUnavailableTitle') : t('widget.chat.errorTitle')
 }
 function errorCardBody(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedBody')
+  if (m.emptyReply) return t('widget.chat.emptyReplyBody')
   if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')
   return m.content
 }

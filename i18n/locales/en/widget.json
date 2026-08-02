@@ -230,6 +230,8 @@
       "aiUnavailableBody": "Temporarily unavailable on our side — you weren't charged. Try again shortly, or use your own Anthropic key in Settings → General.",
       "interruptedTitle": "Build interrupted",
       "interruptedBody": "This conversation was cut off before the widget finished building — the page probably closed mid-run. Retry to pick up where you left off.",
+      "emptyReplyTitle": "The reply never arrived",
+      "emptyReplyBody": "The connection to the AI dropped before it said anything, so this turn produced nothing. Your credits weren't touched — retry to send it again.",
       "backgroundBuildingTitle": "Building in the background",
       "backgroundBuildingBody": "This build is running on our servers — you can close the app or switch devices, and the widget will appear here when it's ready.",
       "retry": "Retry",

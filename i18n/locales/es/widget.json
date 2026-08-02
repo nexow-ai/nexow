@@ -230,6 +230,8 @@
       "aiUnavailableBody": "No disponible temporalmente por nuestra parte — no se te ha cobrado. Inténtalo de nuevo en un momento, o usa tu propia clave de Anthropic en Ajustes → General.",
       "interruptedTitle": "Construcción interrumpida",
       "interruptedBody": "Esta conversación se cortó antes de que el widget terminara de construirse — probablemente la página se cerró a mitad. Reintenta para continuar donde lo dejaste.",
+      "emptyReplyTitle": "La respuesta no llegó",
+      "emptyReplyBody": "La conexión con la IA se cortó antes de que dijera nada, así que este turno no produjo nada. No se han tocado tus créditos — reintenta para enviarlo de nuevo.",
       "backgroundBuildingTitle": "Construyendo en segundo plano",
       "backgroundBuildingBody": "Esta construcción se ejecuta en nuestros servidores — puedes cerrar la app o cambiar de dispositivo, y el widget aparecerá aquí cuando esté listo.",
       "retry": "Reintentar",

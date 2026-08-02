@@ -155,6 +155,9 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   if (raw.retryable === true) message.retryable = true
   if (typeof raw.authRequired === 'boolean') message.authRequired = raw.authRequired
   if (typeof raw.aiUnavailable === 'boolean') message.aiUnavailable = raw.aiUnavailable
+  // Durable for the same reason as `retryable`: it is what makes the blank-turn card
+  // say WHY it is blank after a reload, instead of decaying to an empty red bubble.
+  if (typeof raw.emptyReply === 'boolean') message.emptyReply = raw.emptyReply
   const usage = plainUsage(raw.usage)
   if (usage) message.usage = usage
   const durationMs = finiteNumber(raw.durationMs)

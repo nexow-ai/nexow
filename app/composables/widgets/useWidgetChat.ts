@@ -21,11 +21,11 @@ import {
   toChatAttachment,
   useWidgetChatAttachments
 } from '~/composables/widgets/useWidgetChatAttachments'
-import { AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
+import { AiStreamInterruptedError, AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
-import { getVersionLogs, setWidgetChat } from '~/widgets/db'
+import { getVersionLogs, setWidgetChat, type WidgetChatAuthor } from '~/widgets/db'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
 
@@ -33,6 +33,28 @@ let _uidCounter = 0
 function uid(): string {
   const c: { randomUUID?: () => string } | undefined = typeof crypto !== 'undefined' ? crypto : undefined
   return c?.randomUUID ? c.randomUUID() : `m-${Date.now()}-${++_uidCounter}`
+}
+
+/**
+ * Who is speaking, for a turn's immutable attribution stamp.
+ *
+ * Denormalized for the same reason WidgetVersionProvenance is: usernames are
+ * user-settable, so resolving the author by joining live would rewrite the record of who
+ * said what every time someone renamed themselves. This records the name as it was when
+ * the turn was sent. Returns undefined outside a Nuxt context, in privacy mode, or when
+ * signed out — there is simply nobody to attribute to.
+ */
+function authorStamp(): WidgetChatAuthor | undefined {
+  try {
+    const { userId, profile } = useAuth()
+    const author: WidgetChatAuthor = {}
+    if (userId.value) author.id = userId.value
+    if (profile.value?.username) author.username = profile.value.username
+    if (profile.value?.avatar_url) author.avatarUrl = profile.value.avatar_url
+    return author.id || author.username ? author : undefined
+  } catch {
+    return undefined
+  }
 }
 
 type DocIndex = { id: string; name: string; paths: string[] }[]
@@ -208,10 +230,19 @@ export function useWidgetChat(widgetId: () => string) {
     //  * a server-side rescue can recognize a turn it already persisted, instead of
     //    appending a duplicate version and a duplicate reply and charging twice.
     const turnId = uid()
+    // WHO and WHEN, stamped at send time and never rewritten. A thread stops being
+    // single-author the moment the widget is published and someone else iterates on it,
+    // and a transcript that cannot say who spoke credits the whole conversation to
+    // whoever forked it last. Absent when signed out / in privacy mode — honest, because
+    // there is no account to attribute the turn to.
+    const author = authorStamp()
+    const sentAt = Date.now()
     const userMsg = {
       id: uid(),
       role: 'user' as const,
       content: t,
+      at: sentAt,
+      ...(author ? { author } : {}),
       turnId,
       ...(staged.length ? { attachments: staged.map(toChatAttachment) } : {})
     }
@@ -233,7 +264,19 @@ export function useWidgetChat(widgetId: () => string) {
       userMsg,
       // pendingSince stamps when this turn took ownership of the thread, so hydrate()
       // can tell a live turn from a bubble abandoned by a crashed/unmounted one.
-      { id: asstId, role: 'assistant', content: '', turnId, pending: true, pendingSince: Date.now() }
+      // The assistant turn carries the same author: it records whose session (and whose
+      // spend) produced this build, which is what a remixed thread needs in order to show
+      // who was driving each stretch of the conversation.
+      {
+        id: asstId,
+        role: 'assistant',
+        content: '',
+        at: sentAt,
+        ...(author ? { author } : {}),
+        turnId,
+        pending: true,
+        pendingSince: Date.now()
+      }
     ]
     // The live turn, so stop() can tell the server this Stop was deliberate.
     _activeTurnId = turnId
@@ -335,6 +378,19 @@ export function useWidgetChat(widgetId: () => string) {
         webSearch: prefs.value.webSearch,
         onText: (full) => patch(asstId, { content: full })
       })
+      // NOTHING came back — no prose, no code. That is not an answer, it is a turn that
+      // never happened, and settling it as a normal one is what made the builder "just
+      // break": a blank assistant bubble with a duration under it, no error, no Retry,
+      // and a composer that looked perfectly idle. The platform transport now raises
+      // this itself, but private/BYOK mode streams straight from the SDK where a dropped
+      // connection can still resolve an empty turn, so the check belongs here too. The
+      // staged attachments deliberately stay staged (see `staged` above) so Retry
+      // resends the same screenshot.
+      if (!code && !reply.trim()) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, emptyReply: true })
+        persist()
+        return null
+      }
       // The model has seen the staged files — release them so the next turn starts
       // clean. A failed turn deliberately skips this (see `staged` above).
       if (staged.length) attachments.clear()
@@ -417,6 +473,14 @@ export function useWidgetChat(widgetId: () => string) {
       // stayed set (send/retry both no-op while `builds[widgetId]` is truthy).
       if (builds.value[widgetId()]) {
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId)
+        persist()
+        return null
+      }
+      // The stream ended before the model said anything and no background build owns
+      // the turn. Say that plainly instead of relaying 'ai_stream_interrupted': the user
+      // did nothing wrong, nothing was charged, and Retry is the whole answer.
+      if (e instanceof AiStreamInterruptedError) {
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, emptyReply: true })
         persist()
         return null
       }
