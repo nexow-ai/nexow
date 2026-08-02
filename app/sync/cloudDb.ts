@@ -43,6 +43,7 @@ import { buildNoticeEvent, MAX_NOTICE_EVENTS, type NoticeEvent, type NoticeInput
 import type { TokenUsage } from '~/codegen/usage'
 import { MAX_CHAT_MESSAGES, MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { plainWidgetChat } from '~/widgets/db/plainChat'
+import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from '~/widgets/db/libraryMerge'
 import { hashWidgetCode } from '~/widgets/db/codeHash'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
@@ -558,6 +559,17 @@ export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): 
   const entry = cacheGet<LibraryEntry>('library', id)
   if (!entry) return
   enqueueDoc('library', id, { ...clone(entry), origin: clone(origin), updatedAt: Date.now() })
+}
+
+/** Fold a widget's history into an existing entry — see the IndexedDB twin for why a
+ *  dedupe must merge rather than discard. The decision logic is shared, so both backends
+ *  agree about what "already recorded" means. */
+export async function mergeLibraryEntryHistory(id: string, patch: LibraryHistoryPatch): Promise<void> {
+  const entry = cacheGet<LibraryEntry>('library', id)
+  if (!entry) return
+  const merged = applyLibraryHistoryPatch(clone(entry), clone(patch))
+  if (!merged) return
+  enqueueDoc('library', id, merged)
 }
 
 export async function getLibrary(): Promise<LibraryEntry[]> {

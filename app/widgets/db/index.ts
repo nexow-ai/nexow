@@ -26,6 +26,7 @@ import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_DRAFT_CHARS, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
+import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from './libraryMerge'
 import { hashWidgetCode } from './codeHash'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
@@ -33,6 +34,8 @@ import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/
 import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
 
 export { newId, pruneVersions } from './prune'
+export { mergeChatThreads } from './plainChat'
+export type { LibraryHistoryPatch } from './libraryMerge'
 
 export interface WidgetVersion {
   id: string
@@ -241,6 +244,18 @@ export interface WidgetChatMessage {
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing
    *  was charged — shown as a "try again shortly" card, never as a credits problem. */
   aiUnavailable?: boolean
+  /**
+   * The turn ended without the model saying anything — the stream stopped before a
+   * single word or line of code arrived.
+   *
+   * This is the failure that used to be invisible. The platform proxy answers 200 as
+   * soon as it opens its stream, so an upstream outage seconds later reached the
+   * browser as a clean, empty body — and an empty body was settled here as a normal,
+   * successful turn. The result was a blank assistant bubble with a duration under it:
+   * no message, no error, no Retry, no explanation. Nothing is charged for a turn that
+   * produced nothing, so the card is always retryable.
+   */
+  emptyReply?: boolean
   /** Tokens spent on this assistant turn — absent on errors and on turns that
    *  predate usage accounting. Build turns also carry usage on the version. */
   usage?: TokenUsage
@@ -1021,6 +1036,37 @@ export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): 
   entry.origin = origin
   entry.updatedAt = Date.now()
   await tx.store.put(entry)
+  await tx.done
+}
+
+/**
+ * Fold a widget's history into an entry that already exists, instead of discarding it.
+ *
+ * The archive path dedupes by active code, because saving the same unchanged widget twice
+ * should not pile up entries. But "the code matches" was being read as "there is nothing
+ * here worth keeping", and the *conversation* was thrown away with the duplicate — after
+ * which the widget's record (the only other copy) was deleted. Since an entry is written
+ * after every build with no chat attached, the very next close of that widget always hit
+ * the dedupe and always destroyed the thread.
+ *
+ * So a dedupe now MERGES. Additive by construction: the thread is unioned (see
+ * mergeChatThreads), and identity/provenance fields are only filled in where the entry has
+ * none — nothing already recorded on it is overwritten. `versions` is adopted only when the
+ * incoming history is strictly longer, so an entry can gain the commits a copy carries
+ * without a shorter copy truncating it.
+ */
+export async function mergeLibraryEntryHistory(id: string, patch: LibraryHistoryPatch): Promise<void> {
+  if (isCloudMode()) return cloud.mergeLibraryEntryHistory(id, patch)
+  const database = await db()
+  const tx = database.transaction(LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as LibraryEntry | undefined
+  if (!entry) return
+  const merged = applyLibraryHistoryPatch(entry, patch)
+  if (!merged) {
+    await tx.done
+    return
+  }
+  await tx.store.put(merged)
   await tx.done
 }
 
