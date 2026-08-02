@@ -1292,6 +1292,27 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_contact_tags: {
+        Row: {
+          owner_id: string
+          contact_id: string
+          tag: string
+          created_at: string
+        }
+        Insert: {
+          owner_id: string
+          contact_id: string
+          tag: string
+          created_at?: string
+        }
+        Update: {
+          owner_id?: string
+          contact_id?: string
+          tag?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_blocks: {
         Row: {
           blocker_id: string
@@ -1992,6 +2013,7 @@ export interface Database {
           p_kind?: string | null
           p_media_type?: string | null
           p_tag?: string | null
+          p_contact_tag?: string | null
         }
         Returns: {
           id: string
