@@ -41,9 +41,11 @@ const allNames = computed(() => tags.value.map(label).join(', '))
 </script>
 
 <template>
+  <!-- role="group" so the aria-label is honoured: on a bare div it is not. -->
   <div
     v-if="tags.length"
     class="flex flex-wrap items-center gap-1"
+    role="group"
     :aria-label="t('community.contactTags.chipsLabel', { tags: allNames })"
   >
     <UTooltip
