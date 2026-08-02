@@ -712,6 +712,28 @@ function parseScreenPreview(value: unknown): ScreenPreview | null {
   }
 }
 
+/**
+ * The marketplace stamps the publish RPC merges onto every preview it writes: which
+ * asset and which lineage this came from, whether this is the paywalled preview, and
+ * what it costs.
+ *
+ * These have to survive parsing on EVERY kind, not just the ones that happened to
+ * need them first. A card that loses `locked` draws an Add button for something the
+ * viewer has not bought — the install RPC still refuses, but the card has already
+ * lied, and the person clicking it learns the price from a failure.
+ */
+function listingStamps(value: unknown): AssetListingStamps {
+  if (!isObject(value)) return {}
+  return {
+    ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+    ...(typeof value.rootId === 'string' ? { rootId: value.rootId } : {}),
+    ...(isLockedPreview(value) ? { locked: true } : {}),
+    ...(typeof value.priceUsdc === 'number' && value.priceUsdc > 0
+      ? { priceUsdc: value.priceUsdc }
+      : {})
+  }
+}
+
 /** Narrow a browse/feed preview payload. Widget previews stay full artifacts (their
  *  card runs a live sandbox); screens and workspaces are wireframes + counts. */
 export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview | null {
@@ -720,23 +742,11 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
   }
   if (kind === 'bot') {
     const bot = parseBotArtifact(value)
-    return bot
-      ? {
-          ...bot,
-          ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
-          ...(isLockedPreview(value) ? { locked: true } : {})
-        }
-      : null
+    return bot ? { ...bot, ...listingStamps(value) } : null
   }
   if (kind === 'agent') {
     const agent = parseAgentArtifact(value)
-    return agent
-      ? {
-          ...agent,
-          ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
-          ...(isLockedPreview(value) ? { locked: true } : {})
-        }
-      : null
+    return agent ? { ...agent, ...listingStamps(value) } : null
   }
   if (kind === 'theme') {
     if (!isObject(value)) return null
@@ -745,16 +755,13 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
       title: str(value.title),
       swatch: strings(value.swatch).slice(0, 4),
       ...(isObject(value.prefs) ? { prefs: value.prefs } : {}),
-      ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
-      ...(isLockedPreview(value) ? { locked: true } : {})
+      ...listingStamps(value)
     }
   }
   if (!isObject(value)) return null
   if (kind === 'screen') {
     const preview = parseScreenPreview(value)
-    return preview
-      ? { kind: 'screen', ...preview, ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}) }
-      : null
+    return preview ? { kind: 'screen', ...preview, ...listingStamps(value) } : null
   }
   const screens = Array.isArray(value.screens)
     ? value.screens.map(parseScreenPreview).filter((s): s is ScreenPreview => !!s)
@@ -765,7 +772,7 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
     ...(typeof value.icon === 'string' && value.icon ? { icon: value.icon } : {}),
     screenCount: num(value.screenCount, screens.length),
     screens,
-    ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {})
+    ...listingStamps(value)
   }
 }
 
