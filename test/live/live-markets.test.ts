@@ -351,39 +351,61 @@ describe.runIf(LIVE)('live: polymarket (browser-direct Gamma + CLOB prices-histo
 // through /api/connections/kalshi -> api.elections.kalshi.com). No CORS
 // assertion. A live, traded BTC-strike market is discovered instead of
 // hardcoding a ticker that would expire.
+//
+// TWO THINGS ABOUT KALSHI'S CANDLESTICKS ARE COUNTER-INTUITIVE, and getting
+// either wrong makes this block fail against a perfectly healthy venue:
+//
+//   * `volume_fp` IS "0.00" ON EVERY OPEN MARKET. Cumulative volume only lands
+//     after settlement, so ranking open markets by it sorts an all-zero list and
+//     silently returns whichever strike came back first — usually an untraded
+//     one whose last candle is hours old. `volume_24h_fp` (and open_interest_fp)
+//     are the fields that actually show trading, so rank by that.
+//   * A PERIOD ONLY APPEARS ONCE IT HAS COMPLETED. KXBTCD's liquidity lives in
+//     its HOURLY markets, which exist for 60 minutes — so period_interval=60
+//     (our '1h') returns ZERO rows for exactly the markets people trade, while
+//     the quiet day-long strikes return stale ones. Asking for 1-MINUTE periods
+//     is what reads a live market live: seconds-old candles on the busiest one.
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: kalshi (keyless candlesticks via proxy transport)', () => {
   interface KalshiMarketRow {
     ticker?: string
-    volume_fp?: string
+    volume_24h_fp?: string
+    open_interest_fp?: string
     floor_strike?: number
     open_time?: string
     close_time?: string
   }
   const discovery = lazyShared(async () => {
-    // The daily BTC-price series always has open, actively traded strikes. The
-    // series also carries HOURLY markets that may have opened minutes ago (no
-    // completed candle periods yet), so prefer the highest-volume market that
-    // has already been trading for a couple of hours and hasn't closed.
+    // The BTC-price series trades around the clock, so a market with 24h volume
+    // exists at any hour — including weekends, when the equity/FX venues are shut.
     const mkts = await liveGet('https://api.elections.kalshi.com/trade-api/v2/markets?limit=200&status=open&series_ticker=KXBTCD')
     const all = ((mkts.json as { markets?: KalshiMarketRow[] }).markets ?? []).filter((m) => m.ticker)
     expect(all.length).toBeGreaterThan(0)
-    const now = Date.now()
-    const seasoned = all.filter(
-      (m) => Date.parse(m.open_time ?? '') <= now - 2 * 3600 * 1000 && Date.parse(m.close_time ?? '') > now
-    )
-    const rows = seasoned.length ? seasoned : all
-    const best = [...rows].sort((a, b) => Number(b.volume_fp ?? 0) - Number(a.volume_fp ?? 0))[0]!
-    const ticker = kalshiTicker(best.ticker)
-    const series = kalshiSeriesTicker(ticker)
-    const periodMinutes = kalshiPeriodInterval('1h')
+    const traded = all
+      .filter((m) => Number(m.volume_24h_fp ?? 0) > 0)
+      .sort((a, b) => Number(b.volume_24h_fp ?? 0) - Number(a.volume_24h_fp ?? 0))
+    expect(traded.length, 'no open KXBTCD market reports 24h volume — the venue or the field drifted').toBeGreaterThan(0)
+    const periodMinutes = kalshiPeriodInterval('1m')
+    expect(periodMinutes).toBe(1)
     const end = nowSec()
-    const start = end - periodMinutes * 60 * 24
-    const url =
-      `https://api.elections.kalshi.com/trade-api/v2/series/${encodeURIComponent(series)}` +
-      `/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${start}&end_ts=${end}&period_interval=${periodMinutes}`
-    const candles = await liveGet(url)
-    return { ticker, candles }
+    const start = end - 3600 * 24
+    const read = async (row: KalshiMarketRow) => {
+      const ticker = kalshiTicker(row.ticker)
+      const series = kalshiSeriesTicker(ticker)
+      const url =
+        `https://api.elections.kalshi.com/trade-api/v2/series/${encodeURIComponent(series)}` +
+        `/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${start}&end_ts=${end}&period_interval=${periodMinutes}`
+      return { ticker, candles: await liveGet(url) }
+    }
+    // Right on the hour boundary the busiest market can have just closed while its
+    // successor has not printed a candle yet, so take the freshest of the top few
+    // rather than betting the whole block on rank 1.
+    const tops = await Promise.all(traded.slice(0, 3).map(read))
+    const newestOf = (r: (typeof tops)[number]) => {
+      const rows = (r.candles.json as { candlesticks?: Record<string, unknown>[] }).candlesticks ?? []
+      return rows.length ? Math.max(...rows.map((x) => Number(x.end_period_ts ?? 0))) : 0
+    }
+    return [...tops].sort((a, b) => newestOf(b) - newestOf(a))[0]!
   })
 
   it('candlesticks endpoint serves real quote/price data for a live market', NET, async () => {
@@ -401,9 +423,11 @@ describe.runIf(LIVE)('live: kalshi (keyless candlesticks via proxy transport)', 
       return Number.isFinite(close) && close >= 0 && close <= 1
     })
     expect(quoted.length).toBeGreaterThan(0)
-    // end_period_ts is still unix seconds and recent.
+    // end_period_ts is still unix seconds, and on a market trading right now the
+    // newest 1-minute period is minutes old. A wider window here would let a
+    // frozen feed pass as healthy, which is the failure this block exists to catch.
     const newest = Math.max(...rows.map((r) => Number(r.end_period_ts ?? 0)))
-    expect(nowSec() - newest).toBeLessThanOrEqual(3 * 3600)
+    expect(nowSec() - newest, 'the busiest KXBTCD market has no recent candle — feed may be stalled').toBeLessThanOrEqual(30 * 60)
   })
 
   it('mapKalshiCandles parses today\'s dollar-string payload into cent candles', NET, async () => {

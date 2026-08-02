@@ -24,8 +24,16 @@ export const ORIGIN = 'http://localhost:3000'
 export const UA = 'nexow-live-verification/0.1 (connector endpoint check; contact: dev@nexow.ai)'
 
 /** Per-test network posture: generous timeout for slow venues, one retry for
- *  pure-network flake. Passed as the vitest options object per `it`. */
-export const NET = { timeout: 15_000, retry: 1 } as const
+ *  pure-network flake. Passed as the vitest options object per `it`.
+ *
+ *  The budget is deliberately far above any healthy response time. Several of
+ *  these venues are volunteer-run or free-tier and COLD-START: Frankfurter has
+ *  been measured at ~13s on the first hit and ~70ms warm. At a 15s timeout that
+ *  reads as "the ECB rates connector is broken" when the venue is perfectly
+ *  fine — a false alarm, which is the one failure mode this suite cannot afford
+ *  if we want a red run to mean a connector genuinely stopped working. Retries
+ *  do not rescue it either: the retry can land on another cold worker. */
+export const NET = { timeout: 45_000, retry: 2 } as const
 
 export interface LiveResponse {
   status: number
