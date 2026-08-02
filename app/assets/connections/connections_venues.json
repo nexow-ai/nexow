@@ -4957,7 +4957,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Live and historical ADS-B flight tracking from the OpenSky Network. Coming soon \u2014 anonymous access is rate-limited; authenticated access needs an OpenSky account.",
+      "notes": "Live ADS-B flight tracking from the OpenSky Network. Keyless: current state vectors come from https://opensky-network.org/api/states/all, read through the open-HTTP proxy \u2014 pass a lamin/lomin/lamax/lomax bounding box, since the unbounded world query is huge. Anonymous access is capped at roughly 400 requests/day at 10s resolution, so poll gently and cache. The venue serves no CORS headers for our origin, so it cannot be called browser-direct.",
       "status": "available",
       "logo": "opensky/opensky-icon.png",
       "bannerLogo": "opensky/opensky-banner.png",
