@@ -140,7 +140,9 @@
         "noEscrow": "Los pagos se liquidan en Solana, de cartera a cartera. No hay depósito en garantía ni botón de reembolso.",
         "versionsLatest": "Solo viaja el código de la versión activa.",
         "versionsAll": "Viajan las {n} versiones — el historial completo queda instalable.",
-        "chat": "La conversación viaja con él: {n} mensajes, públicos y permanentes."
+        "chat": "La conversación viaja con él: {n} mensajes, públicos y permanentes.",
+        "compiled": "Viaja una única versión compilada — sin historial, sin conversación, y quien la instale no puede modificarla.",
+        "royalty": "Recibirás el {percent}% de cualquier venta de un remake de esto, para siempre."
       },
       "scope": {
         "title": "Cuánto viaja con él",
@@ -154,7 +156,25 @@
       },
       "summaryWidgetAll": "Publica las {n} versiones de este widget",
       "summaryWidgetChat": "Publica la versión activa de este widget y la conversación",
-      "summaryWidgetAllChat": "Publica las {n} versiones y la conversación"
+      "summaryWidgetAllChat": "Publica las {n} versiones y la conversación",
+      "visibility": {
+        "public": "Público",
+        "private": "Código",
+        "compiled": "Compilado",
+        "publicHint": "El código y la conversación de creación ({n} mensajes). Quien lo instale hereda toda la historia — y a todas las personas acreditadas en ella.",
+        "privateHint": "Solo el código. Quien lo instale puede leerlo, modificarlo y volver a publicarlo; nada de lo que escribiste viaja.",
+        "compiledHint": "Una única versión terminada, sin historial ni conversación. Se puede ejecutar, pero la app no ofrecerá editarlo ni versionarlo.",
+        "compiledCaveat": "Es un límite de divulgación, no una protección de copia: el código que se ejecuta en un navegador siempre puede leerlo quien lo ejecuta."
+      },
+      "summaryWidgetCompiled": "Publica este widget como una versión compilada",
+      "compiledCannotRepublish": "Este widget se publicó compilado, así que no se puede volver a publicar.",
+      "royalty": {
+        "title": "Regalía sobre remakes",
+        "preset": "Regalía del {percent} por ciento",
+        "hint": "Cuando alguien instale esto, lo modifique y venda su versión, recibirás el {percent}% de esa venta — pagado a tu cartera en la misma transacción que la suya.",
+        "noneHint": "Sin regalía. Cualquiera puede rehacer esto y venderlo, y quedárselo todo.",
+        "frozen": "Esto queda fijado al publicar. Para cambiarlo, publica una versión nueva — es lo que verá quien la bifurque a partir de entonces."
+      }
     },
     "history": {
       "title": "Historial del activo",
@@ -273,6 +293,12 @@
         "underpaid": "El importe enviado fue menor que el precio.",
         "signatureUsed": "Esa transacción ya pagó otra compra.",
         "failedOnChain": "La transacción falló en Solana — no se ha cobrado nada."
+      },
+      "split": {
+        "title": "Cómo se reparte este pago",
+        "seller": "{name} — vendedor",
+        "royalty": "{name} — {percent}% de regalía",
+        "oneTransaction": "Todo se mueve en una sola transacción. Pagas el precio indicado; no se añade nada encima."
       }
     },
     "mine": {
@@ -293,7 +319,9 @@
       "willBeFree": "Cualquiera puede instalarlo sin coste.",
       "editNote": "El precio y la dirección de cobro son lo único que puedes cambiar tras publicar — lo demás queda congelado para que el historial sea honesto.",
       "saved": "Publicación actualizada",
-      "saveFailed": "No se pudo actualizar la publicación"
+      "saveFailed": "No se pudo actualizar la publicación",
+      "royalties": "Regalías",
+      "royaltyTerm": "{percent}% en remakes"
     },
     "item": {
       "title": "Publicación",

@@ -59,11 +59,37 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 409, statusMessage: 'That order was already closed' })
   }
 
+  // THE SPLIT COMES FROM THE DATABASE. These rows were written by
+  // create_marketplace_order when the buyer was quoted, and they are the only account
+  // of who was owed what; taking any part of it from the request body would let a buyer
+  // describe their own payment as complete. A read failure is fatal for the same
+  // reason — settling without knowing the royalty legs would silently verify a payment
+  // against the seller alone.
+  const { data: payouts, error: payoutError } = await db
+    .from('marketplace_order_payouts')
+    .select('kind, recipient_wallet, amount_usdc')
+    .eq('order_id', orderId)
+
+  if (payoutError) {
+    console.error('[marketplace] could not read the payout split', orderId, payoutError)
+    throw createError({ statusCode: 500, statusMessage: 'Could not read the order' })
+  }
+
+  const royalties = (payouts ?? [])
+    .filter((p) => p.kind === 'royalty')
+    .map((p) => ({ wallet: p.recipient_wallet, amount: p.amount_usdc as unknown as string }))
+
+  // The seller's own leg. Orders quoted before royalties existed have no payout rows at
+  // all, and for those the seller is owed the whole amount — which is exactly what the
+  // order row already says.
+  const sellerLeg = (payouts ?? []).find((p) => p.kind === 'seller')
+
   const verdict = await verifyUsdcPayment(solanaSettings(event), {
     signature,
     orderId,
     sellerWallet: order.seller_wallet,
-    amount: order.amount_usdc as unknown as string
+    amount: (sellerLeg?.amount_usdc ?? order.amount_usdc) as unknown as string,
+    royalties
   })
 
   if (!verdict.ok) {

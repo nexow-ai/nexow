@@ -74,15 +74,52 @@ owner chose.
 ### Publish scope (widgets)
 
 A widget is the one kind with a *history*: a rail of versions, and the conversation
-that argued them into shape. The default is still the narrow one — the active
-version's code, nothing anyone typed — and it is what every listing published before
-this existed still means. But an author teaching with their work can now send more,
-by ticking it:
+that argued them into shape. So the dialog asks what SHAPE it is handed over in —
+three answers, because they are genuinely three different products:
 
-| Switch | Off (default) | On |
+| Shape | What travels | What an installer can do |
 | --- | --- | --- |
-| Versions | the active version's code only | every version's code, oldest first, capped at 40 (the oldest are dropped, never the head) |
-| Conversation | no chat, prompts blanked | the build thread **and** the prompt on each version |
+| **Public** | the code **and** the build conversation (with the prompt on each version) | read the argument that produced it, and carry on from there |
+| **Source** (default) | the code — one version or every version — and nothing anyone typed | change it and republish it |
+| **Compiled** | exactly ONE runnable version, no source rail, no conversation | run it; the app offers no editor, no build chat and no version rail |
+
+`Source` is the boundary every widget published before this control existed already
+had, which is why it is the default: changing that would retroactively reinterpret
+thousands of listings.
+
+The prompt and the transcript are deliberately **one** disclosure. A prompt *is* what
+the author typed; blanking it while publishing the thread would be a distinction with
+no difference to whoever reads it. That is why `Public` carries both and neither of
+the others carries either.
+
+**Compiled is a disclosure floor, not copy protection**, and it must never be
+described as one. Code that runs in a browser can be read by whoever runs it — the
+sandbox executes it on their machine. What compiling guarantees is narrower and still
+worth having: the build history and the words behind it were never published, and
+this app will not offer to edit, re-chat or re-version the copy. It is enforced at the
+store seam (`useWidgetVersions`, which refuses every mutator while
+`isCompiledWidget()` holds) rather than by hiding buttons, and the marker rides the
+install's `AssetOrigin` so a copy of a copy is still compiled.
+
+Compiling strips the source, **not the credit**: `lineage` and `history` travel under
+every shape. They are metadata — who committed what, when, of which code hash — and
+they are what keeps the asset traceable and its royalty chain honest.
+
+#### Who said what
+
+A published conversation names its speakers. A thread stops being single-author the
+moment the widget is installed and iterated on by someone else, and the whole reason
+to ship it is that the next reader can follow the argument. Without a per-turn author
+the merged transcript collapses into one anonymous voice and credits every word —
+including the original creator's — to whoever forked it last.
+
+So each turn carries the profile id, the username **as it was when the turn was
+sent**, and an avatar; the username is also the profile link (`/<username>`). It is
+denormalized for the same reason version provenance is: usernames are user-settable,
+and a live join would rewrite the record of who said what every time somebody renamed
+themselves. Turns typed signed-out or in privacy mode carry no stamp, which is honest
+— there is no account to attribute them to. The chat UI shows the byline only when a
+thread actually has more than one voice in it.
 
 The prompt and the transcript are deliberately **one** switch. A prompt *is* what the
 author typed; blanking it while publishing the thread would be a distinction with no
@@ -206,6 +243,79 @@ all flip from **Buy** to **Install** without a poll or a refresh.
 each opening a websocket would be a dozen websockets), and the checkout also marks
 its own settlement locally so the surface behind it updates without waiting for the
 round trip.
+
+## Royalties on remakes
+
+The marketplace has always modelled a widget as a *lineage*: install someone's work,
+change it, publish it, and the new listing records the one it descends from. What
+that lineage could not do was carry **value**. A remake sold for 20 USDC paid 20 USDC
+to the remaker, and the author of the thing it was built on got a credit line on a
+card.
+
+So an author may attach a royalty to what they publish — **at most 30%** — collected
+on sales of listings *descended* from it. Never on their own sales: a royalty is a
+claim on derivative work, and charging yourself one is a rounding error with extra
+steps. It applies to every kind, not just widgets — a bot, an agent or a theme can be
+installed, changed and resold exactly as a widget can.
+
+The control sits under the price and is **independent of it**. Giving something away
+free and asking for a share when it is built on and sold is a coherent (and common)
+position; tying the royalty to your own price would make it unstateable.
+
+### How the split is decided
+
+At checkout `create_marketplace_order` walks the parent chain upward from the listing
+being bought, nearest ancestor first, and collects each distinct upstream author's
+royalty. Then:
+
+* **The 30% ceiling is on the TOTAL**, not per ancestor. Five ancestors at 30% each
+  would otherwise be 150% of a sale. The budget is spent nearest-first: the ancestor
+  whose work is most present in what is being sold is paid first, and a deep chain
+  exhausts the budget before it reaches the distant past. That also makes each
+  author's setting predictable for whoever forks them *directly* — the relationship
+  they can actually see.
+* **An author is paid once.** A chain passing through the same account twice collects
+  at the nearest position and skips the rest.
+* **The seller is never their own ancestor.** If they appear upstream that link is
+  skipped; the remainder is already theirs.
+* **A royalty nobody can be paid is not collected.** An upstream author with no payout
+  wallet is skipped and their share stays with the seller. The alternative is charging
+  a buyer for money that goes nowhere.
+
+Amounts are computed in whole cents off the order total and **the seller takes the
+remainder**, so the legs always sum to exactly what the buyer was quoted. Deriving the
+seller's cut independently would leave rounding dust that either overcharges the buyer
+or underpays somebody by a cent, forever.
+
+`royalty_bps` is **frozen at publication**, like everything else describing what an
+asset *is*. An author who could raise it after somebody forked them would be rewriting
+a deal already struck; the way to change terms is to publish a new version, which is
+what everyone forking from then on sees.
+
+### How it is enforced
+
+The split is written into `marketplace_order_payouts` — one row per leg — when the
+buyer is quoted. The browser then builds **ONE** Solana transaction carrying every
+leg, and `/api/marketplace/confirm` checks that **each** recipient's balance rose by
+at least its own amount before the order settles.
+
+A payment that pays the seller and skips the royalty does **not** unlock the asset. It
+is not a partial success; it is a transaction that did not do what it was quoted to
+do, and settling it would hand over the goods while quietly cancelling the royalty.
+
+Atomic by construction — one transaction, all legs or none. No escrow, no custody, no
+sweep to go wrong later: the same shape the rest of this marketplace already has. The
+buyer pays the listed price and nothing on top; the checkout dialog shows the
+breakdown before they sign, because a payment should never name its recipients only in
+a wallet popup.
+
+Two details the verifier depends on: legs that share a wallet are **folded by address**
+before comparison (two claims on one balance would otherwise let one credit satisfy
+both), and the split is read back **from the database**, never from the request body —
+a buyer who could describe their own split could cancel a royalty by omitting it.
+
+`marketplace_royalties_earned()` gives an author their settled royalty income: which
+sale, of whose listing, for how much, and the transaction that paid it.
 
 ## Connecting a wallet
 
@@ -417,3 +527,6 @@ they cost is paid only by someone actually at checkout.
 | Schema, entitlement, locked previews, orders | `supabase/migrations/0081_marketplace_paid_assets.sql` |
 | Media, subcategory, public detail RPC, orders realtime, seller terms | `supabase/migrations/0087_marketplace_listing_pages.sql` |
 | Publish scope: version history + conversation | `supabase/migrations/0102_widget_publish_scope.sql` |
+| Visibility (public/source/compiled) + chat authors | `supabase/migrations/0110_widget_visibility_and_chat_authors.sql` |
+| Royalties: chain, payout legs, split at quote time | `supabase/migrations/0111_marketplace_royalties.sql` |
+| Compiled read-only enforcement | `app/widgets/compiled.ts` |

@@ -140,7 +140,9 @@
         "noEscrow": "Payments settle on Solana, wallet to wallet. There is no escrow and no refund button.",
         "versionsLatest": "Only the active version’s code travels.",
         "versionsAll": "All {n} versions travel — the whole build history is installable.",
-        "chat": "The build conversation travels with it: {n} messages, public and permanent."
+        "chat": "The build conversation travels with it: {n} messages, public and permanent.",
+        "compiled": "One compiled version travels — no build history, no conversation, and installs cannot modify it.",
+        "royalty": "You receive {percent}% of any sale of a remake of this, forever."
       },
       "scope": {
         "title": "How much of it travels",
@@ -154,7 +156,25 @@
       },
       "summaryWidgetAll": "Publishes all {n} versions of this widget",
       "summaryWidgetChat": "Publishes this widget’s active version and the conversation",
-      "summaryWidgetAllChat": "Publishes all {n} versions and the conversation"
+      "summaryWidgetAllChat": "Publishes all {n} versions and the conversation",
+      "visibility": {
+        "public": "Public",
+        "private": "Source",
+        "compiled": "Compiled",
+        "publicHint": "The code and the build conversation ({n} messages). Anyone installing it inherits the whole story — and everyone credited in it.",
+        "privateHint": "The code only. Installs can read it, change it and republish it; nothing you typed travels.",
+        "compiledHint": "One finished version, no build history and no conversation. Installs can run it, but the app will not offer to edit or re-version it.",
+        "compiledCaveat": "This is a disclosure boundary, not copy protection: code that runs in a browser can always be read by whoever runs it."
+      },
+      "summaryWidgetCompiled": "Publishes this widget as one compiled version",
+      "compiledCannotRepublish": "This widget was published compiled, so it cannot be republished.",
+      "royalty": {
+        "title": "Royalty on remakes",
+        "preset": "{percent} percent royalty",
+        "hint": "When someone installs this, changes it and sells their version, you receive {percent}% of that sale — paid to your wallet in the same transaction as theirs.",
+        "noneHint": "No royalty. Anyone may remake this and sell it, and keep all of it.",
+        "frozen": "This is fixed once published. To change it, publish a new version — that is what anyone forking you from then on will see."
+      }
     },
     "history": {
       "title": "Asset history",
@@ -273,6 +293,12 @@
         "underpaid": "The amount sent was less than the price.",
         "signatureUsed": "That transaction already paid for another purchase.",
         "failedOnChain": "The transaction failed on Solana — nothing was charged."
+      },
+      "split": {
+        "title": "How this payment splits",
+        "seller": "{name} — seller",
+        "royalty": "{name} — {percent}% royalty",
+        "oneTransaction": "All of it moves in one transaction. You pay the listed price; nothing is added on top."
       }
     },
     "mine": {
@@ -293,7 +319,9 @@
       "willBeFree": "Anyone can install it at no cost.",
       "editNote": "Price and payout address are the only things you can change after publishing — everything else is frozen so history stays honest.",
       "saved": "Listing updated",
-      "saveFailed": "Couldn’t update that listing"
+      "saveFailed": "Couldn’t update that listing",
+      "royalties": "Royalties",
+      "royaltyTerm": "{percent}% on remakes"
     },
     "item": {
       "title": "Listing",

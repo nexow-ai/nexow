@@ -706,7 +706,13 @@ export interface Database {
           last_run_at: string | null
           last_status: string | null
           last_error: string | null
+          last_ok_at: string | null
           next_run_at: string
+          lease_until: string | null
+          attempts: number
+          consecutive_failures: number
+          pause_reason: string | null
+          paused_at: string | null
           created_at: string
           updated_at: string
         }
@@ -729,7 +735,13 @@ export interface Database {
           last_run_at?: string | null
           last_status?: string | null
           last_error?: string | null
+          last_ok_at?: string | null
           next_run_at?: string
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          pause_reason?: string | null
+          paused_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -752,7 +764,13 @@ export interface Database {
           last_run_at?: string | null
           last_status?: string | null
           last_error?: string | null
+          last_ok_at?: string | null
           next_run_at?: string
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          pause_reason?: string | null
+          paused_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1711,6 +1729,38 @@ export interface Database {
         }
         Relationships: []
       }
+      // The legs of one payment (0111): the seller's remainder plus one row per
+      // upstream author owed a royalty. Written by create_marketplace_order and read
+      // back by the verifier — never inserted or amended from a client, because a
+      // buyer who could describe their own split could cancel a royalty by omitting it.
+      marketplace_order_payouts: {
+        Row: {
+          id: string
+          order_id: string
+          kind: string
+          recipient_id: string | null
+          recipient_username: string
+          recipient_wallet: string
+          amount_usdc: number
+          bps: number
+          depth: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          order_id: string
+          kind: string
+          recipient_id?: string | null
+          recipient_username?: string
+          recipient_wallet: string
+          amount_usdc: number
+          bps?: number
+          depth?: number
+          created_at?: string
+        }
+        Update: Record<string, never>
+        Relationships: []
+      }
       // Settings → Devices (0086). Owner-readable, service-role-written: every
       // location/IP column is derived from the request, so no client Update shape.
       user_devices: {
@@ -2180,6 +2230,9 @@ export interface Database {
           p_seller_wallet?: string | null
           p_media?: Json
           p_subcategory?: string
+          /** Basis points (0-3000) this author collects on sales of listings descended
+           *  from this one. Clamped server-side; frozen once published. */
+          p_royalty_bps?: number
         }
         Returns: {
           asset_id: string
@@ -2298,8 +2351,33 @@ export interface Database {
           unlisted: boolean
           published_at: string
           sales_count: number
+          /** The seller's OWN take — less than the sale price whenever the sale owed a
+           *  royalty upstream (0111). */
           earned_usdc: number
+          royalty_bps: number
         }[]
+      }
+      /** Settled royalty income for the caller: sales of OTHER people's remakes of
+       *  their work. Capped at 200 rows — use marketplace_royalties_total for a sum. */
+      marketplace_royalties_earned: {
+        Args: Record<string, never>
+        Returns: {
+          order_id: string
+          asset_id: string
+          title: string
+          kind: string
+          amount_usdc: number
+          bps: number
+          depth: number
+          buyer_id: string
+          seller_username: string
+          paid_at: string | null
+          tx_signature: string | null
+        }[]
+      }
+      marketplace_royalties_total: {
+        Args: Record<string, never>
+        Returns: number
       }
       marketplace_my_purchases: {
         Args: Record<string, never>

@@ -16,6 +16,7 @@ import { payloadConnectors } from '~/marketplace/capture'
 import { scanWidgetCode } from '~/connections/scanWidgetCode'
 import { getVenue } from '~/connections/connectionCatalog'
 import { PROVIDERS } from '~/connections'
+import { MAX_ROYALTY_BPS } from '~/marketplace/usdc'
 
 export interface PublishInput {
   kind: AssetKind
@@ -43,6 +44,15 @@ export interface PublishInput {
   media?: AssetMedia[]
   /** Free text under the category: what this IS, in the author's words. */
   subcategory?: string
+  /**
+   * Basis points (0-3000, i.e. up to 30%) this author collects on sales of listings
+   * DESCENDED from this one — someone else's remake, not their own sales.
+   *
+   * Frozen at publication: an author who could raise it after somebody forked them
+   * would be rewriting a deal already struck. Clamped server-side too, so a client bug
+   * cannot list a 45% claim.
+   */
+  royaltyBps?: number
 }
 
 export interface PublishResult {
@@ -89,7 +99,8 @@ export function useAssetPublish() {
         p_price_usdc: Math.max(0, Number(input.priceUsdc ?? 0)),
         p_seller_wallet: input.sellerWallet?.trim() || null,
         p_media: (input.media ?? []) as unknown as Json,
-        p_subcategory: (input.subcategory ?? '').trim()
+        p_subcategory: (input.subcategory ?? '').trim(),
+        p_royalty_bps: Math.max(0, Math.min(MAX_ROYALTY_BPS, Math.round(input.royaltyBps ?? 0)))
       })
       if (error) {
         // The one rejection worth naming: a price with nowhere to send the money.

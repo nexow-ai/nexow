@@ -102,7 +102,30 @@ export interface MyListing {
   unlisted: boolean
   publishedAt: string
   salesCount: number
+  /** What the seller actually received — the sale price minus any royalty this
+   *  listing owed upstream. */
   earnedUsdc: number
+  /** The cut this listing takes from other people's remakes of it (basis points).
+   *  Frozen at publication. */
+  royaltyBps: number
+}
+
+/** One settled royalty payment to the caller, from a sale of someone else's remake. */
+export interface RoyaltyReceipt {
+  orderId: string
+  assetId: string
+  title: string
+  kind: AssetKind
+  /** What the caller received from that sale. */
+  amountUsdc: number
+  /** The rate it was collected at (basis points). */
+  bps: number
+  /** How far up the lineage the caller sat from the listing that sold: 1 = its parent. */
+  depth: number
+  /** Who sold it. */
+  sellerUsername: string
+  paidAt: string | null
+  txSignature: string | null
 }
 
 /** One of the caller's purchases. */
@@ -271,7 +294,8 @@ export function useMarketplaceAssets() {
       unlisted: row.unlisted,
       publishedAt: row.published_at,
       salesCount: Number(row.sales_count ?? 0),
-      earnedUsdc: Number(row.earned_usdc ?? 0)
+      earnedUsdc: Number(row.earned_usdc ?? 0),
+      royaltyBps: Number(row.royalty_bps ?? 0)
     }))
   }
 
@@ -292,6 +316,35 @@ export function useMarketplaceAssets() {
       createdAt: row.created_at,
       paidAt: row.paid_at
     }))
+  }
+
+  /**
+   * Settled ROYALTY income: what other people's remakes of the caller's work have
+   * paid them. Separate from `myListings` because it is not income from a listing the
+   * caller owns — it arrives from sales of somebody else's.
+   *
+   * The total comes from its own RPC rather than from summing the rows: the list is
+   * capped at 200, and a total summed from a capped list is a total that quietly
+   * becomes wrong for exactly the authors it matters most to.
+   */
+  async function myRoyalties(): Promise<{ rows: RoyaltyReceipt[]; total: number }> {
+    const [list, total] = await Promise.all([
+      supabase.rpc('marketplace_royalties_earned'),
+      supabase.rpc('marketplace_royalties_total')
+    ])
+    const rows = (list.error || !list.data ? [] : list.data).map((row) => ({
+      orderId: row.order_id,
+      assetId: row.asset_id,
+      title: row.title,
+      kind: row.kind as AssetKind,
+      amountUsdc: Number(row.amount_usdc ?? 0),
+      bps: Number(row.bps ?? 0),
+      depth: Number(row.depth ?? 0),
+      sellerUsername: row.seller_username ?? '',
+      paidAt: row.paid_at,
+      txSignature: row.tx_signature
+    }))
+    return { rows, total: total.error ? 0 : Number(total.data ?? 0) }
   }
 
   /**
@@ -354,6 +407,7 @@ export function useMarketplaceAssets() {
     history,
     myListings,
     myPurchases,
+    myRoyalties,
     updateListing
   }
 }

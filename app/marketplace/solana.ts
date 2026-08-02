@@ -28,7 +28,13 @@
 //     in-app browser, which injects a provider exactly as the extension does, after
 //     which every function in this file works unchanged.
 
-import { orderMemo, toBaseUnits, USDC_DECIMALS, MEMO_PROGRAM_ID } from '~/marketplace/usdc'
+import {
+  mergeLegsByWallet,
+  orderMemo,
+  USDC_DECIMALS,
+  MEMO_PROGRAM_ID,
+  type PayoutLeg
+} from '~/marketplace/usdc'
 
 /** Why a payment attempt stopped, in terms the checkout dialog can translate. */
 export type PayErrorCode =
@@ -330,6 +336,28 @@ export interface PayInput {
   orderId: string
   /** The USDC mint for this deployment's cluster. */
   mint: string
+  /**
+   * THE SPLIT, exactly as create_marketplace_order quoted it: the seller's remainder
+   * plus one leg per upstream author owed a royalty.
+   *
+   * Every leg rides the SAME transaction. That is the whole design: a royalty paid by a
+   * second transfer the buyer might never send — or that might fail on its own — is not
+   * a royalty, it is a promise. One transaction means all of it settles or none of it
+   * does, with no escrow to hold and no sweep to go wrong later.
+   *
+   * Absent or empty falls back to paying `sellerWallet` the whole `amount`, which is
+   * what a listing with no ancestry quotes anyway and what every order quoted before
+   * royalties existed.
+   */
+  payouts?: PayoutLeg[]
+}
+
+/** The legs to actually transfer: the quoted split, or the whole amount to the seller
+ *  when there is no split to honour. */
+function legsOf(input: PayInput): PayoutLeg[] {
+  const quoted = (input.payouts ?? []).filter((leg) => leg.amountUsdc > 0)
+  if (quoted.length) return quoted
+  return [{ kind: 'seller', wallet: input.sellerWallet, username: '', amountUsdc: input.amount, bps: 0, depth: 0 }]
 }
 
 /**
@@ -364,17 +392,20 @@ async function buildUsdcTransfer(input: PayInput, payer: string) {
   } = splToken
 
   const buyer = new PublicKey(payer)
-  const seller = new PublicKey(input.sellerWallet)
   const mint = new PublicKey(input.mint)
-  const units = toBaseUnits(input.amount)
+  // One transfer per RECIPIENT, not per leg: two legs can legitimately name the same
+  // address, and on chain that is one balance. Merging keeps the transaction smaller
+  // and makes it match exactly what the server verifies.
+  const recipients = mergeLegsByWallet(legsOf(input))
+  const units = recipients.reduce((sum, r) => sum + r.units, 0n)
 
   const connection = new Connection(rpcEndpoint(), 'confirmed')
 
   const buyerAta = getAssociatedTokenAddressSync(mint, buyer, false, TOKEN_PROGRAM_ID)
-  const sellerAta = getAssociatedTokenAddressSync(mint, seller, true, TOKEN_PROGRAM_ID)
 
   // Balance first: a friendly "you need N more USDC" beats a wallet popup that
-  // fails simulation with a program error nobody can read.
+  // fails simulation with a program error nobody can read. Checked against the TOTAL
+  // of every leg — the royalties are part of the price, not an extra.
   let held = 0n
   try {
     const balance = await connection.getTokenAccountBalance(buyerAta)
@@ -387,30 +418,36 @@ async function buildUsdcTransfer(input: PayInput, payer: string) {
 
   const tx = new Transaction()
 
-  // A seller who has never received USDC has no account for it yet. Creating it is
-  // idempotent-by-check here (the instruction itself would fail if it existed).
-  let sellerAtaExists = false
-  try {
-    sellerAtaExists = !!(await connection.getAccountInfo(sellerAta))
-  } catch {
-    throw new PayError('network')
-  }
-  if (!sellerAtaExists) {
-    tx.add(createAssociatedTokenAccountInstruction(buyer, sellerAta, seller, mint, TOKEN_PROGRAM_ID))
-  }
+  for (const recipient of recipients) {
+    const owner = new PublicKey(recipient.wallet)
+    const ata = getAssociatedTokenAddressSync(mint, owner, true, TOKEN_PROGRAM_ID)
 
-  tx.add(
-    createTransferCheckedInstruction(
-      buyerAta,
-      mint,
-      sellerAta,
-      buyer,
-      units,
-      USDC_DECIMALS,
-      [],
-      TOKEN_PROGRAM_ID
+    // A recipient who has never received USDC has no account for it yet. Creating it
+    // costs the buyer ~0.002 SOL of rent and is the only way a first-time seller — or a
+    // first-time royalty earner — can be paid at all.
+    let ataExists = false
+    try {
+      ataExists = !!(await connection.getAccountInfo(ata))
+    } catch {
+      throw new PayError('network')
+    }
+    if (!ataExists) {
+      tx.add(createAssociatedTokenAccountInstruction(buyer, ata, owner, mint, TOKEN_PROGRAM_ID))
+    }
+
+    tx.add(
+      createTransferCheckedInstruction(
+        buyerAta,
+        mint,
+        ata,
+        buyer,
+        recipient.units,
+        USDC_DECIMALS,
+        [],
+        TOKEN_PROGRAM_ID
+      )
     )
-  )
+  }
 
   // The memo is what proves this transfer settles THIS order rather than some other
   // payment to the same seller.
