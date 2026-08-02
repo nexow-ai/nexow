@@ -27,6 +27,13 @@ const state = {
   queries: [] as Array<{ table: string, delivery: string, limit: number }>
 }
 
+/** Subscribes to nothing: the plugins that reach for a channel are not under test. */
+const inertChannel: Record<string, () => unknown> = {}
+inertChannel.on = () => inertChannel
+inertChannel.subscribe = () => inertChannel
+inertChannel.track = () => Promise.resolve('ok')
+inertChannel.unsubscribe = () => Promise.resolve('ok')
+
 const client = {
   from: vi.fn((table: string) => {
     const q = { table, delivery: '', limit: 0 }
@@ -49,7 +56,14 @@ const client = {
       }
     }
     return chain
-  })
+  }),
+  // A signed-in `useSupabaseUser` wakes the app's own client plugins — auth re-seals
+  // the session, the devices plugin opens a presence channel. Neither is under test
+  // here, but a client stub they can't call throws outside any test, and the file
+  // goes red with every test in it passing.
+  auth: { getSession: vi.fn(async () => ({ data: { session: null }, error: null })) },
+  channel: vi.fn(() => inertChannel),
+  removeChannel: vi.fn()
 }
 
 const user = ref<{ sub: string } | null>({ sub: 'u1' })

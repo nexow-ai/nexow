@@ -95,7 +95,11 @@ const client = {
     return makeChain(table)
   }),
   channel: vi.fn(() => inertChannel),
-  removeChannel: vi.fn()
+  removeChannel: vi.fn(),
+  // Signing the user in above wakes the real auth plugin, which reaches for the
+  // session to re-seal it. A stub without `auth` fails that as an unhandled
+  // rejection outside any test — the file goes red with every test passing.
+  auth: { getSession: vi.fn(async () => ({ data: { session: null }, error: null })) }
 }
 
 const auth = {
