@@ -159,15 +159,20 @@ describe('useBotRuns', () => {
     // Every count is windowed on the last 24h — an all-time total in a "today"
     // stat bar is just a wrong number.
     it('windows every count on the last 24 hours', async () => {
+      const DAY = 24 * 60 * 60 * 1000
       const before = Date.now()
       await useBotRuns().load()
+      const after = Date.now()
 
       for (const q of state.queries.filter(q => q.head)) {
         const since = q.filters.find(([col]) => col === 'started_at' || col === 'created_at')
         expect(since).toBeTruthy()
+        // The cutoff is a day before some instant DURING load(), so it has to
+        // land in [before, after] shifted back a day — bracketing both ends
+        // rather than one keeps it exact under a slow, loaded suite.
         const ms = Date.parse(since![1])
-        expect(before - ms).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000)
-        expect(before - ms).toBeLessThan(24 * 60 * 60 * 1000 + 60_000)
+        expect(ms).toBeGreaterThanOrEqual(before - DAY)
+        expect(ms).toBeLessThanOrEqual(after - DAY)
       }
     })
 

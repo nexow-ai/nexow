@@ -213,7 +213,8 @@ describe('connection surface', () => {
     const card = deps.providerInfo()[0]!
     expect(card.capabilities).toEqual({
       data: false, account: false, trading: false, query: false,
-      vector: false, social: false, options: false, economy: false, rest: false
+      vector: false, social: false, options: false, economy: false, rest: false,
+      http: false
     })
     expect(card.description).toBe('a venue')
     expect(card.spec).toEqual({ x: 1 })
