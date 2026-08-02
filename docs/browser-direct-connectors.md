@@ -193,6 +193,7 @@ Blocked / proxy-only additions:
 | KuCoin | ❌ | **No ACAO on anything** — candles GET, OPTIONS, even the public WS-token POST → fully proxied; live candles are polled. |
 | Saxo Bank | ❌ | Gateway serves no CORS for our origin (even 401s unreadable) → fully proxied. |
 | PredictIt | ❌ | 200s carry no ACAO; rides the generic open-HTTP proxy with a 60s poll floor (their terms). |
+| OpenSky Network | ❌ | Keyless open-data (`kind: service`), probed 2026-08-02: `/api/states/all` reflects only its OWN origin, never ours, so it can never go browser-direct however keyless it is. Rides the generic open-HTTP proxy. Needs a lamin/lomin/lamax/lomax bounding box (the unbounded world query is huge) and anonymous access is capped near 400 req/day at 10s resolution. Asserted in `test/live/live-openData.test.ts`, where the no-CORS result is the *expected* outcome. |
 | Uniswap | ❌ | Gateway enforces an **Origin allow-list** (app.uniswap.org, localhost dev origins; `https://nexow.ai` → 409 ForbiddenException). Not wired — spoofing Origin server-side would circumvent their access control. Venue stays coming_soon. |
 | Dome | ❌ (unproven) | Error responses show `ACAO: *` but authenticated-success CORS unproven without a live key; keyed header `x-api-key` attached by the proxy. |
 | Schwab / tastytrade / Tradovate / Robinhood Crypto | ❌ | Credential-shape reasons (OAuth refresh-token exchange, password-minted sessions, password+secret token mint, raw Ed25519 signing) — all server-side by design. |
