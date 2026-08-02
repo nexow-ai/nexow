@@ -26,22 +26,22 @@ describe('ThemeSwatch', () => {
     it('falls back to white and near-black when a theme sets nothing', async () => {
       const wrapper = await mount(theme(), theme())
 
-      expect(halves(wrapper)[0]!.attributes('style')).toContain('rgb(255, 255, 255)')
-      expect(halves(wrapper)[1]!.attributes('style')).toContain('rgb(10, 10, 10)')
+      expect(halves(wrapper)[0]!.attributes('style')).toContain('#ffffff')
+      expect(halves(wrapper)[1]!.attributes('style')).toContain('#0a0a0a')
     })
 
     it('previews an explicit surface override', async () => {
       const surfaces = { bg: '#112233', elevated: null, border: null }
       const wrapper = await mount(theme({ surfaces }), theme())
 
-      expect(halves(wrapper)[0]!.attributes('style')).toContain('rgb(17, 34, 51)')
+      expect(halves(wrapper)[0]!.attributes('style')).toContain('#112233')
     })
 
     // A tinted-neutral theme has no explicit bg, but its page is not white.
     it('previews a custom neutral tint when there is no surface override', async () => {
       const wrapper = await mount(theme({ neutralCustom: '#445566' }), theme())
 
-      expect(halves(wrapper)[0]!.attributes('style')).toContain('rgb(68, 85, 102)')
+      expect(halves(wrapper)[0]!.attributes('style')).toContain('#445566')
     })
 
     // Both can be set; the explicit surface is the one that actually paints.
@@ -51,7 +51,7 @@ describe('ThemeSwatch', () => {
         theme()
       )
 
-      expect(halves(wrapper)[0]!.attributes('style')).toContain('rgb(17, 34, 51)')
+      expect(halves(wrapper)[0]!.attributes('style')).toContain('#112233')
     })
   })
 
@@ -59,7 +59,7 @@ describe('ThemeSwatch', () => {
     it('paints a flat custom accent', async () => {
       const wrapper = await mount(theme({ accent: { type: 'custom', hex: '#ff0088' } }), theme())
 
-      expect(dots(wrapper)[0]!.attributes('style')).toContain('rgb(255, 0, 136)')
+      expect(dots(wrapper)[0]!.attributes('style')).toContain('#ff0088')
     })
 
     // Flattening a gradient accent to its first stop would make two different
@@ -83,8 +83,8 @@ describe('ThemeSwatch', () => {
         theme({ accent: { type: 'custom', hex: '#0000ff' } })
       )
 
-      expect(dots(wrapper)[0]!.attributes('style')).toContain('rgb(255, 0, 0)')
-      expect(dots(wrapper)[1]!.attributes('style')).toContain('rgb(0, 0, 255)')
+      expect(dots(wrapper)[0]!.attributes('style')).toContain('#ff0000')
+      expect(dots(wrapper)[1]!.attributes('style')).toContain('#0000ff')
     })
   })
 
