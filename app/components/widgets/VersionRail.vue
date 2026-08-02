@@ -76,6 +76,11 @@ interface RailNode {
   fork?: boolean
   model?: string
   codeHash?: string
+  /** The ordinal this commit arrived with, when it had one. Ancestors published since
+   *  history started carrying `n` do; local versions never do. */
+  sourceN?: number
+  /** Commits trimmed from the record between this node and the next older one. */
+  gapAfter?: number
   /** The local version, when this copy holds the code. Ancestors have none. */
   version?: WidgetVersion
 }
@@ -94,7 +99,8 @@ const chronological = computed<RailNode[]>(() => {
       ...(c.authorId ? { authorId: c.authorId } : {}),
       ...(c.fork ? { fork: true } : {}),
       ...(c.model ? { model: c.model } : {}),
-      ...(c.codeHash ? { codeHash: c.codeHash } : {})
+      ...(c.codeHash ? { codeHash: c.codeHash } : {}),
+      ...(typeof c.n === 'number' ? { sourceN: c.n } : {})
     })
   })
   // `history` arrives newest-first (the shape the rail displays); reverse it here so
@@ -114,11 +120,34 @@ const chronological = computed<RailNode[]>(() => {
       version: v
     })
   }
-  return nodes.map((node, i) => ({ ...node, n: i + 1 }))
+  // Honour an ordinal that travelled with a commit rather than counting positions. On a
+  // history trimmed in the middle, counting would slide everything after the gap down
+  // and quietly disagree with the copy it was installed from about what `v201` means.
+  // Commits with no ordinal (local versions, and anything published before ordinals
+  // existed) continue from the last one seen, which is the old behaviour exactly.
+  let last = 0
+  return nodes.map((node) => {
+    const n = node.sourceN && node.sourceN > last ? node.sourceN : last + 1
+    last = n
+    return { ...node, n }
+  })
 })
 
-/** Newest at the top, the way the rail reads. */
-const nodes = computed(() => [...chronological.value].reverse())
+/**
+ * Newest at the top, the way the rail reads.
+ *
+ * `gapAfter` is how many commits were trimmed out of the history BELOW this node (the
+ * rail reads downwards into the past). A capped history leaves the ordinals honest but
+ * discontinuous, and a bare jump from 146 to 100 reads as a bug — so the gap is drawn.
+ */
+const nodes = computed(() => {
+  const newestFirst = [...chronological.value].reverse()
+  return newestFirst.map((node, i) => {
+    const older = newestFirst[i + 1]
+    const missing = older ? node.n - older.n - 1 : 0
+    return missing > 0 ? { ...node, gapAfter: missing } : node
+  })
+})
 
 /** Everyone who has committed to this widget — the "who made this" line the head
  *  card answers with, built from the commit stamps rather than a live join. */
@@ -305,9 +334,8 @@ function labelFor(node: RailNode): string {
            sentence of prose, and a tooltip can only be one flat string. `mode="hover"`
            renders a HoverCard whose trigger is `as-child`, so the node stays a plain
            button and its click still selects. -->
+      <template v-for="(node, i) in nodes" :key="node.key">
       <UPopover
-        v-for="(node, i) in nodes"
-        :key="node.key"
         mode="hover"
         :open-delay="120"
         :close-delay="80"
@@ -394,6 +422,15 @@ function labelFor(node: RailNode): string {
           </div>
         </template>
       </UPopover>
+
+      <!-- The record was trimmed here. Saying how many commits are missing keeps the
+           jump in numbering readable as a fact about the history rather than a glitch
+           in the rail. -->
+      <p v-if="node.gapAfter" class="version-gap">
+        <span class="version-gap-line" aria-hidden="true" />
+        {{ t('widget.chat.versionRail.trimmed', { n: node.gapAfter }, node.gapAfter) }}
+      </p>
+      </template>
     </div>
   </div>
 </template>
@@ -749,6 +786,33 @@ function labelFor(node: RailNode): string {
 .version-node--ancestor:hover .version-node-dot {
   border-color: var(--ui-border);
   color: var(--ui-text-dimmed);
+}
+
+/* A break in the record. The connecting line goes dotted through the gutter so the
+   timeline still reads as one line, while making clear it is not continuous here. */
+.version-gap {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0;
+  font-size: 0.6rem;
+  line-height: 1.2;
+  color: var(--ui-text-dimmed);
+  opacity: 0.75;
+}
+
+.version-gap-line {
+  flex-shrink: 0;
+  align-self: stretch;
+  width: 1.15rem;
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--ui-border) 85%, transparent) 50%,
+    transparent 50%
+  );
+  background-position: center;
+  background-repeat: repeat-y;
+  background-size: 1px 4px;
 }
 
 /* The commit where this widget split off someone else's — the one node on the line

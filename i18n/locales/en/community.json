@@ -4,6 +4,12 @@
     "close": "Close community",
     "expand": "Expand community",
     "collapse": "Collapse to sidebar",
+    "link": {
+      "playOn": "Play this {provider} post",
+      "close": "Close player",
+      "playsInPost": "plays in the post",
+      "open": "Open original"
+    },
     "live": "Live",
     "navigation": {
       "openingProfile": "Opening profile...",
@@ -31,6 +37,7 @@
       "signIn": "Sign in",
       "feedTab": "Feed",
       "inboxTab": "Inbox",
+      "badgesTab": "Badges",
       "feedEmpty": "Your posts and interactions will show up here.",
       "feedEmptyFiltered": "No activity of this kind yet.",
       "activityFilter": {
@@ -364,6 +371,29 @@
       "blocked": "Blocked",
       "moreActions": "More actions for {name}",
       "actionFailed": "Something went wrong. Please try again."
+    },
+    "contactTags": {
+      "names": {
+        "friend": "Friend",
+        "family": "Family",
+        "partner": "Partner",
+        "work": "Work",
+        "team": "Team",
+        "school": "School",
+        "mentor": "Mentor",
+        "favorite": "Favourite"
+      },
+      "menuTitle": "Who are they to you?",
+      "addTag": "Add tag",
+      "editTags": "Edit tags",
+      "tagPerson": "Tag {name}",
+      "chipsLabel": "Your tags: {tags}",
+      "contactsOnly": "You can tag people once you're connected — you both follow each other.",
+      "notContact": "You're no longer connected, so this tag can't be saved.",
+      "saveFailed": "Couldn't save that tag. Please try again.",
+      "filterLabel": "Filter contacts by tag",
+      "allContacts": "All",
+      "emptyFeed": "Nothing from your {tag} contacts yet."
     },
     "connect": {
       "title": "Send a connection request",

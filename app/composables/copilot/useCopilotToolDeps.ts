@@ -37,7 +37,8 @@ export function useCopilotToolDeps() {
         social: c.capabilities?.social ?? false,
         options: c.capabilities?.options ?? false,
         economy: c.capabilities?.economy ?? false,
-        rest: c.capabilities?.rest ?? false
+        rest: c.capabilities?.rest ?? false,
+        http: c.capabilities?.http ?? false
       },
       spec: c.spec
     }))

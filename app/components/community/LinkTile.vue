@@ -8,7 +8,7 @@
 // build the player URL from an id we parsed, never from provider-supplied HTML,
 // and never by re-hosting the media. A link that has no embed stays a card that
 // opens the original.
-import { linkDisplayTitle, linkProviderIcon, linkProviderLabel } from '~/utils/community/boardLink'
+import { linkDisplayTitle, linkProviderLabel } from '~/utils/community/boardLink'
 import { tryResolveMediaEmbed } from '~/widgets/embedMedia'
 import type { ProfileBoardItem } from '~/types/boards'
 
@@ -73,7 +73,12 @@ watch(() => props.item.id, () => { playing.value = false })
       </span>
 
       <span class="flex shrink-0 items-center gap-1.5 bg-default/85 px-2 py-1.5">
-        <UIcon :name="linkProviderIcon(item.meta?.provider)" class="size-3 shrink-0 text-muted" />
+        <CommunityLinkProviderLogo
+          :provider="item.meta?.provider"
+          :icon-url="item.meta?.iconUrl"
+          size="xs"
+          class="text-muted"
+        />
         <span class="min-w-0 flex-1 truncate text-[10px] font-medium text-muted">
           {{ item.meta?.authorName || providerLabel }}
         </span>

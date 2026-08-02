@@ -84,6 +84,38 @@
       "unlock": "Unlock element",
       "delete": "Delete element"
     },
+    "web": {
+      "insert": "Insert web page",
+      "title": "Insert web page",
+      "description": "Put a live website on this screen.",
+      "urlLabel": "Website address",
+      "urlPlaceholder": "https://example.com",
+      "urlHint": "Sites that allow embedding open right here. The rest need the remote browser.",
+      "urlRequired": "Enter a website address",
+      "screenLocked": "This screen is locked. Unlock it to add a web page.",
+      "add": "Add",
+      "cancel": "Cancel",
+      "seePlans": "See plans",
+      "lockedTitle": "Web pages are part of {tier}",
+      "lockedBody": "Put any website on your canvas, side by side with your widgets — and browse the ones that block embedding through a remote browser.",
+      "tierRequired": "Unlock this with the {tier} plan.",
+      "signInRequired": "Sign in to load this site through the server or a remote browser.",
+      "signIn": "Sign in to continue",
+      "blocked": "This site blocks browser embeds.",
+      "blockedPaidHint": "Load it through the server or a remote browser instead.",
+      "loading": "Loading…",
+      "opening": "Opening…",
+      "serverService": "Server service",
+      "useServerService": "Use server service",
+      "serverServiceHint": "Load a script-free copy of this page through the server.",
+      "unlockServerService": "Unlock server service",
+      "serverPreviewFailed": "The server could not load this site. Try the remote browser.",
+      "remoteBrowser": "Remote browser",
+      "remoteBrowserHint": "Open this site in a real browser running in the cloud.",
+      "unlockRemoteBrowser": "Unlock remote browser",
+      "addBrowserbaseKey": "Add Browserbase key",
+      "needsBrowserbase": "Add a Browserbase key in Connections → Services to use the remote browser."
+    },
     "allowXScroll": "Allow horizontal scroll",
     "allowYScroll": "Allow vertical scroll",
     "imageDropSignIn": "Sign in to add images to the dashboard",
@@ -183,6 +215,7 @@
         "current": "Version {n} — loaded now",
         "loaded": "Loaded",
         "jumpHint": "Click to jump to the message that built it",
+        "trimmed": "{n} earlier commit isn't carried in this copy | {n} earlier commits aren't carried in this copy",
         "ancestor": "Commit {n} — made before this copy",
         "ancestorNote": "Made before this copy existed. Its code isn't stored on this device, but the commit is part of this widget's record.",
         "forkedHere": "Forked here",
@@ -206,6 +239,8 @@
       "aiUnavailableBody": "Temporarily unavailable on our side — you weren't charged. Try again shortly, or use your own Anthropic key in Settings → General.",
       "interruptedTitle": "Build interrupted",
       "interruptedBody": "This conversation was cut off before the widget finished building — the page probably closed mid-run. Retry to pick up where you left off.",
+      "emptyReplyTitle": "The reply never arrived",
+      "emptyReplyBody": "The connection to the AI dropped before it said anything, so this turn produced nothing. Your credits weren't touched — retry to send it again.",
       "backgroundBuildingTitle": "Building in the background",
       "backgroundBuildingBody": "This build is running on our servers — you can close the app or switch devices, and the widget will appear here when it's ready.",
       "retry": "Retry",
@@ -259,7 +294,8 @@
         "writing": "Wrote the widget",
         "thinking": "Reasoning",
         "results": "{count} results"
-      }
+      },
+      "unknownAuthor": "Unknown author"
     },
     "needKey": {
       "title": "Set up AI to generate",
@@ -277,7 +313,8 @@
     "keyModal": {
       "title": "Add your Anthropic key",
       "description": "Runs privately in your browser — your key never leaves this device.",
-      "save": "Save & generate"
+      "save": "Save & generate",
+      "saveFailed": "Couldn't save the key"
     },
     "tabs": {
       "prompt": "Builder",
@@ -298,7 +335,8 @@
       "noCode": "No code yet. Generate a widget, or switch to Edit to write the module.",
       "cancel": "Cancel",
       "updateCurrentVersion": "Update current version",
-      "saveAsNewVersion": "Save as new version"
+      "saveAsNewVersion": "Save as new version",
+      "compiledReadOnly": "This widget was published compiled: you can read and run it, but it has no build history to change or re-version."
     },
     "matches": {
       "title": "Existing widgets match your idea",

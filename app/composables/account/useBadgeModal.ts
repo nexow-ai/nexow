@@ -23,6 +23,8 @@ export interface BadgeModalItem {
   nextThreshold?: number | null
   tiers?: readonly [number, number, number]
   threshold?: number
+  /** First recorded unlock (epoch ms). Absent for badges older than the log. */
+  earnedAt?: number
 }
 
 function lookupDef(id: string) {

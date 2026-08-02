@@ -20,8 +20,9 @@ import { useWidgetConnectionRows, type VenueRow } from '~/composables/widgets/us
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 import { useConnections } from '~/composables/connections/useConnections'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
-import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
+import { parsePostLinkArtifact } from '~/utils/community/postLink'
 import { originFromFeedPost, type AssetOrigin } from '~/marketplace/assetTypes'
+import { formatUsdc } from '~/marketplace/usdc'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
@@ -204,11 +205,73 @@ async function importArtifact(): Promise<WidgetArtifact | null> {
 // asset version they announce. Installing through it is what stamps the local copy
 // with its provenance, so editing and resharing continues the chain instead of
 // forking a new one. Legacy posts have no asset and keep the original import path.
-const { installFromMarketplace } = useAssetInstall()
+const { installOrPrice } = useAssetInstall()
 const widgetAssetId = computed<string | null>(() => {
   const id = (props.post.artifact as { assetId?: unknown } | null)?.assetId
   return typeof id === 'string' && id ? id : null
 })
+
+// ---- Paid listings in the feed ------------------------------------------------
+//
+// A priced listing gets a post like any other, so it can be liked, commented on and
+// reacted to — that is the whole point of 0103. What it does NOT get is its product:
+// the post carries the server's locked preview (0104), so there is no code here to
+// run and no code here to import. The card advertises, and the paywall is where it
+// has always been, on the install RPC.
+//
+// `locked` is the server's word, echoed. Entitlement can also land LIVE while the
+// card is on screen (another tab settles a purchase), which is what the entitlement
+// stream is for.
+const entitlements = useEntitlements()
+const listingStamps = computed(() => {
+  const artifact = props.post.artifact as
+    | { locked?: unknown; priceUsdc?: unknown; rootId?: unknown }
+    | null
+  return {
+    locked: artifact?.locked === true,
+    priceUsdc: typeof artifact?.priceUsdc === 'number' ? artifact.priceUsdc : 0,
+    rootId: typeof artifact?.rootId === 'string' ? artifact.rootId : null
+  }
+})
+
+/** Bought since this card rendered — the stamps are a snapshot of publish time. */
+const unlockedHere = ref(false)
+watch(entitlements.rev, () => {
+  if (listingStamps.value.rootId && entitlements.owns(listingStamps.value.rootId)) {
+    unlockedHere.value = true
+  }
+})
+
+const priced = computed(() => listingStamps.value.priceUsdc > 0)
+const locked = computed(() => listingStamps.value.locked && !unlockedHere.value)
+
+onMounted(() => entitlements.bind())
+
+const checkoutOpen = ref(false)
+function openCheckout() {
+  if (!auth.userId.value) {
+    notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
+    return
+  }
+  checkoutOpen.value = true
+}
+
+/** Settled: install straight away rather than making someone who has just paid go
+ *  and find an Add button. The card can't show the widget — its preview is still
+ *  the locked one — so it says so and points at the library. */
+async function onPurchased(assetId: string) {
+  unlockedHere.value = true
+  if (listingStamps.value.rootId) entitlements.markPaid(listingStamps.value.rootId)
+  try {
+    const { kind } = await installOrPrice(assetId, 'library')
+    if (!kind) throw new Error('unavailable')
+    props.post.install_count = installCount.value + 1
+    added.value = true
+    notifyInstalled(t('community.artifact.added'))
+  } catch {
+    notify({ level: 'error', title: t('community.artifact.addFailed') })
+  }
+}
 
 // Self-delete from surfaces without an owner toolbar (post modal, permalink,
 // community feed). Same row-then-storage order as useProfileFeed.deletePost;
@@ -241,7 +304,14 @@ async function addToLibrary() {
   adding.value = true
   try {
     if (widgetAssetId.value) {
-      if (!(await installFromMarketplace(widgetAssetId.value, 'library'))) throw new Error('unavailable')
+      // A price the card didn't know about (the author repriced while this was on
+      // screen) comes back as the checkout, not as a failure.
+      const { kind, payment } = await installOrPrice(widgetAssetId.value, 'library')
+      if (payment) {
+        openCheckout()
+        return
+      }
+      if (!kind) throw new Error('unavailable')
       props.post.install_count = installCount.value + 1
     } else {
       const art = await importArtifact()
@@ -262,7 +332,12 @@ async function addToCanvas() {
   deploying.value = true
   try {
     if (widgetAssetId.value) {
-      if (!(await installFromMarketplace(widgetAssetId.value, 'canvas'))) throw new Error('unavailable')
+      const { kind, payment } = await installOrPrice(widgetAssetId.value, 'canvas')
+      if (payment) {
+        openCheckout()
+        return
+      }
+      if (!kind) throw new Error('unavailable')
       props.post.install_count = installCount.value + 1
     } else {
       const art = await importArtifact()
@@ -570,6 +645,9 @@ function commentsLeave(el: Element) {
                 {{ authorName }}
               </span>
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+              <!-- Icons only here: the header is dense, and the colour + shape
+                   are enough to place the author once you know the palette. -->
+              <CommunityContactTagChips :contact-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -607,6 +685,9 @@ function commentsLeave(el: Element) {
                 {{ authorName }}
               </span>
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+              <!-- Icons only here: the header is dense, and the colour + shape
+                   are enough to place the author once you know the palette. -->
+              <CommunityContactTagChips :contact-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -694,40 +775,9 @@ function commentsLeave(el: Element) {
     />
     <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default"><CommunityRichText :body="post.body" /></p>
 
-    <!-- Link post: the WhatsApp-style preview card. One <a>, opens the original
-         in a new tab; @click.stop so the card never triggers post-level clicks. -->
-    <a
-      v-if="linkArtifact"
-      :href="linkArtifact.url"
-      target="_blank"
-      rel="noopener noreferrer nofollow"
-      class="group/link mt-3 block overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/30 transition-colors hover:bg-elevated/60"
-      @click.stop
-    >
-      <img
-        v-if="linkArtifact.thumbnailUrl"
-        :src="linkArtifact.thumbnailUrl"
-        :alt="linkArtifact.title ?? ''"
-        class="max-h-56 w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
-        loading="lazy"
-        referrerpolicy="no-referrer"
-      >
-      <span class="flex items-start gap-2 px-3 py-2">
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm font-medium text-highlighted group-hover/link:underline">
-            {{ linkArtifact.title || linkArtifact.url }}
-          </span>
-          <span v-if="linkArtifact.description" class="mt-0.5 line-clamp-2 block text-xs leading-5 text-muted">
-            {{ linkArtifact.description }}
-          </span>
-          <span class="mt-1 flex items-center gap-1 text-[11px] text-dimmed">
-            <UIcon name="i-lucide-link" class="size-3 shrink-0" />
-            <span class="truncate">{{ linkArtifact.siteName || linkArtifactDomain(linkArtifact) }}</span>
-          </span>
-        </span>
-        <UIcon name="i-lucide-external-link" class="mt-0.5 size-3.5 shrink-0 text-dimmed" />
-      </span>
-    </a>
+    <!-- Link post: the shared URL's card — its source's logo, and its video
+         playing in place when it has one (CommunityPostLinkCard). -->
+    <CommunityPostLinkCard v-if="linkArtifact" :artifact="linkArtifact" class="mt-3" />
 
     <div
       v-if="post.media.length"
@@ -791,6 +841,7 @@ function commentsLeave(el: Element) {
       :kind="assetPostKind"
       :artifact="post.artifact"
       :install-count="installCount"
+      :seller="authorName"
     />
 
     <div
@@ -802,10 +853,22 @@ function commentsLeave(el: Element) {
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
           <p class="text-[11px] text-dimmed">
-            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template>
+            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(listingStamps.priceUsdc) : t('marketplace.owned') }}</span></template>
           </p>
         </div>
-        <div class="flex shrink-0 items-center gap-1">
+        <!-- Priced and unpaid: Buy REPLACES the install actions. A disabled Add
+             would be an action you can see and cannot take; the honest control is
+             the one that leads somewhere. -->
+        <UButton
+          v-if="locked"
+          :label="t('marketplace.buyFor', { price: formatUsdc(listingStamps.priceUsdc) })"
+          icon="i-lucide-coins"
+          color="primary"
+          size="3xs"
+          class="shrink-0"
+          @click="openCheckout"
+        />
+        <div v-else class="flex shrink-0 items-center gap-1">
           <UButton
             icon="i-lucide-layout-dashboard"
             color="neutral"
@@ -877,12 +940,50 @@ function commentsLeave(el: Element) {
           <span class="truncate">{{ t('widget.connections.custom') }}</span>
         </span>
       </div>
+      <!-- Locked: the pitch, and nothing that could be reassembled into the widget.
+           There is no sandbox here because there is no code here — the preview the
+           server sent for an unpaid viewer carries none. -->
+      <div
+        v-if="locked"
+        class="flex flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
+      >
+        <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
+          <UIcon name="i-lucide-lock" class="size-5 text-primary" />
+        </span>
+        <p class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+          <UiSolanaMark :size="13" />
+          {{ formatUsdc(listingStamps.priceUsdc) }}
+        </p>
+        <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
+        <UButton
+          :label="t('marketplace.buyShort')"
+          icon="i-lucide-coins"
+          color="primary"
+          variant="soft"
+          size="xs"
+          @click="openCheckout"
+        />
+      </div>
       <CommunityWidgetPreview
+        v-else
         :post-id="post.id"
         :artifact="widgetArtifact"
         class="h-[min(360px,52vh)]"
       />
     </div>
+
+    <!-- Checkout for a listing bought straight from the feed: quote → pay → verify.
+         Mounted only for priced posts, so an ordinary card carries no dialog. -->
+    <MarketplaceCheckoutModal
+      v-if="priced && widgetAssetId"
+      v-model:open="checkoutOpen"
+      :asset-id="widgetAssetId"
+      kind="widget"
+      :title="widgetArtifact?.title ?? ''"
+      :seller="authorName"
+      :price-usdc="listingStamps.priceUsdc"
+      @purchased="onPurchased"
+    />
 
     <CommunityReactionBar
       v-if="showInteractions"

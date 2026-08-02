@@ -14,8 +14,10 @@
 //     test/server/webEmbeds.test.ts); what is pinned here is that the routes actually
 //     stand behind it rather than reaching around it;
 //   * `server` and `remote-browser` return content and burn a paid browser session, so
-//     they are signed-in only, and the 401 has to land before the body is even read —
-//     an anonymous caller must not reach the fetch at all;
+//     they are signed-in AND plan-gated, and both refusals have to land before the body
+//     is even read — neither an anonymous nor an unentitled caller must reach the fetch
+//     at all. The plan check is the server's own, read from billing state: the client
+//     decides what to OFFER, this decides what gets SERVED;
 //   * `check` is deliberately the odd one out (no auth — it is only ever consulted by
 //     the guard middleware's rate limiter), which is why its response is header-shaped:
 //     an origin, a final URL, and a block reason. It must never grow a body-carrying
@@ -76,6 +78,31 @@ vi.mock('#supabase/server', () => ({
 // call into an import from `#app/nuxt`, so that is the module to replace.
 const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
 vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => cfgState.runtimeConfig }))
+
+// ---- entitlement -------------------------------------------------------------------
+//
+// The paid rungs read the caller's plan from billing state. Both halves of that read
+// are stubbed — the service-role client (there is no database here) and the tier query
+// — so what these tests pin is that the ROUTES stand behind the gate and in what order,
+// not how a plan is derived. That rule lives in app/billing/entitlements.ts and is
+// covered by its own unit tests.
+
+const tierState = vi.hoisted(() => ({
+  tier: 'sponsor' as 'free' | 'supporter' | 'sponsor',
+  /** How many times the route asked what the caller's plan is — 0 is a claim about `check`. */
+  calls: 0
+}))
+
+vi.mock('~~/server/utils/supabaseService', () => ({
+  serviceRoleClient: () => ({}) as never
+}))
+
+vi.mock('~~/server/utils/accountTier', () => ({
+  readAccountTier: vi.fn(async () => {
+    tierState.calls++
+    return tierState.tier
+  })
+}))
 
 // ---- request/response plumbing ---------------------------------------------------
 //
@@ -139,11 +166,13 @@ type Handler = (event: H3Event) => Promise<any>
 let check: Handler
 let serverEmbed: Handler
 let remoteBrowser: Handler
+let release: Handler
 
 beforeAll(async () => {
   check = (await import('~~/server/api/embeds/web/check.post')).default as unknown as Handler
   serverEmbed = (await import('~~/server/api/embeds/web/server.post')).default as unknown as Handler
   remoteBrowser = (await import('~~/server/api/embeds/web/remote-browser.post')).default as unknown as Handler
+  release = (await import('~~/server/api/embeds/web/release.post')).default as unknown as Handler
 })
 
 /** The error a handler threw, for assertions richer than `.rejects.toMatchObject`. */
@@ -190,6 +219,8 @@ beforeEach(() => {
   authState.user = { sub: 'user-1' }
   authState.calls = 0
   authState.fail = null
+  tierState.tier = 'sponsor'
+  tierState.calls = 0
   cfgState.runtimeConfig = {}
   netCalls.length = 0
   fetchMock.mockClear()
@@ -294,7 +325,9 @@ describe('POST /api/embeds/web/check', () => {
     // A HEAD, not a GET: the route is inspecting headers, not pulling the page.
     expect(netCalls).toHaveLength(1)
     expect(netCalls[0]!.url).toBe('https://news.example.test/markets')
-    expect(netCalls[0]!.init).toMatchObject({ method: 'HEAD', redirect: 'follow' })
+    // `manual`, not `follow`: the private-host gate only ever sees the URL it is
+    // handed, so redirects are followed by hand and re-checked per hop.
+    expect(netCalls[0]!.init).toMatchObject({ method: 'HEAD', redirect: 'manual' })
   })
 
   it('reports the block reason when the target refuses this origin', async () => {
@@ -355,6 +388,10 @@ describe('POST /api/embeds/web/check', () => {
 
     await expect(check(event({ origin: APP_ORIGIN }))).resolves.toMatchObject({ embeddable: true })
     expect(authState.calls).toBe(0)
+    // …and does not price it either. `check` reads headers a browser would read
+    // anyway; gating it would only tell an unentitled account less about why the
+    // rung it can see is refusing to load.
+    expect(tierState.calls).toBe(0)
   })
 
   it('KNOWN GAP: does not re-check the URL a redirect actually landed on', async () => {
@@ -533,6 +570,25 @@ describe('POST /api/embeds/web/server', () => {
       statusCode: 401,
       statusMessage: 'Sign in to use server service'
     })
+    expect(h3State.readBodyCalls).toBe(0)
+    expect(netCalls).toHaveLength(0)
+    // Not entitled to ask, so never asked.
+    expect(tierState.calls).toBe(0)
+  })
+
+  it('refuses an unentitled caller with 402 BEFORE reading the body or opening a socket', async () => {
+    h3State.body = { url: 'https://news.example.test/markets' }
+
+    for (const tier of ['free', 'supporter'] as const) {
+      tierState.tier = tier
+      const err = await caught(() => serverEmbed(event()))
+      expect(err, tier).toMatchObject({
+        statusCode: 402,
+        statusMessage: 'Server service needs a Sponsor plan',
+        data: { error: 'plan_required', feature: 'serverPreview', requiredTier: 'sponsor', tier }
+      })
+    }
+    // A refusal that has already spent the fetch is not a refusal.
     expect(h3State.readBodyCalls).toBe(0)
     expect(netCalls).toHaveLength(0)
   })
@@ -769,6 +825,29 @@ describe('POST /api/embeds/web/remote-browser', () => {
       statusCode: 401,
       statusMessage: 'Sign in to use remote browser'
     })
+    expect(h3State.readBodyCalls).toBe(0)
+    expect(netCalls).toHaveLength(0)
+    expect(tierState.calls).toBe(0)
+  })
+
+  it('refuses an unentitled caller with 402 BEFORE reading the body or opening a socket', async () => {
+    // Fully configured AND a caller carrying their own key: neither buys a way past
+    // the gate. The key decides who PAYS for a session, not who may open one.
+    configured()
+    h3State.body = {
+      url: 'https://news.example.test/markets',
+      browserbase: { apiKey: 'caller-key', projectId: 'caller-project' }
+    }
+
+    for (const tier of ['free', 'supporter'] as const) {
+      tierState.tier = tier
+      const err = await caught(() => remoteBrowser(event()))
+      expect(err, tier).toMatchObject({
+        statusCode: 402,
+        statusMessage: 'Remote browser needs a Sponsor plan',
+        data: { error: 'plan_required', feature: 'remoteBrowser', requiredTier: 'sponsor', tier }
+      })
+    }
     expect(h3State.readBodyCalls).toBe(0)
     expect(netCalls).toHaveLength(0)
   })
@@ -1020,7 +1099,10 @@ describe('POST /api/embeds/web/remote-browser', () => {
         // navbar=false: the embed is a viewport, not a browser the user can drive elsewhere.
         viewerUrl: 'https://www.browserbase.com/sessions/bb-1/live?navbar=false',
         provider: 'browserbase',
-        expiresAt: '2026-08-01T00:00:00Z'
+        expiresAt: '2026-08-01T00:00:00Z',
+        // Handed back so the client can release the session on teardown rather than
+        // leaving a metered browser idling until its timeout.
+        sessionId: 'bb-1'
       })
       expect(netCalls[0]!.init).toMatchObject({
         headers: expect.objectContaining({ 'x-bb-api-key': 'caller-key' })
@@ -1155,6 +1237,89 @@ describe('POST /api/embeds/web/remote-browser', () => {
 })
 
 // ---- what the two signed-in routes share -------------------------------------------
+
+// ---- release ------------------------------------------------------------------------
+//
+// The hang-up. Everything about this route is shaped by WHEN it runs: on widget
+// teardown, when nobody is watching and nobody can act on a failure. So it never
+// throws for an unreachable provider — it reports `released: false` and lets the
+// session's own timeout be the backstop. What it does still refuse is a session id
+// that isn't one: the id is interpolated into a provider URL, so a value carrying a
+// path would aim the release POST somewhere else entirely.
+
+describe('POST /api/embeds/web/release', () => {
+  it('asks the provider to release the session and reports it', async () => {
+    cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
+    respond = async () => new Response('{}', { status: 200 })
+    h3State.body = { sessionId: 'bb-session-1' }
+
+    await expect(release(event())).resolves.toEqual({ released: true })
+    expect(netCalls).toHaveLength(1)
+    expect(netCalls[0]!.url).toBe('https://api.browserbase.com/v1/sessions/bb-session-1')
+    expect(JSON.parse(String(netCalls[0]!.init!.body))).toEqual({ status: 'REQUEST_RELEASE' })
+  })
+
+  it('answers rather than throws when the provider is unreachable', async () => {
+    cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
+    respond = async () => {
+      throw new Error('ECONNREFUSED 10.0.0.5:443')
+    }
+    h3State.body = { sessionId: 'bb-session-1' }
+
+    // Teardown is not a moment to hand the user an error they cannot act on.
+    await expect(release(event())).resolves.toEqual({ released: false })
+  })
+
+  it('reports honestly when there is no key to release the session with', async () => {
+    h3State.body = { sessionId: 'bb-session-1' }
+
+    await expect(release(event())).resolves.toEqual({ released: false })
+    expect(netCalls).toHaveLength(0)
+  })
+
+  it('refuses a session id that is not one, without calling the provider', async () => {
+    cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
+
+    for (const sessionId of [
+      undefined,
+      '',
+      '../../sessions/someone-elses',
+      'bb-1/../../v1/projects',
+      'https://evil.test/x',
+      'short',
+      'a'.repeat(129)
+    ]) {
+      h3State.body = { sessionId }
+      await expect(release(event()), String(sessionId)).resolves.toEqual({ released: false })
+    }
+    expect(netCalls).toHaveLength(0)
+  })
+
+  it('is gated exactly like the session it releases', async () => {
+    cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
+    h3State.body = { sessionId: 'bb-session-1' }
+
+    authState.user = null
+    await expect(release(event())).rejects.toMatchObject({ statusCode: 401 })
+
+    authState.user = { sub: 'user-1' }
+    tierState.tier = 'supporter'
+    await expect(release(event())).rejects.toMatchObject({
+      statusCode: 402,
+      statusMessage: 'Remote browser needs a Sponsor plan'
+    })
+    expect(netCalls).toHaveLength(0)
+  })
+
+  it('never hands the operator key back, down any branch', async () => {
+    cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
+    respond = async () => new Response('{"error":"no such session operator-key"}', { status: 404 })
+    h3State.body = { sessionId: 'bb-session-1' }
+
+    const answer = await release(event())
+    expect(JSON.stringify(answer)).not.toContain('operator-key')
+  })
+})
 
 describe('the routes that spend money', () => {
   const signedIn: [string, () => Handler][] = [

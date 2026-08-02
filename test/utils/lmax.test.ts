@@ -4,12 +4,15 @@
 // venues (app/connectors/providers/lib/lmaxApi.ts) and the thin adapters built on
 // them. No Nuxt environment needed — the `~` alias still resolves (vitest.config).
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createHmac } from 'node:crypto'
 import {
   foldTickIntoCandle,
+  isLmaxTerminal,
   lmaxBucketStart,
+  lmaxClosedMessage,
   lmaxInstrumentId,
+  lmaxInstrumentsUrl,
   lmaxIntervalSeconds,
   lmaxTickerPrice,
   mapLmaxOrder,
@@ -19,7 +22,7 @@ import {
 import { lmax } from '~/connections/providers/lmax'
 import { lmaxDigital } from '~/connections/providers/lmax-digital'
 import { PROVIDERS, DIRECT_FLAG_KEYS, DIRECT_BLOCKED_VENUES } from '~/connections'
-import { lmaxAuthMessage, lmaxSignature, LMAX_ACCOUNT_HOSTS } from '~~/server/utils/lmax'
+import { lmaxAuthMessage, lmaxServerRequest, lmaxSignature, LMAX_ACCOUNT_HOSTS } from '~~/server/utils/lmax'
 
 describe('lmaxInstrumentId', () => {
   it('normalizes separators to a lowercase hyphen slug', () => {
@@ -157,6 +160,41 @@ describe('LMAX provider adapters', () => {
   })
 })
 
+describe('closed-session reporting (LmaxDataError)', () => {
+  // LMAX answers a ticker whose trading session is CLOSED with 204 No Content.
+  // That used to unwind into an empty candle array and a permanently blank chart
+  // with no message — the "keyless public data that isn't" case. These pin the
+  // contract that lets the widget say what is actually happening.
+  it('isLmaxTerminal separates unrecoverable states from retryable ones', () => {
+    const closed = Object.assign(new Error('closed'), { terminal: true, sessionClosed: true })
+    const rateLimited = new Error('LMAX rate limit reached (1 request/second) — retrying shortly.')
+    expect(isLmaxTerminal(closed)).toBe(true)
+    expect(isLmaxTerminal(rateLimited)).toBe(false)
+    // Never throws on the shapes a catch block really sees.
+    expect(isLmaxTerminal(null)).toBe(false)
+    expect(isLmaxTerminal(undefined)).toBe(false)
+    expect(isLmaxTerminal('a string rejection')).toBe(false)
+  })
+
+  it('lmaxClosedMessage names the instrument and points at the 24/7 alternative', () => {
+    const msg = lmaxClosedMessage('eur-usd')
+    expect(msg).toContain('eur-usd')
+    expect(msg).toMatch(/trading session is closed/i)
+    // The actionable half: LMAX Digital quotes at any hour.
+    expect(msg).toMatch(/24\/7/)
+  })
+
+  it('lmaxInstrumentsUrl builds the keyless catalog URL for a host', () => {
+    expect(lmaxInstrumentsUrl('https://example.lmax.com')).toBe('https://example.lmax.com/v1/instruments')
+  })
+
+  it('seedCandlesFromTicker yields nothing for an unquoted ticker — hence the error path', () => {
+    // The empty body a 204 parses to carries no price, so there is no bar to seed
+    // and no stream tick coming either: returning [] silently is the bug.
+    expect(seedCandlesFromTicker({}, 3600, 1_700_000_000)).toEqual([])
+  })
+})
+
 describe('mapLmaxOrder', () => {
   it('maps a filled BID order to signed units + average price', () => {
     const r = mapLmaxOrder(
@@ -211,5 +249,105 @@ describe('LMAX Account API signing (server)', () => {
     expect(LMAX_ACCOUNT_HOSTS.lmax!.practice).toBe('https://account-api.london-demo.lmax.com')
     expect(LMAX_ACCOUNT_HOSTS.lmax_digital!.live).toBe('https://account-api.london-digital.lmax.com')
     expect(LMAX_ACCOUNT_HOSTS.lmax_digital!.practice).toBe('https://account-api.digital-uat.lmax.com')
+  })
+})
+
+// The bearer-token cache behind /api/connections/lmax.
+//
+// REGRESSION. The key used to be `${host}|${clientKeyId}` and a cache hit
+// returned before `authenticate` ever ran. The route is unauthenticated by
+// design and `client_key_id` is an account identifier, not a secret — so within
+// the 4-minute TTL of a victim's own request, anyone who knew their key id could
+// POST any non-blank secret and have it served the cached token, executing
+// against the victim's account with no signature ever verified.
+describe('lmaxServerRequest token cache', () => {
+  const VICTIM = Buffer.from('victim-secret').toString('base64')
+  const ATTACKER = Buffer.from('attacker-guess').toString('base64')
+
+  let calls: { url: string, init: Record<string, unknown> }[] = []
+  let authFails: boolean
+  const originalFetch = globalThis.$fetch
+
+  beforeEach(() => {
+    calls = []
+    authFails = false
+    // A fresh key id per case: the cache is module-global and survives between
+    // tests in a file.
+    globalThis.$fetch = (async (url: string, init: Record<string, unknown> = {}) => {
+      calls.push({ url, init })
+      if (url.endsWith('/v1/authenticate')) {
+        if (authFails) throw Object.assign(new Error('bad signature'), { status: 401 })
+        return { token: `token-for-${calls.length}` }
+      }
+      return { ok: true }
+    }) as unknown as typeof globalThis.$fetch
+  })
+
+  afterEach(() => {
+    globalThis.$fetch = originalFetch
+  })
+
+  const request = (clientKeyId: string, secret: string) =>
+    lmaxServerRequest({
+      venueId: 'lmax',
+      environment: 'live',
+      clientKeyId,
+      secret,
+      method: 'GET',
+      path: '/v1/account'
+    })
+
+  const authCalls = () => calls.filter(c => c.url.endsWith('/v1/authenticate'))
+  const bearers = () =>
+    calls
+      .filter(c => !c.url.endsWith('/v1/authenticate'))
+      .map(c => (c.init.headers as Record<string, string>).Authorization)
+
+  it('reuses the token for a repeat call with the SAME secret', async () => {
+    const key = `key-reuse-${Date.now()}`
+    await request(key, VICTIM)
+    await request(key, VICTIM)
+
+    expect(authCalls()).toHaveLength(1)
+    expect(bearers()[0]).toBe(bearers()[1])
+  })
+
+  // The whole point: a different secret must not ride the victim's token.
+  it('does not serve a cached token to a different secret', async () => {
+    const key = `key-attack-${Date.now()}`
+    await request(key, VICTIM)
+    const victimToken = bearers()[0]
+
+    authFails = true
+    await expect(request(key, ATTACKER)).rejects.toThrow()
+
+    // It had to go and authenticate rather than being handed the cached token.
+    expect(authCalls()).toHaveLength(2)
+    expect(authCalls()[1]!.init.body).toMatchObject({ client_key_id: key })
+    // And the victim's token never reached an outbound request for the attacker.
+    expect(bearers()).toEqual([victimToken])
+  })
+
+  // A wrong secret that DOES authenticate upstream (a second legitimate key on
+  // the same account) still gets its own entry rather than sharing one.
+  it('keeps a separate entry per secret', async () => {
+    const key = `key-two-${Date.now()}`
+    await request(key, VICTIM)
+    await request(key, ATTACKER)
+    await request(key, VICTIM)
+
+    expect(authCalls()).toHaveLength(2)
+    // Third call was the victim again — served from cache, same token as the first.
+    expect(bearers()[2]).toBe(bearers()[0])
+    expect(bearers()[1]).not.toBe(bearers()[0])
+  })
+
+  // The secret must not be recoverable from anything the cache holds.
+  it('never stores the secret itself in the key', async () => {
+    const key = `key-digest-${Date.now()}`
+    await request(key, VICTIM)
+
+    const serialized = JSON.stringify(calls)
+    expect(serialized).not.toContain(VICTIM)
   })
 })

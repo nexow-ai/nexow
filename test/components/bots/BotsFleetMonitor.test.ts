@@ -31,10 +31,13 @@ mockNuxtImport('useBotRuns', () => () => ({ runs: runsState, counts: countsState
 // through deriveFleetStats.
 function bot(partial: Partial<BotRow> & { id: string }): BotRow {
   return {
-    id: partial.id,
-    enabled: partial.enabled ?? true,
-    last_status: partial.last_status ?? 'ok',
-    next_run_at: partial.next_run_at ?? null
+    enabled: true,
+    last_status: 'ok',
+    next_run_at: null,
+    // Spread LAST: the health fields (pause_reason, consecutive_failures) are
+    // read by deriveFleetStats too, and a fixed field list here would silently
+    // drop them — the strip would then never light up, in the test only.
+    ...partial
   } as unknown as BotRow
 }
 
@@ -95,5 +98,29 @@ describe('BotsFleetMonitor', () => {
     expect(maximize.exists()).toBe(true)
     await maximize.trigger('click')
     expect(mcOpen.value).toBe(true)
+  })
+
+  it('calls out bots that need the user, and routes to where the fix lives', async () => {
+    // This monitor sits above the fleet list, so it is the first thing seen when the
+    // panel opens — and a bot that has quietly stopped watching a market is what the
+    // user most needs told. A healthy fleet must NOT show the strip (see below).
+    botsState.value = [
+      bot({ id: 'ok' }),
+      bot({ id: 'auto', enabled: false, pause_reason: 'failing', consecutive_failures: 10 } as never),
+      bot({ id: 'retrying', consecutive_failures: 2 } as never)
+    ]
+
+    const wrapper = await mountSuspended(BotsFleetMonitor, { props: { active: true } })
+
+    const banner = findByText(wrapper, 'need you')
+    expect(banner?.text()).toContain('2')
+    await banner!.trigger('click')
+    expect(mcOpen.value).toBe(true)
+  })
+
+  it('stays quiet when every bot is healthy', async () => {
+    botsState.value = [bot({ id: 'a' }), bot({ id: 'b' })]
+    const wrapper = await mountSuspended(BotsFleetMonitor, { props: { active: true } })
+    expect(wrapper.text()).not.toContain('need you')
   })
 })

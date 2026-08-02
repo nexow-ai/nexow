@@ -20,6 +20,10 @@
     "generatingComment": "// Generando…",
     "code": "Código",
     "logs": "Registros",
-    "iframeTitle": "enlace"
+    "iframeTitle": "enlace",
+    "aiUnavailable": "El servicio de IA no está disponible temporalmente — esto es cosa nuestra, no de tus créditos (no se te ha cobrado). Inténtalo de nuevo en un momento, o añade tu propia clave de Anthropic en Ajustes → General.",
+    "aiInterrupted": "La conexión con la IA se cortó antes de que escribiera nada. No se te ha cobrado nada; inténtalo de nuevo.",
+    "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir generando enlaces, o añade tu propia clave de Anthropic en Ajustes → General.",
+    "needAuth": "Inicia sesión para generar enlaces con créditos de la plataforma, o añade tu propia clave de Anthropic en Ajustes → General."
   }
 }

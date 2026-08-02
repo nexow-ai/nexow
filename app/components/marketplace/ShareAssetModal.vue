@@ -42,8 +42,17 @@ import {
   type AssetMedia,
   type AssetOrigin
 } from '~/marketplace/assetTypes'
-import { formatUsdc, isSolanaAddress, parsePrice, shortAddress } from '~/marketplace/usdc'
+import {
+  MAX_ROYALTY_BPS,
+  bpsToPercent,
+  formatUsdc,
+  isSolanaAddress,
+  parsePrice,
+  percentToBps,
+  shortAddress
+} from '~/marketplace/usdc'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import type { WidgetPublishScope, WidgetPublishVisibility } from '~/types/profileFeed'
 import { MAX_PUBLISHED_VERSIONS } from '~/utils/community/widgetArtifact'
 
 const props = defineProps<{
@@ -91,6 +100,14 @@ const tagsText = ref('')
 const body = ref('')
 const shareToFeed = ref(false)
 const pricing = ref<'free' | 'paid'>('free')
+/**
+ * The cut this author takes when someone SELLS a remake of this, as a percentage.
+ *
+ * Deliberately independent of `pricing`: giving something away free and asking for a
+ * share when it is built on and SOLD is a coherent (and common) position, and tying the
+ * royalty to your own price would make it impossible to state.
+ */
+const royaltyPercent = ref(0)
 const priceText = ref('')
 const walletText = ref('')
 /** Typing an address is the ESCAPE HATCH, not the path. Connecting is one click and
@@ -104,7 +121,15 @@ const stage = ref<'form' | 'confirm'>('form')
 /** How much of a widget travels. Both default to the narrow answer: publishing more
  *  of yourself should be something you chose, never something you didn't notice. */
 const versionScope = ref<'latest' | 'all'>('latest')
-const includeChat = ref(false)
+/**
+ * WHAT SHAPE this is handed over in — the three answers the publish boundary actually
+ * has (see WidgetPublishVisibility).
+ *
+ * Defaults to 'private', which is the boundary every widget published before this
+ * control existed already had: the code, none of the words. Changing that default would
+ * retroactively reinterpret thousands of listings.
+ */
+const visibility = ref<WidgetPublishVisibility>('private')
 
 // Refill from the entry each time the dialog opens, so reopening after a cancel
 // doesn't show the previous entry's metadata.
@@ -120,11 +145,12 @@ watch(
     shareToFeed.value = false
     pricing.value = 'free'
     priceText.value = ''
+    royaltyPercent.value = 0
     media.value = []
     mediaUrl.value = ''
     stage.value = 'form'
     versionScope.value = 'latest'
-    includeChat.value = false
+    visibility.value = 'private'
     // Prefer a wallet already connected in this session; fall back to the one the
     // last paid listing used.
     walletText.value = wallet.address.value || props.savedWallet || ''
@@ -186,11 +212,14 @@ const canPublishHistory = computed(() => canChooseScope.value && versionTotal.va
 const canPublishChat = computed(() => canChooseScope.value && chatTotal.value > 0)
 /** What "all" will actually send — the tail, when the rail is longer than the cap. */
 const publishedVersions = computed(() =>
-  versionScope.value === 'all' ? Math.min(versionTotal.value, MAX_PUBLISHED_VERSIONS) : 1
+  canChooseVersions.value && versionScope.value === 'all'
+    ? Math.min(versionTotal.value, MAX_PUBLISHED_VERSIONS)
+    : 1
 )
 
 /** What the box contains, in one line that follows the switches above it. */
 const widgetSummary = computed(() => {
+  if (scope.value.compiled) return t('marketplace.publish.summaryWidgetCompiled')
   const all = scope.value.versions === 'all'
   const n = publishedVersions.value
   if (all && scope.value.chat) return t('marketplace.publish.summaryWidgetAllChat', { n })
@@ -205,15 +234,47 @@ const versionItems = computed(() => [
 ])
 
 const versionHint = computed(() =>
-  versionScope.value === 'all'
+  canChooseVersions.value && versionScope.value === 'all'
     ? t('marketplace.publish.scope.allHint', { n: publishedVersions.value })
     : t('marketplace.publish.scope.latestHint')
 )
 
-const scope = computed(() => ({
-  versions: canPublishHistory.value ? versionScope.value : ('latest' as const),
-  chat: canPublishChat.value && includeChat.value
-}))
+/**
+ * The three shapes, offered only where they mean something. 'public' is hidden when
+ * there is no conversation to publish: an option whose only distinguishing feature is
+ * absent is not a choice, it is a lie about what will be sent.
+ */
+const visibilityItems = computed(() => [
+  ...(canPublishChat.value
+    ? [{
+        value: 'public',
+        label: t('marketplace.publish.visibility.public'),
+        icon: 'i-lucide-messages-square'
+      }]
+    : []),
+  { value: 'private', label: t('marketplace.publish.visibility.private'), icon: 'i-lucide-file-code' },
+  { value: 'compiled', label: t('marketplace.publish.visibility.compiled'), icon: 'i-lucide-package' }
+])
+
+const visibilityHint = computed(() => {
+  if (visibility.value === 'public') return t('marketplace.publish.visibility.publicHint', { n: chatTotal.value })
+  if (visibility.value === 'compiled') return t('marketplace.publish.visibility.compiledHint')
+  return t('marketplace.publish.visibility.privateHint')
+})
+
+/** Compiled fixes both switches, so the controls they belong to have nothing left to ask. */
+const canChooseVersions = computed(() => canPublishHistory.value && visibility.value !== 'compiled')
+
+const scope = computed<WidgetPublishScope>(() => {
+  if (visibility.value === 'compiled') return { versions: 'latest', chat: false, compiled: true }
+  return {
+    versions: canChooseVersions.value ? versionScope.value : ('latest' as const),
+    // 'public' IS "with the conversation" — that is what distinguishes it from
+    // 'private' — so the mode carries the answer rather than a second switch
+    // contradicting it.
+    chat: canPublishChat.value && visibility.value === 'public'
+  }
+})
 
 // ---- Where it goes -----------------------------------------------------------
 
@@ -224,6 +285,12 @@ const scope = computed(() => ({
 // server will silently skip.
 const feedSupportsKind = computed(() => !['bot', 'agent', 'theme'].includes(props.kind))
 const isPaid = computed(() => pricing.value === 'paid')
+
+const MAX_ROYALTY_PERCENT = MAX_ROYALTY_BPS / 100
+const ROYALTY_PRESETS = [0, 5, 10, 20, 30] as const
+/** Clamped on read as well as on write: the ceiling is the promise, and a value that
+ *  only holds while the control is used as intended is not a ceiling. */
+const royaltyBps = computed(() => percentToBps(Math.min(Math.max(royaltyPercent.value, 0), MAX_ROYALTY_PERCENT)))
 const canShareToFeed = computed(() => feedSupportsKind.value && !isPaid.value)
 const feedBlockedReason = computed(() => {
   if (!feedSupportsKind.value) return t('marketplace.publish.feedUnsupported')
@@ -317,7 +384,8 @@ const draft = computed<ShareMeta>(() => ({
   priceUsdc: isPaid.value ? (price.value ?? 0) : 0,
   sellerWallet: isPaid.value ? walletText.value.trim() : '',
   media: media.value,
-  scope: scope.value
+  scope: scope.value,
+  royaltyBps: royaltyBps.value
 }))
 
 /** The confirm screen's bullet list: the handful of facts that are irreversible. */
@@ -339,12 +407,14 @@ const confirmFacts = computed(() => {
   // both of these are irreversible disclosures: a published version can be unlisted
   // but never unsaid, and a conversation is the author's own words.
   if (canChooseScope.value) {
-    facts.splice(1, 0, {
-      icon: draft.value.scope.versions === 'all' ? 'i-lucide-git-commit-horizontal' : 'i-lucide-file-code',
-      text: draft.value.scope.versions === 'all'
-        ? t('marketplace.publish.confirm.versionsAll', { n: publishedVersions.value })
-        : t('marketplace.publish.confirm.versionsLatest')
-    })
+    facts.splice(1, 0, draft.value.scope.compiled
+      ? { icon: 'i-lucide-package', text: t('marketplace.publish.confirm.compiled') }
+      : {
+          icon: draft.value.scope.versions === 'all' ? 'i-lucide-git-commit-horizontal' : 'i-lucide-file-code',
+          text: draft.value.scope.versions === 'all'
+            ? t('marketplace.publish.confirm.versionsAll', { n: publishedVersions.value })
+            : t('marketplace.publish.confirm.versionsLatest')
+        })
     if (draft.value.scope.chat) {
       facts.splice(2, 0, {
         icon: 'i-lucide-messages-square',
@@ -362,6 +432,13 @@ const confirmFacts = computed(() => {
       text: t('marketplace.publish.confirm.credit', {
         name: props.origin.originAuthorUsername || props.origin.authorUsername
       })
+    })
+  }
+  if (draft.value.royaltyBps > 0) {
+    facts.push({
+      icon: 'i-lucide-percent',
+      // Frozen once published, so it belongs on the list of things that cannot be undone.
+      text: t('marketplace.publish.confirm.royalty', { percent: bpsToPercent(draft.value.royaltyBps) })
     })
   }
   if (draft.value.priceUsdc > 0) {
@@ -494,30 +571,41 @@ function onPublish() {
         </div>
 
         <!-- 1 · How much of it travels ---------------------------------------- -->
-        <section v-if="canPublishHistory || canPublishChat" class="flex flex-col gap-2">
+        <section v-if="canChooseScope" class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('marketplace.publish.scope.title') }}
           </h3>
 
-          <div v-if="canPublishHistory" class="flex flex-col gap-1.5">
+          <!-- The shape it is handed over in. One choice rather than a pile of
+               switches, because the three answers are genuinely different products:
+               a conversation someone can learn from, source they can build on, or a
+               finished program they can only run. -->
+          <div class="flex flex-col gap-1.5">
+            <UiSegmentedControl v-model="visibility" :items="visibilityItems" size="sm" />
+            <p class="text-[11px] leading-4 text-muted">{{ visibilityHint }}</p>
+          </div>
+
+          <div v-if="canChooseVersions" class="flex flex-col gap-1.5">
             <UiSegmentedControl v-model="versionScope" :items="versionItems" size="sm" />
             <p class="text-[11px] leading-4 text-muted">{{ versionHint }}</p>
           </div>
 
-          <!-- The conversation is the author's own words, so it is a switch that
-               starts off and says plainly what it hands over. -->
-          <div v-if="canPublishChat" class="flex flex-col gap-1.5 rounded-lg border border-default p-2.5">
-            <USwitch
-              v-model="includeChat"
-              size="sm"
-              :label="t('marketplace.publish.scope.chat', { n: chatTotal })"
-              :description="t('marketplace.publish.scope.chatHint')"
-            />
-            <p v-if="includeChat" class="flex items-start gap-1.5 text-[11px] leading-4 text-warning">
-              <UIcon name="i-lucide-eye" class="mt-px size-3.5 shrink-0" />
-              {{ t('marketplace.publish.scope.chatWarn') }}
-            </p>
-          </div>
+          <!-- Publishing the conversation publishes the author's own words, so the
+               mode that does it says so out loud rather than in a footnote. -->
+          <p
+            v-if="scope.chat"
+            class="flex items-start gap-1.5 rounded-lg border border-default p-2.5 text-[11px] leading-4 text-warning"
+          >
+            <UIcon name="i-lucide-eye" class="mt-px size-3.5 shrink-0" />
+            {{ t('marketplace.publish.scope.chatWarn') }}
+          </p>
+          <p
+            v-else-if="scope.compiled"
+            class="flex items-start gap-1.5 rounded-lg border border-default p-2.5 text-[11px] leading-4 text-muted"
+          >
+            <UIcon name="i-lucide-info" class="mt-px size-3.5 shrink-0" />
+            {{ t('marketplace.publish.visibility.compiledCaveat') }}
+          </p>
         </section>
 
         <!-- 2 · Where it goes ------------------------------------------------- -->
@@ -671,6 +759,40 @@ function onPublish() {
                 {{ t('marketplace.publish.payoutReady', { address: shortAddress(walletText) }) }}
               </p>
             </div>
+          </div>
+
+          <!-- The cut you take when someone SELLS a remake of this. Sits under the
+               price because it is the other half of "what it costs", but it is NOT
+               conditional on charging for this one: giving something away and asking
+               for a share of what is built on and sold is a coherent position, and
+               tying it to your own price would make it unstateable. -->
+          <div class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.publish.royalty.title') }}</p>
+              <span class="text-[12px] font-semibold tabular-nums text-highlighted">{{ royaltyPercent }}%</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                v-for="preset in ROYALTY_PRESETS"
+                :key="preset"
+                type="button"
+                class="h-7 flex-1 rounded-full px-2 text-[11px] font-medium tabular-nums transition-colors"
+                :class="royaltyPercent === preset
+                  ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
+                  : 'bg-elevated/50 text-muted ring-1 ring-inset ring-default hover:bg-elevated hover:text-highlighted'"
+                :aria-label="t('marketplace.publish.royalty.preset', { percent: preset })"
+                @click="royaltyPercent = preset"
+              >{{ preset }}%</button>
+            </div>
+            <p class="text-[11px] leading-4 text-muted">
+              {{ royaltyPercent > 0
+                ? t('marketplace.publish.royalty.hint', { percent: royaltyPercent })
+                : t('marketplace.publish.royalty.noneHint') }}
+            </p>
+            <p v-if="royaltyPercent > 0" class="flex items-start gap-1.5 text-[11px] leading-4 text-dimmed">
+              <UIcon name="i-lucide-lock" class="mt-px size-3.5 shrink-0" />
+              {{ t('marketplace.publish.royalty.frozen') }}
+            </p>
           </div>
         </section>
 

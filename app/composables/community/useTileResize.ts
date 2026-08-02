@@ -29,11 +29,27 @@ export function useTileResize(opts: {
   /** CSS selector resolving the grip's tile root via closest(). */
   tileSelector: string
   gapPx?: number
-  /** Largest span per axis; defaults to the full grid width. */
-  max?: number
+  /** Largest span per axis; defaults to the full grid width. A getter when the
+   *  grid is responsive — the marketplace shelf changes column count with the
+   *  panel's width, and a cap captured at setup would go stale on the first drag
+   *  of the panel edge. */
+  max?: number | (() => number)
+  /** Largest VERTICAL span, when it differs from `max`. A one-column grid still
+   *  lets a tile grow downwards. */
+  maxY?: number | (() => number)
+  /** The scrolling ancestor, for deciding whether a grip sits against the bottom
+   *  edge (where growing has to happen inward). Defaults to the Explore mosaic's. */
+  scrollerSelector?: string
 }) {
   const gap = opts.gapPx ?? 2
-  const max = opts.max ?? MAX_TILE_SPAN
+  const maxOf = () => {
+    const value = typeof opts.max === 'function' ? opts.max() : opts.max
+    return value ?? MAX_TILE_SPAN
+  }
+  const maxYOf = () => {
+    const value = typeof opts.maxY === 'function' ? opts.maxY() : opts.maxY
+    return value ?? maxOf()
+  }
 
   const resizing = ref<{ id: string, preview: TileSpan } | null>(null)
   /** Briefly set after a commit so the host can pulse the tile. */
@@ -72,7 +88,7 @@ export function useTileResize(opts: {
     if (grid instanceof HTMLElement) {
       const gridRect = grid.getBoundingClientRect()
       dragAtRightEdge = rect.right >= gridRect.right - 6
-      const scroller = grid.closest('[data-explore-scroller]')
+      const scroller = grid.closest(opts.scrollerSelector ?? '[data-explore-scroller]')
       const bounds = scroller instanceof HTMLElement ? scroller.getBoundingClientRect() : gridRect
       dragAtBottomEdge = rect.bottom >= bounds.bottom - 6
     }
@@ -89,7 +105,7 @@ export function useTileResize(opts: {
     if (!current) return
     const dx = dragAtRightEdge ? -delta.dx : delta.dx
     const dy = dragAtBottomEdge ? -delta.dy : delta.dy
-    const preview = snapSpan(dragBase.w + dx, dragBase.h + dy, dragUnit, gap, max)
+    const preview = snapSpan(dragBase.w + dx, dragBase.h + dy, dragUnit, gap, maxOf(), maxYOf())
     if (!sameSpan(preview, current.preview)) resizing.value = { id: current.id, preview }
   }
 
@@ -103,13 +119,13 @@ export function useTileResize(opts: {
   /** Tap on the grip: small → medium → large → small. */
   function cycle(id: string) {
     resizing.value = null
-    apply(id, nextTileSize(opts.spanOf(id), max))
+    apply(id, nextTileSize(opts.spanOf(id), maxOf(), maxYOf()))
   }
 
   /** Keyboard nudge on the focused grip. */
   function step(id: string, delta: { dx: number, dy: number }) {
     resizing.value = null
-    apply(id, stepSpan(opts.spanOf(id), delta.dx, delta.dy, max))
+    apply(id, stepSpan(opts.spanOf(id), delta.dx, delta.dy, maxOf(), maxYOf()))
   }
 
   function dispose() {

@@ -11,9 +11,9 @@ import {
   getWidgetRecord,
   saveToLibrary,
   getLibrary,
+  mergeLibraryEntryHistory,
   renameLibraryEntry,
   deleteLibraryEntry,
-  stampLibraryEntryOrigin,
   type LibraryEntry,
   type WidgetChatMessage,
   type WidgetMeta,
@@ -117,21 +117,34 @@ export function useWidgetLibrary() {
       : current.find((e) => e.versions.length && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
     if (!entry) {
       entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin })
-    } else if (origin && !entry.origin) {
-      // The dedupe matched an entry saved before provenance travelled this path
-      // (or by an unstamped duplicate): attach it rather than losing the credit.
-      await stampLibraryEntryOrigin(entry.id, origin)
+    } else {
+      // A DEDUPE MUST MERGE, NEVER DISCARD. The matched entry has the same active code —
+      // that is all it has in common. It is routinely the entry written after the last
+      // build, which carries no conversation at all, while `chat` here is the widget's
+      // entire thread and its record is about to be deleted by the caller (archiveWidget).
+      // Returning the match unchanged therefore destroyed the conversation on the ordinary
+      // act of closing a widget. Folding is additive: nothing already on the entry is
+      // overwritten (see applyLibraryHistoryPatch).
+      await mergeLibraryEntryHistory(entry.id, { chat, versions, activeVersionId, meta, origin, lineage, ancestry })
     }
     library.value = await getLibrary()
     broadcastStoreChange('library')
     return entry
   }
 
-  /** Snapshot a live widget (by id) into the library — called after each edit. */
+  /**
+   * Snapshot a live widget (by id) into the library — called after each edit.
+   *
+   * The CONVERSATION travels with it. It used to be omitted here, which had two costs:
+   * the entry this writes after every build became the one the later archive-on-close
+   * deduped onto, so the thread was silently dropped at exactly the moment its record was
+   * deleted; and `shareCanvasWidget` publishes from this entry, so "publish the build
+   * conversation" was offered against an entry that never had one (chatCount always 0).
+   */
   async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
     const rec = await getWidgetRecord(widgetId)
     if (!rec) return null
-    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, undefined, rec.lineage, rec.ancestry, rec.origin)
+    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin)
   }
 
   /**

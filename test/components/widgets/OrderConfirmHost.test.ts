@@ -1,0 +1,228 @@
+// The consent gate between LLM-authored widget code and a live broker account.
+//
+// This is a security surface, so the properties matter more than the layout:
+//
+//   * IT LIVES IN THE HOST CHROME, mounted once at the app root, never inside a
+//     widget iframe — a widget can neither fake it nor bypass it.
+//   * IT IS NOT DISMISSIBLE and has no close button. The only exits are Cancel
+//     and the confirm button, and BOTH resolve the pending promise, so a request
+//     can never be left hanging (a widget awaiting it would sit forever).
+//   * IT SHOWS WHAT WILL ACTUALLY HAPPEN. The venue, account, symbol, side, size
+//     and price are the whole basis for informed consent; a field silently
+//     dropped is a confirmation for an order the user did not read.
+//   * ANY PATH THAT IS NOT THE CONFIRM BUTTON IS A DECLINE. Defensive by design.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { ref, computed, type Ref } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import OrderConfirmHost from '~/components/widgets/OrderConfirmHost.vue'
+
+interface OrderRequest {
+  kind?: string
+  venue: string
+  account?: string
+  symbol: string
+  side?: string
+  units?: number
+  type?: string
+  price?: number
+}
+
+const { state } = vi.hoisted(() => ({
+  state: {} as { current: Ref<OrderRequest | null>, resolveCurrent: ReturnType<typeof vi.fn> }
+}))
+state.current = ref<OrderRequest | null>(null)
+state.resolveCurrent = vi.fn()
+
+vi.mock('~/composables/widgets/useOrderConfirm', () => ({
+  useOrderConfirm: () => ({
+    current: state.current,
+    hasPending: computed(() => !!state.current.value),
+    resolveCurrent: state.resolveCurrent
+  })
+}))
+
+const order = (over: Partial<OrderRequest> = {}): OrderRequest => ({
+  venue: 'Binance',
+  symbol: 'BTCUSDT',
+  side: 'buy',
+  units: 0.5,
+  type: 'market',
+  ...over
+})
+
+const mounted: { unmount: () => void }[] = []
+
+beforeEach(() => {
+  state.current.value = null
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  for (const wrapper of mounted.splice(0)) wrapper.unmount()
+  document.body.innerHTML = ''
+})
+
+async function mount() {
+  const wrapper = await mountSuspended(OrderConfirmHost, { attachTo: document.body })
+  mounted.push(wrapper)
+  return wrapper
+}
+
+/** UiModal teleports its body. */
+const body = () => document.body
+const clickButton = (label: string) => {
+  const button = [...body().querySelectorAll('button')].find(b => b.textContent?.trim() === label)
+  button!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+}
+/** The confirmation table, label → value. */
+function fields(): Record<string, string> {
+  const out: Record<string, string> = {}
+  const terms = [...body().querySelectorAll('dt')]
+  const defs = [...body().querySelectorAll('dd')]
+  terms.forEach((dt, i) => {
+    out[dt.textContent!.trim()] = defs[i]?.textContent?.trim() ?? ''
+  })
+  return out
+}
+
+describe('OrderConfirmHost', () => {
+  it('stays out of the way until a widget asks for something', async () => {
+    await mount()
+
+    expect(body().textContent).not.toContain('Confirm order')
+  })
+
+  it('raises itself the moment a request arrives', async () => {
+    const wrapper = await mount()
+    state.current.value = order()
+    await wrapper.vm.$nextTick()
+
+    expect(body().textContent).toContain('Confirm order')
+  })
+
+  describe('what the user is shown', () => {
+    it('spells out that this is real money', async () => {
+      const wrapper = await mount()
+      state.current.value = order()
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('real funds')
+      expect(body().textContent).toContain('place a live order')
+      expect(body().textContent).toContain('confirm only if you initiated it')
+    })
+
+    // Consent is only informed if the terms are on screen.
+    it('lists every field of the order', async () => {
+      const wrapper = await mount()
+      state.current.value = order({ account: 'main', price: 62000 })
+      await wrapper.vm.$nextTick()
+
+      expect(fields()).toEqual({
+        Venue: 'Binance',
+        Account: 'main',
+        Symbol: 'BTCUSDT',
+        Side: 'buy',
+        Units: '0.5',
+        Type: 'market',
+        Price: '62000'
+      })
+    })
+
+    // A market order has no price and a single-account venue has no account —
+    // rendering those rows empty would read as missing data.
+    it('omits the fields this request does not carry', async () => {
+      const wrapper = await mount()
+      state.current.value = { venue: 'Binance', symbol: 'BTCUSDT' }
+      await wrapper.vm.$nextTick()
+
+      expect(Object.keys(fields())).toEqual(['Venue', 'Symbol'])
+    })
+
+    // Zero units and a zero price are real values, not absent ones — swallowing
+    // them as falsy would hide the size of the order being confirmed.
+    it('shows a zero size or price rather than hiding it', async () => {
+      const wrapper = await mount()
+      state.current.value = order({ units: 0, price: 0 })
+      await wrapper.vm.$nextTick()
+
+      expect(fields().Units).toBe('0')
+      expect(fields().Price).toBe('0')
+    })
+
+    // Closing a position is not placing one; the same dialog wording would have
+    // the user confirming the wrong action.
+    it('reframes itself for a close-position request', async () => {
+      const wrapper = await mount()
+      state.current.value = order({ kind: 'closePosition' })
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Confirm close position')
+      expect(body().textContent).toContain('close a position')
+      expect(body().textContent).not.toContain('place a live order')
+    })
+  })
+
+  describe('the decision', () => {
+    it('confirms only through the confirm button', async () => {
+      const wrapper = await mount()
+      state.current.value = order()
+      await wrapper.vm.$nextTick()
+
+      clickButton('Place order')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+    })
+
+    it('labels the confirm button after the action it performs', async () => {
+      const wrapper = await mount()
+      state.current.value = order({ kind: 'closePosition' })
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Close position')
+      clickButton('Close position')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+    })
+
+    it('declines on Cancel', async () => {
+      const wrapper = await mount()
+      state.current.value = order()
+      await wrapper.vm.$nextTick()
+
+      clickButton('Cancel')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(false)
+    })
+
+    // The widget is awaiting this promise; an unresolved dialog hangs it forever.
+    // Every exit resolves, and anything that is not the confirm button declines.
+    it('treats any other way out as a decline', async () => {
+      const wrapper = await mount()
+      state.current.value = order()
+      await wrapper.vm.$nextTick()
+
+      wrapper.findComponent({ name: 'UiModal' }).vm.$emit('update:open', false)
+      expect(state.resolveCurrent).toHaveBeenCalledWith(false)
+    })
+
+    // A stray "opened" event must not be read as consent.
+    it('does not resolve on an open event', async () => {
+      const wrapper = await mount()
+      state.current.value = order()
+      await wrapper.vm.$nextTick()
+
+      wrapper.findComponent({ name: 'UiModal' }).vm.$emit('update:open', true)
+      expect(state.resolveCurrent).not.toHaveBeenCalled()
+    })
+  })
+
+  // Escape or a backdrop click would be a one-keystroke way past a live-money
+  // gate, and a close button is a third exit that skips the decision.
+  it('cannot be dismissed and offers no close button', async () => {
+    const wrapper = await mount()
+    state.current.value = order()
+    await wrapper.vm.$nextTick()
+
+    const modal = wrapper.findComponent({ name: 'UiModal' })
+    expect(modal.props('dismissible')).toBe(false)
+    expect(modal.props('close')).toBe(false)
+  })
+})

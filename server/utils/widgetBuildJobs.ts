@@ -542,6 +542,16 @@ async function runBuildJob(
     })
     await gate.finish({ usage, outChars, label })
 
+    // NOTHING came back — no prose, no code. Recording that as a finished build writes
+    // a blank assistant turn into the durable thread and marks the job done, so every
+    // device hydrates an empty bubble that nothing will ever repair: the sweep only
+    // rescues jobs that are queued or whose lease expired. Throw instead, so this
+    // attempt is retried and, if it keeps coming back empty, ends as a stated failure
+    // the user can retry from the chat.
+    if (!text.trim() && !capturedCode) {
+      throw new Error('the model produced no reply and no widget code')
+    }
+
     const { versionId } = await persistBuildResult(db, {
       userId: job.user_id,
       widgetId: job.widget_id,

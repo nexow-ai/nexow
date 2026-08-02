@@ -246,11 +246,21 @@ describe('MarketplaceShareAssetModal · how much of it travels', () => {
 
   const switches = () => [...document.body.querySelectorAll('button[role="switch"]')]
 
-  it('offers the history and the conversation when there is more than one of each', async () => {
+  it('offers all three shapes when the widget has a history and a thread', async () => {
     await widget()
     expect(bodyText()).toContain('How much of it travels')
+    expect(bodyText()).toContain('Public')
+    expect(bodyText()).toContain('Source')
+    expect(bodyText()).toContain('Compiled')
     expect(bodyText()).toContain('All versions')
-    expect(bodyText()).toContain('Publish the conversation (4 messages)')
+  })
+
+  // 'Public' IS "with the conversation". Offering it for a widget that has no
+  // conversation would name a shape the payload cannot take.
+  it('drops the public shape when there is no conversation to publish', async () => {
+    await widget({ chatCount: 0 })
+    expect(bodyText()).toContain('Compiled')
+    expect(bodyText()).not.toContain('The code and the build conversation')
   })
 
   it('publishes the head alone, and none of the words, unless asked', async () => {
@@ -266,9 +276,9 @@ describe('MarketplaceShareAssetModal · how much of it travels', () => {
   it('carries the choice through the review screen to the emit', async () => {
     const wrapper = await widget()
 
-    click('All versions')
+    click('Public')
     await wrapper.vm.$nextTick()
-    switches()[0]!.dispatchEvent(new Event('click'))
+    click('All versions')
     await wrapper.vm.$nextTick()
 
     // Said out loud on the way past, because neither can be taken back.
@@ -285,11 +295,34 @@ describe('MarketplaceShareAssetModal · how much of it travels', () => {
     })
   })
 
-  // An option that can only mean one thing is not a choice — it is a decoration that
-  // makes the dialog longer.
-  it('hides a control with nothing to choose', async () => {
+  // Compiling is a real decision even for a widget with one version and no thread —
+  // it is the difference between handing over source and handing over a program — so
+  // the section stays, with only the options that mean something in it.
+  it('still offers source vs compiled for a one-version widget with no thread', async () => {
     await widget({ versionCount: 1, chatCount: 0 })
-    expect(bodyText()).not.toContain('How much of it travels')
+    expect(bodyText()).toContain('How much of it travels')
+    expect(bodyText()).toContain('Compiled')
+    expect(bodyText()).not.toContain('All versions')
+  })
+
+  it('collapses the other choices when compiled is picked, and says so at review', async () => {
+    const wrapper = await widget()
+
+    click('Compiled')
+    await wrapper.vm.$nextTick()
+    // Nothing left to ask: one version, no words.
+    expect(bodyText()).not.toContain('All versions')
+
+    click('Review')
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(bodyText()).toContain('One compiled version travels')
+
+    click('Publish')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      scope: { versions: 'latest', chat: false, compiled: true }
+    })
   })
 
   it('never offers it for a kind that has no versions or thread', async () => {

@@ -18,7 +18,8 @@
 // Gated: only runs with NEXOW_LIVE=1 (hermetic CI collects + skips).
 
 import { describe, it, expect } from 'vitest'
-import { LIVE, NET, corsAllowed, liveGet } from './liveHelpers'
+import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
+import { LIVE, NET, corsAllowed, lazyShared, liveGet } from './liveHelpers'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
@@ -117,6 +118,93 @@ describe.runIf(LIVE)('live: open-data services (keyless — data + CORS capabili
     const body = json as { date?: string; title?: string; url?: string }
     expect(body.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(body.title).toBeTruthy()
+  })
+
+  it('nominatim: forward geocoding resolves a city to coordinates (CORS *)', NET, async () => {
+    // The exact URL nominatim.ts's description hands the codegen model. OSM's
+    // usage policy asks for ≤1 req/s and an identifying User-Agent — liveGet
+    // sends one, and this suite sends a single request.
+    const { status, acao, json } = await liveGet('https://nominatim.openstreetmap.org/search?q=Berlin&format=jsonv2')
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `nominatim ACAO was ${acao}`).toBe(true)
+    const rows = json as { lat?: string; lon?: string; display_name?: string; category?: string }[]
+    expect(Array.isArray(rows)).toBe(true)
+    expect(rows.length).toBeGreaterThan(0)
+    const first = rows[0]!
+    expect(first.display_name).toMatch(/berlin/i)
+    // Coordinates arrive as STRINGS — a widget that forgets to Number() them
+    // silently plots nothing, so pin that they parse to real degrees.
+    const lat = Number(first.lat)
+    const lon = Number(first.lon)
+    expect(Number.isFinite(lat) && Number.isFinite(lon)).toBe(true)
+    expect(Math.abs(lat - 52.52)).toBeLessThan(1)
+    expect(Math.abs(lon - 13.4)).toBeLessThan(1)
+  })
+
+  it('opensky: anonymous state vectors are live — but NOT browser-readable', NET, async () => {
+    // A bounding box over Switzerland/the Alps: always some traffic, and small
+    // enough to stay cheap against the ~400 anonymous credits/day budget.
+    const url = 'https://opensky-network.org/api/states/all?lamin=45.8&lomin=5.9&lamax=47.8&lomax=10.5'
+    const { status, acao, json } = await liveGet(url)
+    expect(status).toBe(200)
+    // CAPABILITY FINDING, asserted deliberately: unlike every other keyless
+    // service here, OpenSky reflects only its OWN origin, so a browser at our
+    // origin cannot read this response. That is fine — ctx.data.http() proxies
+    // server-side — but it means opensky can never become browser-direct. If
+    // this flips, the CORS matrix in docs/browser-direct-connectors.md changes.
+    expect(corsAllowed(acao), `OpenSky now allows our origin (${acao}) — it could go browser-direct`).toBe(false)
+    const body = json as { time?: number; states?: unknown[][] | null }
+    expect(Number.isFinite(body.time)).toBe(true)
+    // `time` is unix SECONDS and the feed is live at 10s resolution.
+    expect(Math.abs(Math.floor(Date.now() / 1000) - body.time!)).toBeLessThanOrEqual(600)
+    const states = body.states ?? []
+    expect(Array.isArray(states)).toBe(true)
+    // A state vector is a positional array: [icao24, callsign, origin_country,
+    // …, longitude(5), latitude(6), …]. Anything else means the shape moved.
+    if (states.length) {
+      const s = states[0]!
+      expect(typeof s[0]).toBe('string') // icao24
+      expect(typeof s[2]).toBe('string') // origin_country
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// The Public APIs DIRECTORY (`public_apis`) is a different kind of connector:
+// the venue is a pointer to ~700 third-party keyless APIs rather than one
+// upstream of its own, so "does it work" means "do the APIs it advertises still
+// answer". Probing all 700 would be slow and permanently flaky, so a small,
+// deliberately boring sample of long-lived, no-auth endpoints is checked — enough
+// to catch the directory going stale wholesale, and each entry is asserted to be
+// IN the shipped directory so the sample cannot drift away from what we ship.
+// (The directory's own shape — https-only, auth-free, category integrity — is
+// covered hermetically by test/utils/publicApisDirectory.test.ts.)
+// ---------------------------------------------------------------------------
+describe.runIf(LIVE)('live: public APIs directory (sampled entries still answer)', () => {
+  const directory = lazyShared(() => loadPublicApiDirectory())
+
+  // name: must match a shipped directory entry. url: the real endpoint its docs
+  // describe (the directory stores homepages, not endpoints).
+  const samples = [
+    { name: 'Agify.io', url: 'https://api.agify.io?name=michael', expect: (j: Record<string, unknown>) => expect(typeof j.age).toBe('number') },
+    { name: 'Genderize.io', url: 'https://api.genderize.io?name=luc', expect: (j: Record<string, unknown>) => expect(typeof j.gender).toBe('string') },
+    {
+      name: 'Nationalize.io',
+      url: 'https://api.nationalize.io?name=nathaniel',
+      expect: (j: Record<string, unknown>) => expect((j.country as unknown[])?.length).toBeGreaterThan(0)
+    },
+    { name: 'Cat Facts', url: 'https://catfact.ninja/fact', expect: (j: Record<string, unknown>) => expect(String(j.fact ?? '').length).toBeGreaterThan(10) }
+  ]
+
+  it.each(samples)('$name is listed in the shipped directory and still answers', NET, async ({ name, url, expect: assertBody }) => {
+    const dir = await directory()
+    expect(
+      dir.apis.some((a) => a.name === name),
+      `"${name}" is no longer in public_apis_directory.json — re-point this sample at an entry we actually ship`
+    ).toBe(true)
+    const { status, json } = await liveGet(url)
+    expect(status, `${name} answered HTTP ${status} — the directory advertises a dead API`).toBe(200)
+    assertBody(json as Record<string, unknown>)
   })
 })
 

@@ -3,6 +3,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
+import { setPremiumTier } from '~/billing/entitlements'
 
 // The bridge owns the postMessage protocol and adds a window 'message' listener;
 // stub it so the mount stays inert and deterministic (no real protocol, no
@@ -41,6 +42,10 @@ describe('WidgetRuntime', () => {
   beforeEach(() => {
     authMock.isAuthenticated.value = true
     authMock.openAuth.mockClear()
+    // The paid rungs of the web-embed ladder (server preview, remote browser) are
+    // Sponsor. Most cases here are about the EMBED, not the paywall, so start
+    // entitled; the tests that are about the paywall set their own tier.
+    setPremiumTier('sponsor')
   })
 
   it('renders a sandboxed iframe with a non-empty srcdoc', async () => {
@@ -141,7 +146,7 @@ describe('WidgetRuntime', () => {
     await nextTick()
 
     expect(wrapper.text()).toContain('This site blocks browser embeds.')
-    expect(wrapper.text()).toContain('Server service and Remote browser require signing in with the Sponsor plan.')
+    expect(wrapper.text()).toContain('Load it through the server or a remote browser instead.')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(false)
     expect(wrapper.find('a[href="https://www.forexfactory.com/"]').text()).toBe('Open original')
@@ -181,7 +186,7 @@ describe('WidgetRuntime', () => {
       } satisfies EmbeddedMedia)
 
       await vi.waitFor(() => expect(wrapper.text()).toContain('This site blocks browser embeds.'))
-      expect(wrapper.text()).toContain('Server service and Remote browser require signing in with the Sponsor plan.')
+      expect(wrapper.text()).toContain('Load it through the server or a remote browser instead.')
       expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(true)
       expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(false)
       const players = wrapper.findAll('iframe')
@@ -215,12 +220,44 @@ describe('WidgetRuntime', () => {
     } satisfies EmbeddedMedia)
     await nextTick()
 
-    expect(wrapper.text()).toContain('Sign in to use Server service and Remote browser. Sponsor plan is required.')
+    expect(wrapper.text()).toContain('Sign in to load this site through the server or a remote browser.')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)
     const signInButton = wrapper.findAll('button').find((button) => button.text() === 'Sign in to continue')
     expect(signInButton).toBeTruthy()
     await signInButton!.trigger('click')
     expect(authMock.openAuth).toHaveBeenCalledWith('email')
+  })
+
+  it('offers the plan, not the tool, to an account whose tier does not reach it', async () => {
+    // Signed in and on a paid plan, but a Supporter: the direct iframe is theirs, the
+    // two rungs that spend money are not. The panel must say what it costs rather
+    // than showing a button that would come back 402 from the route.
+    setPremiumTier('supporter')
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1' }
+    })
+    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    opts.onEmbed({
+      kind: 'iframe',
+      provider: 'web',
+      url: 'https://www.forexfactory.com/',
+      title: 'Forex Factory Calendar',
+      allow: 'fullscreen',
+      sandbox: 'allow-scripts allow-same-origin',
+      blocked: {
+        reason: 'frame-ancestors',
+        message: 'This site blocks browser embeds with its Content Security Policy.',
+        header: 'content-security-policy',
+        headerValue: "frame-ancestors 'self'"
+      }
+    } satisfies EmbeddedMedia)
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Unlock this with the Sponsor plan.')
+    // The button is still there — a lock that leads somewhere, not a dead end.
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Unlock server service')).toBe(true)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)
   })
 
   it('renders host-provided camera embeds without using an iframe source', async () => {

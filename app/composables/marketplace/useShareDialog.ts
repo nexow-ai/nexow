@@ -30,6 +30,14 @@ export interface ShareMeta {
    * version rail and no thread — they get the default and ignore it.
    */
   scope: WidgetPublishScope
+  /**
+   * Basis points (0-3000) this author collects when someone SELLS a remake of this.
+   *
+   * Applies to every kind, not just widgets: a bot, an agent or a theme can be
+   * installed, changed and resold exactly as a widget can, and the person whose work
+   * it was built on has the same claim either way.
+   */
+  royaltyBps: number
 }
 
 export function useShareDialog() {

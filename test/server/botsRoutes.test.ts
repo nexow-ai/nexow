@@ -42,6 +42,7 @@ import { createError, defineEventHandler } from 'h3'
 import { BOT_SYSTEM_PROMPT, BOT_MAX_TOKENS } from '~/codegen/botPrompt'
 import { DEFAULT_CODEGEN_MODEL, cachedSystem } from '~/codegen/config'
 import { zeroUsage, type TokenUsage } from '~/codegen/usage'
+import { drainActivity } from '~/codegen/activity'
 import { CODEGEN_TIMEOUT_MS, FIELD_CAPS } from '~~/server/utils/requestGuards'
 import type { OpenTrade } from '~/bots/contract'
 
@@ -149,6 +150,8 @@ vi.mock('~~/server/utils/supabaseService', () => ({
 const runner = vi.hoisted(() => ({
   /** userIds the dry-run bound its account fetcher to. */
   fetcherOwners: [] as string[],
+  /** What claimBot returns: an attempt count, or null when the lease is taken. */
+  claim: 1 as number | null,
   trades: [] as { id: string; instrument: string; units: number; price: number; openTime: string; unrealizedPL: number }[],
   result: {
     outcome: { status: 'ok', state: {}, signals: [] as unknown[], logs: [] as unknown[], nextRunMs: 900_000 } as {
@@ -175,9 +178,19 @@ const makeAccountFetcherMock = vi.hoisted(() =>
   })
 )
 
+// The claim the run route takes before executing a saved bot (the same one the
+// sweep takes). `claim` is the attempt count a successful claim returns; null
+// stands for "someone else holds the lease" and must surface as a 409.
+const claimBotMock = vi.hoisted(() =>
+  vi.fn(async (_supabase: unknown, _row: Row, _opts: { nowIso: string; requireDue?: boolean }) => runner.claim)
+)
+const releaseBotMock = vi.hoisted(() => vi.fn(async (_supabase: unknown, _id: string) => {}))
+
 vi.mock('~~/server/utils/botRunner', () => ({
   runAndPersistBot: runAndPersistBotMock,
-  makeAccountFetcher: makeAccountFetcherMock
+  makeAccountFetcher: makeAccountFetcherMock,
+  claimBot: claimBotMock,
+  releaseBot: releaseBotMock
 }))
 
 // ---- runtime config + billing gate --------------------------------------------
@@ -303,6 +316,7 @@ beforeEach(() => {
   db.insertError = false
   runner.fetcherOwners = []
   runner.trades = []
+  runner.claim = 1
   runner.result = {
     outcome: { status: 'ok', state: {}, signals: [], logs: [], nextRunMs: 900_000 },
     runId: 'run-1',
@@ -311,6 +325,8 @@ beforeEach(() => {
   }
   runAndPersistBotMock.mockClear()
   makeAccountFetcherMock.mockClear()
+  claimBotMock.mockClear()
+  releaseBotMock.mockClear()
   cfgState.runtimeConfig = { anthropicApiKey: 'sk-test-key' }
   gateState.capped = null
   gateState.opts = []
@@ -330,7 +346,7 @@ beforeEach(() => {
 
 const event = () => ({}) as unknown
 
-async function drain(stream: ReadableStream): Promise<string> {
+async function drainWire(stream: ReadableStream): Promise<string> {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let out = ''
@@ -341,6 +357,14 @@ async function drain(stream: ReadableStream): Promise<string> {
   }
   return out
 }
+
+/** The SPEC channel: the wire minus its \x1e activity records, which is what the
+ *  client transport parses. The terminal `done` / `error` records ride on the record
+ *  channel (`recordsOf`) — they say how the stream ended, which is the only thing
+ *  that separates a finished generation from a connection that died silently. The
+ *  \x1f usage trailer is not a record and passes through untouched. */
+const drain = async (stream: ReadableStream) => drainActivity(await drainWire(stream)).text
+const recordsOf = (wire: string) => drainActivity(wire).events
 
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('POST /api/bots/run', () => {
@@ -408,7 +432,10 @@ describe('POST /api/bots/run', () => {
       spec: { processor: 'threshold' },
       state: {},
       schedule: '15m',
-      delivery: ['bus']
+      delivery: ['bus'],
+      // Plus the claim this route just took — the runner settles it (attempts back
+      // to 0, lease cleared), so it has to arrive with the row.
+      attempts: 1
     })
     // …run at the wall clock, not at some fixed/zero `now` (which would make every
     // schedule and every edge-trigger comparison in the processor meaningless).
@@ -461,6 +488,40 @@ describe('POST /api/bots/run', () => {
     // A bot that failed still RAN: the timeline needs the record, so this is not
     // an HTTP error.
     expect(res).toMatchObject({ mode: 'run', status: 'error', error: 'data fetch failed' })
+  })
+
+  it('claims the bot before running it, and passes the claim through to the runner', async () => {
+    // The manual path takes the SAME lease as the sweep. Without it, "Run now"
+    // pressed while the scheduler is mid-run on that bot delivers everything twice
+    // and settles two states from one input.
+    db.bots = [botRow()]
+    runner.claim = 2
+    bodyToReturn = { id: 'bot-1' }
+    await run(event())
+    expect(claimBotMock).toHaveBeenCalledTimes(1)
+    // requireDue is the sweep's constraint, not this one: "Run now" is how a user
+    // tests a bot that is paused or not due for another hour.
+    expect(claimBotMock.mock.calls[0]![2]).not.toHaveProperty('requireDue', true)
+    expect(runAndPersistBotMock.mock.calls[0]![1]).toMatchObject({ id: 'bot-1', attempts: 2 })
+  })
+
+  it('answers 409 when the scheduler already holds the lease', async () => {
+    db.bots = [botRow()]
+    runner.claim = null
+    bodyToReturn = { id: 'bot-1' }
+    await expect(run(event())).rejects.toMatchObject({ statusCode: 409 })
+    expect(runAndPersistBotMock).not.toHaveBeenCalled()
+  })
+
+  it('hands the lease back when the run throws, so the button works again', async () => {
+    // runAndPersistBot releases the lease as its LAST step, so an escape means the
+    // claim is still held by a run that will never finish. Without this the user
+    // would wait out the whole lease before "Run now" worked again.
+    db.bots = [botRow()]
+    runAndPersistBotMock.mockRejectedValueOnce(new Error('state write failed'))
+    bodyToReturn = { id: 'bot-1' }
+    await expect(run(event())).rejects.toThrow('state write failed')
+    expect(releaseBotMock).toHaveBeenCalledWith(expect.anything(), 'bot-1')
   })
 
   it('lets a runner failure surface as an HTTP error, not a fake "ok"', async () => {
@@ -1008,8 +1069,15 @@ describe('POST /api/bots/generate', () => {
   })
 
   it('refunds the hold when the model throws before producing anything', async () => {
+    // The failure is reported IN BAND: the route answered 200 when it opened the
+    // stream, so erroring it now would only truncate the body — and an empty body is
+    // exactly what a generation with nothing to say looks like.
     streamState.finalMessage = vi.fn(() => Promise.reject(new Error('upstream boom')))
-    await expect(drain(await generate(event()))).rejects.toThrow('upstream boom')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const wire = await drainWire(await generate(event()))
+    spy.mockRestore()
+    expect(recordsOf(wire)).toContainEqual({ t: 'error', status: 500, message: 'upstream boom' })
+    expect(recordsOf(wire)).not.toContainEqual({ t: 'done' })
 
     // Zero usage and zero output settles to a FULL refund — the user is not billed
     // for a generation that never arrived.
@@ -1024,7 +1092,10 @@ describe('POST /api/bots/generate', () => {
   it('settles the streamed chars when the model throws mid-spec', async () => {
     streamState.deltas = ['{"processor":"threshold"']
     streamState.finalMessage = vi.fn(() => Promise.reject(new Error('cut off')))
-    await expect(drain(await generate(event()))).rejects.toThrow('cut off')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const wire = await drainWire(await generate(event()))
+    spy.mockRestore()
+    expect(recordsOf(wire)).toContainEqual({ t: 'error', status: 500, message: 'cut off' })
 
     // Partial output still costs the operator, so the settle carries the chars the
     // gate should price a floor from.

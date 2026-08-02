@@ -6,13 +6,13 @@
 // then have no idea whether anyone installed it, whether the price is right, or
 // where the money went. Two tabs, both read-only except for the one control that
 // matters after publishing: reprice / unlist.
-import { formatUsdc, explorerTxUrl, isSolanaAddress, parsePrice, shortAddress } from '~/marketplace/usdc'
+import { bpsToPercent, formatUsdc, explorerTxUrl, isSolanaAddress, parsePrice, shortAddress } from '~/marketplace/usdc'
 import { ASSET_ICONS } from '~/marketplace/assetTypes'
-import type { MyListing, MyPurchase } from '~/composables/marketplace/useMarketplaceAssets'
+import type { MyListing, MyPurchase, RoyaltyReceipt } from '~/composables/marketplace/useMarketplaceAssets'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
-const { myListings, myPurchases, updateListing } = useMarketplaceAssets()
+const { myListings, myPurchases, myRoyalties, updateListing } = useMarketplaceAssets()
 const wallet = useSolanaWallet()
 // The purchases tab's empty state sends people back to a shelf — the catalogue is
 // this component's parent, so the request travels through the panel's tab state.
@@ -21,14 +21,22 @@ const { openMarketplace } = useMarketplacePanel()
 const tab = ref<'listings' | 'purchases'>('listings')
 const listings = ref<MyListing[]>([])
 const purchases = ref<MyPurchase[]>([])
+/** Royalty income: sales of OTHER people's remakes of this author's work. It belongs
+ *  on this screen because it is money they earned, but not to any listing they own —
+ *  which is exactly why it would otherwise be invisible. */
+const royalties = ref<RoyaltyReceipt[]>([])
+const royaltyTotal = ref(0)
 const loading = ref(true)
 
 async function load() {
   loading.value = true
   try {
-    const [l, p] = await Promise.all([myListings(), myPurchases()])
+    const [l, p, r] = await Promise.all([myListings(), myPurchases(), myRoyalties()])
     listings.value = l
     purchases.value = p
+    royalties.value = r.rows
+    // From its own query, not summed from the (capped) list above.
+    royaltyTotal.value = r.total
   } finally {
     loading.value = false
   }
@@ -43,7 +51,13 @@ const tabItems = computed(() => [
   { value: 'purchases', label: t('marketplace.mine.purchases'), icon: 'i-lucide-receipt' }
 ])
 
-/** Lifetime earnings across every listing, the number a seller actually wants. */
+/**
+ * Lifetime earnings across every listing, the number a seller actually wants.
+ *
+ * `earned` is what they RECEIVED, not what their listings sold for: a sale of a remake
+ * pays its upstream authors out of the same price, and reporting the gross here would
+ * overstate someone's income every time.
+ */
 const totals = computed(() => ({
   earned: listings.value.reduce((n, l) => n + l.earnedUsdc, 0),
   sales: listings.value.reduce((n, l) => n + l.salesCount, 0),
@@ -121,7 +135,7 @@ function explorer(signature: string | null): string | null {
 
       <template v-else>
         <!-- Lifetime totals. -->
-        <div class="grid shrink-0 grid-cols-3 gap-1.5">
+        <div class="grid shrink-0 gap-1.5" :class="royaltyTotal > 0 ? 'grid-cols-4' : 'grid-cols-3'">
           <div class="rounded-lg border border-default bg-elevated/40 p-2 text-center">
             <p class="flex items-center justify-center gap-1 text-sm font-semibold tabular-nums text-highlighted">
               <UiSolanaMark :size="13" />
@@ -136,6 +150,16 @@ function explorer(signature: string | null): string | null {
           <div class="rounded-lg border border-default bg-elevated/40 p-2 text-center">
             <p class="text-sm font-semibold tabular-nums text-highlighted">{{ totals.installs }}</p>
             <p class="text-[10px] uppercase tracking-wide text-dimmed">{{ t('marketplace.mine.installs') }}</p>
+          </div>
+          <!-- Income from OTHER people's remakes. Shown only once there is some,
+               because a permanent 0 next to your sales reads as a failure rather
+               than as a feature you have not used yet. -->
+          <div v-if="royaltyTotal > 0" class="rounded-lg border border-default bg-elevated/40 p-2 text-center">
+            <p class="flex items-center justify-center gap-1 text-sm font-semibold tabular-nums text-highlighted">
+              <UIcon name="i-lucide-percent" class="size-3 text-muted" />
+              {{ formatUsdc(royaltyTotal) }}
+            </p>
+            <p class="text-[10px] uppercase tracking-wide text-dimmed">{{ t('marketplace.mine.royalties') }}</p>
           </div>
         </div>
 
@@ -170,6 +194,9 @@ function explorer(signature: string | null): string | null {
                 <span>{{ t('community.artifact.installs', { n: listing.installCount }) }}</span>
                 <span v-if="listing.salesCount">
                   · {{ t('marketplace.mine.soldN', { n: listing.salesCount }) }} · {{ formatUsdc(listing.earnedUsdc) }}
+                </span>
+                <span v-if="listing.royaltyBps > 0">
+                  · {{ t('marketplace.mine.royaltyTerm', { percent: bpsToPercent(listing.royaltyBps) }) }}
                 </span>
                 <span v-if="listing.priceUsdc > 0 && listing.sellerWallet" class="truncate font-mono">
                   · {{ shortAddress(listing.sellerWallet) }}

@@ -15,7 +15,7 @@ import { AGENT_RUN_MAX_TOKENS, DEFAULT_AGENT_RUN_MODEL } from '../../../app/agen
 import { addUsage, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
-import { upstreamAiError } from '../../utils/aiProviderError'
+import { failAiNdjsonStream } from '../../utils/aiStreamFrames'
 import { estimateTokens, openCreditGate } from '../../utils/billing/credits'
 
 interface StreamBody {
@@ -119,7 +119,11 @@ export default defineEventHandler(async (event) => {
           // then surface a mapped error: an operator-side outage must not reach the
           // user as "your credit balance is too low".
           await gate.finish({ usage, outChars, label })
-          controller.error(upstreamAiError(err, '/api/agents/stream'))
+          // In band, not controller.error(): the 200 went out when the stream opened,
+          // so erroring it here only truncates the body — and a truncated NDJSON
+          // stream carries no `__final`, which the adapter used to resolve as an empty
+          // (but perfectly successful-looking) end_turn.
+          failAiNdjsonStream(controller, err, '/api/agents/stream')
         }
       } finally {
         clearTimeout(timeout)

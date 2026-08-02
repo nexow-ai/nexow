@@ -21,6 +21,7 @@ import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import type { WidgetPublishScope } from '~/types/profileFeed'
 import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { isCompiledWidget } from '~/widgets/compiled'
 import { notify } from '~/utils/notify'
 
 /** Everything the host needs to render the dialog and publish what it collects. */
@@ -97,6 +98,13 @@ export function useShareHost() {
     const entry = await saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
     if (!entry) {
       notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
+      return
+    }
+    // Republishing someone's COMPILED program is exactly what publishing it compiled said
+    // no to. Unlike the other compiled restrictions this one protects a third party rather
+    // than the installer's expectations, so it refuses out loud instead of hiding a button.
+    if (isCompiledWidget(entry)) {
+      notify({ level: 'error', title: t('marketplace.publish.compiledCannotRepublish') })
       return
     }
     const title = widget.title.trim() || entry.title

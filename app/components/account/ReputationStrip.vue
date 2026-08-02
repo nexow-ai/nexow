@@ -1,23 +1,46 @@
 <script setup lang="ts">
 // Compact reputation strip (the You tab): level medallion + points + the
-// earned badges in a row. Clicking the strip chrome opens Account → Reputation;
-// individual earned badges open the detail modal.
+// earned badges in a row. Clicking the strip chrome opens the full wall —
+// Account → Reputation by default, or, with `inline`, wherever the host puts it
+// (the You tab keeps the user in Community and opens its Badges section).
+// Individual earned badges open the detail modal, dated from the unlock log.
 import type { AchievementState, PrestigeState } from '~/utils/reputation'
+import { unlockDatesFromNotices } from '~/utils/achievementTimeline'
+
+const props = defineProps<{
+  /** Hand the "see everything" taps to the host instead of the Account panel. */
+  inline?: boolean
+}>()
+
+const emit = defineEmits<{ openWall: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAccountTab } = useAccount()
 const { summary, load } = useReputation()
 const { showDetail } = useBadgeModal()
+const history = useNoticeHistory()
 
 watch(
   () => [auth.isAuthenticated.value, auth.userId.value] as const,
   ([authed]) => {
     if (!import.meta.client) return
-    if (authed) void load()
+    if (!authed) return
+    void load()
+    // The dates the detail modal reads live in the notice log (a shared,
+    // idempotent store — loading it here costs nothing when it is already up).
+    void history.load()
   },
   { immediate: true }
 )
+
+const unlockDates = computed(() => unlockDatesFromNotices(history.entries.value))
+
+/** `{ earnedAt }` for a badge, or nothing at all when it predates the log. */
+function earnedAt(id: string): { earnedAt?: number } {
+  const at = unlockDates.value.get(id)?.first
+  return at == null ? {} : { earnedAt: at }
+}
 
 const earned = computed(() =>
   summary.value?.achievements.filter((achievement) => achievement.tier > 0) ?? []
@@ -41,7 +64,19 @@ function tooltipFor(id: string): string {
   return `${t(`account.reputation.achievements.${id}.title`)} — ${t(`account.reputation.achievements.${id}.desc`)}`
 }
 
+/** What the chrome taps promise — the Account tab, or the badges section here.
+ *  Its own leaf on purpose: "Badges" is the tab it opens and "See all badges" is
+ *  the badge modal's button OUT of Community, and a duplicated accessible name
+ *  is a coin toss for anyone (or anything) picking a control by name. */
+const wallLabel = computed(() =>
+  props.inline ? t('account.reputation.grid.open') : t('account.tabReputation')
+)
+
 function openWall() {
+  if (props.inline) {
+    emit('openWall')
+    return
+  }
   openAccountTab('reputation')
 }
 
@@ -54,7 +89,8 @@ function openAchievement(badge: AchievementState) {
     value: badge.value,
     progress: badge.progress,
     nextThreshold: badge.nextThreshold,
-    tiers: badge.tiers
+    tiers: badge.tiers,
+    ...earnedAt(badge.id)
   })
 }
 
@@ -68,7 +104,8 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
     celebrating: false,
     value: medal.value,
     progress: medal.progress,
-    threshold: medal.threshold
+    threshold: medal.threshold,
+    ...earnedAt(medal.id)
   })
 }
 </script>
@@ -81,7 +118,7 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
     <button
       type="button"
       class="flex min-w-0 flex-1 items-center gap-2 text-left"
-      :aria-label="t('account.tabReputation')"
+      :aria-label="wallLabel"
       @click="openWall"
     >
       <AccountReputationHex icon="i-lucide-award" :variant="summary.level.id" size="sm" />
@@ -148,7 +185,7 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
     <button
       type="button"
       class="shrink-0 text-dimmed transition-transform group-hover:translate-x-0.5"
-      :aria-label="t('account.tabReputation')"
+      :aria-label="wallLabel"
       @click="openWall"
     >
       <UIcon name="i-lucide-chevron-right" class="size-3.5" />

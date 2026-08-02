@@ -44,6 +44,17 @@ export type ActivityEvent =
   // in the record body; JSON.stringify escapes its newlines/braces so it can never
   // be mistaken for the surrounding code text or another marker.
   | { t: 'widget'; code: string }
+  // The stream reached its natural end. Emitted LAST on every successful platform
+  // response so the browser can tell "the model finished" from "the connection died
+  // before it said anything" — see the `error` record below for why that mattered.
+  | { t: 'done' }
+  // A terminal upstream failure that happened AFTER the response headers went out.
+  // Streaming routes answer 200 the moment they open the stream, so from then on an
+  // HTTP status can no longer be sent: erroring the stream instead produced a
+  // truncated (often ZERO-byte) 200, which every client read as a successful empty
+  // answer — a blank chat bubble with no error and no Retry. The mapped error
+  // therefore rides IN BAND and the client re-types it (see aiErrorFromFrame).
+  | { t: 'error'; status: number; code?: string; message?: string }
 
 /** ASCII record separator — distinct from USAGE_MARKER ('\x1f') and TURN_RESET ('\f'). */
 export const ACTIVITY_MARKER = '\x1e'

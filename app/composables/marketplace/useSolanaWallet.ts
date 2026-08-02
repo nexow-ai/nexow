@@ -64,6 +64,7 @@ import {
   type PhantomReturn
 } from '~/marketplace/phantomLink'
 import { absoluteMarketLink } from '~/deeplink/params'
+import type { PayoutLeg } from '~/marketplace/usdc'
 
 export interface ChainSettings {
   cluster: 'mainnet-beta' | 'devnet'
@@ -85,6 +86,10 @@ export interface LinkPayInput {
   sellerWallet: string
   amount: number
   mint: string
+  /** The quoted split. The phone signs the SAME bytes an extension would, so the
+   *  royalties travel on the deep-link path exactly as they do on the desktop one —
+   *  a second assembly here would be a second place for a leg to go missing. */
+  payouts?: PayoutLeg[]
 }
 
 export function useSolanaWallet() {
@@ -276,7 +281,8 @@ export function useSolanaWallet() {
         sellerWallet: input.sellerWallet,
         amount: input.amount,
         orderId: input.orderId,
-        mint: input.mint
+        mint: input.mint,
+        payouts: input.payouts
       },
       payer
     )

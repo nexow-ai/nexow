@@ -225,6 +225,35 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
   })
 
+  // A turn the stream cut off before the model said anything used to settle as an
+  // ordinary, successful assistant message — rendering as a BLANK bubble with a
+  // duration under it. Nothing explained it and nothing offered a way out.
+  it('explains a turn that came back empty, instead of rendering a blank bubble', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'Build it' },
+      { id: 'a1', role: 'assistant', content: '', error: true, retryable: true, emptyReply: true }
+    ]
+    const wrapper = await mount()
+    const errorCard = wrapper.find('.border-error\\/40')
+    expect(errorCard.exists()).toBe(true)
+    expect(errorCard.text()).toContain('The reply never arrived')
+    // …and it is recoverable (retryable ⇒ the menu offers Retry), which a blank
+    // bubble never was.
+    await errorCard.trigger('contextmenu', { clientX: 40, clientY: 60 })
+    expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
+  })
+
+  it('never prices a failed turn — no duration/token line under an error card', async () => {
+    // turnMetaById skips errored turns; the blank bubble's "671ms" was the tell that
+    // the empty turn had been settled as a SUCCESS.
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'Build it' },
+      { id: 'a1', role: 'assistant', content: '', error: true, retryable: true, emptyReply: true, durationMs: 671 }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.text()).not.toContain('671ms')
+  })
+
   // The composer offers CONTEXT (files + connections) rather than a reasoning dial:
   // how hard to think is a knob that cost a toolbar row for little gain, so it went.
   it('offers the "+" context menu and no reasoning dial', async () => {

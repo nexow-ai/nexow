@@ -35,11 +35,14 @@ interface PickerVenue {
 }
 
 // Only venues with a real adapter — pinning a coming-soon venue would hand the model
-// docs for something it cannot call. Service venues (browser tools) are excluded for
-// the same reason providerInfo() drops them: they carry no data capability card.
+// docs for something it cannot call. Service venues follow providerInfo()'s rule: the
+// KEYLESS ones (Open-Meteo, World Bank, Wikipedia, the Public APIs directory…) are real
+// data sources a widget reaches via ctx.data.http() and belong here, while the keyed
+// ones (browser tools, Guardian, FRED…) stay out — ctx.data.http() attaches no
+// credentials, so a widget cannot call them even once the user has connected them.
 const allVenues = computed<PickerVenue[]>(() =>
   getCatalog()
-    .filter((v) => v.available && v.kind !== 'service')
+    .filter((v) => v.available && (v.kind !== 'service' || PROVIDERS[v.id]?.requiresKey === false))
     .map((v) => ({
       id: v.id,
       name: v.name,

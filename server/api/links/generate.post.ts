@@ -9,6 +9,7 @@ import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../ap
 import { encodeUsageTrailer, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 
 interface Endpoint {
@@ -109,11 +110,14 @@ export default defineEventHandler(async (event) => {
         // Token spend rides at the end of the stream behind the usage marker —
         // the client transport strips it and records the accounting event.
         if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
-        controller.close()
+        closeAiTextStream(controller)
       } catch (err) {
         if (!cancelled) {
           await gate.finish({ usage, outChars, label: prompt })
-          controller.error(err)
+          // In band, not controller.error(): the 200 went out when the stream opened,
+          // so erroring it here only truncates the body — which the client cannot tell
+          // apart from a successful empty generation.
+          failAiTextStream(controller, err, '/api/links/generate')
         }
       } finally {
         clearTimeout(timeout)

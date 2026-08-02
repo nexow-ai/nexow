@@ -28,7 +28,7 @@ import {
   validateWidgetChatBody
 } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
-import { upstreamAiError } from '../../utils/aiProviderError'
+import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { createBuildJob, jobWasCancelled, markJobError, requeueJob, requeueTimeoutOnce } from '../../utils/widgetBuildJobs'
@@ -290,7 +290,9 @@ export default defineEventHandler(async (event) => {
         // Total spend (all turns) rides at the end of the stream behind the usage
         // marker — the client transport strips it and records the accounting event.
         if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
-        controller.close()
+        // Clean end-of-stream marker. Its absence is what lets the client tell a
+        // finished turn from a connection that died before the model said anything.
+        closeAiTextStream(controller)
       } catch (err) {
         // On a client-disconnect cancel the stream is already torn down (cancel()
         // settles); only settle + surface here for a timeout / upstream failure.
@@ -310,7 +312,11 @@ export default defineEventHandler(async (event) => {
             if (ac.signal.aborted) await requeueTimeoutOnce(jobDb, jobId)
             else await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
           }
-          controller.error(upstreamAiError(err, '/api/widgets/generate'))
+          // Say what went wrong ON THE WIRE, then close cleanly. controller.error()
+          // here reported nothing at all: the status was long since sent as 200 and
+          // the browser only saw the body stop, which it could not distinguish from a
+          // successful empty reply.
+          failAiTextStream(controller, err, '/api/widgets/generate')
         }
       } finally {
         clearTimeout(timeout)

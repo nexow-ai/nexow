@@ -271,7 +271,12 @@ const showPostQuote = computed(() =>
         class="mt-1.5 flex items-center gap-1.5 rounded-md border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2 py-1.5 transition-colors hover:bg-elevated/70"
         @click.stop
       >
-        <UIcon name="i-lucide-link" class="size-3 shrink-0 text-dimmed" />
+        <CommunityLinkProviderLogo
+          :provider="linkArtifact.provider"
+          :icon-url="linkArtifact.iconUrl"
+          size="xs"
+          class="text-dimmed"
+        />
         <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-highlighted">
           {{ linkArtifact.title || linkArtifact.url }}
         </span>
@@ -375,40 +380,13 @@ const showPostQuote = computed(() =>
       <span class="truncate">{{ $t('account.profile.community.widget') }}</span>
     </div>
 
-    <!-- Headline link post: the same preview card PostCard draws, tile-sized.
-         One <a>, opens the original in a new tab. -->
-    <a
+    <!-- Headline link post: the same card PostCard draws — source logo, and the
+         video plays right here on this tile too. -->
+    <CommunityPostLinkCard
       v-else-if="linkArtifact && !showPostQuote"
-      :href="linkArtifact.url"
-      target="_blank"
-      rel="noopener noreferrer nofollow"
-      class="group/link mx-3 mt-2.5 block overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/30 transition-colors hover:bg-elevated/60"
-      @click.stop
-    >
-      <img
-        v-if="linkArtifact.thumbnailUrl"
-        :src="linkArtifact.thumbnailUrl"
-        :alt="linkArtifact.title ?? ''"
-        class="max-h-40 w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
-        loading="lazy"
-        referrerpolicy="no-referrer"
-      >
-      <span class="flex items-start gap-2 px-2.5 py-2">
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-xs font-medium text-highlighted group-hover/link:underline">
-            {{ linkArtifact.title || linkArtifact.url }}
-          </span>
-          <span v-if="linkArtifact.description" class="mt-0.5 line-clamp-2 block text-[11px] leading-4 text-muted">
-            {{ linkArtifact.description }}
-          </span>
-          <span class="mt-1 flex items-center gap-1 text-[10px] text-dimmed">
-            <UIcon name="i-lucide-link" class="size-3 shrink-0" />
-            <span class="truncate">{{ linkArtifact.siteName || linkArtifactDomain(linkArtifact) }}</span>
-          </span>
-        </span>
-        <UIcon name="i-lucide-external-link" class="mt-0.5 size-3 shrink-0 text-dimmed" />
-      </span>
-    </a>
+      :artifact="linkArtifact"
+      class="mx-3 mt-2.5"
+    />
 
     <!-- Interaction counts -->
     <div class="flex flex-wrap items-center gap-1 px-3 pb-3 pt-2 text-[11px] text-dimmed">

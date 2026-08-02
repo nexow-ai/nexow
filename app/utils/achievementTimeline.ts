@@ -63,6 +63,50 @@ export function achievementTimelineFromNotices(
   return out.sort((a, b) => b.at - a.at)
 }
 
+/**
+ * When a badge was earned, per the unlock log: how long the owner has had it at
+ * all, when the tier it currently wears landed, and the moment each individual
+ * tier was reached.
+ */
+export interface BadgeUnlockDates {
+  /** Earliest recorded unlock — "you have had this since". */
+  first: number
+  /** Most recent tier bump — "the tier you wear now, since". */
+  latest: number
+  /** Epoch ms per tier, for the tiers the log actually recorded. */
+  tiers: Partial<Record<AchievementTier, number>>
+}
+
+/**
+ * Unlock dates keyed by badge id, folded out of the notice log.
+ *
+ * A tier keeps its EARLIEST record: the same tier can be written more than once
+ * (a device baselining, a stat that dipped and recovered), and "since" must mean
+ * when they first got it, not the last time the log noticed.
+ *
+ * Badges earned before the log existed simply have no entry — the callers read a
+ * missing date as "earned earlier", never as "not earned".
+ */
+export function unlockDatesFromNotices(
+  entries: readonly NoticeEvent[]
+): Map<string, BadgeUnlockDates> {
+  const dates = new Map<string, BadgeUnlockDates>()
+  for (const entry of achievementTimelineFromNotices(entries)) {
+    const current = dates.get(entry.badgeId)
+    if (!current) {
+      const tiers: BadgeUnlockDates['tiers'] = {}
+      tiers[entry.tier] = entry.at
+      dates.set(entry.badgeId, { first: entry.at, latest: entry.at, tiers })
+      continue
+    }
+    current.first = Math.min(current.first, entry.at)
+    current.latest = Math.max(current.latest, entry.at)
+    const seen = current.tiers[entry.tier]
+    current.tiers[entry.tier] = seen == null ? entry.at : Math.min(seen, entry.at)
+  }
+  return dates
+}
+
 /** Day bucket key (local calendar day) for grouping timeline rows. */
 export function timelineDayKey(at: number, now = Date.now()): 'today' | 'yesterday' | string {
   const d = new Date(at)

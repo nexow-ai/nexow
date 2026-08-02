@@ -260,7 +260,13 @@ function linkTile(item: CommunityFeedItem) {
                 referrerpolicy="no-referrer"
               >
               <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
-                <UIcon name="i-lucide-link" class="size-3 shrink-0 text-white drop-shadow" />
+                <CommunityLinkProviderLogo
+                  :provider="linkTile(item)!.provider"
+                  :icon-url="linkTile(item)!.iconUrl"
+                  size="xs"
+                  tone="light"
+                  class="drop-shadow"
+                />
                 <p class="truncate text-[10px] font-medium text-white drop-shadow">
                   {{ linkTile(item)!.title || linkArtifactDomain(linkTile(item)!) }}
                 </p>
@@ -271,10 +277,11 @@ function linkTile(item: CommunityFeedItem) {
               class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
               :class="isLarge(item) ? 'p-5' : 'p-3'"
             >
-              <UIcon
-                name="i-lucide-link"
-                class="mb-1.5 shrink-0 text-primary/60"
-                :class="isLarge(item) ? 'size-5' : 'size-3.5'"
+              <CommunityLinkProviderLogo
+                :provider="linkTile(item)!.provider"
+                :icon-url="linkTile(item)!.iconUrl"
+                :size="isLarge(item) ? 'lg' : 'sm'"
+                class="mb-1.5 text-primary/60"
               />
               <p
                 class="min-h-0 flex-1 overflow-hidden break-all font-medium text-highlighted"

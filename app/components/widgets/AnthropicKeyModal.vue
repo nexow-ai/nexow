@@ -9,13 +9,16 @@ const keyDraft = ref('')
 const busy = ref(false)
 const testState = ref<'idle' | 'ok' | 'fail'>('idle')
 const testError = ref('')
+/** Why the last Save didn't take. Cleared by typing, as the test result is. */
+const saveError = ref('')
 
 watch(apiKey, (val) => { if (val && !keyDraft.value) keyDraft.value = val }, { immediate: true })
-watch(keyDraft, () => { testState.value = 'idle'; testError.value = '' })
+watch(keyDraft, () => { testState.value = 'idle'; testError.value = ''; saveError.value = '' })
 watch(open, (isOpen) => {
   if (!isOpen) return
   testState.value = 'idle'
   testError.value = ''
+  saveError.value = ''
   if (apiKey.value && !keyDraft.value) keyDraft.value = apiKey.value
 })
 
@@ -25,11 +28,18 @@ async function save() {
   const trimmed = keyDraft.value.trim()
   if (!trimmed) return
   busy.value = true
+  saveError.value = ''
   try {
     await setKey(trimmed)
     setMode('private')
     keyDraft.value = trimmed
     open.value = false
+  } catch (e) {
+    // The seal can fail (IndexedDB closed by a private-window eviction, a device
+    // vault that won't unlock). Staying open and not claiming private mode was
+    // already right; without this the reason left as an unhandled rejection and
+    // the user pressed Save on a modal that just sat there.
+    saveError.value = e instanceof Error ? e.message : String(e)
   } finally {
     busy.value = false
   }
@@ -93,6 +103,11 @@ async function test() {
             @click="test"
           />
         </div>
+
+        <p v-if="saveError" class="flex items-center gap-1 text-xs text-error">
+          <UIcon name="i-lucide-circle-x" class="size-3.5 shrink-0" />
+          <span>{{ $t('widget.keyModal.saveFailed') }}: {{ saveError }}</span>
+        </p>
 
         <p v-if="testState === 'ok'" class="flex items-center gap-1 text-xs text-success">
           <UIcon name="i-lucide-circle-check" class="size-3.5" /> {{ $t('settings.general.ai.testOk') }}

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { widgetTheme } from '~/widgets/theme'
+import { setPremiumTier } from '~/billing/entitlements'
 
 // The bridge resolves data requests through useConnections; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
@@ -82,6 +83,9 @@ describe('useWidgetBridge', () => {
   let h: ReturnType<typeof makeBridge>
   beforeEach(() => {
     widgetStates.clear()
+    // Web embeds are a paid rung; most cases here are about message dispatch, not
+    // the paywall, so start entitled. The gate has its own test below.
+    setPremiumTier('supporter')
     h = makeBridge()
   })
 
@@ -195,6 +199,53 @@ describe('useWidgetBridge', () => {
       expect.objectContaining({ __nexow: true, type: 'embed:response', reqId: 3, result: expect.any(Object) }),
       '*'
     ))
+  })
+
+  it('refuses a web embed for an account that has not bought one', async () => {
+    // `ctx.embed.web` is a door of its own: without this, "embed https://…" typed into
+    // a widget's composer would hand a free account the whole feature. The refusal
+    // reaches the widget as an ordinary rejected promise, so its own catch renders the
+    // reason in the box — and the host embed is cleared rather than left half-open.
+    setPremiumTier('free')
+    h = makeBridge()
+
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 4,
+      method: 'web',
+      params: { url: 'https://example.com/' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenLastCalledWith(null))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        __nexow: true,
+        type: 'embed:response',
+        reqId: 4,
+        error: expect.stringContaining('Supporter')
+      }),
+      '*'
+    ))
+  })
+
+  it('leaves media and camera embeds free', async () => {
+    // Only `provider: 'web'` is the paid product. A chart with a YouTube explainer in
+    // it, or a widget showing the device camera, is not something anyone bought.
+    setPremiumTier('free')
+    h = makeBridge()
+
+    h.bridge.onMessage(h.evt({
+      __nexow: true,
+      type: 'embed:request',
+      reqId: 5,
+      method: 'media',
+      params: { url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE' }
+    }))
+
+    await vi.waitFor(() => expect(h.cb.onEmbed).toHaveBeenCalledWith(expect.objectContaining({
+      provider: 'youtube'
+    })))
   })
 
   it('forwards local camera embeds through the camera embed method', async () => {

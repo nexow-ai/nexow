@@ -29,10 +29,11 @@
 //
 // Known gaps are covered by DEFECT-TOLERANT tests: they assert the property that
 // holds today AND the property that will hold once the handler is fixed, so the
-// hole stays visible in the suite without a fix turning a green test red. Four are
-// pinned below (all reported):
-//   a. proxyError's fallback to `err.message` can echo the outbound URL (key
-//      included, for the four query-param venues) — EODHD "no recognisable body".
+// hole stays visible in the suite without a fix turning a green test red. Three
+// remain pinned below (all reported):
+//   a. FIXED. proxyError's fallback to `err.message` echoed the outbound URL, key
+//      included, for the four query-param venues. The query string and fragment
+//      are stripped now — see "never reflects the outbound query string".
 //   b. Dome's bespoke mapper does not bound the upstream message the way
 //      proxyErrorResponse does — "bounds nothing, but the first line survives".
 //   c. The two PREFIX allow-lists (EODHD, Intrinio) reject literal `..` but not
@@ -487,13 +488,6 @@ describe('POST /api/connections/eodhd', () => {
   })
 
   it('still maps the status when the upstream error carries no recognisable body', async () => {
-    // KNOWN DEFECT (reported, deliberately NOT asserted here so that fixing it
-    // does not turn this test red): when the venue answers with an empty or
-    // unrecognised body, proxyErrorResponse falls through to `err.message`, and
-    // an ofetch FetchError's message is `[GET] "<full url>": <status>` — for the
-    // query-param venues that URL still carries the caller's key, so it reaches
-    // the client statusMessage and, on 5xx, the server console.warn. What IS
-    // guaranteed today is the status mapping, so that is what we pin.
     bodyToReturn = { apiKey: KEY, path: '/eod/AAPL.US' }
     fetchMock.mockRejectedValue(
       Object.assign(new Error('[GET] "https://eodhd.com/api/eod/AAPL.US": 429 Too Many Requests'), {
@@ -504,6 +498,64 @@ describe('POST /api/connections/eodhd', () => {
     const err = await capture(() => eodhd(fakeEvent()))
     expect(err.statusCode).toBe(429)
     expect(err.statusMessage).toContain('429')
+  })
+
+  // REGRESSION. With no recognisable body, proxyErrorResponse falls through to
+  // `err.message`, and an ofetch FetchError's message is `[GET] "<full outbound
+  // url>": <status>`. For the four query-param venues that URL still carries the
+  // caller's own BYOK secret, so it reached the client statusMessage and — at
+  // >= 500 — the operator's log. The query string is stripped now.
+  it('never reflects the outbound query string, which carries the caller key', async () => {
+    bodyToReturn = { apiKey: KEY, path: '/eod/AAPL.US' }
+    fetchMock.mockRejectedValue(
+      Object.assign(
+        new Error(`[GET] "https://eodhd.com/api/eod/AAPL.US?fmt=json&api_token=${KEY}": 429 Too Many Requests`),
+        { statusCode: 429 }
+      )
+    )
+
+    const err = await capture(() => eodhd(fakeEvent()))
+
+    expect(errorText(err)).not.toContain(KEY)
+    expect(errorText(err)).not.toContain('api_token')
+    // The useful half survives: which venue, which path, what happened.
+    expect(err.statusMessage).toContain('eodhd.com/api/eod/AAPL.US')
+    expect(err.statusMessage).toContain('429')
+  })
+
+  it('keeps the key out of the SERVER LOG too, where it would reach disk', async () => {
+    bodyToReturn = { apiKey: KEY, path: '/eod/AAPL.US' }
+    fetchMock.mockRejectedValue(
+      Object.assign(
+        new Error(`[GET] "https://eodhd.com/api/eod/AAPL.US?api_token=${KEY}": 503 Service Unavailable`),
+        { statusCode: 503 }
+      )
+    )
+
+    await capture(() => eodhd(fakeEvent()))
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy.mock.calls[0]!.join(' ')).not.toContain(KEY)
+  })
+
+  // A fragment is the other way a URL tail can carry something the caller sent.
+  it('strips a fragment as well as a query string', async () => {
+    bodyToReturn = { apiKey: KEY, path: '/eod/AAPL.US' }
+    fetchMock.mockRejectedValue(
+      Object.assign(new Error(`[GET] "https://eodhd.com/api/eod#${KEY}": 400 Bad Request`), { statusCode: 400 })
+    )
+
+    const err = await capture(() => eodhd(fakeEvent()))
+    expect(errorText(err)).not.toContain(KEY)
+  })
+
+  // Redaction must not eat ordinary prose that happens to mention a bare host.
+  it('leaves a message with no query string alone', async () => {
+    bodyToReturn = { apiKey: KEY, path: '/eod/AAPL.US' }
+    fetchMock.mockRejectedValue({ statusCode: 502, data: { message: 'See https://eodhd.com/docs for limits' } })
+
+    const err = await capture(() => eodhd(fakeEvent()))
+    expect(err.statusMessage).toBe('See https://eodhd.com/docs for limits')
   })
 
   it('bounds a multi-line upstream body to one short line', async () => {

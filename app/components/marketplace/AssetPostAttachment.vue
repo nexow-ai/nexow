@@ -6,7 +6,13 @@
 // RPC, which is also what counts the download and stamps the copy's provenance, so
 // installing from the feed and installing from the Marketplace panel are the same
 // operation with the same lineage consequences.
+//
+// A PRICED listing is advertised here like any other (0104) — likes, comments and
+// reactions are the point of giving every listing a post — but its Add becomes a
+// Buy. The wireframe stays visible either way: a layout carries no code, so showing
+// it gives nothing away and is exactly the pitch someone is buying.
 import { notify } from '~/utils/notify'
+import { formatUsdc } from '~/marketplace/usdc'
 import { parseAssetPreview, type ScreenAssetPreview, type WorkspaceAssetPreview } from '~/marketplace/assetTypes'
 
 const props = defineProps<{
@@ -15,10 +21,14 @@ const props = defineProps<{
   /** The post's artifact jsonb (a preview, with the asset id it came from). */
   artifact: unknown
   installCount?: number
+  /** The listing's author, for the checkout's "you're paying …". */
+  seller?: string
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { installFromMarketplace } = useAssetInstall()
+const { installOrPrice } = useAssetInstall()
+const { userId } = useAuth()
+const entitlements = useEntitlements()
 
 const preview = computed(() => parseAssetPreview(props.kind, props.artifact))
 const screen = computed(() => (props.kind === 'screen' ? (preview.value as ScreenAssetPreview | null) : null))
@@ -26,6 +36,20 @@ const workspace = computed(() =>
   props.kind === 'workspace' ? (preview.value as WorkspaceAssetPreview | null) : null
 )
 const assetId = computed(() => screen.value?.assetId ?? workspace.value?.assetId ?? null)
+const rootId = computed(() => screen.value?.rootId ?? workspace.value?.rootId ?? null)
+const priceUsdc = computed(() => screen.value?.priceUsdc ?? workspace.value?.priceUsdc ?? 0)
+const priced = computed(() => priceUsdc.value > 0)
+
+/** Bought since this card rendered, here or in another tab. */
+const unlockedHere = ref(false)
+watch(entitlements.rev, () => {
+  if (rootId.value && entitlements.owns(rootId.value)) unlockedHere.value = true
+})
+const locked = computed(
+  () => (screen.value?.locked ?? workspace.value?.locked ?? false) && !unlockedHere.value
+)
+
+onMounted(() => entitlements.bind())
 
 const widgetCount = computed(() =>
   screen.value
@@ -49,7 +73,13 @@ async function install(target: 'canvas' | 'library') {
   if (busy.value || !assetId.value) return
   busy.value = target
   try {
-    const kind = await installFromMarketplace(assetId.value, target)
+    // A price the card didn't know about (the author repriced while this was on
+    // screen) comes back as the checkout, not as a failure.
+    const { kind, payment } = await installOrPrice(assetId.value, target)
+    if (payment) {
+      openCheckout()
+      return
+    }
     if (!kind) throw new Error('unavailable')
     installs.value += 1
     if (target === 'library') added.value = true
@@ -67,6 +97,23 @@ async function install(target: 'canvas' | 'library') {
   }
 }
 
+const checkoutOpen = ref(false)
+function openCheckout() {
+  if (!userId.value) {
+    notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
+    return
+  }
+  checkoutOpen.value = true
+}
+
+/** Settled: put it straight on the canvas. Nobody pays for a dashboard and then
+ *  goes looking for the button that opens it. */
+async function onPurchased() {
+  unlockedHere.value = true
+  if (rootId.value) entitlements.markPaid(rootId.value)
+  await install('canvas')
+}
+
 const historyOpen = ref(false)
 </script>
 
@@ -82,7 +129,7 @@ const historyOpen = ref(false)
           {{ preview.title || t(`marketplace.kinds.${props.kind}`) }}
         </p>
         <p class="text-[11px] text-dimmed">
-          {{ t(`marketplace.kinds.${props.kind}`) }} · {{ contents }}<template v-if="installs"> · {{ t('community.artifact.installs', { n: installs }) }}</template>
+          {{ t(`marketplace.kinds.${props.kind}`) }} · {{ contents }}<template v-if="installs"> · {{ t('community.artifact.installs', { n: installs }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(priceUsdc) : t('marketplace.owned') }}</span></template>
         </p>
       </div>
       <div class="flex shrink-0 items-center gap-1">
@@ -96,27 +143,39 @@ const historyOpen = ref(false)
           :title="t('marketplace.history.open')"
           @click="historyOpen = true"
         />
+        <!-- Priced and unpaid: Buy replaces both install actions. -->
         <UButton
-          icon="i-lucide-layout-dashboard"
-          color="neutral"
-          variant="ghost"
+          v-if="locked"
+          :label="t('marketplace.buyFor', { price: formatUsdc(priceUsdc) })"
+          icon="i-lucide-coins"
+          color="primary"
           size="3xs"
-          :loading="busy === 'canvas'"
-          :disabled="!assetId || !!busy"
-          :aria-label="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
-          :title="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
-          @click="install('canvas')"
+          :disabled="!assetId"
+          @click="openCheckout"
         />
-        <UButton
-          :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
-          :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
-          :color="added ? 'neutral' : 'primary'"
-          :variant="added ? 'subtle' : 'soft'"
-          size="3xs"
-          :loading="busy === 'library'"
-          :disabled="!assetId || added || !!busy"
-          @click="install('library')"
-        />
+        <template v-else>
+          <UButton
+            icon="i-lucide-layout-dashboard"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :loading="busy === 'canvas'"
+            :disabled="!assetId || !!busy"
+            :aria-label="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
+            :title="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
+            @click="install('canvas')"
+          />
+          <UButton
+            :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
+            :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+            :color="added ? 'neutral' : 'primary'"
+            :variant="added ? 'subtle' : 'soft'"
+            size="3xs"
+            :loading="busy === 'library'"
+            :disabled="!assetId || added || !!busy"
+            @click="install('library')"
+          />
+        </template>
       </div>
     </div>
 
@@ -144,6 +203,18 @@ const historyOpen = ref(false)
       :asset-id="assetId"
       :kind="props.kind"
       :current-asset-id="assetId"
+    />
+
+    <!-- Mounted only for priced listings, so an ordinary card carries no dialog. -->
+    <MarketplaceCheckoutModal
+      v-if="priced && assetId"
+      v-model:open="checkoutOpen"
+      :asset-id="assetId"
+      :kind="props.kind"
+      :title="preview?.title ?? ''"
+      :seller="props.seller ?? ''"
+      :price-usdc="priceUsdc"
+      @purchased="onPurchased"
     />
   </div>
 </template>

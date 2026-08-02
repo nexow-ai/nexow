@@ -27,8 +27,10 @@ describe('MarketplacePanel', () => {
     const { marketplaceOpen } = useMarketplacePanel()
     marketplaceOpen.value = true
     const wrapper = await mount()
-    // Width is an inline style (resizable panels), not a fixed Tailwind class.
-    expect(wrapper.find('aside').attributes('style')).toContain('width: 360px')
+    // Width is an inline style (resizable panels), not a fixed Tailwind class. The
+    // default is two card columns wide — the shelf is a mosaic, and a panel that
+    // opens one column wide is a list until somebody drags it.
+    expect(wrapper.find('aside').attributes('style')).toContain('width: 420px')
     expect(wrapper.text()).toContain('Marketplace')
     expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(true)
   })

@@ -128,8 +128,9 @@ describe('CommunityYouTab', () => {
     for (const label of ['Posts', 'Widgets', 'Activity', 'Boards', 'Replies', 'Likes']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
-    // …then the three surfaces that have no public equivalent.
-    for (const label of ['Inbox', 'Requests', 'Saved']) {
+    // …then the owner surfaces that have no public equivalent. Badges is one of
+    // them by necessity: reputation is computed from data only the owner can read.
+    for (const label of ['Inbox', 'Requests', 'Saved', 'Badges']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     // The merged-activity filter row is gone — Posts/Replies/Likes are tabs now.
@@ -140,9 +141,26 @@ describe('CommunityYouTab', () => {
     expect(wrapper.text()).toContain('Your public feed is empty')
 
     // The reputation strip still sits under the hero (spans supabase mocks + an
-    // IndexedDB library read — poll).
-    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(true))
+    // IndexedDB library read — poll). Its chrome opens the Badges tab of this same
+    // surface, so it is labelled for that rather than for the Account panel.
+    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
     expect(wrapper.text()).toContain('pts')
+  })
+
+  it('opens the badges wall from the strip, without leaving Community', async () => {
+    signIn()
+    const wrapper = await mountYouTab()
+
+    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
+    await wrapper.find('button[aria-label="Open your badges"]').trigger('click')
+    await nextTick()
+
+    // The trophy case takes over the tab body: the wall's own chrome plus the
+    // badges themselves. The feed is gone, so nothing navigated away — the
+    // section opened right here.
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Storyteller'))
+    expect(wrapper.find('input[aria-label="Search badges"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Your public feed is empty')
   })
 
   it('lists the owner boards under the Boards tab, private ones included', async () => {

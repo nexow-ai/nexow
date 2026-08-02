@@ -8,6 +8,7 @@
 // Messages and notifications live in the floating dock popups. Per-action auth:
 // reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
+import { contactTagLabel } from '~/utils/community/contactTags'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
@@ -228,6 +229,11 @@ const tabItems = computed(() => [
 
 const emptyText = computed(() => {
   if (feed.tag.value) return t('community.feed.emptyTag')
+  if (feed.contactTag.value) {
+    return t('community.contactTags.emptyFeed', {
+      tag: contactTagLabel(feed.contactTag.value, t)
+    })
+  }
   if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
@@ -235,6 +241,11 @@ const emptyText = computed(() => {
   if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
   return t('community.feed.emptyDiscover')
 })
+
+function onContactTagChange(next: string | null) {
+  exploreFocus.value = null
+  void feed.setContactTag(next)
+}
 
 function onFilterChange(next: FeedView) {
   view.value = next
@@ -434,6 +445,12 @@ watch(
           <!-- Feed scope: everyone / contacts / following (signed-in only), on
                top of whatever content view is selected below. -->
           <CommunityFeedScope v-if="auth.isAuthenticated.value" v-model="scope" />
+          <!-- Contacts scope only: narrow to Friends / Family / Work / … -->
+          <CommunityContactTagFilter
+            v-if="auth.isAuthenticated.value && scope === 'contacts'"
+            :model-value="feed.contactTag.value"
+            @update:model-value="onContactTagChange"
+          />
           <CommunityFeedFilters
             :model-value="view"
             widgets-link-out

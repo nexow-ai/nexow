@@ -16,8 +16,17 @@ const props = withDefaults(
     generating?: boolean
     /** Incremental module source as write_widget streams in. */
     streamedCode?: string
+    /**
+     * This copy came from a version published COMPILED, so it may be read and run but
+     * not changed (see ~/widgets/compiled).
+     *
+     * The save actions are hidden rather than shown-and-disabled, and a line says why:
+     * the store refuses these writes anyway, so leaving the buttons up would offer an
+     * action that silently does nothing — the worst of the three options.
+     */
+    readOnly?: boolean
   }>(),
-  { generating: false, streamedCode: '' }
+  { generating: false, streamedCode: '', readOnly: false }
 )
 
 const emit = defineEmits<{
@@ -47,7 +56,14 @@ const starterDoc = computed(() =>
       :initial-doc="starterDoc"
       @update:model-value="emit('update:modelValue', $event)"
     />
-    <div v-if="!generating && isModified" class="flex shrink-0 items-center gap-2">
+    <p
+      v-if="readOnly"
+      class="flex shrink-0 items-start gap-1.5 rounded-lg border border-default p-2 text-[11px] leading-4 text-muted"
+    >
+      <UIcon name="i-lucide-package" class="mt-px size-3.5 shrink-0" />
+      {{ $t('widget.code.compiledReadOnly') }}
+    </p>
+    <div v-else-if="!generating && isModified" class="flex shrink-0 items-center gap-2">
       <UButton
         size="xs"
         color="neutral"

@@ -2,10 +2,37 @@
 // account-switcher card stats. Keep query lists here so badge stats don't drift.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ReputationStats } from '~/utils/reputation'
+import { CONTACT_TAGS } from '~/utils/community/contactTags'
+import { contactTagStatKey, type ContactTagStats, type ReputationStats } from '~/utils/reputation'
 import { getLibrary, isDraftEntry } from '~/widgets/db'
 
 const MS_PER_DAY = 86_400_000
+
+/** Plenty for a real address book, and a bound on a query with no count head:
+ *  per-tag totals need the rows themselves, not just how many there are. */
+const CONTACT_TAG_ROW_CAP = 2000
+
+/**
+ * Per-tag totals plus how many distinct tags were used at all.
+ *
+ * Every registry tag gets a key even at zero, so a badge reads 0 rather than
+ * undefined. `kinds` counts DISTINCT slugs including any the registry doesn't
+ * know — the medal is for breadth of use, and an unrecognised tag the owner
+ * applied is still a tag they used.
+ */
+function tallyContactTags(rows: Array<{ tag: string }>): ContactTagStats & { tagKindsUsed: number } {
+  const counts = {} as ContactTagStats
+  for (const tag of CONTACT_TAGS) counts[contactTagStatKey(tag)] = 0
+
+  const kinds = new Set<string>()
+  for (const row of rows) {
+    if (!row?.tag) continue
+    kinds.add(row.tag)
+    const key = `${row.tag}Tags` as keyof ContactTagStats
+    if (key in counts) counts[key] += 1
+  }
+  return { ...counts, tagKindsUsed: kinds.size }
+}
 
 /** UTC hour window that counts as "night owl" grinding (00:00–04:59). */
 function isNightOwlHour(iso: string | null | undefined): boolean {
@@ -34,6 +61,7 @@ export async function loadReputationStats(
     reactionsGiven,
     reportsFiled,
     dmThreads,
+    contactTags,
     library
   ] = await Promise.all([
     client.from('profile_posts').select('like_count, comment_count, created_at').eq('profile_id', userId).limit(1000),
@@ -48,6 +76,7 @@ export async function loadReputationStats(
     client.from('profile_post_reactions').select('post_id', { count: 'exact', head: true }).eq('profile_id', userId),
     client.from('community_reports').select('id', { count: 'exact', head: true }).eq('reporter_id', userId),
     client.from('dm_conversations').select('id', { count: 'exact', head: true }).or(`profile_a.eq.${userId},profile_b.eq.${userId}`),
+    client.from('profile_contact_tags').select('tag').eq('owner_id', userId).limit(CONTACT_TAG_ROW_CAP),
     getLibrary()
   ])
 
@@ -56,6 +85,7 @@ export async function loadReputationStats(
   const createdMs = createdAt ? Date.parse(createdAt) : Number.NaN
 
   return {
+    ...tallyContactTags((contactTags.data ?? []) as Array<{ tag: string }>),
     posts: postRows.length,
     likesReceived: postRows.reduce((sum, row) => sum + (row.like_count ?? 0), 0),
     commentsReceived: postRows.reduce((sum, row) => sum + (row.comment_count ?? 0), 0),

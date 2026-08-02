@@ -11,6 +11,7 @@
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { computed, ref } from 'vue'
+import { useContactTags } from '~/composables/community/useContactTags'
 import type { Database } from '~/types/database.types'
 
 export interface RelationPerson {
@@ -49,6 +50,10 @@ const totalUnread = computed(() =>
 export function useCommunityContacts() {
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
+  // Contact tags are purged server-side by a trigger the moment a mutual follow
+  // breaks (see 0105). The local map is dropped in step so the chips go with the
+  // contact even on a surface that never opened a realtime channel.
+  const contactTags = useContactTags()
 
   /** Fetch profile rows for `ids` and resolve both follow directions vs. the
    *  viewer in one round of queries, keyed by id for order-preserving mapping. */
@@ -172,6 +177,7 @@ export function useCommunityContacts() {
     if (error) return { error: 'failed' }
     contacts.value = contacts.value.filter((p) => p.id !== person.id)
     following.value = following.value.filter((p) => p.id !== person.id)
+    contactTags.forget(person.id)
     return {}
   }
 
@@ -192,6 +198,7 @@ export function useCommunityContacts() {
     if (!blocked.value.some((p) => p.id === person.id)) {
       blocked.value = [{ ...person, followedByViewer: false, followsViewer: false }, ...blocked.value]
     }
+    contactTags.forget(person.id)
     return {}
   }
 

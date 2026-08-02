@@ -226,6 +226,7 @@ function onCancelCode() {
               :is-modified="isModified"
               :generating="generating"
               :streamed-code="streamedCode"
+              :read-only="versions.readOnly.value"
               @save="onSaveCode"
               @update-current="onUpdateCurrent"
               @cancel="onCancelCode"

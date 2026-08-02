@@ -93,4 +93,41 @@ describe('useLibraryLayout', () => {
     await nextTick()
     expect(p.nestedGridClass()).toBe('flex flex-col gap-1')
   })
+
+  // The thresholds are picked to keep a tile at roughly 180–220px wide at every
+  // column count, so an off-by-one here is a visibly broken grid rather than a
+  // style nit. Pin both sides of each step.
+  it('switches column count exactly at each threshold', async () => {
+    const p = await mountLayout()
+
+    for (const [width, expected] of [
+      [419, 1],
+      [420, 2],
+      [639, 2],
+      [640, 3],
+      [879, 3],
+      [880, 4],
+      [960, 4]
+    ] as const) {
+      p.setWidth(width)
+      await nextTick()
+      expect(p.cols(), `${width}px`).toBe(expected)
+    }
+  })
+
+  // On a phone the panel is a full-viewport overlay, so it can be wider than any
+  // desktop column — the layout has to follow the real width, not the stored one.
+  it('follows the viewport width on small screens', async () => {
+    const p = await mountLayout()
+    p.setWidth(320)
+    useState('nexow-panels-small-screen').value = true
+    useState('nexow-panels-viewport-w').value = 430
+    await nextTick()
+
+    expect(p.cols()).toBe(2)
+    expect(p.layout()).toBe('tile')
+
+    // Restore, so a later file in this worker doesn't inherit a phone viewport.
+    useState('nexow-panels-small-screen').value = false
+  })
 })

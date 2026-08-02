@@ -91,7 +91,9 @@ describe('CommunityLinkTile — a link with no embed', () => {
       item: item({ meta: meta({ provider: 'tiktok', authorName: '@dancer' }) })
     })
     expect(wrapper.text()).toContain('@dancer')
-    expect(wrapper.find('span[name="i-lucide-music"]').exists()).toBe(true)
+    // The source is identified by its brand mark (an inlined svg), not by the
+    // generic lucide glyph the tile used before LinkProviderLogo existed.
+    expect(wrapper.find('svg[viewBox="0 0 24 24"] path').exists()).toBe(true)
   })
 
   it('names the provider when there is no author', async () => {

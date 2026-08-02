@@ -53,7 +53,47 @@ export interface WidgetArtifact {
    * token spend, reasoning traces and the streaming transients never travel.
    */
   chat?: PublishedChatMessage[]
+  /**
+   * Which marketplace listing this artifact announces, and whether what arrived is
+   * the LOCKED preview rather than the widget (migration 0104).
+   *
+   * These survive `sanitize_widget_artifact`, which is what lets a community feed
+   * card install through the gated `marketplace_asset_install` RPC — counting the
+   * install, stamping provenance, and refusing a listing the viewer hasn't paid for
+   * — instead of falling back to the legacy post-import path that did none of the
+   * three. A locked artifact's `versions` array is empty by construction: the code
+   * is not there to run, which is the paywall rather than a rendering decision.
+   *
+   * Never authoritative. `assetId` addresses an RPC that re-checks entitlement, and
+   * `priceUsdc` is a label — checkout is quoted by the server.
+   */
+  assetId?: string
+  rootId?: string
+  locked?: boolean
+  priceUsdc?: number
 }
+
+/**
+ * How much of a widget travels with it — the author's answer to "what am I actually
+ * handing over?".
+ *
+ * The three named shapes below are what the publish dialog offers; `WidgetPublishScope`
+ * is the wire form they compile down to, kept as independent switches because that is
+ * what the payload has always carried and what the server sanitizer echoes.
+ *
+ *   public    the whole thing: every version's code AND the build conversation, so a
+ *             remixer inherits the road to the widget and everyone who walked it.
+ *   private   the code only — one version or every version — with nothing anyone typed.
+ *   compiled  ONE runnable version, no source rail, no conversation, and marked
+ *             not-modifiable: an embeddable program you can install and use, not a
+ *             starting point you can take apart.
+ *
+ * `compiled` is a disclosure floor, not a DRM claim. Code that runs in a browser can be
+ * read by whoever runs it; what this guarantees is that the build history and the words
+ * behind it were never published, and that the app itself will not offer to edit, re-chat
+ * or re-version the copy. Say that plainly rather than implying secrecy that does not exist.
+ */
+export type WidgetPublishVisibility = 'public' | 'private' | 'compiled'
 
 /** The author's answer to "how much of this goes with it?". */
 export interface WidgetPublishScope {
@@ -63,6 +103,15 @@ export interface WidgetPublishScope {
   /** Publish the conversation — and, with it, the prompt on each version. The two
    *  are the same disclosure: a prompt IS what the author typed. */
   chat: boolean
+  /**
+   * The copy is a finished program, not a source: exactly one version travels, and the
+   * installed widget is marked read-only so the app offers no editor, no build chat and
+   * no version rail against it.
+   *
+   * Absent (the default) on everything published before the choice existed, which reads
+   * as not-compiled — i.e. nothing about an existing payload changes.
+   */
+  compiled?: boolean
 }
 
 /** One turn of a published build conversation. */
@@ -73,13 +122,34 @@ export interface PublishedChatMessage {
   at?: number
   /** The version this turn produced, so the transcript lines up with the code. */
   versionId?: string
+  /**
+   * WHO said it — the profile id, the username as it was, and an avatar to render.
+   *
+   * A published thread is not single-author for long: it is installed, added to, and
+   * republished as a remix, and the whole point of shipping the conversation is that
+   * the next reader can see the argument that produced the code. Without a per-turn
+   * author, that merged transcript collapses into one anonymous voice and credits every
+   * word to whoever forked it last.
+   *
+   * Absent on turns typed signed-out / in privacy mode, and on everything published
+   * before this existed. `username` is also the profile link (/<username>).
+   */
+  authorId?: string
+  authorUsername?: string
+  authorAvatarUrl?: string
 }
 
 export type PostArtifact = WidgetArtifact
 export type ProfileFeedMedia = Database['public']['Tables']['profile_post_media']['Row']
 export type ProfileFeedPostRow = Database['public']['Tables']['profile_posts']['Row']
-export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact'> & {
+// `feed_listed` (0104) says whether a post is ADVERTISED in the discover feed —
+// a listing-backing post for a bot or a withdrawn asset is not. Profile surfaces
+// select their own column list and mostly don't ask for it, so it is optional here
+// rather than required: the flag governs one query's WHERE clause, not what a post
+// card can render.
+export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact' | 'feed_listed'> & {
   artifact: unknown | null
+  feed_listed?: boolean
   media: ProfileFeedMedia[]
 }
 

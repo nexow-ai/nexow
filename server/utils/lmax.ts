@@ -42,7 +42,32 @@ interface CachedToken {
   at: number
 }
 const TOKEN_TTL_MS = 4 * 60_000
+/** Bounded so a long-lived worker can't accumulate one entry per key it ever saw. */
+const TOKEN_CACHE_MAX = 500
 const tokenCache = new Map<string, CachedToken>()
+
+/**
+ * The cache key MUST bind the secret, not just the account.
+ *
+ * /api/connections/lmax is unauthenticated by design, and `client_key_id` is an
+ * account identifier rather than a secret. Keyed on `${host}|${clientKeyId}`
+ * alone, anyone who knew a victim's key id could — within the TTL of the
+ * victim's own request — POST any non-blank secret and have it served the
+ * cached token, executing against the victim's account with no signature ever
+ * checked. Hashing the secret in means a wrong secret simply misses the cache
+ * and has to survive /v1/authenticate like any other first request.
+ */
+function tokenCacheKey(host: string, clientKeyId: string, secretB64: string): string {
+  const digest = createHmac('sha256', 'lmax-token-cache').update(secretB64).digest('base64')
+  return `${host}|${clientKeyId}|${digest}`
+}
+
+/** Drop the oldest entries once the map outgrows its cap. */
+function evictOldestTokens(): void {
+  if (tokenCache.size <= TOKEN_CACHE_MAX) return
+  const byAge = [...tokenCache.entries()].sort((a, b) => a[1].at - b[1].at)
+  for (const [key] of byAge.slice(0, tokenCache.size - TOKEN_CACHE_MAX)) tokenCache.delete(key)
+}
 
 async function authenticate(host: string, clientKeyId: string, secretB64: string): Promise<string> {
   const timestamp = new Date().toISOString() // YYYY-MM-DDTHH:MM:SS.mmmZ
@@ -57,11 +82,12 @@ async function authenticate(host: string, clientKeyId: string, secretB64: string
 }
 
 async function tokenFor(host: string, clientKeyId: string, secretB64: string, force = false): Promise<string> {
-  const key = `${host}|${clientKeyId}`
+  const key = tokenCacheKey(host, clientKeyId, secretB64)
   const hit = tokenCache.get(key)
   if (!force && hit && Date.now() - hit.at < TOKEN_TTL_MS) return hit.token
   const token = await authenticate(host, clientKeyId, secretB64)
   tokenCache.set(key, { token, at: Date.now() })
+  evictOldestTokens()
   return token
 }
 

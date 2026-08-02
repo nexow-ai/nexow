@@ -4,6 +4,7 @@
 // invoker over public SELECT policies); every interaction — like, reaction,
 // comment, follow, report — stays auth-gated and opens the signup modal.
 import { notify } from '~/utils/notify'
+import { contactTagLabel } from '~/utils/community/contactTags'
 import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
@@ -35,6 +36,11 @@ const scope = ref<FeedScope>('discover')
 
 const emptyText = computed(() => {
   if (searchActive.value) return t('community.search.empty')
+  if (feed.contactTag.value) {
+    return t('community.contactTags.emptyFeed', {
+      tag: contactTagLabel(feed.contactTag.value, t)
+    })
+  }
   if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
@@ -48,6 +54,11 @@ const emptyText = computed(() => {
 const view = ref<FeedView>('explore')
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
+
+function onContactTagChange(next: string | null) {
+  exploreFocus.value = null
+  void feed.setContactTag(next)
+}
 
 function onFilterChange(next: FeedView) {
   view.value = next
@@ -196,6 +207,11 @@ useHead(() => ({
             v-if="auth.isAuthenticated.value && !searchActive"
             v-model="scope"
             class="pb-1"
+          />
+          <CommunityContactTagFilter
+            v-if="auth.isAuthenticated.value && !searchActive && scope === 'contacts'"
+            :model-value="feed.contactTag.value"
+            @update:model-value="onContactTagChange"
           />
           <CommunityFeedFilters
             v-if="!searchActive"

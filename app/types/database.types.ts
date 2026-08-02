@@ -100,6 +100,10 @@ export interface Database {
           like_count: number
           comment_count: number
           install_count: number
+          /** False for listing-backing posts that must not be advertised in the
+           *  discover feed (bots/agents/themes, withdrawn listings). They stay
+           *  readable, likeable and commentable on the listing itself. */
+          feed_listed: boolean
           pinned_at: string | null
           created_at: string
           updated_at: string
@@ -114,6 +118,7 @@ export interface Database {
           like_count?: number
           comment_count?: number
           install_count?: number
+          feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
@@ -128,6 +133,7 @@ export interface Database {
           like_count?: number
           comment_count?: number
           install_count?: number
+          feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
@@ -700,7 +706,13 @@ export interface Database {
           last_run_at: string | null
           last_status: string | null
           last_error: string | null
+          last_ok_at: string | null
           next_run_at: string
+          lease_until: string | null
+          attempts: number
+          consecutive_failures: number
+          pause_reason: string | null
+          paused_at: string | null
           created_at: string
           updated_at: string
         }
@@ -723,7 +735,13 @@ export interface Database {
           last_run_at?: string | null
           last_status?: string | null
           last_error?: string | null
+          last_ok_at?: string | null
           next_run_at?: string
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          pause_reason?: string | null
+          paused_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -746,7 +764,13 @@ export interface Database {
           last_run_at?: string | null
           last_status?: string | null
           last_error?: string | null
+          last_ok_at?: string | null
           next_run_at?: string
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          pause_reason?: string | null
+          paused_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1286,6 +1310,27 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_contact_tags: {
+        Row: {
+          owner_id: string
+          contact_id: string
+          tag: string
+          created_at: string
+        }
+        Insert: {
+          owner_id: string
+          contact_id: string
+          tag: string
+          created_at?: string
+        }
+        Update: {
+          owner_id?: string
+          contact_id?: string
+          tag?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_blocks: {
         Row: {
           blocker_id: string
@@ -1535,6 +1580,9 @@ export interface Database {
           kind_of: string
           /** For 'forked'/'installed': whose work it was. */
           origin_username: string
+          /** For 'forked': the lineage that was forked, so an open catalogue can
+           *  bump the source listing's fork counter live. */
+          origin_lineage_id: string | null
           created_at: string
         }
         Insert: {
@@ -1547,6 +1595,7 @@ export interface Database {
           title?: string
           kind_of?: string
           origin_username?: string
+          origin_lineage_id?: string | null
           created_at?: string
         }
         Update: {
@@ -1559,6 +1608,7 @@ export interface Database {
           title?: string
           kind_of?: string
           origin_username?: string
+          origin_lineage_id?: string | null
           created_at?: string
         }
         Relationships: []
@@ -1589,7 +1639,7 @@ export interface Database {
           published_at: string
           price_usdc: number
           seller_wallet: string
-          /** The widget lineage this listing publishes (0099) — indexed, so forks are
+          /** The widget lineage this listing publishes (0103) — indexed, so forks are
            *  a lookup rather than a jsonb scan. Null for kinds with no widget lineage. */
           lineage_id: string | null
           forked_from_lineage_id: string | null
@@ -1677,6 +1727,38 @@ export interface Database {
           failure?: string | null
           paid_at?: string | null
         }
+        Relationships: []
+      }
+      // The legs of one payment (0111): the seller's remainder plus one row per
+      // upstream author owed a royalty. Written by create_marketplace_order and read
+      // back by the verifier — never inserted or amended from a client, because a
+      // buyer who could describe their own split could cancel a royalty by omitting it.
+      marketplace_order_payouts: {
+        Row: {
+          id: string
+          order_id: string
+          kind: string
+          recipient_id: string | null
+          recipient_username: string
+          recipient_wallet: string
+          amount_usdc: number
+          bps: number
+          depth: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          order_id: string
+          kind: string
+          recipient_id?: string | null
+          recipient_username?: string
+          recipient_wallet: string
+          amount_usdc: number
+          bps?: number
+          depth?: number
+          created_at?: string
+        }
+        Update: Record<string, never>
         Relationships: []
       }
       // Settings → Devices (0086). Owner-readable, service-role-written: every
@@ -1981,6 +2063,7 @@ export interface Database {
           p_kind?: string | null
           p_media_type?: string | null
           p_tag?: string | null
+          p_contact_tag?: string | null
         }
         Returns: {
           id: string
@@ -2147,6 +2230,9 @@ export interface Database {
           p_seller_wallet?: string | null
           p_media?: Json
           p_subcategory?: string
+          /** Basis points (0-3000) this author collects on sales of listings descended
+           *  from this one. Clamped server-side; frozen once published. */
+          p_royalty_bps?: number
         }
         Returns: {
           asset_id: string
@@ -2180,6 +2266,10 @@ export interface Database {
           tags: Json
           connectors: Json
           install_count: number
+          view_count: number
+          fork_count: number
+          like_count: number
+          comment_count: number
           published_at: string
           author_id: string | null
           author_username: string | null
@@ -2188,6 +2278,7 @@ export interface Database {
           origin_author_username: string
           is_remake: boolean
           lineage_size: number
+          lineage_id: string | null
           preview: Json
           post_id: string | null
           price_usdc: number
@@ -2260,8 +2351,33 @@ export interface Database {
           unlisted: boolean
           published_at: string
           sales_count: number
+          /** The seller's OWN take — less than the sale price whenever the sale owed a
+           *  royalty upstream (0111). */
           earned_usdc: number
+          royalty_bps: number
         }[]
+      }
+      /** Settled royalty income for the caller: sales of OTHER people's remakes of
+       *  their work. Capped at 200 rows — use marketplace_royalties_total for a sum. */
+      marketplace_royalties_earned: {
+        Args: Record<string, never>
+        Returns: {
+          order_id: string
+          asset_id: string
+          title: string
+          kind: string
+          amount_usdc: number
+          bps: number
+          depth: number
+          buyer_id: string
+          seller_username: string
+          paid_at: string | null
+          tx_signature: string | null
+        }[]
+      }
+      marketplace_royalties_total: {
+        Args: Record<string, never>
+        Returns: number
       }
       marketplace_my_purchases: {
         Args: Record<string, never>
@@ -2308,7 +2424,7 @@ export interface Database {
         Args: { p_asset_id: string }
         Returns: Json
       }
-      /** Idempotent per viewer; returns the resulting total (0099). */
+      /** Idempotent per viewer; returns the resulting total (0103). */
       record_asset_view: {
         Args: { p_asset_id: string; p_viewer_key?: string | null }
         Returns: number

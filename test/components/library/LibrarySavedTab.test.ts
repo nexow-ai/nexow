@@ -1,0 +1,605 @@
+// The Library tab: persisted widget entries. This list AUTO-FILLS — every closed
+// non-empty widget lands here — so it is the one tab that has to survive being
+// large, which is where its search / sort / category / bulk-select kit comes from.
+//
+// The two things that would quietly do the wrong thing:
+//
+//   * A DRAFT HAS NO CODE. It is a conversation archived mid-build, so it is
+//     RESUMED, not copied, and it cannot be published at all — a published draft
+//     would install as a widget that renders nothing.
+//   * PUBLISH PROJECTS THE ENTRY THROUGH THE AUTHOR'S SCOPE. What isn't ticked in
+//     the dialog must never reach the payload; the versions and the build
+//     conversation are opt-in.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import LibrarySavedTab from '~/components/library/LibrarySavedTab.vue'
+
+const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoisted(() => ({
+  notify: vi.fn(),
+  stampLibraryEntryOrigin: vi.fn(async () => {}),
+  publishWidgetArtifact: vi.fn((artifact: unknown) => artifact),
+  store: {
+    library: [] as unknown[],
+    account: true,
+    mine: false,
+    publishResult: { assetId: 'a1', version: 2 } as unknown,
+    publishError: null as string | null,
+    addWidget: vi.fn(),
+    deployFromLibrary: vi.fn(),
+    loadLibrary: vi.fn(async () => {}),
+    renameLibrary: vi.fn(),
+    removeFromLibrary: vi.fn(async () => {}),
+    startDrag: vi.fn(),
+    endLibraryDrag: vi.fn(),
+    publish: vi.fn(async () => ({ result: store.publishResult, error: store.publishError })),
+    originFromPublish: vi.fn(() => ({ kind: 'widget', assetId: 'a1', version: 2 })),
+    openAuth: vi.fn()
+  }
+}))
+
+vi.mock('~/utils/notify', () => ({ notify }))
+vi.mock('~/utils/community/widgetArtifact', () => ({ publishWidgetArtifact }))
+vi.mock('~/widgets/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/widgets/db')>()),
+  stampLibraryEntryOrigin
+}))
+
+mockNuxtImport('useDashboards', () => () => ({
+  activeDashboard: ref({ id: 'd1' }),
+  addWidget: store.addWidget,
+  deployFromLibrary: store.deployFromLibrary
+}))
+mockNuxtImport('useWidgetLibrary', () => () => ({
+  library: ref(store.library),
+  loadLibrary: store.loadLibrary,
+  renameLibrary: store.renameLibrary,
+  removeFromLibrary: store.removeFromLibrary
+}))
+mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => null, isFresh: () => false }))
+mockNuxtImport('useWidgetDnD', () => () => ({ startDrag: store.startDrag, endLibraryDrag: store.endLibraryDrag }))
+mockNuxtImport('useAssetPublish', () => () => ({
+  publish: store.publish,
+  publishing: ref(false),
+  originFromPublish: store.originFromPublish
+}))
+mockNuxtImport('useShareDialog', () => () => ({
+  savedWallet: ref(null),
+  requireAccount: () => store.account,
+  originIsMine: () => store.mine,
+  username: ref('ada')
+}))
+mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
+
+const HOUR = 3_600_000
+
+function entry(over: Record<string, unknown> = {}) {
+  return {
+    id: 'e1',
+    title: 'BTC chart',
+    versions: [{ id: 'v1', code: 'export function render(){}' }],
+    activeVersionId: 'v1',
+    updatedAt: Date.now() - HOUR,
+    createdAt: Date.now() - 2 * HOUR,
+    ...over
+  }
+}
+
+/** Archived mid-conversation: chat but no built version. */
+function draft(over: Record<string, unknown> = {}) {
+  return entry({ id: 'draft1', title: 'Half-built', versions: [], activeVersionId: null, chat: [{ role: 'user', content: 'a chart' }], ...over })
+}
+
+const META = {
+  description: 'd',
+  category: 'trading',
+  subcategory: '',
+  tags: ['x'],
+  body: '',
+  shareToFeed: false,
+  priceUsdc: 0,
+  sellerWallet: null,
+  media: [],
+  scope: { versions: 'head', chat: false }
+}
+
+beforeEach(() => {
+  store.library = [entry()]
+  store.account = true
+  store.mine = false
+  store.publishResult = { assetId: 'a1', version: 2 }
+  store.publishError = null
+  publishWidgetArtifact.mockImplementation((artifact: unknown) => artifact)
+  localStorage.clear()
+  vi.clearAllMocks()
+})
+
+const mount = () => mountSuspended(LibrarySavedTab)
+const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ name: 'LibraryRow' })
+const titles = (w: Awaited<ReturnType<typeof mount>>) => rows(w).map(r => r.props('title'))
+const share = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'MarketplaceShareAssetModal' })
+
+describe('LibrarySavedTab', () => {
+  describe('with an empty library', () => {
+    it('welcomes instead of showing an empty toolbar', async () => {
+      store.library = []
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Your widget library')
+      expect(wrapper.find('input').exists()).toBe(false)
+    })
+
+    it('adds a widget to the active screen', async () => {
+      store.library = []
+      const wrapper = await mount()
+      await wrapper.findAll('button').find(b => b.text().includes('Add widget'))!.trigger('click')
+
+      expect(store.addWidget).toHaveBeenCalledWith('d1')
+    })
+  })
+
+  describe('searching', () => {
+    beforeEach(() => {
+      store.library = [
+        entry({ id: 'a', title: 'BTC chart', meta: { description: 'candles', tags: ['crypto'] } }),
+        entry({ id: 'b', title: 'Order book', meta: { description: 'depth', tags: ['trading'] } })
+      ]
+    })
+
+    it('matches on the title', async () => {
+      const wrapper = await mount()
+      await wrapper.find('input').setValue('order')
+
+      expect(titles(wrapper)).toEqual(['Order book'])
+    })
+
+    it('matches on the description and the tags too', async () => {
+      const wrapper = await mount()
+
+      await wrapper.find('input').setValue('candles')
+      expect(titles(wrapper)).toEqual(['BTC chart'])
+
+      await wrapper.find('input').setValue('trading')
+      expect(titles(wrapper)).toEqual(['Order book'])
+    })
+
+    // Typing "grafico" should still find "Gráfico" — a search that respected
+    // accents would look broken to anyone typing without a compose key.
+    it('ignores accents and case', async () => {
+      store.library = [entry({ title: 'Gráfico BTC' })]
+      const wrapper = await mount()
+      await wrapper.find('input').setValue('GRAFICO')
+
+      expect(titles(wrapper)).toEqual(['Gráfico BTC'])
+    })
+
+    it('says so when nothing matches', async () => {
+      const wrapper = await mount()
+      await wrapper.find('input').setValue('nothing here')
+
+      expect(wrapper.text()).toContain('No saved widget matches your search.')
+      expect(rows(wrapper)).toHaveLength(0)
+    })
+  })
+
+  describe('sorting', () => {
+    beforeEach(() => {
+      store.library = [
+        entry({ id: 'a', title: 'Zebra', updatedAt: Date.now() - 5 * HOUR, versions: [{ id: 'v1', code: 'c' }, { id: 'v2', code: 'c' }] }),
+        entry({ id: 'b', title: 'Alpha', updatedAt: Date.now() - HOUR, versions: [{ id: 'v1', code: 'c' }] })
+      ]
+    })
+
+    // "What was I just working on" is the question this list is usually asked.
+    it('defaults to most recently edited first', async () => {
+      const wrapper = await mount()
+
+      expect(titles(wrapper)).toEqual(['Alpha', 'Zebra'])
+    })
+
+    it('sorts by name', async () => {
+      const wrapper = await mount()
+      wrapper.findComponent({ name: 'USelect' }).vm.$emit('update:modelValue', 'name')
+      await wrapper.vm.$nextTick()
+
+      expect(titles(wrapper)).toEqual(['Alpha', 'Zebra'])
+    })
+
+    it('sorts by version count, deepest first', async () => {
+      const wrapper = await mount()
+      wrapper.findComponent({ name: 'USelect' }).vm.$emit('update:modelValue', 'versions')
+      await wrapper.vm.$nextTick()
+
+      expect(titles(wrapper)).toEqual(['Zebra', 'Alpha'])
+    })
+
+    // The sort is a preference, not session state — it survives a reload.
+    it('remembers the sort across mounts', async () => {
+      const first = await mount()
+      first.findComponent({ name: 'USelect' }).vm.$emit('update:modelValue', 'name')
+      await first.vm.$nextTick()
+
+      expect(localStorage.getItem('nexow-library-sort')).toContain('name')
+    })
+  })
+
+  describe('category chips', () => {
+    // Chips that can only ever filter to nothing are noise.
+    it('offers no chips when nothing is categorised', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.findAll('button').some(b => b.text() === 'All')).toBe(false)
+    })
+
+    it('offers one chip per category actually present, sorted', async () => {
+      store.library = [
+        entry({ id: 'a', title: 'A', meta: { category: 'trading' } }),
+        entry({ id: 'b', title: 'B', meta: { category: 'markets' } }),
+        entry({ id: 'c', title: 'C', meta: { category: 'trading' } }),
+        entry({ id: 'd', title: 'D' })
+      ]
+      const wrapper = await mount()
+      const chips = wrapper.findAll('button.rounded-full').map(b => b.text())
+
+      expect(chips[0]).toBe('All')
+      // One chip each for markets and trading — never a third for the entry with
+      // no category, and never a duplicate for the two trading entries.
+      expect(chips).toHaveLength(3)
+    })
+
+    it('filters to one category and back', async () => {
+      store.library = [
+        entry({ id: 'a', title: 'A', meta: { category: 'trading' } }),
+        entry({ id: 'b', title: 'B', meta: { category: 'markets' } })
+      ]
+      const wrapper = await mount()
+      const chip = wrapper.findAll('button.rounded-full')[1]!
+
+      await chip.trigger('click')
+      expect(titles(wrapper)).toEqual(['B'])
+
+      // Clicking the live chip again clears it, so the filter is its own escape.
+      await wrapper.findAll('button.rounded-full')[1]!.trigger('click')
+      expect(titles(wrapper)).toEqual(['A', 'B'])
+    })
+  })
+
+  describe('the edited stamp', () => {
+    it.each([
+      [30_000, 'edited just now'],
+      [5 * 60_000, 'edited 5m ago'],
+      [3 * HOUR, 'edited 3h ago'],
+      [3 * 24 * HOUR, 'edited 3d ago']
+    ])('renders %ims ago as "%s"', async (ago, expected) => {
+      store.library = [entry({ updatedAt: Date.now() - ago })]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('subtitle')).toBe(expected)
+    })
+
+    // Past a week a relative stamp stops meaning anything.
+    it('falls back to a date beyond a week', async () => {
+      const then = Date.now() - 30 * 24 * HOUR
+      store.library = [entry({ updatedAt: then })]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('subtitle')).toContain(new Date(then).toLocaleDateString())
+    })
+
+    it('falls back to the created time when never edited', async () => {
+      store.library = [entry({ updatedAt: undefined, createdAt: Date.now() - 2 * HOUR })]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('subtitle')).toBe('edited 2h ago')
+    })
+
+    it('shows nothing for an entry with no timestamps at all', async () => {
+      store.library = [entry({ updatedAt: undefined, createdAt: undefined })]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('subtitle')).toBe('')
+    })
+  })
+
+  describe('drafts', () => {
+    beforeEach(() => {
+      store.library = [draft()]
+    })
+
+    // Deploying a draft as a copy would put a codeless widget on the canvas, so
+    // the action is Resume — the same call, a different promise to the user.
+    it('offers Resume rather than Add copy', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.find('button[aria-label="Resume conversation on canvas"]').exists()).toBe(true)
+      expect(wrapper.find('button[aria-label="Add copy to canvas"]').exists()).toBe(false)
+    })
+
+    it('badges it as a draft', async () => {
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('badge')).toBe('Draft')
+    })
+
+    // There is no code to publish; the button would fail on submit.
+    it('cannot be published', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.find('button[aria-label="Publish to marketplace"]').exists()).toBe(false)
+    })
+
+    it('a built entry offers Add copy and Publish', async () => {
+      store.library = [entry()]
+      const wrapper = await mount()
+
+      expect(wrapper.find('button[aria-label="Add copy to canvas"]').exists()).toBe(true)
+      expect(wrapper.find('button[aria-label="Publish to marketplace"]').exists()).toBe(true)
+      expect(rows(wrapper)[0]!.props('badge')).toBeUndefined()
+    })
+  })
+
+  describe('entry actions', () => {
+    it('renames an entry', async () => {
+      const wrapper = await mount()
+
+      rows(wrapper)[0]!.vm.$emit('rename', 'Renamed')
+      expect(store.renameLibrary).toHaveBeenCalledWith('e1', 'Renamed')
+    })
+
+    it('deploys a copy onto the canvas', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Add copy to canvas"]').trigger('click')
+
+      expect(store.deployFromLibrary).toHaveBeenCalledWith(store.library[0])
+    })
+
+    it('drags an entry onto the canvas', async () => {
+      const wrapper = await mount()
+      const evt = { dataTransfer: {} }
+
+      rows(wrapper)[0]!.vm.$emit('dragstart', evt)
+      expect(store.startDrag).toHaveBeenCalledWith(evt, 'library', 'e1', 'BTC chart')
+    })
+
+    it('asks before deleting, naming the entry', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Delete saved widget"]').trigger('click')
+
+      const modal = wrapper.findAllComponents({ name: 'UiConfirmModal' })[0]!
+      expect(modal.props('open')).toBe(true)
+      expect(modal.props('description')).toContain('BTC chart')
+      expect(store.removeFromLibrary).not.toHaveBeenCalled()
+    })
+
+    it('deletes once confirmed', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Delete saved widget"]').trigger('click')
+      wrapper.findAllComponents({ name: 'UiConfirmModal' })[0]!.vm.$emit('confirm')
+
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('e1')
+    })
+  })
+
+  describe('selection mode', () => {
+    beforeEach(() => {
+      store.library = [entry({ id: 'a', title: 'A' }), entry({ id: 'b', title: 'B' })]
+    })
+
+    const enterSelect = (w: Awaited<ReturnType<typeof mount>>) =>
+      w.find('button[aria-label="Select widgets"]').trigger('click')
+
+    it('swaps the per-row actions for a checkbox', async () => {
+      const wrapper = await mount()
+      await enterSelect(wrapper)
+
+      expect(wrapper.find('button[aria-label="Delete saved widget"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain('0 selected')
+    })
+
+    // A row click means "select" in this mode, so dragging one to the canvas or
+    // renaming it in place would be an accident waiting to happen.
+    it('turns off dragging and inline rename while selecting', async () => {
+      const wrapper = await mount()
+      await enterSelect(wrapper)
+
+      expect(rows(wrapper)[0]!.props('draggable')).toBe(false)
+      expect(rows(wrapper)[0]!.props('editable')).toBe(false)
+    })
+
+    it('selects and deselects by clicking a row', async () => {
+      const wrapper = await mount()
+      await enterSelect(wrapper)
+
+      rows(wrapper)[0]!.vm.$emit('click')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).toContain('1 selected')
+
+      rows(wrapper)[0]!.vm.$emit('click')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).toContain('0 selected')
+    })
+
+    it('selects all and then none', async () => {
+      const wrapper = await mount()
+      await enterSelect(wrapper)
+
+      await wrapper.findAll('button').find(b => b.text() === 'Select all')!.trigger('click')
+      expect(wrapper.text()).toContain('2 selected')
+
+      await wrapper.findAll('button').find(b => b.text() === 'Select none')!.trigger('click')
+      expect(wrapper.text()).toContain('0 selected')
+    })
+
+    // "All" means all VISIBLE — with a filter on, the button must not silently
+    // select the entries the search is hiding.
+    it('select-all covers only what the filter left showing', async () => {
+      const wrapper = await mount()
+      await wrapper.find('input').setValue('A')
+      await enterSelect(wrapper)
+
+      await wrapper.findAll('button').find(b => b.text() === 'Select all')!.trigger('click')
+      expect(wrapper.text()).toContain('1 selected')
+    })
+
+    it('cannot delete with nothing selected', async () => {
+      const wrapper = await mount()
+      await enterSelect(wrapper)
+      const del = wrapper.findAllComponents({ name: 'UButton' }).find(b => b.props('label') === 'Delete')!
+
+      expect(del.props('disabled')).toBe(true)
+    })
+
+    it('bulk-deletes every selected entry and leaves the mode', async () => {
+      const wrapper = await mount()
+      await enterSelect(wrapper)
+      await wrapper.findAll('button').find(b => b.text() === 'Select all')!.trigger('click')
+      await wrapper.findAll('button').find(b => b.text() === 'Delete')!.trigger('click')
+
+      wrapper.findAllComponents({ name: 'UiConfirmModal' })[1]!.vm.$emit('confirm')
+      await vi.waitFor(() => expect(store.removeFromLibrary).toHaveBeenCalledTimes(2))
+
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('a')
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('b')
+      await vi.waitFor(() => expect(wrapper.text()).not.toContain('selected'))
+    })
+
+    // Leaving and re-entering must not carry a stale selection into a bulk delete.
+    it('clears the selection when the mode is left', async () => {
+      const wrapper = await mount()
+      await enterSelect(wrapper)
+      await wrapper.findAll('button').find(b => b.text() === 'Select all')!.trigger('click')
+
+      await enterSelect(wrapper)
+      await enterSelect(wrapper)
+      expect(wrapper.text()).toContain('0 selected')
+    })
+  })
+
+  describe('publishing', () => {
+    const openPublish = async (w: Awaited<ReturnType<typeof mount>>) =>
+      w.find('button[aria-label="Publish to marketplace"]').trigger('click')
+
+    it('will not open the dialog without an account', async () => {
+      store.account = false
+      const wrapper = await mount()
+      await openPublish(wrapper)
+
+      expect(share(wrapper).props('open')).toBe(false)
+    })
+
+    it('primes the dialog with what the author can choose to include', async () => {
+      store.library = [entry({
+        versions: [{ id: 'v1', code: 'a' }, { id: 'v2', code: 'b' }],
+        activeVersionId: 'v2',
+        chat: [{ role: 'user', content: 'x' }, { role: 'assistant', content: 'y' }]
+      })]
+      const wrapper = await mount()
+      await openPublish(wrapper)
+
+      expect(share(wrapper).props('open')).toBe(true)
+      expect(share(wrapper).props('versionCount')).toBe(2)
+      expect(share(wrapper).props('chatCount')).toBe(2)
+    })
+
+    // The scope is the whole point of the dialog: what isn't ticked never leaves
+    // the device.
+    it('projects the entry through the chosen scope', async () => {
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(publishWidgetArtifact).toHaveBeenCalled())
+
+      expect(publishWidgetArtifact).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'widget', title: 'BTC chart' }),
+        META.scope
+      )
+    })
+
+    // The projection returns null when there is nothing runnable to ship.
+    it('refuses to publish when the projection comes back empty', async () => {
+      publishWidgetArtifact.mockReturnValueOnce(null as never)
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' })))
+
+      expect(store.publish).not.toHaveBeenCalled()
+    })
+
+    it('publishes the projected payload', async () => {
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(store.publish).toHaveBeenCalled())
+
+      expect(store.publish).toHaveBeenCalledWith(expect.objectContaining({
+        kind: 'widget',
+        description: 'd',
+        parentAssetId: null,
+        sourcePostId: null
+      }))
+    })
+
+    it('continues the lineage of an entry that came from the marketplace', async () => {
+      const origin = { assetId: 'a-old', sourcePostId: 'p-old', version: 3, authorUsername: 'bob' }
+      store.library = [entry({ origin })]
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(store.publish).toHaveBeenCalled())
+
+      expect(store.publish).toHaveBeenCalledWith(expect.objectContaining({
+        parentAssetId: 'a-old',
+        sourcePostId: 'p-old'
+      }))
+      expect(store.originFromPublish).toHaveBeenCalledWith('widget', store.publishResult, 'ada', origin)
+    })
+
+    // The list is rebuilt from the DB, so the new version badge only appears if
+    // the stamp is followed by a reload.
+    it('stamps the origin and reloads the list', async () => {
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(store.loadLibrary).toHaveBeenCalled())
+
+      expect(stampLibraryEntryOrigin).toHaveBeenCalledWith('e1', { kind: 'widget', assetId: 'a1', version: 2 })
+      await vi.waitFor(() => expect(share(wrapper).props('open')).toBe(false))
+    })
+
+    // A stamp is bookkeeping; the asset is already live, so a failed write must
+    // not present the publish as failed.
+    it('still reports success when the stamp write fails', async () => {
+      stampLibraryEntryOrigin.mockRejectedValueOnce(new Error('idb closed'))
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() =>
+        expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'success' })))
+    })
+
+    it('opens auth when the publish is rejected as signed-out', async () => {
+      store.publishError = 'notSignedIn'
+      store.publishResult = null
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(store.openAuth).toHaveBeenCalledWith('email'))
+
+      expect(stampLibraryEntryOrigin).not.toHaveBeenCalled()
+    })
+
+    it('leaves the entry unstamped and the dialog open when publishing fails', async () => {
+      store.publishError = 'failed'
+      store.publishResult = null
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' })))
+
+      expect(stampLibraryEntryOrigin).not.toHaveBeenCalled()
+      expect(share(wrapper).props('open')).toBe(true)
+    })
+  })
+})

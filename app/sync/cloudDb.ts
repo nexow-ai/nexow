@@ -43,6 +43,7 @@ import { buildNoticeEvent, MAX_NOTICE_EVENTS, type NoticeEvent, type NoticeInput
 import type { TokenUsage } from '~/codegen/usage'
 import { MAX_CHAT_MESSAGES, MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { plainWidgetChat } from '~/widgets/db/plainChat'
+import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from '~/widgets/db/libraryMerge'
 import { hashWidgetCode } from '~/widgets/db/codeHash'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
@@ -135,11 +136,27 @@ function assembleRecord(widgetId: string): WidgetRecord | undefined {
   // Child docs win when present; fall back to the legacy inline arrays.
   const mergedVersions = versions.length ? versions : (head?.versions ?? [])
   const mergedChat = chat.length ? chat : (head?.chat ?? [])
+  /**
+   * The active pointer lives on the head, so a widget whose head is MISSING or stale while
+   * its version docs are present had no active version at all — and a widget with no active
+   * version renders as an empty box, indistinguishable from one that was never built.
+   *
+   * That is not hypothetical: the three collections flush on different tiers (400ms for
+   * versions, 1000ms for the head), so a second device routinely holds versions before the
+   * head that points at one, and a head write lost to a dead tab strands the condition
+   * permanently. Falling back to the newest version is the same answer the head would have
+   * carried — versions are append-only and the newest IS the head of the chain — so this
+   * shows the code that exists instead of hiding it behind a bookkeeping row.
+   */
+  const activeVersionId =
+    head?.activeVersionId && mergedVersions.some((v) => v.id === head.activeVersionId)
+      ? head.activeVersionId
+      : (mergedVersions[mergedVersions.length - 1]?.id ?? null)
   return {
     ...(head ?? { widgetId, versions: [], activeVersionId: null }),
     widgetId,
     versions: mergedVersions,
-    activeVersionId: head?.activeVersionId ?? null,
+    activeVersionId,
     ...(mergedChat.length ? { chat: mergedChat } : {})
   }
 }
@@ -304,10 +321,30 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[],
   // device B adding m4 touch different rows and both survive.
   const before = new Map(childEntries<WidgetChatDoc>('widget-chat', widgetId))
   const keep = new Set<string>()
-  persisted.forEach((message, seq) => {
+
+  /**
+   * Where a message sits in the thread.
+   *
+   * Using the caller's array index looks obvious and is wrong on a MERGE, because the
+   * caller's array is only as long as what THIS tab has seen. A device holding a stale
+   * copy of a five-turn thread ([m1, m2]) that appends a turn would stamp the new one
+   * seq 2 — colliding with the m3 it never saw — and every device would then assemble
+   * the new turn spliced into the middle of a conversation it came after. The turn was
+   * never lost, but the transcript stopped being the conversation that happened.
+   *
+   * So on a merge, a message ALREADY stored keeps the seq it was stored with (its place
+   * is settled and re-deriving it from a partial view can only corrupt it), and a genuinely
+   * new one is appended past every seq on record. A replace is the one case where the
+   * caller's array really is the whole thread by definition — reset, edit, retry,
+   * Stop-retract — so there the index is authoritative.
+   */
+  let nextSeq = 0
+  for (const [, doc] of before) nextSeq = Math.max(nextSeq, (doc?.seq ?? 0) + 1)
+  persisted.forEach((message, index) => {
     const docId = widgetChildId(widgetId, message.id)
     keep.add(docId)
     const prev = before.get(docId)
+    const seq = opts?.replace ? index : (prev?.seq ?? nextSeq++)
     // Unchanged message at an unchanged position → no write at all.
     if (prev && prev.seq === seq && JSON.stringify(prev.message) === JSON.stringify(message)) return
     putChatDoc(widgetId, message, seq)
@@ -558,6 +595,17 @@ export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): 
   const entry = cacheGet<LibraryEntry>('library', id)
   if (!entry) return
   enqueueDoc('library', id, { ...clone(entry), origin: clone(origin), updatedAt: Date.now() })
+}
+
+/** Fold a widget's history into an existing entry — see the IndexedDB twin for why a
+ *  dedupe must merge rather than discard. The decision logic is shared, so both backends
+ *  agree about what "already recorded" means. */
+export async function mergeLibraryEntryHistory(id: string, patch: LibraryHistoryPatch): Promise<void> {
+  const entry = cacheGet<LibraryEntry>('library', id)
+  if (!entry) return
+  const merged = applyLibraryHistoryPatch(clone(entry), clone(patch))
+  if (!merged) return
+  enqueueDoc('library', id, merged)
 }
 
 export async function getLibrary(): Promise<LibraryEntry[]> {

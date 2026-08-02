@@ -252,43 +252,53 @@ export function screenPreviewOf(payload: ScreenPayload): ScreenPreview {
   }
 }
 
-export interface ScreenAssetPreview extends ScreenPreview {
-  kind: 'screen'
+/**
+ * What a preview carries about the LISTING it came from, rather than about the
+ * asset itself (migration 0104).
+ *
+ * These ride on the preview stored in a listing's backing `profile_posts` row, so a
+ * community card can address the gated install RPC and can tell a paid listing from
+ * a free one without a second query. None of them is authoritative: `assetId`
+ * selects which listing to ask about — and that RPC re-checks entitlement — while
+ * `priceUsdc` is a label, since the amount charged comes from the server's quote.
+ */
+export interface AssetListingStamps {
   /** Present on feed posts, where the card needs the asset to install from. */
   assetId?: string
+  /** The lineage root, which is what an entitlement is held against. */
+  rootId?: string
+  /** The viewer has not bought this priced listing: what arrived is the pitch. */
+  locked?: boolean
+  /** The sticker price, for display. Absent on free listings. */
+  priceUsdc?: number
 }
 
-export interface WorkspaceAssetPreview {
+export interface ScreenAssetPreview extends ScreenPreview, AssetListingStamps {
+  kind: 'screen'
+}
+
+export interface WorkspaceAssetPreview extends AssetListingStamps {
   kind: 'workspace'
   title: string
   icon?: string
   screenCount: number
   screens: ScreenPreview[]
-  assetId?: string
 }
 
-/** A bot card's preview is its full payload — tiny and code-free by construction. */
-export interface BotAssetPreview extends BotAssetArtifact {
-  assetId?: string
-  /** Set when the viewer hasn't bought this priced asset: params/signal are blanked. */
-  locked?: boolean
-}
+/** A bot card's preview is its full payload — tiny and code-free by construction.
+ *  Locked, its params and signal payload are blanked. */
+export interface BotAssetPreview extends BotAssetArtifact, AssetListingStamps {}
 
 /** Same for agents — except a LOCKED one arrives without its instructions, which
  *  are the part someone is paying for. */
-export interface AgentAssetPreview extends AgentAssetArtifact {
-  assetId?: string
-  locked?: boolean
-}
+export interface AgentAssetPreview extends AgentAssetArtifact, AssetListingStamps {}
 
 /** A theme card's preview: the swatch always, the look only when it is unlocked. */
-export interface ThemeAssetPreview {
+export interface ThemeAssetPreview extends AssetListingStamps {
   kind: 'theme'
   title: string
   swatch: string[]
   prefs?: unknown
-  assetId?: string
-  locked?: boolean
 }
 
 export type AssetPreview =
@@ -415,6 +425,18 @@ export interface AssetOrigin {
   publishedAt?: string
   /** When this device installed it. */
   installedAt: number
+  /**
+   * The version this copy came from was published COMPILED: one runnable version, no
+   * source rail, no conversation, and not meant to be taken apart (see
+   * WidgetPublishVisibility).
+   *
+   * Carried on the origin rather than as its own parameter because that is what it
+   * actually is — a fact about the published version this copy descends from — and
+   * because the origin already reaches every path that materialises a copy
+   * (createWidgetRecord, saveToLibrary, placeCopy, deployWidgetArtifact) without any of
+   * them growing another argument.
+   */
+  compiled?: boolean
 }
 
 /** The provenance stamp for a widget imported from a community feed post (no
@@ -702,6 +724,28 @@ function parseScreenPreview(value: unknown): ScreenPreview | null {
   }
 }
 
+/**
+ * The marketplace stamps the publish RPC merges onto every preview it writes: which
+ * asset and which lineage this came from, whether this is the paywalled preview, and
+ * what it costs.
+ *
+ * These have to survive parsing on EVERY kind, not just the ones that happened to
+ * need them first. A card that loses `locked` draws an Add button for something the
+ * viewer has not bought — the install RPC still refuses, but the card has already
+ * lied, and the person clicking it learns the price from a failure.
+ */
+function listingStamps(value: unknown): AssetListingStamps {
+  if (!isObject(value)) return {}
+  return {
+    ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+    ...(typeof value.rootId === 'string' ? { rootId: value.rootId } : {}),
+    ...(isLockedPreview(value) ? { locked: true } : {}),
+    ...(typeof value.priceUsdc === 'number' && value.priceUsdc > 0
+      ? { priceUsdc: value.priceUsdc }
+      : {})
+  }
+}
+
 /** Narrow a browse/feed preview payload. Widget previews stay full artifacts (their
  *  card runs a live sandbox); screens and workspaces are wireframes + counts. */
 export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview | null {
@@ -710,23 +754,11 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
   }
   if (kind === 'bot') {
     const bot = parseBotArtifact(value)
-    return bot
-      ? {
-          ...bot,
-          ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
-          ...(isLockedPreview(value) ? { locked: true } : {})
-        }
-      : null
+    return bot ? { ...bot, ...listingStamps(value) } : null
   }
   if (kind === 'agent') {
     const agent = parseAgentArtifact(value)
-    return agent
-      ? {
-          ...agent,
-          ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
-          ...(isLockedPreview(value) ? { locked: true } : {})
-        }
-      : null
+    return agent ? { ...agent, ...listingStamps(value) } : null
   }
   if (kind === 'theme') {
     if (!isObject(value)) return null
@@ -735,16 +767,13 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
       title: str(value.title),
       swatch: strings(value.swatch).slice(0, 4),
       ...(isObject(value.prefs) ? { prefs: value.prefs } : {}),
-      ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
-      ...(isLockedPreview(value) ? { locked: true } : {})
+      ...listingStamps(value)
     }
   }
   if (!isObject(value)) return null
   if (kind === 'screen') {
     const preview = parseScreenPreview(value)
-    return preview
-      ? { kind: 'screen', ...preview, ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}) }
-      : null
+    return preview ? { kind: 'screen', ...preview, ...listingStamps(value) } : null
   }
   const screens = Array.isArray(value.screens)
     ? value.screens.map(parseScreenPreview).filter((s): s is ScreenPreview => !!s)
@@ -755,7 +784,7 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
     ...(typeof value.icon === 'string' && value.icon ? { icon: value.icon } : {}),
     screenCount: num(value.screenCount, screens.length),
     screens,
-    ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {})
+    ...listingStamps(value)
   }
 }
 
@@ -814,6 +843,10 @@ export function parseInstallResult(value: unknown): AssetInstallResult | null {
 
 /** The provenance stamp to persist on the local copy an install produced. */
 export function originFromInstall(result: AssetInstallResult, installedAt: number): AssetOrigin {
+  // Read off the payload the server handed back, so "this copy may not be taken apart"
+  // is decided by what was actually published rather than by anything the installing
+  // client chose to believe.
+  const scope = (result.payload as { scope?: { compiled?: unknown } } | undefined)?.scope
   return {
     kind: result.kind,
     assetId: result.assetId,
@@ -823,6 +856,7 @@ export function originFromInstall(result: AssetInstallResult, installedAt: numbe
     authorUsername: result.authorUsername,
     originAuthorUsername: result.originAuthorUsername,
     publishedAt: result.publishedAt,
-    installedAt
+    installedAt,
+    ...(scope?.compiled === true ? { compiled: true } : {})
   }
 }

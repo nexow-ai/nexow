@@ -54,6 +54,11 @@ import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { widgetTheme } from '~/widgets/theme'
 
+// Built WITHOUT a host component on purpose. This file replaces `~/connections`
+// with a single fake venue, and mounting anything real would drag in components
+// that expect the whole registry. The bridge stays constructible outside a setup
+// (its translator falls back to the app-level one) precisely so a test can isolate
+// it like this.
 function makeBridge() {
   const win = { postMessage: vi.fn() }
   const iframe = { contentWindow: win, getBoundingClientRect: () => ({ left: 0, top: 0 }) } as unknown as HTMLIFrameElement

@@ -314,7 +314,19 @@ export const polymarket: MarketProvider = {
   spec: {
     symbolFormat:
       'market slug, optionally with an outcome — "slug" or "slug:Yes"/"slug:No"/"slug#1"; a raw CLOB token id or a 0x condition id are also accepted',
-    symbolExamples: ['presidential-election-winner-2024', 'will-it-rain-in-nyc-today:No', 'btc-above-100k-eoy:Yes'],
+    // Live, long-dated slugs verified against the venue (2026-08-02). The three
+    // that shipped here before — presidential-election-winner-2024,
+    // will-it-rain-in-nyc-today, btc-above-100k-eoy — did not resolve at all:
+    // the first had settled and the other two were never real slugs, so every
+    // one of them threw "No Polymarket market found". Prediction markets close,
+    // so these WILL rot too; test/live/live-serverside.test.ts asserts each still
+    // resolves, which is what turns that rot into a failing run instead of a
+    // builder confidently emitting a symbol the venue rejects.
+    symbolExamples: [
+      'will-china-invade-taiwan-before-2027',
+      'will-the-us-invade-iran-before-2027:Yes',
+      'will-bernie-sanders-win-the-2028-democratic-presidential-nomination-879'
+    ],
     intervals: POLYMARKET_INTERVALS
   },
   // Charts are keyless; a connection only adds a wallet address for the read-only

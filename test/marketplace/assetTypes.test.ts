@@ -208,6 +208,48 @@ describe('parseAssetPreview', () => {
     const preview = parseAssetPreview('bot', { ...bot(), assetId: 'asset-9' })
     expect(preview).toMatchObject({ kind: 'bot', processor: 'threshold', assetId: 'asset-9' })
   })
+
+  // The publish RPC stamps every preview with where it came from and what it costs.
+  // A parser that keeps `assetId` but drops `locked` is the worst outcome available:
+  // the card is confident enough to draw an Add button and wrong about whether the
+  // person can use it, so the price arrives as a failed install.
+  it('carries the listing stamps through EVERY kind, not just the ones that asked first', () => {
+    const stamps = { assetId: 'asset-1', rootId: 'root-1', locked: true, priceUsdc: 25 }
+
+    expect(parseAssetPreview('screen', { title: 'Desk', widgetCount: 2, boxes: [], ...stamps }))
+      .toMatchObject(stamps)
+    expect(parseAssetPreview('workspace', { title: 'Floor', screens: [], ...stamps }))
+      .toMatchObject(stamps)
+    expect(parseAssetPreview('bot', { ...bot(), ...stamps })).toMatchObject(stamps)
+    expect(parseAssetPreview('theme', { title: 'Midnight', swatch: ['#000'], ...stamps }))
+      .toMatchObject(stamps)
+  })
+
+  it('leaves a free listing unstamped rather than claiming it costs zero', () => {
+    const preview = parseAssetPreview('screen', {
+      title: 'Desk',
+      widgetCount: 2,
+      boxes: [],
+      assetId: 'asset-1',
+      priceUsdc: 0
+    })!
+    expect('priceUsdc' in preview).toBe(false)
+    expect('locked' in preview).toBe(false)
+  })
+
+  it('ignores stamps of the wrong shape instead of trusting them', () => {
+    const preview = parseAssetPreview('screen', {
+      title: 'Desk',
+      widgetCount: 1,
+      boxes: [],
+      rootId: 42,
+      locked: 'yes',
+      priceUsdc: '25'
+    })!
+    expect('rootId' in preview).toBe(false)
+    expect('locked' in preview).toBe(false)
+    expect('priceUsdc' in preview).toBe(false)
+  })
 })
 
 describe('parseBotArtifact', () => {

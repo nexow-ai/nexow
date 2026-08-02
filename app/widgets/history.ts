@@ -30,6 +30,17 @@ export interface PublicCommit extends LineageActor {
   codeHash?: string
   createdAt: number
   origin: WidgetVersionOrigin
+  /**
+   * Position since inception, 1-based — assigned while the whole history was still
+   * present, and carried from then on.
+   *
+   * It has to travel, because a number derived from position in the surviving list
+   * stops being true the moment the list is capped: a widget whose middle commits were
+   * dropped would renumber what remains and report `v201` for the 245th commit, and two
+   * copies that trimmed differently would disagree about which commit `v201` even is.
+   * Absent on records published before this was recorded — those fall back to counting.
+   */
+  n?: number
   /** This commit is where the widget forked off another lineage. */
   fork?: boolean
   /** Model that wrote it, for `origin: 'ai'`. Named because "which AI built this"
@@ -38,9 +49,41 @@ export interface PublicCommit extends LineageActor {
 }
 
 /** Ancestry is unbounded by nature (a widget can be forked forever), and it rides in
- *  every published payload — so it is capped. The oldest commits are kept: inception
- *  and the early authors are the part nobody else can reconstruct. */
+ *  every published payload — so it is capped. */
 export const MAX_PUBLIC_HISTORY = 200
+
+/**
+ * Number a chronological run of commits, preserving any ordinal that already travelled.
+ *
+ * An ordinal assigned upstream is the authoritative one: it was set while the commits
+ * either side of it still existed. Renumbering by position would erase exactly the gap
+ * that a cap left behind. Commits with no ordinal (the local versions appended on this
+ * device) simply continue from the last one seen.
+ */
+function numberCommits(chronological: readonly PublicCommit[]): PublicCommit[] {
+  let last = 0
+  return chronological.map((c) => {
+    const n = typeof c.n === 'number' && Number.isFinite(c.n) && c.n > last ? Math.floor(c.n) : last + 1
+    last = n
+    return { ...c, n }
+  })
+}
+
+/**
+ * Trim an over-long history from the MIDDLE, keeping both ends.
+ *
+ * Keeping only the oldest — which is what this used to do — threw away the run the
+ * local versions attach to, so an installed copy numbered its own versions as though
+ * they followed commit 200 when they actually followed commit 245. Inception is still
+ * the half nobody else can reconstruct, so it keeps the larger share; the recent half
+ * is what makes the numbering of everything after it correct.
+ */
+function capHistory(chronological: readonly PublicCommit[]): PublicCommit[] {
+  if (chronological.length <= MAX_PUBLIC_HISTORY) return [...chronological]
+  const head = Math.ceil(MAX_PUBLIC_HISTORY / 2)
+  const tail = MAX_PUBLIC_HISTORY - head
+  return [...chronological.slice(0, head), ...chronological.slice(chronological.length - tail)]
+}
 
 /** Project one local version to its publishable form. */
 export function toPublicCommit(v: WidgetVersion): PublicCommit {
@@ -79,9 +122,8 @@ export function publishableHistory(
   for (const c of ancestry ?? []) push(c)
   for (const v of versions) push(toPublicCommit(v))
   out.sort((a, b) => a.createdAt - b.createdAt)
-  // Keep the OLDEST when over the cap: recent commits are represented by the local
-  // versions travelling alongside, inception is not represented by anything else.
-  return out.slice(0, MAX_PUBLIC_HISTORY)
+  // Number BEFORE capping — afterwards the information is gone.
+  return capHistory(numberCommits(out))
 }
 
 /**
@@ -122,14 +164,17 @@ export function ancestryAfterPrune(
   const kept = new Set(after.map((v) => v.id))
   const dropped = before.filter((v) => !kept.has(v.id)).map(toPublicCommit)
   if (!dropped.length) return [...(existing ?? [])]
-  return publishableHistory(existing, []).concat(dropped).sort((a, b) => a.createdAt - b.createdAt)
+  const merged = publishableHistory(existing, []).concat(dropped)
+    .sort((a, b) => a.createdAt - b.createdAt)
     .filter((c, i, all) => {
       // Dedupe by content hash: a commit demoted twice (pruned, then its copy pruned
       // again) must not appear twice on the timeline.
       if (!c.codeHash) return true
       return all.findIndex((x) => x.codeHash === c.codeHash) === i
     })
-    .slice(0, MAX_PUBLIC_HISTORY)
+  // A demoted version keeps whatever ordinal it already had; only the ones that never
+  // carried one get counted in.
+  return capHistory(numberCommits(merged))
 }
 
 /** Parse untrusted history off a payload — published artifacts are jsonb from the
@@ -145,6 +190,9 @@ export function parsePublicHistory(value: unknown): PublicCommit[] {
     out.push({
       createdAt: c.createdAt,
       origin: origin === 'manual' || origin === 'import' || origin === 'amend' ? origin : 'ai',
+      // A whole positive ordinal or nothing — a bad one would renumber the rail, so an
+      // absent ordinal (fall back to counting) is safer than a believed-bad one.
+      ...(typeof c.n === 'number' && Number.isInteger(c.n) && c.n > 0 ? { n: c.n } : {}),
       ...(typeof c.codeHash === 'string' ? { codeHash: c.codeHash } : {}),
       ...(typeof c.authorId === 'string' ? { authorId: c.authorId } : {}),
       ...(typeof c.authorUsername === 'string' ? { authorUsername: c.authorUsername } : {}),

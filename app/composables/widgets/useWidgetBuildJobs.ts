@@ -36,6 +36,24 @@ let resubAttempt = 0
 let unbindWake: (() => void) | null = null
 const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 
+/**
+ * How long a job row may go untouched before this device stops believing it is alive.
+ *
+ * An active job LOCKS the widget: useWidgetChat.send() no-ops while one is mirrored
+ * (one turn at a time), and the panel shows "building in the background". That is
+ * right while a build really is running — and a permanent lockout when it isn't. The
+ * row is only ever cleared by something server-side reaching it, so a sweep that stops
+ * claiming (which has happened: see the PostgREST `.or()`-on-UPDATE incident) strands
+ * every in-flight build 'running' forever, and the user cannot type into their own
+ * widget again for the rest of the account's life.
+ *
+ * The sweep runs every minute and re-leases at 180s, so a live job's row is touched
+ * continuously; 15 minutes of total silence means nothing is coming. Deliberately far
+ * beyond any healthy gap, because releasing the lock early risks the user paying for a
+ * second turn alongside one that is genuinely still running.
+ */
+const STALE_BUILD_MS = 15 * 60_000
+
 /** The active-builds map alone (widget id → job), for consumers that only read —
  *  e.g. useWidgetChat deciding between "building in background" and "interrupted". */
 export function useWidgetBuildState() {
@@ -55,13 +73,22 @@ export function useWidgetBuildJobs() {
       .eq('user_id', userId)
       .in('status', ['queued', 'running'])
     if (error || !data || channelUserId !== userId) return
+    const now = Date.now()
     const next: Record<string, ActiveWidgetBuild> = {}
     for (const row of data) {
+      const updatedAt = Date.parse(row.updated_at)
+      // A row nothing has touched in STALE_BUILD_MS is not a build in progress, it is a
+      // job the server side stopped servicing — and mirroring it would keep the widget
+      // locked with a "building…" card that never resolves. Dropping it here only
+      // releases THIS device's lock; if the sweep does eventually finish the turn, the
+      // result still arrives through replication (and persistBuildResult is idempotent
+      // on the turn id, so nothing duplicates).
+      if (Number.isFinite(updatedAt) && now - updatedAt > STALE_BUILD_MS) continue
       next[row.widget_id] = {
         jobId: row.id,
         status: row.status as 'queued' | 'running',
         phase: row.phase,
-        updatedAt: Date.parse(row.updated_at)
+        updatedAt
       }
     }
     builds.value = next

@@ -39,6 +39,12 @@ function personName(person: RelationPerson): string {
   return person.display_name || person.username || t('account.messages.unnamed')
 }
 
+/** A contact IS a mutual follow, so the Contacts tab is all-true and the other
+ *  tabs are mixed — the same row can be a contact seen from the Followers side. */
+function isMutual(person: RelationPerson): boolean {
+  return person.followedByViewer && person.followsViewer
+}
+
 function menuFor(person: RelationPerson) {
   const first: { label: string, icon: string, onSelect: () => void }[] = []
   if (props.kind === 'contacts') {
@@ -121,6 +127,12 @@ function openChat(person: RelationPerson) {
           >
             @{{ person.username }}
           </NuxtLink>
+          <CommunityContactTagChips
+            v-if="kind !== 'blocked'"
+            :contact-id="person.id"
+            :max="3"
+            class="mt-1"
+          />
         </div>
 
         <!-- Blocked view: unblock only -->
@@ -169,6 +181,17 @@ function openChat(person: RelationPerson) {
               :aria-label="t('account.messages.unavailable')"
             />
           </UTooltip>
+
+          <!-- Tagging needs a mutual follow, which is exactly what a contact is.
+               Non-mutual rows still show the control, disabled with the reason —
+               that is where the rule is easiest to learn. -->
+          <CommunityContactTagMenu
+            :contact-id="person.id"
+            :is-contact="isMutual(person)"
+            :name="personName(person)"
+            icon-only
+            size="xs"
+          />
 
           <UDropdownMenu :items="menuFor(person)" :content="{ align: 'end' }">
             <UButton

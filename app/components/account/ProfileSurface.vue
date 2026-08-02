@@ -555,7 +555,8 @@ const tabItems = computed(() => [
           icon: 'i-lucide-user-round-plus',
           chip: { show: connectionRequests.incomingCount.value > 0 }
         },
-        { value: 'saved' as const, label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' }
+        { value: 'saved' as const, label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' },
+        { value: 'badges' as const, label: t('community.you.badgesTab'), icon: 'i-lucide-award' }
       ]
     : [])
 ])
@@ -831,6 +832,11 @@ onBeforeUnmount(() => observer?.disconnect())
       <!-- Everything saved in from other platforms, across every board -->
       <div v-else-if="innerTab === 'saved'" class="min-h-48">
         <CommunitySavedLinksGrid />
+      </div>
+
+      <!-- The trophy case: every badge, what it means, and since when -->
+      <div v-else-if="innerTab === 'badges'" class="min-h-48">
+        <CommunityYouBadges />
       </div>
 
       <!-- Replies / Likes -->

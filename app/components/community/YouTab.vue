@@ -68,10 +68,12 @@ watch(youSectionRequest, (request) => {
         @update:tab="tab = $event"
         @edit="editingProfile = true"
       >
-        <!-- Reputation at a glance: level + points + earned badges → full wall. -->
+        <!-- Reputation at a glance: level + points + earned badges. `inline` keeps
+             the wall HERE — the Badges tab of this same surface — instead of sending
+             the user off to the Account panel to read one badge. -->
         <template #under-hero>
           <div class="px-1 pt-1">
-            <AccountReputationStrip />
+            <AccountReputationStrip inline @open-wall="tab = 'badges'" />
           </div>
         </template>
       </AccountProfileSurface>

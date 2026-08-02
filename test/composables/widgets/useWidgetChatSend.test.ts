@@ -1,0 +1,328 @@
+// @vitest-environment node
+//
+// send() — how ONE widget-builder turn settles, and specifically how it settles when
+// it goes wrong.
+//
+// Runs in the node environment: every collaborator is mocked, so nothing here needs a
+// Nuxt app, and booting one for it costs minutes of Vite compile under suite contention.
+// The two auto-imports send() does reach are handled where they land — `useAuth` inside
+// authorStamp(), which already tolerates having no Nuxt context, and `$fetch`, stubbed
+// below.
+//
+// Every failure mode here shares a shape: the turn appends a `pending: true` assistant
+// placeholder BEFORE any work starts, so the panel already shows a bubble. Whatever
+// happens next must resolve that bubble into something the user can read and act on.
+// The two ways it historically didn't:
+//
+//   * the turn came back EMPTY — no prose, no code — and was settled as an ordinary
+//     success, i.e. a blank bubble with a duration under it, no error and no Retry;
+//   * the turn threw while being ASSEMBLED (before the request left), which escaped
+//     send() entirely and stranded `pending: true` forever. That is worse than it
+//     looks: hydrate() treats a local pending turn as owning the thread, so from then
+//     on no store ping, no remote update and no finished background build could repair
+//     the panel — only a full reload.
+//
+// The AI layer is the seam: `ai.chat` is a controllable stand-in, and everything it
+// depends on (versions, connections, prefs, attachments, persistence) is mocked to the
+// smallest thing that keeps send() honest.
+
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import type { WidgetChatMessage } from '~/widgets/db'
+
+// vi.hoisted runs BEFORE imports, so this holds plain values only; the reactive state
+// is built inside the mock factories (which run after `vue` is importable).
+const h = vi.hoisted(() => ({
+  /** What ai.chat resolves with (or throws, when `throws` is set). */
+  reply: { text: 'built it', code: null as string | null, usage: null, thinking: '', actions: [] as unknown[] },
+  throws: null as unknown,
+  /** Make context assembly explode, to reach the assembly-failure path. */
+  breakContext: false,
+  /** Make turn BUILDING explode — the window that used to be outside the try. */
+  breakTurnBuild: false,
+  /** Make the pre-flight version read explode — before anything is on screen. */
+  breakRefresh: false,
+  /** Make persistence explode SYNCHRONOUSLY (a rejected promise is already handled). */
+  breakPersist: false,
+  /** Threads handed to setWidgetChat, newest last. */
+  persisted: [] as WidgetChatMessage[][]
+}))
+
+// The shared per-widget state. In the real app useWidgetChat and useWidgetAI reach the
+// SAME refs through this module, which is what makes send()'s "did the user press
+// Stop?" heuristic (AI idle + no AI error) meaningful — so the fake shares them too.
+vi.mock('~/composables/codegen/useWidgetGeneration', async () => {
+  const { ref } = await import('vue')
+  const chatMessages = ref<WidgetChatMessage[]>([])
+  const generating = ref(false)
+  const error = ref<string | null>(null)
+  return { useWidgetGeneration: () => ({ chatMessages, generating, error }) }
+})
+
+vi.mock('~/composables/codegen/useWidgetAI', async () => {
+  const gen = await import('~/composables/codegen/useWidgetGeneration')
+  const shared = gen.useWidgetGeneration('w') as {
+    generating: { value: boolean }
+    error: { value: string | null }
+  }
+  return {
+    sanitizeCode: (c: string) => c,
+    useWidgetAI: () => ({
+      generating: shared.generating,
+      error: shared.error,
+      async chat() {
+        shared.generating.value = true
+        try {
+          if (h.throws) {
+            shared.error.value = h.throws instanceof Error ? h.throws.message : String(h.throws)
+            throw h.throws
+          }
+          return h.reply
+        } finally {
+          shared.generating.value = false
+        }
+      },
+      abort: vi.fn()
+    })
+  }
+})
+
+vi.mock('~/composables/widgets/useWidgetVersions', async () => {
+  const { ref } = await import('vue')
+  return {
+    useWidgetVersions: () => ({
+      refresh: vi.fn(async () => {
+        if (h.breakRefresh) throw new Error('IndexedDB read failed')
+      }),
+      // A compiled (source-less) copy refuses turns outright — not what's under test here.
+      readOnly: ref(false),
+      activeVersion: ref(null),
+      commitGeneratedCode: vi.fn(async () => {}),
+      record: ref(null),
+      history: ref([]),
+      isFirstPrompt: ref(false),
+      restore: vi.fn(),
+      generateTitle: vi.fn()
+    })
+  }
+})
+
+vi.mock('~/composables/widgets/useWidgetChatPrefs', async () => {
+  const { ref } = await import('vue')
+  return {
+    useWidgetChatPrefs: () => ({ prefs: ref({ reasoningLevel: 'balanced', webSearch: false, venueIds: [] }) })
+  }
+})
+
+vi.mock('~/composables/widgets/useWidgetBuildJobs', async () => {
+  const { ref } = await import('vue')
+  const builds = ref({} as Record<string, unknown>)
+  return { useWidgetBuildState: () => builds }
+})
+
+vi.mock('~/composables/connections/useConnections', () => ({
+  useConnections: () => ({
+    providerInfo: () => {
+      if (h.breakContext) throw new Error('providers unavailable')
+      return []
+    },
+    connectedVenueBriefs: async () => [],
+    connectedVenueDocs: () => [],
+    venueBriefs: async () => [],
+    venueDocs: () => []
+  })
+}))
+
+vi.mock('~/composables/widgets/useWidgetChatAttachments', async () => {
+  const { ref } = await import('vue')
+  return {
+    attachmentBlocks: () => [],
+    toChatAttachment: (a: unknown) => a,
+    useWidgetChatAttachments: () => ({ staged: ref([]), clear: vi.fn() })
+  }
+})
+
+vi.mock('~/codegen/widgetPrompt', () => ({
+  buildChatTurn: () => {
+    // The turn-building window: buildChatTurn, recentIssues and attachmentBlocks all
+    // ran here, outside any try that could resolve the placeholder.
+    if (h.breakTurnBuild) throw new Error('prompt assembly blew up')
+    return 'BUILT TURN'
+  },
+  parseAssistantOptions: (text: string) => ({ content: text, options: [] }),
+  lintWidgetCode: () => []
+}))
+
+vi.mock('~/connections/connectionCatalog', () => ({ getVenue: () => undefined }))
+
+vi.mock('~/widgets/db', () => ({
+  getVersionLogs: async () => [],
+  // NOT `async`: a synchronous throw is the case that matters. An async rejection is
+  // already handled by persist()'s .catch(); a sync throw skips it entirely.
+  setWidgetChat: vi.fn((_id: string, chat: WidgetChatMessage[]) => {
+    if (h.breakPersist) throw new TypeError('store handle is closed')
+    h.persisted.push(chat)
+    return Promise.resolve()
+  })
+}))
+
+vi.mock('~/sync/outbox', () => ({ flushOutbox: async () => true }))
+vi.mock('~/sync/mode', () => ({ isCloudMode: () => false }))
+vi.mock('~/composables/widgets/useWidgetThread', () => ({ hydrateWidgetThread: vi.fn(async () => {}) }))
+
+import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { AiStreamInterruptedError, AiUnavailableError } from '~/codegen/credits'
+
+const WID = 'widget-1'
+const shared = useWidgetGeneration(WID) as unknown as {
+  chatMessages: { value: WidgetChatMessage[] }
+  generating: { value: boolean }
+  error: { value: string | null }
+}
+const chat = () => useWidgetChat(() => WID)
+const thread = () => shared.chatMessages.value
+const assistant = () => thread().find((m) => m.role === 'assistant')
+
+beforeEach(() => {
+  shared.chatMessages.value = []
+  shared.generating.value = false
+  shared.error.value = null
+  h.throws = null
+  h.breakContext = false
+  h.breakTurnBuild = false
+  h.breakRefresh = false
+  h.breakPersist = false
+  h.persisted = []
+  h.reply = { text: 'built it', code: null, usage: null, thinking: '', actions: [] }
+  vi.stubGlobal('$fetch', vi.fn(async () => ({})))
+})
+
+describe('useWidgetChat.send — a turn that answers', () => {
+  it('settles the placeholder with the reply', async () => {
+    await chat().send('a BTC chart')
+    expect(assistant()).toMatchObject({ content: 'built it', pending: false })
+    expect(assistant()!.error).toBeFalsy()
+  })
+})
+
+describe('useWidgetChat.send — a turn that comes back empty', () => {
+  // The exact shape of the reported break: sub-second turn, blank bubble, a duration
+  // under it, no error, no Retry, composer idle. It was settled as a SUCCESS.
+  it('marks it a retryable empty reply instead of a blank successful bubble', async () => {
+    h.reply = { text: '', code: null, usage: null, thinking: '', actions: [] }
+    await chat().send('Build it')
+
+    expect(assistant()).toMatchObject({
+      content: '',
+      pending: false,
+      error: true,
+      retryable: true,
+      emptyReply: true
+    })
+    // No duration is stamped: pricing a turn is what marked it settled-and-fine.
+    expect(assistant()!.durationMs).toBeUndefined()
+  })
+
+  it('keeps the user message, so Retry has something to resend', async () => {
+    h.reply = { text: '   ', code: null, usage: null, thinking: '', actions: [] }
+    await chat().send('Build it')
+    expect(thread().filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['Build it'])
+  })
+
+  it('a turn with CODE but no prose is a real build, not an empty reply', async () => {
+    h.reply = { text: '', code: 'export async function render(){}', usage: null, thinking: '', actions: [] }
+    const res = await chat().send('Build it')
+    expect(res).toEqual({ builtVersion: true })
+    expect(assistant()!.emptyReply).toBeUndefined()
+  })
+
+  it('re-types a transport interruption as the same readable card', async () => {
+    h.throws = new AiStreamInterruptedError()
+    await chat().send('Build it')
+    expect(assistant()).toMatchObject({ error: true, retryable: true, emptyReply: true })
+  })
+
+  it('still distinguishes a provider outage, which has its own wording', async () => {
+    h.throws = new AiUnavailableError()
+    await chat().send('Build it')
+    expect(assistant()).toMatchObject({ error: true, retryable: true, aiUnavailable: true })
+    expect(assistant()!.emptyReply).toBeUndefined()
+  })
+})
+
+describe('useWidgetChat.send — a turn that dies before the request leaves', () => {
+  // A throw between appending the placeholder and calling ai.chat used to escape
+  // send() outright. The bubble stayed `pending: true` forever, and because hydrate()
+  // reads a local pending turn as owning the thread, nothing short of a reload could
+  // ever repair the panel.
+  it('never lets a turn-assembly failure strand the pending placeholder', async () => {
+    h.breakTurnBuild = true
+    await expect(chat().send('Build it')).resolves.toBeNull()
+
+    const a = assistant()
+    expect(a).toBeDefined()
+    expect(a!.pending).toBeFalsy()
+    expect(a).toMatchObject({ error: true, retryable: true })
+  })
+
+  it('does NOT read that failure as a user Stop — the typed message survives', async () => {
+    // The cancel heuristic (AI idle + no AI error) is indistinguishable from an
+    // assembly failure, and it RETRACTS the turn. Retracting here would silently
+    // delete what the user typed.
+    h.breakTurnBuild = true
+    await chat().send('Build it')
+    expect(thread().filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['Build it'])
+  })
+
+  it('persists the settled thread, so a reload does not resurrect the pending turn', async () => {
+    h.breakTurnBuild = true
+    await chat().send('Build it')
+    const last = h.persisted.at(-1)!
+    expect(last.some((m) => m.pending)).toBe(false)
+    expect(last.some((m) => m.role === 'assistant' && m.error)).toBe(true)
+  })
+
+  it('survives a pre-flight storage failure — the turn still goes out', async () => {
+    // versions.refresh() runs before ANY message is appended. Rejecting there meant the
+    // user tapped Send and nothing whatsoever happened: no bubble, no error, no spinner,
+    // and their text already cleared from the composer.
+    h.breakRefresh = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(chat().send('Build it')).resolves.toEqual({ builtVersion: false })
+    warn.mockRestore()
+    expect(assistant()).toMatchObject({ content: 'built it', pending: false })
+  })
+
+  it('survives a persistence layer that throws synchronously', async () => {
+    // persist() runs between appending the placeholder and the try — and again inside
+    // send()'s own catch and finally, the two places whose job is to rescue a bad turn.
+    h.breakPersist = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(chat().send('Build it')).resolves.toEqual({ builtVersion: false })
+    warn.mockRestore()
+    expect(assistant()).toMatchObject({ content: 'built it', pending: false })
+  })
+
+  it('is TOTAL: no combination of broken collaborators makes send() reject', async () => {
+    // The invariant the panel depends on. PromptChat awaits send() from an event
+    // handler with no catch, so a rejection is an unhandled promise and a dead UI.
+    h.breakRefresh = true
+    h.breakPersist = true
+    h.breakContext = true
+    h.breakTurnBuild = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(chat().send('Build it')).resolves.toBeNull()
+    warn.mockRestore()
+    expect(assistant()!.pending).toBeFalsy()
+  })
+
+  it('degrades through a context-assembly failure rather than failing the turn', async () => {
+    // Venue docs are an OPTIMIZATION: a lazy chunk that rejects offline must not cost
+    // the user their build.
+    h.breakContext = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await chat().send('a BTC chart')
+    warn.mockRestore()
+    expect(assistant()).toMatchObject({ content: 'built it', pending: false })
+  })
+})

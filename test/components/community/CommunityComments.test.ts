@@ -1,0 +1,483 @@
+// The inline comment thread under a post. Reading is public; writing is not, and
+// the auth gate has a subtlety worth pinning: `userId` (from the JWT claims) can
+// lag the live session by a beat right after sign-in, so a missing id alone must
+// NOT throw up the auth modal — only a genuinely signed-out viewer does.
+//
+// The other load-bearing piece is the composer's key routing. The mention list
+// gets first claim on Enter (it picks a suggestion); only an unconsumed plain
+// Enter sends, and Shift+Enter always means newline.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import CommunityComments from '~/components/community/CommunityComments.vue'
+import type { CommunityComment } from '~/types/profileFeed'
+
+const { store, notify } = vi.hoisted(() => ({
+  notify: vi.fn(),
+  store: {
+    comments: [] as CommunityComment[],
+    loading: false,
+    loadingEarlier: false,
+    hasEarlier: false,
+    posting: false,
+    userId: 'me',
+    isAuthenticated: true,
+    addError: null as string | null,
+    editError: null as string | null,
+    removeError: null as string | null,
+    mentionsOpen: false,
+    mentionHandled: false,
+    load: vi.fn(async () => {}),
+    loadEarlier: vi.fn(async () => {}),
+    add: vi.fn(async (_body: string, _parent: string | null) => ({ error: store.addError })),
+    edit: vi.fn(async (_c: CommunityComment, _body: string) => ({ error: store.editError })),
+    remove: vi.fn(async (_c: CommunityComment) => ({ error: store.removeError })),
+    startRealtime: vi.fn(),
+    openAuth: vi.fn(),
+    applyMention: vi.fn()
+  }
+}))
+
+vi.mock('~/utils/notify', () => ({ notify }))
+
+mockNuxtImport('useAuth', () => () => ({
+  userId: ref(store.userId),
+  isAuthenticated: ref(store.isAuthenticated)
+}))
+mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
+mockNuxtImport('useCommunityComments', () => () => ({
+  comments: ref(store.comments),
+  loading: ref(store.loading),
+  loadingEarlier: ref(store.loadingEarlier),
+  hasEarlier: ref(store.hasEarlier),
+  posting: ref(store.posting),
+  load: store.load,
+  loadEarlier: store.loadEarlier,
+  add: store.add,
+  edit: store.edit,
+  remove: store.remove,
+  startRealtime: store.startRealtime
+}))
+mockNuxtImport('useMentionSuggestions', () => () => ({
+  suggestions: ref([]),
+  open: ref(store.mentionsOpen),
+  highlighted: ref(0),
+  mentionedProfiles: ref([]),
+  apply: store.applyMention,
+  close: vi.fn(),
+  handleKeydown: () => store.mentionHandled
+}))
+
+function comment(over: Partial<CommunityComment> = {}): CommunityComment {
+  return {
+    id: 'c1',
+    post_id: 'p1',
+    profile_id: 'other',
+    parent_id: null,
+    body: 'Nice chart',
+    created_at: '2026-08-01T10:00:00.000Z',
+    updated_at: null,
+    author: { username: 'bob', display_name: 'Bob', avatar_url: null },
+    ...over
+  } as CommunityComment
+}
+
+beforeEach(() => {
+  store.comments = []
+  store.loading = false
+  store.loadingEarlier = false
+  store.hasEarlier = false
+  store.posting = false
+  store.userId = 'me'
+  store.isAuthenticated = true
+  store.addError = null
+  store.editError = null
+  store.removeError = null
+  store.mentionsOpen = false
+  store.mentionHandled = false
+  vi.clearAllMocks()
+})
+
+const mount = () => mountSuspended(CommunityComments, { props: { postId: 'p1' } })
+const nodes = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ name: 'CommunityCommentNode' })
+
+/** A keydown on the composer textarea. */
+async function typeKey(w: Awaited<ReturnType<typeof mount>>, key: string, opts: KeyboardEventInit = {}) {
+  await w.find('textarea').trigger('keydown', { key, ...opts })
+}
+
+describe('CommunityComments', () => {
+  it('loads the thread and joins its realtime channel on mount', async () => {
+    await mount()
+
+    expect(store.load).toHaveBeenCalled()
+    expect(store.startRealtime).toHaveBeenCalled()
+  })
+
+  describe('the thread', () => {
+    it('says so when there are no comments', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('No comments yet.')
+      expect(nodes(wrapper)).toHaveLength(0)
+    })
+
+    // The spinner is only for the FIRST load — showing it over an already-rendered
+    // thread on every realtime refetch would make the list flicker.
+    it('spins only while the first load is in flight', async () => {
+      store.loading = true
+      const wrapper = await mount()
+
+      expect(wrapper.find('.animate-spin').exists()).toBe(true)
+    })
+
+    it('keeps showing the thread while a later load runs', async () => {
+      store.loading = true
+      store.comments = [comment()]
+      const wrapper = await mount()
+
+      expect(wrapper.find('.animate-spin').exists()).toBe(false)
+      expect(nodes(wrapper)).toHaveLength(1)
+    })
+
+    // Only the roots are rendered here — each node renders its own children, so a
+    // reply appearing at the top level too would show it twice.
+    it('renders only root comments, nesting the replies into them', async () => {
+      store.comments = [
+        comment({ id: 'root' }),
+        comment({ id: 'kid', parent_id: 'root' }),
+        comment({ id: 'grandkid', parent_id: 'kid' })
+      ]
+      const wrapper = await mount()
+
+      // Nodes render their own children, so three comments must produce exactly
+      // three nodes — a reply listed at the top level too would render twice.
+      expect(nodes(wrapper)).toHaveLength(3)
+      const tree = nodes(wrapper)[0]!.props('comment') as { id: string, children: { id: string, children: unknown[] }[] }
+      expect(tree.id).toBe('root')
+      expect(tree.children[0]!.id).toBe('kid')
+      expect(tree.children[0]!.children).toHaveLength(1)
+    })
+
+    // A reply whose parent fell outside the loaded window would otherwise vanish
+    // entirely rather than appearing as its own root.
+    it('promotes a reply whose parent is not loaded to a root', async () => {
+      store.comments = [comment({ id: 'orphan', parent_id: 'not-loaded' })]
+      const wrapper = await mount()
+
+      expect(nodes(wrapper)).toHaveLength(1)
+    })
+
+    it('tells each node who the viewer is, so it can offer owner actions', async () => {
+      store.comments = [comment()]
+      const wrapper = await mount()
+
+      expect(nodes(wrapper)[0]!.props('viewerId')).toBe('me')
+    })
+
+    it('offers to page back only when there is more', async () => {
+      store.comments = [comment()]
+      const wrapper = await mount()
+      expect(wrapper.text()).not.toContain('Show earlier comments')
+
+      store.hasEarlier = true
+      const more = await mount()
+      await more.findAll('button').find(b => b.text().includes('Show earlier'))!.trigger('click')
+      expect(store.loadEarlier).toHaveBeenCalled()
+    })
+  })
+
+  describe('sending', () => {
+    it('cannot send an empty or whitespace-only draft', async () => {
+      const wrapper = await mount()
+      const send = wrapper.findAllComponents({ name: 'UButton' })
+        .find(b => b.props('icon') === 'i-lucide-send')!
+
+      expect(send.props('disabled')).toBe(true)
+      await wrapper.find('textarea').setValue('   ')
+      expect(send.props('disabled')).toBe(true)
+    })
+
+    it('posts the draft and clears the composer', async () => {
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('Great work')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalledWith('Great work', null))
+
+      await vi.waitFor(() =>
+        expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe(''))
+    })
+
+    it('sends on Enter', async () => {
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('Great work')
+      await typeKey(wrapper, 'Enter')
+
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalled())
+    })
+
+    it('Shift+Enter writes a newline instead of sending', async () => {
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('Line one')
+      await typeKey(wrapper, 'Enter', { shiftKey: true })
+
+      expect(store.add).not.toHaveBeenCalled()
+    })
+
+    // An IME's confirm keystroke arrives as Enter; sending on it truncates what
+    // anyone typing Japanese or Chinese was mid-way through composing.
+    it('ignores the Enter that confirms an IME composition', async () => {
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('こんにち')
+      await typeKey(wrapper, 'Enter', { isComposing: true })
+
+      expect(store.add).not.toHaveBeenCalled()
+    })
+
+    // The mention list owns Enter while it is picking; sending as well would post
+    // the half-typed handle.
+    it('lets the mention list have Enter first', async () => {
+      store.mentionHandled = true
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('@bo')
+      await typeKey(wrapper, 'Enter')
+
+      expect(store.add).not.toHaveBeenCalled()
+    })
+
+    it('locks the composer while a post is in flight', async () => {
+      store.posting = true
+      const wrapper = await mount()
+
+      expect(wrapper.findComponent({ name: 'UTextarea' }).props('disabled')).toBe(true)
+    })
+
+    it('reports a failed post', async () => {
+      store.addError = 'failed'
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('x')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() =>
+        expect(notify).toHaveBeenCalledWith({ level: 'error', title: 'Could not post your comment.' }))
+    })
+
+    // "empty" is the composer's own guard reporting back; the user already sees an
+    // empty box and does not need a toast about it.
+    it('stays quiet when the post was rejected as empty', async () => {
+      store.addError = 'empty'
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('x')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalled())
+
+      expect(notify).not.toHaveBeenCalled()
+    })
+
+    it('keeps the draft when the post failed', async () => {
+      store.addError = 'failed'
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('worth keeping')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+
+      expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('worth keeping')
+    })
+  })
+
+  describe('the auth gate', () => {
+    it('sends a signed-out viewer to the auth modal instead of posting', async () => {
+      store.userId = ''
+      store.isAuthenticated = false
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('hello')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+
+      expect(store.openAuth).toHaveBeenCalledWith('email')
+      expect(store.add).not.toHaveBeenCalled()
+    })
+
+    // Right after sign-in the claims can lag the live session by a beat. Throwing
+    // up the auth modal at a user who IS signed in is the failure to avoid.
+    it('does not prompt a signed-in viewer whose claims have not landed yet', async () => {
+      store.userId = ''
+      store.isAuthenticated = true
+      const wrapper = await mount()
+      await wrapper.find('textarea').setValue('hello')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+
+      expect(store.openAuth).not.toHaveBeenCalled()
+      expect(store.add).not.toHaveBeenCalled()
+    })
+
+    it('gates replying the same way', async () => {
+      store.userId = ''
+      store.isAuthenticated = false
+      store.comments = [comment()]
+      const wrapper = await mount()
+
+      nodes(wrapper)[0]!.vm.$emit('reply', comment())
+      await wrapper.vm.$nextTick()
+
+      expect(store.openAuth).toHaveBeenCalledWith('email')
+      expect(wrapper.text()).not.toContain('Replying to')
+    })
+  })
+
+  describe('replying', () => {
+    beforeEach(() => {
+      store.comments = [comment()]
+    })
+
+    it('names who is being replied to and pre-fills their handle', async () => {
+      const wrapper = await mount()
+      nodes(wrapper)[0]!.vm.$emit('reply', comment())
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.text()).toContain('Replying to Bob')
+      expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('@bob ')
+    })
+
+    it('falls back to the username, then to a placeholder name', async () => {
+      const wrapper = await mount()
+
+      nodes(wrapper)[0]!.vm.$emit('reply', comment({ author: { username: 'bob', display_name: null, avatar_url: null } }))
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).toContain('Replying to bob')
+
+      nodes(wrapper)[0]!.vm.$emit('reply', comment({ author: null }))
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).toContain('Replying to Nexow user')
+    })
+
+    it('posts the reply against its parent', async () => {
+      const wrapper = await mount()
+      nodes(wrapper)[0]!.vm.$emit('reply', comment({ id: 'parent-7' }))
+      await wrapper.vm.$nextTick()
+
+      await wrapper.find('textarea').setValue('@bob agreed')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalledWith('@bob agreed', 'parent-7'))
+    })
+
+    // A posted reply must drop the reply target, or the NEXT comment silently
+    // threads under the same parent.
+    it('drops the reply target once the reply lands', async () => {
+      const wrapper = await mount()
+      nodes(wrapper)[0]!.vm.$emit('reply', comment())
+      await wrapper.vm.$nextTick()
+
+      await wrapper.find('textarea').setValue('agreed')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(wrapper.text()).not.toContain('Replying to'))
+    })
+
+    it('keeps the reply target when the post failed', async () => {
+      store.addError = 'failed'
+      const wrapper = await mount()
+      nodes(wrapper)[0]!.vm.$emit('reply', comment())
+      await wrapper.vm.$nextTick()
+
+      await wrapper.find('textarea').setValue('agreed')
+      await wrapper.find('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+
+      expect(wrapper.text()).toContain('Replying to')
+    })
+
+    it('cancelling a reply clears both the target and the draft', async () => {
+      const wrapper = await mount()
+      nodes(wrapper)[0]!.vm.$emit('reply', comment())
+      await wrapper.vm.$nextTick()
+
+      await wrapper.find('button[aria-label="Cancel reply"]').trigger('click')
+
+      expect(wrapper.text()).not.toContain('Replying to')
+      expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('')
+    })
+
+    it('switches the composer placeholder while replying', async () => {
+      const wrapper = await mount()
+      expect(wrapper.findComponent({ name: 'UTextarea' }).props('placeholder'))
+        .toContain('Write a comment')
+
+      nodes(wrapper)[0]!.vm.$emit('reply', comment())
+      await wrapper.vm.$nextTick()
+      expect(wrapper.findComponent({ name: 'UTextarea' }).props('placeholder'))
+        .toBe('Write a reply…')
+    })
+  })
+
+  describe('owner actions', () => {
+    beforeEach(() => {
+      store.comments = [comment({ profile_id: 'me' })]
+    })
+
+    it('deletes a comment', async () => {
+      const wrapper = await mount()
+      const target = comment({ id: 'c9' })
+
+      nodes(wrapper)[0]!.vm.$emit('delete', target)
+      await vi.waitFor(() => expect(store.remove).toHaveBeenCalledWith(target))
+      expect(notify).not.toHaveBeenCalled()
+    })
+
+    it('reports a failed delete', async () => {
+      store.removeError = 'failed'
+      const wrapper = await mount()
+
+      nodes(wrapper)[0]!.vm.$emit('delete', comment())
+      await vi.waitFor(() =>
+        expect(notify).toHaveBeenCalledWith({ level: 'error', title: 'Could not post your comment.' }))
+    })
+
+    it('edits a comment', async () => {
+      const wrapper = await mount()
+      const target = comment({ id: 'c9' })
+
+      nodes(wrapper)[0]!.vm.$emit('edit', target, 'reworded')
+      await vi.waitFor(() => expect(store.edit).toHaveBeenCalledWith(target, 'reworded'))
+    })
+
+    // The one-hour window is enforced server-side; the client has to explain the
+    // rejection rather than showing a generic failure.
+    it('explains an edit rejected as expired', async () => {
+      store.editError = 'expired'
+      const wrapper = await mount()
+
+      nodes(wrapper)[0]!.vm.$emit('edit', comment(), 'too late')
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledWith({
+        level: 'error',
+        title: 'Comments can only be edited within 1 hour of posting.'
+      }))
+    })
+
+    it('stays quiet when an edit was rejected as empty', async () => {
+      store.editError = 'empty'
+      const wrapper = await mount()
+
+      nodes(wrapper)[0]!.vm.$emit('edit', comment(), '')
+      await vi.waitFor(() => expect(store.edit).toHaveBeenCalled())
+      expect(notify).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('mentions', () => {
+    it('shows the suggestion list only while it is picking', async () => {
+      const wrapper = await mount()
+      expect(wrapper.findComponent({ name: 'CommunityMentionSuggestions' }).exists()).toBe(false)
+
+      store.mentionsOpen = true
+      const picking = await mount()
+      expect(picking.findComponent({ name: 'CommunityMentionSuggestions' }).exists()).toBe(true)
+    })
+
+    it('applies a picked suggestion', async () => {
+      store.mentionsOpen = true
+      const wrapper = await mount()
+
+      wrapper.findComponent({ name: 'CommunityMentionSuggestions' }).vm.$emit('pick', { username: 'bob' })
+      expect(store.applyMention).toHaveBeenCalledWith({ username: 'bob' })
+    })
+  })
+})

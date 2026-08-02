@@ -39,7 +39,10 @@ export interface CopilotProviderCard {
   name: string
   connected: boolean
   description?: string
-  capabilities: { data: boolean, account: boolean, trading: boolean, query: boolean, vector: boolean, social: boolean, options: boolean, economy: boolean, rest: boolean }
+  /** `http` is a KEYLESS open-data service (weather, FX rates, geocoding…) the
+   *  runtime reads over public HTTP — optional so existing card literals stay
+   *  valid; every other flag is required. */
+  capabilities: { data: boolean, account: boolean, trading: boolean, query: boolean, vector: boolean, social: boolean, options: boolean, economy: boolean, rest: boolean, http?: boolean }
   spec?: unknown
 }
 

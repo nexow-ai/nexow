@@ -629,7 +629,13 @@ describe('setWidgetChat merge/replace semantics', () => {
     await setWidgetChat('w-merge', [m('a', 'first'), m('b', 'second'), m('c', 'third-local')])
 
     const rec = await getWidgetRecord('w-merge')
-    expect(rec!.chat!.map((x) => x.id)).toEqual(['a', 'b', 'c', 'remote'])
+    // 'remote' both survives AND keeps its place. A new turn from a stale tab is
+    // appended past everything on record rather than taking the position its own
+    // (partial) array index suggests: 'remote' was already stored when 'c' was typed,
+    // so 'c' came after it. Deriving a position from a view that has not seen half the
+    // thread is how a turn ends up spliced into the middle of a conversation it
+    // followed — the turn is not lost, but the transcript stops being what happened.
+    expect(rec!.chat!.map((x) => x.id)).toEqual(['a', 'b', 'remote', 'c'])
   })
 
   it('replace PRUNES: reset/edit/retry flows still delete what they dropped', async () => {

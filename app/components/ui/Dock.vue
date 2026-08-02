@@ -27,6 +27,7 @@ const { copilotOpen, copilotTab } = useCopilotPanel()
 const { messagesOpen, toggleMessages } = useMessagesPopup()
 const { notificationsOpen, toggleNotifications } = useNotificationsPopup()
 const contacts = useCommunityContacts()
+const contactTags = useContactTags()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
 const reputation = useReputation()
@@ -134,6 +135,19 @@ watch(
     }
   },
   { immediate: true }
+)
+
+// Contact tags are private notes about other people, so they follow the ACCOUNT,
+// not the session: switching accounts without a reload must not leave one
+// person's "Family" chips hanging off another's contacts. The dock is the one
+// component always mounted, so the rebind is wired here rather than in any of
+// the surfaces that happen to render chips.
+watch(
+  () => auth.userId.value,
+  () => {
+    if (!import.meta.client) return
+    void contactTags.rebind()
+  }
 )
 
 // Opt-in OS toasts (hidden-tab only): a rise in DM unread, or a genuinely new
@@ -435,7 +449,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     <button
       type="button"
       data-dock-puck
-      class="absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
+      class="absolute right-[3px] top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
       :class="[buttonSize, collapsed
         ? 'opacity-100 delay-150 duration-200'
         : 'pointer-events-none opacity-0 duration-100']"

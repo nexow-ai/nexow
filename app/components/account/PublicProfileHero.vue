@@ -224,6 +224,17 @@ const overflowMenu = computed(() => [[
                 @click="emit('message')"
               />
             </UTooltip>
+            <!-- Tagging is the rung above connecting, so the control lives right
+                 where the Connect button used to be: once there is nothing left
+                 to ask, the question becomes "who is this person to me?". -->
+            <CommunityContactTagMenu
+              v-if="authed && connect === 'connected'"
+              :contact-id="profile.id"
+              is-contact
+              :name="displayName"
+              icon-only
+              size="sm"
+            />
           </template>
           <UButton
             v-if="isSelf && canEdit"
@@ -267,6 +278,8 @@ const overflowMenu = computed(() => [[
             class="size-2.5 shrink-0 rounded-full"
             :style="{ backgroundColor: profile.accent_color }"
           />
+          <!-- The viewer's own labels, beside the name they gave them to. -->
+          <CommunityContactTagChips v-if="!isSelf" :contact-id="profile.id" class="shrink-0" />
         </h1>
         <p v-if="profile.username" class="text-sm text-primary">@{{ profile.username }}</p>
         <p

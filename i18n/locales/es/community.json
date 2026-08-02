@@ -4,6 +4,12 @@
     "close": "Cerrar comunidad",
     "expand": "Expandir comunidad",
     "collapse": "Contraer a la barra lateral",
+    "link": {
+      "playOn": "Reproducir esta publicación de {provider}",
+      "close": "Cerrar reproductor",
+      "playsInPost": "se reproduce en la publicación",
+      "open": "Abrir original"
+    },
     "live": "En vivo",
     "navigation": {
       "openingProfile": "Abriendo perfil...",
@@ -31,6 +37,7 @@
       "signIn": "Iniciar sesión",
       "feedTab": "Actividad",
       "inboxTab": "Buzón",
+      "badgesTab": "Insignias",
       "feedEmpty": "Aquí aparecerán tus publicaciones e interacciones.",
       "feedEmptyFiltered": "Aún no hay actividad de este tipo.",
       "activityFilter": {
@@ -364,6 +371,29 @@
       "blocked": "Bloqueados",
       "moreActions": "Más acciones para {name}",
       "actionFailed": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "contactTags": {
+      "names": {
+        "friend": "Amigo",
+        "family": "Familia",
+        "partner": "Pareja",
+        "work": "Trabajo",
+        "team": "Equipo",
+        "school": "Estudios",
+        "mentor": "Mentor",
+        "favorite": "Favorito"
+      },
+      "menuTitle": "¿Quién es para ti?",
+      "addTag": "Añadir etiqueta",
+      "editTags": "Editar etiquetas",
+      "tagPerson": "Etiquetar a {name}",
+      "chipsLabel": "Tus etiquetas: {tags}",
+      "contactsOnly": "Puedes etiquetar a alguien cuando estáis conectados: os seguís mutuamente.",
+      "notContact": "Ya no estáis conectados, así que no se puede guardar la etiqueta.",
+      "saveFailed": "No se pudo guardar la etiqueta. Inténtalo de nuevo.",
+      "filterLabel": "Filtrar contactos por etiqueta",
+      "allContacts": "Todos",
+      "emptyFeed": "Todavía no hay nada de tus contactos de {tag}."
     },
     "connect": {
       "title": "Enviar solicitud de conexión",

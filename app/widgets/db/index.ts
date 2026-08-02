@@ -26,6 +26,7 @@ import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_DRAFT_CHARS, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
+import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from './libraryMerge'
 import { hashWidgetCode } from './codeHash'
 import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
@@ -33,6 +34,8 @@ import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/
 import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
 
 export { newId, pruneVersions } from './prune'
+export { mergeChatThreads } from './plainChat'
+export type { LibraryHistoryPatch } from './libraryMerge'
 
 export interface WidgetVersion {
   id: string
@@ -143,11 +146,47 @@ export interface WidgetChatAttachment {
 /** One turn in the widget creator's chat thread. Persisted on the WidgetRecord so
  *  the thread — with each turn's recorded actions and reasoning — survives the
  *  prompt panel unmounting AND page reloads, and rides the cloud snapshot. */
+/**
+ * WHO wrote a turn, stamped at send time and never rewritten.
+ *
+ * A widget's thread stops being single-author the moment it is published, installed and
+ * iterated on by someone else: the remix carries the original conversation and then adds
+ * to it. Without a per-message stamp the merged transcript reads as one anonymous voice,
+ * and the people who argued the widget into shape are erased by the person who forked it.
+ *
+ * Denormalized for the same reason WidgetVersionProvenance is: usernames are user-settable,
+ * so a live join would silently rewrite the record of who said what. `avatarUrl` is a
+ * convenience for rendering a published thread without N profile lookups; the live profile
+ * is authoritative wherever it can be resolved.
+ *
+ * Absent on turns typed in privacy mode / signed out, which is honest — there is no account
+ * to attribute them to.
+ */
+export interface WidgetChatAuthor {
+  /** profiles.id. */
+  id?: string
+  /** Username AS IT WAS when the turn was sent — also the /<username> profile link. */
+  username?: string
+  avatarUrl?: string
+}
+
 export interface WidgetChatMessage {
   id: string
   role: 'user' | 'assistant'
   /** The visible text (assistant prose or the user's message; code lives in versions). */
   content: string
+  /**
+   * When the turn was sent (epoch ms).
+   *
+   * Every other durable record in the app is timestamped and this one was not: a thread
+   * could be ordered but not DATED, so a transcript could not say when a widget was
+   * argued into shape, and the publish sanitizer's `at` field (which has read this key
+   * since 0102) always found nothing to read.
+   */
+  at?: number
+  /** Who sent it — see WidgetChatAuthor. Assistant turns carry the account whose
+   *  session produced them, so a remixed thread still shows whose build it was. */
+  author?: WidgetChatAuthor
   /** Quick-reply suggestions parsed from a trailing "Options:" line. */
   options?: string[]
   /** Which option the user picked (exact option text). Durable so the choice stays
@@ -205,6 +244,18 @@ export interface WidgetChatMessage {
   /** The AI provider was unavailable (operator billing / bad key / rate limit). Nothing
    *  was charged — shown as a "try again shortly" card, never as a credits problem. */
   aiUnavailable?: boolean
+  /**
+   * The turn ended without the model saying anything — the stream stopped before a
+   * single word or line of code arrived.
+   *
+   * This is the failure that used to be invisible. The platform proxy answers 200 as
+   * soon as it opens its stream, so an upstream outage seconds later reached the
+   * browser as a clean, empty body — and an empty body was settled here as a normal,
+   * successful turn. The result was a blank assistant bubble with a duration under it:
+   * no message, no error, no Retry, no explanation. Nothing is charged for a turn that
+   * produced nothing, so the card is always retryable.
+   */
+  emptyReply?: boolean
   /** Tokens spent on this assistant turn — absent on errors and on turns that
    *  predate usage accounting. Build turns also carry usage on the version. */
   usage?: TokenUsage
@@ -985,6 +1036,37 @@ export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): 
   entry.origin = origin
   entry.updatedAt = Date.now()
   await tx.store.put(entry)
+  await tx.done
+}
+
+/**
+ * Fold a widget's history into an entry that already exists, instead of discarding it.
+ *
+ * The archive path dedupes by active code, because saving the same unchanged widget twice
+ * should not pile up entries. But "the code matches" was being read as "there is nothing
+ * here worth keeping", and the *conversation* was thrown away with the duplicate — after
+ * which the widget's record (the only other copy) was deleted. Since an entry is written
+ * after every build with no chat attached, the very next close of that widget always hit
+ * the dedupe and always destroyed the thread.
+ *
+ * So a dedupe now MERGES. Additive by construction: the thread is unioned (see
+ * mergeChatThreads), and identity/provenance fields are only filled in where the entry has
+ * none — nothing already recorded on it is overwritten. `versions` is adopted only when the
+ * incoming history is strictly longer, so an entry can gain the commits a copy carries
+ * without a shorter copy truncating it.
+ */
+export async function mergeLibraryEntryHistory(id: string, patch: LibraryHistoryPatch): Promise<void> {
+  if (isCloudMode()) return cloud.mergeLibraryEntryHistory(id, patch)
+  const database = await db()
+  const tx = database.transaction(LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as LibraryEntry | undefined
+  if (!entry) return
+  const merged = applyLibraryHistoryPatch(entry, patch)
+  if (!merged) {
+    await tx.done
+    return
+  }
+  await tx.store.put(merged)
   await tx.done
 }
 

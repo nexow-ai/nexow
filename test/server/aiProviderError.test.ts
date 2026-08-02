@@ -3,7 +3,7 @@
 // credits — that's what made an exhausted operator key read as "your credit balance is
 // too low" in the Copilot. These lock the mapping in.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { upstreamAiError } from '~/../server/utils/aiProviderError'
+import { aiErrorFrame, upstreamAiError } from '~/../server/utils/aiProviderError'
 
 /** An Anthropic SDK APIError carries `status` + the provider's message. */
 const apiError = (status: number, message: string) => Object.assign(new Error(message), { status })
@@ -63,5 +63,60 @@ describe('upstreamAiError', () => {
   it('passes a non-provider failure (a network error) through', () => {
     const boom = new Error('fetch failed')
     expect(upstreamAiError(boom, '/api/copilot/stream')).toBe(boom)
+  })
+})
+
+// ────────────────────────────── the in-band frame ──────────────────────────────
+//
+// A streaming route has already answered 200 by the time an upstream call can fail,
+// so `upstreamAiError`'s status is unsendable there — erroring the stream reports
+// nothing and merely truncates the body, which the browser reads as a successful
+// EMPTY response. `aiErrorFrame` is the same mapping as plain data, written INTO the
+// stream so the client can re-type it. The two must never disagree.
+describe('aiErrorFrame', () => {
+  it('maps the operator being out of funds to a 503 frame carrying none of the wording', () => {
+    const frame = aiErrorFrame(apiError(400, 'Your credit balance is too low'), '/api/copilot/stream')
+    expect(frame).toEqual({ status: 503, code: 'ai_provider_unavailable' })
+    expect(JSON.stringify(frame)).not.toMatch(/credit balance/i)
+  })
+
+  it.each([401, 403])('maps a rejected key (%i) to a 503 frame that never quotes the key', (status) => {
+    const frame = aiErrorFrame(apiError(status, 'invalid x-api-key: sk-operator-key'), '/api/copilot/stream')
+    expect(frame).toEqual({ status: 503, code: 'ai_provider_unavailable' })
+    expect(JSON.stringify(frame)).not.toContain('sk-operator-key')
+  })
+
+  it('maps a rate limit to a 429 frame', () => {
+    expect(aiErrorFrame(apiError(429, 'rate_limit_error'), '/api/copilot/stream'))
+      .toEqual({ status: 429, code: 'ai_provider_rate_limited' })
+  })
+
+  it.each([500, 529])('maps a provider outage (%i) to a 503 frame', (status) => {
+    expect(aiErrorFrame(apiError(status, 'overloaded_error'), '/api/copilot/stream'))
+      .toMatchObject({ status: 503, code: 'ai_provider_unavailable' })
+  })
+
+  it('KEEPS the detail of a request WE built wrong', () => {
+    const msg = '`temperature` may only be set to 1 when thinking is enabled'
+    expect(aiErrorFrame(apiError(400, msg), '/api/widgets/generate')).toEqual({ status: 400, message: msg })
+  })
+
+  it('gives a status-less failure a 500 so the client always has something to type on', () => {
+    expect(aiErrorFrame(new Error('fetch failed'), '/api/widgets/generate'))
+      .toEqual({ status: 500, message: 'fetch failed' })
+  })
+
+  it('agrees with upstreamAiError on every case it maps', () => {
+    for (const err of [
+      apiError(400, 'Your credit balance is too low'),
+      apiError(401, 'invalid x-api-key'),
+      apiError(429, 'rate_limit_error'),
+      apiError(529, 'overloaded_error')
+    ]) {
+      const frame = aiErrorFrame(err, '/api/copilot/stream')
+      const mapped = h3(upstreamAiError(err, '/api/copilot/stream'))
+      expect(mapped.statusCode).toBe(frame.status)
+      expect(mapped.statusMessage).toBe(frame.code)
+    }
   })
 })

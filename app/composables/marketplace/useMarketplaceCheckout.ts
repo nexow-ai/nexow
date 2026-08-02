@@ -31,6 +31,7 @@ import {
   type PendingReceipt
 } from '~/marketplace/receipts'
 import type { AssetKind } from '~/marketplace/assetTypes'
+import { parsePayouts, type PayoutLeg } from '~/marketplace/usdc'
 
 export type CheckoutStep = 'idle' | 'quote' | 'paying' | 'verifying' | 'installing' | 'done' | 'error'
 
@@ -47,6 +48,14 @@ export interface CheckoutQuote {
   /** The lineage the purchase entitles you to — buying any version of it includes
    *  that author's later ones. What the live-entitlement stream keys on. */
   rootId: string
+  /**
+   * WHO GETS PAID, and how much each — the seller's remainder plus one leg per
+   * upstream author owed a royalty (see PayoutLeg).
+   *
+   * Quoted by the server and never recomputed here. The dialog renders it so a buyer
+   * can see the split before signing, and the wallet pays every leg in ONE transaction.
+   */
+  payouts: PayoutLeg[]
 }
 
 /** Re-exported so the surfaces that show stranded payments keep one import. The store
@@ -115,9 +124,18 @@ export function useMarketplaceCheckout() {
       sellerWallet: String(row.sellerWallet ?? ''),
       sellerName: String(row.sellerName ?? ''),
       expiresAt: String(row.expiresAt ?? ''),
-      rootId: String(row.rootId ?? '')
+      rootId: String(row.rootId ?? ''),
+      payouts: parsePayouts(row.payouts)
     }
     if (!quote.value.orderId || !quote.value.sellerWallet) {
+      fail('orderFailed')
+      return false
+    }
+    // A quote that carries legs must carry a SELLER leg: the split is seller-remainder
+    // plus royalties, so one without it is a truncated or malformed quote, and paying
+    // it would send the buyer's money to the ancestors and nothing to the person
+    // selling. Refuse rather than pay a split we cannot explain.
+    if (quote.value.payouts.length && !quote.value.payouts.some((leg) => leg.kind === 'seller')) {
       fail('orderFailed')
       return false
     }
@@ -159,7 +177,8 @@ export function useMarketplaceCheckout() {
           title: current.title,
           sellerWallet: current.sellerWallet,
           amount: current.amountUsdc,
-          mint: chain.usdcMint
+          mint: chain.usdcMint,
+          payouts: current.payouts
         })
       } catch (err) {
         fail(err instanceof PayError ? err.code : 'failed')
@@ -172,7 +191,9 @@ export function useMarketplaceCheckout() {
         sellerWallet: current.sellerWallet,
         amount: current.amountUsdc,
         orderId: current.orderId,
-        mint: chain.usdcMint
+        mint: chain.usdcMint,
+        // The royalties ride the same transaction the seller is paid by — see PayInput.
+        payouts: current.payouts
       })
       signature.value = sig
       rememberReceipt({

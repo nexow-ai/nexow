@@ -13,6 +13,7 @@
 // invalid or blocked URL throws.
 
 import { normalizeWebEmbedUrl } from './webEmbeds'
+import { detectLinkProviderId } from '~/utils/community/linkProviders'
 
 export interface LinkPreview {
   url: string
@@ -23,6 +24,9 @@ export interface LinkPreview {
   thumbnailUrl?: string
   authorName?: string
   siteName?: string
+  /** The page's own favicon. Known platforms render their brand mark from the
+   *  registry; this is the logo for everything else. */
+  iconUrl?: string
 }
 
 const OEMBED_TIMEOUT_MS = 6000
@@ -34,23 +38,6 @@ const MAX_FIELD = 300
 // Identify honestly. Unfurler traffic is what these endpoints expect, and a
 // forged browser UA is what gets an IP blocked.
 const USER_AGENT = 'Mozilla/5.0 (compatible; NexowBot/1.0; +https://nexow.ai)'
-
-const PROVIDER_HOSTS: Array<[string, string[]]> = [
-  ['youtube', ['youtube.com', 'youtu.be', 'youtube-nocookie.com']],
-  ['tiktok', ['tiktok.com']],
-  ['instagram', ['instagram.com', 'instagr.am']],
-  ['x', ['x.com', 'twitter.com', 't.co']],
-  ['threads', ['threads.net', 'threads.com']],
-  ['facebook', ['facebook.com', 'fb.watch']],
-  ['linkedin', ['linkedin.com', 'lnkd.in']],
-  ['twitch', ['twitch.tv']],
-  ['reddit', ['reddit.com', 'redd.it']],
-  ['pinterest', ['pinterest.com', 'pin.it']],
-  ['vimeo', ['vimeo.com']],
-  ['spotify', ['spotify.com']],
-  ['soundcloud', ['soundcloud.com']],
-  ['github', ['github.com']]
-]
 
 // Keyless oEmbed endpoints only. Instagram/Facebook oEmbed has required a
 // Facebook app access token since 2020, so those fall through to og: scraping
@@ -70,17 +57,11 @@ function timeoutSignal(ms: number): AbortSignal | undefined {
     : undefined
 }
 
+/** Host → provider id, from the SHARED registry the cards render with — the
+ *  snapshot we store here is read back by linkProviderMark/linkProviderLabel, so
+ *  both ends have to be looking at the same table. */
 export function detectLinkProvider(url: string): string {
-  let host: string
-  try {
-    host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
-  } catch {
-    return 'web'
-  }
-  for (const [provider, hosts] of PROVIDER_HOSTS) {
-    if (hosts.some((h) => host === h || host.endsWith(`.${h}`))) return provider
-  }
-  return 'web'
+  return detectLinkProviderId(url)
 }
 
 function field(value: unknown): string | undefined {
@@ -143,9 +124,42 @@ function metaContent(html: string, key: string): string | undefined {
   return undefined
 }
 
+/** Resolve a scraped href against the page it came from — favicons are almost
+ *  always declared relative ("/favicon.ico", "../icon.png"). */
+function absoluteUrl(href: string | undefined, base?: string): string | undefined {
+  if (!href) return undefined
+  try {
+    return new URL(href, base).toString()
+  } catch {
+    return undefined
+  }
+}
+
+/** The page's declared favicon. `rel` is messy in the wild ("shortcut icon",
+ *  "ICON", "apple-touch-icon precomposed") and attribute order is not promised,
+ *  so match whole <link> tags and read both attributes off each one. The Apple
+ *  touch icon wins when present: it is a real logo at a real size, where
+ *  /favicon.ico is often a 16px smudge. */
+function parseIconHref(head: string): string | undefined {
+  let best: { rank: number, href: string } | null = null
+  for (const tag of head.match(/<link\b[^>]*>/gi) ?? []) {
+    const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]?.toLowerCase() ?? ''
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]
+    if (!href) continue
+    const tokens = new Set(rel.split(/\s+/).filter(Boolean))
+    const rank = tokens.has('apple-touch-icon') || tokens.has('apple-touch-icon-precomposed')
+      ? 2
+      : tokens.has('icon') ? 1 : 0
+    if (!rank || (best && rank <= best.rank)) continue
+    best = { rank, href: decodeHtmlEntities(href) }
+  }
+  return best?.href
+}
+
 /** Pull the Open Graph / Twitter card fields out of a fetched page. Exported
- *  for tests — the parsing, not the fetching, is where this can go wrong. */
-export function parseHtmlPreview(html: string): Omit<LinkPreview, 'url' | 'provider'> {
+ *  for tests — the parsing, not the fetching, is where this can go wrong.
+ *  `baseUrl` is the page's own URL, needed to make relative icon hrefs absolute. */
+export function parseHtmlPreview(html: string, baseUrl?: string): Omit<LinkPreview, 'url' | 'provider'> {
   const head = html.slice(0, MAX_PAGE_BYTES)
   const titleTag = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(head)
   const title =
@@ -161,6 +175,8 @@ export function parseHtmlPreview(html: string): Omit<LinkPreview, 'url' | 'provi
   const siteName = metaContent(head, 'og:site_name')
   const authorName = metaContent(head, 'article:author') ?? metaContent(head, 'twitter:creator')
   const canonicalUrl = metaContent(head, 'og:url')
+  // Same gate as every other scraped URL: it ends up as an <img src> on our page.
+  const iconUrl = safePublicUrl(absoluteUrl(parseIconHref(head), baseUrl))
 
   return {
     ...(title ? { title } : {}),
@@ -168,6 +184,7 @@ export function parseHtmlPreview(html: string): Omit<LinkPreview, 'url' | 'provi
     ...(thumbnailUrl ? { thumbnailUrl } : {}),
     ...(siteName ? { siteName } : {}),
     ...(authorName ? { authorName } : {}),
+    ...(iconUrl ? { iconUrl } : {}),
     ...(canonicalUrl ? { canonicalUrl } : {})
   }
 }
@@ -232,7 +249,7 @@ async function fetchPagePreview(target: string): Promise<{ preview: Omit<LinkPre
   const contentType = res.headers.get('content-type') || ''
   if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) return null
   const finalUrl = res.url || target
-  return { preview: parseHtmlPreview(await readCapped(res, MAX_PAGE_BYTES)), finalUrl }
+  return { preview: parseHtmlPreview(await readCapped(res, MAX_PAGE_BYTES), finalUrl), finalUrl }
 }
 
 /**
@@ -278,10 +295,16 @@ export async function resolveLinkPreview(rawUrl: unknown): Promise<LinkPreview> 
     ? await fetchOembed(retryEndpoint, retryTarget).catch(() => null)
     : null
 
+  // Plenty of sites serve /favicon.ico without ever declaring it. Guessing it
+  // costs nothing here (we don't fetch it) and the card drops the image on a
+  // load error, so a wrong guess degrades to the generic glyph.
+  const iconUrl = page.preview.iconUrl ?? safePublicUrl(absoluteUrl('/favicon.ico', page.finalUrl))
+
   return {
     ...base,
     provider: resolvedProvider,
     ...page.preview,
+    ...(iconUrl ? { iconUrl } : {}),
     ...(canonicalUrl ? { canonicalUrl } : {}),
     ...(retried ?? {})
   }

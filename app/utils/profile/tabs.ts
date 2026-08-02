@@ -18,7 +18,9 @@ export const PUBLIC_PROFILE_TABS = [
   'likes'
 ] as const
 
-export const OWNER_PROFILE_TABS = ['inbox', 'requests', 'saved'] as const
+// 'badges' is the trophy case: reputation is computed from data only the owner
+// can read, so it can never be one of the public tabs above.
+export const OWNER_PROFILE_TABS = ['inbox', 'requests', 'saved', 'badges'] as const
 
 export type PublicProfileTab = (typeof PUBLIC_PROFILE_TABS)[number]
 export type OwnerProfileTab = (typeof OWNER_PROFILE_TABS)[number]

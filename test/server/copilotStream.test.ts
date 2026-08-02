@@ -211,6 +211,19 @@ async function collect(stream: ReadableStream<Uint8Array>): Promise<{ frames: Re
 
 const framesOf = async (stream: ReadableStream<Uint8Array>) => (await collect(stream)).frames
 
+/**
+ * The route's terminal failure frame.
+ *
+ * A streaming route answers 200 the moment it opens its stream, so by the time an
+ * upstream call fails its HTTP status is spent — erroring the stream reports nothing,
+ * it just truncates the body, and a truncated NDJSON stream carries no `__final`,
+ * which the browser adapter used to resolve as a perfectly successful EMPTY turn. So
+ * the mapped failure travels IN BAND and the stream then closes normally;
+ * `collect().error` survives only for the case where even the frame can't be written.
+ */
+const failureOf = (frames: Record<string, unknown>[]) =>
+  frames.find((f) => f.type === '__error') ?? null
+
 const PENDING = Symbol('pending')
 /** True when `p` has not settled within a macrotask — used to prove ordering. */
 async function isPending(p: Promise<unknown>): Promise<boolean> {
@@ -764,11 +777,11 @@ describe('POST /api/copilot/stream — upstream failures', () => {
     sdkState.script = [delta('partial'), () => Promise.reject(boom)]
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const { frames, error } = await collect(await handler(fakeEvent()))
+    const { frames } = await collect(await handler(fakeEvent()))
     spy.mockRestore()
 
-    expect(error).toMatchObject({ statusCode: 503, statusMessage: 'ai_provider_unavailable' })
-    expect((error as Error).message).not.toMatch(/credit balance/i)
+    expect(failureOf(frames)).toMatchObject({ status: 503, code: 'ai_provider_unavailable' })
+    expect(JSON.stringify(failureOf(frames))).not.toMatch(/credit balance/i)
     expect(frames.some((f) => f.type === '__final')).toBe(false)
 
     // Settled once, with zero tokens: the hold is released in full. `outChars` still
@@ -789,17 +802,13 @@ describe('POST /api/copilot/stream — upstream failures', () => {
     sdkState.script = [delta('partial'), () => Promise.reject(err)]
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const { frames, error } = await collect(await handler(fakeEvent()))
+    const { frames } = await collect(await handler(fakeEvent()))
     // Read the calls BEFORE restoring — mockRestore() also resets the call log.
     const logged = spy.mock.calls.map((c) => String(c[0])).join(' ')
     spy.mockRestore()
 
-    expect(error).toMatchObject({ statusCode: 503, statusMessage: 'ai_provider_unavailable' })
-    const surfaced = JSON.stringify({
-      message: (error as Error).message,
-      data: (error as { data?: unknown }).data,
-      frames
-    })
+    expect(failureOf(frames)).toMatchObject({ status: 503, code: 'ai_provider_unavailable' })
+    const surfaced = JSON.stringify(frames)
     expect(surfaced).not.toContain('sk-operator-key')
     expect(surfaced).not.toContain('x-api-key')
     // The operator IS told, on the server, where they can act on it.
@@ -813,8 +822,10 @@ describe('POST /api/copilot/stream — upstream failures', () => {
     for (const [status, expected] of [[503, 503], [529, 503], [429, 429]] as const) {
       gateState.finished = []
       sdkState.script = [() => Promise.reject(Object.assign(new Error('upstream'), { status }))]
-      const { error } = await collect(await handler(fakeEvent()))
-      expect(error, String(status)).toMatchObject({ statusCode: expected })
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { frames } = await collect(await handler(fakeEvent()))
+      spy.mockRestore()
+      expect(failureOf(frames), String(status)).toMatchObject({ status: expected })
       expect(gateState.finished, String(status)).toHaveLength(1)
     }
   })
@@ -823,16 +834,20 @@ describe('POST /api/copilot/stream — upstream failures', () => {
     // A non-billing 400 is our bug (a rejected knob, a malformed block) and the
     // detail is what makes it fixable, so it must survive to the client.
     sdkState.finalError = Object.assign(new Error('messages.0.content: unexpected field'), { status: 400 })
-    const { error } = await collect(await handler(fakeEvent()))
-    expect((error as Error).message).toBe('messages.0.content: unexpected field')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { frames } = await collect(await handler(fakeEvent()))
+    spy.mockRestore()
+    expect(failureOf(frames)).toMatchObject({ status: 400, message: 'messages.0.content: unexpected field' })
     expect(gateState.finished).toHaveLength(1)
   })
 
   it('settles once when finalMessage() fails after the events already streamed', async () => {
     sdkState.script = [BLOCK_START, delta('half an answer')]
     sdkState.finalError = new Error('socket hang up')
-    const { error } = await collect(await handler(fakeEvent()))
-    expect((error as Error).message).toBe('socket hang up')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { frames } = await collect(await handler(fakeEvent()))
+    spy.mockRestore()
+    expect(failureOf(frames)).toMatchObject({ message: 'socket hang up' })
     expect(gateState.finished).toHaveLength(1)
     expect(gateState.finished[0]!.outChars).toBe(14)
   })
@@ -851,11 +866,13 @@ describe('POST /api/copilot/stream — upstream failures', () => {
       expect(gateState.finished).toHaveLength(0)
 
       await vi.advanceTimersByTimeAsync(1)
-      const { frames, error } = await collecting
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { frames } = await collecting
+      spy.mockRestore()
 
       expect(sdkState.streamOpts?.signal?.aborted).toBe(true)
       // NOT a client cancel, so the consumer is told rather than silently closed on.
-      expect((error as Error).message).toBe('Request was aborted.')
+      expect(failureOf(frames)).toMatchObject({ message: 'Request was aborted.' })
       // A cut-off turn must not look like a completed one to the client adapter.
       expect(frames.some((f) => f.type === '__final')).toBe(false)
       expect(gateState.finished).toHaveLength(1)

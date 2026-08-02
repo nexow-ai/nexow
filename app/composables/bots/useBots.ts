@@ -169,7 +169,34 @@ export function useBots() {
     const row: Database['public']['Tables']['bots']['Update'] = { updated_at: new Date().toISOString() }
     if (patch.title !== undefined) row.title = patch.title
     if (patch.schedule !== undefined) row.schedule = patch.schedule
-    if (patch.enabled !== undefined) row.enabled = patch.enabled
+    // Flipping the switch is also a health event, and the row has to say so — the
+    // executor reads pause_reason to tell "the owner paused this" apart from "I
+    // paused this after ten failures", and the panel reads it to decide whether to
+    // offer Resume. Turning a bot ON is an explicit "try again": it clears the
+    // failure streak and the backoff (a bot backed off six hours would otherwise
+    // sit there doing nothing long after the user fixed it) and makes it due now.
+    if (patch.enabled !== undefined) {
+      row.enabled = patch.enabled
+      if (patch.enabled) {
+        row.pause_reason = null
+        row.paused_at = null
+        row.consecutive_failures = 0
+        row.next_run_at = new Date().toISOString()
+      } else {
+        row.pause_reason = 'user'
+        row.paused_at = new Date().toISOString()
+      }
+    }
+    // Editing a FAILING bot is the other "try again": a fixed spec deserves a clean
+    // slate rather than inheriting the old one's backoff, which could be hours long.
+    // A healthy bot's cadence is left alone — an edit is not a reason to run early.
+    const current = bots.value.find((c) => c.id === id)
+    const wasFailing = (current?.consecutive_failures ?? 0) > 0
+    if (wasFailing && (patch.spec !== undefined || patch.dbSink !== undefined || patch.webhookSink !== undefined)) {
+      row.consecutive_failures = 0
+      row.last_error = null
+      row.next_run_at = new Date().toISOString()
+    }
     if (patch.delivery !== undefined) row.delivery = patch.delivery
     if (patch.dbSink !== undefined) row.db_sink = patch.dbSink as unknown as Json
     if (patch.webhookSink !== undefined) row.webhook_sink = patch.webhookSink as unknown as Json
@@ -187,6 +214,13 @@ export function useBots() {
 
   function setEnabled(id: string, enabled: boolean): Promise<BotRow> {
     return update(id, { enabled })
+  }
+
+  /** Un-pause a bot the executor auto-paused after a losing streak. Same write as
+   *  flipping the switch on — which already clears the streak, drops the backoff
+   *  and makes the bot due now — named for what the user is actually doing. */
+  function resume(id: string): Promise<BotRow> {
+    return update(id, { enabled: true })
   }
 
   async function remove(id: string): Promise<void> {
@@ -207,5 +241,5 @@ export function useBots() {
     return $fetch<RunResult>('/api/bots/run', { method: 'POST', body: { spec } })
   }
 
-  return { bots, loading, loaded, load, create, update, setEnabled, remove, runNow, dryRun, start, stop }
+  return { bots, loading, loaded, load, create, update, setEnabled, resume, remove, runNow, dryRun, start, stop }
 }

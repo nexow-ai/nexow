@@ -5,6 +5,7 @@ export type EmbeddedMediaProvider =
   | 'tiktok'
   | 'instagram'
   | 'x'
+  | 'linkedin'
   | 'spotify'
   | 'soundcloud'
   | 'direct'
@@ -202,6 +203,7 @@ function srgSsrEmbed(url: URL, title?: string): EmbeddedMedia | null {
 const TIKTOK_HOSTS = ['tiktok.com']
 const INSTAGRAM_HOSTS = ['instagram.com', 'instagr.am']
 const X_HOSTS = ['x.com', 'twitter.com']
+const LINKEDIN_HOSTS = ['linkedin.com']
 const SPOTIFY_HOSTS = ['spotify.com']
 const SOUNDCLOUD_HOSTS = ['soundcloud.com']
 const INSTAGRAM_KINDS = new Set(['p', 'reel', 'reels', 'tv'])
@@ -257,6 +259,27 @@ function xEmbed(url: URL, title?: string): EmbeddedMedia | null {
     provider: 'x',
     url: embed.toString(),
     title: title?.trim() || 'Post on X',
+    allow: EMBED_ALLOW
+  }
+}
+
+/** LinkedIn publishes posts under two shapes — the shared permalink
+ *  (/posts/<slug>-activity-<id>-<hash>) and the in-feed one
+ *  (/feed/update/urn:li:activity:<id>) — and its own "Embed this post" button
+ *  hands out /embed/feed/update/urn:li:<type>:<id>. Pull the urn out of either
+ *  and rebuild that, so a shared LinkedIn post plays where it was shared. */
+function linkedinEmbed(url: URL, title?: string): EmbeddedMedia | null {
+  if (!hostMatches(url.hostname, LINKEDIN_HOSTS)) return null
+  const path = decodeURIComponent(url.pathname)
+  const urn = /urn:li:(activity|share|ugcPost):(\d{6,32})/i.exec(path)
+  const type = urn?.[1] ?? 'activity'
+  const id = urn?.[2] ?? /-activity-(\d{6,32})/i.exec(path)?.[1]
+  if (!id) return null
+  return {
+    kind: 'iframe',
+    provider: 'linkedin',
+    url: `https://www.linkedin.com/embed/feed/update/urn:li:${type}:${id}`,
+    title: title?.trim() || 'LinkedIn post',
     allow: EMBED_ALLOW
   }
 }
@@ -326,6 +349,7 @@ const MEDIA_RESOLVERS: MediaResolver[] = [
   tiktokEmbed,
   instagramEmbed,
   xEmbed,
+  linkedinEmbed,
   spotifyEmbed,
   soundcloudEmbed,
   directVideo

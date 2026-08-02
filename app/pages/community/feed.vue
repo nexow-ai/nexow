@@ -4,6 +4,7 @@
 // post opens on its permalink instead.
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { contactTagLabel } from '~/utils/community/contactTags'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -27,6 +28,11 @@ const pagePostIds = computed(() => feed.items.value.map((item) => item.id))
 provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
 
 const emptyText = computed(() => {
+  if (feed.contactTag.value) {
+    return t('community.contactTags.emptyFeed', {
+      tag: contactTagLabel(feed.contactTag.value, t)
+    })
+  }
   if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
@@ -84,6 +90,11 @@ function onFilterChange(next: FeedView) {
     return
   }
   void feed.setFilter(next)
+}
+
+function onContactTagChange(next: string | null) {
+  focusedPost.value = null
+  void feed.setContactTag(next)
 }
 
 function onOpenPost(post: CommunityFeedItem) {
@@ -176,6 +187,11 @@ useHead(() => ({
             v-if="auth.isAuthenticated.value"
             v-model="scope"
             class="pb-1"
+          />
+          <CommunityContactTagFilter
+            v-if="auth.isAuthenticated.value && scope === 'contacts'"
+            :model-value="feed.contactTag.value"
+            @update:model-value="onContactTagChange"
           />
           <CommunityFeedFilters
             :model-value="view"

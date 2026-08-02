@@ -3,10 +3,17 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
 
 const props = defineProps<{ media: EmbeddedMedia }>()
+const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { ensureLoaded, runtimeConnFor } = useConnections()
 const { connectionsOpen, connectionsTab, selectedVenueId } = useConnectionsPanel()
+// Which rungs of the ladder this account has bought. Server preview and remote
+// browser are Sponsor because they cost money to serve; the plain iframe is not.
+const webAccess = useWebEmbedAccess()
+// Pulled out because the two paid rungs are referenced in half a dozen places
+// between the blocked panel and the toolbar.
+const { canServerPreview, canRemoteBrowser } = webAccess
 
 type WebEmbedCheckResponse = {
   finalUrl?: string
@@ -24,6 +31,7 @@ type WebEmbedRemoteResponse = {
   viewerUrl?: string
   provider?: string
   expiresAt?: string
+  sessionId?: string
 }
 
 const rootEl = ref<HTMLElement | null>(null)
@@ -32,9 +40,13 @@ const serverHtml = ref('')
 const serverError = ref<string | null>(null)
 const remoteLoading = ref(false)
 const remoteUrl = ref('')
+const remoteSessionId = ref('')
 const remoteError = ref<string | null>(null)
 const remoteViewportMode = ref<'desktop' | 'fit'>('desktop')
 const accessError = ref<string | null>(null)
+/** Set when the server answers 503: it has no remote-browser provider configured,
+ *  so the only way forward is the user's own Browserbase key. */
+const needsOwnKey = ref(false)
 const localBlock = ref<WebEmbedBlock | null>(null)
 const cameraVideoEl = ref<HTMLVideoElement | null>(null)
 const cameraStream = ref<MediaStream | null>(null)
@@ -50,16 +62,29 @@ const WEB_ZOOM_MIN = 0.5
 const WEB_ZOOM_MAX = 2
 const WEB_ZOOM_STEP = 0.1
 const REMOTE_DESKTOP_VIEWPORT = { width: 1280, height: 900 }
-const sponsorRequirement = 'Server service and Remote browser require signing in with the Sponsor plan.'
-const signInRequirement = 'Sign in to use Server service and Remote browser. Sponsor plan is required.'
-const browserbaseRequirement = 'Add a Browserbase key in Connectors > Services to use Remote Browser.'
 
 const isSignedIn = computed(() => auth.isAuthenticated.value)
+// A Browserbase key of the user's own. Optional now: the deployment's key covers
+// entitled accounts, and this is a bring-your-own-bill override for anyone who
+// would rather spend their own quota. It is only ever OFFERED when the server says
+// it has no key of its own.
 const browserbaseConnection = computed(() => {
   const conn = runtimeConnFor('browserbase')
   return conn?.apiKey?.trim() ? conn : null
 })
 const hasBrowserbaseConnection = computed(() => !!browserbaseConnection.value)
+/** The badge over the blocked panel, and the tooltip on the two paid buttons. Says
+ *  "Unlock with Sponsor" to someone who can't yet, "Included with your Sponsor plan"
+ *  to someone who can — a badge that keeps advertising a plan you already bought
+ *  reads as a bug. */
+const paidHint = computed(() =>
+  canRemoteBrowser.value
+    ? t('themes.editor.tier.unlockedHint', { tier: webAccess.planName('remoteBrowser') })
+    : webAccess.lockedHint('remoteBrowser')
+)
+const signInRequirement = computed(() => t('widget.web.signInRequired'))
+const upgradeRequirement = computed(() => t('widget.web.tierRequired', { tier: webAccess.planName('remoteBrowser') }))
+const browserbaseRequirement = computed(() => t('widget.web.needsBrowserbase'))
 const cameraRunning = computed(() => !!cameraStream.value)
 const cameraSupported = computed(() =>
   typeof navigator !== 'undefined' &&
@@ -74,16 +99,48 @@ const blockedWeb = computed(() =>
 )
 
 const blockedStatus = computed(() => {
-  if (accessError.value && !isSignedIn.value) return accessError.value
+  if (accessError.value) return accessError.value
   if (remoteError.value) return remoteError.value
-  if (serverError.value && !hasBrowserbaseConnection.value) return browserbaseRequirement
-  if (serverError.value) return 'Server service could not load this site. Use remote browser instead.'
+  if (serverError.value) return t('widget.web.serverPreviewFailed')
   return ''
 })
 
+// The remote-browser button says three different things, and which one is a real
+// statement about where the account stands: not entitled → what it costs; entitled
+// but the deployment has no key and neither do they → the way to bring one;
+// otherwise → just open it.
 const remoteActionLabel = computed(() => {
-  if (remoteLoading.value) return 'Opening...'
-  return hasBrowserbaseConnection.value ? 'Remote browser' : 'Add Browserbase key'
+  if (remoteLoading.value) return t('widget.web.opening')
+  if (!canRemoteBrowser.value) return t('widget.web.unlockRemoteBrowser')
+  if (needsOwnKey.value && !hasBrowserbaseConnection.value) return t('widget.web.addBrowserbaseKey')
+  return t('widget.web.remoteBrowser')
+})
+
+// Two labels, deliberately: the toolbar button names the tool ("Server service"),
+// the blocked panel's button is a sentence about what pressing it does ("Use server
+// service"). They are never on screen at once, and the difference is what tells them
+// apart in the tests.
+const serverActionLabel = computed(() => {
+  if (serverLoading.value) return t('widget.web.loading')
+  return canServerPreview.value ? t('widget.web.serverService') : t('widget.web.unlockServerService')
+})
+
+const serverPanelLabel = computed(() => {
+  if (serverLoading.value) return t('widget.web.loading')
+  return canServerPreview.value ? t('widget.web.useServerService') : t('widget.web.unlockServerService')
+})
+
+// What the blocked panel says under its heading, in the three states a reader can be
+// in: signed out (sign in), signed in but not entitled (what it costs), entitled
+// (which button to press).
+const blockedHint = computed(() => {
+  if (!isSignedIn.value) return signInRequirement.value
+  return canRemoteBrowser.value ? t('widget.web.blockedPaidHint') : upgradeRequirement.value
+})
+
+const remoteActionIcon = computed(() => {
+  if (!canRemoteBrowser.value) return 'i-lucide-lock'
+  return needsOwnKey.value && !hasBrowserbaseConnection.value ? 'i-lucide-plug' : 'i-lucide-cloud-cog'
 })
 
 const webZoomLabel = computed(() => `${Math.round(webZoom.value * 100)}%`)
@@ -95,15 +152,29 @@ const webZoomStyle = computed(() => ({
   '--web-embed-layout-height': `${Math.round(REMOTE_DESKTOP_VIEWPORT.height * webZoom.value)}px`
 } as Record<string, number | string>))
 
-async function postJson<T>(url: string, body: Record<string, unknown>): Promise<T> {
+/** An HTTP failure from one of the embed routes, with the status kept — the caller
+ *  has to tell "you need a plan" (402) apart from "this deployment has no remote
+ *  browser" (503) apart from "that URL didn't work" (400). */
+class EmbedRouteError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+    this.name = 'EmbedRouteError'
+  }
+}
+
+async function postJson<T>(url: string, body: Record<string, unknown>, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    ...init
   })
   if (!res.ok) {
     const data = await res.json().catch(() => null) as { statusMessage?: string; message?: string } | null
-    throw new Error(data?.statusMessage || data?.message || res.statusText || `HTTP ${res.status}`)
+    throw new EmbedRouteError(
+      data?.statusMessage || data?.message || res.statusText || `HTTP ${res.status}`,
+      res.status
+    )
   }
   return await res.json() as T
 }
@@ -186,18 +257,31 @@ function remoteBrowserViewport(): { width: number; height: number } {
   }
 }
 
-function requireAdvancedAccess(): boolean {
-  if (isSignedIn.value) {
-    accessError.value = null
-    return true
+/**
+ * The two gates in front of a paid rung, in the only order that reads right:
+ * sign in first (there is no plan without an account), then the plan.
+ *
+ * Both refusals lead somewhere — the auth modal, or the plans page — because a
+ * locked control that just says no is a dead end, and this one is a dead end in the
+ * middle of a page the user was trying to read.
+ */
+function requireAdvancedAccess(feature: 'serverPreview' | 'remoteBrowser'): boolean {
+  if (!isSignedIn.value) {
+    accessError.value = signInRequirement.value
+    openAuth('email')
+    return false
   }
-  accessError.value = signInRequirement
-  openAuth('email')
-  return false
+  if (!webAccess.allows(feature)) {
+    accessError.value = upgradeRequirement.value
+    webAccess.promptUpgrade()
+    return false
+  }
+  accessError.value = null
+  return true
 }
 
 function openAdvancedAuth(): void {
-  accessError.value = signInRequirement
+  accessError.value = signInRequirement.value
   openAuth('email')
 }
 
@@ -207,9 +291,24 @@ function openBrowserbaseConnector(): void {
   selectedVenueId.value = 'browserbase'
 }
 
+/**
+ * A 402 here means the client's idea of the plan is staler than the server's — a
+ * lapse that hasn't reached /api/billing/balance yet. It is not a failure of the
+ * tool, so it is recorded as an ACCESS problem: the panel then says what the rung
+ * costs instead of "the server couldn't load this site", and doesn't offer the next
+ * rung down as if this one had been tried and failed.
+ */
+function isPlanRefusal(err: unknown): boolean {
+  return err instanceof EmbedRouteError && err.status === 402
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
 async function useServerService(): Promise<void> {
   if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
-  if (!requireAdvancedAccess()) return
+  if (!requireAdvancedAccess('serverPreview')) return
   serverLoading.value = true
   serverError.value = null
   remoteError.value = null
@@ -219,7 +318,8 @@ async function useServerService(): Promise<void> {
     if (!res.html) throw new Error('Server service returned an empty preview')
     serverHtml.value = res.html
   } catch (err) {
-    serverError.value = err instanceof Error ? err.message : String(err)
+    if (isPlanRefusal(err)) accessError.value = upgradeRequirement.value
+    else serverError.value = errorText(err)
   } finally {
     serverLoading.value = false
   }
@@ -227,14 +327,23 @@ async function useServerService(): Promise<void> {
 
 async function useRemoteBrowser(): Promise<void> {
   if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
-  if (!requireAdvancedAccess()) return
+  if (!requireAdvancedAccess('remoteBrowser')) return
   await ensureLoaded()
+  // A key of the user's own is an override, not a precondition: the deployment's
+  // key is what an entitled account is paying for. Only when the server says it has
+  // none (503) does bringing your own become the way forward.
   const browserbase = browserbaseConnection.value
-  if (!browserbase) {
-    remoteError.value = browserbaseRequirement
+  if (needsOwnKey.value && !browserbase) {
+    remoteError.value = browserbaseRequirement.value
     openBrowserbaseConnector()
     return
   }
+  // One widget, one browser: re-pointing or reloading must hand the old one back
+  // rather than stack a second metered session behind the first. The old viewer
+  // goes with it — a released session paints a disconnect notice, and a stale
+  // "disconnected" frame is a worse thing to look at than the loading state.
+  remoteUrl.value = ''
+  await releaseRemote()
   remoteLoading.value = true
   remoteError.value = null
   try {
@@ -242,19 +351,61 @@ async function useRemoteBrowser(): Promise<void> {
     const res = await postJson<WebEmbedRemoteResponse>('/api/embeds/web/remote-browser', {
       url: props.media.url,
       viewport: remoteBrowserViewport(),
-      browserbase: {
-        apiKey: browserbase.apiKey,
-        projectId: browserbase.meta?.projectId
-      }
+      ...(browserbase
+        ? { browserbase: { apiKey: browserbase.apiKey, projectId: browserbase.meta?.projectId } }
+        : {})
     })
     if (!res.viewerUrl) throw new Error('Remote browser returned an empty viewer URL')
+    needsOwnKey.value = false
     remoteUrl.value = res.viewerUrl
+    remoteSessionId.value = res.sessionId ?? ''
     webZoom.value = 1
     serverHtml.value = ''
   } catch (err) {
-    remoteError.value = err instanceof Error ? err.message : String(err)
+    if (err instanceof EmbedRouteError && err.status === 503) {
+      // No provider on this deployment. Their own key is the only route left.
+      needsOwnKey.value = true
+      remoteError.value = browserbaseRequirement.value
+      if (!browserbase) openBrowserbaseConnector()
+    } else if (isPlanRefusal(err)) {
+      accessError.value = upgradeRequirement.value
+    } else {
+      remoteError.value = errorText(err)
+    }
   } finally {
     remoteLoading.value = false
+  }
+}
+
+/**
+ * Hand the remote browser back.
+ *
+ * A session is billed by the hour and the provider plan caps how many run at once,
+ * so a widget that opened one and then closed — or moved to another URL — must not
+ * leave a real Chrome idling until its own timeout fires. `keepalive` so the call
+ * survives the tab being closed, and every failure is swallowed: this runs during
+ * teardown, where there is nothing the user could do about it and the session
+ * timeout is the backstop.
+ */
+async function releaseRemote(): Promise<void> {
+  const sessionId = remoteSessionId.value
+  remoteSessionId.value = ''
+  if (!sessionId) return
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return
+  const browserbase = browserbaseConnection.value
+  try {
+    await postJson<{ released: boolean }>(
+      '/api/embeds/web/release',
+      {
+        sessionId,
+        ...(browserbase
+          ? { browserbase: { apiKey: browserbase.apiKey, projectId: browserbase.meta?.projectId } }
+          : {})
+      },
+      { keepalive: true }
+    )
+  } catch {
+    // Best effort by design — see the note above.
   }
 }
 
@@ -283,10 +434,13 @@ watch(
     serverHtml.value = ''
     serverError.value = null
     remoteLoading.value = false
+    // Pointed somewhere else: hand the old browser back, don't just forget it.
     remoteUrl.value = ''
+    void releaseRemote()
     remoteError.value = null
     remoteViewportMode.value = 'desktop'
     accessError.value = null
+    needsOwnKey.value = false
     webZoom.value = 1
     cameraError.value = ''
     cameraLoading.value = false
@@ -311,6 +465,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopCamera()
+  // The widget is going away; the metered browser behind it should too.
+  void releaseRemote()
   resizeObserver?.disconnect()
   resizeObserver = null
 })
@@ -416,14 +572,14 @@ onBeforeUnmount(() => {
     >
       <div class="max-w-[22rem] space-y-3">
         <span class="web-embed-access-badge mx-auto">
-          <UIcon name="i-lucide-gem" class="size-3.5" />
-          <span>Sponsor plan</span>
+          <ThemesTierMark tier="sponsor" :size="14" :animated="false" />
+          <span>{{ paidHint }}</span>
         </span>
         <p class="text-sm font-semibold text-highlighted">
-          This site blocks browser embeds.
+          {{ t('widget.web.blocked') }}
         </p>
         <p class="text-xs leading-5 text-muted">
-          {{ isSignedIn ? sponsorRequirement : signInRequirement }}
+          {{ blockedHint }}
         </p>
         <div class="flex flex-wrap justify-center gap-1.5">
           <button
@@ -433,7 +589,7 @@ onBeforeUnmount(() => {
             @click="openAdvancedAuth"
           >
             <UIcon name="i-lucide-log-in" class="size-3.5 shrink-0" />
-            <span>Sign in to continue</span>
+            <span>{{ t('widget.web.signIn') }}</span>
           </button>
           <button
             v-else-if="!serverError"
@@ -442,8 +598,11 @@ onBeforeUnmount(() => {
             :disabled="serverLoading"
             @click="useServerService"
           >
-            <UIcon name="i-lucide-server-cog" class="size-3.5 shrink-0" />
-            <span>{{ serverLoading ? 'Loading...' : 'Use server service' }}</span>
+            <UIcon
+              :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
+              class="size-3.5 shrink-0"
+            />
+            <span>{{ serverPanelLabel }}</span>
           </button>
           <button
             v-else
@@ -452,10 +611,7 @@ onBeforeUnmount(() => {
             :disabled="remoteLoading"
             @click="useRemoteBrowser"
           >
-            <UIcon
-              :name="hasBrowserbaseConnection ? 'i-lucide-cloud-cog' : 'i-lucide-plug'"
-              class="size-3.5 shrink-0"
-            />
+            <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
             <span>{{ remoteActionLabel }}</span>
           </button>
         </div>
@@ -552,25 +708,25 @@ onBeforeUnmount(() => {
         v-if="!serverHtml && !remoteUrl && !blockedWeb"
         type="button"
         class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
-        :title="sponsorRequirement"
+        :title="canServerPreview ? t('widget.web.serverServiceHint') : paidHint"
         :disabled="serverLoading"
         @click="useServerService"
       >
-        <UIcon name="i-lucide-server-cog" class="size-3.5 shrink-0" />
-        <span>{{ serverLoading ? 'Loading...' : 'Server service' }}</span>
+        <UIcon
+          :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
+          class="size-3.5 shrink-0"
+        />
+        <span>{{ serverActionLabel }}</span>
       </button>
       <button
         v-if="!remoteUrl && (serverHtml || (!blockedWeb && serverError))"
         type="button"
         class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
-        :title="hasBrowserbaseConnection ? sponsorRequirement : browserbaseRequirement"
+        :title="canRemoteBrowser ? t('widget.web.remoteBrowserHint') : paidHint"
         :disabled="remoteLoading"
         @click="useRemoteBrowser"
       >
-        <UIcon
-          :name="hasBrowserbaseConnection ? 'i-lucide-cloud-cog' : 'i-lucide-plug'"
-          class="size-3.5 shrink-0"
-        />
+        <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
         <span>{{ remoteActionLabel }}</span>
       </button>
       <a

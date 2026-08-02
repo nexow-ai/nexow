@@ -57,7 +57,8 @@
       "runs": "Ejecuc.",
       "signals": "Señales",
       "errors": "Errores",
-      "nextHeartbeat": "Próximo latido"
+      "nextHeartbeat": "Próximo latido",
+      "attention": "{n} bot(s) requieren atención"
     },
     "delivery": "Entrega",
     "deliveryNotify": "Avisarme",
@@ -142,6 +143,7 @@
       "body": "Desplegar confirma tu bot con una prueba en vivo y puede arrancarlo de inmediato — páusalo cuando quieras desde su tarjeta."
     },
     "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir creando bots, o añade tu propia clave de Anthropic en Ajustes → General.",
+    "aiUnavailable": "El servicio de IA no está disponible temporalmente — esto es cosa nuestra, no de tus créditos (no se te ha cobrado). Inténtalo de nuevo en un momento, o añade tu propia clave de Anthropic en Ajustes → General.",
     "generate": "Generar",
     "generating": "Generando…",
     "deploy": "Desplegar bot",
@@ -173,6 +175,19 @@
     "monitorCreatedBody": "Se abrió «{name}». Activa el bot para que sus señales lleguen a los widgets.",
     "monitorFailed": "No se pudo crear el panel de monitoreo",
     "neverRun": "sin ejecutar",
+    "health": {
+      "due": "ahora",
+      "nextRun": "Próxima ejecución en {next}",
+      "firstRun": "Primera ejecución en {next}",
+      "running": "Ejecutándose ahora…",
+      "retrying": "{n} ejecuciones fallidas — reintento en {next}",
+      "pausesIn": "Se pausa tras {n} más ({max} seguidas)",
+      "autoPaused": "En pausa automática tras {n} ejecuciones fallidas",
+      "stalled": "Retrasado — esperando al planificador",
+      "resume": "Reanudar",
+      "resumedToast": "«{title}» reanudado",
+      "resumeFailed": "No se pudo reanudar el bot"
+    },
     "signalsEmitted": "{n} señal(es) emitidas",
     "buildHint": "Descríbelo o constrúyelo abajo.",
     "describeTitle": "Descríbelo con IA",
@@ -357,7 +372,8 @@
         "runs24h": "Ejecuciones · 24h",
         "signals24h": "Señales · 24h",
         "errorRate": "Tasa de error",
-        "nextRun": "Próximo latido"
+        "nextRun": "Próximo latido",
+        "attention": "Requieren atención"
       },
       "empty": {
         "noBots": "Aún no hay bots. Crea uno para verlo cobrar vida aquí.",

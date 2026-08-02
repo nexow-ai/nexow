@@ -1,9 +1,21 @@
-// Span-grid snap math for the resizable Explore mosaic / moodboard tiles: a
-// dragged dimension snaps to 2 tracks once it crosses 1.5 tiles, and persisted
-// span maps validate before use (corrupted storage must fall back).
+// Span-grid snap math for the resizable Explore mosaic / moodboard / marketplace
+// tiles: a dragged dimension snaps to 2 tracks once it crosses 1.5 tiles, and
+// persisted span maps validate before use (corrupted storage must fall back).
+//
+// The two axes can have DIFFERENT caps, which the square Explore mosaic never
+// needed and the marketplace shelf does: its column count follows the panel's own
+// width, so in a narrow panel a card must stay one column wide and still be allowed
+// to grow downwards. Omitting the second cap keeps the old single-cap behaviour.
 
 import { describe, it, expect } from 'vitest'
-import { isTileSpan, isValidSpanMap, sameSpan, snapSpan } from '~/utils/community/tileSpan'
+import {
+  isTileSpan,
+  isValidSpanMap,
+  nextTileSize,
+  sameSpan,
+  snapSpan,
+  stepSpan
+} from '~/utils/community/tileSpan'
 
 const UNIT = { w: 100, h: 100 }
 
@@ -31,6 +43,38 @@ describe('snapSpan', () => {
 
   it('degrades to 1×1 when the unit size is unknown (no layout)', () => {
     expect(snapSpan(500, 500, { w: 0, h: 0 })).toEqual({ x: 1, y: 1 })
+  })
+})
+
+describe('per-axis caps', () => {
+  it('bounds width and height separately when told to', () => {
+    // A one-column shelf: the drag may grow downwards, never sideways.
+    expect(snapSpan(900, 900, UNIT, 0, 1, 3)).toEqual({ x: 1, y: 3 })
+    expect(snapSpan(900, 900, UNIT, 0, 2, 3)).toEqual({ x: 2, y: 3 })
+  })
+
+  it('keeps both axes on one cap when only one is given', () => {
+    expect(snapSpan(900, 900, UNIT, 0, 2)).toEqual({ x: 2, y: 2 })
+  })
+
+  it('turns the tap cycle into a HEIGHT cycle in a one-column grid', () => {
+    // Without per-axis caps this would be stuck at 1×1 — a grip that does nothing.
+    expect(nextTileSize({ x: 1, y: 1 }, 1, 3)).toEqual({ x: 1, y: 2 })
+    expect(nextTileSize({ x: 1, y: 2 }, 1, 3)).toEqual({ x: 1, y: 3 })
+    expect(nextTileSize({ x: 1, y: 3 }, 1, 3)).toEqual({ x: 1, y: 1 })
+  })
+
+  it('still cycles square when both axes share a cap', () => {
+    expect(nextTileSize({ x: 1, y: 1 }, 3)).toEqual({ x: 2, y: 2 })
+    expect(nextTileSize({ x: 2, y: 2 }, 3)).toEqual({ x: 3, y: 3 })
+    expect(nextTileSize({ x: 3, y: 3 }, 3)).toEqual({ x: 1, y: 1 })
+  })
+
+  it('nudges one axis at a time, each against its own cap', () => {
+    expect(stepSpan({ x: 1, y: 1 }, 1, 0, 1, 3)).toEqual({ x: 1, y: 1 })
+    expect(stepSpan({ x: 1, y: 1 }, 0, 1, 1, 3)).toEqual({ x: 1, y: 2 })
+    expect(stepSpan({ x: 1, y: 3 }, 0, 1, 1, 3)).toEqual({ x: 1, y: 3 })
+    expect(stepSpan({ x: 2, y: 2 }, -1, -1, 3)).toEqual({ x: 1, y: 1 })
   })
 })
 

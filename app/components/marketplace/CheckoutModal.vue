@@ -17,7 +17,7 @@
 // browser has one. The wallet row and the primary button both know that, and offer
 // the hand-off into Phantom's own browser instead, which is a place where the rest
 // of this dialog works exactly as written.
-import { formatUsdc, explorerTxUrl, shortAddress } from '~/marketplace/usdc'
+import { bpsToPercent, formatUsdc, explorerTxUrl, shortAddress } from '~/marketplace/usdc'
 import { ASSET_ICONS, type AssetKind } from '~/marketplace/assetTypes'
 
 const props = defineProps<{
@@ -45,6 +45,19 @@ const { step, quote, error, signature, busy, paidButUnverified } = checkout
 
 /** The price to show: the server's quote once we have one, the card's until then. */
 const price = computed(() => quote.value?.amountUsdc ?? props.priceUsdc)
+
+/** Upstream authors this sale owes a royalty to. Empty for an original listing — and
+ *  the breakdown stays hidden then, because "100% goes to the seller" is exactly what
+ *  the line above it already says. */
+const royaltyLegs = computed(() => (quote.value?.payouts ?? []).filter((leg) => leg.kind === 'royalty'))
+
+/** Seller first, then each royalty by how close it is in the lineage — the same order
+ *  the transaction pays them in. */
+const splitRows = computed(() =>
+  [...(quote.value?.payouts ?? [])].sort(
+    (a, b) => (a.kind === 'seller' ? 0 : 1) - (b.kind === 'seller' ? 0 : 1) || a.depth - b.depth
+  )
+)
 
 watch(
   // The asset id is watched alongside `open` because it can arrive AFTER the dialog
@@ -213,6 +226,32 @@ function close() {
               </p>
               <p class="text-dimmed">{{ t('marketplace.buy.noFees') }}</p>
             </div>
+          </div>
+
+          <!-- THE SPLIT. Shown only when this sale actually pays more than one person:
+               a remake owes its upstream authors a royalty, and it is paid out of the
+               same price in the same transaction. The buyer is not paying extra — they
+               are paying the quoted price — but they are signing a transfer to people
+               they did not pick, and a payment should never name recipients only in a
+               wallet popup. -->
+          <div v-if="royaltyLegs.length" class="flex flex-col gap-1.5 rounded-lg border border-default p-2.5">
+            <p class="text-[11px] font-medium text-highlighted">{{ t('marketplace.buy.split.title') }}</p>
+            <div
+              v-for="(leg, i) in splitRows"
+              :key="`${leg.wallet}-${i}`"
+              class="flex items-baseline justify-between gap-2 text-[11px] leading-4"
+            >
+              <span class="min-w-0 truncate text-muted">
+                {{ leg.kind === 'seller'
+                  ? t('marketplace.buy.split.seller', { name: leg.username || shortAddress(leg.wallet, 4, 4) })
+                  : t('marketplace.buy.split.royalty', {
+                    name: leg.username || shortAddress(leg.wallet, 4, 4),
+                    percent: bpsToPercent(leg.bps)
+                  }) }}
+              </span>
+              <span class="shrink-0 tabular-nums text-highlighted">{{ formatUsdc(leg.amountUsdc) }}</span>
+            </div>
+            <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.buy.split.oneTransaction') }}</p>
           </div>
 
           <!-- Paid but not settled: reassurance plus the one useful button. -->

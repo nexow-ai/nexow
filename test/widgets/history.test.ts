@@ -70,7 +70,7 @@ describe('public commit history', () => {
     expect(publishableHistory(ancestry, local)).toHaveLength(1)
   })
 
-  it('keeps the OLDEST commits when the record is over the cap', () => {
+  it('keeps BOTH ENDS when the record is over the cap', () => {
     const ancestry: PublicCommit[] = Array.from({ length: MAX_PUBLIC_HISTORY + 50 }, (_, i) => ({
       createdAt: i + 1,
       origin: 'ai' as const,
@@ -80,6 +80,46 @@ describe('public commit history', () => {
     expect(published).toHaveLength(MAX_PUBLIC_HISTORY)
     // Inception is the part nobody else can reconstruct.
     expect(published[0]!.codeHash).toBe('h0')
+    // …and the most recent commit survives too: it is what the local versions attach
+    // to, so dropping it is what used to slide their numbering out of true.
+    expect(published.at(-1)!.codeHash).toBe(`h${MAX_PUBLIC_HISTORY + 49}`)
+  })
+
+  it('numbers commits since inception, and the numbers survive the cap', () => {
+    const ancestry: PublicCommit[] = Array.from({ length: MAX_PUBLIC_HISTORY + 45 }, (_, i) => ({
+      createdAt: i + 1,
+      origin: 'ai' as const,
+      codeHash: `h${i}`
+    }))
+    const published = publishableHistory(ancestry, [])
+    expect(published[0]!.n).toBe(1)
+    // The last commit knows it is the 245th even though only 200 travelled — this is
+    // the whole point: position in the surviving list is no longer the ordinal.
+    expect(published.at(-1)!.n).toBe(MAX_PUBLIC_HISTORY + 45)
+    expect(published.at(-1)!.n).not.toBe(published.length)
+  })
+
+  it('does not renumber commits that already carry an ordinal', () => {
+    // What an installed copy holds: ancestors trimmed in the middle upstream, then its
+    // own local version. The gap must stay a gap.
+    const ancestry: PublicCommit[] = [
+      { createdAt: 1, origin: 'ai', codeHash: 'a', n: 1 },
+      { createdAt: 2, origin: 'ai', codeHash: 'b', n: 244 }
+    ]
+    const published = publishableHistory(ancestry, [
+      version({ id: 'local', createdAt: 3, provenance: { origin: 'ai', codeHash: 'c' } })
+    ])
+    expect(published.map((c) => c.n)).toEqual([1, 244, 245])
+  })
+
+  it('ignores a malformed ordinal rather than believing it', () => {
+    const parsed = parsePublicHistory([
+      { createdAt: 1, origin: 'ai', n: 0 },
+      { createdAt: 2, origin: 'ai', n: -4 },
+      { createdAt: 3, origin: 'ai', n: 2.5 },
+      { createdAt: 4, origin: 'ai', n: 7 }
+    ])
+    expect(parsed.map((c) => c.n)).toEqual([undefined, undefined, undefined, 7])
   })
 
   describe('ancestryForInstall', () => {

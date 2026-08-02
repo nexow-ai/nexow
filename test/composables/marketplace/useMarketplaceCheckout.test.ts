@@ -26,11 +26,22 @@ import type { PendingReceipt } from '~/marketplace/receipts'
 const RECEIPTS_KEY = 'nexow-marketplace-receipts'
 const SIGNATURE = '5xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU9pQr4Nd1mQe2s8kLp9ZbXcVu'
 
+interface PayLeg {
+  kind: 'seller' | 'royalty'
+  wallet: string
+  username: string
+  amountUsdc: number
+  bps: number
+  depth: number
+}
+
 interface PayInput {
   sellerWallet: string
   amount: number
   orderId: string
   mint: string
+  /** The quoted split: the seller's remainder plus one leg per upstream royalty. */
+  payouts?: PayLeg[]
 }
 
 // Hoisted: vi.mock factories run before the module body, so the spy they close over
@@ -57,6 +68,7 @@ interface OrderRow {
   sellerName?: string
   expiresAt?: string
   rootId?: string
+  payouts?: unknown
 }
 
 const state = {
@@ -99,6 +111,12 @@ const confirm = vi.fn(
     status: 'paid'
   })
 )
+
+// Real base58 shapes: parsePayouts refuses anything that is not a plausible Solana
+// address, which is the point — a leg nobody can receive is not a leg.
+const SELLER_ADDR = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
+const ADA_ADDR = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
+const LIN_ADDR = 'FhVEcxk9nD3sSXWJHJqLLzGqoVN1kX4nWkFvUsSqjPmZ'
 
 function order(over: OrderRow = {}): OrderRow {
   return {
@@ -194,10 +212,65 @@ describe('useMarketplaceCheckout', () => {
         sellerWallet: 'So1anaSeller',
         sellerName: 'alice',
         expiresAt: '2026-07-31T00:00:00Z',
-        rootId: 'root-1'
+        rootId: 'root-1',
+        // No ancestry, so nothing to split — the seller takes the whole price and the
+        // payment stays a single transfer.
+        payouts: []
       })
       expect(checkout.step.value).toBe('quote')
       expect(checkout.error.value).toBeNull()
+    })
+
+    // A remake's sale pays its upstream authors out of the same price, in the same
+    // transaction. The composable never computes that — it carries what the server
+    // quoted, and refuses a quote it cannot make sense of.
+    it('carries the quoted royalty split through to the wallet', async () => {
+      state.order = order({
+        sellerWallet: SELLER_ADDR,
+        amountUsdc: 20,
+        payouts: [
+          { kind: 'seller', wallet: SELLER_ADDR, username: 'alice', amountUsdc: 17, bps: 0, depth: 0 },
+          { kind: 'royalty', wallet: ADA_ADDR, username: 'ada', amountUsdc: 2, bps: 1000, depth: 1 },
+          { kind: 'royalty', wallet: LIN_ADDR, username: 'lin', amountUsdc: 1, bps: 500, depth: 2 }
+        ]
+      })
+      const checkout = useMarketplaceCheckout()
+      expect(await quoted(checkout)).toBe(true)
+      expect(checkout.quote.value!.payouts).toHaveLength(3)
+
+      expect(await checkout.pay()).toBe(true)
+      const call = solana.payWithPhantom.mock.calls[0]![0]
+      expect(call.payouts).toHaveLength(3)
+      // The legs sum to exactly the quoted price: royalties come OUT of it, never on top.
+      expect(call.payouts!.reduce((n: number, leg: PayLeg) => n + leg.amountUsdc, 0)).toBe(20)
+    })
+
+    it('drops a malformed leg rather than paying an address it cannot read', async () => {
+      state.order = order({
+        sellerWallet: SELLER_ADDR,
+        payouts: [
+          { kind: 'seller', wallet: SELLER_ADDR, username: 'alice', amountUsdc: 12, bps: 0, depth: 0 },
+          { kind: 'royalty', wallet: 'not-an-address', username: 'ada', amountUsdc: 2, bps: 1000, depth: 1 }
+        ]
+      })
+      const checkout = useMarketplaceCheckout()
+      expect(await checkout.start('asset-1')).toBe(true)
+      expect(checkout.quote.value!.payouts.map((l) => l.wallet)).toEqual([SELLER_ADDR])
+    })
+
+    // The split is seller-remainder plus royalties. One without a seller leg is a
+    // truncated quote, and paying it would send the buyer's money to the ancestors
+    // and nothing to the person actually selling.
+    it('refuses a split that pays royalties but nobody for the thing itself', async () => {
+      state.order = order({
+        sellerWallet: SELLER_ADDR,
+        payouts: [
+          { kind: 'royalty', wallet: ADA_ADDR, username: 'ada', amountUsdc: 2, bps: 1000, depth: 1 }
+        ]
+      })
+      const checkout = useMarketplaceCheckout()
+      expect(await checkout.start('asset-1')).toBe(false)
+      expect(checkout.error.value).toBe('orderFailed')
     })
 
     it('marks the dialog busy while the quote is in flight', async () => {
@@ -281,7 +354,8 @@ describe('useMarketplaceCheckout', () => {
         sellerWallet: 'So1anaSeller',
         amount: 12,
         orderId: 'order-1',
-        mint: 'UsdcMint1111111111111111111111111111111111'
+        mint: 'UsdcMint1111111111111111111111111111111111',
+        payouts: []
       })
       expect(checkout.step.value).toBe('done')
     })
@@ -347,7 +421,8 @@ describe('useMarketplaceCheckout', () => {
         title: 'BTC desk',
         sellerWallet: 'So1anaSeller',
         amount: 12,
-        mint: 'UsdcMint1111111111111111111111111111111111'
+        mint: 'UsdcMint1111111111111111111111111111111111',
+        payouts: []
       })
       expect(checkout.step.value).toBe('paying')
       expect(checkout.error.value).toBeNull()
