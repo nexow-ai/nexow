@@ -22,7 +22,13 @@ import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProvide
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, zeroUsage, type TokenUsage } from '~/codegen/usage'
-import { InsufficientCreditsError, AuthRequiredError, AiUnavailableError, isProviderOutOfFunds } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AiUnavailableError,
+  AuthRequiredError,
+  InsufficientCreditsError,
+  isProviderOutOfFunds
+} from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { notify } from '~/utils/notify'
@@ -592,6 +598,16 @@ export function useCopilot() {
     const startedAt = Date.now()
     await toolDeps.ensureConnectionsLoaded().catch(() => {})
 
+    /** Append an event to THIS turn's message (the timeline the UI paints). */
+    const pushEvent = (event: CopilotEvent) =>
+      session.messages.value.find((m) => m.id === assistantMsg.id)?.events?.push(event)
+    /** Mark the turn failed with one explanatory line. */
+    const failTurn = (message: string) => {
+      pushEvent({ id: copilotUid(), type: 'error', message })
+      setAssistantStatus(session, assistantMsg.id, 'error')
+      session.status.value = 'error'
+    }
+
     try {
       // Private mode → browser-direct with the user's key; platform mode → the
       // credit-gated Nexow proxy adapter. Both satisfy the same loop client contract.
@@ -627,19 +643,25 @@ export function useCopilot() {
         maxRounds: COPILOT_MAX_ROUNDS,
         signal: controller.signal
       })
-      setAssistantStatus(session, assistantMsg.id, 'done')
-      session.status.value = 'ready'
+      // The loop finished — but "finished" is not the same as "answered". A turn that
+      // emitted no event at all produced nothing to read, and marking it done painted a
+      // blank COPILOT block the user could neither understand nor retry. That happens
+      // when the stream dies before the first token; the transport raises it in platform
+      // mode, and this covers the BYOK path (and any future silent early return).
+      const produced = session.messages.value.find((m) => m.id === assistantMsg.id)?.events?.length ?? 0
+      if (!produced) {
+        failTurn(t('copilot.streamInterruptedInline'))
+      } else {
+        setAssistantStatus(session, assistantMsg.id, 'done')
+        session.status.value = 'ready'
+      }
     } catch (err) {
-      const pushEvent = (event: CopilotEvent) =>
-        session.messages.value.find((m) => m.id === assistantMsg.id)?.events?.push(event)
       if (controller.signal.aborted) {
         setAssistantStatus(session, assistantMsg.id, 'done')
         session.status.value = 'ready'
       } else if (err instanceof InsufficientCreditsError) {
         // Platform mode, out of credits: point to the top-up / upgrade path.
-        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.needCreditsInline') })
-        setAssistantStatus(session, assistantMsg.id, 'error')
-        session.status.value = 'error'
+        failTurn(t('copilot.needCreditsInline'))
       } else if (err instanceof AuthRequiredError) {
         pushEvent({ id: copilotUid(), type: 'auth_gate' })
         setAssistantStatus(session, assistantMsg.id, 'error')
@@ -647,22 +669,18 @@ export function useCopilot() {
       } else if (isProviderOutOfFunds(err)) {
         // BYOK mode: the key is the USER's, so their own Anthropic account is empty.
         // Here the provider is right — just say it in words, not as a raw 400 blob.
-        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.ownKeyOutOfCreditsInline') })
-        setAssistantStatus(session, assistantMsg.id, 'error')
-        session.status.value = 'error'
+        failTurn(t('copilot.ownKeyOutOfCreditsInline'))
       } else if (err instanceof AiUnavailableError) {
         // The PROVIDER is down / out of funds / rate-limiting — not the user's problem
         // and not their credits (nothing was charged). Say so plainly instead of
         // relaying "your credit balance is too low", which means the operator's account.
-        const key = err.rateLimited ? 'copilot.aiRateLimitedInline' : 'copilot.aiUnavailableInline'
-        pushEvent({ id: copilotUid(), type: 'error', message: t(key) })
-        setAssistantStatus(session, assistantMsg.id, 'error')
-        session.status.value = 'error'
+        failTurn(t(err.rateLimited ? 'copilot.aiRateLimitedInline' : 'copilot.aiUnavailableInline'))
+      } else if (err instanceof AiStreamInterruptedError) {
+        // The stream ended before the answer did. Nothing was charged and there is
+        // nothing to fix — say that instead of leaking 'ai_stream_interrupted'.
+        failTurn(t('copilot.streamInterruptedInline'))
       } else {
-        const msg = err instanceof Error ? err.message : String(err)
-        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.error', { msg }) })
-        setAssistantStatus(session, assistantMsg.id, 'error')
-        session.status.value = 'error'
+        failTurn(t('copilot.error', { msg: err instanceof Error ? err.message : String(err) }))
       }
     } finally {
       session.controller = null

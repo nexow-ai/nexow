@@ -64,6 +64,7 @@
     "needCreditsInline": "Te has quedado sin créditos de IA. Recarga en Cuenta → Planes, o cambia a tu propia clave de Anthropic en Ajustes → General.",
     "aiUnavailableInline": "El servicio de IA no está disponible temporalmente — el problema es nuestro, no de tus créditos (no se te ha cobrado). Inténtalo de nuevo en un momento, o usa tu propia clave de Anthropic en Ajustes → General.",
     "aiRateLimitedInline": "El servicio de IA está saturado ahora mismo. Espera un momento y vuelve a intentarlo — no se te ha cobrado.",
+    "streamInterruptedInline": "La respuesta se cortó antes de empezar — se perdió la conexión con la IA. No se te ha cobrado nada; vuelve a enviarlo.",
     "ownKeyOutOfCreditsInline": "Tu cuenta de Anthropic se ha quedado sin créditos. Recárgala en console.anthropic.com (Plans & Billing), o cambia a créditos de Nexow en Ajustes → General.",
     "retry": "Reintentar",
     "interrupted": "Este chat se interrumpió (la página se recargó antes de terminar). Los widgets que empezó a crear siguen construyéndose en segundo plano y aparecerán en tu panel cuando estén listos.",

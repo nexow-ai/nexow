@@ -12,7 +12,13 @@
 // with a fake fetch. A 402 → InsufficientCreditsError; a 401 → AuthRequiredError
 // (same contracts as the codegen platform transport).
 
-import { InsufficientCreditsError, AuthRequiredError, aiTransportError } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AuthRequiredError,
+  InsufficientCreditsError,
+  aiErrorFromFrame,
+  aiTransportError
+} from '~/codegen/credits'
 import type { AnthropicLike } from './copilotAgentLoop'
 
 const ENDPOINT = '/api/copilot/stream'
@@ -23,6 +29,15 @@ interface FinalFrame {
   usage?: unknown
 }
 
+/** The route's terminal failure frame. It exists because the route has already
+ *  answered 200 by the time an upstream call can fail, so its status is unsendable —
+ *  see server/utils/aiStreamFrames.ts. */
+interface ErrorFrame {
+  status?: number
+  code?: string
+  message?: string
+}
+
 /** Build an AnthropicLike whose stream() proxies through the Nexow platform route.
  *  `endpoint` lets other loop-driven features (Agents) reuse the adapter against
  *  their own credit-gated route so spend books under their own usage kind. */
@@ -31,6 +46,7 @@ export function createPlatformAnthropic(endpoint: string = ENDPOINT): AnthropicL
     messages: {
       stream(args: Record<string, unknown>, options?: { signal?: AbortSignal }) {
         let finalMsg: FinalFrame | null = null
+        let failure: ErrorFrame | null = null
 
         async function* iterate(): AsyncGenerator<Record<string, unknown>> {
           const res = await fetch(endpoint, {
@@ -59,6 +75,7 @@ export function createPlatformAnthropic(endpoint: string = ENDPOINT): AnthropicL
             if (!trimmed) return
             const obj = JSON.parse(trimmed) as Record<string, unknown>
             if (obj.type === '__final') finalMsg = (obj.message ?? null) as FinalFrame | null
+            else if (obj.type === '__error') failure = obj as ErrorFrame
             else yield obj
           }
 
@@ -75,6 +92,15 @@ export function createPlatformAnthropic(endpoint: string = ENDPOINT): AnthropicL
           }
           buf += decoder.decode()
           yield* handle(buf)
+
+          // How the stream ENDED decides the turn. The route answers 200 the instant it
+          // opens the stream, so anything that goes wrong afterwards can only be told to
+          // us in the body: an `__error` frame when the route knew what happened, or
+          // nothing at all when the connection itself died. Both used to end up at
+          // finalMessage()'s empty-end_turn fallback, so an upstream outage rendered as a
+          // blank Copilot answer — successful-looking, unretryable, and silent.
+          if (failure) throw aiErrorFromFrame(failure, 'Copilot request failed')
+          if (!finalMsg) throw new AiStreamInterruptedError()
         }
 
         const gen = iterate()
@@ -83,10 +109,12 @@ export function createPlatformAnthropic(endpoint: string = ENDPOINT): AnthropicL
             return gen
           },
           async finalMessage() {
-            // The loop always fully iterates the stream before calling this, so the
-            // `__final` frame has been seen. Fall back to an empty end_turn if a caller
-            // asks without draining (keeps the contract total).
-            return (finalMsg ?? { content: [], stop_reason: 'end_turn' }) as never
+            // The loop always fully iterates the stream before calling this, so by now
+            // iterate() has either seen `__final` or thrown. Asking without draining is a
+            // caller bug, and answering it with an empty end_turn — as this used to —
+            // silently turns a broken turn into a blank, "successful" answer.
+            if (!finalMsg) throw new AiStreamInterruptedError()
+            return finalMsg as never
           }
         }
       }
