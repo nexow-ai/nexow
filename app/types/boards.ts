@@ -24,6 +24,8 @@ export interface BoardLinkMeta {
   thumbnailUrl?: string
   authorName?: string
   siteName?: string
+  /** The site's own favicon — the "logo" for a page whose brand we don't know. */
+  iconUrl?: string
   /** The URL after redirects (short links like vm.tiktok.com resolve here). */
   canonicalUrl?: string
 }

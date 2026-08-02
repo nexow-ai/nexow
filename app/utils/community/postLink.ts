@@ -18,6 +18,10 @@ export interface PostLinkArtifact {
   thumbnailUrl?: string
   siteName?: string
   authorName?: string
+  /** The site's own favicon, scraped with the rest of the snapshot. Known
+   *  platforms draw their brand mark from the registry instead; this is what
+   *  gives an ordinary web link a logo of its own. */
+  iconUrl?: string
   /** The URL after redirects (short links resolve here). */
   canonicalUrl?: string
 }
@@ -60,6 +64,7 @@ export function parsePostLinkArtifact(value: unknown): PostLinkArtifact | null {
     ...(thumbnailUrl ? { thumbnailUrl } : {}),
     ...(text(a.siteName) ? { siteName: text(a.siteName)! } : {}),
     ...(text(a.authorName) ? { authorName: text(a.authorName)! } : {}),
+    ...(httpsUrl(a.iconUrl) ? { iconUrl: httpsUrl(a.iconUrl)! } : {}),
     ...(canonicalUrl ? { canonicalUrl } : {})
   }
 }
