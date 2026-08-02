@@ -273,9 +273,18 @@ async function openSession(userId: string): Promise<SessionTokens | null> {
   }
 }
 
+/** The auth surface, or null when the client is absent OR incomplete. Guarding `.auth`
+ *  and not just the client matters because most callers here are reached from
+ *  fire-and-forget watchers: a TypeError inside one of those escapes as an unhandled
+ *  rejection rather than surfacing at a call site anyone is awaiting. */
+function authOf(): SupabaseClient['auth'] | null {
+  return _client?.auth ?? null
+}
+
 async function currentTokens(): Promise<SessionTokens | null> {
-  if (!_client) return null
-  const { data } = await _client.auth.getSession()
+  const auth = authOf()
+  if (!auth) return null
+  const { data } = await auth.getSession()
   const s = data.session
   if (!s?.access_token || !s?.refresh_token) return null
   return { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at }
@@ -432,7 +441,9 @@ async function snapshotCurrent(userId: string): Promise<void> {
  * means the sealed copy is correct even if the event is missed.)
  */
 async function activateSession(userId: string, tokens: SessionTokens): Promise<void> {
-  const { data, error } = await _client!.auth.setSession({
+  const auth = authOf()
+  if (!auth) throw new Error('Session could not be restored')
+  const { data, error } = await auth.setSession({
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token
   })

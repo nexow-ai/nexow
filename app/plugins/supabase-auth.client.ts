@@ -425,10 +425,14 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (wasOpen && !isOpen) accounts.cancelAddIfAborted()
   })
 
-  // Keep the switcher @username in sync after the claim-username gate.
+  // Keep the switcher @username in sync after the claim-username gate. Refreshing the
+  // switcher card is cosmetic, so a failure here must stay contained: nothing awaits
+  // this, and an escaping rejection would surface as an unhandled one far from here.
   watch(() => profile.value?.username, (username, prev) => {
     if (username && username !== prev && user.value) {
-      void accounts.refreshActiveProfile(user.value, profile.value)
+      accounts.refreshActiveProfile(user.value, profile.value).catch((e) => {
+        console.warn('[nexow] could not refresh the active account card', e)
+      })
     }
   })
 
