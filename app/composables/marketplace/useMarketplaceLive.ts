@@ -18,6 +18,12 @@
 // need one subscription per asset id, and the event volume of a marketplace is not
 // the kind of thing that needs narrowing at the server.
 //
+// The SOCIAL counters are the exception, and they get their own channel for two
+// reasons. They live on the listing's backing `profile_posts` row rather than on the
+// asset (0103), and that table carries every like and every comment in the app — so
+// unlike the marketplace tables it genuinely does need a server-side filter, rebuilt
+// as the shelf pages. This mirrors useCommunityFeed's patch channel deliberately.
+//
 // The rows are mutated IN PLACE. They are the same objects the grid renders, so a
 // patched counter reaches the card without a refetch — and a card that is mid-install
 // keeps its local optimistic bump because the server's number arrives on top of it.
@@ -25,6 +31,14 @@
 import type { Database } from '~/types/database.types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
+
+/** How many of the shelf's posts the social filter covers. A Postgres filter is one
+ *  `id=in.(…)` string, and a shelf can page to hundreds of cards; the ones a reader
+ *  is actually looking at are at the top. */
+const POST_FILTER_CAP = 60
+
+/** Channel names must be unique per subscription — a reused name silently rebinds. */
+let channelSeq = 0
 
 /** What just happened to a listing, for surfaces that want to react rather than
  *  only re-render (a toast, a "new listings" pill). */
@@ -37,6 +51,7 @@ export interface MarketplaceLiveEvent {
 
 type AssetRow = Database['public']['Tables']['marketplace_assets']['Row']
 type ActivityRow = Database['public']['Tables']['marketplace_activity']['Row']
+type PostRow = Database['public']['Tables']['profile_posts']['Row']
 
 /**
  * Keep a list of catalogue rows in step with the marketplace.
@@ -51,6 +66,10 @@ export function useMarketplaceLive(
   const supabase = useSupabaseClient<Database>()
 
   let channel: RealtimeChannel | null = null
+  let postChannel: RealtimeChannel | null = null
+  let postIdsKey = ''
+  let rebuildTimer: ReturnType<typeof setTimeout> | null = null
+  let running = false
   /** Counters that arrived for a listing not currently on screen. Paging to it
    *  later would otherwise show the number the first fetch happened to see. */
   const pending = new Map<string, { installCount?: number; viewCount?: number }>()
@@ -78,9 +97,10 @@ export function useMarketplaceLive(
     }
   }
 
-  /** Replay anything that ticked while its card was off-screen. Call after a page
-   *  of rows lands. */
+  /** Replay anything that ticked while its card was off-screen, and re-aim the social
+   *  filter at whatever is on screen now. Call after a page of rows lands. */
   function reconcile() {
+    schedulePostRebuild()
     if (!pending.size) return
     for (const row of rows()) {
       const held = pending.get(row.assetId)
@@ -113,8 +133,67 @@ export function useMarketplaceLive(
     })
   }
 
+  /**
+   * Likes and comments live on the listing's backing post, and — unlike installs,
+   * views and forks — they can go DOWN. Somebody unlikes, an author deletes a reply.
+   * So the server's number is taken as-is here rather than clamped upwards; the
+   * monotonic rule exists to stop out-of-order deliveries flickering a counter, not
+   * to stop a counter that is genuinely falling.
+   */
+  function onPostUpdate(row: PostRow) {
+    const target = rows().find((r) => r.postId === row.id)
+    if (!target) return
+    if (typeof row.like_count === 'number') target.likeCount = row.like_count
+    if (typeof row.comment_count === 'number') target.commentCount = row.comment_count
+    // install_count is deliberately NOT read from here. The post counts every install
+    // the widget ever had, including pre-marketplace feed imports; the card is showing
+    // this LISTING's installs, which is `marketplace_assets`. Two counters, two
+    // meanings — crossing them would make a card disagree with its own listing page.
+  }
+
+  function stopPostChannel() {
+    if (postChannel) {
+      void supabase.removeChannel(postChannel)
+      postChannel = null
+    }
+    postIdsKey = ''
+  }
+
+  function rebuildPostChannel() {
+    if (!running) return
+    const ids = rows()
+      .map((row) => row.postId)
+      .filter((id): id is string => !!id)
+      .slice(0, POST_FILTER_CAP)
+    const key = ids.join(',')
+    // Paging in more cards, or re-sorting the same ones, must not churn the socket.
+    if (postChannel && key === postIdsKey) return
+    stopPostChannel()
+    postIdsKey = key
+    if (!ids.length) return
+    postChannel = supabase
+      .channel(`marketplace-shelf-social-${++channelSeq}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profile_posts', filter: `id=in.(${key})` },
+        (payload) => onPostUpdate(payload.new as PostRow)
+      )
+      .subscribe()
+  }
+
+  /** Typing in the search box rewrites `rows` on every keystroke; resubscribing that
+   *  often would cost more than the counters are worth. */
+  function schedulePostRebuild() {
+    if (!running || !import.meta.client || rebuildTimer !== null) return
+    rebuildTimer = setTimeout(() => {
+      rebuildTimer = null
+      rebuildPostChannel()
+    }, 1500)
+  }
+
   function start() {
     if (!import.meta.client || channel) return
+    running = true
     channel = supabase
       .channel('marketplace-shelf')
       .on(
@@ -128,9 +207,18 @@ export function useMarketplaceLive(
         (payload) => onActivity(payload.new as ActivityRow)
       )
       .subscribe()
+    // Usually a no-op — the shelf starts before its first page lands, and `reconcile`
+    // aims the filter when it does. This covers a caller that already has rows.
+    schedulePostRebuild()
   }
 
   function stop() {
+    running = false
+    if (rebuildTimer !== null) {
+      clearTimeout(rebuildTimer)
+      rebuildTimer = null
+    }
+    stopPostChannel()
     if (!channel) return
     void supabase.removeChannel(channel)
     channel = null
