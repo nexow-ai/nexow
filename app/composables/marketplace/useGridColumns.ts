@@ -24,7 +24,7 @@ export function useGridColumns(
   el: Ref<HTMLElement | null>,
   options: GridColumnsOptions = {}
 ) {
-  const minCard = options.minCardPx ?? 190
+  const minCard = options.minCardPx ?? 150
   const gap = options.gapPx ?? 6
   const max = Math.min(options.max ?? MAX_TILE_SPAN, MAX_TILE_SPAN)
 

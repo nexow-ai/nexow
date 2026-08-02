@@ -431,7 +431,10 @@ function isSingleTarget(row: CatalogueAsset): boolean {
 // as in CSS.
 
 const grid = ref<HTMLElement | null>(null)
-const { columns } = useGridColumns(grid, { minCardPx: 176, gapPx: 6 })
+// 150px is the narrowest a 1×1 card can be and still fit its title, its creator and
+// its two actions — which is what makes the panel's own 420px default open on two
+// columns rather than on a list with extra ceremony.
+const { columns } = useGridColumns(grid, { minCardPx: 150, gapPx: 6 })
 
 const { spanFor: storedSpan, setSpan, resetSpans, hasCustomSpans } = useMarketplaceTileSpans()
 

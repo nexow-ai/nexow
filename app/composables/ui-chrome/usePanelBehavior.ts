@@ -54,8 +54,9 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   copilot: 380,
   account: 320,
   community: 320,
-  // Marketplace cards carry a live preview strip — a touch wider so they read.
-  marketplace: 360,
+  // Marketplace is a card MOSAIC, not a list: at 420 it opens on two columns, which
+  // is the narrowest width where the grid reads as a grid.
+  marketplace: 420,
   themes: 320,
   settings: 320
 }
