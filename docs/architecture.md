@@ -570,11 +570,13 @@ See [browser-direct-connectors.md](./browser-direct-connectors.md) for the CORS 
 flowchart TB
     subgraph Scheduler["Cloudflare Cron * * * * *"]
         Tick["server/tasks/bots/tick.ts"]
+        Claim["claimBot()<br/>lease · attempts · budget"]
     end
 
     subgraph Engine["Bot engine"]
         Contract["bots/contract.ts<br/>Tier-1 processors"]
         Run["runAndPersistBot()"]
+        Health["bots/health.ts<br/>backoff · auto-pause"]
         Signals["bot_signals table"]
         Sink["botSink.ts<br/>INSERT into user's DB"]
     end
@@ -589,7 +591,8 @@ flowchart TB
         Paused["Cloud bots deleted · paused"]
     end
 
-    Tick --> Run --> Contract
+    Tick --> Claim --> Run --> Contract
+    Run --> Health
     Run -->|"notify · bus"| Signals
     Run -->|"db"| Sink
     Signals -->|"Supabase Realtime"| Plugin --> Widgets
@@ -600,6 +603,29 @@ flowchart TB
 **Processor types:** threshold, crossover, digest, new-trade. Bots use encrypted
 credentials (`bot_connections`) separate from the widget connector vault — brokers to
 read an account, databases to write to.
+
+**Exactly-one-runner.** Every execution path — the sweep and the manual `/api/bots/run`
+— takes a lease first (`claimBot`, `bots.lease_until`/`attempts`, migration 0112). A
+sweep whose fetches straddle the minute boundary is still running when the next cron
+fires, and `next_run_at` only advances when a run FINISHES, so without the claim both
+invocations ran the same bots: duplicate webhook POSTs, duplicate rows in the user's
+database, duplicate pushes, and a processor state advanced twice from one input. The
+claim uses PLAIN filters — PostgREST answers an `or=` logic tree on UPDATE with 42703.
+Apply the migration BEFORE deploying: a schema that is behind stops the sweep (loudly,
+naming the migration) rather than running bots whose settle writes would all fail.
+
+**Bounded everywhere.** The source fetch has a deadline (`FETCH_TIMEOUT_MS`), the
+webhook sink a total budget, the db sink a deadline, and the sweep a wall-clock budget
+that stops it CLAIMING work it cannot finish (an abandoned claim still costs an
+attempt). Runs and signals age out on their own retention windows each sweep.
+
+**Failing gracefully** (`app/bots/health.ts`, shared by the executor and the UI): each
+consecutive failure doubles the wait before the next try (capped at 6h, never shorter
+than the bot's own cadence), and after ten in a row the bot is paused with
+`pause_reason = 'failing'` and the user is told — in the alert inbox and by push,
+whatever the bot's own delivery is. The panel renders the same numbers: why it's
+paused, when the next try is, how many tries are left, and a Resume that clears the
+streak and makes it due now.
 
 **Delivery targets** (`bots.delivery`, a set): `notify` → alert inbox, `bus` → widget
 bus, `db` → rows appended to the user's own PostgreSQL/ClickHouse table named by

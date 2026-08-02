@@ -24,6 +24,7 @@ import {
 import BotRunSparkline from './BotRunSparkline.vue'
 import BotLogsViewer from './BotLogsViewer.vue'
 import BotGuidedForm from '../BotGuidedForm.vue'
+import BotHealthLine from '../BotHealthLine.vue'
 
 const props = defineProps<{
   bot: BotRow | null
@@ -77,11 +78,28 @@ const heartbeatLabel = computed(() => {
 
 // ── controls ─────────────────────────────────────────────────────────────────
 const busy = ref(false)
+const resuming = ref(false)
 const runError = ref('')
 
 async function toggleEnabled() {
   if (!props.bot) return
   try { await store.setEnabled(props.bot.id, !props.bot.enabled) } catch { /* refetch surfaces state */ }
+}
+
+/** Un-pause a bot the executor stopped: clears the failure streak and the backoff
+ *  it accumulated, so the fix is tested on the next sweep rather than hours later. */
+async function resume() {
+  const bot = props.bot
+  if (!bot || resuming.value) return
+  resuming.value = true
+  runError.value = ''
+  try {
+    await store.resume(bot.id)
+  } catch (e) {
+    runError.value = e instanceof Error ? e.message : t('bots.health.resumeFailed')
+  } finally {
+    resuming.value = false
+  }
 }
 
 async function runNow() {
@@ -194,6 +212,12 @@ async function saveEdit() {
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto">
+      <!-- Health: the same line the fleet cards show — why it's paused, retrying
+           or overdue, and the Resume that clears the streak. -->
+      <div class="px-3 pt-3">
+        <BotHealthLine :bot="bot" :resuming="resuming" @resume="resume" />
+      </div>
+
       <!-- Config summary -->
       <dl class="flex flex-col gap-2 px-3 py-3 text-[11px]">
         <div class="flex items-center justify-between gap-2">
