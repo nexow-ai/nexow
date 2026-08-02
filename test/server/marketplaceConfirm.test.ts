@@ -31,7 +31,14 @@ type Row = Record<string, any>
 const authState = vi.hoisted(() => ({ user: { sub: 'buyer-1' } as { sub?: string } | null }))
 const db = vi.hoisted(() => ({
   orders: [] as Row[],
+  /** The order's payout legs (0111): the seller's remainder plus any upstream
+   *  royalties. Read back server-side so the verifier checks every recipient — a
+   *  buyer who could describe their own split could cancel a royalty by omitting it. */
+  payouts: [] as Row[],
   readError: false,
+  /** A failed payout read must NOT settle: verifying against the seller alone would
+   *  silently wave through a payment that skipped the royalties. */
+  payoutReadError: false,
   /** PostgREST error the settle UPDATE should answer with, if any. */
   settleError: null as { code?: string, message: string } | null,
   /** Simulate another poll winning the race: the UPDATE matches nothing. */
@@ -54,6 +61,16 @@ vi.mock('~~/server/utils/solana', () => ({
 vi.mock('~~/server/utils/supabaseService', () => ({
   serviceRoleClient: () => ({
     from: (table: string) => {
+      if (table === 'marketplace_order_payouts') {
+        return {
+          select: () => ({
+            async eq(_col: string, value: unknown) {
+              if (db.payoutReadError) return { data: null, error: { message: 'payout read failed' } }
+              return { data: db.payouts.filter((p) => p.order_id === value), error: null }
+            }
+          })
+        }
+      }
       if (table !== 'marketplace_orders') throw new Error(`unexpected table ${table}`)
       return {
         select: () => {
@@ -131,6 +148,8 @@ function order(over: Row = {}): Row {
 
 beforeEach(() => {
   db.orders = [order()]
+  db.payouts = []
+  db.payoutReadError = false
   db.readError = false
   db.settleError = null
   db.settleMissesRace = false
@@ -267,5 +286,84 @@ describe('marketplace confirm — polling and replay', () => {
   it('surfaces an order-read failure as 500', async () => {
     db.readError = true
     await expect(confirm(event())).rejects.toMatchObject({ statusCode: 500 })
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// The split (0111)
+// ---------------------------------------------------------------------------------
+//
+// A sale of a remake pays several people out of one price. The endpoint's job is to
+// hand the verifier the legs THE DATABASE recorded — never anything from the request —
+// so a payment that skipped an upstream author cannot settle.
+
+describe('POST /api/marketplace/confirm · royalties', () => {
+  const SPLIT = [
+    { order_id: ORDER_ID, kind: 'seller', recipient_wallet: 'SELLERWALLET111', amount_usdc: '10.000000' },
+    { order_id: ORDER_ID, kind: 'royalty', recipient_wallet: 'ADAWALLET222', amount_usdc: '2.000000' },
+    { order_id: ORDER_ID, kind: 'royalty', recipient_wallet: 'LINWALLET333', amount_usdc: '0.500000' }
+  ]
+
+  it("verifies against the seller's OWN leg, not the order total", async () => {
+    db.payouts = SPLIT
+    await confirm(event())
+    // 12.50 was the price; 10.00 is what the seller is actually owed once the
+    // royalties come out of it. Checking the seller for 12.50 would refuse every
+    // correct payment of a remake.
+    expect(verify.fn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ sellerWallet: 'SELLERWALLET111', amount: '10.000000' })
+    )
+  })
+
+  it('passes every royalty leg to the verifier', async () => {
+    db.payouts = SPLIT
+    await confirm(event())
+    expect(verify.fn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        royalties: [
+          { wallet: 'ADAWALLET222', amount: '2.000000' },
+          { wallet: 'LINWALLET333', amount: '0.500000' }
+        ]
+      })
+    )
+  })
+
+  it('does not settle when a royalty leg went unpaid', async () => {
+    db.payouts = SPLIT
+    verify.fn.mockResolvedValue({ ok: false, reason: 'royaltyUnpaid', recipient: 'ADAWALLET222' })
+    const result = await confirm(event())
+    expect(result).toMatchObject({ status: 'rejected', reason: 'royaltyUnpaid' })
+    expect(db.orders[0]!.status).toBe('pending')
+  })
+
+  it('ignores any split the CLIENT tries to describe', async () => {
+    db.payouts = SPLIT
+    // A buyer claiming there are no royalties to pay.
+    bodyToReturn = { orderId: ORDER_ID, signature: SIG, payouts: [], royalties: [] }
+    await confirm(event())
+    expect(verify.fn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        royalties: expect.arrayContaining([{ wallet: 'ADAWALLET222', amount: '2.000000' }])
+      })
+    )
+  })
+
+  it('falls back to the order total for an order quoted before payouts existed', async () => {
+    db.payouts = []
+    await confirm(event())
+    expect(verify.fn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ amount: '12.500000', royalties: [] })
+    )
+  })
+
+  it('refuses to settle at all when the split cannot be read', async () => {
+    db.payoutReadError = true
+    await expect(confirm(event())).rejects.toMatchObject({ statusCode: 500 })
+    expect(verify.fn).not.toHaveBeenCalled()
+    expect(db.orders[0]!.status).toBe('pending')
   })
 })
