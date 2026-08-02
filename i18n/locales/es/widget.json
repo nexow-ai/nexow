@@ -207,6 +207,7 @@
         "current": "Versión {n} — cargada ahora",
         "loaded": "Cargada",
         "jumpHint": "Haz clic para ir al mensaje que la construyó",
+        "trimmed": "{n} commit anterior no viaja en esta copia | {n} commits anteriores no viajan en esta copia",
         "ancestor": "Commit {n} — anterior a esta copia",
         "ancestorNote": "Se hizo antes de que existiera esta copia. Su código no está en este dispositivo, pero el commit forma parte del historial de este widget.",
         "forkedHere": "Bifurcado aquí",

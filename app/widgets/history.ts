@@ -122,9 +122,8 @@ export function publishableHistory(
   for (const c of ancestry ?? []) push(c)
   for (const v of versions) push(toPublicCommit(v))
   out.sort((a, b) => a.createdAt - b.createdAt)
-  // Keep the OLDEST when over the cap: recent commits are represented by the local
-  // versions travelling alongside, inception is not represented by anything else.
-  return out.slice(0, MAX_PUBLIC_HISTORY)
+  // Number BEFORE capping — afterwards the information is gone.
+  return capHistory(numberCommits(out))
 }
 
 /**
@@ -165,14 +164,17 @@ export function ancestryAfterPrune(
   const kept = new Set(after.map((v) => v.id))
   const dropped = before.filter((v) => !kept.has(v.id)).map(toPublicCommit)
   if (!dropped.length) return [...(existing ?? [])]
-  return publishableHistory(existing, []).concat(dropped).sort((a, b) => a.createdAt - b.createdAt)
+  const merged = publishableHistory(existing, []).concat(dropped)
+    .sort((a, b) => a.createdAt - b.createdAt)
     .filter((c, i, all) => {
       // Dedupe by content hash: a commit demoted twice (pruned, then its copy pruned
       // again) must not appear twice on the timeline.
       if (!c.codeHash) return true
       return all.findIndex((x) => x.codeHash === c.codeHash) === i
     })
-    .slice(0, MAX_PUBLIC_HISTORY)
+  // A demoted version keeps whatever ordinal it already had; only the ones that never
+  // carried one get counted in.
+  return capHistory(numberCommits(merged))
 }
 
 /** Parse untrusted history off a payload — published artifacts are jsonb from the
@@ -188,6 +190,9 @@ export function parsePublicHistory(value: unknown): PublicCommit[] {
     out.push({
       createdAt: c.createdAt,
       origin: origin === 'manual' || origin === 'import' || origin === 'amend' ? origin : 'ai',
+      // A whole positive ordinal or nothing — a bad one would renumber the rail, so an
+      // absent ordinal (fall back to counting) is safer than a believed-bad one.
+      ...(typeof c.n === 'number' && Number.isInteger(c.n) && c.n > 0 ? { n: c.n } : {}),
       ...(typeof c.codeHash === 'string' ? { codeHash: c.codeHash } : {}),
       ...(typeof c.authorId === 'string' ? { authorId: c.authorId } : {}),
       ...(typeof c.authorUsername === 'string' ? { authorUsername: c.authorUsername } : {}),

@@ -207,6 +207,7 @@
         "current": "Version {n} — loaded now",
         "loaded": "Loaded",
         "jumpHint": "Click to jump to the message that built it",
+        "trimmed": "{n} earlier commit isn't carried in this copy | {n} earlier commits aren't carried in this copy",
         "ancestor": "Commit {n} — made before this copy",
         "ancestorNote": "Made before this copy existed. Its code isn't stored on this device, but the commit is part of this widget's record.",
         "forkedHere": "Forked here",
