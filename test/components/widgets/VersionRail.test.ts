@@ -251,6 +251,59 @@ describe('VersionRail', () => {
     expect(nodes[2]!.find('.version-node-author').text()).toBe('@alice')
   })
 
+  // A capped history keeps both ends and drops the middle, so the ordinals it carries
+  // are honest but not contiguous. The rail must show them as they are — renumbering
+  // would make this copy disagree with the one it was installed from about what a
+  // version number means, which is the only reason to number them at all.
+  it('honours carried ordinals instead of renumbering by position', async () => {
+    const wrapper = await mountSuspended(VersionRail, {
+      props: {
+        history: [makeVersion({ id: 'v-local', createdAt: 400 })],
+        ancestry: [
+          { createdAt: 10, origin: 'ai', codeHash: 'h1', authorUsername: 'alice', n: 1 },
+          { createdAt: 300, origin: 'ai', codeHash: 'h2', authorUsername: 'bob', n: 244 }
+        ],
+        activeVersionId: 'v-local'
+      },
+      global: { stubs }
+    })
+
+    const nodes = wrapper.findAll('.version-node')
+    expect(nodes.map((n) => n.find('.version-node-dot').text())).toEqual(['245', '244', '1'])
+  })
+
+  it('says how many commits are missing where the record was trimmed', async () => {
+    const wrapper = await mountSuspended(VersionRail, {
+      props: {
+        history: [],
+        ancestry: [
+          { createdAt: 10, origin: 'ai', codeHash: 'h1', n: 1 },
+          { createdAt: 300, origin: 'ai', codeHash: 'h2', n: 244 }
+        ],
+        activeVersionId: null
+      },
+      global: { stubs }
+    })
+
+    // 242 commits sit between #1 and #244 and did not travel with this copy.
+    const gaps = wrapper.findAll('.version-gap')
+    expect(gaps).toHaveLength(1)
+    expect(gaps[0]!.text()).toContain('242')
+  })
+
+  it('draws no gap when the history is continuous', async () => {
+    const wrapper = await mountSuspended(VersionRail, {
+      props: {
+        history: [makeVersion({ id: 'v2', createdAt: 40 })],
+        ancestry: [{ createdAt: 10, origin: 'ai', codeHash: 'h1', n: 1 }],
+        activeVersionId: 'v2'
+      },
+      global: { stubs }
+    })
+
+    expect(wrapper.findAll('.version-gap')).toHaveLength(0)
+  })
+
   it('keeps an inherited commit inert — there is no code here to load', async () => {
     const wrapper = await mountSuspended(VersionRail, {
       props: {
