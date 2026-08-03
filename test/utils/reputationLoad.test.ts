@@ -28,7 +28,11 @@ type Row = Record<string, unknown>
 
 const state = {
   tables: {} as Record<string, Row[]>,
-  filters: [] as Array<{ table: string, column: string, value: unknown }>
+  filters: [] as Array<{ table: string, column: string, value: unknown }>,
+  /** How many times each table was queried — one entry per attempt, retries included. */
+  hits: {} as Record<string, number>,
+  /** Tables that answer with an error, and how many times before they recover. */
+  failing: {} as Record<string, number>
 }
 
 function chain(table: string) {
@@ -40,6 +44,13 @@ function chain(table: string) {
     or: () => links,
     limit: () => links,
     then: (...args: Parameters<Promise<unknown>['then']>) => {
+      state.hits[table] = (state.hits[table] ?? 0) + 1
+      const remaining = state.failing[table] ?? 0
+      if (remaining > 0) {
+        state.failing[table] = remaining - 1
+        // Shape of a refused PostgREST call: no throw, no data, an error object.
+        return Promise.resolve({ data: null, count: null, error: { message: 'Service Unavailable' } }).then(...args)
+      }
       const rows = state.tables[table] ?? []
       return Promise.resolve({ data: rows, count: rows.length, error: null }).then(...args)
     }
@@ -63,6 +74,8 @@ function tags(...slugs: string[]): Row[] {
 beforeEach(() => {
   state.tables = {}
   state.filters = []
+  state.hits = {}
+  state.failing = {}
   vi.clearAllMocks()
 })
 
@@ -158,5 +171,75 @@ describe('loadReputationStats friend tags', () => {
     expect(stats.posts).toBe(1)
     expect(stats.likesReceived).toBe(2)
     expect(stats.boards).toBe(2)
+  })
+})
+
+// A snapshot is a dozen owner-scoped counts fired at once, and BOTH callers want
+// it at boot. Those two facts are what put Supabase over its pool and turned
+// counts into 503s — which arrive as `{ error }`, not as a throw, so the old code
+// read them as a real zero.
+describe('loadReputationStats under a saturated pool', () => {
+  it('retries a refused count instead of reporting it as zero', async () => {
+    state.tables.profile_boards = [{ id: 'b1' }, { id: 'b2' }]
+    state.failing.profile_boards = 1
+
+    const stats = await load()
+
+    expect(stats.boards).toBe(2)
+    expect(state.hits.profile_boards).toBe(2)
+  })
+
+  // One retry, not a loop: past that it is not congestion, and a snapshot that
+  // hammers a struggling pool makes the outage worse.
+  it('gives up after one retry, floored at zero', async () => {
+    state.tables.profile_boards = [{ id: 'b1' }]
+    state.failing.profile_boards = 5
+
+    const stats = await load()
+
+    expect(stats.boards).toBe(0)
+    expect(state.hits.profile_boards).toBe(2)
+  })
+
+  it('leaves the queries that succeeded untouched', async () => {
+    state.tables.profile_boards = [{ id: 'b1' }]
+    state.tables.profile_posts = [{ like_count: 3, comment_count: 0, created_at: '2026-01-02T12:00:00Z' }]
+    state.failing.profile_boards = 1
+
+    const stats = await load()
+
+    expect(stats.likesReceived).toBe(3)
+    expect(state.hits.profile_posts).toBe(1)
+  })
+
+  it('collapses concurrent callers into one burst', async () => {
+    state.tables.profile_boards = [{ id: 'b1' }]
+
+    const [a, b] = await Promise.all([load(), load()])
+
+    expect(a).toEqual(b)
+    expect(state.hits.profile_boards).toBe(1)
+  })
+
+  // Sharing must not outlive the request: the card is refreshed precisely because
+  // the numbers moved, so a second ASK has to be a second read.
+  it('does not cache once the burst has settled', async () => {
+    await load()
+    await load()
+
+    expect(state.hits.profile_posts).toBe(2)
+  })
+
+  // accountAgeDays is derived from createdAt, so two callers passing different
+  // dates are asking different questions and must not share an answer.
+  it('keeps callers with a different creation date apart', async () => {
+    const { loadReputationStats } = await import('~/utils/reputationLoad')
+    const [young, old] = await Promise.all([
+      loadReputationStats(client, 'viewer-1', new Date(Date.now() - 2 * 86_400_000).toISOString()),
+      loadReputationStats(client, 'viewer-1', new Date(Date.now() - 200 * 86_400_000).toISOString())
+    ])
+
+    expect(young.accountAgeDays).toBe(2)
+    expect(old.accountAgeDays).toBe(200)
   })
 })
