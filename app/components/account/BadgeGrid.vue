@@ -290,10 +290,14 @@ watch([filter, query], () => {
   <div class="badge-grid @container flex flex-col gap-3" @keydown.esc="expandedId = null">
     <!-- Filter + search -->
     <div class="flex flex-wrap items-center gap-1.5">
+      <!-- fill: in a thin panel the three filters share the row and collapse to
+           icon-only (with tooltips) rather than overflowing it. -->
       <UiSegmentedControl
+        fill
         :model-value="filter"
         :items="filterItems"
         size="xs"
+        class="min-w-0 flex-1 basis-40"
         @update:model-value="setFilter"
       />
       <UInput
@@ -333,7 +337,9 @@ watch([filter, query], () => {
           </span>
         </div>
 
-        <ul class="grid list-none grid-cols-2 gap-2 p-0 @lg:grid-cols-3 @3xl:grid-cols-4">
+        <!-- One column under ~288px: two cards there leave ~100px each, which is
+             narrower than the badge titles they have to carry. -->
+        <ul class="grid list-none grid-cols-1 gap-2 p-0 @2xs:grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4">
           <li
             v-for="(card, index) in section.cards"
             :key="card.id"

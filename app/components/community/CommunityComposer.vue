@@ -319,7 +319,7 @@ function expandComposer() {
     </div>
 
     <div class="mt-1.5 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-1">
+      <div class="flex min-w-0 flex-1 items-center gap-1">
         <input ref="mediaInput" type="file" accept="image/*,video/*" multiple class="hidden" @change="onMediaPicked">
         <UButton
           icon="i-lucide-paperclip"
@@ -359,6 +359,9 @@ function expandComposer() {
         </UPopover>
         <!-- Audience for this post; pre-set from Account → Privacy's default. -->
         <UDropdownMenu :items="visibilityItems" :content="{ align: 'start' }">
+          <!-- The audience name is the only elastic thing on this row: it gives
+               way (truncated, never dropped) so Post keeps its full size in a
+               240px panel. -->
           <UButton
             :icon="POST_VISIBILITY_ICONS[visibility]"
             :label="$t(`community.visibility.${visibility}`)"
@@ -366,6 +369,8 @@ function expandComposer() {
             variant="ghost"
             size="xs"
             trailing-icon="i-lucide-chevron-down"
+            class="min-w-0"
+            :ui="{ label: 'truncate' }"
             :aria-label="$t('community.visibility.pickerLabel')"
           />
         </UDropdownMenu>
@@ -375,6 +380,7 @@ function expandComposer() {
         :label="$t('community.compose.post')"
         color="primary"
         size="xs"
+        class="shrink-0"
         :disabled="!canPost"
         :loading="posting"
         @click="onPost"

@@ -149,6 +149,19 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
     throw createError({ statusCode: 500, statusMessage: 'Could not load shared screens' })
   }
 
+  // Social counts: three head-only reads, so the hero SSRs the real numbers
+  // instead of placeholder zeros. Posts are counted (not `rows.length`) because
+  // the feed above is capped at 50. Service role bypasses RLS — count the public
+  // posts only, the same tier this snapshot ships.
+  const [postCount, followerCount, followingCount] = await Promise.all([
+    client.from('profile_posts').select('id', { count: 'exact', head: true })
+      .eq('profile_id', profile.id).eq('visibility', 'public'),
+    client.from('profile_follows').select('follower_id', { count: 'exact', head: true })
+      .eq('following_id', profile.id),
+    client.from('profile_follows').select('follower_id', { count: 'exact', head: true })
+      .eq('follower_id', profile.id)
+  ])
+
   const sharedScreens: PublicSharedScreenSummary[] = (sharedRows ?? []).map((row) => {
     const { boxes, widgetCount, groupCount } = sharedScreenBoxes(row.payload)
     return {
@@ -179,12 +192,12 @@ export default defineEventHandler(async (event): Promise<PublicProfileSnapshot> 
       }))
     })),
     sharedScreens,
-    // Keep the public page's SSR path lean: exact social counts are loaded by
-    // the client after the profile is visible.
+    // Public tier. The client re-reads these under RLS once it knows the viewer
+    // (own private posts count too), so these are the signed-out numbers.
     counts: {
-      posts: rows.length,
-      followers: 0,
-      following: 0
+      posts: postCount.count ?? rows.length,
+      followers: followerCount.count ?? 0,
+      following: followingCount.count ?? 0
     }
   }
 })

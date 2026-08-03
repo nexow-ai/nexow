@@ -111,9 +111,13 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
 </script>
 
 <template>
+  <!-- @container, not viewport breakpoints: the strip lives in a panel the user
+       drags between 240px and 960px on any screen. Wide enough, level + points +
+       badges share one line; below that the badges drop to a rail of their own
+       instead of being squeezed into the gap left by the points. -->
   <div
     v-if="summary"
-    class="group flex w-full shrink-0 items-center gap-2 border-b border-default px-3 py-2 transition-colors hover:bg-elevated/40"
+    class="group @container/rep flex w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-default px-3 py-2 transition-colors hover:bg-elevated/40"
   >
     <button
       type="button"
@@ -134,9 +138,12 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
       </span>
     </button>
 
+    <!-- order-1 + w-full: on a thin panel the badges wrap under the chevron and
+         scroll across the full width; from @sm they fall back into source order
+         and share the line again. -->
     <span
       v-if="earned.length || earnedRare.length || earnedLegendary.length"
-      class="flex min-w-0 items-center justify-end gap-1 overflow-x-auto"
+      class="rail-x order-1 flex w-full min-w-0 snap-x items-center justify-start gap-1 overflow-x-auto @sm/rep:order-none @sm/rep:w-auto @sm/rep:flex-1 @sm/rep:justify-end"
     >
       <UTooltip
         v-for="medal in earnedLegendary"
@@ -145,7 +152,7 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
       >
         <button
           type="button"
-          class="inline-flex rounded-sm transition-transform hover:scale-110 active:scale-95"
+          class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
           :aria-label="`${t(`account.reputation.achievements.${medal.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
           @click="openPrestige(medal, 'legendary')"
         >
@@ -159,7 +166,7 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
       >
         <button
           type="button"
-          class="inline-flex rounded-sm transition-transform hover:scale-110 active:scale-95"
+          class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
           :aria-label="`${t(`account.reputation.achievements.${medal.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
           @click="openPrestige(medal, 'rare')"
         >
@@ -173,7 +180,7 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
       >
         <button
           type="button"
-          class="inline-flex rounded-sm transition-transform hover:scale-110 active:scale-95"
+          class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
           :aria-label="`${t(`account.reputation.achievements.${badge.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
           @click="openAchievement(badge)"
         >
