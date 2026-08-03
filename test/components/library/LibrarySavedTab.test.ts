@@ -224,6 +224,85 @@ describe('LibrarySavedTab', () => {
     })
   })
 
+  // Every build snapshots the widget here and snapshots only dedupe on identical
+  // active code, so iterating on one widget leaves a trail of same-named entries. They
+  // used to render as unrelated cards told apart by a 9px "v2" in a corner — i.e. as
+  // "you have two weather widgets". `lineage.id` is what actually says "same widget".
+  describe('families', () => {
+    const WEATHER = { id: 'lin-weather', createdAt: 1 }
+
+    beforeEach(() => {
+      store.library = [
+        entry({ id: 'w2', title: 'Weather Savigny-vd', updatedAt: Date.now() - 24 * 60_000, lineage: WEATHER, versions: [{ id: 'v1', code: 'c' }, { id: 'v2', code: 'c2' }] }),
+        entry({ id: 'w1', title: 'Weather Savigny-vd', updatedAt: Date.now() - 27 * 60_000, lineage: WEATHER, versions: [{ id: 'v1', code: 'c' }] }),
+        entry({ id: 'other', title: 'Widget 1', updatedAt: Date.now() - 2 * 60 * 60_000 })
+      ]
+    })
+
+    it('shows one card per family, headed by the most recent snapshot', async () => {
+      const wrapper = await mount()
+
+      expect(titles(wrapper)).toEqual(['Weather Savigny-vd', 'Widget 1'])
+      expect(rows(wrapper)[0]!.props('version')).toBe(2)
+    })
+
+    it('says how many snapshots the family holds', async () => {
+      const wrapper = await mount()
+      expect(wrapper.text()).toContain('2 versions')
+    })
+
+    it('folds the earlier snapshots away until asked', async () => {
+      const wrapper = await mount()
+      expect(wrapper.find('.family-version').exists()).toBe(false)
+
+      await wrapper.find('.family-toggle').trigger('click')
+      // The head is listed too, so the current one is identifiable among them.
+      expect(wrapper.findAll('.family-version').map(v => v.text())).toEqual(['v2', 'v1'])
+      expect(wrapper.text()).toContain('current')
+    })
+
+    it('deploys the exact snapshot picked from the expanded list', async () => {
+      const wrapper = await mount()
+      await wrapper.find('.family-toggle').trigger('click')
+
+      const older = wrapper.findAll('li').at(-1)!
+      await older.findAll('button').at(-1)!.trigger('click')
+      expect(store.deployFromLibrary).toHaveBeenCalledWith(expect.objectContaining({ id: 'w1' }))
+    })
+
+    // Two widgets can share a name and have nothing else in common; a fork MINTS a new
+    // lineage precisely because it has stopped being the same widget. Neither may be
+    // folded into one card.
+    it('does not group by name', async () => {
+      store.library = [
+        entry({ id: 'a', title: 'Weather', updatedAt: 2 }),
+        entry({ id: 'b', title: 'Weather', updatedAt: 1 })
+      ]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)).toHaveLength(2)
+    })
+
+    it('treats a fork as its own family', async () => {
+      store.library = [
+        entry({ id: 'a', title: 'Weather', updatedAt: 2, lineage: { id: 'lin-a', createdAt: 1 } }),
+        entry({ id: 'b', title: 'Weather (fork)', updatedAt: 1, lineage: { id: 'lin-b', createdAt: 2, forkedFrom: { lineageId: 'lin-a', atVersion: 1, at: 1 } } })
+      ]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)).toHaveLength(2)
+    })
+
+    // Selection mode turns a card into a checkbox; a nested list of buttons inside one
+    // is a second meaning for the same click.
+    it('hides the family control while selecting', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Select widgets"]').trigger('click')
+
+      expect(wrapper.find('.family-toggle').exists()).toBe(false)
+    })
+  })
+
   describe('category chips', () => {
     // Chips that can only ever filter to nothing are noise.
     it('offers no chips when nothing is categorised', async () => {

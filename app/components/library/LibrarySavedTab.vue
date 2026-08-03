@@ -71,6 +71,67 @@ function isDraft(entry: LibraryEntry): boolean {
   return isDraftEntry(entry)
 }
 
+// --- Families ---------------------------------------------------------------
+//
+// This list AUTO-FILLS: every build snapshots the widget here, and snapshots only
+// dedupe on identical active code — so iterating on one widget leaves a trail of
+// entries with the same name, one per build. The panel showed them as unrelated
+// cards distinguished by a 9px "v2" in a corner, which reads as "you have two
+// weather widgets" rather than "this is the same widget, twice".
+//
+// `lineage.id` is what actually answers "is this the same widget": the identity a
+// widget is minted with and keeps across copies, archives, installs and redeploys
+// (see ~/widgets/lineage — a FORK deliberately gets a new one, and so is a
+// different family, correctly). Entries predating lineage, or created signed-out,
+// have none and stand alone under their own id rather than being lumped together.
+
+interface LibraryFamily {
+  key: string
+  /** The snapshot the card shows: the most recently edited of the family. */
+  head: LibraryEntry
+  /** Earlier snapshots of the same widget, newest first. */
+  rest: LibraryEntry[]
+}
+
+function familyKey(entry: LibraryEntry): string {
+  return entry.lineage?.id ?? `entry:${entry.id}`
+}
+
+const families = computed<LibraryFamily[]>(() => {
+  const byKey = new Map<string, LibraryEntry[]>()
+  for (const e of entries.value) {
+    const members = byKey.get(familyKey(e))
+    if (members) members.push(e)
+    else byKey.set(familyKey(e), [e])
+  }
+  const grouped = [...byKey].map(([key, members]) => {
+    // Newest first WITHIN a family regardless of the list's sort: "which of these is
+    // the current one" has one right answer, and it is not "whichever sorts first".
+    const sorted = [...members].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    return { key, head: sorted[0]!, rest: sorted.slice(1) }
+  })
+  // Order the families by the same rule the flat list used, applied to the card the
+  // user actually sees.
+  switch (sort.value) {
+    case 'name':
+      return grouped.sort((a, b) => a.head.title.localeCompare(b.head.title))
+    case 'versions':
+      return grouped.sort((a, b) => b.head.versions.length - a.head.versions.length)
+    default:
+      return grouped.sort((a, b) => (b.head.updatedAt ?? 0) - (a.head.updatedAt ?? 0))
+  }
+})
+
+/** Families whose earlier snapshots are on screen. Collapsed by default: the point
+ *  is to shorten the list, and the older snapshots are a detail of one widget. */
+const expandedFamilies = ref(new Set<string>())
+
+function toggleFamily(key: string) {
+  const next = new Set(expandedFamilies.value)
+  if (!next.delete(key)) next.add(key)
+  expandedFamilies.value = next
+}
+
 /** Compact relative "edited …" stamp ("5m", "2h", "3d", then a date). */
 function editedAgo(entry: LibraryEntry): string {
   const then = entry.updatedAt ?? entry.createdAt
@@ -311,8 +372,8 @@ function createWidget() {
            column, cards once there is room for the thumbnail to carry recall. -->
       <div class="pb-2" :class="gridClass">
         <LibraryRow
-          v-for="entry in entries"
-          :key="entry.id"
+          v-for="{ key, head: entry, rest } in families"
+          :key="key"
           :title="entry.title"
           :subtitle="editedAgo(entry)"
           preview
@@ -331,6 +392,62 @@ function createWidget() {
           @dragend="endLibraryDrag"
           @click="selecting && toggleSelected(entry.id)"
         >
+          <!-- Earlier snapshots of this same widget, folded away. Rendered INSIDE the
+               card rather than as siblings: the container is a CSS grid, so anything
+               emitted between two cards lands in the next cell instead of under this
+               one. Hidden during selection mode, where a card is a checkbox. -->
+          <template v-if="rest.length && !selecting" #footer>
+            <div class="mt-1">
+              <button
+                type="button"
+                class="family-toggle"
+                :aria-expanded="expandedFamilies.has(key)"
+                @click.stop="toggleFamily(key)"
+              >
+                <UIcon
+                  :name="expandedFamilies.has(key) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                  class="size-3 shrink-0"
+                />
+                {{ $t('library.familyVersions', { n: rest.length + 1 }, rest.length + 1) }}
+              </button>
+              <ul
+                v-if="expandedFamilies.has(key)"
+                class="mt-1 flex flex-col gap-0.5 border-t border-default pt-1"
+              >
+                <li
+                  v-for="member in [entry, ...rest]"
+                  :key="member.id"
+                  class="flex items-center gap-1.5"
+                >
+                  <span class="family-version">v{{ member.versions.length }}</span>
+                  <span class="min-w-0 flex-1 truncate text-[10px] text-dimmed">
+                    {{ editedAgo(member) }}
+                    <template v-if="member.id === entry.id"> · {{ $t('library.familyCurrent') }}</template>
+                  </span>
+                  <UButton
+                    v-if="member.id !== entry.id"
+                    icon="i-lucide-trash-2"
+                    color="error"
+                    variant="ghost"
+                    size="3xs"
+                    square
+                    :aria-label="$t('library.deleteSavedWidget')"
+                    @click.stop="pendingDelete = member"
+                  />
+                  <UButton
+                    :icon="isDraft(member) ? 'i-lucide-play' : 'i-lucide-plus'"
+                    color="neutral"
+                    variant="ghost"
+                    size="3xs"
+                    square
+                    :aria-label="isDraft(member) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
+                    @click.stop="deployFromLibrary(member)"
+                  />
+                </li>
+              </ul>
+            </div>
+          </template>
+
           <template #actions>
             <template v-if="selecting">
               <span class="flex size-5 items-center justify-center rounded-full border border-default bg-default">
@@ -413,4 +530,44 @@ function createWidget() {
     @publish="onPublish"
   />
 </template>
+
+<style scoped>
+/* "3 versions" — the affordance that says these cards are one widget. Quiet at rest
+   (it sits under a title it must not compete with), legible on approach. */
+.family-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 0.25rem;
+  padding: 0.05rem 0.15rem;
+  margin-left: -0.15rem;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+
+.family-toggle:hover {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-highlighted);
+}
+
+/* The version each earlier snapshot is, as a chip rather than prose: the number is
+   the thing being compared down this list, so it gets a fixed width to line up. */
+.family-version {
+  display: inline-flex;
+  min-width: 1.6rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.25rem;
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  padding: 0 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 650;
+  color: var(--ui-primary);
+}
+</style>
 

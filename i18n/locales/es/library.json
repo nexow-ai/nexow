@@ -76,6 +76,8 @@
     "publish": "Publicar en el mercado",
     "addCopyToCanvas": "Añadir copia al lienzo",
     "draftBadge": "Borrador",
+    "familyVersions": "{n} versión | {n} versiones",
+    "familyCurrent": "actual",
     "recoveredWidget": "Widget recuperado",
     "recoveredCount": "Se recuperó {n} widget que faltaba en tus pantallas | Se recuperaron {n} widgets que faltaban en tus pantallas",
     "resumeDraft": "Retomar la conversación en el lienzo",

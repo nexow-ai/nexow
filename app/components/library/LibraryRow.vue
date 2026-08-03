@@ -93,10 +93,11 @@ const mediaHeight = computed(() => (slots.media ? '' : props.preview ? 'h-20' : 
         class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight"
         :class="badgeClass"
       >{{ badge }}</span>
-      <span
-        v-else-if="version && version > 1"
-        class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight text-primary"
-      >v{{ version }}</span>
+      <!-- How far this widget has been taken. It used to be a 9px tint in the corner
+           of the banner, which is where the eye goes last — so two cards of the same
+           widget read as two unrelated widgets. A filled pill instead: this is the one
+           thing distinguishing otherwise identical cards. -->
+      <span v-else-if="version && version > 1" class="lib-version-badge">v{{ version }}</span>
     </div>
 
     <div class="flex min-w-0 flex-1 flex-col px-2 py-1.5">
@@ -161,10 +162,8 @@ const mediaHeight = computed(() => (slots.media ? '' : props.preview ? 'h-20' : 
           class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight"
           :class="badgeClass"
         >{{ badge }}</span>
-        <span
-          v-else-if="version && version > 1"
-          class="pointer-events-none absolute bottom-0 right-0 rounded-tl-md bg-elevated/90 px-1 text-[9px] font-semibold leading-tight text-primary"
-        >v{{ version }}</span>
+        <!-- Same pill as the tile, sized for the 36px strip thumbnail. -->
+        <span v-else-if="version && version > 1" class="lib-version-badge lib-version-badge--sm">v{{ version }}</span>
       </div>
       <div class="min-w-0 flex-1">
         <UiEditableLabel
@@ -185,6 +184,39 @@ const mediaHeight = computed(() => (slots.media ? '' : props.preview ? 'h-20' : 
 </template>
 
 <style scoped>
+/* The version pill on the preview. Filled, not tinted: it is what tells two cards of
+   the same widget apart, so it has to survive being glanced at over a busy
+   thumbnail — which the previous 9px text on a translucent chip did not. */
+.lib-version-badge {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  pointer-events: none;
+  border-radius: 0.3rem;
+  background: var(--ui-primary);
+  padding: 0.05rem 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  /* Reads on a light thumbnail and a dark one alike. */
+  color: var(--ui-bg);
+  box-shadow: 0 1px 3px color-mix(in oklch, black 25%, transparent);
+}
+
+/* The row strip's thumbnail is 36px square — the pill keeps its weight but drops to
+   the corner it can fit in. */
+.lib-version-badge--sm {
+  top: auto;
+  bottom: 0;
+  right: 0;
+  border-radius: 0.3rem 0 0 0;
+  padding: 0 0.2rem;
+  font-size: 9px;
+  box-shadow: none;
+}
+
 /* A freshly (re)captured preview pulses a primary ring so a new version's
    thumbnail update is perceptible in the panel. */
 .lib-thumb-fresh {
