@@ -21,9 +21,9 @@ vi.mock('~/composables/community/useDirectConversations', () => ({
 }))
 
 const unreadByPeer = ref<Record<string, number>>({})
-vi.mock('~/composables/community/useCommunityContacts', () => ({
+vi.mock('~/composables/community/useCommunityFriends', () => ({
   canDm: (p: { followsViewer: boolean }) => p.followsViewer,
-  useCommunityContacts: () => ({ unreadByPeer })
+  useCommunityFriends: () => ({ unreadByPeer })
 }))
 
 const onlineIds = ref<string[]>([])
@@ -60,7 +60,7 @@ describe('AccountMessagesConversations', () => {
   it('tells an empty inbox where conversations come from', async () => {
     const wrapper = await mountSuspended(MessagesConversations)
     expect(wrapper.text()).toContain('No conversations yet')
-    expect(wrapper.text()).toContain('Open Contacts, Followers or Following to start a chat.')
+    expect(wrapper.text()).toContain('Open Friends, Followers or Following to start a chat.')
     expect(wrapper.findAll('button')).toHaveLength(0)
   })
 

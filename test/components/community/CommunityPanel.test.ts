@@ -31,7 +31,7 @@ describe('CommunityPanel', () => {
     // Messages moved to the floating dock.
     expect(wrapper.find('button[aria-label="People"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Marketplace"]').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="Contacts"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Friends"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Following"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
     // The people/post search trigger sits in the tab row.

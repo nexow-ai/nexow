@@ -1,13 +1,13 @@
 // People discovery: search public profiles by handle / display name and follow
 // them. Uses the search_profiles RPC (one DB round trip, trigram-indexed ILIKE)
-// with self → contacts → followers → following → public ranking done server-side.
+// with self → friends → followers → following → public ranking done server-side.
 // While the RPC is in flight, already-loaded graph lists are searched locally
 // for instant feedback.
 
 import type { Database } from '~/types/database.types'
-import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 
-export type ProfileRelation = 'self' | 'contact' | 'follower' | 'following' | null
+export type ProfileRelation = 'self' | 'friend' | 'follower' | 'following' | null
 
 export interface CommunityPerson {
   id: string
@@ -23,7 +23,7 @@ const RPC_LIMIT = 20
 
 const RELATION_RANK: Record<NonNullable<ProfileRelation>, number> = {
   self: 0,
-  contact: 1,
+  friend: 1,
   follower: 2,
   following: 3
 }
@@ -87,12 +87,12 @@ function toCommunityPerson(
 }
 
 function localGraphMatches(clean: string): CommunityPerson[] {
-  const { contacts, followers, following } = useCommunityContacts()
+  const { friends, followers, following } = useCommunityFriends()
   const seen = new Set<string>()
   const out: CommunityPerson[] = []
 
   const tiers: Array<{ list: RelationPerson[]; relation: ProfileRelation }> = [
-    { list: contacts.value, relation: 'contact' },
+    { list: friends.value, relation: 'friend' },
     { list: followers.value, relation: 'follower' },
     { list: following.value, relation: 'following' }
   ]
@@ -127,7 +127,7 @@ function mapRpcRow(
     display_name: row.display_name,
     avatar_url: row.avatar_url,
     following: row.following,
-    relation: relation === 'self' || relation === 'contact' || relation === 'follower' || relation === 'following'
+    relation: relation === 'self' || relation === 'friend' || relation === 'follower' || relation === 'following'
       ? relation
       : null
   }
@@ -136,7 +136,7 @@ function mapRpcRow(
 export function useCommunityPeople() {
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
-  const { loadAll, contacts, followers, following } = useCommunityContacts()
+  const { loadAll, friends, followers, following } = useCommunityFriends()
 
   const query = ref('')
   const results = ref<CommunityPerson[]>([])
@@ -149,7 +149,7 @@ export function useCommunityPeople() {
   function prefetchGraph(): void {
     if (!import.meta.client || graphPrefetchStarted || !auth.userId.value) return
     graphPrefetchStarted = true
-    if (contacts.value.length || followers.value.length || following.value.length) return
+    if (friends.value.length || followers.value.length || following.value.length) return
     void loadAll()
   }
 

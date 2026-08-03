@@ -313,7 +313,7 @@ function labelFor(node: RailNode): string {
           <p v-if="installedLabel" class="version-card-note">{{ installedLabel }}</p>
 
           <!-- The makers, each reachable: their picture, a link to their profile, and
-               the one thing you can actually do with them (message a contact, ask to
+               the one thing you can actually do with them (message a friend, ask to
                connect otherwise). Attribution you cannot act on is a dead end. -->
           <div v-if="contributors.length" class="version-card-authors">
             <CommunityAuthorChip

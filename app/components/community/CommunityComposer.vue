@@ -361,7 +361,7 @@ function expandComposer() {
         <UDropdownMenu :items="visibilityItems" :content="{ align: 'start' }">
           <!-- The audience name is the only elastic thing on this row: below a
                ~288px composer it steps aside entirely (its icon already says
-               public / contacts / private) so Post keeps its full size. -->
+               public / friends / private) so Post keeps its full size. -->
           <UButton
             :icon="POST_VISIBILITY_ICONS[visibility]"
             color="neutral"

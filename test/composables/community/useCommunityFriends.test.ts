@@ -1,19 +1,19 @@
 // @vitest-environment node
 //
-// useCommunityContacts: the social graph behind Community → Contacts.
+// useCommunityFriends: the social graph behind Community → Friends.
 //
-// The invariant the source spells out is that contacts are DERIVED — a mutual
+// The invariant the source spells out is that friends are DERIVED — a mutual
 // follow, maintained by DB triggers — so the client must express every mutation
 // as a profile_follows / profile_blocks write and then reconcile its own lists to
 // match what the trigger will have done. Get that wrong and the UI shows a
-// contact that no longer exists (or drops one that does). These cases pin each
+// friend that no longer exists (or drops one that does). These cases pin each
 // mutation's write AND its local reconciliation, the "who may I DM" rule that
 // mirrors public.can_dm, the signed-out guards, and the realtime bindings that
 // keep the lists live.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, type Ref } from 'vue'
-import { canDm, type RelationPerson } from '~/composables/community/useCommunityContacts'
+import { canDm, type RelationPerson } from '~/composables/community/useCommunityFriends'
 
 type Row = Record<string, unknown>
 
@@ -135,9 +135,9 @@ vi.mock('~/composables/account/useAuth', () => ({
   useAuth: () => ({ userId })
 }))
 
-async function contactsStore() {
-  const { useCommunityContacts } = await import('~/composables/community/useCommunityContacts')
-  return useCommunityContacts()
+async function friendsStore() {
+  const { useCommunityFriends } = await import('~/composables/community/useCommunityFriends')
+  return useCommunityFriends()
 }
 
 function profile(id: string, username: string): Row {
@@ -156,12 +156,12 @@ function person(over: Partial<RelationPerson> = {}): RelationPerson {
   }
 }
 
-describe('useCommunityContacts', () => {
+describe('useCommunityFriends', () => {
   beforeEach(async () => {
     for (const key of Object.keys(tables)) delete tables[key]
     tables.profiles = [profile('u1', 'ada'), profile('u2', 'bob'), profile('u3', 'cy')]
     tables.profile_follows = []
-    tables.profile_contacts = []
+    tables.profile_friends = []
     tables.profile_blocks = []
     tables.dm_messages = []
     state.writes = []
@@ -174,8 +174,8 @@ describe('useCommunityContacts', () => {
     userId.value = 'viewer-1'
 
     // Module singleton: start every case from empty lists.
-    const store = await contactsStore()
-    store.contacts.value = []
+    const store = await friendsStore()
+    store.friends.value = []
     store.followers.value = []
     store.following.value = []
     store.blocked.value = []
@@ -190,8 +190,8 @@ describe('useCommunityContacts', () => {
     expect(canDm(person({ followsViewer: false, followedByViewer: true }))).toBe(false)
   })
 
-  it('loadContacts takes the OTHER side of each pair, newest first, with both follow flags', async () => {
-    tables.profile_contacts = [
+  it('loadFriends takes the OTHER side of each pair, newest first, with both follow flags', async () => {
+    tables.profile_friends = [
       { profile_a: 'viewer-1', profile_b: 'u1', created_at: '2026-07-01T00:00:00Z' },
       { profile_a: 'u2', profile_b: 'viewer-1', created_at: '2026-07-05T00:00:00Z' }
     ]
@@ -201,25 +201,25 @@ describe('useCommunityContacts', () => {
       { follower_id: 'viewer-1', following_id: 'u2' },
       { follower_id: 'u2', following_id: 'viewer-1' }
     ]
-    const store = await contactsStore()
+    const store = await friendsStore()
 
-    await store.loadContacts()
+    await store.loadFriends()
 
-    expect(store.contacts.value.map((p) => p.id)).toEqual(['u2', 'u1'])
-    expect(store.contacts.value.every((p) => p.followedByViewer && p.followsViewer)).toBe(true)
-    expect(store.contacts.value[0]!.username).toBe('bob')
+    expect(store.friends.value.map((p) => p.id)).toEqual(['u2', 'u1'])
+    expect(store.friends.value.every((p) => p.followedByViewer && p.followsViewer)).toBe(true)
+    expect(store.friends.value[0]!.username).toBe('bob')
   })
 
   it('drops ids with no readable profile rather than rendering a blank row', async () => {
-    tables.profile_contacts = [
+    tables.profile_friends = [
       { profile_a: 'viewer-1', profile_b: 'ghost', created_at: '2026-07-01T00:00:00Z' },
       { profile_a: 'viewer-1', profile_b: 'u1', created_at: '2026-07-02T00:00:00Z' }
     ]
-    const store = await contactsStore()
+    const store = await friendsStore()
 
-    await store.loadContacts()
+    await store.loadFriends()
 
-    expect(store.contacts.value.map((p) => p.id)).toEqual(['u1'])
+    expect(store.friends.value.map((p) => p.id)).toEqual(['u1'])
   })
 
   it('resolves the two follow directions independently for followers and following', async () => {
@@ -227,7 +227,7 @@ describe('useCommunityContacts', () => {
       { follower_id: 'u1', following_id: 'viewer-1', created_at: '2026-07-01T00:00:00Z' },
       { follower_id: 'viewer-1', following_id: 'u2', created_at: '2026-07-02T00:00:00Z' }
     ]
-    const store = await contactsStore()
+    const store = await friendsStore()
 
     await store.loadFollowers()
     await store.loadFollowing()
@@ -240,7 +240,7 @@ describe('useCommunityContacts', () => {
 
   it('loadBlocked lists the people the viewer blocked', async () => {
     tables.profile_blocks = [{ blocker_id: 'viewer-1', blocked_id: 'u3', created_at: '2026-07-01T00:00:00Z' }]
-    const store = await contactsStore()
+    const store = await friendsStore()
 
     await store.loadBlocked()
 
@@ -256,7 +256,7 @@ describe('useCommunityContacts', () => {
       { sender_id: 'u3', recipient_id: 'viewer-1', read_at: '2026-07-01T00:00:00Z' },
       { sender_id: 'viewer-1', recipient_id: 'u1', read_at: null }
     ]
-    const store = await contactsStore()
+    const store = await friendsStore()
 
     await store.loadUnread()
 
@@ -274,22 +274,22 @@ describe('useCommunityContacts', () => {
   })
 
   it('signed out, every load empties its list instead of querying', async () => {
-    const store = await contactsStore()
-    store.contacts.value = [person()]
+    const store = await friendsStore()
+    store.friends.value = [person()]
     store.followers.value = [person()]
     store.following.value = [person()]
     store.blocked.value = [person()]
     store.unreadByPeer.value = { u1: 3 }
     userId.value = null
 
-    await store.loadContacts()
+    await store.loadFriends()
     await store.loadFollowers()
     await store.loadFollowing()
     await store.loadBlocked()
     await store.loadUnread()
     await store.loadAll()
 
-    expect(store.contacts.value).toEqual([])
+    expect(store.friends.value).toEqual([])
     expect(store.followers.value).toEqual([])
     expect(store.following.value).toEqual([])
     expect(store.blocked.value).toEqual([])
@@ -299,7 +299,7 @@ describe('useCommunityContacts', () => {
 
   it('loadAll fans out across every list and toggles the loading flag', async () => {
     tables.profile_follows = [{ follower_id: 'u1', following_id: 'viewer-1', created_at: '2026-07-01T00:00:00Z' }]
-    const store = await contactsStore()
+    const store = await friendsStore()
 
     const pending = store.loadAll()
     expect(store.loading.value).toBe(true)
@@ -307,15 +307,15 @@ describe('useCommunityContacts', () => {
 
     expect(store.loading.value).toBe(false)
     expect(store.followers.value.map((p) => p.id)).toEqual(['u1'])
-    for (const table of ['profile_contacts', 'profile_follows', 'profile_blocks', 'dm_messages']) {
+    for (const table of ['profile_friends', 'profile_follows', 'profile_blocks', 'dm_messages']) {
       expect(state.selects[table]).toBeGreaterThan(0)
     }
   })
 
-  it('followBack writes the follow and refreshes contacts only when it completes a mutual pair', async () => {
-    const store = await contactsStore()
+  it('followBack writes the follow and refreshes friends only when it completes a mutual pair', async () => {
+    const store = await friendsStore()
     // The DB trigger would create this the moment the second follow lands.
-    tables.profile_contacts = [{ profile_a: 'viewer-1', profile_b: 'u1', created_at: '2026-07-01T00:00:00Z' }]
+    tables.profile_friends = [{ profile_a: 'viewer-1', profile_b: 'u1', created_at: '2026-07-01T00:00:00Z' }]
     const mutual = person({ id: 'u1', followsViewer: true })
 
     expect(await store.followBack(mutual)).toEqual({})
@@ -323,29 +323,29 @@ describe('useCommunityContacts', () => {
       { table: 'profile_follows', op: 'insert', payload: { follower_id: 'viewer-1', following_id: 'u1' } }
     ])
     expect(mutual.followedByViewer).toBe(true)
-    expect(store.contacts.value.map((p) => p.id)).toEqual(['u1'])
+    expect(store.friends.value.map((p) => p.id)).toEqual(['u1'])
 
-    // A one-way follow cannot have created a contact, so no refetch.
-    const selectsBefore = state.selects.profile_contacts
+    // A one-way follow cannot have created a friend, so no refetch.
+    const selectsBefore = state.selects.profile_friends
     const oneWay = person({ id: 'u2', followsViewer: false })
     await store.followBack(oneWay)
     expect(oneWay.followedByViewer).toBe(true)
-    expect(state.selects.profile_contacts).toBe(selectsBefore)
+    expect(state.selects.profile_friends).toBe(selectsBefore)
   })
 
-  it('unfollow (aka removeContact) drops the person from contacts AND following, but not followers', async () => {
-    const store = await contactsStore()
+  it('unfollow (aka removeFriend) drops the person from friends AND following, but not followers', async () => {
+    const store = await friendsStore()
     const ada = person({ id: 'u1', followedByViewer: true, followsViewer: true })
-    store.contacts.value = [ada, person({ id: 'u2', username: 'bob' })]
+    store.friends.value = [ada, person({ id: 'u2', username: 'bob' })]
     store.following.value = [ada]
     store.followers.value = [ada]
 
-    expect(await store.removeContact(ada)).toEqual({})
+    expect(await store.removeFriend(ada)).toEqual({})
 
     expect(state.writes).toEqual([
       { table: 'profile_follows', op: 'delete', payload: { follower_id: 'viewer-1', following_id: 'u1' } }
     ])
-    expect(store.contacts.value.map((p) => p.id)).toEqual(['u2'])
+    expect(store.friends.value.map((p) => p.id)).toEqual(['u2'])
     expect(store.following.value).toEqual([])
     // They keep following the viewer until they unfollow too — the rule the
     // source calls out explicitly.
@@ -353,9 +353,9 @@ describe('useCommunityContacts', () => {
   })
 
   it('block clears every relation list and surfaces the person under Blocked with both flags reset', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
     const ada = person({ id: 'u1', followedByViewer: true, followsViewer: true })
-    store.contacts.value = [ada]
+    store.friends.value = [ada]
     store.followers.value = [ada]
     store.following.value = [ada]
     store.blocked.value = [person({ id: 'u3', username: 'cy' })]
@@ -365,7 +365,7 @@ describe('useCommunityContacts', () => {
     expect(state.writes).toEqual([
       { table: 'profile_blocks', op: 'insert', payload: { blocker_id: 'viewer-1', blocked_id: 'u1' } }
     ])
-    expect(store.contacts.value).toEqual([])
+    expect(store.friends.value).toEqual([])
     expect(store.followers.value).toEqual([])
     expect(store.following.value).toEqual([])
     expect(store.blocked.value.map((p) => p.id)).toEqual(['u1', 'u3'])
@@ -373,7 +373,7 @@ describe('useCommunityContacts', () => {
   })
 
   it('blocking someone already blocked does not duplicate the row', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
     const ada = person({ id: 'u1' })
     store.blocked.value = [ada]
 
@@ -383,7 +383,7 @@ describe('useCommunityContacts', () => {
   })
 
   it('unblock removes the row and the local entry', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
     const ada = person({ id: 'u1' })
     store.blocked.value = [ada, person({ id: 'u3' })]
 
@@ -396,7 +396,7 @@ describe('useCommunityContacts', () => {
   })
 
   it('every mutation refuses to run signed out, and reports a rejected write as failed', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
     const ada = person({ id: 'u1' })
     userId.value = null
 
@@ -408,7 +408,7 @@ describe('useCommunityContacts', () => {
 
     userId.value = 'viewer-1'
     state.writeError = { message: 'denied' }
-    store.contacts.value = [ada]
+    store.friends.value = [ada]
     store.blocked.value = [ada]
 
     expect(await store.followBack(ada)).toEqual({ error: 'failed' })
@@ -417,12 +417,12 @@ describe('useCommunityContacts', () => {
     expect(await store.block(ada)).toEqual({ error: 'failed' })
     expect(await store.unblock(ada)).toEqual({ error: 'failed' })
     // A failed mutation must not have optimistically reshaped the lists.
-    expect(store.contacts.value.map((p) => p.id)).toEqual(['u1'])
+    expect(store.friends.value.map((p) => p.id)).toEqual(['u1'])
     expect(store.blocked.value.map((p) => p.id)).toEqual(['u1'])
   })
 
   it('startRealtime binds the four viewer-scoped filters', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
 
     store.startRealtime()
 
@@ -437,7 +437,7 @@ describe('useCommunityContacts', () => {
   })
 
   it('an incoming DM bumps that sender\'s badge without a refetch', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
     store.startRealtime()
     const dmBinding = state.bindings.at(-1)!
 
@@ -452,16 +452,16 @@ describe('useCommunityContacts', () => {
   })
 
   it('a follow change reloads the lists it can have shifted', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
     store.startRealtime()
     tables.profile_follows = [{ follower_id: 'u1', following_id: 'viewer-1', created_at: '2026-07-01T00:00:00Z' }]
-    tables.profile_contacts = [{ profile_a: 'viewer-1', profile_b: 'u1', created_at: '2026-07-01T00:00:00Z' }]
+    tables.profile_friends = [{ profile_a: 'viewer-1', profile_b: 'u1', created_at: '2026-07-01T00:00:00Z' }]
 
     state.bindings[0]!.handler({ new: {} })
     await vi.waitFor(() => expect(store.followers.value.map((p) => p.id)).toEqual(['u1']))
-    await vi.waitFor(() => expect(store.contacts.value.map((p) => p.id)).toEqual(['u1']))
+    await vi.waitFor(() => expect(store.friends.value.map((p) => p.id)).toEqual(['u1']))
 
-    // The viewer's own follows changed → following (and maybe contacts) shift.
+    // The viewer's own follows changed → following (and maybe friends) shift.
     store.following.value = []
     tables.profile_follows.push({ follower_id: 'viewer-1', following_id: 'u2', created_at: '2026-07-02T00:00:00Z' })
     state.bindings[1]!.handler({ new: {} })
@@ -473,7 +473,7 @@ describe('useCommunityContacts', () => {
   })
 
   it('restarting drops the previous channel, and stopRealtime removes the live one', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
 
     store.startRealtime()
     const first = state.channels[0]
@@ -491,7 +491,7 @@ describe('useCommunityContacts', () => {
   })
 
   it('startRealtime does nothing while signed out', async () => {
-    const store = await contactsStore()
+    const store = await friendsStore()
     userId.value = null
 
     store.startRealtime()

@@ -8,10 +8,10 @@
 //     in a handle search would otherwise change the ILIKE's meaning;
 //   * already-loaded graph lists are searched LOCALLY and rendered while the RPC
 //     is still in flight, then merged (remote wins on id, capped at the limit);
-//   * ranking is self → contact → follower → following → public, then
+//   * ranking is self → friend → follower → following → public, then
 //     exact-before-prefix-before-substring, then alphabetical.
 // Plus the sequence guard: a slow first search must never overwrite a newer
-// one's results. The real useCommunityContacts store backs the local half, so
+// one's results. The real useCommunityFriends store backs the local half, so
 // these tests seed IT rather than mocking the graph away.
 //
 // NOTE: the sequence guard has a hole that is NOT pinned here because pinning it
@@ -22,7 +22,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, type Ref } from 'vue'
-import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 
 type Row = Record<string, unknown>
@@ -46,7 +46,7 @@ const client = {
   }),
   from: vi.fn((_table: string) => ({
     // Only the graph prefetch reads through here; it is short-circuited in these
-    // tests by seeding the contacts store, so empty rows are enough.
+    // tests by seeding the friends store, so empty rows are enough.
     select: (_columns?: string) => {
       const chain: Record<string, unknown> = {
         eq: () => chain,
@@ -119,8 +119,8 @@ async function people() {
 }
 
 async function graph() {
-  const { useCommunityContacts } = await import('~/composables/community/useCommunityContacts')
-  return useCommunityContacts()
+  const { useCommunityFriends } = await import('~/composables/community/useCommunityFriends')
+  return useCommunityFriends()
 }
 
 function lastRpcArgs(): Record<string, unknown> {
@@ -143,7 +143,7 @@ describe('useCommunityPeople', () => {
     const store = await graph()
     // One non-matching seed keeps prefetchGraph from firing a background loadAll
     // whose late resolution would clobber a later test's seeded lists.
-    store.contacts.value = [relation('seed', 'qqqseed')]
+    store.friends.value = [relation('seed', 'qqqseed')]
     store.followers.value = []
     store.following.value = []
   })
@@ -177,9 +177,9 @@ describe('useCommunityPeople', () => {
     expect(api.searched.value).toBe(false)
   })
 
-  it('renders local graph matches before the RPC answers, ranked self → contact → follower → following', async () => {
+  it('renders local graph matches before the RPC answers, ranked self → friend → follower → following', async () => {
     const store = await graph()
-    store.contacts.value = [relation('u1', 'ada')]
+    store.friends.value = [relation('u1', 'ada')]
     store.followers.value = [relation('u2', 'adam')]
     store.following.value = [relation('u3', 'adele')]
     state.manual = true
@@ -192,7 +192,7 @@ describe('useCommunityPeople', () => {
     expect(state.pending).toHaveLength(1)
     expect(api.results.value.map((p) => p.username)).toEqual(['adrian', 'ada', 'adam', 'adele'])
     expect(api.results.value.map((p) => p.relation))
-      .toEqual(['self', 'contact', 'follower', 'following'])
+      .toEqual(['self', 'friend', 'follower', 'following'])
     expect(api.loading.value).toBe(true)
 
     state.pending[0]!({ data: [], error: null })
@@ -202,7 +202,7 @@ describe('useCommunityPeople', () => {
 
   it('ranks exact match before prefix before substring, then alphabetically', async () => {
     const store = await graph()
-    store.contacts.value = []
+    store.friends.value = []
     store.following.value = [
       relation('u4', 'zzadaz'),
       relation('u1', 'adax'),
@@ -234,11 +234,11 @@ describe('useCommunityPeople', () => {
 
   it('merges the RPC answer over the local rows, keyed by id, capped at the RPC limit', async () => {
     const store = await graph()
-    store.contacts.value = [relation('u1', 'ada')]
+    store.friends.value = [relation('u1', 'ada')]
     state.rows = [
       // The server knows this person's relation and follow state; the merged row
       // must be the SERVER's, not the stale local one.
-      remoteRow('u1', 'ada', { relation: 'contact', following: true }),
+      remoteRow('u1', 'ada', { relation: 'friend', following: true }),
       ...Array.from({ length: 24 }, (_, i) => remoteRow(`r${i}`, `ada${String(i).padStart(2, '0')}`))
     ]
 
@@ -249,14 +249,14 @@ describe('useCommunityPeople', () => {
     expect(api.results.value).toHaveLength(20)
     const ada = api.results.value.find((p) => p.id === 'u1')!
     expect(ada.following).toBe(true)
-    expect(ada.relation).toBe('contact')
-    // Contacts outrank plain public rows.
+    expect(ada.relation).toBe('friend')
+    // Friends outrank plain public rows.
     expect(api.results.value[0]!.id).toBe('u1')
   })
 
   it('keeps an unknown server relation out of the typed union', async () => {
     const store = await graph()
-    store.contacts.value = []
+    store.friends.value = []
     authProfile.value = { username: 'nomatch', display_name: null, avatar_url: null }
     state.rows = [remoteRow('r1', 'ada', { relation: 'archenemy' })]
 
@@ -269,7 +269,7 @@ describe('useCommunityPeople', () => {
 
   it('an RPC failure leaves the local rows standing, and empties only when there were none', async () => {
     const store = await graph()
-    store.contacts.value = [relation('u1', 'ada')]
+    store.friends.value = [relation('u1', 'ada')]
     state.error = { message: 'timeout' }
 
     const api = await people()
@@ -277,7 +277,7 @@ describe('useCommunityPeople', () => {
     await api.search()
     expect(api.results.value.map((p) => p.id)).toEqual(['u1'])
 
-    store.contacts.value = []
+    store.friends.value = []
     authProfile.value = { username: 'nomatch', display_name: null, avatar_url: null }
     await api.search()
     expect(api.results.value).toEqual([])
@@ -285,7 +285,7 @@ describe('useCommunityPeople', () => {
 
   it('a slow earlier search never overwrites a newer one', async () => {
     const store = await graph()
-    store.contacts.value = []
+    store.friends.value = []
     authProfile.value = { username: 'nomatch', display_name: null, avatar_url: null }
     state.manual = true
 
@@ -350,7 +350,7 @@ describe('useCommunityPeople', () => {
 
   it('a signed-out search skips the local graph entirely and shows only public rows', async () => {
     const store = await graph()
-    store.contacts.value = [relation('u1', 'ada')]
+    store.friends.value = [relation('u1', 'ada')]
     userId.value = null
     state.rows = [remoteRow('r1', 'adamant')]
 
@@ -363,7 +363,7 @@ describe('useCommunityPeople', () => {
 
   it('matches display names as well as handles', async () => {
     const store = await graph()
-    store.contacts.value = [relation('u1', 'xyz', { display_name: 'Ada Lovelace' })]
+    store.friends.value = [relation('u1', 'xyz', { display_name: 'Ada Lovelace' })]
     authProfile.value = { username: 'nomatch', display_name: null, avatar_url: null }
 
     const api = await people()

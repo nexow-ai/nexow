@@ -134,7 +134,7 @@ export function useProfileFollow(profileId: Ref<string | null>, followerCount: R
     }
   }
 
-  /** Block severs follows/contacts via the DB trigger; the feed hides both sides. */
+  /** Block severs follows/friends via the DB trigger; the feed hides both sides. */
   async function blockProfile(): Promise<{ error?: 'notSignedIn' | 'failed' }> {
     const uid = auth.userId.value
     const target = profileId.value

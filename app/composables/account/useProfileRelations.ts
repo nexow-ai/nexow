@@ -1,5 +1,5 @@
 // Followers / following list for any public profile (the lists behind the
-// clickable counts in the profile hero). Unlike useCommunityContacts — which is
+// clickable counts in the profile hero). Unlike useCommunityFriends — which is
 // scoped to the signed-in viewer's own graph — this is parameterized by the
 // viewed profile's id and works signed-out (profile_follows is public-read).
 // Keyset-paginated on created_at, newest edge first; each page is hydrated with

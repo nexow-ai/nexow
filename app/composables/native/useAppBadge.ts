@@ -49,13 +49,13 @@ export function useAppBadge() {
 
     const inbox = useBotInbox()
     const notifications = useCommunityNotifications()
-    const contacts = useCommunityContacts()
+    const friends = useCommunityFriends()
     const dmGroups = useDmGroups()
 
     const total = computed(() =>
       inbox.unread.value
       + notifications.unreadCount.value
-      + contacts.totalUnread.value
+      + friends.totalUnread.value
       + dmGroups.unreadGroupCount.value
     )
 

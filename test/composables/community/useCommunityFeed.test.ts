@@ -4,9 +4,9 @@
 //
 // Every filter in the Community feed is ultimately one parameter on one RPC
 // call, so the contract worth pinning is what ends up in that argument object
-// for a given UI state. These cases cover the contact-tag filter (the viewer's
-// own labels on their contacts) and the invariant that keeps it honest: a
-// contact tag outside the Contacts scope would narrow the feed by a row the
+// for a given UI state. These cases cover the friend-tag filter (the viewer's
+// own labels on their friends) and the invariant that keeps it honest: a
+// friend tag outside the Friends scope would narrow the feed by a row the
 // viewer can no longer see, so leaving the scope has to clear it. They also
 // pin the neighbouring arguments the tag has to compose with — Marketplace
 // forcing kind=widget, the hashtag filter, the media-type mapping — because a
@@ -60,76 +60,76 @@ function post(id: string, createdAt: string): Record<string, unknown> {
   }
 }
 
-describe('useCommunityFeed contact tag filter', () => {
+describe('useCommunityFeed friend tag filter', () => {
   beforeEach(() => {
     state.calls = []
     state.rows = []
     vi.clearAllMocks()
   })
 
-  it('sends no contact tag by default', async () => {
+  it('sends no friend tag by default', async () => {
     const feed = await feedStore()
 
     await feed.loadInitial('discover')
 
-    expect(feed.contactTag.value).toBeNull()
-    expect(lastArgs()).toMatchObject({ p_mode: 'discover', p_contact_tag: null })
+    expect(feed.friendTag.value).toBeNull()
+    expect(lastArgs()).toMatchObject({ p_mode: 'discover', p_friend_tag: null })
   })
 
-  it('setContactTag switches to the contacts scope and narrows by the tag', async () => {
+  it('setFriendTag switches to the friends scope and narrows by the tag', async () => {
     const feed = await feedStore()
     await feed.loadInitial('discover')
 
-    await feed.setContactTag('friend')
+    await feed.setFriendTag('friend')
 
-    expect(feed.mode.value).toBe('contacts')
-    expect(feed.contactTag.value).toBe('friend')
+    expect(feed.mode.value).toBe('friends')
+    expect(feed.friendTag.value).toBe('friend')
     // Both predicates travel together: the scope AND the label.
-    expect(lastArgs()).toMatchObject({ p_mode: 'contacts', p_contact_tag: 'friend' })
+    expect(lastArgs()).toMatchObject({ p_mode: 'friends', p_friend_tag: 'friend' })
   })
 
   it('keeps the tag across a post-type filter change within the scope', async () => {
     const feed = await feedStore()
-    await feed.setContactTag('family')
+    await feed.setFriendTag('family')
 
     await feed.setFilter('image')
 
-    expect(feed.contactTag.value).toBe('family')
+    expect(feed.friendTag.value).toBe('family')
     expect(lastArgs()).toMatchObject({
-      p_mode: 'contacts',
-      p_contact_tag: 'family',
+      p_mode: 'friends',
+      p_friend_tag: 'family',
       p_media_type: 'image'
     })
   })
 
-  it('drops the tag on the way out of the Contacts scope', async () => {
+  it('drops the tag on the way out of the Friends scope', async () => {
     const feed = await feedStore()
-    await feed.setContactTag('work')
+    await feed.setFriendTag('work')
 
     await feed.loadInitial('discover')
 
     // Not merely unsent — cleared, so the chip row can't keep showing it active.
-    expect(feed.contactTag.value).toBeNull()
-    expect(lastArgs()).toMatchObject({ p_mode: 'discover', p_contact_tag: null })
+    expect(feed.friendTag.value).toBeNull()
+    expect(lastArgs()).toMatchObject({ p_mode: 'discover', p_friend_tag: null })
   })
 
-  it('clearing the tag stays in the Contacts scope', async () => {
+  it('clearing the tag stays in the Friends scope', async () => {
     const feed = await feedStore()
-    await feed.setContactTag('friend')
+    await feed.setFriendTag('friend')
 
-    await feed.setContactTag(null)
+    await feed.setFriendTag(null)
 
-    expect(feed.mode.value).toBe('contacts')
-    expect(feed.contactTag.value).toBeNull()
-    expect(lastArgs()).toMatchObject({ p_mode: 'contacts', p_contact_tag: null })
+    expect(feed.mode.value).toBe('friends')
+    expect(feed.friendTag.value).toBeNull()
+    expect(lastArgs()).toMatchObject({ p_mode: 'friends', p_friend_tag: null })
   })
 
   it('re-selecting the same tag does not refetch', async () => {
     const feed = await feedStore()
-    await feed.setContactTag('friend')
+    await feed.setFriendTag('friend')
     const before = state.calls.length
 
-    await feed.setContactTag('friend')
+    await feed.setFriendTag('friend')
 
     expect(state.calls).toHaveLength(before)
   })
@@ -138,22 +138,22 @@ describe('useCommunityFeed contact tag filter', () => {
     const feed = await feedStore()
     // A full page, so the feed believes there is more to fetch.
     state.rows = Array.from({ length: 20 }, (_, i) => post(`p${i}`, `2026-08-${String(20 - i).padStart(2, '0')}T00:00:00Z`))
-    await feed.setContactTag('team')
+    await feed.setFriendTag('team')
 
     await feed.loadMore()
 
     expect(lastArgs()).toMatchObject({
-      p_mode: 'contacts',
-      p_contact_tag: 'team',
+      p_mode: 'friends',
+      p_friend_tag: 'team',
       // Keyset cursor: the oldest row of the page just shown.
       p_before: '2026-08-01T00:00:00Z'
     })
   })
 
-  it('Marketplace forces widgets and carries neither the hashtag nor the contact tag', async () => {
+  it('Marketplace forces widgets and carries neither the hashtag nor the friend tag', async () => {
     const feed = await feedStore()
     await feed.setTag('nexow')
-    await feed.setContactTag('friend')
+    await feed.setFriendTag('friend')
 
     await feed.loadInitial('marketplace')
 
@@ -163,7 +163,7 @@ describe('useCommunityFeed contact tag filter', () => {
       p_kind: 'widget',
       p_media_type: null,
       p_tag: null,
-      p_contact_tag: null
+      p_friend_tag: null
     })
   })
 

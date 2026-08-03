@@ -1,4 +1,4 @@
-// One relation list for the Messages tab: Contacts, Followers, Following and the
+// One relation list for the Messages tab: Friends, Followers, Following and the
 // Blocked view, all from the same component. The promises worth holding it to:
 // each view names its own emptiness, the DM affordance mirrors the server rule
 // (you may message people who follow you — everything else is a hinted-disabled
@@ -11,9 +11,9 @@ import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import MessagesRelations from '~/components/account/MessagesRelations.vue'
-import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 
-const contacts = ref<RelationPerson[]>([])
+const friends = ref<RelationPerson[]>([])
 const followers = ref<RelationPerson[]>([])
 const following = ref<RelationPerson[]>([])
 const blocked = ref<RelationPerson[]>([])
@@ -22,18 +22,18 @@ const unreadByPeer = ref<Record<string, number>>({})
 type MutationResult = Promise<{ error?: string }>
 const followBack = vi.fn((_p: RelationPerson): MutationResult => Promise.resolve({}))
 const unfollow = vi.fn((_p: RelationPerson): MutationResult => Promise.resolve({}))
-const removeContact = vi.fn((_p: RelationPerson): MutationResult => Promise.resolve({}))
+const removeFriend = vi.fn((_p: RelationPerson): MutationResult => Promise.resolve({}))
 const block = vi.fn((_p: RelationPerson): MutationResult => Promise.resolve({}))
 const unblock = vi.fn((_p: RelationPerson): MutationResult => Promise.resolve({}))
 const markPeerRead = vi.fn((_id: string) => {})
 
-vi.mock('~/composables/community/useCommunityContacts', () => ({
+vi.mock('~/composables/community/useCommunityFriends', () => ({
   // The real rule, kept real: the whole point of the DM control is that it
   // agrees with public.can_dm.
   canDm: (person: { followsViewer: boolean }) => person.followsViewer,
-  useCommunityContacts: () => ({
-    contacts, followers, following, blocked, unreadByPeer,
-    followBack, unfollow, removeContact, block, unblock, markPeerRead
+  useCommunityFriends: () => ({
+    friends, followers, following, blocked, unreadByPeer,
+    followBack, unfollow, removeFriend, block, unblock, markPeerRead
   })
 }))
 
@@ -56,7 +56,7 @@ vi.mock('~/utils/notify', async (importOriginal) => ({
 // rendering the item groups inline is what lets this suite assert WHICH actions
 // each view offers, which is the part that differs per kind.
 //
-// The contact-tag controls are stubbed to markers: their own suites cover what
+// The friend-tag controls are stubbed to markers: their own suites cover what
 // they render, and left real their tag list would land in `.menu-item` too and
 // drown the row actions this suite is about.
 const stubs = {
@@ -72,13 +72,13 @@ const stubs = {
       >{{ item.label }}</button>
     </div>`
   },
-  CommunityContactTagMenu: {
-    props: ['contactId', 'isContact'],
-    template: '<span class="tag-menu" :data-contact="contactId" :data-can-tag="String(isContact)" />'
+  CommunityFriendTagMenu: {
+    props: ['friendId', 'isFriend'],
+    template: '<span class="tag-menu" :data-friend="friendId" :data-can-tag="String(isFriend)" />'
   },
-  CommunityContactTagChips: {
-    props: ['contactId'],
-    template: '<span class="tag-chips" :data-contact="contactId" />'
+  CommunityFriendTagChips: {
+    props: ['friendId'],
+    template: '<span class="tag-chips" :data-friend="friendId" />'
   }
 }
 
@@ -94,7 +94,7 @@ function person(over: Partial<RelationPerson> = {}): RelationPerson {
   }
 }
 
-type Kind = 'contacts' | 'followers' | 'following' | 'blocked'
+type Kind = 'friends' | 'followers' | 'following' | 'blocked'
 const mount = (kind: Kind): Promise<VueWrapper> =>
   mountSuspended(MessagesRelations, { props: { kind }, global: { stubs } }) as Promise<VueWrapper>
 
@@ -109,7 +109,7 @@ function labelled(root: { findAll: VueWrapper['findAll'] }, label: string) {
 }
 
 beforeEach(() => {
-  contacts.value = []
+  friends.value = []
   followers.value = []
   following.value = []
   blocked.value = []
@@ -121,7 +121,7 @@ beforeEach(() => {
 describe('AccountMessagesRelations — empty states', () => {
   it('explains the emptiness of each view in its own words', async () => {
     const cases: Array<[Kind, string]> = [
-      ['contacts', 'When you and someone follow each other'],
+      ['friends', 'When you and someone follow each other'],
       ['followers', 'No followers yet.'],
       ['following', "You're not following anyone yet."],
       ['blocked', "You haven't blocked anyone."]
@@ -136,9 +136,9 @@ describe('AccountMessagesRelations — empty states', () => {
 
 describe('AccountMessagesRelations — the DM affordance', () => {
   it('opens a chat for someone who follows the viewer, clearing their unread pip first', async () => {
-    contacts.value = [person()]
+    friends.value = [person()]
     unreadByPeer.value = { p1: 2 }
-    const wrapper = await mount('contacts')
+    const wrapper = await mount('friends')
 
     expect(wrapper.find('button[aria-label="Direct messages unavailable"]').exists()).toBe(false)
     await wrapper.find('button[aria-label="Open chat"]').trigger('click')
@@ -180,8 +180,8 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
   })
 
   it('scopes the row menu to the actions the current view can perform', async () => {
-    contacts.value = [person()]
-    expect(menuLabels(await mount('contacts'))).toEqual(['Remove contact', 'Block'])
+    friends.value = [person()]
+    expect(menuLabels(await mount('friends'))).toEqual(['Remove friend', 'Block'])
 
     following.value = [person({ followsViewer: false })]
     expect(menuLabels(await mount('following'))).toEqual(['Unfollow', 'Block'])
@@ -195,12 +195,12 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
   })
 
   it('runs the menu action against the row it belongs to', async () => {
-    contacts.value = [person()]
-    const wrapper = await mount('contacts')
+    friends.value = [person()]
+    const wrapper = await mount('friends')
 
-    await wrapper.find('.menu-item[data-label="Remove contact"]').trigger('click')
-    expect(removeContact).toHaveBeenCalledTimes(1)
-    expect(removeContact.mock.calls[0]![0]!.id).toBe('p1')
+    await wrapper.find('.menu-item[data-label="Remove friend"]').trigger('click')
+    expect(removeFriend).toHaveBeenCalledTimes(1)
+    expect(removeFriend.mock.calls[0]![0]!.id).toBe('p1')
 
     await wrapper.find('.menu-item[data-label="Block"]').trigger('click')
     expect(block).toHaveBeenCalledTimes(1)
@@ -208,11 +208,11 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
   })
 
   it('offers tagging on mutual rows only, and never on a blocked one', async () => {
-    // A contact IS a mutual follow, so the Contacts view is all-enabled.
-    contacts.value = [person()]
-    let wrapper = await mount('contacts')
+    // A friend IS a mutual follow, so the Friends view is all-enabled.
+    friends.value = [person()]
+    let wrapper = await mount('friends')
     expect(wrapper.find('.tag-menu').attributes()).toMatchObject({
-      'data-contact': 'p1',
+      'data-friend': 'p1',
       'data-can-tag': 'true'
     })
 
@@ -222,7 +222,7 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
     wrapper = await mount('following')
     expect(wrapper.find('.tag-menu').attributes('data-can-tag')).toBe('false')
 
-    // A follower you follow back is a contact seen from the other side.
+    // A follower you follow back is a friend seen from the other side.
     followers.value = [person({ followedByViewer: true, followsViewer: true })]
     wrapper = await mount('followers')
     expect(wrapper.find('.tag-menu').attributes('data-can-tag')).toBe('true')
@@ -251,11 +251,11 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
   })
 
   it('links a named row to its profile and falls back for a half-filled one', async () => {
-    contacts.value = [
+    friends.value = [
       person(),
       person({ id: 'p2', username: null, display_name: null })
     ]
-    const wrapper = await mount('contacts')
+    const wrapper = await mount('friends')
     const rows = wrapper.findAll('li')
     expect(rows[0]!.text()).toContain('Ada Lovelace')
     expect(rows[0]!.text()).toContain('@ada')
@@ -265,13 +265,13 @@ describe('AccountMessagesRelations — rows and per-view actions', () => {
   })
 
   it('shows presence when it has it, and the unread pip otherwise', async () => {
-    contacts.value = [
+    friends.value = [
       person({ id: 'p1' }),
       person({ id: 'p2', display_name: 'Grace' })
     ]
     unreadByPeer.value = { p1: 1, p2: 4 }
     onlineIds.value = ['p1']
-    const wrapper = await mount('contacts')
+    const wrapper = await mount('friends')
 
     const rows = wrapper.findAll('li')
     // Online wins the corner: a live dot says more than a pip.
@@ -298,8 +298,8 @@ describe('AccountMessagesRelations — failures', () => {
   })
 
   it('stays quiet when the mutation succeeds', async () => {
-    contacts.value = [person()]
-    const wrapper = await mount('contacts')
+    friends.value = [person()]
+    const wrapper = await mount('friends')
     await wrapper.find('.menu-item[data-label="Block"]').trigger('click')
     await Promise.resolve()
     expect(notifyMock).not.toHaveBeenCalled()

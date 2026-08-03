@@ -1313,7 +1313,7 @@ export interface Database {
         }
         Relationships: []
       }
-      profile_contacts: {
+      profile_friends: {
         Row: {
           profile_a: string
           profile_b: string
@@ -1331,22 +1331,22 @@ export interface Database {
         }
         Relationships: []
       }
-      profile_contact_tags: {
+      profile_friend_tags: {
         Row: {
           owner_id: string
-          contact_id: string
+          friend_id: string
           tag: string
           created_at: string
         }
         Insert: {
           owner_id: string
-          contact_id: string
+          friend_id: string
           tag: string
           created_at?: string
         }
         Update: {
           owner_id?: string
-          contact_id?: string
+          friend_id?: string
           tag?: string
           created_at?: string
         }
@@ -2084,7 +2084,7 @@ export interface Database {
           p_kind?: string | null
           p_media_type?: string | null
           p_tag?: string | null
-          p_contact_tag?: string | null
+          p_friend_tag?: string | null
         }
         Returns: {
           id: string

@@ -14,9 +14,9 @@ import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedi
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 
 // 'marketplace' is Discover restricted to widget/artifact posts (the shared-widget
-// gallery) — no following filter, kind = 'widget'. 'contacts' narrows the feed to
-// mutual follows (profile_contacts on the server).
-export type FeedMode = 'discover' | 'contacts' | 'following' | 'marketplace'
+// gallery) — no following filter, kind = 'widget'. 'friends' narrows the feed to
+// mutual follows (profile_friends on the server).
+export type FeedMode = 'discover' | 'friends' | 'following' | 'marketplace'
 
 /** The user-facing scope pill on the Discover feed (marketplace is not a scope). */
 export type FeedScope = Exclude<FeedMode, 'marketplace'>
@@ -71,10 +71,10 @@ export function useCommunityFeed() {
   const filter = ref<FeedFilter>('all')
   /** Hashtag filter (without '#'); null = no tag filter. Marketplace ignores it. */
   const tag = ref<string | null>(null)
-  /** Contact-tag filter (a slug the viewer applied to their own contacts, e.g.
-   *  'friend'); null = every contact. Only meaningful under the contacts scope,
+  /** Friend-tag filter (a slug the viewer applied to their own friends, e.g.
+   *  'friend'); null = every friend. Only meaningful under the friends scope,
    *  and cleared on the way out of it — see loadInitial. */
-  const contactTag = ref<string | null>(null)
+  const friendTag = ref<string | null>(null)
   const items = ref<CommunityFeedItem[]>([])
   const loading = ref(false)
   const loadingMore = ref(false)
@@ -100,7 +100,7 @@ export function useCommunityFeed() {
         ? null
         : filter.value,
       p_tag: marketplace ? null : tag.value,
-      p_contact_tag: mode.value === 'contacts' ? contactTag.value : null
+      p_friend_tag: mode.value === 'friends' ? friendTag.value : null
     } as const
   }
 
@@ -124,9 +124,9 @@ export function useCommunityFeed() {
   async function loadInitial(next: FeedMode = mode.value, nextFilter: FeedFilter = 'all'): Promise<void> {
     mode.value = next
     filter.value = next === 'marketplace' ? 'all' : nextFilter
-    // A contact tag outside the contacts scope would filter the feed from a row
+    // A friend tag outside the friends scope would filter the feed from a row
     // the viewer can no longer see. Leaving the scope drops it.
-    if (next !== 'contacts') contactTag.value = null
+    if (next !== 'friends') friendTag.value = null
     loading.value = true
     error.value = null
     done.value = false
@@ -325,12 +325,12 @@ export function useCommunityFeed() {
     await loadInitial(mode.value, filter.value)
   }
 
-  /** Narrow the contacts feed to one of the viewer's own contact tags. Switches
-   *  the scope to contacts when a tag is picked from elsewhere (a deep link). */
-  async function setContactTag(next: string | null): Promise<void> {
-    if (contactTag.value === next && (next === null || mode.value === 'contacts')) return
-    const nextMode: FeedMode = next ? 'contacts' : mode.value
-    contactTag.value = next
+  /** Narrow the friends feed to one of the viewer's own friend tags. Switches
+   *  the scope to friends when a tag is picked from elsewhere (a deep link). */
+  async function setFriendTag(next: string | null): Promise<void> {
+    if (friendTag.value === next && (next === null || mode.value === 'friends')) return
+    const nextMode: FeedMode = next ? 'friends' : mode.value
+    friendTag.value = next
     await loadInitial(nextMode, filter.value)
   }
 
@@ -339,8 +339,8 @@ export function useCommunityFeed() {
     filter,
     tag,
     setTag,
-    contactTag,
-    setContactTag,
+    friendTag,
+    setFriendTag,
     items,
     loading,
     loadingMore,

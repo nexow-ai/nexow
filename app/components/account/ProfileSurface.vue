@@ -347,7 +347,7 @@ const feed = useProfileFeed()
 const postSearch = useProfilePostSearch(() => profileId.value)
 
 // Seed from the snapshot for the first paint, then re-read through the client so
-// visibility tiers the anonymous snapshot cannot ship (followers/contacts/own
+// visibility tiers the anonymous snapshot cannot ship (followers/friends/own
 // private posts) appear for the viewers allowed to see them.
 watch(profileId, async (id) => {
   postSearch.clear()

@@ -144,13 +144,13 @@ describe('CommunityPeopleQuickSearch', () => {
 
   it('lists matches with handle and relation', async () => {
     const wrapper = await mount()
-    people.results.value = [person({ relation: 'contact' }), person({ id: 'p2', username: 'grace', display_name: null })]
+    people.results.value = [person({ relation: 'friend' }), person({ id: 'p2', username: 'grace', display_name: null })]
     people.searched.value = true
     await type(wrapper, 'a')
     await type(wrapper, 'ad')
     expect(panel(wrapper)).toContain('Ada Lovelace')
     expect(panel(wrapper)).toContain('@ada')
-    expect(panel(wrapper)).toContain('Contact')
+    expect(panel(wrapper)).toContain('Friend')
     expect(panel(wrapper)).toContain('grace')
   })
 

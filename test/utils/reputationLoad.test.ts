@@ -2,7 +2,7 @@
 //
 // loadReputationStats — the snapshot the badges are computed from.
 //
-// The part worth pinning is the contact-tag tally, because it is the only stat
+// The part worth pinning is the friend-tag tally, because it is the only stat
 // here that isn't a `count: exact` head query: per-tag totals need the rows
 // themselves, so the counting happens in JS and can actually be wrong. A miscount
 // shows up as a badge at the wrong tier, which is the kind of bug nobody reports
@@ -14,10 +14,10 @@
 // the owner — these are private labels and the query says so.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { CONTACT_TAGS } from '~/utils/community/contactTags'
+import { FRIEND_TAGS } from '~/utils/community/friendTags'
 // The stat key lives with the badges, not the tag registry: it is the seam
 // between "what tags exist" and "what reputation counts".
-import { contactTagStatKey } from '~/utils/reputation'
+import { friendTagStatKey } from '~/utils/reputation'
 
 vi.mock('~/widgets/db', () => ({
   getLibrary: () => Promise.resolve([]),
@@ -66,22 +66,22 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-describe('loadReputationStats contact tags', () => {
+describe('loadReputationStats friend tags', () => {
   it('reports every registry tag as a number, even with nothing tagged', async () => {
     const stats = await load()
 
-    for (const tag of CONTACT_TAGS) {
-      expect(stats[contactTagStatKey(tag)]).toBe(0)
+    for (const tag of FRIEND_TAGS) {
+      expect(stats[friendTagStatKey(tag)]).toBe(0)
     }
     expect(stats.tagKindsUsed).toBe(0)
   })
 
   it('counts each tag independently', async () => {
-    state.tables.profile_contact_tags = tags('friend', 'friend', 'friend', 'work', 'family')
+    state.tables.profile_friend_tags = tags('close', 'close', 'close', 'work', 'family')
 
     const stats = await load()
 
-    expect(stats.friendTags).toBe(3)
+    expect(stats.closeTags).toBe(3)
     expect(stats.workTags).toBe(1)
     expect(stats.familyTags).toBe(1)
     expect(stats.teamTags).toBe(0)
@@ -89,7 +89,7 @@ describe('loadReputationStats contact tags', () => {
 
   it('counts one person under several tags once per tag', async () => {
     // Someone can be Family AND Work — the whole reason tags aren't a rung.
-    state.tables.profile_contact_tags = tags('family', 'work')
+    state.tables.profile_friend_tags = tags('family', 'work')
 
     const stats = await load()
 
@@ -99,7 +99,7 @@ describe('loadReputationStats contact tags', () => {
   })
 
   it('counts distinct kinds, not rows, for the breadth medal', async () => {
-    state.tables.profile_contact_tags = tags('friend', 'friend', 'friend', 'work')
+    state.tables.profile_friend_tags = tags('close', 'close', 'close', 'work')
 
     const stats = await load()
 
@@ -109,47 +109,47 @@ describe('loadReputationStats contact tags', () => {
   it('lets an unknown slug count toward breadth but not toward a badge', async () => {
     // A tag from a newer client. It is still a tag the owner used, so breadth
     // counts it — but there is no badge it could belong to.
-    state.tables.profile_contact_tags = tags('friend', 'neighbour')
+    state.tables.profile_friend_tags = tags('close', 'neighbour')
 
     const stats = await load()
 
-    expect(stats.friendTags).toBe(1)
+    expect(stats.closeTags).toBe(1)
     expect(stats.tagKindsUsed).toBe(2)
     expect(Object.keys(stats)).not.toContain('neighbourTags')
   })
 
   it('ignores a row with no tag rather than counting an empty kind', async () => {
-    state.tables.profile_contact_tags = [{ tag: '' }, { tag: 'friend' }]
+    state.tables.profile_friend_tags = [{ tag: '' }, { tag: 'close' }]
 
     const stats = await load()
 
-    expect(stats.friendTags).toBe(1)
+    expect(stats.closeTags).toBe(1)
     expect(stats.tagKindsUsed).toBe(1)
   })
 
   it('asks only for the viewer\'s own labels', async () => {
-    state.tables.profile_contact_tags = tags('friend')
+    state.tables.profile_friend_tags = tags('close')
 
     await load()
 
     expect(state.filters).toContainEqual({
-      table: 'profile_contact_tags',
+      table: 'profile_friend_tags',
       column: 'owner_id',
       value: 'viewer-1'
     })
   })
 
   it('agrees with the stat key the badges read', async () => {
-    state.tables.profile_contact_tags = tags('mentor')
+    state.tables.profile_friend_tags = tags('mentor')
 
     const stats = await load()
 
     // Loader and registry must name the same field, or a badge reads undefined.
-    expect(stats[contactTagStatKey('mentor')]).toBe(1)
+    expect(stats[friendTagStatKey('mentor')]).toBe(1)
   })
 
   it('leaves the rest of the snapshot alone', async () => {
-    state.tables.profile_contact_tags = tags('friend')
+    state.tables.profile_friend_tags = tags('close')
     state.tables.profile_posts = [{ like_count: 2, comment_count: 1, created_at: '2026-01-02T12:00:00Z' }]
     state.tables.profile_boards = [{ id: 'b1' }, { id: 'b2' }]
 
