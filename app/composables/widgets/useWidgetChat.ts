@@ -15,7 +15,7 @@ import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
-import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
+import { markWidgetTurnSettled, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useConnections } from '~/composables/connections/useConnections'
 import {
   attachmentBlocks,
@@ -26,6 +26,13 @@ import { AiStreamInterruptedError, AiUnavailableError, AuthRequiredError } from 
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
+import {
+  findPublicApiByPin,
+  isPublicApiPin,
+  loadPublicApiDirectory,
+  publicApiPinNote,
+  type PublicApi
+} from '~/connections/publicApiDirectory'
 import { getVersionLogs, setWidgetChat, type WidgetChatAuthor } from '~/widgets/db'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
@@ -89,6 +96,34 @@ function mergeDocIndex(a: DocIndex, b: DocIndex): DocIndex {
   return [...byId.values()]
 }
 
+/**
+ * Name what the user pinned, for the turn's "attached connections" line.
+ *
+ * Two kinds share one list: catalog VENUES (named by the catalog) and single entries
+ * of the keyless Public APIs directory, pinned as `public_apis:<slug>`. The directory
+ * is a lazily imported 150KB JSON, so it is only read when such an id is actually
+ * present — a conversation pinned to venues alone never pays for it. An entry that has
+ * since left the directory degrades to its slug rather than dropping the pin.
+ */
+async function resolvePinned(ids: string[]): Promise<{ id: string; name: string }[]> {
+  const apiPins = ids.filter(isPublicApiPin)
+  let apis: PublicApi[] = []
+  if (apiPins.length) {
+    try {
+      apis = (await loadPublicApiDirectory()).apis
+    } catch {
+      /* named by slug below */
+    }
+  }
+  return ids.map((id) => {
+    if (!isPublicApiPin(id)) return { id, name: getVenue(id)?.name ?? id }
+    const api = findPublicApiByPin(apis, id)
+    // Gone from the directory: name it by the slug half of `<slug>@<docs-host>` rather
+    // than dropping a pin the user can still see in the composer.
+    return { id, name: api ? publicApiPinNote(api) : id.slice(id.indexOf(':') + 1).split('@')[0]! }
+  })
+}
+
 // The thread's shared-state reconcile lives in ~/composables/widgets/useWidgetThread so
 // the replication layer can drive it without instantiating this composable (which also
 // pulls in the AI client, connections and prefs).
@@ -123,6 +158,21 @@ export function useWidgetChat(widgetId: () => string) {
    */
   async function ackTurn(turnId: string, versionId?: string): Promise<void> {
     if (activeTurnId.value === turnId) activeTurnId.value = null
+    // RELEASE THE COMPOSER FIRST — before the flush, before the ack, before any of the
+    // bookkeeping below, none of which the user is waiting for.
+    //
+    // The turn's result is committed locally by the time this is called, but its job row
+    // stays 'running' until the ack lands (by design: 'done' has to mean "someone durably
+    // has this"). `backgroundBuilding` is exactly "a job is mirrored and nothing is
+    // streaming" — which is what every finished turn looks like in that window. So a
+    // SUCCESSFUL build locked the widget it had just built: for a second or two normally,
+    // and indefinitely when the flush below fails and the ack is deliberately skipped.
+    //
+    // Marking the turn settled (not just clearing the mirror) is what makes the release
+    // stick: a refresh landing a moment later would otherwise re-read the same 'running'
+    // row and lock it straight back.
+    markWidgetTurnSettled(turnId)
+    clearBuildMirror()
     try {
       if (isCloudMode() && !(await flushOutbox())) return
     } catch {
@@ -381,7 +431,13 @@ export function useWidgetChat(widgetId: () => string) {
       // and it is the only way a keyless venue (no stored credential, so invisible to
       // the connected-venue scan) can contribute its docs at all.
       const pinnedIds = prefs.value.venueIds
-      const pinned = pinnedIds.map((id) => ({ id, name: getVenue(id)?.name ?? id }))
+      // A pinned id is a venue OR one entry of the keyless Public APIs directory
+      // (`public_apis:<slug>`, see publicApiDirectory). A directory entry has no venue
+      // record, so without this it reached the model as a bare slug — the picker let
+      // the user name the API and the prompt then said nothing about it. Resolving it
+      // hands over what the directory actually knows: what it serves and where its
+      // documentation is.
+      const pinned = await resolvePinned(pinnedIds)
       let currentCode = ''
       let providersWithBriefs: ReturnType<typeof providerInfo> = []
       let docIndex: ReturnType<typeof connectedVenueDocs> = []

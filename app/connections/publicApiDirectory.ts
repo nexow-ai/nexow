@@ -84,3 +84,59 @@ export function countByCategory(apis: PublicApi[]): Record<string, number> {
   for (const api of apis) counts[api.category] = (counts[api.category] ?? 0) + 1
   return counts
 }
+
+// ── pinning one directory entry to a widget conversation ────────────────────
+// The composer pins CONNECTIONS by venue id. A directory entry is not a venue —
+// there are ~700 of them and none has an adapter — but it is exactly what a keyless
+// widget ends up calling, so it has to be pinnable too. The id is namespaced under
+// the venue that owns the directory, which keeps one flat `venueIds` list (already
+// persisted and synced) and lets every consumer that only knows venues ignore these
+// entries harmlessly: getVenue('public_apis:cat-facts') is simply undefined.
+
+/** Prefix marking a pinned directory entry inside the composer's venue list. */
+export const PUBLIC_API_PIN_PREFIX = `${'public_apis'}:`
+
+/** Host of a docs link, without `www.` — the part that tells two same-named entries
+ *  apart. Falls back to the raw url for anything unparseable. */
+function docsHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
+
+/**
+ * Stable id for one directory entry: its slugified name, plus the host of its docs
+ * link.
+ *
+ * The name alone is NOT unique — the upstream list carries two "Cat Facts", two
+ * "SpaceX", two "QR code" and eight more such pairs, each a different API. Pinning by
+ * name would have made those pairs the same pin, so ticking one would tick the other
+ * and the model would be handed whichever docs link came first. The host is what
+ * distinguishes them, and it keeps the id readable (`public_apis:cat-facts@catfact.ninja`)
+ * in storage and in the prompt.
+ */
+export function publicApiPinId(api: Pick<PublicApi, 'name' | 'url'>): string {
+  const slug = api.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return `${PUBLIC_API_PIN_PREFIX}${slug}@${docsHost(api.url)}`
+}
+
+/** Is this pinned id a directory entry rather than a venue? */
+export function isPublicApiPin(id: string): boolean {
+  return id.startsWith(PUBLIC_API_PIN_PREFIX)
+}
+
+/** The entry a pinned id refers to, or null when the directory no longer carries it
+ *  (it is regenerated from an upstream list, so entries do disappear). */
+export function findPublicApiByPin(apis: PublicApi[], id: string): PublicApi | null {
+  if (!isPublicApiPin(id)) return null
+  return apis.find((api) => publicApiPinId(api) === id) ?? null
+}
+
+/** How a pinned entry is described to the model: what it is and where its docs are.
+ *  The directory carries no endpoint (only a documentation link), so this says so —
+ *  a made-up endpoint is worse than a link the model reads with web search. */
+export function publicApiPinNote(api: PublicApi): string {
+  return `${api.name} — ${api.description} Keyless HTTPS API, call it with ctx.data.http(). Docs: ${api.url}`
+}

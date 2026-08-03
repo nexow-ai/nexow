@@ -119,8 +119,11 @@ vi.mock('~/composables/widgets/useWidgetChatPrefs', async () => {
 vi.mock('~/composables/widgets/useWidgetBuildJobs', async () => {
   const { ref } = await import('vue')
   const builds = ref({} as Record<string, unknown>)
-  return { useWidgetBuildState: () => builds }
+  return { useWidgetBuildState: () => builds, markWidgetTurnSettled: (id: string) => settledTurns.push(id) }
 })
+/** Turns the chat declared finished-and-committed, so their job row stops gating the
+ *  composer while its ack is still in flight. */
+const settledTurns: string[] = []
 
 vi.mock('~/composables/connections/useConnections', () => ({
   useConnections: () => ({
@@ -197,6 +200,7 @@ beforeEach(() => {
   h.breakPersist = false
   h.persisted = []
   h.reply = { text: 'built it', code: null, usage: null, thinking: '', actions: [] }
+  settledTurns.length = 0
   vi.stubGlobal('$fetch', vi.fn(async () => ({})))
 })
 
@@ -205,6 +209,31 @@ describe('useWidgetChat.send — a turn that answers', () => {
     await chat().send('a BTC chart')
     expect(assistant()).toMatchObject({ content: 'built it', pending: false })
     expect(assistant()!.error).toBeFalsy()
+  })
+
+  // A finished turn's job row stays 'running' until the ack lands — deliberately, so
+  // 'done' can mean "someone durably has this". But "a job is mirrored and nothing is
+  // streaming" IS the background-build state, which disables the composer: every
+  // successful build used to lock the widget it had just built, and permanently whenever
+  // the ack was skipped (the outbox flush failing is enough). The turn is declared settled
+  // as soon as its result is committed here, which is what releases the composer.
+  it('declares the turn settled the moment its result is committed, ahead of the ack', async () => {
+    await chat().send('a BTC chart')
+    const turnId = thread().find((m) => m.role === 'user')?.turnId
+    expect(turnId).toBeTruthy()
+    expect(settledTurns).toContain(turnId)
+  })
+
+  it('declares an ASK turn settled too — nothing is left running for it either', async () => {
+    h.reply = { text: 'Which exchange?', code: null, usage: null, thinking: '', actions: [] }
+    await chat().send('a chart')
+    expect(settledTurns).toHaveLength(1)
+  })
+
+  it('leaves a FAILED turn alone: its job really may still be re-run for the user', async () => {
+    h.throws = new AiStreamInterruptedError()
+    await chat().send('Build it')
+    expect(settledTurns).toHaveLength(0)
   })
 })
 

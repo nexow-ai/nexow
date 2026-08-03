@@ -61,6 +61,28 @@ describe('WidgetView', () => {
     expect(wrapper.text()).toContain('Build anything you imagine!')
   })
 
+  // The composer's own overlays — the "+" attach/connections menu, a dropdown, a
+  // dialog — are PORTALLED to <body>, so a pointerdown in one of them is genuinely
+  // outside the widget body. Folding the builder away on that click made the
+  // connections picker unreachable on a widget with nothing in it yet, which is
+  // precisely the widget you open it to set up.
+  it('keeps the builder open when the click lands in one of its portalled menus', async () => {
+    const wrapper = await mount({ widget: { ...widget, id: 'empty3' } })
+    await wrapper.find('button').trigger('click')
+    expect(useWidgetView().get('empty3')).toBe('prompt')
+
+    const portal = document.createElement('div')
+    portal.setAttribute('data-reka-popper-content-wrapper', '')
+    const row = document.createElement('button')
+    portal.appendChild(row)
+    document.body.appendChild(portal)
+    row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(useWidgetView().get('empty3')).toBe('prompt')
+    portal.remove()
+  })
+
   it('renders the runtime when active code exists', async () => {
     activeCode.value = 'export function render(){}'
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })

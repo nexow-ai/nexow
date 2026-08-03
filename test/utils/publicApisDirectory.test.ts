@@ -12,6 +12,10 @@ import { PROVIDERS } from '~/connections/providers'
 import {
   countByCategory,
   filterPublicApis,
+  findPublicApiByPin,
+  isPublicApiPin,
+  publicApiPinId,
+  publicApiPinNote,
   type PublicApi
 } from '~/connections/publicApiDirectory'
 
@@ -108,6 +112,68 @@ describe('public API directory filtering', () => {
   it('counts an already-filtered list per category', () => {
     expect(countByCategory(apis)).toEqual({ animals: 2, calendar: 1, currency: 1 })
     expect(countByCategory(filterPublicApis(apis, { cors: ['yes'] }))).toEqual({ animals: 1, calendar: 1 })
+  })
+
+  // The composer pins connections by venue id, and a directory entry is not a venue —
+  // so it is pinned under the venue that owns the directory. That keeps ONE flat
+  // pinned list (already persisted and synced) and lets every consumer that only
+  // knows venues ignore these ids instead of choking on them.
+  describe('pinning one entry to a conversation', () => {
+    const cat: PublicApi = {
+      name: 'Cat Facts',
+      description: 'Daily cat facts.',
+      url: 'https://catfact.ninja/',
+      category: 'animals',
+      cors: 'no'
+    }
+
+    it('namespaces the id under the directory venue', () => {
+      expect(publicApiPinId(cat)).toBe('public_apis:cat-facts@catfact.ninja')
+      expect(isPublicApiPin(publicApiPinId(cat))).toBe(true)
+      expect(isPublicApiPin('binance')).toBe(false)
+    })
+
+    it('is unaffected by punctuation in the name', () => {
+      expect(publicApiPinId({ name: 'Nager.Date', url: 'https://date.nager.at/' }))
+        .toBe('public_apis:nager-date@date.nager.at')
+      expect(publicApiPinId({ name: '{JSON} Placeholder', url: 'https://www.example.com/x' }))
+        .toBe('public_apis:json-placeholder@example.com')
+    })
+
+    // The upstream list carries eleven pairs of same-named, different APIs (two "Cat
+    // Facts", two "SpaceX", two "QR code"…). Pinning by name alone made each pair one
+    // pin: ticking one ticked the other, and the model got whichever docs link came
+    // first in the file.
+    it('tells two same-named APIs apart by their docs host', () => {
+      const other: PublicApi = { ...cat, url: 'https://alexwohlbruck.github.io/cat-facts/' }
+      expect(publicApiPinId(other)).not.toBe(publicApiPinId(cat))
+      expect(findPublicApiByPin([cat, other], publicApiPinId(other))).toEqual(other)
+    })
+
+    it('finds the entry a pin points at, and survives one that has left the list', () => {
+      expect(findPublicApiByPin([cat], 'public_apis:cat-facts@catfact.ninja')).toEqual(cat)
+      // The directory is regenerated from an upstream list — entries do disappear.
+      expect(findPublicApiByPin([cat], 'public_apis:gone@nowhere.dev')).toBeNull()
+      expect(findPublicApiByPin([cat], 'binance')).toBeNull()
+    })
+
+    // What the model is told. The directory carries no endpoint, only a docs link,
+    // so the note has to say that rather than imply an API surface.
+    it('describes the entry with its docs link and how to call it', () => {
+      const note = publicApiPinNote(cat)
+      expect(note).toContain('Cat Facts')
+      expect(note).toContain('Daily cat facts.')
+      expect(note).toContain('https://catfact.ninja/')
+      expect(note).toContain('ctx.data.http()')
+    })
+
+    it('gives every real directory entry a unique, resolvable pin', () => {
+      const real = directory.apis as PublicApi[]
+      const ids = real.map(publicApiPinId)
+      expect(new Set(ids).size).toBe(ids.length)
+      const sample = real[42]!
+      expect(findPublicApiByPin(real, publicApiPinId(sample))).toEqual(sample)
+    })
   })
 
   it('filters the real directory without dropping every result', () => {

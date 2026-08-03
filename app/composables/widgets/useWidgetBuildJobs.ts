@@ -55,6 +55,41 @@ const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
  */
 const STALE_BUILD_MS = 15 * 60_000
 
+/**
+ * Turns THIS device has already completed and durably committed.
+ *
+ * A job row is not marked 'done' when its stream closes — at that moment the only copy of
+ * the result is still in this browser, so the route deliberately leaves the lease running
+ * until the client acks (see api/widgets/generate.post.ts). Correct for durability, and
+ * wrong for the composer: between the last streamed byte and the ack landing, `generating`
+ * is false while the job is still 'running', which is precisely the shape of
+ * `backgroundBuilding` — so every SUCCESSFUL build ended by locking the widget it had just
+ * built. Usually for a second or two; and when the ack never went (ackTurn deliberately
+ * skips it if the outbox flush fails) for the full lease plus a sweep re-run, with no Stop
+ * to press and no way to type.
+ *
+ * Keying on the TURN rather than the job or the clock is what makes this exact: the client
+ * knows which turn it finished, and a rescue of that same turn carries the same turn_id and
+ * is idempotent server-side (persistBuildResult appends nothing). So a row this set matches
+ * can never represent work whose result the user is still waiting for.
+ */
+const _settledTurns = new Set<string>()
+/** Bounded: an authoring session runs many turns and this must not grow forever. Insertion
+ *  order is Set's iteration order, so the oldest goes first. */
+const SETTLED_TURNS_MAX = 50
+
+/** Record that this device holds the result of `turnId`, so its job row stops gating the
+ *  widget's composer whatever state the row is still in. */
+export function markWidgetTurnSettled(turnId: string): void {
+  if (!turnId) return
+  _settledTurns.add(turnId)
+  while (_settledTurns.size > SETTLED_TURNS_MAX) {
+    const oldest = _settledTurns.values().next().value
+    if (oldest === undefined) break
+    _settledTurns.delete(oldest)
+  }
+}
+
 /** The active-builds map alone (widget id → job), for consumers that only read —
  *  e.g. useWidgetChat deciding between "building in background" and "interrupted". */
 export function useWidgetBuildState() {
@@ -109,13 +144,17 @@ export function useWidgetBuildJobs() {
     if (!userId) return
     const { data, error } = await supabase
       .from('widget_build_jobs')
-      .select('id, widget_id, status, phase, updated_at')
+      .select('id, widget_id, status, phase, turn_id, updated_at')
       .eq('user_id', userId)
       .in('status', ['queued', 'running'])
     if (error || !data || channelUserId !== userId) return
     const now = Date.now()
     const next: Record<string, ActiveWidgetBuild> = {}
     for (const row of data) {
+      // This turn already finished HERE and its result is committed — the row is just
+      // waiting for its ack (or being re-run by a sweep, which will append nothing). Either
+      // way there is nothing left for the user to wait for, so it must not lock the widget.
+      if (row.turn_id && _settledTurns.has(row.turn_id)) continue
       const updatedAt = Date.parse(row.updated_at)
       // A row nothing has touched in STALE_BUILD_MS is not a build in progress, it is a
       // job the server side stopped servicing — and mirroring it would keep the widget

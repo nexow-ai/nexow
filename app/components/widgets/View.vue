@@ -254,10 +254,20 @@ watch(
   }
 )
 
+// Overlays this panel opens are PORTALLED to <body> — a Nuxt UI popover, dropdown or
+// dialog lands under [data-reka-popper-content-wrapper], outside the widget body. So
+// "the pointer went down outside this widget" was true of the composer's own "+" menu,
+// and on a widget with no code and no conversation yet that folded the builder back to
+// the welcome hero the moment you reached for the attach/connections menu — i.e. the
+// picker was unreachable on exactly the widgets it exists to set up.
+const PORTALLED_SURFACE =
+  '[data-reka-popper-content-wrapper], [data-dismissable-layer], [role="dialog"], [role="menu"], [role="listbox"]'
+
 function onDocumentPointerDown(e: PointerEvent) {
   if (linkPick.sourceId.value || selection.selecting.value) return
   const target = e.target
   if (!(target instanceof Node)) return
+  if (target instanceof Element && target.closest(PORTALLED_SURFACE)) return
   const root = document.querySelector(`[data-widget-body="${props.widget.id}"]`)
   if (root?.contains(target)) return
   maybeRestoreWelcome()

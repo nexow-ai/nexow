@@ -272,9 +272,12 @@
       "connections": {
         "title": "Conexiones",
         "search": "Buscar conexiones…",
+        "searchAll": "Buscar conexiones y APIs públicas…",
         "noMatches": "Ninguna conexión coincide.",
+        "moreApis": "{count} más — afina la búsqueda",
         "groupConnected": "Tus conexiones",
         "groupKeyless": "Datos públicos — sin clave",
+        "groupPublicApis": "APIs públicas gratuitas — sin clave",
         "groupNeedsKey": "Necesita clave API",
         "connected": "Conectada",
         "connectedCount": "{count} cuentas",

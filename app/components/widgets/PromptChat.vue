@@ -16,6 +16,7 @@ import {
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { getVenue } from '~/connections/connectionCatalog'
+import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The conversational widget creator: a turn-based, connection-aware chat scoped to
@@ -191,10 +192,48 @@ function attachmentIcon(kind: 'image' | 'pdf' | 'text'): string {
 
 // The connections pinned to this conversation, resolved to their catalog identity
 // for the chips (a venue that left the catalog still shows, by id).
+//
+// A pin can also be one entry of the keyless Public APIs directory
+// (`public_apis:<slug>`), which has no catalog record — it would otherwise sit in the
+// composer as a raw slug. The directory is a 150KB lazy import, so it is only read
+// when such a pin exists, and until it lands the slug is shown de-hyphenated rather
+// than the chip flickering in late.
+const pinnedApiNames = ref<Record<string, string>>({})
+watch(
+  () => prefs.value.venueIds.filter(isPublicApiPin).join('|'),
+  async (joined) => {
+    if (!joined) return
+    try {
+      const { apis } = await loadPublicApiDirectory()
+      const named: Record<string, string> = {}
+      for (const id of joined.split('|')) {
+        const api = findPublicApiByPin(apis, id)
+        if (api) named[id] = api.name
+      }
+      pinnedApiNames.value = named
+    } catch {
+      /* the slug fallback below stands */
+    }
+  },
+  { immediate: true }
+)
+
+function pinLabel(id: string): string {
+  if (!isPublicApiPin(id)) return getVenue(id)?.name ?? id
+  // Fallback while the directory loads (or once an entry has left it): the slug half
+  // of `public_apis:<slug>@<docs-host>`, read back as words.
+  return pinnedApiNames.value[id] ?? id.slice(id.indexOf(':') + 1).split('@')[0]!.replace(/-/g, ' ')
+}
+
 const pinnedVenues = computed(() =>
   prefs.value.venueIds.map((id) => {
     const venue = getVenue(id)
-    return { id, name: venue?.name ?? id, logoUrl: venue?.logoUrl ?? null, logoFit: venue?.logoFit ?? 'contain' }
+    return {
+      id,
+      name: pinLabel(id),
+      logoUrl: venue?.logoUrl ?? null,
+      logoFit: venue?.logoFit ?? 'contain'
+    }
   })
 )
 
@@ -516,8 +555,18 @@ function measureToolbar() {
 /** Room the textarea still needs below the toolbar to be worth showing at all —
  *  a wrapped row of context chips must never squeeze the input to nothing. */
 const COMPOSER_TEXT_MIN = 44
-/** Panel height the expanded stage leaves for the thread above it. */
-const THREAD_RESERVE = 92
+/** Share of the panel the build stage takes. It used to be "everything but 92px",
+ *  which on any normal box meant ~80% of the panel — a huge, mostly empty pane
+ *  (nothing is written for the first seconds of a run) sitting on two surviving lines
+ *  of conversation. Half is enough to watch the code land and still read what was
+ *  asked for. */
+const STAGE_SHARE = 0.5
+/** …and never more than this, however tall the widget is: past it the pane is
+ *  scrolling code nobody is reading, in place of the thread. */
+const STAGE_MAX = 420
+/** Share of the panel the RESTING composer may take, for the same reason: a fixed
+ *  160px prompt box is a third of a small widget. */
+const COMPOSER_SHARE = 0.45
 /** Floor for the stage on a very short widget — below this it shows nothing. */
 const STAGE_MIN = 150
 /** Thread kept visible above a dragged-up stage: the conversation never resizes
@@ -539,7 +588,7 @@ const shortPanel = computed(() => rootHeight.value > 0 && rootHeight.value < 220
 const expandedHeight = computed(() => {
   const room = rootHeight.value
   if (!room) return 260
-  return Math.min(Math.max(STAGE_MIN, room - THREAD_RESERVE), room)
+  return Math.min(Math.max(STAGE_MIN, Math.round(room * STAGE_SHARE)), STAGE_MAX, room)
 })
 
 /** The resting composer's ceiling. A widget box is resizable down to a few rows, and
@@ -549,10 +598,18 @@ const expandedHeight = computed(() => {
  *  dragged (or restored) is therefore capped to what the panel can actually spare,
  *  and grows straight back when the box is made taller again. */
 const composerCeiling = computed(() => {
-  const floor = toolbarHeight.value + COMPOSER_TEXT_MIN
   const room = rootHeight.value
   if (!room) return COMPOSER_MAX
-  return Math.max(floor, Math.min(COMPOSER_MAX, room - THREAD_MIN))
+  // The floor is itself capped by the room: in a box a few rows tall the toolbar
+  // alone (which wraps as it narrows) can be taller than the panel, and a floor
+  // computed from it would push the composer straight out through the bottom of the
+  // widget — controls half off the box, which is what "not responsive" looks like.
+  const floor = Math.min(toolbarHeight.value + COMPOSER_TEXT_MIN, Math.max(64, room - THREAD_MIN))
+  // Proportional, not just "panel minus a floor": on a short box the latter still let
+  // the prompt take nearly all of it. The floor wins when the two disagree — a
+  // composer smaller than its own toolbar plus a line of text is not a composer.
+  const share = Math.min(room - THREAD_MIN, Math.round(room * COMPOSER_SHARE))
+  return Math.max(floor, Math.min(COMPOSER_MAX, share))
 })
 
 /** Height the user dragged the STAGE to (null = the auto-expanded default). Kept
@@ -576,14 +633,13 @@ function clampStage(px: number): number {
   return Math.min(stageMax.value, Math.max(stageMin.value, px))
 }
 
-const effectiveComposerHeight = computed(() =>
-  busy.value
-    ? clampStage(stageHeight.value ?? expandedHeight.value)
-    : Math.min(
-        composerCeiling.value,
-        Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
-      )
-)
+const effectiveComposerHeight = computed(() => {
+  if (busy.value) return clampStage(stageHeight.value ?? expandedHeight.value)
+  const wanted = Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
+  const capped = Math.min(composerCeiling.value, wanted)
+  // Last word: never taller than the panel itself, whatever the toolbar measured.
+  return rootHeight.value ? Math.min(capped, rootHeight.value) : capped
+})
 
 function onComposerResizeMove(e: PointerEvent) {
   const next = resizeStartHeight + (resizeStartY - e.clientY)
@@ -1187,8 +1243,11 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
                   <!-- Dictation. Renders only where the browser has speech
                        recognition; describing a widget out loud beats typing it on a
-                       phone by a wide margin. -->
-                  <NativeVoiceButton :disabled="disabled || busy" @text="appendDictated" />
+                       phone by a wide margin. First control dropped when the box is
+                       too narrow to hold the row on one line — see .composer-voice. -->
+                  <span class="composer-voice inline-flex">
+                    <NativeVoiceButton :disabled="disabled || busy" @text="appendDictated" />
+                  </span>
                 </div>
                 <!-- No busy mark here on purpose: the stage above already carries the
                      live status line, the spinner and the line count, and a second
@@ -1344,6 +1403,21 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   }
 }
 
+/* Narrower than the control row is wide. The row must NOT wrap here: the toolbar is
+   anchored to the foot of the composer, so every line it gains is a line the composer
+   has to grow by — and in a short box that is how the send button ends up hanging
+   below the widget. Dictation goes first (it is a convenience, and the keyboard is
+   right there); web search keeps its place because it changes what the build can do. */
+@container widget-chat (max-width: 15rem) {
+  .composer-toggles {
+    flex-wrap: nowrap;
+  }
+
+  .composer-voice {
+    display: none;
+  }
+}
+
 /* Very short box (a widget dragged down to a few rows): the empty pitch keeps its
    headline and drops the ornament rather than scrolling. Driven by the measured
    panel height, not a container query — the row is an INLINE-size container (its
@@ -1363,8 +1437,19 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   gap: 0.25rem;
 }
 
-.chat--short .composer-input :deep(textarea) {
-  padding-top: 0.4rem;
+/* The resting insets are sized for a composer with room to breathe; in a short box
+   they are most of it. Tighten them to the toolbar's measured height so a line of
+   what is being typed is still on screen. */
+.chat--short .composer-input :deep(textarea),
+.chat--short .composer-input :deep(.absolute.inset-0) {
+  padding-top: 0.35rem;
+  padding-bottom: calc(var(--composer-toolbar-h, 2.5rem) + 0.25rem);
+}
+
+/* The toolbar's top inset only exists so its gradient has something to fade over.
+   In a short box that fade is most of the writing area — take it back. */
+.chat--short .composer-toolbar {
+  padding-top: 0.375rem;
 }
 
 /* Wide box — a maximized widget, or a full-screen workspace. Prose set across 1000px

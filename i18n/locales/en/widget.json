@@ -272,9 +272,12 @@
       "connections": {
         "title": "Connections",
         "search": "Search connections…",
+        "searchAll": "Search connections and public APIs…",
         "noMatches": "No connections match that.",
+        "moreApis": "{count} more — refine the search",
         "groupConnected": "Your connections",
         "groupKeyless": "Public data — no key needed",
+        "groupPublicApis": "Free public APIs — no key needed",
         "groupNeedsKey": "Needs an API key",
         "connected": "Connected",
         "connectedCount": "{count} accounts",

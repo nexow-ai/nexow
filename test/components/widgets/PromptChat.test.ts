@@ -525,10 +525,47 @@ describe('WidgetsPromptChat', () => {
       const restore = withPanelHeight(190)
       try {
         const wrapper = await mount()
-        // 190 minus the 48px kept for the thread — not the 160px resting default.
-        expect(heightOf(wrapper)).toBe(142)
+        // 45% of the panel — not the 160px resting default, which was most of it.
+        expect(heightOf(wrapper)).toBe(86)
       } finally {
         restore()
+      }
+    })
+
+    // The stage used to take "everything but 92px", i.e. ~80% of any normal panel —
+    // a mostly empty pane (nothing is written for the first seconds) on top of two
+    // surviving lines of conversation.
+    it('gives the build stage half the panel, not all of it', async () => {
+      const restore = withPanelHeight(430)
+      try {
+        const wrapper = await mount()
+        sending.value = true
+        await nextTick()
+        await nextTick()
+
+        expect(heightOf(wrapper)).toBe(215)
+      } finally {
+        restore()
+      }
+    })
+
+    // Caught in the running app: dragged narrow, the toolbar wraps its controls onto
+    // two or three lines and becomes taller than the whole panel. The composer sized
+    // itself from that (toolbar + a line of text) and hung out through the bottom of
+    // the widget, send button and all.
+    it('never grows past the panel, even when the toolbar alone is taller than it', async () => {
+      const proto = HTMLElement.prototype as unknown as Record<string, unknown>
+      const originalOffset = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')
+      Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 104 })
+      const restore = withPanelHeight(116)
+      try {
+        const wrapper = await mount()
+        // 116 − 48 for the thread. NOT 148 (the wrapped toolbar plus a line of text).
+        expect(heightOf(wrapper)).toBe(68)
+      } finally {
+        restore()
+        if (originalOffset) Object.defineProperty(proto, 'offsetHeight', originalOffset)
+        else delete proto.offsetHeight
       }
     })
 

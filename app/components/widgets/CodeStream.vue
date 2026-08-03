@@ -347,6 +347,16 @@ watch([thinking, reasoningOpen], async () => {
   }
 }
 
+/* Nothing written yet: hold the middle of the window rather than sitting in its top
+   corner, where the pane reads as a failed render instead of a wait. Scoped to this
+   stage — the same window in the Copilot fills its empty slot with prose. */
+.code-stream :deep(.code-stream-pre) {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
 .code-stream-idle {
   display: inline-flex;
   align-items: center;
