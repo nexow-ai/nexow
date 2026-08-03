@@ -38,8 +38,23 @@ watch(thinking, async () => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-2">
+    <!-- Compact (in the pending chat bubble): the build stage right below already
+         spells out what is happening, and printing "Thinking…" in both places put the
+         same word on screen twice for one run. The bubble keeps only the sign that a
+         reply is coming — and keeps the sentence for screen readers, who have no
+         stage to look at. -->
+    <div v-if="compact" class="flex items-center gap-2" role="status" aria-live="polite">
+      <span v-if="busy" class="ga-dots" aria-hidden="true"><i /><i /><i /></span>
+      <UIcon
+        v-else
+        :name="phase === 'error' ? 'i-lucide-triangle-alert' : 'i-lucide-check'"
+        :class="['size-3.5 shrink-0', phase === 'error' ? 'text-error' : 'text-primary']"
+      />
+      <span class="sr-only">{{ statusLabel }}</span>
+    </div>
+
     <!-- Status line -->
-    <div class="flex min-w-0 shrink-0 items-center gap-2 text-xs font-medium text-highlighted">
+    <div v-else class="flex min-w-0 shrink-0 items-center gap-2 text-xs font-medium text-highlighted">
       <UIcon
         :name="busy ? 'i-lucide-loader-circle' : phase === 'error' ? 'i-lucide-triangle-alert' : 'i-lucide-check'"
         :class="['size-3.5 shrink-0', busy ? 'animate-spin text-primary' : phase === 'error' ? 'text-error' : 'text-primary']"
@@ -93,3 +108,48 @@ watch(thinking, async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* "A reply is on its way" — the chat convention, which needs no wording. */
+.ga-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ga-dots i {
+  display: block;
+  height: 4px;
+  width: 4px;
+  border-radius: 9999px;
+  background: var(--ui-primary);
+  animation: ga-dots 1.1s ease-in-out infinite;
+}
+
+.ga-dots i:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.ga-dots i:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@keyframes ga-dots {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ga-dots i {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+</style>

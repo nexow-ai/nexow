@@ -246,6 +246,7 @@
       "backgroundBuildingTitle": "Building in the background",
       "backgroundBuildingBody": "This build is running on our servers — you can close the app or switch devices, and the widget will appear here when it's ready.",
       "retry": "Retry",
+      "stoppedNote": "Stopped here",
       "showReasoning": "Show reasoning",
       "hideReasoning": "Hide reasoning",
       "tokensUsed": "{count} tokens",

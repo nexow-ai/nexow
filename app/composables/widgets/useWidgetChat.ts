@@ -130,7 +130,9 @@ async function resolvePinned(ids: string[]): Promise<{ id: string; name: string 
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 
 export function useWidgetChat(widgetId: () => string) {
-  const { chatMessages, generating, activeTurnId } = useWidgetGeneration(widgetId())
+  // `thinking` is the live reasoning feed for this widget's run — read here so a turn
+  // the user STOPS keeps the reasoning it had gathered, exactly like a settled one.
+  const { chatMessages, generating, activeTurnId, thinking } = useWidgetGeneration(widgetId())
   const ai = useWidgetAI(widgetId())
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
@@ -582,6 +584,26 @@ export function useWidgetChat(widgetId: () => string) {
       // error-free too, and reading that as a cancel would silently delete what the
       // user typed instead of offering them a Retry.
       if (started && generating.value === false && ai.error.value == null) {
+        // …unless the model had already said something. Stop is pressed BECAUSE there is
+        // an answer on screen — often a long one, sometimes the only one the user wanted
+        // — and deleting it (along with the prompt that produced it) is the app taking
+        // away what the user just read. Keep the partial reply, mark it stopped so the
+        // transcript stays honest about why it ends mid-sentence, and keep the reasoning
+        // gathered so far. An empty placeholder still goes, prompt and all: there is
+        // nothing to keep and a blank bubble is worse than no bubble.
+        const partial = chatMessages.value.find((m) => m.id === asstId)?.content ?? ''
+        if (partial.trim()) {
+          patch(asstId, {
+            content: partial,
+            pending: false,
+            stopped: true,
+            retryable: true,
+            thinking: thinking.value.trim() || undefined,
+            durationMs: Date.now() - startedAt
+          })
+          persist()
+          return null
+        }
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
         persist({ replace: true })
         return null

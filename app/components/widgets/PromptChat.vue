@@ -1041,6 +1041,25 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 </ul>
               </div>
 
+              <!-- Stopped mid-sentence, on purpose. The reply above is kept (that is
+                   what the user was reading when they pressed Stop); this says why it
+                   ends where it does, and offers the way to pick it back up. -->
+              <div v-if="m.stopped" class="flex items-center gap-1.5 pl-1">
+                <p class="inline-flex items-center gap-1 text-[10px] text-dimmed">
+                  <UIcon name="i-lucide-square" class="size-2.5 shrink-0" />
+                  {{ $t('widget.chat.stoppedNote') }}
+                </p>
+                <button
+                  type="button"
+                  class="stopped-retry"
+                  :disabled="busy || disabled"
+                  @click="onRetry"
+                >
+                  <UIcon name="i-lucide-rotate-cw" class="size-2.5" />
+                  {{ $t('widget.chat.retry') }}
+                </button>
+              </div>
+
               <!-- What this reply cost: wall-clock + tokens -->
               <p
                 v-if="turnMetaById[m.id]"
@@ -1502,6 +1521,32 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
     animation-duration: 0.01s;
     box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 40%, transparent);
   }
+}
+
+/* "Pick it back up" next to a stopped turn — quieter than the error card's Retry,
+   because a stopped turn is not a failure. */
+.stopped-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.stopped-retry:hover:not(:disabled) {
+  color: var(--ui-text-muted);
+  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+}
+
+.stopped-retry:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Git-style "Widget updated" chip button */

@@ -246,6 +246,7 @@
       "backgroundBuildingTitle": "Construyendo en segundo plano",
       "backgroundBuildingBody": "Esta construcción se ejecuta en nuestros servidores — puedes cerrar la app o cambiar de dispositivo, y el widget aparecerá aquí cuando esté listo.",
       "retry": "Reintentar",
+      "stoppedNote": "Detenido aquí",
       "showReasoning": "Mostrar razonamiento",
       "hideReasoning": "Ocultar razonamiento",
       "tokensUsed": "{count} tokens",

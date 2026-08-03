@@ -42,10 +42,19 @@ interface MarketMatch {
 
 const MIN_QUERY = 3
 const DEBOUNCE_MS = 350
+/** Opening is immediate, closing waits. A sentence-long prompt crosses in and out
+ *  of matching several times while it is being typed, and a panel that followed
+ *  that literally strobed above the composer. */
+const CLOSE_GRACE_MS = 1200
 
 const marketMatches = ref<MarketMatch[]>([])
 const searching = ref(false)
 const adopting = ref<string | null>(null)
+/** The draft, settled. BOTH halves of the search read this rather than
+ *  `props.query`: the library filter used to be a plain computed over the raw
+ *  draft, so it re-matched on every keystroke while the marketplace half only
+ *  ran after the debounce — the two halves opened and closed out of step. */
+const settledQuery = ref('')
 
 onMounted(() => { void loadLibrary() })
 
@@ -59,7 +68,7 @@ function normalize(s: string): string {
 
 /** Own-library matches on title / description / tags. */
 const libraryMatches = computed<LibraryEntry[]>(() => {
-  const q = normalize(props.query.trim())
+  const q = normalize(settledQuery.value)
   if (q.length < MIN_QUERY) return []
   const words = q.split(/\s+/).filter((w) => w.length >= 3)
   if (!words.length) return []
@@ -71,16 +80,56 @@ const libraryMatches = computed<LibraryEntry[]>(() => {
     .slice(0, 4)
 })
 
-// Marketplace search, debounced on the draft.
+const hasMatches = computed(() => libraryMatches.value.length > 0 || marketMatches.value.length > 0)
+
+/**
+ * What the panel actually renders on — deliberately NOT `hasMatches || searching`.
+ * `searching` alone used to open it, so every debounce tick flashed an empty box
+ * open and shut even when the search had never returned anything.
+ */
+const visible = ref(false)
+let closeTimer: ReturnType<typeof setTimeout> | null = null
+
+function cancelClose(): void {
+  if (closeTimer) {
+    clearTimeout(closeTimer)
+    closeTimer = null
+  }
+}
+
+function closeNow(): void {
+  cancelClose()
+  visible.value = false
+}
+
+watch(hasMatches, (has) => {
+  cancelClose()
+  if (has) {
+    visible.value = true
+    return
+  }
+  closeTimer = setTimeout(() => {
+    visible.value = false
+    closeTimer = null
+  }, CLOSE_GRACE_MS)
+})
+
+// One debounce drives both halves, so they settle together.
 let timer: ReturnType<typeof setTimeout> | null = null
 watch(() => props.query, (q) => {
   if (timer) clearTimeout(timer)
   const trimmed = q.trim()
   if (trimmed.length < MIN_QUERY) {
+    // Nothing to search for: settle now rather than after the debounce, so
+    // clearing the box closes the panel at once instead of a beat later.
+    settledQuery.value = ''
     marketMatches.value = []
+    searching.value = false
+    closeNow()
     return
   }
   timer = setTimeout(async () => {
+    settledQuery.value = trimmed
     searching.value = true
     try {
       const { data } = await supabase.rpc('search_widget_posts', { p_query: trimmed, p_limit: 6 })
@@ -92,11 +141,11 @@ watch(() => props.query, (q) => {
     }
   }, DEBOUNCE_MS)
 })
+
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
+  cancelClose()
 })
-
-const hasMatches = computed(() => libraryMatches.value.length > 0 || marketMatches.value.length > 0)
 
 /** Seed THIS widget from existing code + carry title/meta/thumbnail over. */
 async function adopt(code: string, title: string, meta: WidgetMeta | undefined, thumbFromId?: string) {
@@ -150,69 +199,79 @@ function marketSubtitle(match: MarketMatch): string {
 </script>
 
 <template>
-  <div v-if="hasMatches || searching" class="shrink-0 rounded-[min(var(--radius-lg),0.75rem)] border border-default bg-elevated/30 p-2">
-    <div class="mb-1.5 flex items-center gap-1.5">
-      <UIcon name="i-lucide-sparkle" class="size-3.5 shrink-0 text-primary" />
-      <span class="min-w-0 flex-1 truncate text-[11px] font-semibold text-highlighted">
-        {{ t('widget.matches.title') }}
-      </span>
-      <UIcon v-if="searching" name="i-lucide-loader-circle" class="size-3 shrink-0 animate-spin text-dimmed" />
-    </div>
-
-    <div class="flex max-h-44 flex-col gap-1 overflow-y-auto">
-      <button
-        v-for="entry in libraryMatches"
-        :key="entry.id"
-        type="button"
-        class="flex w-full items-center gap-2 rounded-md border border-default bg-default px-2 py-1.5 text-left transition-colors hover:border-primary/50 hover:bg-elevated/60"
-        :disabled="!!adopting"
-        @click="adoptEntry(entry)"
-      >
-        <span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-elevated">
-          <img v-if="thumbnailFor(entry.id)" :src="thumbnailFor(entry.id)" :alt="entry.title" class="size-full object-cover">
-          <UIcon v-else name="i-lucide-layout-dashboard" class="size-3.5 text-dimmed" />
+  <!-- Fades rather than pops: this sits directly above the composer, so an
+       instant swap reads as a flash in the corner of the eye. motion-safe only —
+       a user who asked for reduced motion gets the plain swap. -->
+  <Transition
+    enter-active-class="motion-safe:transition-opacity motion-safe:duration-200"
+    enter-from-class="motion-safe:opacity-0"
+    leave-active-class="motion-safe:transition-opacity motion-safe:duration-150"
+    leave-to-class="motion-safe:opacity-0"
+  >
+    <div v-if="visible" class="shrink-0 rounded-[min(var(--radius-lg),0.75rem)] border border-default bg-elevated/30 p-2">
+      <div class="mb-1.5 flex items-center gap-1.5">
+        <UIcon name="i-lucide-sparkle" class="size-3.5 shrink-0 text-primary" />
+        <span class="min-w-0 flex-1 truncate text-[11px] font-semibold text-highlighted">
+          {{ t('widget.matches.title') }}
         </span>
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-xs font-medium text-highlighted">{{ entry.title }}</span>
-          <span class="block truncate text-[10px] text-dimmed">
-            {{ entry.meta?.description || t('widget.matches.fromLibrary') }}
+        <UIcon v-if="searching" name="i-lucide-loader-circle" class="size-3 shrink-0 animate-spin text-dimmed" />
+      </div>
+
+      <div class="flex max-h-44 flex-col gap-1 overflow-y-auto">
+        <button
+          v-for="entry in libraryMatches"
+          :key="entry.id"
+          type="button"
+          class="flex w-full items-center gap-2 rounded-md border border-default bg-default px-2 py-1.5 text-left transition-colors hover:border-primary/50 hover:bg-elevated/60"
+          :disabled="!!adopting"
+          @click="adoptEntry(entry)"
+        >
+          <span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-elevated">
+            <img v-if="thumbnailFor(entry.id)" :src="thumbnailFor(entry.id)" :alt="entry.title" class="size-full object-cover">
+            <UIcon v-else name="i-lucide-layout-dashboard" class="size-3.5 text-dimmed" />
           </span>
-        </span>
-        <UIcon
-          :name="adopting === entry.id ? 'i-lucide-loader-circle' : 'i-lucide-plus'"
-          class="size-3.5 shrink-0 text-muted"
-          :class="adopting === entry.id ? 'animate-spin' : ''"
-        />
-      </button>
-
-      <button
-        v-for="match in marketMatches"
-        :key="match.post_id"
-        type="button"
-        class="flex w-full items-center gap-2 rounded-md border border-default bg-default px-2 py-1.5 text-left transition-colors hover:border-primary/50 hover:bg-elevated/60"
-        :disabled="!!adopting"
-        @click="adoptMarket(match)"
-      >
-        <span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-elevated">
-          <UIcon name="i-lucide-store" class="size-3.5 text-dimmed" />
-        </span>
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-xs font-medium text-highlighted">{{ match.title || t('community.artifact.widget') }}</span>
-          <span class="block truncate text-[10px] text-dimmed">
-            {{ marketSubtitle(match) }}
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-xs font-medium text-highlighted">{{ entry.title }}</span>
+            <span class="block truncate text-[10px] text-dimmed">
+              {{ entry.meta?.description || t('widget.matches.fromLibrary') }}
+            </span>
           </span>
-        </span>
-        <span v-if="match.install_count" class="shrink-0 text-[10px] tabular-nums text-dimmed">
-          {{ installsLabel(match.install_count) }}
-        </span>
-        <UIcon
-          :name="adopting === match.post_id ? 'i-lucide-loader-circle' : 'i-lucide-plus'"
-          class="size-3.5 shrink-0 text-muted"
-          :class="adopting === match.post_id ? 'animate-spin' : ''"
-        />
-      </button>
-    </div>
+          <UIcon
+            :name="adopting === entry.id ? 'i-lucide-loader-circle' : 'i-lucide-plus'"
+            class="size-3.5 shrink-0 text-muted"
+            :class="adopting === entry.id ? 'animate-spin' : ''"
+          />
+        </button>
 
-    <p class="mt-1.5 text-[10px] text-dimmed">{{ t('widget.matches.hint') }}</p>
-  </div>
+        <button
+          v-for="match in marketMatches"
+          :key="match.post_id"
+          type="button"
+          class="flex w-full items-center gap-2 rounded-md border border-default bg-default px-2 py-1.5 text-left transition-colors hover:border-primary/50 hover:bg-elevated/60"
+          :disabled="!!adopting"
+          @click="adoptMarket(match)"
+        >
+          <span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-elevated">
+            <UIcon name="i-lucide-store" class="size-3.5 text-dimmed" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-xs font-medium text-highlighted">{{ match.title || t('community.artifact.widget') }}</span>
+            <span class="block truncate text-[10px] text-dimmed">
+              {{ marketSubtitle(match) }}
+            </span>
+          </span>
+          <span v-if="match.install_count" class="shrink-0 text-[10px] tabular-nums text-dimmed">
+            {{ installsLabel(match.install_count) }}
+          </span>
+          <UIcon
+            :name="adopting === match.post_id ? 'i-lucide-loader-circle' : 'i-lucide-plus'"
+            class="size-3.5 shrink-0 text-muted"
+            :class="adopting === match.post_id ? 'animate-spin' : ''"
+          />
+        </button>
+      </div>
+
+      <p class="mt-1.5 text-[10px] text-dimmed">{{ t('widget.matches.hint') }}</p>
+    </div>
+  </Transition>
 </template>

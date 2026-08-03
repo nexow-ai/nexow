@@ -35,6 +35,12 @@ const h = vi.hoisted(() => ({
   /** What ai.chat resolves with (or throws, when `throws` is set). */
   reply: { text: 'built it', code: null as string | null, usage: null, thinking: '', actions: [] as unknown[] },
   throws: null as unknown,
+  /** Text streamed through onText BEFORE the turn ends — what is on screen when the
+   *  user reaches for Stop. */
+  streamText: '' as string,
+  /** A user Stop: the request is aborted, so the AI layer settles idle and error-FREE.
+   *  Distinct from `throws`, which also records an AI error (a real failure). */
+  aborted: false,
   /** Make context assembly explode, to reach the assembly-failure path. */
   breakContext: false,
   /** Make turn BUILDING explode — the window that used to be outside the try. */
@@ -58,7 +64,10 @@ vi.mock('~/composables/codegen/useWidgetGeneration', async () => {
   // The live turn's id is shared per-widget state (not a composable-local variable), so
   // Stop can still name the turn after the panel remounts mid-build.
   const activeTurnId = ref<string | null>(null)
-  return { useWidgetGeneration: () => ({ chatMessages, generating, error, activeTurnId }) }
+  // The live reasoning feed. Shared for the same reason as the rest: a turn the user
+  // STOPS keeps the reasoning gathered so far, which send() reads from here.
+  const thinking = ref('')
+  return { useWidgetGeneration: () => ({ chatMessages, generating, error, activeTurnId, thinking }) }
 })
 
 vi.mock('~/composables/codegen/useWidgetAI', async () => {
@@ -72,9 +81,13 @@ vi.mock('~/composables/codegen/useWidgetAI', async () => {
     useWidgetAI: () => ({
       generating: shared.generating,
       error: shared.error,
-      async chat() {
+      async chat(opts: { onText?: (full: string) => void }) {
         shared.generating.value = true
         try {
+          if (h.streamText) opts.onText?.(h.streamText)
+          // A user Stop: the fetch is aborted, so the AI layer ends idle with no error
+          // recorded — which is exactly what send()'s cancel heuristic keys on.
+          if (h.aborted) throw new Error('The operation was aborted')
           if (h.throws) {
             shared.error.value = h.throws instanceof Error ? h.throws.message : String(h.throws)
             throw h.throws
@@ -184,6 +197,7 @@ const shared = useWidgetGeneration(WID) as unknown as {
   chatMessages: { value: WidgetChatMessage[] }
   generating: { value: boolean }
   error: { value: string | null }
+  thinking: { value: string }
 }
 const chat = () => useWidgetChat(() => WID)
 const thread = () => shared.chatMessages.value
@@ -193,7 +207,10 @@ beforeEach(() => {
   shared.chatMessages.value = []
   shared.generating.value = false
   shared.error.value = null
+  shared.thinking.value = ''
   h.throws = null
+  h.streamText = ''
+  h.aborted = false
   h.breakContext = false
   h.breakTurnBuild = false
   h.breakRefresh = false
@@ -234,6 +251,62 @@ describe('useWidgetChat.send — a turn that answers', () => {
     h.throws = new AiStreamInterruptedError()
     await chat().send('Build it')
     expect(settledTurns).toHaveLength(0)
+  })
+})
+
+// Stop is pressed BECAUSE there is an answer on screen. Retracting the turn — which is
+// the right thing for a bubble that never said anything — took away the very text the
+// user had just read, and the prompt that produced it with it.
+describe('useWidgetChat.send — a turn the user stops', () => {
+  it('keeps the half-written reply and says it was stopped', async () => {
+    h.streamText = 'I would start from the hourly forecast endpoint and'
+    h.aborted = true
+
+    await expect(chat().send('a weather widget')).resolves.toBeNull()
+
+    expect(assistant()).toMatchObject({
+      content: 'I would start from the hourly forecast endpoint and',
+      pending: false,
+      stopped: true,
+      retryable: true
+    })
+  })
+
+  it('keeps the prompt that produced it, so the turn can be picked back up', async () => {
+    h.streamText = 'partial answer'
+    h.aborted = true
+    await chat().send('a weather widget')
+
+    expect(thread().filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['a weather widget'])
+  })
+
+  it('keeps the reasoning it had gathered', async () => {
+    h.streamText = 'partial answer'
+    h.aborted = true
+    shared.thinking.value = 'Checking which endpoint gives hourly data.'
+    await chat().send('a weather widget')
+
+    expect(assistant()!.thinking).toBe('Checking which endpoint gives hourly data.')
+  })
+
+  it('persists it, so a reload still shows the answer and why it ends there', async () => {
+    h.streamText = 'partial answer'
+    h.aborted = true
+    await chat().send('a weather widget')
+
+    const last = h.persisted.at(-1)!
+    expect(last.find((m) => m.role === 'assistant')).toMatchObject({
+      content: 'partial answer',
+      stopped: true
+    })
+  })
+
+  // Nothing said yet: a blank bubble is worse than no bubble, so the turn still goes.
+  it('still retracts a turn stopped before the model said anything', async () => {
+    h.aborted = true
+    await chat().send('a weather widget')
+
+    expect(thread()).toEqual([])
   })
 })
 
