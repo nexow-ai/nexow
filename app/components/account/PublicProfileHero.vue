@@ -168,10 +168,10 @@ const overflowMenu = computed(() => [[
 </script>
 
 <template>
-  <!-- @container: the same hero fills a 1200px page column and a 240px side
-       panel, and only the panel's own width says whether a button can afford its
-       label. Viewport breakpoints can't tell those two apart. -->
-  <section ref="heroEl" class="@container/hero">
+  <!-- The hero fills a 1200px page column and a 240px side panel alike, so the
+       action row sizes itself from `heroEl`'s measured width (see roomyActions)
+       rather than from a viewport breakpoint that can't tell the two apart. -->
+  <section ref="heroEl">
     <div
       class="relative w-full bg-cover bg-center"
       :class="[

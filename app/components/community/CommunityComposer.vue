@@ -155,7 +155,7 @@ function expandComposer() {
 
 <template>
   <div
-    class="relative shrink-0 border-b border-default p-2.5"
+    class="@container/compose relative shrink-0 border-b border-default p-2.5"
     @dragenter="onMediaDragEnter"
     @dragover="onMediaDragOver"
     @dragleave="onMediaDragLeave"
@@ -359,20 +359,22 @@ function expandComposer() {
         </UPopover>
         <!-- Audience for this post; pre-set from Account → Privacy's default. -->
         <UDropdownMenu :items="visibilityItems" :content="{ align: 'start' }">
-          <!-- The audience name is the only elastic thing on this row: it gives
-               way (truncated, never dropped) so Post keeps its full size in a
-               240px panel. -->
+          <!-- The audience name is the only elastic thing on this row: below a
+               ~288px composer it steps aside entirely (its icon already says
+               public / contacts / private) so Post keeps its full size. -->
           <UButton
             :icon="POST_VISIBILITY_ICONS[visibility]"
-            :label="$t(`community.visibility.${visibility}`)"
             color="neutral"
             variant="ghost"
             size="xs"
             trailing-icon="i-lucide-chevron-down"
             class="min-w-0"
-            :ui="{ label: 'truncate' }"
             :aria-label="$t('community.visibility.pickerLabel')"
-          />
+          >
+            <span class="hidden truncate @2xs/compose:block">
+              {{ $t(`community.visibility.${visibility}`) }}
+            </span>
+          </UButton>
         </UDropdownMenu>
       </div>
       <UButton

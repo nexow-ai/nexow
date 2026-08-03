@@ -114,88 +114,98 @@ function openPrestige(medal: PrestigeState, kind: 'rare' | 'legendary') {
   <!-- @container, not viewport breakpoints: the strip lives in a panel the user
        drags between 240px and 960px on any screen. Wide enough, level + points +
        badges share one line; below that the badges drop to a rail of their own
-       instead of being squeezed into the gap left by the points. -->
-  <div
-    v-if="summary"
-    class="group @container/rep flex w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-default px-3 py-2 transition-colors hover:bg-elevated/40"
-  >
-    <button
-      type="button"
-      class="flex min-w-0 flex-1 items-center gap-2 text-left"
-      :aria-label="wallLabel"
-      @click="openWall"
+       instead of being squeezed into the gap left by the points.
+       The container is this wrapper and not the row itself — an element never
+       matches its OWN container queries, only its descendants do. -->
+  <div v-if="summary" class="@container/rep w-full shrink-0">
+    <div
+      class="group flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-default px-3 py-2 transition-colors hover:bg-elevated/40"
     >
-      <AccountReputationHex icon="i-lucide-award" :variant="summary.level.id" size="sm" />
-      <span class="shrink-0 text-xs tabular-nums text-muted">
-        <span class="font-semibold text-highlighted">{{ summary.points.toLocaleString() }}</span>
-        {{ t('account.reputation.pts') }}
-      </span>
+      <!-- min-w-fit: the level and the score are the one thing here that must
+           never give way — when the row runs out of room it is the badge rail
+           (which scrolls) that shrinks, not the points. -->
+      <button
+        type="button"
+        class="flex min-w-fit flex-1 items-center gap-2 text-left"
+        :aria-label="wallLabel"
+        @click="openWall"
+      >
+        <AccountReputationHex icon="i-lucide-award" :variant="summary.level.id" size="sm" />
+        <span class="shrink-0 text-xs tabular-nums text-muted">
+          <span class="font-semibold text-highlighted">{{ summary.points.toLocaleString() }}</span>
+          {{ t('account.reputation.pts') }}
+        </span>
+        <span
+          v-if="!earned.length && !earnedRare.length && !earnedLegendary.length"
+          class="ms-auto truncate text-[11px] text-dimmed"
+        >
+          {{ t('account.reputation.stripEmpty') }}
+        </span>
+      </button>
+
+      <!-- order-1 + w-full: on a thin panel the badges wrap under the chevron and
+           scroll across the full width; from @xs (20rem — which the appearance
+           settings' root font size scales along with the text) they fall back
+           into source order and share the line again, pushed right by the points
+           button's flex-1. Left-aligned in BOTH layouts on purpose: a
+           `justify-end` scroller overflows past its start edge, and what spills
+           out there can never be scrolled back into view. -->
       <span
-        v-if="!earned.length && !earnedRare.length && !earnedLegendary.length"
-        class="ms-auto truncate text-[11px] text-dimmed"
+        v-if="earned.length || earnedRare.length || earnedLegendary.length"
+        class="rail-x order-1 flex w-full min-w-0 snap-x items-center gap-1 overflow-x-auto @xs/rep:order-none @xs/rep:w-auto"
       >
-        {{ t('account.reputation.stripEmpty') }}
+        <UTooltip
+          v-for="medal in earnedLegendary"
+          :key="medal.id"
+          :text="tooltipFor(medal.id)"
+        >
+          <button
+            type="button"
+            class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
+            :aria-label="`${t(`account.reputation.achievements.${medal.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
+            @click="openPrestige(medal, 'legendary')"
+          >
+            <AccountReputationHex :icon="medal.icon" variant="legend" size="sm" />
+          </button>
+        </UTooltip>
+        <UTooltip
+          v-for="medal in earnedRare"
+          :key="medal.id"
+          :text="tooltipFor(medal.id)"
+        >
+          <button
+            type="button"
+            class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
+            :aria-label="`${t(`account.reputation.achievements.${medal.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
+            @click="openPrestige(medal, 'rare')"
+          >
+            <AccountReputationHex :icon="medal.icon" variant="rare" size="sm" />
+          </button>
+        </UTooltip>
+        <UTooltip
+          v-for="badge in earned"
+          :key="badge.id"
+          :text="tooltipFor(badge.id)"
+        >
+          <button
+            type="button"
+            class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
+            :aria-label="`${t(`account.reputation.achievements.${badge.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
+            @click="openAchievement(badge)"
+          >
+            <AccountReputationHex :icon="badge.icon" :variant="tierVariant(badge.tier)" size="sm" />
+          </button>
+        </UTooltip>
       </span>
-    </button>
 
-    <!-- order-1 + w-full: on a thin panel the badges wrap under the chevron and
-         scroll across the full width; from @sm they fall back into source order
-         and share the line again. -->
-    <span
-      v-if="earned.length || earnedRare.length || earnedLegendary.length"
-      class="rail-x order-1 flex w-full min-w-0 snap-x items-center justify-start gap-1 overflow-x-auto @sm/rep:order-none @sm/rep:w-auto @sm/rep:flex-1 @sm/rep:justify-end"
-    >
-      <UTooltip
-        v-for="medal in earnedLegendary"
-        :key="medal.id"
-        :text="tooltipFor(medal.id)"
+      <button
+        type="button"
+        class="shrink-0 text-dimmed transition-transform group-hover:translate-x-0.5"
+        :aria-label="wallLabel"
+        @click="openWall"
       >
-        <button
-          type="button"
-          class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
-          :aria-label="`${t(`account.reputation.achievements.${medal.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
-          @click="openPrestige(medal, 'legendary')"
-        >
-          <AccountReputationHex :icon="medal.icon" variant="legend" size="sm" />
-        </button>
-      </UTooltip>
-      <UTooltip
-        v-for="medal in earnedRare"
-        :key="medal.id"
-        :text="tooltipFor(medal.id)"
-      >
-        <button
-          type="button"
-          class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
-          :aria-label="`${t(`account.reputation.achievements.${medal.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
-          @click="openPrestige(medal, 'rare')"
-        >
-          <AccountReputationHex :icon="medal.icon" variant="rare" size="sm" />
-        </button>
-      </UTooltip>
-      <UTooltip
-        v-for="badge in earned"
-        :key="badge.id"
-        :text="tooltipFor(badge.id)"
-      >
-        <button
-          type="button"
-          class="inline-flex shrink-0 snap-start rounded-sm transition-transform hover:scale-110 active:scale-95"
-          :aria-label="`${t(`account.reputation.achievements.${badge.id}.title`)}. ${t('account.reputation.badgeModal.tapHint')}`"
-          @click="openAchievement(badge)"
-        >
-          <AccountReputationHex :icon="badge.icon" :variant="tierVariant(badge.tier)" size="sm" />
-        </button>
-      </UTooltip>
-    </span>
-
-    <button
-      type="button"
-      class="shrink-0 text-dimmed transition-transform group-hover:translate-x-0.5"
-      :aria-label="wallLabel"
-      @click="openWall"
-    >
-      <UIcon name="i-lucide-chevron-right" class="size-3.5" />
-    </button>
+        <UIcon name="i-lucide-chevron-right" class="size-3.5" />
+      </button>
+    </div>
   </div>
 </template>
