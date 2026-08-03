@@ -326,18 +326,18 @@ describe('LibrarySavedTab', () => {
     })
   })
 
-  // Every other tab swaps its rows for a card grid as the panel widens. This one
-  // must not: the card bets an 80px banner on a thumbnail that most saved widgets
-  // don't have, so a wide panel would fill with empty grey frames instead of
-  // showing more widgets. The shape stays a line; the COLUMNS respond to width.
+  // The line is the panel's one shape, at every width: a card would bet an 80px
+  // banner on a thumbnail that most saved widgets don't have, so a wide panel
+  // would fill with empty grey frames instead of showing more widgets. What
+  // responds to width is the COLUMNS.
   describe('shape', () => {
     it('stays a dense line however wide the panel gets', async () => {
       const wrapper = await mount()
-      expect(rows(wrapper)[0]!.props('layout')).toBe('list')
+      expect(wrapper.findAll('.lib-line')).toHaveLength(1)
 
       store.panelWidth = 960
       const wide = await mount()
-      expect(rows(wide)[0]!.props('layout')).toBe('list')
+      expect(wide.findAll('.lib-line')).toHaveLength(1)
     })
 
     // The filter chips are `button.capitalize` and carry the same words, so match
@@ -381,6 +381,46 @@ describe('LibrarySavedTab', () => {
 
       await wrapper.find('button.lib-line__thumb').trigger('click')
       expect(wrapper.text()).toContain('0 selected')
+    })
+  })
+
+  // A widget that embeds a site paints NOTHING itself: the host lays the real page
+  // over the sandbox, and the capture is taken inside that sandbox — so its stored
+  // thumbnail is a white rectangle. These rows drop it and wear the site instead.
+  describe('embedded sites', () => {
+    const embedEntry = (url: string) => entry({
+      title: 'bloomberg.com',
+      versions: [{ id: 'v1', code: `await ctx.embed.web({ url: "${url}", title: "bloomberg.com" })` }]
+    })
+
+    it('drops the blank capture and wears the site mark', async () => {
+      store.thumbnail = 'data:image/png;base64,blank'
+      store.library = [embedEntry('https://www.bloomberg.com/markets')]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('thumbnail')).toBeUndefined()
+      expect(wrapper.findComponent({ name: 'LibrarySiteIcon' }).exists()).toBe(true)
+    })
+
+    // The point of the exercise: the box still opens something — the site — where
+    // before it opened a white image.
+    it('keeps the preview button, showing the site behind it', async () => {
+      store.library = [embedEntry('https://www.bloomberg.com/markets')]
+      const wrapper = await mount()
+
+      expect(wrapper.find('button.lib-line__thumb').attributes('aria-label'))
+        .toBe('Show a preview of bloomberg.com')
+      expect(rows(wrapper)[0]!.vm.$slots.preview).toBeTypeOf('function')
+    })
+
+    // A widget that renders its own DOM must keep its capture — this path must not
+    // become "widgets whose code mentions a URL lose their preview".
+    it('leaves an ordinary widget’s capture alone', async () => {
+      store.thumbnail = 'data:image/png;base64,x'
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('thumbnail')).toBe('data:image/png;base64,x')
+      expect(wrapper.findComponent({ name: 'LibrarySiteIcon' }).exists()).toBe(false)
     })
   })
 

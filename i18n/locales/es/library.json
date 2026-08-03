@@ -73,6 +73,8 @@
     "allCategories": "Todos",
     "versionCount": "{count} versión | {count} versiones",
     "showPreview": "Ver una vista previa de {title}",
+    "sitePreviewLoading": "Cargando la vista previa…",
+    "sitePreviewUnavailable": "Este sitio no publica ninguna imagen de vista previa.",
     "deleteSavedWidget": "Eliminar widget guardado",
     "publish": "Publicar en el mercado",
     "addCopyToCanvas": "Añadir copia al lienzo",

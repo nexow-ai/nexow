@@ -21,6 +21,8 @@ const { store } = vi.hoisted(() => ({
     workspaces: [] as unknown[],
     activeWorkspaceId: 'ws1',
     drop: null as unknown,
+    thumbnail: null as string | null,
+    embeds: {} as Record<string, string>,
     setActiveWorkspace: vi.fn(),
     addWidget: vi.fn(),
     updateWidget: vi.fn(),
@@ -57,8 +59,13 @@ mockNuxtImport('useWidgetDnD', () => () => ({
   readDrop: store.readDrop
 }))
 mockNuxtImport('useWidgetThumbnails', () => () => ({
-  thumbnailFor: () => null,
+  thumbnailFor: () => store.thumbnail,
   isFresh: () => false
+}))
+// Which widgets are showing a host-level embed right now (the runtime fills this
+// in for real — see useWidgetEmbeds).
+mockNuxtImport('useWidgetEmbeds', () => () => ({
+  embedUrlFor: (id: string) => store.embeds[id]
 }))
 
 const widget = (id: string, over: Record<string, unknown> = {}) =>
@@ -82,6 +89,8 @@ beforeEach(() => {
   }]
   store.activeWorkspaceId = 'ws1'
   store.drop = { kind: 'open', id: 'w1' }
+  store.thumbnail = null
+  store.embeds = {}
   vi.clearAllMocks()
 })
 
@@ -256,6 +265,26 @@ describe('LibraryOnCanvasTab', () => {
 
       expect(wrapper.find('button[aria-label="Show widget"]').exists()).toBe(true)
       expect(wrapper.find('.opacity-50').exists()).toBe(true)
+    })
+
+    // A widget showing a host embed has a blank capture by construction: the site
+    // is painted over the sandbox, and the capture is taken inside it. The row
+    // wears the site's mark and opens the site rather than that white rectangle.
+    it('shows the site instead of a blank capture for an embedded page', async () => {
+      store.thumbnail = 'data:image/png;base64,blank'
+      store.embeds = { w1: 'https://www.bloomberg.com/markets' }
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('thumbnail')).toBeUndefined()
+      expect(wrapper.findComponent({ name: 'LibrarySiteIcon' }).exists()).toBe(true)
+    })
+
+    it('keeps the capture of a widget that renders its own DOM', async () => {
+      store.thumbnail = 'data:image/png;base64,x'
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('thumbnail')).toBe('data:image/png;base64,x')
+      expect(wrapper.findComponent({ name: 'LibrarySiteIcon' }).exists()).toBe(false)
     })
 
     it('starts a canvas drag carrying the widget id and title', async () => {

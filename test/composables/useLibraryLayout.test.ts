@@ -2,16 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h, nextTick } from 'vue'
 
-// useLibraryLayout is the ONE responsive rule the whole widgets panel obeys: items
-// are list strips while the panel is a narrow column and card tiles once it is wide
-// enough for them to read. Driven purely by the panel's persisted width, so resizing
-// the panel — not a toggle — is what changes the shape.
+// useLibraryLayout is the ONE responsive rule the widgets panel obeys. The item
+// SHAPE no longer moves with the width — every tab renders the same dense line —
+// so what is left is the columns: the middle metadata column appears once the
+// panel is wide enough to carry it without squeezing the title.
 
 interface Probe {
-  cols: () => number
-  layout: () => 'row' | 'tile'
-  gridClass: () => string
-  nestedGridClass: () => string
+  showMeta: () => boolean
+  listClass: () => string
   setWidth: (px: number) => void
 }
 
@@ -26,10 +24,8 @@ async function mountLayout(): Promise<Probe> {
       const { setWidth } = usePanelBehavior()
       const l = useLibraryLayout()
       probe = {
-        cols: () => l.cols.value,
-        layout: () => l.layout.value,
-        gridClass: () => l.gridClass.value,
-        nestedGridClass: () => l.nestedGridClass.value,
+        showMeta: () => l.showMeta.value,
+        listClass: () => l.listClass,
         setWidth: (px) => setWidth('library', px)
       }
       return () => h('div')
@@ -40,83 +36,51 @@ async function mountLayout(): Promise<Probe> {
 }
 
 describe('useLibraryLayout', () => {
-  it('is a single-column list at the panel default width', async () => {
+  it('keeps the metadata column out of a narrow panel', async () => {
     const p = await mountLayout()
     p.setWidth(320)
     await nextTick()
-    expect(p.cols()).toBe(1)
-    expect(p.layout()).toBe('row')
-    expect(p.gridClass()).toBe('flex flex-col gap-1')
+
+    expect(p.showMeta()).toBe(false)
   })
 
-  it('becomes a card grid, adding columns as the panel is widened', async () => {
-    const p = await mountLayout()
-
-    p.setWidth(420)
-    await nextTick()
-    expect(p.layout()).toBe('tile')
-    expect(p.gridClass()).toContain('grid-cols-2')
-
-    p.setWidth(640)
-    await nextTick()
-    expect(p.gridClass()).toContain('grid-cols-3')
-
-    p.setWidth(900)
-    await nextTick()
-    expect(p.gridClass()).toContain('grid-cols-4')
-  })
-
-  it('drops back to the list when the panel is narrowed again', async () => {
-    const p = await mountLayout()
-    p.setWidth(700)
-    await nextTick()
-    expect(p.layout()).toBe('tile')
-
-    p.setWidth(300)
-    await nextTick()
-    expect(p.layout()).toBe('row')
-    expect(p.gridClass()).toBe('flex flex-col gap-1')
-  })
-
-  it('gives indented lists (the On canvas tree) one column less, never below two', async () => {
-    const p = await mountLayout()
-
-    p.setWidth(900)
-    await nextTick()
-    expect(p.nestedGridClass()).toContain('grid-cols-3')
-
-    p.setWidth(420)
-    await nextTick()
-    expect(p.nestedGridClass()).toContain('grid-cols-2')
-
-    p.setWidth(300)
-    await nextTick()
-    expect(p.nestedGridClass()).toBe('flex flex-col gap-1')
-  })
-
-  // The thresholds are picked to keep a tile at roughly 180–220px wide at every
-  // column count, so an off-by-one here is a visibly broken grid rather than a
-  // style nit. Pin both sides of each step.
-  it('switches column count exactly at each threshold', async () => {
+  // An off-by-one here is a column that appears while the title is still being
+  // squeezed, so pin both sides of the step.
+  it('adds the metadata column exactly at its threshold', async () => {
     const p = await mountLayout()
 
     for (const [width, expected] of [
-      [419, 1],
-      [420, 2],
-      [639, 2],
-      [640, 3],
-      [879, 3],
-      [880, 4],
-      [960, 4]
+      [419, false],
+      [420, true],
+      [960, true]
     ] as const) {
       p.setWidth(width)
       await nextTick()
-      expect(p.cols(), `${width}px`).toBe(expected)
+      expect(p.showMeta(), `${width}px`).toBe(expected)
     }
   })
 
+  it('drops the column again when the panel is narrowed', async () => {
+    const p = await mountLayout()
+    p.setWidth(700)
+    await nextTick()
+    expect(p.showMeta()).toBe(true)
+
+    p.setWidth(300)
+    await nextTick()
+    expect(p.showMeta()).toBe(false)
+  })
+
+  // The lines carry their own hover tint and no border, so the container must not
+  // space them out — a gap between them breaks the list into cards again.
+  it('stacks the lines with no gap', async () => {
+    const p = await mountLayout()
+
+    expect(p.listClass()).toBe('flex flex-col')
+  })
+
   // On a phone the panel is a full-viewport overlay, so it can be wider than any
-  // desktop column — the layout has to follow the real width, not the stored one.
+  // desktop column — the rule has to follow the real width, not the stored one.
   it('follows the viewport width on small screens', async () => {
     const p = await mountLayout()
     p.setWidth(320)
@@ -124,8 +88,7 @@ describe('useLibraryLayout', () => {
     useState('nexow-panels-viewport-w').value = 430
     await nextTick()
 
-    expect(p.cols()).toBe(2)
-    expect(p.layout()).toBe('tile')
+    expect(p.showMeta()).toBe(true)
 
     // Restore, so a later file in this worker doesn't inherit a phone viewport.
     useState('nexow-panels-small-screen').value = false

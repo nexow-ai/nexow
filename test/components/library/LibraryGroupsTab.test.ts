@@ -93,11 +93,11 @@ describe('LibraryGroupsTab', () => {
 
     // Which screen a group lives on is the only way to tell two same-named groups
     // apart, and it is what the crosshair button will navigate to.
-    it('subtitles each group with its member count and screen', async () => {
+    it('describes each group by its member count and screen', async () => {
       const wrapper = await mount()
 
-      expect(rows(wrapper)[0]!.props('subtitle')).toBe('2 widgets · Markets')
-      expect(rows(wrapper)[1]!.props('subtitle')).toBe('1 widget · Ops')
+      expect(rows(wrapper)[0]!.props('meta')).toBe('2 widgets · Markets')
+      expect(rows(wrapper)[1]!.props('meta')).toBe('1 widget · Ops')
     })
 
     // A dashboard predating groups has no `groups` array at all.
@@ -155,7 +155,7 @@ describe('LibraryGroupsTab', () => {
       const wrapper = await mount()
 
       expect(wrapper.text()).toContain('Saved groups · 1')
-      expect(rows(wrapper).at(-1)!.props('subtitle')).toBe('3 widgets · mosaic')
+      expect(rows(wrapper).at(-1)!.props('meta')).toBe('3 widgets · mosaic')
     })
 
     it('explains the archive when there is nothing in it', async () => {

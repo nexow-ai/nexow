@@ -73,6 +73,8 @@
     "allCategories": "All",
     "versionCount": "{count} version | {count} versions",
     "showPreview": "Show a preview of {title}",
+    "sitePreviewLoading": "Loading preview…",
+    "sitePreviewUnavailable": "This site publishes no preview image.",
     "deleteSavedWidget": "Delete saved widget",
     "publish": "Publish to marketplace",
     "addCopyToCanvas": "Add copy to canvas",

@@ -4,18 +4,19 @@
 // ships the anti-clutter kit: title search, sort (recently edited by default),
 // and a selection mode for bulk deletion.
 //
-// This is the ONE tab that does not follow useLibraryLayout's row ⇄ card-grid
-// switch. The grid sells recall through a thumbnail, and a saved widget only has
-// one if it was captured after a build — so most entries rendered as an 80px grey
-// box with a glyph in it, and a wide panel became six empty frames where a list
-// would have shown twenty widgets. Here the shape is `list` at every width and it
-// is the COLUMNS that respond: the category appears once there is room for it.
-// The preview moved behind the line's thumbnail, so it costs nothing when it is
-// missing (see LibraryRow).
+// This is the tab the panel's dense line was designed for, and every other tab
+// now follows it: a card sells recall through a thumbnail, and a saved widget
+// only has one if it was captured after a build — so most entries rendered as an
+// 80px grey box with a glyph in it, and a wide panel became six empty frames
+// where a list would have shown twenty widgets. The shape is the line at every
+// width and it is the COLUMNS that respond: the category appears once there is
+// room for it. The preview lives behind the line's thumbnail, so it costs nothing
+// when it is missing (see LibraryRow).
 //
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
 import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
+import { embedUrlFromCode } from '~/utils/dashboard/embedTarget'
 import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
@@ -27,11 +28,9 @@ const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
 const { thumbnailFor, isFresh } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
-const { panelWidth } = useLibraryLayout()
-
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
-const showCategory = computed(() => panelWidth.value >= 420)
+const { showMeta: showCategory, listClass } = useLibraryLayout()
 
 // --- Search + sort ----------------------------------------------------------
 type LibrarySort = 'recent' | 'name' | 'versions'
@@ -84,6 +83,19 @@ function isDraft(entry: LibraryEntry): boolean {
   return isDraftEntry(entry)
 }
 
+/**
+ * The site an entry embeds, if it embeds one.
+ *
+ * An embed widget's capture is a white rectangle by construction — the host lays
+ * the real page over the sandbox, and the capture is of the sandbox (see
+ * ~/utils/dashboard/embedTarget). So these rows ignore their stored thumbnail,
+ * wear the site's mark and open the site itself instead.
+ */
+function embedUrlOf(entry: LibraryEntry): string | null {
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions.at(-1)
+  return embedUrlFromCode(active?.code)
+}
+
 // --- Families ---------------------------------------------------------------
 //
 // This list AUTO-FILLS: every build snapshots the widget here, and snapshots only
@@ -133,6 +145,17 @@ const families = computed<LibraryFamily[]>(() => {
     default:
       return grouped.sort((a, b) => (b.head.updatedAt ?? 0) - (a.head.updatedAt ?? 0))
   }
+})
+
+/** Site per listed widget, resolved once per list change rather than once per
+ *  render: reading it means scanning the entry's code. */
+const embedUrls = computed(() => {
+  const byEntryId = new Map<string, string>()
+  for (const { head } of families.value) {
+    const url = embedUrlOf(head)
+    if (url) byEntryId.set(head.id, url)
+  }
+  return byEntryId
 })
 
 /** Families whose earlier snapshots are on screen. Collapsed by default: the point
@@ -396,18 +419,16 @@ function createWidget() {
       <!-- A flat list at every width — see the note at the top of this file. Each
            family owns a wrapper so its expanded snapshots can be a SIBLING of the
            line rather than crammed inside it. -->
-      <div class="flex flex-col pb-2">
+      <div :class="listClass" class="pb-2">
         <div v-for="{ key, head: entry, rest } in families" :key="key">
           <LibraryRow
             :title="entry.title"
             :subtitle="editedStamp(entry)"
             :subtitle-hint="editedAgo(entry)"
-            preview
-            layout="list"
             :draggable="!selecting"
             :editable="!selecting"
             :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
-            :thumbnail="thumbnailFor(entry.id)"
+            :thumbnail="embedUrls.has(entry.id) ? undefined : thumbnailFor(entry.id)"
             :version="entry.versions.length"
             :badge="isDraft(entry) ? t('library.draftBadge') : undefined"
             badge-class="text-warning"
@@ -439,6 +460,15 @@ function createWidget() {
               </button>
               <!-- Keeps the thumbnails of chevron-less lines on the same axis. -->
               <span v-else class="size-4 shrink-0" />
+            </template>
+
+            <!-- An embed widget wears the site's own mark and opens the site
+                 itself: its capture is a blank sandbox (see embedUrlOf). -->
+            <template v-if="embedUrls.has(entry.id)" #thumb>
+              <LibrarySiteIcon :url="embedUrls.get(entry.id)!" />
+            </template>
+            <template v-if="embedUrls.has(entry.id)" #preview>
+              <LibrarySitePreview :url="embedUrls.get(entry.id)!" :title="entry.title" />
             </template>
 
             <template v-if="showCategory && entry.meta?.category" #meta>
