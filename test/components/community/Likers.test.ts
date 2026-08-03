@@ -1,14 +1,15 @@
-// CommunityPostLikers: the like COUNT as a button that answers "who?". It is a
+// CommunityLikers: the like COUNT as a button that answers "who?". It is a
 // lazy two-step read (likes → profiles) whose promise is that the list is the
 // most recent likers IN THAT ORDER, that a liker with no handle still shows up
 // (just not as a link), and that a plain click on a liker peeks their profile
-// in-app instead of navigating away.
+// in-app instead of navigating away. One component serves posts and comments,
+// so it must also read the RIGHT table for the kind it was given.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
-import PostLikers from '~/components/community/PostLikers.vue'
+import Likers from '~/components/community/Likers.vue'
 
 enableAutoUnmount(afterEach)
 
@@ -37,7 +38,7 @@ const state = {
 }
 
 function rowsFor(table: string): unknown[] {
-  return table === 'profile_post_likes' ? state.likes : state.profiles
+  return table === 'profiles' ? state.profiles : state.likes
 }
 
 function chain(table: string) {
@@ -82,18 +83,18 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-const mountLikers = (props: { postId: string, count: number }) =>
-  mountSuspended(PostLikers, { props, global: { stubs: popoverStub } })
+const mountLikers = (props: { kind?: 'post' | 'comment', id: string, count: number }) =>
+  mountSuspended(Likers, { props: { kind: 'post', ...props }, global: { stubs: popoverStub } })
 
-describe('CommunityPostLikers', () => {
+describe('CommunityLikers', () => {
   it('is inert text when nobody has liked the post', async () => {
-    const wrapper = await mountLikers({ postId: 'p1', count: 0 })
+    const wrapper = await mountLikers({ id: 'p1', count: 0 })
     expect(wrapper.text()).toBe('0')
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
   it('turns the count into a labelled button once there are likes', async () => {
-    const wrapper = await mountLikers({ postId: 'p1', count: 3 })
+    const wrapper = await mountLikers({ id: 'p1', count: 3 })
     const button = wrapper.find('button[aria-label="Liked by"]')
     expect(button.exists()).toBe(true)
     expect(button.text()).toBe('3')
@@ -113,7 +114,7 @@ describe('CommunityPostLikers', () => {
       { id: 'u-2', username: 'bob', display_name: null, avatar_url: null },
       { id: 'u-3', username: 'cy', display_name: 'Cy', avatar_url: null }
     ]
-    const wrapper = await mountLikers({ postId: 'p1', count: 3 })
+    const wrapper = await mountLikers({ id: 'p1', count: 3 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
 
@@ -129,10 +130,26 @@ describe('CommunityPostLikers', () => {
     expect(state.limits).toEqual([12])
   })
 
+  it('reads the comment like table, keyed on the comment, for kind="comment"', async () => {
+    state.likes = [{ profile_id: 'u-1', created_at: '2026-07-02T00:00:00Z' }]
+    state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
+    const wrapper = await mountLikers({ kind: 'comment', id: 'c1', count: 1 })
+    await wrapper.find('button[aria-label="Liked by"]').trigger('click')
+    await settle()
+
+    expect(wrapper.find('.likers-pop').text()).toContain('Ada')
+    // Comment likes key on comment_id in their own table. Querying the post
+    // shape here would answer with the wrong people rather than fail loudly.
+    expect(state.filters).toContainEqual({
+      table: 'profile_post_comment_likes', method: 'eq', column: 'comment_id', value: 'c1'
+    })
+    expect(client.from).not.toHaveBeenCalledWith('profile_post_likes')
+  })
+
   it('says how many likers it is not showing', async () => {
     state.likes = [{ profile_id: 'u-1', created_at: '2026-07-02T00:00:00Z' }]
     state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
-    const wrapper = await mountLikers({ postId: 'p1', count: 40 })
+    const wrapper = await mountLikers({ id: 'p1', count: 40 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
     expect(wrapper.find('.likers-pop').text()).toContain('and 39 more')
@@ -141,7 +158,7 @@ describe('CommunityPostLikers', () => {
   it('still shows a liker who has no public handle, but not as a link', async () => {
     state.likes = [{ profile_id: 'u-9', created_at: '2026-07-02T00:00:00Z' }]
     state.profiles = [{ id: 'u-9', username: null, display_name: null, avatar_url: null }]
-    const wrapper = await mountLikers({ postId: 'p1', count: 1 })
+    const wrapper = await mountLikers({ id: 'p1', count: 1 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
     expect(wrapper.find('.likers-pop').text()).toContain('Nexow user')
@@ -154,7 +171,7 @@ describe('CommunityPostLikers', () => {
       { profile_id: 'u-gone', created_at: '2026-07-01T00:00:00Z' }
     ]
     state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
-    const wrapper = await mountLikers({ postId: 'p1', count: 2 })
+    const wrapper = await mountLikers({ id: 'p1', count: 2 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
     expect(wrapper.findAll('.likers-pop a[href^="/"]')).toHaveLength(1)
@@ -164,7 +181,7 @@ describe('CommunityPostLikers', () => {
   it('peeks a liker in-app on a plain click and closes the list', async () => {
     state.likes = [{ profile_id: 'u-1', created_at: '2026-07-02T00:00:00Z' }]
     state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
-    const wrapper = await mountLikers({ postId: 'p1', count: 1 })
+    const wrapper = await mountLikers({ id: 'p1', count: 1 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
 
@@ -183,7 +200,7 @@ describe('CommunityPostLikers', () => {
   it('leaves a modified click to the browser (open in a new tab)', async () => {
     state.likes = [{ profile_id: 'u-1', created_at: '2026-07-02T00:00:00Z' }]
     state.profiles = [{ id: 'u-1', username: 'ada', display_name: 'Ada', avatar_url: null }]
-    const wrapper = await mountLikers({ postId: 'p1', count: 1 })
+    const wrapper = await mountLikers({ id: 'p1', count: 1 })
     await wrapper.find('button[aria-label="Liked by"]').trigger('click')
     await settle()
 

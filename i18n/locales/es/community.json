@@ -505,6 +505,7 @@
         "follow": "te siguió",
         "mention": "te mencionó",
         "reply": "respondió a tu comentario",
+        "comment_like": "le gustó tu comentario",
         "install": "instaló tu recurso",
         "connection_request": "quiere conectar",
         "connection_accepted": "aceptó tu solicitud de conexión"

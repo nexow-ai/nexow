@@ -505,6 +505,7 @@
         "follow": "followed you",
         "mention": "mentioned you",
         "reply": "replied to your comment",
+        "comment_like": "liked your comment",
         "install": "installed your asset",
         "connection_request": "wants to connect",
         "connection_accepted": "accepted your connection request"

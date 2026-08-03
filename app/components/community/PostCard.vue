@@ -994,7 +994,7 @@ function commentsLeave(el: Element) {
       @comments="showComments = !showComments"
     >
       <template #after-like>
-        <CommunityPostLikers :post-id="post.id" :count="post.like_count" />
+        <CommunityLikers kind="post" :id="post.id" :count="post.like_count" />
       </template>
       <template #trailing>
         <!-- Save-to-board as a first-class action: the flagship pin flow
