@@ -145,6 +145,30 @@ describe('useWidgetBuildJobs', () => {
     expect(Object.keys(builds.value).sort()).toEqual(['w-1', 'w-2'])
   })
 
+  // …and the cutoff has to be enforced by the CLOCK, not by the next realtime event.
+  // It lived only inside refresh(), which runs on a postgres_changes event, a
+  // (re)subscribe or a device wake — and a job stranded 'running' stops producing events
+  // by definition, so the one guard against a permanent lockout could only fire if the
+  // thing it guards against had not happened.
+  it('releases a stranded job on time, with nothing arriving to prompt it', async () => {
+    vi.useFakeTimers()
+    try {
+      state.rows = [
+        { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: new Date().toISOString() }
+      ]
+      const { start, builds } = useWidgetBuildJobs()
+      start('user-1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1' })
+
+      // No event, no resubscribe, no wake — the row is never touched again.
+      await vi.advanceTimersByTimeAsync(15 * 60_000 + 2_000)
+      expect(builds.value['w-1']).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps a row whose timestamp is unparseable rather than silently dropping the build', async () => {
     // Erring the other way would cancel the lock on a build that IS running, letting
     // the user start (and pay for) a second turn beside it.

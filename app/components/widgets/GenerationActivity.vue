@@ -15,8 +15,14 @@ const props = withDefaults(
     /** Hide the streaming code block — used inside the chat bubble, where the built
      *  code lands as a version rather than a live preview. */
     hideCode?: boolean
+    /** One line, nothing else. Used inside the pending chat bubble while the composer
+     *  below it IS the build stage (WidgetsCodeStream): the reasoning, the reference
+     *  chips and the code all live there, and repeating them in the bubble gave the
+     *  same run two competing, differently-clipped readouts. The bubble's job is only
+     *  to hold the turn's place in the thread and say what is happening. */
+    compact?: boolean
   }>(),
-  { hideCode: false }
+  { hideCode: false, compact: false }
 )
 const { phase, thinking, docReads, searches, streamedCode } = useWidgetGeneration(props.widgetId)
 const { statusLabel, busy } = useGenerationStatus(props.widgetId)
@@ -33,17 +39,17 @@ watch(thinking, async () => {
 <template>
   <div class="flex h-full min-h-0 flex-col gap-2">
     <!-- Status line -->
-    <div class="flex shrink-0 items-center gap-2 text-xs font-medium text-highlighted">
+    <div class="flex min-w-0 shrink-0 items-center gap-2 text-xs font-medium text-highlighted">
       <UIcon
         :name="busy ? 'i-lucide-loader-circle' : phase === 'error' ? 'i-lucide-triangle-alert' : 'i-lucide-check'"
-        :class="['size-3.5', busy ? 'animate-spin text-primary' : phase === 'error' ? 'text-error' : 'text-primary']"
+        :class="['size-3.5 shrink-0', busy ? 'animate-spin text-primary' : phase === 'error' ? 'text-error' : 'text-primary']"
       />
-      <span>{{ statusLabel }}</span>
+      <span class="min-w-0 truncate">{{ statusLabel }}</span>
     </div>
 
     <!-- Summarized reasoning -->
     <div
-      v-if="thinking"
+      v-if="thinking && !compact"
       ref="thinkEl"
       class="max-h-28 shrink-0 overflow-auto rounded-lg border border-default bg-default/40 p-2 text-[11px] leading-relaxed text-muted"
     >
@@ -55,7 +61,7 @@ watch(thinking, async () => {
     </div>
 
     <!-- Venue reference reads + web searches -->
-    <div v-if="docReads.length || searches.length" class="flex shrink-0 flex-wrap gap-1">
+    <div v-if="(docReads.length || searches.length) && !compact" class="flex shrink-0 flex-wrap gap-1">
       <span
         v-for="(d, i) in docReads"
         :key="`doc-${d.path}-${i}`"
@@ -82,7 +88,7 @@ watch(thinking, async () => {
     </div>
 
     <!-- Streaming code -->
-    <div v-if="!hideCode" class="min-h-0 flex-1 overflow-auto">
+    <div v-if="!hideCode && !compact" class="min-h-0 flex-1 overflow-auto">
       <CodeBlock :code="streamedCode || $t('widget.generatingComment')" />
     </div>
   </div>

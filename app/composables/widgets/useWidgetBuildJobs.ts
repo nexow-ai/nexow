@@ -34,6 +34,7 @@ let channelSeq = 0
 let resubTimer: ReturnType<typeof setTimeout> | null = null
 let resubAttempt = 0
 let unbindWake: (() => void) | null = null
+let staleTimer: ReturnType<typeof setTimeout> | null = null
 const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 
 /**
@@ -64,6 +65,45 @@ export function useWidgetBuildJobs() {
   const supabase = useSupabaseClient<Database>()
   const builds = useWidgetBuildState()
 
+  /**
+   * Enforce STALE_BUILD_MS against the CLOCK rather than against the next realtime event.
+   *
+   * The staleness filter lived only inside refresh(), and refresh() only runs when
+   * something wakes it: a postgres_changes event, a (re)subscribe, or a device wake. A job
+   * stranded 'running' stops producing events BY DEFINITION — nothing touches the row, so
+   * nothing notifies — which meant the one guard against a permanent lockout could only
+   * fire if the thing it guards against had not happened. The mirrored job kept the
+   * widget's composer disabled for the life of the tab, exactly as the comment above says
+   * it must not.
+   *
+   * So: drop what has already expired and re-arm on the soonest remaining expiry. Purely
+   * local — if a build really is still running elsewhere, the next event re-mirrors it.
+   */
+  function pruneStale(): void {
+    if (staleTimer) {
+      clearTimeout(staleTimer)
+      staleTimer = null
+    }
+    const entries = Object.entries(builds.value)
+    if (!entries.length) return
+    const now = Date.now()
+    // A row whose timestamp did not parse has no measurable silence — leave it to the
+    // server-side settle rather than reaping it on a guess.
+    const expired = (b: ActiveWidgetBuild) => Number.isFinite(b.updatedAt) && now - b.updatedAt > STALE_BUILD_MS
+    const live = entries.filter(([, b]) => !expired(b))
+    if (live.length !== entries.length) builds.value = Object.fromEntries(live)
+
+    let soonest = Infinity
+    for (const [, b] of live) {
+      if (Number.isFinite(b.updatedAt)) soonest = Math.min(soonest, b.updatedAt + STALE_BUILD_MS - now)
+    }
+    if (!Number.isFinite(soonest)) return
+    staleTimer = setTimeout(() => {
+      staleTimer = null
+      pruneStale()
+    }, Math.max(1_000, soonest))
+  }
+
   async function refresh(userId: string): Promise<void> {
     // Never hit PostgREST with an unhydrated identity (`user_id=eq.undefined` → 400).
     if (!userId) return
@@ -92,6 +132,9 @@ export function useWidgetBuildJobs() {
       }
     }
     builds.value = next
+    // Arm the clock for whatever is left: this refresh is the last thing guaranteed to
+    // happen for a job that goes on to strand itself.
+    pruneStale()
   }
 
   // Coalesce event bursts (claim + phase updates land close together).
@@ -191,6 +234,10 @@ export function useWidgetBuildJobs() {
     if (resubTimer) {
       clearTimeout(resubTimer)
       resubTimer = null
+    }
+    if (staleTimer) {
+      clearTimeout(staleTimer)
+      staleTimer = null
     }
     resubAttempt = 0
     unbindWake?.()

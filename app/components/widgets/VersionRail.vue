@@ -657,6 +657,23 @@ function labelFor(node: RailNode): string {
   }
 }
 
+/* Narrower still — a widget box dragged to a column. Even a stacked stamp is wider
+   than the conversation can spare, so the rail becomes what it fundamentally is: a
+   spine of numbered dots. Every fact it dropped is in the hover card, and the click
+   target is unchanged. */
+@container widget-chat (max-width: 15rem) {
+  .version-rail {
+    width: 1.85rem;
+    padding-left: 0.15rem;
+  }
+
+  .version-node-meta,
+  .version-node-jump,
+  .version-node-forkmark {
+    display: none;
+  }
+}
+
 /* ── the hover card ──
    Unscoped-safe: the popover content is portalled to <body>, so these rules must
    reach it. They do, because scoped styles attribute the elements this component

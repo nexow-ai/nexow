@@ -55,7 +55,10 @@ vi.mock('~/composables/codegen/useWidgetGeneration', async () => {
   const chatMessages = ref<WidgetChatMessage[]>([])
   const generating = ref(false)
   const error = ref<string | null>(null)
-  return { useWidgetGeneration: () => ({ chatMessages, generating, error }) }
+  // The live turn's id is shared per-widget state (not a composable-local variable), so
+  // Stop can still name the turn after the panel remounts mid-build.
+  const activeTurnId = ref<string | null>(null)
+  return { useWidgetGeneration: () => ({ chatMessages, generating, error, activeTurnId }) }
 })
 
 vi.mock('~/composables/codegen/useWidgetAI', async () => {

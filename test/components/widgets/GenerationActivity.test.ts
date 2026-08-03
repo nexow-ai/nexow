@@ -224,4 +224,24 @@ describe('GenerationActivity', () => {
       expect(wrapper.text()).toContain('Writing the widget…')
     })
   })
+
+  // Inside the pending chat bubble the composer below has grown into the build stage,
+  // which already carries the reasoning, the chips and the code. Showing all of it a
+  // second time — clipped differently, scrolling separately — read as two runs at
+  // once, so there the feed is one line: what is happening, and where in the thread.
+  describe('the compact form', () => {
+    it('keeps the status and leaves everything else to the build stage', async () => {
+      state.thinking.value = 'Checking which endpoint gives candles.'
+      state.docReads.value = [{ path: 'binance/rest.md', done: false }]
+      state.searches.value = [{ query: 'binance klines endpoint', done: true }]
+      state.streamedCode.value = 'CODE'
+      const wrapper = await mount({ compact: true })
+
+      expect(wrapper.text()).toContain('Writing the widget…')
+      expect(wrapper.text()).not.toContain('Reasoning')
+      expect(wrapper.text()).not.toContain('BINANCE')
+      expect(chips(wrapper)).toHaveLength(0)
+      expect(code(wrapper).exists()).toBe(false)
+    })
+  })
 })

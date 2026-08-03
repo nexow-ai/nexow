@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useGenerationStatus } from '~/composables/codegen/useGenerationStatus'
 import { venueFromDocPath } from '~/codegen/activity'
@@ -11,6 +11,13 @@ import { venueFromDocPath } from '~/codegen/activity'
 // is CodeStreamView, shared with the Copilot's build step so both surfaces show a
 // build the same way. This component is the STAGE around it: which widget's
 // stream to show, what the model is doing, and the references it pulled.
+//
+// The reasoning has its OWN pane rather than standing in for the code window while
+// it is empty. It used to live in that window's empty slot, which meant summarized
+// thinking arrived as an unscrolled wall of text and then vanished mid-sentence the
+// instant the first line of source landed. A build has two streams — the thought and
+// the code — and this shows them as two, with the thought folding itself down to its
+// last line (still one click from the whole trace) once the code takes over.
 const props = defineProps<{ widgetId: string }>()
 
 const { streamedCode, thinking, docReads, searches } = useWidgetGeneration(props.widgetId)
@@ -19,9 +26,7 @@ const { statusLabel, busy } = useGenerationStatus(props.widgetId)
 const lineCount = ref(0)
 const hasCode = computed(() => lineCount.value > 0)
 
-// ---- Pre-code state -------------------------------------------------------
-// Before write_widget starts streaming there is nothing to show but intent, so the
-// panel holds the reasoning + the references being read instead of an empty box.
+// ---- References being pulled ----------------------------------------------
 const chips = computed(() => [
   ...docReads.value.map((d) => ({
     key: `doc-${d.path}`,
@@ -36,6 +41,39 @@ const chips = computed(() => [
     label: s.query
   }))
 ])
+
+// ---- Reasoning -------------------------------------------------------------
+// Summarized thinking streams in as prose with its own breaks; rendering it as one
+// pre-wrapped blob is what made it unreadable. Split on the breaks it arrives with
+// so each thought is a paragraph, and the newest one can be the lit line.
+const thoughts = computed(() =>
+  thinking.value
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+)
+
+const lastThought = computed(() => thoughts.value.at(-1) ?? '')
+
+/** null = follow the build (open until code lands); a boolean = the user decided. */
+const manualOpen = ref<boolean | null>(null)
+const reasoningOpen = computed(() => manualOpen.value ?? !hasCode.value)
+
+// A fresh run empties the buffer before writing again — hand the pane back to the
+// build so the next build's thinking opens on its own, however the last one was left.
+watch(
+  () => streamedCode.value === '',
+  (empty) => { if (empty) manualOpen.value = null }
+)
+
+// Follow the thought as it streams, the same way the code window follows the writer.
+const thoughtsEl = ref<HTMLElement | null>(null)
+watch([thinking, reasoningOpen], async () => {
+  if (!reasoningOpen.value) return
+  await nextTick()
+  const el = thoughtsEl.value
+  if (el) el.scrollTop = el.scrollHeight
+})
 </script>
 
 <template>
@@ -57,6 +95,40 @@ const chips = computed(() => [
       </span>
     </div>
 
+    <!-- The thought. Fills the stage while there is no code, folds to its last line
+         once there is — never disappears, because "what was it thinking when it
+         wrote that" is asked after the fact, not during. -->
+    <div
+      v-if="thinking"
+      class="cs-think"
+      :class="{ 'cs-think--open': reasoningOpen, 'cs-think--solo': !hasCode }"
+    >
+      <button
+        type="button"
+        class="cs-think-head"
+        :aria-expanded="reasoningOpen"
+        :title="reasoningOpen ? $t('widget.chat.hideReasoning') : $t('widget.chat.showReasoning')"
+        @click="manualOpen = !reasoningOpen"
+      >
+        <UIcon name="i-lucide-brain" class="size-3 shrink-0 text-primary/80" />
+        <span class="cs-think-title">{{ $t('widget.activity.reasoning') }}</span>
+        <span v-if="!reasoningOpen" class="cs-think-peek">{{ lastThought }}</span>
+        <UIcon
+          :name="reasoningOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+          class="size-3 shrink-0 opacity-60"
+        />
+      </button>
+
+      <div v-if="reasoningOpen" ref="thoughtsEl" class="cs-think-body">
+        <p
+          v-for="(thought, i) in thoughts"
+          :key="i"
+          class="cs-thought"
+          :class="{ 'cs-thought--current': busy && i === thoughts.length - 1 }"
+        >{{ thought }}</p>
+      </div>
+    </div>
+
     <!-- Reference reads / web searches, while they're happening. -->
     <div v-if="chips.length" class="code-stream-chips">
       <span v-for="c in chips" :key="c.key" class="code-stream-chip">
@@ -65,14 +137,13 @@ const chips = computed(() => [
           :class="['size-2.5 shrink-0', c.done ? 'text-success' : 'animate-spin text-primary']"
         />
         <UIcon :name="c.icon" class="size-2.5 shrink-0 opacity-70" />
-        <span class="max-w-28 truncate">{{ c.label }}</span>
+        <span class="cs-chip-label truncate">{{ c.label }}</span>
       </span>
     </div>
 
     <CodeStreamView :code="streamedCode" :busy="busy" @lines="lineCount = $event">
       <template #empty>
-        <p v-if="thinking" class="whitespace-pre-wrap">{{ thinking }}</p>
-        <p v-else class="code-stream-idle">
+        <p class="code-stream-idle">
           <span class="code-stream-dots"><i /><i /><i /></span>
           {{ $t('widget.stream.waiting') }}
         </p>
@@ -102,6 +173,9 @@ const chips = computed(() => [
     inset 0 1px 0 color-mix(in oklch, white 12%, transparent),
     0 12px 36px -18px color-mix(in oklch, var(--ui-primary) 60%, transparent);
   animation: code-stream-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* Sized by its host (the grown composer), which can be a maximized widget or a
+     box dragged down to a few rows — every strip below is free to shrink. */
+  container: code-stream / inline-size;
 }
 
 /* The mirror of the vanish: the pane condenses INTO place instead of shredding. */
@@ -141,6 +215,99 @@ const chips = computed(() => [
   color: var(--ui-primary);
 }
 
+/* ── the reasoning pane ── */
+.cs-think {
+  display: flex;
+  min-height: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  overflow: hidden;
+  border-bottom: 1px solid color-mix(in oklch, var(--ui-border) 55%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 4%, transparent);
+}
+
+/* Open beside the code: capped, so the source stays the subject of the stage. */
+.cs-think--open {
+  flex: 1 1 auto;
+  max-height: 55%;
+}
+
+/* Open with no code yet: the thought IS the stage, so let it have the room. */
+.cs-think--open.cs-think--solo {
+  max-height: none;
+}
+
+.cs-think-head {
+  display: flex;
+  width: 100%;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.55rem;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.cs-think-head:hover {
+  color: var(--ui-text-muted);
+}
+
+.cs-think-title {
+  flex-shrink: 0;
+}
+
+/* Folded: the last thought trails the label so the pane still says something. */
+.cs-think-peek {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 450;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ui-text-muted);
+  opacity: 0.8;
+}
+
+.cs-think-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0.6rem 0.5rem;
+  /* Thoughts dissolve into the header as they scroll out, like the code window. */
+  mask-image: linear-gradient(to bottom, transparent 0, black 14px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 14px);
+  scrollbar-width: thin;
+}
+
+.cs-thought {
+  margin: 0;
+  padding-block: 0.15rem;
+  /* A reading measure even in a maximized widget: prose set to the full width of a
+     1200px stage is a wall, not a train of thought. */
+  max-width: 68ch;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  color: var(--ui-text-muted);
+  opacity: 0.68;
+  transition: opacity 0.3s ease, color 0.3s ease;
+}
+
+/* Where the model is right now. */
+.cs-thought--current {
+  color: var(--ui-text-highlighted);
+  opacity: 1;
+}
+
 .code-stream-chips {
   display: flex;
   flex-shrink: 0;
@@ -151,6 +318,8 @@ const chips = computed(() => [
 
 .code-stream-chip {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 0.2rem;
   border-radius: 9999px;
@@ -160,6 +329,22 @@ const chips = computed(() => [
   font-size: 9.5px;
   font-weight: 550;
   color: var(--ui-text-muted);
+}
+
+/* Wide stage: room for the whole query. Narrow: clip it rather than let one chip
+   own the row. */
+.cs-chip-label {
+  max-width: 7rem;
+}
+
+@container code-stream (min-width: 30rem) {
+  .cs-chip-label {
+    max-width: 16rem;
+  }
+
+  .cs-thought {
+    font-size: 11.5px;
+  }
 }
 
 .code-stream-idle {
@@ -208,6 +393,10 @@ const chips = computed(() => [
   .code-stream,
   .code-stream-dots i {
     animation: none;
+  }
+
+  .cs-thought {
+    transition: none;
   }
 }
 </style>

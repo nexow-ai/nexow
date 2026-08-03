@@ -207,6 +207,8 @@
       "send": "Send",
       "built": "Widget updated",
       "versionGone": "That version is no longer in this widget’s history",
+      "readOnlyTitle": "This widget can’t be edited",
+      "readOnlyBody": "It’s a compiled copy, so there’s no source to build on. Duplicate it to start your own version.",
       "replyWith": "Reply with",
       "chose": "Chosen",
       "versions": "Versions ({count})",
