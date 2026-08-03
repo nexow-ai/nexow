@@ -24,6 +24,10 @@ const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoi
     library: [] as unknown[],
     account: true,
     mine: false,
+    /** The panel is drag-resizable; the meta columns appear as it widens. */
+    panelWidth: 320,
+    /** Most saved widgets have no capture — that is the whole reason for the list. */
+    thumbnail: null as string | null,
     publishResult: { assetId: 'a1', version: 2 } as unknown,
     publishError: null as string | null,
     addWidget: vi.fn(),
@@ -57,7 +61,7 @@ mockNuxtImport('useWidgetLibrary', () => () => ({
   renameLibrary: store.renameLibrary,
   removeFromLibrary: store.removeFromLibrary
 }))
-mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => null, isFresh: () => false }))
+mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => store.thumbnail, isFresh: () => false }))
 mockNuxtImport('useWidgetDnD', () => () => ({ startDrag: store.startDrag, endLibraryDrag: store.endLibraryDrag }))
 mockNuxtImport('useAssetPublish', () => () => ({
   publish: store.publish,
@@ -71,6 +75,8 @@ mockNuxtImport('useShareDialog', () => () => ({
   username: ref('ada')
 }))
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
+// The real useLibraryLayout reads this to decide which columns fit.
+mockNuxtImport('usePanelBehavior', () => () => ({ widthFor: () => store.panelWidth }))
 
 const HOUR = 3_600_000
 
@@ -108,6 +114,8 @@ beforeEach(() => {
   store.library = [entry()]
   store.account = true
   store.mine = false
+  store.panelWidth = 320
+  store.thumbnail = null
   store.publishResult = { assetId: 'a1', version: 2 }
   store.publishError = null
   publishWidgetArtifact.mockImplementation((artifact: unknown) => artifact)
@@ -246,9 +254,22 @@ describe('LibrarySavedTab', () => {
       expect(rows(wrapper)[0]!.props('version')).toBe(2)
     })
 
-    it('says how many snapshots the family holds', async () => {
+    // The line already carries a vN chip, so spelling "2 versions" next to it would
+    // read as two competing counts of the same thing. The count is the disclosure's
+    // label instead: assistive tech gets it, the scanning eye is not taxed by it.
+    it('says how many snapshots the family holds, in the disclosure label', async () => {
       const wrapper = await mount()
-      expect(wrapper.text()).toContain('2 versions')
+
+      expect(wrapper.find('.family-toggle').attributes('aria-label')).toBe('2 versions')
+      expect(wrapper.text()).not.toContain('2 versions')
+    })
+
+    // A widget with a single snapshot has nothing to disclose.
+    it('gives a lone entry no disclosure at all', async () => {
+      store.library = [entry()]
+      const wrapper = await mount()
+
+      expect(wrapper.find('.family-toggle').exists()).toBe(false)
     })
 
     it('folds the earlier snapshots away until asked', async () => {
@@ -259,6 +280,8 @@ describe('LibrarySavedTab', () => {
       // The head is listed too, so the current one is identifiable among them.
       expect(wrapper.findAll('.family-version').map(v => v.text())).toEqual(['v2', 'v1'])
       expect(wrapper.text()).toContain('current')
+      // Room for the full phrase down here, where it is read rather than scanned.
+      expect(wrapper.text()).toContain('edited 24m ago')
     })
 
     it('deploys the exact snapshot picked from the expanded list', async () => {
@@ -303,6 +326,64 @@ describe('LibrarySavedTab', () => {
     })
   })
 
+  // Every other tab swaps its rows for a card grid as the panel widens. This one
+  // must not: the card bets an 80px banner on a thumbnail that most saved widgets
+  // don't have, so a wide panel would fill with empty grey frames instead of
+  // showing more widgets. The shape stays a line; the COLUMNS respond to width.
+  describe('shape', () => {
+    it('stays a dense line however wide the panel gets', async () => {
+      const wrapper = await mount()
+      expect(rows(wrapper)[0]!.props('layout')).toBe('list')
+
+      store.panelWidth = 960
+      const wide = await mount()
+      expect(rows(wide)[0]!.props('layout')).toBe('list')
+    })
+
+    // The filter chips are `button.capitalize` and carry the same words, so match
+    // the column itself (`span.capitalize`) rather than the panel's whole text.
+    it('shows the category once there is room for the column', async () => {
+      store.library = [entry({ meta: { category: 'trading' } })]
+
+      const narrow = await mount()
+      expect(narrow.find('span.capitalize').exists()).toBe(false)
+
+      store.panelWidth = 640
+      const wide = await mount()
+      expect(wide.find('span.capitalize').text()).toBe('Trading')
+    })
+
+    // An uncategorised entry leaves the column empty rather than inventing a label.
+    it('leaves the column out for an entry with no category', async () => {
+      store.panelWidth = 640
+      const wrapper = await mount()
+
+      expect(wrapper.find('span.capitalize').exists()).toBe(false)
+    })
+
+    // The preview opens from the thumbnail on click — reachable by touch, unlike a
+    // hover card — and a widget with no capture offers no button at all.
+    it('puts the preview behind the thumbnail, only where there is one', async () => {
+      expect((await mount()).find('button.lib-line__thumb').exists()).toBe(false)
+
+      store.thumbnail = 'data:image/png;base64,x'
+      const captured = await mount()
+      expect(captured.find('button.lib-line__thumb').attributes('aria-label'))
+        .toBe('Show a preview of BTC chart')
+    })
+
+    // A click on the line means "tick this" while selecting. Asking to see a widget
+    // must not also pick it for a bulk delete.
+    it('opening a preview does not select the line', async () => {
+      store.thumbnail = 'data:image/png;base64,x'
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Select widgets"]').trigger('click')
+
+      await wrapper.find('button.lib-line__thumb').trigger('click')
+      expect(wrapper.text()).toContain('0 selected')
+    })
+  })
+
   describe('category chips', () => {
     // Chips that can only ever filter to nothing are noise.
     it('offers no chips when nothing is categorised', async () => {
@@ -344,12 +425,15 @@ describe('LibrarySavedTab', () => {
     })
   })
 
+  // The line's right-hand column is a column, not a sentence: twenty rows each
+  // spelling out "edited 6m ago" is exactly the noise the list is meant to remove.
+  // The full phrase survives in the expanded family, which is read, not scanned.
   describe('the edited stamp', () => {
     it.each([
-      [30_000, 'edited just now'],
-      [5 * 60_000, 'edited 5m ago'],
-      [3 * HOUR, 'edited 3h ago'],
-      [3 * 24 * HOUR, 'edited 3d ago']
+      [30_000, 'now'],
+      [5 * 60_000, '5m'],
+      [3 * HOUR, '3h'],
+      [3 * 24 * HOUR, '3d']
     ])('renders %ims ago as "%s"', async (ago, expected) => {
       store.library = [entry({ updatedAt: Date.now() - ago })]
       const wrapper = await mount()
@@ -370,7 +454,7 @@ describe('LibrarySavedTab', () => {
       store.library = [entry({ updatedAt: undefined, createdAt: Date.now() - 2 * HOUR })]
       const wrapper = await mount()
 
-      expect(rows(wrapper)[0]!.props('subtitle')).toBe('edited 2h ago')
+      expect(rows(wrapper)[0]!.props('subtitle')).toBe('2h')
     })
 
     it('shows nothing for an entry with no timestamps at all', async () => {

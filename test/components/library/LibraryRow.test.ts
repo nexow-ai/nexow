@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LibraryRow from '~/components/library/LibraryRow.vue'
@@ -113,6 +113,110 @@ describe('LibraryRow', () => {
       })
       await wrapper.find('div[draggable]').trigger('dragstart')
       expect(wrapper.emitted('dragstart')).toBeTruthy()
+    })
+  })
+
+  // layout="list" is the dense line the Library tab uses at every width. Its whole
+  // point is that an item costs one line whether or not it has a capture: the
+  // preview lives in a hover card on the thumbnail rather than in a media banner
+  // that would be an empty grey box for most saved widgets.
+  describe('list layout', () => {
+    const list = (props: Record<string, unknown> = {}, slots = {}) =>
+      mountSuspended(LibraryRow, { props: { title: 'Fed Rate Probability', layout: 'list', ...props }, slots })
+
+    it('keeps the title, subtitle, #actions and rename on one line', async () => {
+      const wrapper = await list({ subtitle: '6m' }, { actions: () => h('button', { 'data-test': 'add' }, 'add') })
+
+      expect(wrapper.text()).toContain('Fed Rate Probability')
+      expect(wrapper.text()).toContain('6m')
+      expect(wrapper.find('[data-test="add"]').exists()).toBe(true)
+      // No grip: the whole line is the drag target, as on a tile.
+      expect(wrapper.html()).not.toContain('i-lucide-grip-vertical')
+
+      await wrapper.find('span.text-highlighted').trigger('dblclick')
+      await wrapper.vm.$nextTick()
+      const input = wrapper.find('input')
+      await input.setValue('Renamed in the list')
+      await input.trigger('keydown.enter')
+      expect(wrapper.emitted('rename')).toEqual([['Renamed in the list']])
+    })
+
+    // The column is abbreviated hard to stay narrow, so the phrase it stands for
+    // has to be recoverable without leaving the list.
+    it('spells the stamp out on hover', async () => {
+      const wrapper = await list({ subtitle: '6m', subtitleHint: 'edited 6m ago' })
+
+      expect(wrapper.find('.lib-line__stamp').attributes('title')).toBe('edited 6m ago')
+    })
+
+    it('renders the #lead and #meta columns', async () => {
+      const wrapper = await list({}, {
+        lead: () => h('button', { 'data-test': 'chevron' }),
+        meta: () => h('span', { 'data-test': 'category' }, 'Markets')
+      })
+
+      expect(wrapper.find('[data-test="chevron"]').exists()).toBe(true)
+      expect(wrapper.text()).toContain('Markets')
+    })
+
+    // The capture stays a 28px thumbnail on the line and becomes the button that
+    // opens the full-size preview — on CLICK, so touch can reach it at all.
+    it('makes the thumbnail a preview button, and falls back to a glyph without one', async () => {
+      const withThumb = await list({ preview: true, thumbnail: 'data:image/png;base64,x' })
+      expect(withThumb.findComponent({ name: 'UPopover' }).props('mode')).toBe('click')
+      expect(withThumb.find('button.lib-line__thumb').exists()).toBe(true)
+      expect(withThumb.find('img').attributes('src')).toBe('data:image/png;base64,x')
+
+      // Nothing to preview: a plain box, so it never advertises what it can't do.
+      const withoutThumb = await list({ preview: true, icon: 'i-lucide-message-square-dashed' })
+      expect(withoutThumb.findComponent({ name: 'UPopover' }).exists()).toBe(false)
+      expect(withoutThumb.find('button.lib-line__thumb').exists()).toBe(false)
+      expect(withoutThumb.find('img').exists()).toBe(false)
+      expect(withoutThumb.html()).toContain('i-lucide-message-square-dashed')
+    })
+
+    // In a selection mode a click on the line means "tick this". Asking to see a
+    // widget must not also pick it, so the trigger stops the click.
+    it('keeps the preview click off the line', async () => {
+      const onClick = vi.fn()
+      const wrapper = await mountSuspended({
+        components: { LibraryRow },
+        setup: () => ({ onClick }),
+        template: `<div @click="onClick"><LibraryRow title="Fed" layout="list" preview thumbnail="data:image/png;base64,x" /></div>`
+      })
+
+      await wrapper.find('button.lib-line__thumb').trigger('click')
+      expect(onClick).not.toHaveBeenCalled()
+
+      // The rest of the line still reaches the parent.
+      await wrapper.find('span.text-highlighted').trigger('click')
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    // v1 is every widget's starting point — a column of "v1" says nothing.
+    it('shows the version chip only past the first version', async () => {
+      expect((await list({ version: 3 })).find('.lib-line__version').text()).toBe('v3')
+      expect((await list({ version: 1 })).find('.lib-line__version').exists()).toBe(false)
+    })
+
+    it('gives the badge that column instead when there is one', async () => {
+      const wrapper = await list({ version: 3, badge: 'Draft' })
+
+      expect(wrapper.find('.lib-line__badge').text()).toBe('Draft')
+      expect(wrapper.find('.lib-line__version').exists()).toBe(false)
+    })
+
+    it('emits dragstart from the line itself', async () => {
+      const wrapper = await list()
+      await wrapper.find('div[draggable]').trigger('dragstart')
+      expect(wrapper.emitted('dragstart')).toBeTruthy()
+    })
+
+    // A ticked line has to stay ticked while the pointer is on it — the hover tint
+    // and the selection tint are the same CSS property.
+    it('marks a selected line', async () => {
+      expect((await list({ selected: true })).find('.lib-line--selected').exists()).toBe(true)
+      expect((await list()).find('.lib-line--selected').exists()).toBe(false)
     })
   })
 
