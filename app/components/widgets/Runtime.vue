@@ -19,7 +19,6 @@ const props = defineProps<{ code: string; widgetId: string; zoom?: number; pause
 // its console output / runtime errors so the host can show them in a log view.
 const emit = defineEmits<{
   contextmenu: [{ x: number; y: number }]
-  dblclick: []
   focus: []
   shortcutKey: [ForwardedShortcutKey]
   log: [WidgetLogEntry]
@@ -96,7 +95,6 @@ const bridge = useWidgetBridge({
   code: () => props.code,
   theme: () => theme.value,
   onContextMenu: (p) => emit('contextmenu', p),
-  onDblClick: () => emit('dblclick'),
   onFocus: () => emit('focus'),
   onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),

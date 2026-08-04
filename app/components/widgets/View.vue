@@ -362,19 +362,11 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
   }
 }
 
-// Runtime forwards dblclick from the sandboxed iframe via postMessage. The
-// Builder (prompt) panel is host DOM, so nothing was listening — double-click
-// to maximize only worked in UI mode. Skip interactive targets so word-select
-// in the composer / chat still behaves normally.
-const INTERACTIVE_DBLCLICK =
-  'input, textarea, select, button, a, label, [contenteditable="true"], [role="textbox"], [role="button"], [role="tab"], [role="menuitem"], [role="option"], .monaco-editor'
-
-function onBuilderDblClick(e: MouseEvent) {
-  const t = e.target
-  if (!(t instanceof Element)) return
-  if (t.closest(INTERACTIVE_DBLCLICK)) return
-  emit('requestMaximize')
-}
+// Double-click to maximize lives on the header bar only (see
+// DashboardWidgetBoxHeader). The body used to claim it too — the iframe
+// forwarded every dblclick and the Builder panel had its own handler — which
+// meant a widget could never use double-click for its own UI, and a stray
+// double-click while reading one would throw it fullscreen.
 
 onMounted(() => registerHandler(props.widget.id, handleShortcutAction))
 onBeforeUnmount(() => unregisterHandler(props.widget.id))
@@ -398,7 +390,6 @@ watch(
       :logs="logs"
       :siblings="siblings"
       :link-target-id="linkTargetId"
-      @dblclick="onBuilderDblClick"
       @generated="onGenerated"
       @rename="emit('update', { title: $event })"
       @clear-logs="clearLogs"
@@ -413,7 +404,6 @@ watch(
       :zoom="widget.contentZoom"
       :paused="!widgetVisible"
       @contextmenu="emit('contextmenu', $event)"
-      @dblclick="emit('requestMaximize')"
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"
       @log="onLog"

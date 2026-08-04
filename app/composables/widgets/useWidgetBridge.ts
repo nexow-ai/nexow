@@ -76,7 +76,6 @@ export function useWidgetBridge(opts: {
   code: () => string
   theme: () => WidgetTheme
   onContextMenu: (p: { x: number; y: number }) => void
-  onDblClick: () => void
   onFocus: () => void
   onShortcutKey: (e: ForwardedShortcutKey) => void
   onLog: (e: WidgetLogEntry) => void
@@ -404,9 +403,6 @@ export function useWidgetBridge(opts: {
         x: (rect?.left ?? 0) + Number(m.x) * scale,
         y: (rect?.top ?? 0) + Number(m.y) * scale
       })
-    },
-    dblclick() {
-      opts.onDblClick()
     },
     focus() {
       opts.onFocus()

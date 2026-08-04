@@ -3,6 +3,8 @@
     "restore": "Restore",
     "maximize": "Maximize",
     "minimize": "Minimize",
+    "collapseToTile": "Collapse to tile",
+    "openTile": "Open widget",
     "resetMobileHeight": "Reset height",
     "restoreWidget": "Restore widget",
     "maximizeWidget": "Maximize widget",
@@ -323,6 +325,7 @@
       "saveFailed": "Couldn't save the key"
     },
     "tabs": {
+      "widget": "Widget",
       "prompt": "Builder",
       "code": "Code",
       "links": "Links",
