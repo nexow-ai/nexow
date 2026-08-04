@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.8.0](https://github.com/nexow-ai/nexow/compare/v0.7.11...v0.8.0) (2026-08-04)
+
+
+* feat(community)!: rename contacts to friends ([ce10e13](https://github.com/nexow-ai/nexow/commit/ce10e139174210e8ebefe05bdc41bb1f88c7966a))
+
+
+### Bug Fixes
+
+* **reputation:** retry saturated snapshot loads ([f21b001](https://github.com/nexow-ai/nexow/commit/f21b0018164741aa51e8dc8cac1cf3cef614a1d9))
+* **supabase:** grant contact tag table access ([dd1be57](https://github.com/nexow-ai/nexow/commit/dd1be5721ab501e6bee4f087fd36499ded3a3a2d))
+* **ui:** improve narrow panel layouts ([c59a74a](https://github.com/nexow-ai/nexow/commit/c59a74af26d3de88257c179743abe33cc9598c09))
+* **ui:** keep dense panels responsive ([aed24b1](https://github.com/nexow-ai/nexow/commit/aed24b19658648eabe7430fb7f710d51ee852b5e))
+* **widgets:** keep stopped replies visible ([8567969](https://github.com/nexow-ai/nexow/commit/85679699af89b8662e045fb08a82113918a1ae92))
+* **widgets:** prevent stuck AI generation turns ([8e9c337](https://github.com/nexow-ai/nexow/commit/8e9c337ed133d4cfe19687e18c1c54fdb08c7406))
+
+
+### Features
+
+* **community:** add likes to comments ([a83b6de](https://github.com/nexow-ai/nexow/commit/a83b6de0c64f622e1cfad3a7f784e1548d4d1de4))
+* **library:** group saved widget versions ([28aee04](https://github.com/nexow-ai/nexow/commit/28aee047410c885a8e1cd287b69b8a1959310104))
+* **library:** preview embedded widgets in dense rows ([75a2248](https://github.com/nexow-ai/nexow/commit/75a224850f1e0c50b45cee653b6dc72d714067ac))
+* **library:** show saved widgets as dense list ([1d38e40](https://github.com/nexow-ai/nexow/commit/1d38e40572b9aa35375a2f50e8fd32158cc9092c))
+* **widgets:** pin public APIs in builder chat ([c4e01ff](https://github.com/nexow-ai/nexow/commit/c4e01ff213e3d2ec82574399b23af005006f2023))
+
+
+### BREAKING CHANGES
+
+* mutual-follow DB objects now use friends naming.
+
 ## [0.7.11](https://github.com/nexow-ai/nexow/compare/v0.7.10...v0.7.11) (2026-08-02)
 
 
