@@ -35,6 +35,57 @@ import { AiStreamInterruptedError } from './credits'
 export const AI_STREAM_STALL_MS = 150_000
 
 /**
+ * How long an AI request may take to ANSWER AT ALL — i.e. to deliver response headers.
+ *
+ * The stall guard below wraps the body READER, so it only starts protecting once there
+ * is a body to read. `await fetch(...)` itself had no deadline, and a connection that
+ * black-holes before the response line is the same dead socket described above: the
+ * promise never settles, and the turn hangs holding the one-turn-at-a-time lock.
+ *
+ * Sized for the slowest healthy open, not for the model: the routes do their credit-gate
+ * and job-row writes before returning the stream, so this is database latency, not
+ * generation time. Nothing legitimate takes a minute to send headers.
+ */
+export const AI_STREAM_OPEN_MS = 60_000
+
+/**
+ * Fork a caller's abort signal into one that also fires on a deadline.
+ *
+ * `stop()` keeps working (the parent signal is chained through), and `settle()` disarms
+ * the clock WITHOUT severing that chain — which is what lets the same signal bound the
+ * open while leaving the stream that follows unbounded.
+ *
+ * Hand-rolled rather than AbortSignal.any(): this runs in whatever browser the user has
+ * and in the test DOM, and a guard that throws where it is unsupported would take out
+ * the request it exists to protect.
+ */
+export function deadlineSignal(
+  parent: AbortSignal | undefined,
+  ms: number
+): { signal: AbortSignal; settle: () => void } {
+  const ac = new AbortController()
+  const relay = () => ac.abort(parent?.reason)
+  if (parent) {
+    if (parent.aborted) ac.abort(parent.reason)
+    else parent.addEventListener('abort', relay, { once: true })
+  }
+  // Abort WITH the typed error, so the caller sees the same retryable "the reply never
+  // arrived" outcome a truncated stream produces rather than a bare AbortError it would
+  // have to read as a user cancel.
+  const timer = setTimeout(() => ac.abort(new AiStreamInterruptedError()), ms)
+  return {
+    signal: ac.signal,
+    /** The deadline is met — stop the clock.
+     *
+     *  Deliberately does NOT detach the parent relay: the body that arrives on this
+     *  signal is read long after the open, and severing the chain here would leave Stop
+     *  unable to cancel the very stream it was forked for. The listener is `once` and the
+     *  parent controller is discarded when the run settles, so nothing accumulates. */
+    settle: () => clearTimeout(timer)
+  }
+}
+
+/**
  * Generic over the READ RESULT, not over the chunk type.
  *
  * The result is a union discriminated on `done`, so inferring from the chunk collapses

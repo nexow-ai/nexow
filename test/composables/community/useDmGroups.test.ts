@@ -203,7 +203,7 @@ describe('useDmGroups', () => {
 
     authMock.userId.value = 'viewer-1'
     const cases: Array<[string, string]> = [
-      ['new row violates ... not_a_contact', 'notAContact'],
+      ['new row violates ... not_a_friend', 'notAFriend'],
       ['members_required', 'membersRequired'],
       ['too_many_members', 'tooManyMembers'],
       ['could not connect to server', 'failed']

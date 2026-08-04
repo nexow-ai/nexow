@@ -48,7 +48,7 @@ const EMPTY_STATS: StoredAccountStats = {
   posts: 0,
   followers: 0,
   likes: 0,
-  contacts: 0,
+  friends: 0,
   reputation: 0
 }
 
@@ -83,7 +83,7 @@ function statsFor(userId: string): StoredAccountStats {
     posts: raw.posts ?? 0,
     followers: raw.followers ?? 0,
     likes: raw.likes ?? 0,
-    contacts: raw.contacts ?? 0,
+    friends: raw.friends ?? 0,
     reputation: raw.reputation ?? 0
   }
 }
@@ -151,9 +151,9 @@ async function refreshCardStats() {
         posts: live.posts,
         followers: live.followers,
         likes: live.likes,
-        // Contacts + reputation are owner-only — keep the cached value for
+        // Friends + reputation are owner-only — keep the cached value for
         // parked accounts instead of writing a false 0.
-        contacts: active ? live.contacts : (cached?.contacts ?? 0),
+        friends: active ? live.friends : (cached?.friends ?? 0),
         reputation: active ? live.reputation : (cached?.reputation ?? 0)
       }
       statsById.value = { ...statsById.value, [a.userId]: next }
@@ -166,7 +166,7 @@ async function refreshCardStats() {
         || prev.posts !== next.posts
         || prev.followers !== next.followers
         || prev.likes !== next.likes
-        || prev.contacts !== next.contacts
+        || prev.friends !== next.friends
         || (prev.reputation ?? 0) !== next.reputation
         || (a.planKey ?? 'free') !== nextPlan
       if (changed) {

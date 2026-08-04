@@ -14,10 +14,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, type Ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import MessagesTab from '~/components/account/MessagesTab.vue'
-import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 
 interface DmState {
-  contacts: Ref<RelationPerson[]>
+  friends: Ref<RelationPerson[]>
   followers: Ref<RelationPerson[]>
   following: Ref<RelationPerson[]>
   chatRequest: Ref<{ peer: { id: string, username: string } } | null>
@@ -35,13 +35,13 @@ const { state } = vi.hoisted(() => ({
     loadConversations: vi.fn(async () => {})
   } as unknown as DmState
 }))
-state.contacts = ref<RelationPerson[]>([])
+state.friends = ref<RelationPerson[]>([])
 state.followers = ref<RelationPerson[]>([])
 state.following = ref<RelationPerson[]>([])
 state.chatRequest = ref<{ peer: { id: string, username: string } } | null>(null)
 
-mockNuxtImport('useCommunityContacts', () => () => ({
-  contacts: state.contacts,
+mockNuxtImport('useCommunityFriends', () => () => ({
+  friends: state.friends,
   followers: state.followers,
   following: state.following,
   loadAll: state.loadAll,
@@ -72,7 +72,7 @@ const STUBS = {
 }
 
 beforeEach(() => {
-  state.contacts.value = []
+  state.friends.value = []
   state.followers.value = []
   state.following.value = []
   state.chatRequest.value = null
@@ -102,7 +102,7 @@ describe('MessagesTab', () => {
       expect(wrapper.findComponent({ name: 'AccountMessagesGroupList' }).exists()).toBe(true)
     })
 
-    it.each(['contacts', 'followers', 'following'])('shows the %s relation list', async (kind) => {
+    it.each(['friends', 'followers', 'following'])('shows the %s relation list', async (kind) => {
       const wrapper = await mount()
       await pickTab(wrapper, kind)
 
@@ -133,7 +133,7 @@ describe('MessagesTab', () => {
     // The bare inbox peer has no follow flags; the relation lists do, and they
     // decide whether the composer is live.
     it('resolves an inbox peer into the full relation it knows about', async () => {
-      state.contacts.value = [person({ id: 'p1', followedByViewer: true, followsViewer: true })]
+      state.friends.value = [person({ id: 'p1', followedByViewer: true, followsViewer: true })]
       const wrapper = await mount()
 
       inbox(wrapper).vm.$emit('open', { id: 'p1', username: 'bob' })
@@ -157,7 +157,7 @@ describe('MessagesTab', () => {
       })
     })
 
-    it('looks through every relation list, not just contacts', async () => {
+    it('looks through every relation list, not just friends', async () => {
       state.following.value = [person({ id: 'p9', followedByViewer: true, followsViewer: false })]
       const wrapper = await mount()
 
@@ -241,7 +241,7 @@ describe('MessagesTab', () => {
   // viewer follows.
   describe('a chat requested from elsewhere', () => {
     it('awaits the relation lists before opening', async () => {
-      state.contacts.value = [person({ id: 'p1', followedByViewer: true })]
+      state.friends.value = [person({ id: 'p1', followedByViewer: true })]
       const wrapper = await mount()
 
       state.chatRequest.value = { peer: { id: 'p1', username: 'bob' } }

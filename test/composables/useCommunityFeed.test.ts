@@ -92,13 +92,13 @@ describe('useCommunityFeed', () => {
     expect(feed.error.value).toBeNull()
   })
 
-  it('contacts mode reaches the RPC as p_mode and round-trips through loadInitial', async () => {
+  it('friends mode reaches the RPC as p_mode and round-trips through loadInitial', async () => {
     state.rpcRows = [row('a')]
     const feed = useCommunityFeed()
-    await feed.loadInitial('contacts')
-    expect(feed.mode.value).toBe('contacts')
+    await feed.loadInitial('friends')
+    expect(feed.mode.value).toBe('friends')
     const lastArgs = client.rpc.mock.calls.at(-1)![1] as Record<string, unknown>
-    expect(lastArgs.p_mode).toBe('contacts')
+    expect(lastArgs.p_mode).toBe('friends')
   })
 
   it('surfaces a load failure through error', async () => {

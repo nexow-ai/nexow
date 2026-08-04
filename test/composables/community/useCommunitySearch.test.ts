@@ -21,7 +21,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { nextTick, ref, type Ref } from 'vue'
-import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 
 type Row = Record<string, unknown>
 type RpcResult = { data: Row[] | null, error: { message: string } | null }
@@ -128,11 +128,11 @@ describe('useCommunitySearch', () => {
     userId.value = 'viewer-1'
     authProfile.value = { username: 'viewer', display_name: null, avatar_url: null }
 
-    const { useCommunityContacts } = await import('~/composables/community/useCommunityContacts')
-    const graph = useCommunityContacts()
+    const { useCommunityFriends } = await import('~/composables/community/useCommunityFriends')
+    const graph = useCommunityFriends()
     // Non-matching seed: keeps the people half's background graph prefetch from
     // firing a load whose late resolution would bleed into another case.
-    graph.contacts.value = [{
+    graph.friends.value = [{
       id: 'seed', username: 'qqqseed', display_name: null, avatar_url: null,
       followedByViewer: false, followsViewer: false
     } satisfies RelationPerson]

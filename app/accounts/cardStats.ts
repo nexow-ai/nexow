@@ -1,7 +1,7 @@
 // Social + reputation counts shown on on-device account switcher cards.
 //
 // Posts / followers / likes are publicly readable (same as profile heroes).
-// Contacts and full reputation are RLS / owner-scoped, so only pass
+// Friends and full reputation are RLS / owner-scoped, so only pass
 // `owner: true` for the currently signed-in account — never for a parked one
 // (that would silently resolve to 0 and wipe a good cached value).
 
@@ -14,7 +14,7 @@ export async function fetchAccountCardStats(
   client: SupabaseClient,
   userId: string,
   opts: {
-    /** Live session is this user — also load contacts + reputation. */
+    /** Live session is this user — also load friends + reputation. */
     owner: boolean
     /** Account created_at ISO (from the live Supabase user). Owner-only. */
     createdAt?: string | null
@@ -32,7 +32,7 @@ export async function fetchAccountCardStats(
       posts: postsExact,
       likes: reputationStats.likesReceived,
       followers: reputationStats.followers,
-      contacts: reputationStats.contacts,
+      friends: reputationStats.friends,
       reputation: computeReputation(reputationStats).points
     }
   }
@@ -47,7 +47,7 @@ export async function fetchAccountCardStats(
     posts: postsCount.count ?? 0,
     likes: (likesRows.data ?? []).reduce((sum, row) => sum + (row.like_count ?? 0), 0),
     followers: followers.count ?? 0,
-    contacts: 0,
+    friends: 0,
     reputation: 0
   }
 }

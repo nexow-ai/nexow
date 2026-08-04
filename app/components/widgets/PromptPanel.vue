@@ -161,101 +161,123 @@ function onCancelCode() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 text-sm">
-    <!-- Tabs + show-widget shortcut when a version exists -->
-    <div class="flex shrink-0 items-center gap-1">
-      <UiSegmentedControl
-        fill
-        class="min-w-0 flex-1"
-        :model-value="tab"
-        :items="tabItems"
-        @update:model-value="tab = $event as typeof tab"
-      />
-      <UTooltip v-if="hasCode" :text="$t('widget.showWidget')" :kbds="kbdsFor('toggle-edit')">
-        <UButton
-          icon="i-lucide-layout-dashboard"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('widget.showWidget')"
-          @click="view.set(widgetId, 'ui')"
+  <!-- Two elements on purpose: the outer one is the size CONTAINER (an element cannot
+       answer its own container query, so the chrome that shrinks has to be inside
+       it), the inner one is the panel. -->
+  <div class="widget-panel h-full min-h-0">
+    <div class="widget-panel-inner flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 text-sm">
+      <!-- Tabs + show-widget shortcut when a version exists -->
+      <div class="flex shrink-0 items-center gap-1">
+        <UiSegmentedControl
+          fill
+          class="min-w-0 flex-1"
+          :model-value="tab"
+          :items="tabItems"
+          @update:model-value="tab = $event as typeof tab"
         />
-      </UTooltip>
-    </div>
+        <UTooltip v-if="hasCode" :text="$t('widget.showWidget')" :kbds="kbdsFor('toggle-edit')">
+          <UButton
+            icon="i-lucide-layout-dashboard"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="$t('widget.showWidget')"
+            @click="view.set(widgetId, 'ui')"
+          />
+        </UTooltip>
+      </div>
 
-    <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
-    <div class="relative min-h-0 flex-1 overflow-hidden">
-      <Transition name="widget-panel-tab" mode="out-in">
-        <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
-          <!-- Prompt tab -->
-          <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-            <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
-                 platform mode needs sign-in for credits. Offer both paths instead of a
-                 dead-end. -->
-            <WidgetsAiGateBanner v-if="needsAiGate" />
+      <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
+      <div class="relative min-h-0 flex-1 overflow-hidden">
+        <Transition name="widget-panel-tab" mode="out-in">
+          <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
+            <!-- Prompt tab -->
+            <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+              <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
+                   platform mode needs sign-in for credits. Offer both paths instead of a
+                   dead-end. -->
+              <WidgetsAiGateBanner v-if="needsAiGate" />
 
-            <!-- Search before you create: while the first prompt is being typed
-                 (no code yet), matching widgets from the library/marketplace
-                 offer one-click reuse; the AI below stays the fallback. -->
-            <WidgetsExistingMatches
-              v-if="!hasCode"
-              :widget-id="widgetId"
-              :query="promptDraft"
-              @adopted="onAdopted"
-            />
+              <!-- Search before you create: while the first prompt is being typed
+                   (no code yet), matching widgets from the library/marketplace
+                   offer one-click reuse; the AI below stays the fallback. -->
+              <WidgetsExistingMatches
+                v-if="!hasCode"
+                :widget-id="widgetId"
+                :query="promptDraft"
+                @adopted="onAdopted"
+              />
 
-            <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
-                 activity, builds the widget via write_widget (each build = a new version).
-                 Disabled (thread stays visible) until the user has a key / session. -->
-            <WidgetsPromptChat
-              :widget-id="widgetId"
-              :widget-title="widgetTitle"
-              :disabled="needsAiGate"
-              class="min-h-0 flex-1"
-              @rename="emit('rename', $event)"
-              @update:draft="promptDraft = $event"
-            />
+              <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
+                   activity, builds the widget via write_widget (each build = a new version).
+                   Disabled (thread stays visible) until the user has a key / session. -->
+              <WidgetsPromptChat
+                :widget-id="widgetId"
+                :widget-title="widgetTitle"
+                :disabled="needsAiGate"
+                class="min-h-0 flex-1"
+                @rename="emit('rename', $event)"
+                @update:draft="promptDraft = $event"
+              />
+            </div>
+
+            <!-- Code tab -->
+            <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
+              <CodeTab
+                v-model="codeDraft"
+                :active-version="activeVersion"
+                :is-modified="isModified"
+                :generating="generating"
+                :streamed-code="streamedCode"
+                :read-only="versions.readOnly.value"
+                @save="onSaveCode"
+                @update-current="onUpdateCurrent"
+                @cancel="onCancelCode"
+              />
+            </div>
+
+            <!-- Links tab -->
+            <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
+              <LinksTab
+                :widget-id="widgetId"
+                :widget-title="widgetTitle"
+                :siblings="siblings"
+                :prefill-target-id="linkTargetId"
+                @consumed="emit('linkConsumed')"
+                @generated="emit('linkGenerated')"
+              />
+            </div>
+
+            <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
+                 made the log taller than the panel and pushed the tabs off screen. -->
+            <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+              <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
+            </div>
           </div>
-
-          <!-- Code tab -->
-          <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
-            <CodeTab
-              v-model="codeDraft"
-              :active-version="activeVersion"
-              :is-modified="isModified"
-              :generating="generating"
-              :streamed-code="streamedCode"
-              :read-only="versions.readOnly.value"
-              @save="onSaveCode"
-              @update-current="onUpdateCurrent"
-              @cancel="onCancelCode"
-            />
-          </div>
-
-          <!-- Links tab -->
-          <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
-            <LinksTab
-              :widget-id="widgetId"
-              :widget-title="widgetTitle"
-              :siblings="siblings"
-              :prefill-target-id="linkTargetId"
-              @consumed="emit('linkConsumed')"
-              @generated="emit('linkGenerated')"
-            />
-          </div>
-
-          <!-- Logs tab -->
-          <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-            <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
-          </div>
-        </div>
-      </Transition>
+        </Transition>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* The panel is sized by the widget box around it, which the user drags — so its own
+   chrome is keyed to how much room it actually got, not to the viewport. */
+.widget-panel {
+  container: widget-panel / inline-size;
+}
+
+/* Narrow box: the padding and the gaps are the first thing to give, so the content
+   keeps its width. The tabs handle themselves (UiSegmentedControl drops to icons
+   with tooltips once the labels stop fitting). */
+@container widget-panel (max-width: 20rem) {
+  .widget-panel-inner {
+    gap: 0.25rem;
+    padding: 0.25rem;
+  }
+}
+
 .widget-panel-tab-enter-active,
 .widget-panel-tab-leave-active {
   transition:

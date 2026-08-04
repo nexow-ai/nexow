@@ -97,11 +97,11 @@ describe('CommunitySearchResults — the states with no data', () => {
 
 describe('CommunitySearchResults — people rows', () => {
   it('renders the name, the handle and the relation badge', async () => {
-    const wrapper = await mount({ people: [person({ relation: 'contact' })] })
+    const wrapper = await mount({ people: [person({ relation: 'friend' })] })
     expect(wrapper.text()).toContain('People')
     expect(wrapper.text()).toContain('Ada Lovelace')
     expect(wrapper.text()).toContain('@ada')
-    expect(wrapper.text()).toContain('Contact')
+    expect(wrapper.text()).toContain('Friend')
   })
 
   it('opens the profile when the row is clicked', async () => {
@@ -150,7 +150,7 @@ describe('CommunitySearchResults — people rows', () => {
 
   it('shows an unrelated profile without a relation badge', async () => {
     const wrapper = await mount({ people: [person({ relation: null })] })
-    for (const label of ['You', 'Contact', 'Follower']) {
+    for (const label of ['You', 'Friend', 'Follower']) {
       expect(wrapper.text()).not.toContain(label)
     }
   })

@@ -158,6 +158,10 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   // Durable for the same reason as `retryable`: it is what makes the blank-turn card
   // say WHY it is blank after a reload, instead of decaying to an empty red bubble.
   if (typeof raw.emptyReply === 'boolean') message.emptyReply = raw.emptyReply
+  // Durable too: a reply the user stopped is KEPT, and after a reload the transcript
+  // still has to say why it ends mid-sentence — otherwise a half-written answer reads
+  // as the model's finished thought.
+  if (raw.stopped === true) message.stopped = true
   const usage = plainUsage(raw.usage)
   if (usage) message.usage = usage
   const durationMs = finiteNumber(raw.durationMs)

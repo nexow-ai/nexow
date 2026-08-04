@@ -399,7 +399,12 @@ const rootStyle = computed(() => {
 // Compact relative time ("5m", "2h", "3d"), falling back to a date past a week.
 
 function formatTime(value: string): string {
-  return props.timeFormat === 'relative' ? relativeTime(value) : new Date(value).toLocaleString()
+  // Short date + short time, never seconds: the full toLocaleString ("20/07/2026,
+  // 14:34:29") is wider than the whole header in a 240px panel, and the second a
+  // post landed on has never been the point.
+  return props.timeFormat === 'relative'
+    ? relativeTime(value)
+    : new Date(value).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
 }
 
 // Overflow menu: copy the public /p/<id> permalink; report (non-owners) goes to
@@ -618,7 +623,10 @@ function commentsLeave(el: Element) {
     </div>
 
     <div class="mb-2 flex items-start justify-between gap-2">
-      <div class="flex min-w-0 items-center gap-1.5">
+      <!-- flex-wrap: name, handle, stamp and the visibility mark can't all sit on
+           one line in a thin panel, and the stamp wrapping under the author beats
+           it running through the avatar. -->
+      <div class="flex min-w-0 flex-wrap items-center gap-x-1.5">
         <button
           v-if="authorPath"
           type="button"
@@ -647,7 +655,7 @@ function commentsLeave(el: Element) {
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
               <!-- Icons only here: the header is dense, and the colour + shape
                    are enough to place the author once you know the palette. -->
-              <CommunityContactTagChips :contact-id="post.profile_id" compact :max="3" />
+              <CommunityFriendTagChips :friend-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -687,7 +695,7 @@ function commentsLeave(el: Element) {
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
               <!-- Icons only here: the header is dense, and the colour + shape
                    are enough to place the author once you know the palette. -->
-              <CommunityContactTagChips :contact-id="post.profile_id" compact :max="3" />
+              <CommunityFriendTagChips :friend-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -994,7 +1002,7 @@ function commentsLeave(el: Element) {
       @comments="showComments = !showComments"
     >
       <template #after-like>
-        <CommunityPostLikers :post-id="post.id" :count="post.like_count" />
+        <CommunityLikers kind="post" :id="post.id" :count="post.like_count" />
       </template>
       <template #trailing>
         <!-- Save-to-board as a first-class action: the flagship pin flow

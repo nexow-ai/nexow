@@ -27,7 +27,7 @@
       "you": "You",
       "dao": "DAO",
       "following": "Following",
-      "contacts": "Contacts",
+      "friends": "Friends",
       "marketplace": "Marketplace",
       "messages": "Messages"
     },
@@ -190,7 +190,7 @@
       "scopeLabel": "Feed scope",
       "emptyDiscover": "No posts yet. Be the first to share something.",
       "emptyFollowing": "Posts from people you follow will show up here.",
-      "emptyContacts": "Posts from your contacts will show up here. When you and someone follow each other, they become a contact.",
+      "emptyFriends": "Posts from your friends will show up here. When you and someone follow each other, they become a friend.",
       "emptyImages": "No image posts yet.",
       "emptyVideos": "No video posts yet.",
       "emptyWidgets": "No widget posts yet.",
@@ -355,26 +355,26 @@
       "empty": "No people found.",
       "followFailed": "Could not update follow."
     },
-    "contacts": {
+    "friends": {
       "tabs": {
-        "contacts": "Contacts",
+        "friends": "Friends",
         "followers": "Followers",
         "following": "Following"
       },
-      "emptyContacts": "No contacts yet. When you and someone follow each other, they become a contact you can chat with.",
+      "emptyFriends": "No friends yet. When you and someone follow each other, they become a friend you can chat with.",
       "emptyFollowers": "No followers yet.",
       "emptyFollowing": "You're not following anyone yet.",
       "emptyBlocked": "You haven't blocked anyone.",
-      "remove": "Remove contact",
+      "remove": "Remove friend",
       "block": "Block",
       "unblock": "Unblock",
       "blocked": "Blocked",
       "moreActions": "More actions for {name}",
       "actionFailed": "Something went wrong. Please try again."
     },
-    "contactTags": {
+    "friendTags": {
       "names": {
-        "friend": "Friend",
+        "close": "Close",
         "family": "Family",
         "partner": "Partner",
         "work": "Work",
@@ -388,12 +388,12 @@
       "editTags": "Edit tags",
       "tagPerson": "Tag {name}",
       "chipsLabel": "Your tags: {tags}",
-      "contactsOnly": "You can tag people once you're connected — you both follow each other.",
-      "notContact": "You're no longer connected, so this tag can't be saved.",
+      "friendsOnly": "You can tag people once you're connected — you both follow each other.",
+      "notFriend": "You're no longer connected, so this tag can't be saved.",
       "saveFailed": "Couldn't save that tag. Please try again.",
-      "filterLabel": "Filter contacts by tag",
-      "allContacts": "All",
-      "emptyFeed": "Nothing from your {tag} contacts yet."
+      "filterLabel": "Filter friends by tag",
+      "allFriends": "All",
+      "emptyFeed": "Nothing from your {tag} friends yet."
     },
     "connect": {
       "title": "Send a connection request",
@@ -420,7 +420,7 @@
         "outgoingTitle": "Sent",
         "wantsToConnect": "wants to connect",
         "awaitingReply": "hasn't answered yet",
-        "nowConnected": "is now a contact — say hello.",
+        "nowConnected": "is now a friend — say hello.",
         "accept": "Accept",
         "decline": "Decline",
         "withdraw": "Withdraw",
@@ -448,7 +448,7 @@
       "placeholder": "Write a message…",
       "send": "Send",
       "open": "Open chat",
-      "back": "Back to contacts",
+      "back": "Back to friends",
       "empty": "No messages yet. Say hello!",
       "sendFailed": "Could not send your message.",
       "unavailable": "Direct messages unavailable",
@@ -462,9 +462,9 @@
       "createConfirm": "Create group",
       "cancel": "Cancel",
       "titlePlaceholder": "Group name",
-      "pickContacts": "Add contacts",
-      "noContacts": "You need mutual contacts to start a group.",
-      "empty": "No groups yet. Start one with your contacts.",
+      "pickFriends": "Add friends",
+      "noFriends": "You need at least one friend to start a group.",
+      "empty": "No groups yet. Start one with your friends.",
       "noMessages": "No messages yet.",
       "emptyThread": "No messages yet. Say hello!",
       "messagePlaceholder": "Write a message…",
@@ -472,8 +472,8 @@
       "back": "Back to messages",
       "errors": {
         "notSignedIn": "Sign in to create a group.",
-        "notAContact": "Groups can only include mutual contacts.",
-        "membersRequired": "Pick at least one contact.",
+        "notAFriend": "Groups can only include friends.",
+        "membersRequired": "Pick at least one friend.",
         "tooManyMembers": "Groups are limited to 12 members.",
         "failed": "Could not create the group."
       },
@@ -505,6 +505,7 @@
         "follow": "followed you",
         "mention": "mentioned you",
         "reply": "replied to your comment",
+        "comment_like": "liked your comment",
         "install": "installed your asset",
         "connection_request": "wants to connect",
         "connection_accepted": "accepted your connection request"
@@ -533,7 +534,7 @@
     "visibility": {
       "public": "Public",
       "followers": "Followers",
-      "contacts": "Contacts",
+      "friends": "Friends",
       "private": "Only me",
       "pickerLabel": "Who can see this post",
       "menuLabel": "Visibility",

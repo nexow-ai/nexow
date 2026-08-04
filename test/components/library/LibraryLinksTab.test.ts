@@ -92,14 +92,14 @@ describe('LibraryLinksTab', () => {
       store.links = [link()]
       const wrapper = await mount()
 
-      expect(wrapper.findComponent({ name: 'LibraryRow' }).props('subtitle')).toBe('Chart → Ticker')
+      expect(wrapper.findComponent({ name: 'LibraryRow' }).props('meta')).toBe('Chart → Ticker')
     })
 
     it('uses a double arrow for a two-way link', async () => {
       store.links = [link({ bidirectional: true })]
       const wrapper = await mount()
 
-      expect(wrapper.findComponent({ name: 'LibraryRow' }).props('subtitle')).toBe('Chart ↔ Ticker')
+      expect(wrapper.findComponent({ name: 'LibraryRow' }).props('meta')).toBe('Chart ↔ Ticker')
     })
 
     // The panel is workspace-wide; a link whose endpoints sit on a screen you are
@@ -108,14 +108,14 @@ describe('LibraryLinksTab', () => {
       store.links = [link({ sourceWidgetId: 'w3', targetWidgetId: 'w1' })]
       const wrapper = await mount()
 
-      expect(wrapper.findComponent({ name: 'LibraryRow' }).props('subtitle')).toBe('Alerts → Chart')
+      expect(wrapper.findComponent({ name: 'LibraryRow' }).props('meta')).toBe('Alerts → Chart')
     })
 
     it('dashes an endpoint that no longer exists', async () => {
       store.links = [link({ targetWidgetId: 'deleted' })]
       const wrapper = await mount()
 
-      expect(wrapper.findComponent({ name: 'LibraryRow' }).props('subtitle')).toBe('Chart → —')
+      expect(wrapper.findComponent({ name: 'LibraryRow' }).props('meta')).toBe('Chart → —')
     })
 
     // Links are listed, not dragged onto a canvas — they have no placement.

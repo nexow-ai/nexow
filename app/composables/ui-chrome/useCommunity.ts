@@ -20,7 +20,7 @@ export function useCommunity() {
   const profilePeekHandle = useState<string | null>('nexow-community-profile-peek', () => null)
   const communityActiveTab = useState<CommunityOpenTarget>('nexow-community-active-tab', () => 'discover')
   // What the `community` query key should say — the active tab, except a narrowed
-  // Discover feed, which encodes its SCOPE ('following' / 'contacts'). CommunityPanel
+  // Discover feed, which encodes its SCOPE ('following' / 'friends'). CommunityPanel
   // owns the value (only it knows the scope); the deep-link engine owns the URL, so
   // there is exactly one writer per key.
   const communityUrlTab = useState<string>('nexow-community-url-tab', () => 'discover')

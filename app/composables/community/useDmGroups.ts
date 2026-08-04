@@ -72,7 +72,7 @@ export function useDmGroups() {
     }
   }
 
-  /** Create a group from mutual contacts. Returns an i18n error code on failure. */
+  /** Create a group from the viewer's friends. Returns an i18n error code on failure. */
   async function createGroup(title: string, memberIds: string[]): Promise<{ groupId?: string, error?: string }> {
     if (!auth.userId.value) return { error: 'notSignedIn' }
     const { data, error } = await supabase.rpc('create_dm_group', {
@@ -81,7 +81,7 @@ export function useDmGroups() {
     })
     if (error || !data) {
       const message = error?.message ?? ''
-      if (message.includes('not_a_contact')) return { error: 'notAContact' }
+      if (message.includes('not_a_friend')) return { error: 'notAFriend' }
       if (message.includes('members_required')) return { error: 'membersRequired' }
       if (message.includes('too_many_members')) return { error: 'tooManyMembers' }
       return { error: 'failed' }

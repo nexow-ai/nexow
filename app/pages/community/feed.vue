@@ -4,7 +4,7 @@
 // post opens on its permalink instead.
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
-import { contactTagLabel } from '~/utils/community/contactTags'
+import { friendTagLabel } from '~/utils/community/friendTags'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -28,12 +28,12 @@ const pagePostIds = computed(() => feed.items.value.map((item) => item.id))
 provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
 
 const emptyText = computed(() => {
-  if (feed.contactTag.value) {
-    return t('community.contactTags.emptyFeed', {
-      tag: contactTagLabel(feed.contactTag.value, t)
+  if (feed.friendTag.value) {
+    return t('community.friendTags.emptyFeed', {
+      tag: friendTagLabel(feed.friendTag.value, t)
     })
   }
-  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
+  if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
   if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
@@ -92,9 +92,9 @@ function onFilterChange(next: FeedView) {
   void feed.setFilter(next)
 }
 
-function onContactTagChange(next: string | null) {
+function onFriendTagChange(next: string | null) {
   focusedPost.value = null
-  void feed.setContactTag(next)
+  void feed.setFriendTag(next)
 }
 
 function onOpenPost(post: CommunityFeedItem) {
@@ -188,10 +188,10 @@ useHead(() => ({
             v-model="scope"
             class="pb-1"
           />
-          <CommunityContactTagFilter
-            v-if="auth.isAuthenticated.value && scope === 'contacts'"
-            :model-value="feed.contactTag.value"
-            @update:model-value="onContactTagChange"
+          <CommunityFriendTagFilter
+            v-if="auth.isAuthenticated.value && scope === 'friends'"
+            :model-value="feed.friendTag.value"
+            @update:model-value="onFriendTagChange"
           />
           <CommunityFeedFilters
             :model-value="view"

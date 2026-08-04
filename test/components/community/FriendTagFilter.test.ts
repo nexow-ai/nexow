@@ -1,4 +1,4 @@
-// CommunityContactTagFilter: the row that narrows the Contacts feed to one of
+// CommunityFriendTagFilter: the row that narrows the Friends feed to one of
 // the viewer's own labels — Friends only, Family only, Work only.
 //
 // The promise that carries the feature is that the row is built from tags
@@ -13,8 +13,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
-import ContactTagFilter from '~/components/community/ContactTagFilter.vue'
-import { useContactTags } from '~/composables/community/useContactTags'
+import FriendTagFilter from '~/components/community/FriendTagFilter.vue'
+import { useFriendTags } from '~/composables/community/useFriendTags'
 
 enableAutoUnmount(afterEach)
 
@@ -42,14 +42,14 @@ mockNuxtImport('useSupabaseClient', () => () => client)
 const userId = ref<string | null>('viewer-1')
 mockNuxtImport('useAuth', () => () => ({ userId }))
 
-function tag(contactId: string, slug: string): Row {
-  return { owner_id: 'viewer-1', contact_id: contactId, tag: slug }
+function tag(friendId: string, slug: string): Row {
+  return { owner_id: 'viewer-1', friend_id: friendId, tag: slug }
 }
 
 /** The row pulls its own tags in onMounted, so a mount is only settled once
  *  that fetch has landed — same beat the real UI shows chips on. */
 async function mount(modelValue: string | null = null): Promise<VueWrapper> {
-  const wrapper = await mountSuspended(ContactTagFilter, { props: { modelValue } })
+  const wrapper = await mountSuspended(FriendTagFilter, { props: { modelValue } })
   await flushPromises()
   await nextTick()
   return wrapper as unknown as VueWrapper
@@ -64,10 +64,10 @@ beforeEach(() => {
   state.rows = []
   vi.clearAllMocks()
   // Module singleton: every case starts from an empty map.
-  useContactTags().reset()
+  useFriendTags().reset()
 })
 
-describe('CommunityContactTagFilter', () => {
+describe('CommunityFriendTagFilter', () => {
   it('renders nothing at all until the viewer has tagged someone', async () => {
     const wrapper = await mount()
 
@@ -75,22 +75,22 @@ describe('CommunityContactTagFilter', () => {
     expect(wrapper.text()).toBe('')
   })
 
-  it('offers only the tags in use, registry-ordered, each with its contact count', async () => {
-    state.rows = [tag('u1', 'work'), tag('u2', 'work'), tag('u3', 'friend')]
+  it('offers only the tags in use, registry-ordered, each with its friend count', async () => {
+    state.rows = [tag('u1', 'work'), tag('u2', 'work'), tag('u3', 'close')]
     const wrapper = await mount()
 
     // "All" leads, then friend before work — registry order, not load order.
-    expect(labels(wrapper)).toEqual(['All', 'Friend', 'Work'])
+    expect(labels(wrapper)).toEqual(['All', 'Close', 'Work'])
     const chips = wrapper.findAll('button')
     expect(chips[1]!.text()).toContain('1')
     expect(chips[2]!.text()).toContain('2')
     // A registry tag nobody wears is not a chip.
     expect(labels(wrapper)).not.toContain('Family')
-    expect(wrapper.find('[role="group"]').attributes('aria-label')).toBe('Filter contacts by tag')
+    expect(wrapper.find('[role="group"]').attributes('aria-label')).toBe('Filter friends by tag')
   })
 
   it('presses All when nothing is selected, and the tag when one is', async () => {
-    state.rows = [tag('u1', 'friend'), tag('u2', 'work')]
+    state.rows = [tag('u1', 'close'), tag('u2', 'work')]
     const wrapper = await mount()
 
     let pressed = wrapper.findAll('button').filter((b) => b.attributes('aria-pressed') === 'true')
@@ -104,8 +104,8 @@ describe('CommunityContactTagFilter', () => {
   })
 
   it('dresses the active chip in that tag\'s own colour', async () => {
-    state.rows = [tag('u1', 'friend')]
-    const wrapper = await mount('friend')
+    state.rows = [tag('u1', 'close')]
+    const wrapper = await mount('close')
 
     // Emerald is Friend's colour everywhere else in the app too — the chip is
     // not styled generically "selected".
@@ -117,19 +117,19 @@ describe('CommunityContactTagFilter', () => {
   })
 
   it('asks the parent to filter instead of filtering itself', async () => {
-    state.rows = [tag('u1', 'friend')]
+    state.rows = [tag('u1', 'close')]
     const wrapper = await mount()
 
     await wrapper.findAll('button')[1]!.trigger('click')
 
-    expect(wrapper.emitted('update:modelValue')).toEqual([['friend']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([['close']])
     // Controlled: without a new prop it still shows the old selection.
     expect(wrapper.findAll('button')[0]!.attributes('aria-pressed')).toBe('true')
   })
 
   it('clicking the active chip clears the filter rather than re-applying it', async () => {
-    state.rows = [tag('u1', 'friend')]
-    const wrapper = await mount('friend')
+    state.rows = [tag('u1', 'close')]
+    const wrapper = await mount('close')
 
     await wrapper.findAll('button')[1]!.trigger('click')
 
@@ -137,7 +137,7 @@ describe('CommunityContactTagFilter', () => {
   })
 
   it('All always clears, even when it is already the selection', async () => {
-    state.rows = [tag('u1', 'friend')]
+    state.rows = [tag('u1', 'close')]
     const wrapper = await mount()
 
     await wrapper.findAll('button')[0]!.trigger('click')

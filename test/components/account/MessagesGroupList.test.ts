@@ -3,7 +3,7 @@
 // the "You: " prefix and an unread accent), an empty line that is not shown
 // while the first load is still running, and a create dialog that cannot be
 // submitted into a server-side rejection — a group needs a name AND at least one
-// mutual contact. When the RPC does refuse, the reason has to reach the user.
+// mutual friend. When the RPC does refuse, the reason has to reach the user.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
@@ -11,7 +11,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import MessagesGroupList from '~/components/account/MessagesGroupList.vue'
 import type { DmGroup } from '~/composables/community/useDmGroups'
-import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 
 const groups = ref<DmGroup[]>([])
 const loading = ref(false)
@@ -28,10 +28,10 @@ vi.mock('~/composables/community/useDmGroups', () => ({
   useDmGroups: () => ({ groups, loading, createGroup })
 }))
 
-const contacts = ref<RelationPerson[]>([])
-vi.mock('~/composables/community/useCommunityContacts', () => ({
+const friends = ref<RelationPerson[]>([])
+vi.mock('~/composables/community/useCommunityFriends', () => ({
   canDm: (p: { followsViewer: boolean }) => p.followsViewer,
-  useCommunityContacts: () => ({ contacts })
+  useCommunityFriends: () => ({ friends })
 }))
 
 const { notifyMock } = vi.hoisted(() => ({
@@ -83,7 +83,7 @@ function button(wrapper: VueWrapper, label: string) {
   return wrapper.findAll('button').find((b) => b.text().trim() === label)
 }
 
-/** A contact row inside the create dialog's picker, by name. */
+/** A friend row inside the create dialog's picker, by name. */
 function memberButton(wrapper: VueWrapper, name: string) {
   return wrapper.findAll('.dialog button').find((b) => b.text().includes(name))!
 }
@@ -95,7 +95,7 @@ async function openDialog(wrapper: VueWrapper): Promise<void> {
 beforeEach(() => {
   groups.value = []
   loading.value = false
-  contacts.value = [person()]
+  friends.value = [person()]
   createResult.value = { groupId: 'g-new' }
   vi.clearAllMocks()
 })
@@ -105,7 +105,7 @@ describe('AccountMessagesGroupList — the list', () => {
     const wrapper = await mount()
     expect(wrapper.text()).toContain('Groups')
     expect(wrapper.find('button[aria-label="New group"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('No groups yet. Start one with your contacts.')
+    expect(wrapper.text()).toContain('No groups yet. Start one with your friends.')
   })
 
   it('says nothing about emptiness while the first load is still running', async () => {
@@ -166,15 +166,15 @@ describe('AccountMessagesGroupList — creating a group', () => {
   })
 
   it('says so when there is nobody eligible to add', async () => {
-    contacts.value = []
+    friends.value = []
     const wrapper = await mount()
     await openDialog(wrapper)
-    expect(wrapper.find('.dialog').text()).toContain('You need mutual contacts to start a group.')
+    expect(wrapper.find('.dialog').text()).toContain('You need at least one friend to start a group.')
     expect(button(wrapper, 'Create group')!.attributes('disabled')).toBeDefined()
   })
 
   it('creates with the chosen title and members, then opens the new group', async () => {
-    contacts.value = [person(), person({ id: 'p2', display_name: 'Grace Hopper', username: 'grace' })]
+    friends.value = [person(), person({ id: 'p2', display_name: 'Grace Hopper', username: 'grace' })]
     const wrapper = await mount()
     await openDialog(wrapper)
 
@@ -193,7 +193,7 @@ describe('AccountMessagesGroupList — creating a group', () => {
   })
 
   it('surfaces the reason the server refused and keeps the dialog open', async () => {
-    createResult.value = { error: 'notAContact' }
+    createResult.value = { error: 'notAFriend' }
     const wrapper = await mount()
     await openDialog(wrapper)
 
@@ -204,7 +204,7 @@ describe('AccountMessagesGroupList — creating a group', () => {
 
     expect(notifyMock).toHaveBeenCalledWith({
       level: 'error',
-      title: 'Groups can only include mutual contacts.'
+      title: 'Groups can only include friends.'
     })
     expect(wrapper.emitted('open')).toBeUndefined()
     expect(wrapper.find('.dialog').exists()).toBe(true)

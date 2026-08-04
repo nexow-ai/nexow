@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { useWidgetBuildJobs } from '~/composables/widgets/useWidgetBuildJobs'
+import { markWidgetTurnSettled, useWidgetBuildJobs } from '~/composables/widgets/useWidgetBuildJobs'
 
 const state = {
   rows: [] as unknown[],
@@ -143,6 +143,57 @@ describe('useWidgetBuildJobs', () => {
     start('user-1')
     await flush()
     expect(Object.keys(builds.value).sort()).toEqual(['w-1', 'w-2'])
+  })
+
+  // …and the cutoff has to be enforced by the CLOCK, not by the next realtime event.
+  // It lived only inside refresh(), which runs on a postgres_changes event, a
+  // (re)subscribe or a device wake — and a job stranded 'running' stops producing events
+  // by definition, so the one guard against a permanent lockout could only fire if the
+  // thing it guards against had not happened.
+  it('releases a stranded job on time, with nothing arriving to prompt it', async () => {
+    vi.useFakeTimers()
+    try {
+      state.rows = [
+        { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: new Date().toISOString() }
+      ]
+      const { start, builds } = useWidgetBuildJobs()
+      start('user-1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1' })
+
+      // No event, no resubscribe, no wake — the row is never touched again.
+      await vi.advanceTimersByTimeAsync(15 * 60_000 + 2_000)
+      expect(builds.value['w-1']).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The window every successful build passed through: the route leaves the row 'running'
+  // until the client acks (so 'done' means "someone durably has this"), and "a job is
+  // mirrored while nothing is streaming" is exactly the background-build state that
+  // disables the composer. The client knows which turn it finished, so that turn's row
+  // stops counting — including when it is being re-run, which is idempotent server-side.
+  it('ignores a job whose turn this device already finished', async () => {
+    markWidgetTurnSettled('turn-abc')
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', turn_id: 'turn-abc', updated_at: fresh() }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toBeUndefined()
+  })
+
+  it('still mirrors an unrelated turn on the same widget', async () => {
+    markWidgetTurnSettled('turn-abc')
+    state.rows = [
+      { id: 'job-2', widget_id: 'w-1', status: 'running', phase: 'thinking', turn_id: 'turn-xyz', updated_at: fresh() }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toMatchObject({ jobId: 'job-2' })
   })
 
   it('keeps a row whose timestamp is unparseable rather than silently dropping the build', async () => {

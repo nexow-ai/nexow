@@ -24,6 +24,10 @@ const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoi
     library: [] as unknown[],
     account: true,
     mine: false,
+    /** The panel is drag-resizable; the meta columns appear as it widens. */
+    panelWidth: 320,
+    /** Most saved widgets have no capture — that is the whole reason for the list. */
+    thumbnail: null as string | null,
     publishResult: { assetId: 'a1', version: 2 } as unknown,
     publishError: null as string | null,
     addWidget: vi.fn(),
@@ -57,7 +61,7 @@ mockNuxtImport('useWidgetLibrary', () => () => ({
   renameLibrary: store.renameLibrary,
   removeFromLibrary: store.removeFromLibrary
 }))
-mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => null, isFresh: () => false }))
+mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => store.thumbnail, isFresh: () => false }))
 mockNuxtImport('useWidgetDnD', () => () => ({ startDrag: store.startDrag, endLibraryDrag: store.endLibraryDrag }))
 mockNuxtImport('useAssetPublish', () => () => ({
   publish: store.publish,
@@ -71,6 +75,8 @@ mockNuxtImport('useShareDialog', () => () => ({
   username: ref('ada')
 }))
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
+// The real useLibraryLayout reads this to decide which columns fit.
+mockNuxtImport('usePanelBehavior', () => () => ({ widthFor: () => store.panelWidth }))
 
 const HOUR = 3_600_000
 
@@ -108,6 +114,8 @@ beforeEach(() => {
   store.library = [entry()]
   store.account = true
   store.mine = false
+  store.panelWidth = 320
+  store.thumbnail = null
   store.publishResult = { assetId: 'a1', version: 2 }
   store.publishError = null
   publishWidgetArtifact.mockImplementation((artifact: unknown) => artifact)
@@ -224,6 +232,198 @@ describe('LibrarySavedTab', () => {
     })
   })
 
+  // Every build snapshots the widget here and snapshots only dedupe on identical
+  // active code, so iterating on one widget leaves a trail of same-named entries. They
+  // used to render as unrelated cards told apart by a 9px "v2" in a corner — i.e. as
+  // "you have two weather widgets". `lineage.id` is what actually says "same widget".
+  describe('families', () => {
+    const WEATHER = { id: 'lin-weather', createdAt: 1 }
+
+    beforeEach(() => {
+      store.library = [
+        entry({ id: 'w2', title: 'Weather Savigny-vd', updatedAt: Date.now() - 24 * 60_000, lineage: WEATHER, versions: [{ id: 'v1', code: 'c' }, { id: 'v2', code: 'c2' }] }),
+        entry({ id: 'w1', title: 'Weather Savigny-vd', updatedAt: Date.now() - 27 * 60_000, lineage: WEATHER, versions: [{ id: 'v1', code: 'c' }] }),
+        entry({ id: 'other', title: 'Widget 1', updatedAt: Date.now() - 2 * 60 * 60_000 })
+      ]
+    })
+
+    it('shows one card per family, headed by the most recent snapshot', async () => {
+      const wrapper = await mount()
+
+      expect(titles(wrapper)).toEqual(['Weather Savigny-vd', 'Widget 1'])
+      expect(rows(wrapper)[0]!.props('version')).toBe(2)
+    })
+
+    // The line already carries a vN chip, so spelling "2 versions" next to it would
+    // read as two competing counts of the same thing. The count is the disclosure's
+    // label instead: assistive tech gets it, the scanning eye is not taxed by it.
+    it('says how many snapshots the family holds, in the disclosure label', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.find('.family-toggle').attributes('aria-label')).toBe('2 versions')
+      expect(wrapper.text()).not.toContain('2 versions')
+    })
+
+    // A widget with a single snapshot has nothing to disclose.
+    it('gives a lone entry no disclosure at all', async () => {
+      store.library = [entry()]
+      const wrapper = await mount()
+
+      expect(wrapper.find('.family-toggle').exists()).toBe(false)
+    })
+
+    it('folds the earlier snapshots away until asked', async () => {
+      const wrapper = await mount()
+      expect(wrapper.find('.family-version').exists()).toBe(false)
+
+      await wrapper.find('.family-toggle').trigger('click')
+      // The head is listed too, so the current one is identifiable among them.
+      expect(wrapper.findAll('.family-version').map(v => v.text())).toEqual(['v2', 'v1'])
+      expect(wrapper.text()).toContain('current')
+      // Room for the full phrase down here, where it is read rather than scanned.
+      expect(wrapper.text()).toContain('edited 24m ago')
+    })
+
+    it('deploys the exact snapshot picked from the expanded list', async () => {
+      const wrapper = await mount()
+      await wrapper.find('.family-toggle').trigger('click')
+
+      const older = wrapper.findAll('li').at(-1)!
+      await older.findAll('button').at(-1)!.trigger('click')
+      expect(store.deployFromLibrary).toHaveBeenCalledWith(expect.objectContaining({ id: 'w1' }))
+    })
+
+    // Two widgets can share a name and have nothing else in common; a fork MINTS a new
+    // lineage precisely because it has stopped being the same widget. Neither may be
+    // folded into one card.
+    it('does not group by name', async () => {
+      store.library = [
+        entry({ id: 'a', title: 'Weather', updatedAt: 2 }),
+        entry({ id: 'b', title: 'Weather', updatedAt: 1 })
+      ]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)).toHaveLength(2)
+    })
+
+    it('treats a fork as its own family', async () => {
+      store.library = [
+        entry({ id: 'a', title: 'Weather', updatedAt: 2, lineage: { id: 'lin-a', createdAt: 1 } }),
+        entry({ id: 'b', title: 'Weather (fork)', updatedAt: 1, lineage: { id: 'lin-b', createdAt: 2, forkedFrom: { lineageId: 'lin-a', atVersion: 1, at: 1 } } })
+      ]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)).toHaveLength(2)
+    })
+
+    // Selection mode turns a card into a checkbox; a nested list of buttons inside one
+    // is a second meaning for the same click.
+    it('hides the family control while selecting', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Select widgets"]').trigger('click')
+
+      expect(wrapper.find('.family-toggle').exists()).toBe(false)
+    })
+  })
+
+  // The line is the panel's one shape, at every width: a card would bet an 80px
+  // banner on a thumbnail that most saved widgets don't have, so a wide panel
+  // would fill with empty grey frames instead of showing more widgets. What
+  // responds to width is the COLUMNS.
+  describe('shape', () => {
+    it('stays a dense line however wide the panel gets', async () => {
+      const wrapper = await mount()
+      expect(wrapper.findAll('.lib-line')).toHaveLength(1)
+
+      store.panelWidth = 960
+      const wide = await mount()
+      expect(wide.findAll('.lib-line')).toHaveLength(1)
+    })
+
+    // The filter chips are `button.capitalize` and carry the same words, so match
+    // the column itself (`span.capitalize`) rather than the panel's whole text.
+    it('shows the category once there is room for the column', async () => {
+      store.library = [entry({ meta: { category: 'trading' } })]
+
+      const narrow = await mount()
+      expect(narrow.find('span.capitalize').exists()).toBe(false)
+
+      store.panelWidth = 640
+      const wide = await mount()
+      expect(wide.find('span.capitalize').text()).toBe('Trading')
+    })
+
+    // An uncategorised entry leaves the column empty rather than inventing a label.
+    it('leaves the column out for an entry with no category', async () => {
+      store.panelWidth = 640
+      const wrapper = await mount()
+
+      expect(wrapper.find('span.capitalize').exists()).toBe(false)
+    })
+
+    // The preview opens from the thumbnail on click — reachable by touch, unlike a
+    // hover card — and a widget with no capture offers no button at all.
+    it('puts the preview behind the thumbnail, only where there is one', async () => {
+      expect((await mount()).find('button.lib-line__thumb').exists()).toBe(false)
+
+      store.thumbnail = 'data:image/png;base64,x'
+      const captured = await mount()
+      expect(captured.find('button.lib-line__thumb').attributes('aria-label'))
+        .toBe('Show a preview of BTC chart')
+    })
+
+    // A click on the line means "tick this" while selecting. Asking to see a widget
+    // must not also pick it for a bulk delete.
+    it('opening a preview does not select the line', async () => {
+      store.thumbnail = 'data:image/png;base64,x'
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Select widgets"]').trigger('click')
+
+      await wrapper.find('button.lib-line__thumb').trigger('click')
+      expect(wrapper.text()).toContain('0 selected')
+    })
+  })
+
+  // A widget that embeds a site paints NOTHING itself: the host lays the real page
+  // over the sandbox, and the capture is taken inside that sandbox — so its stored
+  // thumbnail is a white rectangle. These rows drop it and wear the site instead.
+  describe('embedded sites', () => {
+    const embedEntry = (url: string) => entry({
+      title: 'bloomberg.com',
+      versions: [{ id: 'v1', code: `await ctx.embed.web({ url: "${url}", title: "bloomberg.com" })` }]
+    })
+
+    it('drops the blank capture and wears the site mark', async () => {
+      store.thumbnail = 'data:image/png;base64,blank'
+      store.library = [embedEntry('https://www.bloomberg.com/markets')]
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('thumbnail')).toBeUndefined()
+      expect(wrapper.findComponent({ name: 'LibrarySiteIcon' }).exists()).toBe(true)
+    })
+
+    // The point of the exercise: the box still opens something — the site — where
+    // before it opened a white image.
+    it('keeps the preview button, showing the site behind it', async () => {
+      store.library = [embedEntry('https://www.bloomberg.com/markets')]
+      const wrapper = await mount()
+
+      expect(wrapper.find('button.lib-line__thumb').attributes('aria-label'))
+        .toBe('Show a preview of bloomberg.com')
+      expect(rows(wrapper)[0]!.vm.$slots.preview).toBeTypeOf('function')
+    })
+
+    // A widget that renders its own DOM must keep its capture — this path must not
+    // become "widgets whose code mentions a URL lose their preview".
+    it('leaves an ordinary widget’s capture alone', async () => {
+      store.thumbnail = 'data:image/png;base64,x'
+      const wrapper = await mount()
+
+      expect(rows(wrapper)[0]!.props('thumbnail')).toBe('data:image/png;base64,x')
+      expect(wrapper.findComponent({ name: 'LibrarySiteIcon' }).exists()).toBe(false)
+    })
+  })
+
   describe('category chips', () => {
     // Chips that can only ever filter to nothing are noise.
     it('offers no chips when nothing is categorised', async () => {
@@ -265,12 +465,15 @@ describe('LibrarySavedTab', () => {
     })
   })
 
+  // The line's right-hand column is a column, not a sentence: twenty rows each
+  // spelling out "edited 6m ago" is exactly the noise the list is meant to remove.
+  // The full phrase survives in the expanded family, which is read, not scanned.
   describe('the edited stamp', () => {
     it.each([
-      [30_000, 'edited just now'],
-      [5 * 60_000, 'edited 5m ago'],
-      [3 * HOUR, 'edited 3h ago'],
-      [3 * 24 * HOUR, 'edited 3d ago']
+      [30_000, 'now'],
+      [5 * 60_000, '5m'],
+      [3 * HOUR, '3h'],
+      [3 * 24 * HOUR, '3d']
     ])('renders %ims ago as "%s"', async (ago, expected) => {
       store.library = [entry({ updatedAt: Date.now() - ago })]
       const wrapper = await mount()
@@ -291,7 +494,7 @@ describe('LibrarySavedTab', () => {
       store.library = [entry({ updatedAt: undefined, createdAt: Date.now() - 2 * HOUR })]
       const wrapper = await mount()
 
-      expect(rows(wrapper)[0]!.props('subtitle')).toBe('edited 2h ago')
+      expect(rows(wrapper)[0]!.props('subtitle')).toBe('2h')
     })
 
     it('shows nothing for an entry with no timestamps at all', async () => {

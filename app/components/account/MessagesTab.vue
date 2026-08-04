@@ -1,25 +1,25 @@
 <script setup lang="ts">
 // Account → Messages: the DM home. A "secure terminal" surface with four sub-
-// views — Conversations (the inbox), Contacts, Followers, Following — plus a
+// views — Conversations (the inbox), Friends, Followers, Following — plus a
 // Blocked view, and the 1:1 chat that opens over them. A CRT skin toggle (scan-
 // lines / phosphor glow / type-in) mirrors the Copilot look and persists.
 //
-// The relation lists and unread badges come from the useCommunityContacts
+// The relation lists and unread badges come from the useCommunityFriends
 // singleton and the inbox from useDirectConversations; both are loaded + kept
 // live by AccountPanel (so the Messages tab's unread chip stays fresh across
 // tabs). Presence likewise. This component just consumes and routes.
-import type { RelationPerson } from '~/composables/community/useCommunityContacts'
+import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 import type { Conversation } from '~/composables/community/useDirectConversations'
 import { useDirectConversations } from '~/composables/community/useDirectConversations'
 import type { DmGroup } from '~/composables/community/useDmGroups'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
 const { t } = useI18n()
-const contacts = useCommunityContacts()
+const friends = useCommunityFriends()
 const { load: loadConversations } = useDirectConversations()
 const crt = usePersistedBooleanState('nexow-dm-crt', true)
 
-type SubTab = 'conversations' | 'contacts' | 'followers' | 'following'
+type SubTab = 'conversations' | 'friends' | 'followers' | 'following'
 const subtab = ref<SubTab>('conversations')
 const showBlocked = ref(false)
 const activeChat = ref<RelationPerson | null>(null)
@@ -27,7 +27,10 @@ const activeGroup = ref<DmGroup | null>(null)
 
 const subtabItems = computed(() => [
   { value: 'conversations', label: t('account.messages.tabs.conversations'), icon: 'i-lucide-messages-square' },
-  { value: 'contacts', label: t('account.messages.tabs.contacts'), icon: 'i-lucide-contact' },
+  // i-lucide-users, the same mark the Discover feed's friends scope wears — there
+  // is no `friend` icon in lucide, and a tab whose glyph silently fails to
+  // resolve renders as an empty pill.
+  { value: 'friends', label: t('account.messages.tabs.friends'), icon: 'i-lucide-users' },
   { value: 'followers', label: t('account.messages.tabs.followers'), icon: 'i-lucide-user-check' },
   { value: 'following', label: t('account.messages.tabs.following'), icon: 'i-lucide-user-round-plus' }
 ])
@@ -35,14 +38,14 @@ const subtabItems = computed(() => [
 /** Map an inbox peer (bare profile) to a full relation so the chat knows whether
  *  the viewer may still send — falls back to a no-follow relation (read-only). */
 function resolvePerson(peer: Conversation['peer']): RelationPerson {
-  const known = [...contacts.contacts.value, ...contacts.followers.value, ...contacts.following.value]
+  const known = [...friends.friends.value, ...friends.followers.value, ...friends.following.value]
     .find((p) => p.id === peer.id)
   if (known) return known
   return { ...peer, followedByViewer: false, followsViewer: false }
 }
 
 function openChat(person: RelationPerson) {
-  contacts.markPeerRead(person.id)
+  friends.markPeerRead(person.id)
   activeGroup.value = null
   activeChat.value = person
 }
@@ -62,13 +65,13 @@ function openFromInbox(peer: Conversation['peer']) {
 const { chatRequest } = useMessagesPopup()
 watch(chatRequest, async (req) => {
   if (!req) return
-  await contacts.loadAll()
+  await friends.loadAll()
   openFromInbox(req.peer)
 }, { immediate: true })
 
 function closeChat() {
   activeChat.value = null
-  void contacts.loadUnread()
+  void friends.loadUnread()
   void loadConversations()
 }
 </script>

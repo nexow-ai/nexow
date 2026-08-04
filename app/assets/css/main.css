@@ -95,6 +95,19 @@ body {
   background: transparent;
 }
 
+/* A row of controls that scrolls sideways when a thin column can't hold them all
+   (the profile tab strip, the badge rail). The scrollbar is dropped on purpose:
+   6px of chrome under a 28px rail eats the row and reads as a rendering glitch —
+   the half-visible item at the edge is the affordance. */
+.rail-x {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.rail-x::-webkit-scrollbar {
+  display: none;
+}
+
 /* Icon swap (e.g. a tab's lock <-> close button): the leaving glyph shrinks and
    spins out while the incoming one pops in. Only transform animates, so it never
    fights the hover-driven opacity on the close button. */

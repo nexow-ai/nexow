@@ -355,8 +355,8 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   const existing = _accounts.value.find((a) => a.userId === id)
-  // Contacts / plan are only readable for the live session — cache them here so
-  // parked accounts still show a contacts count and tier mark on the switcher.
+  // Friends / plan are only readable for the live session — cache them here so
+  // parked accounts still show a friends count and tier mark on the switcher.
   let stats = existing?.stats
   if (_client) {
     try {

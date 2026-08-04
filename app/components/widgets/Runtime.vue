@@ -43,9 +43,15 @@ const theme = computed<WidgetTheme>(() => ({
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 const embeddedMedia = ref<EmbeddedMedia | null>(null)
 
+// Publish it: with an embed up, the sandbox document underneath is hidden and
+// blank, so a thumbnail capture of this widget photographs nothing. The panel and
+// the capture pipeline both read this to show (or skip) the right thing.
+const { setWidgetEmbed } = useWidgetEmbeds()
+
 function setEmbeddedMedia(media: EmbeddedMedia | null) {
   if (sameEmbeddedMedia(embeddedMedia.value, media)) return
   embeddedMedia.value = media
+  setWidgetEmbed(props.widgetId, media)
 }
 
 // Structural rebuild key: a fresh iframe document is created only when the code or
@@ -129,6 +135,9 @@ watch(
   (id, old) => {
     capture.unregister(old, captureEntry)
     capture.register(id, captureEntry)
+    // The embed belongs to the widget, not to this component instance.
+    setWidgetEmbed(old, null)
+    setWidgetEmbed(id, embeddedMedia.value)
   }
 )
 
@@ -166,6 +175,7 @@ watch(
 
 onBeforeUnmount(() => {
   if (themeTimer) clearTimeout(themeTimer)
+  setWidgetEmbed(props.widgetId, null)
   capture.unregister(props.widgetId, captureEntry)
   bridge.dispose()
   unregisterMsg?.()

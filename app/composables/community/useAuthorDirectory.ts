@@ -3,8 +3,8 @@
 // A widget's commits carry attribution as two denormalized strings: `authorId` and
 // `authorUsername`, stamped at commit time and never re-resolved (see
 // WidgetVersionProvenance). That is exactly right for HISTORY — a rename must not
-// rewrite who wrote what — and useless for CONTACT: it has no avatar, and it says
-// nothing about whether you know this person.
+// rewrite who wrote what — and useless for REACHING THEM: it has no avatar, and it
+// says nothing about whether you know this person.
 //
 // So this is the join, done once and cached for the session: id → public profile,
 // plus the relationship that decides which action a surface should offer.
@@ -12,14 +12,14 @@
 // The relationship rules are the server's, mirrored:
 //   · yourself      → no action at all
 //   · they follow you  → you may DM them (public.can_dm: A may message B iff B
-//                        follows A; contacts satisfy this both ways)
+//                        follows A; friends satisfy this both ways)
 //   · anyone else   → a connection request is the only opener, unless one is already
 //                     pending, in which case saying so beats offering it twice
 //
 // Profiles are cached module-level: a rail can name the same author on twenty
 // commits, and every widget on a screen may share contributors.
 
-import { canDm, type RelationPerson } from '~/composables/community/useCommunityContacts'
+import { canDm, type RelationPerson } from '~/composables/community/useCommunityFriends'
 import type { MessagesPeer } from '~/composables/ui-chrome/useMessagesPopup'
 
 /** What a surface needs to show an author and offer the right next step. */
@@ -42,7 +42,7 @@ const pending = new Set<string>()
 export function useAuthorDirectory() {
   const supabase = useSupabaseClient()
   const auth = useAuth()
-  const contacts = useCommunityContacts()
+  const friends = useCommunityFriends()
   const requests = useConnectionRequests()
   const { openMessagesWith } = useMessagesPopup()
   const { openCommunityProfile } = useCommunity()
@@ -97,18 +97,18 @@ export function useAuthorDirectory() {
     return authorId ? cache.value[authorId] ?? null : null
   }
 
-  /** The contact record for this person, when the viewer has one loaded. */
+  /** The friend record for this person, when the viewer has one loaded. */
   function relation(authorId?: string): RelationPerson | null {
     if (!authorId) return null
-    return contacts.contacts.value.find((p) => p.id === authorId)
-      ?? contacts.followers.value.find((p) => p.id === authorId)
-      ?? contacts.following.value.find((p) => p.id === authorId)
+    return friends.friends.value.find((p) => p.id === authorId)
+      ?? friends.followers.value.find((p) => p.id === authorId)
+      ?? friends.following.value.find((p) => p.id === authorId)
       ?? null
   }
 
   /**
    * Which action this author warrants. Deliberately answers 'none' for an author with
-   * no id — a commit made signed-out or in privacy mode names nobody to contact, and
+   * no id — a commit made signed-out or in privacy mode names nobody to reach, and
    * offering to message them would be an invitation to nowhere.
    */
   function action(authorId?: string): AuthorAction {
@@ -124,7 +124,7 @@ export function useAuthorDirectory() {
   async function ensureRelations(): Promise<void> {
     if (!import.meta.client || !auth.isAuthenticated.value) return
     await Promise.all([
-      contacts.contacts.value.length ? Promise.resolve() : contacts.loadContacts(),
+      friends.friends.value.length ? Promise.resolve() : friends.loadFriends(),
       requests.ensureLoaded()
     ])
   }

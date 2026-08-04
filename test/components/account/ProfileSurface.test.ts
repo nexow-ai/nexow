@@ -18,12 +18,18 @@ const { authMock, openAuthMock, state } = vi.hoisted(() => ({
   },
   openAuthMock: vi.fn(),
   state: {
-    rpcCalls: [] as Array<{ name: string, args: unknown }>
+    rpcCalls: [] as Array<{ name: string, args: unknown }>,
+    /** count returned by every head-count select (the follows counts included). */
+    followCount: 0,
+    /** ms the snapshot endpoint waits before answering. */
+    snapshotDelay: 0,
+    /** follower count the snapshot ships (the signed-out tier). */
+    snapshotFollowers: 3
   }
 }))
 
 function chain() {
-  const result = () => Promise.resolve({ data: [], count: 0, error: null })
+  const result = () => Promise.resolve({ data: [], count: state.followCount, error: null })
   const links: Record<string, unknown> = {
     eq: () => links,
     in: () => links,
@@ -99,7 +105,10 @@ const snapshot = {
   counts: { posts: 1, followers: 3, following: 2 }
 }
 
-registerEndpoint('/api/public-profile/ada', () => snapshot)
+registerEndpoint('/api/public-profile/ada', async () => {
+  if (state.snapshotDelay) await new Promise((resolve) => setTimeout(resolve, state.snapshotDelay))
+  return { ...snapshot, counts: { ...snapshot.counts, followers: state.snapshotFollowers } }
+})
 
 /** Mount as a visitor would (the panel peek path: no snapshot handed down). */
 async function mountPeek() {
@@ -117,6 +126,9 @@ describe('AccountProfileSurface — a visitor', () => {
     authMock.userId.value = null
     authMock.profile.value = null
     state.rpcCalls = []
+    state.followCount = 0
+    state.snapshotDelay = 0
+    state.snapshotFollowers = 3
     vi.clearAllMocks()
   })
 
@@ -163,5 +175,36 @@ describe('AccountProfileSurface — a visitor', () => {
         && (call.args as { p_type?: string }).p_type === 'like'
     )).toBe(true)
     expect(wrapper.text()).toContain('No liked posts yet.')
+  })
+})
+
+describe('AccountProfileSurface — the counts', () => {
+  beforeEach(() => {
+    authMock.isAuthenticated.value = true
+    authMock.userId.value = 'p-1'
+    authMock.profile.value = PROFILE
+    state.rpcCalls = []
+    state.followCount = 0
+    state.snapshotDelay = 0
+    state.snapshotFollowers = 3
+    vi.clearAllMocks()
+  })
+
+  /** The You tab hands the profile down, so the exact count lands FIRST and the
+   *  self-fetched snapshot (public tier) resolves after it — it must not win. */
+  it('keeps the exact follower count when the snapshot resolves after it', async () => {
+    state.followCount = 4
+    state.snapshotFollowers = 0
+    state.snapshotDelay = 20
+
+    const wrapper = await mountSuspended(ProfileSurface, {
+      props: { username: 'ada', profile: PROFILE, own: true, variant: 'panel' as const }
+    })
+    const counts = () => wrapper.text().replace(/\s+/g, ' ')
+
+    await vi.waitFor(() => expect(counts()).toContain('4 followers'))
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await nextTick()
+    expect(counts()).toContain('4 followers')
   })
 })

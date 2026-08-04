@@ -155,7 +155,7 @@ describe('LibraryScreensTab', () => {
     it('counts every widget on a screen, grouped or not', async () => {
       const wrapper = await mount()
 
-      expect(rows(wrapper)[0]!.props('subtitle')).toBe('2 widgets')
+      expect(rows(wrapper)[0]!.props('meta')).toBe('2 widgets')
     })
 
     it('navigates to a screen', async () => {
@@ -223,7 +223,7 @@ describe('LibraryScreensTab', () => {
     it('describes an entry by its widgets and links', async () => {
       const wrapper = await mount()
 
-      expect(rows(wrapper).at(-1)!.props('subtitle')).toBe('2 widgets · 1 link')
+      expect(rows(wrapper).at(-1)!.props('meta')).toBe('2 widgets · 1 link')
     })
 
     // A screen with no links reads better without a trailing "· 0 links".
@@ -231,7 +231,7 @@ describe('LibraryScreensTab', () => {
       store.screenLibrary = [entry()]
       const wrapper = await mount()
 
-      expect(rows(wrapper).at(-1)!.props('subtitle')).toBe('1 widget')
+      expect(rows(wrapper).at(-1)!.props('meta')).toBe('1 widget')
     })
 
     // The catalogue never downloads widget code, so a saved screen's preview is a

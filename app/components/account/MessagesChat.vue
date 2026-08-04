@@ -10,7 +10,7 @@
 // Sending is gated by the server's asymmetric rule (you can only message people
 // who follow you); when disallowed the composer is replaced by an inline hint.
 import { notify } from '~/utils/notify'
-import { canDm, type RelationPerson } from '~/composables/community/useCommunityContacts'
+import { canDm, type RelationPerson } from '~/composables/community/useCommunityFriends'
 import type { DirectMessage } from '~/composables/community/useCommunityMessages'
 import { useDmPresence } from '~/composables/community/useDmPresence'
 import { useChatScroll } from '~/composables/community/useChatScroll'

@@ -393,18 +393,18 @@ describe('PrivacySection', () => {
 
   describe('the default post audience', () => {
     it('shows the account\'s current default', async () => {
-      state.profile.value = { default_post_visibility: 'contacts' }
+      state.profile.value = { default_post_visibility: 'friends' }
       const wrapper = await mount()
 
-      expect(wrapper.findComponent({ name: 'UiSegmentedControl' }).props('modelValue')).toBe('contacts')
+      expect(wrapper.findComponent({ name: 'UiSegmentedControl' }).props('modelValue')).toBe('friends')
     })
 
     it('saves a new default', async () => {
       const wrapper = await mount()
-      wrapper.findComponent({ name: 'UiSegmentedControl' }).vm.$emit('update:modelValue', 'contacts')
+      wrapper.findComponent({ name: 'UiSegmentedControl' }).vm.$emit('update:modelValue', 'friends')
 
       await vi.waitFor(() =>
-        expect(state.updateProfile).toHaveBeenCalledWith({ default_post_visibility: 'contacts' }))
+        expect(state.updateProfile).toHaveBeenCalledWith({ default_post_visibility: 'friends' }))
     })
 
     // Re-picking what is already selected would be a pointless write.
@@ -419,7 +419,7 @@ describe('PrivacySection', () => {
     it('reports a failed save', async () => {
       state.updateProfile.mockResolvedValueOnce({ error: new Error('nope') })
       const wrapper = await mount()
-      wrapper.findComponent({ name: 'UiSegmentedControl' }).vm.$emit('update:modelValue', 'contacts')
+      wrapper.findComponent({ name: 'UiSegmentedControl' }).vm.$emit('update:modelValue', 'friends')
 
       await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' })))
     })
