@@ -22,6 +22,7 @@ const emit = defineEmits<{
   rename: [title: string]
   toggleView: []
   minimize: []
+  collapseToTile: []
   toggleMaximize: []
   rerender: []
   share: []
@@ -30,6 +31,19 @@ const emit = defineEmits<{
 }>()
 
 const { kbdsFor } = useShortcutConfig()
+
+// Double-click the bar to maximize/restore — the window-title-bar convention,
+// and the only place it fires. The body deliberately doesn't claim it: widgets
+// generate their own UI and may need double-click themselves.
+//
+// The title's inline editor already stops its own dblclick, and the control
+// buttons stop pointerdown but not dblclick, so guard against both rather than
+// maximizing when someone double-taps the rerender button.
+function onDblClick(e: MouseEvent) {
+  const t = e.target
+  if (t instanceof Element && t.closest('button, a, input, [contenteditable="true"]')) return
+  emit('toggleMaximize')
+}
 
 // Rerender: spin the icon for one turn so the click reads as "it restarted",
 // even when the widget repaints identically.
@@ -60,6 +74,7 @@ onBeforeUnmount(() => {
       isLocked || maximized ? 'cursor-default' : 'touch-none cursor-grab active:cursor-grabbing'
     ]"
     @pointerdown="emit('pointerdown', $event)"
+    @dblclick="onDblClick"
   >
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
       <!-- Data connections this widget uses, as logos before the title; hover one
@@ -128,6 +143,20 @@ onBeforeUnmount(() => {
           :aria-label="$t('widget.minimizeWidget')"
           @pointerdown.stop
           @click="emit('minimize')"
+        />
+      </UTooltip>
+      <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
+           the box smaller — this unmounts the widget until you click it open. -->
+      <UTooltip v-if="!isLocked" :text="$t('widget.collapseToTile')">
+        <UButton
+          icon="i-lucide-grid-2x2"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :aria-label="$t('widget.collapseToTile')"
+          @pointerdown.stop
+          @click="emit('collapseToTile')"
         />
       </UTooltip>
       <UTooltip :text="maximized ? $t('widget.restore') : $t('widget.maximize')" :kbds="kbdsFor('toggle-maximize')">

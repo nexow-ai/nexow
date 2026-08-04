@@ -83,6 +83,17 @@ export interface Widget {
   // content up/down via the context-menu zoom controls; the geometry/box size is
   // unchanged. Stepped + clamped in WidgetBox, applied in WidgetRuntime.
   contentZoom?: number
+  // Collapsed to an app-icon-sized square on the canvas: the body is unmounted
+  // (so the sandbox stops working) and only an icon + title show. A single click
+  // restores it to `tileRestore` — its size before collapsing — NOT to full
+  // screen; maximizing stays a deliberate double-click on the header.
+  //
+  // Persisted, unlike `maximized`: a tidied screen should still be tidy after a
+  // reload.
+  tiled?: boolean
+  // Canvas fractions to restore when the tile is opened. Written when collapsing
+  // so the widget returns to exactly the size it had.
+  tileRestore?: { fw: number; fh: number }
   // When set, this widget is a member of the Group with this id; it renders
   // inside the group box (not free on the canvas). See the geometry note above.
   groupId?: string
@@ -1078,7 +1089,11 @@ export function useDashboards() {
     const free = d.widgets.filter((w) => !w.groupId)
     const groups = d.groups ?? []
     const boxes: LayoutBox[] = [
-      ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked, hidden: w.hidden })),
+      // A tiled widget is pinned like a locked one: it's an app-icon square, and
+      // the arranger would inflate it to MIN_PX like any other box, quietly
+      // undoing the collapse. It still acts as an obstacle, so nothing lands
+      // on top of it.
+      ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked || w.tiled, hidden: w.hidden })),
       ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked }))
     ]
     // The toolbar tool refuses a one-box screen (arranging it would just inflate a

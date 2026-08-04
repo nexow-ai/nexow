@@ -4,7 +4,6 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
-import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { type WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
@@ -49,7 +48,6 @@ const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 const versions = useWidgetVersions(() => props.widgetId)
 const { activeVersion, generating, streamedCode } = versions
 const view = useWidgetView()
-const { kbdsFor } = useShortcutConfig()
 
 const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
 const codeDraft = ref('')
@@ -87,8 +85,20 @@ type PromptTabItem = {
   chip?: { show: boolean, color: 'error' }
 }
 
+/** Sentinel tab value: selecting it leaves the panel rather than switching tab. */
+const WIDGET_TAB = '__widget__'
+
+// "Widget" is the way back to the running view, and it sits IN the tab strip
+// rather than beside it. It used to be a bare icon button next to the control,
+// gated on `hasCode` — so from the Builder or the Code tab there was no visible
+// route back, which is exactly what people got stuck on. As a tab it reads as a
+// peer of Builder/Code, which is what it actually is.
+//
+// Selecting it doesn't change `tab`; it flips the widget's view mode, which
+// unmounts this panel. `tab` therefore keeps its value for the next visit.
 const tabItems = computed((): PromptTabItem[] => {
   const items: PromptTabItem[] = [
+    { value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' },
     { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' },
     { value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' }
   ]
@@ -103,6 +113,15 @@ const tabItems = computed((): PromptTabItem[] => {
   }
   return items
 })
+
+function onTabChange(value: string | null) {
+  if (value === null) return
+  if (value === WIDGET_TAB) {
+    view.set(props.widgetId, 'ui')
+    return
+  }
+  tab.value = value as typeof tab.value
+}
 
 const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error').length)
 
@@ -166,26 +185,17 @@ function onCancelCode() {
        it), the inner one is the panel. -->
   <div class="widget-panel h-full min-h-0">
     <div class="widget-panel-inner flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 text-sm">
-      <!-- Tabs + show-widget shortcut when a version exists -->
+      <!-- Widget | Builder | Code | Links | Logs — one control, so the way back
+           to the running widget is always visible and never hidden behind a
+           hover state or a `hasCode` gate. -->
       <div class="flex shrink-0 items-center gap-1">
         <UiSegmentedControl
           fill
           class="min-w-0 flex-1"
           :model-value="tab"
           :items="tabItems"
-          @update:model-value="tab = $event as typeof tab"
+          @update:model-value="onTabChange"
         />
-        <UTooltip v-if="hasCode" :text="$t('widget.showWidget')" :kbds="kbdsFor('toggle-edit')">
-          <UButton
-            icon="i-lucide-layout-dashboard"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="$t('widget.showWidget')"
-            @click="view.set(widgetId, 'ui')"
-          />
-        </UTooltip>
       </div>
 
       <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
