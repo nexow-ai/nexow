@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.1](https://github.com/nexow-ai/nexow/compare/v0.8.0...v0.8.1) (2026-08-04)
+
+
+### Features
+
+* **widgets:** add canvas tile mode ([ef0aa37](https://github.com/nexow-ai/nexow/commit/ef0aa37e398253506e0621fc9ce2d6a387ad8ed5))
+
 # [0.8.0](https://github.com/nexow-ai/nexow/compare/v0.7.11...v0.8.0) (2026-08-04)
 
 
