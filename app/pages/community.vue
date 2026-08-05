@@ -5,6 +5,7 @@
 // comment, follow, report — stays auth-gated and opens the signup modal.
 import { notify } from '~/utils/notify'
 import { friendTagLabel } from '~/utils/community/friendTags'
+import { publicPostPath } from '~/utils/community/postUrl'
 import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
@@ -35,6 +36,7 @@ const searchActive = computed(() => search.active.value)
 const scope = ref<FeedScope>('discover')
 
 const emptyText = computed(() => {
+  if (view.value === 'reels') return t('community.explore.reelsEmpty')
   if (searchActive.value) return t('community.search.empty')
   if (feed.friendTag.value) {
     return t('community.friendTags.emptyFeed', {
@@ -50,8 +52,11 @@ const emptyText = computed(() => {
 })
 
 // Explore is a client-side view (mosaic over the unfiltered feed), not a
-// server filter — selecting it resets the RPC filter to 'all'.
-const view = ref<FeedView>('explore')
+// server filter — selecting it resets the RPC filter to 'all'. Reels is the
+// same idea, so it's the only other view worth a deep link here (the Feed
+// Discover page's "Reels" pill lands here via ?view=reels).
+const route = useRoute()
+const view = ref<FeedView>(route.query.view === 'reels' ? 'reels' : 'explore')
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
@@ -63,7 +68,7 @@ function onFriendTagChange(next: string | null) {
 function onFilterChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
-  if (next === 'explore') {
+  if (next === 'explore' || next === 'reels') {
     if (feed.filter.value !== 'all') void feed.setFilter('all')
     return
   }
@@ -71,6 +76,13 @@ function onFilterChange(next: FeedView) {
 }
 
 const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
+const reelsActive = computed(() => view.value === 'reels' && !searchActive.value)
+
+/** Reels holds no modal/permalink opinion of its own — comment taps always
+ *  land on the full post permalink. */
+function onReelsOpenPost(post: CommunityFeedItem) {
+  void navigateTo({ path: publicPostPath(post.id), query: { from: 'discover' } })
+}
 
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
@@ -135,6 +147,23 @@ useHead(() => ({
 
 <template>
   <main class="flex h-dvh flex-col bg-default text-default">
+    <!-- Reels is a full-screen takeover, same as the platforms it echoes — no
+         header/column chrome while it's up. Its own back button (top-left)
+         is the way out. -->
+    <CommunityExploreReelsView
+      v-if="reelsActive"
+      class="min-h-0 flex-1"
+      :items="feed.items.value"
+      :loading="feed.loading.value"
+      :loading-more="feed.loadingMore.value"
+      :done="feed.done.value"
+      :empty-text="emptyText"
+      @load-more="feed.loadMore()"
+      @follow="onFollow"
+      @open-post="onReelsOpenPost"
+      @close="onFilterChange('explore')"
+    />
+    <template v-else>
     <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
       <div class="flex min-w-0 items-center gap-3">
         <UButton
@@ -252,6 +281,7 @@ useHead(() => ({
         />
       </div>
     </div>
+    </template>
 
     <!-- "Save to board" flow for the post cards' overflow menus. -->
     <CommunityBoardPickerModal />

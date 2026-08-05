@@ -9,6 +9,7 @@
 // reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
 import { friendTagLabel } from '~/utils/community/friendTags'
+import { publicPostPath } from '~/utils/community/postUrl'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
@@ -109,7 +110,7 @@ const exploreFocus = ref<string | null>(null)
 const route = useRoute()
 const router = useRouter()
 const URL_TABS: readonly CommunityTab[] = ['discover', 'you', 'dao']
-const URL_VIEWS: readonly FeedView[] = ['explore', 'all', 'image', 'video', 'widget']
+const URL_VIEWS: readonly FeedView[] = ['explore', 'all', 'image', 'video', 'widget', 'reels']
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
 // the following scope of the Discover feed under the same `tab` param. 'people'
@@ -232,6 +233,7 @@ const tabItems = computed(() => [
 ])
 
 const emptyText = computed(() => {
+  if (view.value === 'reels') return t('community.explore.reelsEmpty')
   if (feed.tag.value) return t('community.feed.emptyTag')
   if (feed.friendTag.value) {
     return t('community.friendTags.emptyFeed', {
@@ -254,7 +256,7 @@ function onFriendTagChange(next: string | null) {
 function onFilterChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
-  if (next === 'explore') {
+  if (next === 'explore' || next === 'reels') {
     if (feed.filter.value !== 'all') void feed.setFilter('all')
     return
   }
@@ -262,6 +264,13 @@ function onFilterChange(next: FeedView) {
 }
 
 const exploreActive = computed(() => view.value === 'explore')
+const reelsActive = computed(() => view.value === 'reels')
+
+/** Reels holds no modal/permalink opinion of its own — comment taps always
+ *  land on the full post permalink, same as the mosaic's mobile behavior. */
+function onReelsOpenPost(post: CommunityFeedItem) {
+  void navigateTo({ path: publicPostPath(post.id), query: { from: 'discover' } })
+}
 
 // Switching scope reloads the feed — close an open Explore post modal so it
 // can't anchor on a post outside the new window.
@@ -287,7 +296,10 @@ watch(
     }
     // Keep the active content view's server filter across reloads (scope
     // switches, URL-restored views) — loadInitial defaults it back to 'all'.
-    void feed.loadInitial(currentScope as FeedMode, view.value === 'explore' ? 'all' : view.value)
+    void feed.loadInitial(
+      currentScope as FeedMode,
+      view.value === 'explore' || view.value === 'reels' ? 'all' : view.value
+    )
     feed.startRealtime()
   },
   { immediate: true }
@@ -472,6 +484,18 @@ watch(
               :empty-text="emptyText"
               @load-more="feed.loadMore()"
               @follow="onFollow"
+            />
+            <CommunityExploreReelsView
+              v-else-if="reelsActive"
+              :items="feed.items.value"
+              :loading="feed.loading.value"
+              :loading-more="feed.loadingMore.value"
+              :done="feed.done.value"
+              :empty-text="emptyText"
+              @load-more="feed.loadMore()"
+              @follow="onFollow"
+              @open-post="onReelsOpenPost"
+              @close="onFilterChange('explore')"
             />
             <CommunityFeed
               v-else

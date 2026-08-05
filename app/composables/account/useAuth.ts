@@ -11,6 +11,7 @@
 // them inline; unexpected failures still throw.
 
 import { ref, computed } from 'vue'
+import { useSupabaseClient, useSupabaseSession, useSupabaseUser } from '#imports'
 import type { OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
 import type { Json } from '~/types/database.types'
 

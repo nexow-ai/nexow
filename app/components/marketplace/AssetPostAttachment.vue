@@ -15,7 +15,7 @@ import { notify } from '~/utils/notify'
 import { formatUsdc } from '~/marketplace/usdc'
 import { parseAssetPreview, type ScreenAssetPreview, type WorkspaceAssetPreview } from '~/marketplace/assetTypes'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** The post's `kind` — 'screen' or 'workspace'. */
   kind: 'screen' | 'workspace'
   /** The post's artifact jsonb (a preview, with the asset id it came from). */
@@ -23,7 +23,11 @@ const props = defineProps<{
   installCount?: number
   /** The listing's author, for the checkout's "you're paying …". */
   seller?: string
-}>()
+  /** Stretch to fill an asset-first post modal (flex parent). */
+  fill?: boolean
+}>(), {
+  fill: false
+})
 
 const { t } = useI18n({ useScope: 'global' })
 const { installOrPrice } = useAssetInstall()
@@ -118,8 +122,12 @@ const historyOpen = ref(false)
 </script>
 
 <template>
-  <div v-if="preview" class="mt-3 overflow-hidden rounded-lg border border-default">
-    <div class="flex items-center gap-2 border-b border-default bg-elevated/40 px-2.5 py-2">
+  <div
+    v-if="preview"
+    class="overflow-hidden rounded-lg border border-default"
+    :class="fill ? 'mt-2 flex min-h-0 flex-1 flex-col' : 'mt-3'"
+  >
+    <div class="flex shrink-0 items-center gap-2 border-b border-default bg-elevated/40 px-2.5 py-2">
       <UIcon
         :name="props.kind === 'workspace' ? 'i-lucide-layers' : 'i-lucide-layout-dashboard'"
         class="size-4 shrink-0 text-primary"
@@ -179,10 +187,18 @@ const historyOpen = ref(false)
       </div>
     </div>
 
-    <div v-if="screen" class="p-2">
-      <MarketplaceLayoutPreview :boxes="screen.boxes" />
+    <div
+      v-if="screen"
+      class="p-2"
+      :class="fill ? 'flex min-h-0 flex-1 items-center justify-center' : ''"
+    >
+      <MarketplaceLayoutPreview :boxes="screen.boxes" :class="fill ? 'w-full max-w-3xl' : ''" />
     </div>
-    <div v-else-if="workspace" class="flex gap-1.5 p-2">
+    <div
+      v-else-if="workspace"
+      class="flex gap-1.5 p-2"
+      :class="fill ? 'min-h-0 flex-1 items-center' : ''"
+    >
       <MarketplaceLayoutPreview
         v-for="(s, i) in workspace.screens.slice(0, 5)"
         :key="i"

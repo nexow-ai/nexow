@@ -405,38 +405,23 @@ function linkTile(item: CommunityFeedItem) {
     </template>
   </div>
 
-  <!-- Desktop: the clicked post IS the modal — full interactive card, wide
-       viewport, minimal chrome. Mobile opens the permalink instead (see openPost). -->
-  <UiModal
+  <!-- Desktop: asset-first modal — widget/media fills the stage. Mobile opens
+       the permalink instead (see openPost). -->
+  <CommunityPostAssetModal
     v-if="!isPhone"
     :open="!!focusedItem"
-    :ui="{
-      content: 'max-w-[min(96vw,64rem)] w-full p-0 gap-0 overflow-hidden sm:max-w-[min(96vw,64rem)]',
-      body: 'p-0 overflow-y-auto max-h-[min(92vh,920px)]'
-    }"
+    :post="focusedItem"
+    :author-name="focusedItem ? authorName(focusedItem) : ''"
+    :author-username="focusedItem?.author_username"
+    :author-avatar="focusedItem?.author_avatar_url"
+    :author-country-code="focusedItem?.author_country_code"
+    :author-accent-color="focusedItem?.author_accent_color"
+    :author-profile-theme="focusedItem?.author_profile_theme"
+    show-follow
+    :following="focusedItem?.following_author ?? false"
     @update:open="(value: boolean) => { if (!value) focused = null }"
-  >
-    <template #body>
-      <CommunityPostCard
-        v-if="focusedItem"
-        :key="focusedItem.id"
-        :post="focusedItem"
-        :author-name="authorName(focusedItem)"
-        :author-username="focusedItem.author_username"
-        :author-avatar="focusedItem.author_avatar_url"
-        :author-country-code="focusedItem.author_country_code"
-        :author-accent-color="focusedItem.author_accent_color"
-        :author-profile-theme="focusedItem.author_profile_theme"
-        variant="card"
-        time-format="relative"
-        interactive
-        show-follow
-        :following="focusedItem.following_author"
-        class="rounded-none border-0 shadow-none"
-        @follow="emit('follow', focusedItem)"
-      />
-    </template>
-  </UiModal>
+    @follow="focusedItem && emit('follow', focusedItem)"
+  />
 </template>
 
 <style scoped>

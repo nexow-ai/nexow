@@ -46,7 +46,7 @@ onBeforeUnmount(() => observer?.disconnect())
 <template>
   <div
     ref="root"
-    class="relative w-full overflow-hidden bg-default"
+    class="relative h-full w-full overflow-hidden bg-default"
     :class="compact ? '' : 'min-h-[200px]'"
     :aria-label="artifact.title"
   >

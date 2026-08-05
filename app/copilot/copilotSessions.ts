@@ -30,6 +30,10 @@ export interface CopilotSession {
   usage: Ref<TokenUsage>
   /** Reasoning dial captured when the last turn was sent (restored on reopen). */
   reasoningLevel?: CopilotReasoningLevel
+  /** AI-generated title for this conversation (from its opening message), once it
+   *  resolves — persistSession prefers this over the raw first-line truncation. Unset
+   *  while the naming call is in flight or hasn't been tried yet. */
+  aiTitle?: string
   /** Non-null while a turn is in flight; abort() cancels just this conversation. */
   controller: AbortController | null
   /** Set when the conversation is being deleted so its in-flight run's final persist

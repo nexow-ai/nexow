@@ -187,3 +187,41 @@ describe('CommunityPostCard — paid listings', () => {
     expect(wrapper.find('marketplace-checkout-modal-stub').exists()).toBe(true)
   })
 })
+
+describe('CommunityPostCard — focus (asset modal)', () => {
+  const stubs = {
+    CommunityWidgetPreview: true,
+    CommunityReactionBar: true,
+    CommunityCommentThread: true
+  }
+
+  it('lets the widget stage flex-grow instead of capping preview height', async () => {
+    const wrapper = await mountSuspended(PostCard, {
+      props: {
+        post: post({
+          kind: 'widget',
+          body: '',
+          artifact: {
+            kind: 'widget',
+            title: 'Public Data Sources',
+            versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+            activeVersionId: 'v1'
+          }
+        }),
+        authorName: 'Alex',
+        variant: 'focus',
+        interactive: true
+      },
+      global: { stubs }
+    })
+
+    const root = wrapper.find('article')
+    expect(root.classes()).toContain('flex')
+    expect(root.classes()).toContain('h-full')
+
+    const preview = wrapper.find('community-widget-preview-stub')
+    expect(preview.exists()).toBe(true)
+    expect(preview.classes()).toContain('flex-1')
+    expect(preview.classes().some((c) => c.startsWith('h-[min('))).toBe(false)
+  })
+})

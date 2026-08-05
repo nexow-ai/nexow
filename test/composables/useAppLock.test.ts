@@ -59,6 +59,9 @@ vi.mock('~/composables/codegen/useApiKey', () => ({
 vi.mock('~/composables/connections/useConnections', () => ({
   useConnections: () => ({ reloadFromStorage: vi.fn(async () => {}) })
 }))
+vi.mock('~/composables/account/useAccounts', () => ({
+  useAccounts: () => ({ syncActiveSession: vi.fn(async () => {}) })
+}))
 
 type LockModule = typeof import('~/composables/account/useAppLock')
 type VaultModule = typeof import('~/utils/security/deviceVault')

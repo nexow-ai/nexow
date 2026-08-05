@@ -20,7 +20,8 @@ const items = computed(() => [
   { value: 'all' as const, label: t('community.filters.all'), icon: 'i-lucide-layout-list' },
   { value: 'image' as const, label: t('community.filters.images'), icon: 'i-lucide-image' },
   { value: 'video' as const, label: t('community.filters.videos'), icon: 'i-lucide-video' },
-  { value: 'widget' as const, label: t('community.filters.widgets'), icon: 'i-lucide-box' }
+  { value: 'widget' as const, label: t('community.filters.widgets'), icon: 'i-lucide-box' },
+  { value: 'reels' as const, label: t('community.filters.reels'), icon: 'i-lucide-clapperboard' }
 ])
 
 function isLinkOut(value: FeedView): boolean {

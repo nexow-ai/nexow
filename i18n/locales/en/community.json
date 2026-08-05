@@ -218,11 +218,16 @@
       "explore": "Explore",
       "images": "Images",
       "videos": "Videos",
-      "widgets": "Widgets"
+      "widgets": "Widgets",
+      "reels": "Reels"
     },
     "explore": {
       "resizeTile": "Resize tile",
-      "resizeTileHint": "Drag to resize. Tap or use arrow keys when against the edge."
+      "resizeTileHint": "Drag to resize. Tap or use arrow keys when against the edge.",
+      "backToGrid": "Back to grid",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "reelsEmpty": "Nothing to play yet — images, videos and widgets show up here."
     },
     "time": {
       "now": "now"

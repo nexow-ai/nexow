@@ -1,0 +1,383 @@
+<script setup lang="ts">
+// TikTok-style one-post-at-a-time viewer: a vertical scroll-snap stack, full-
+// bleed media, one post per screen. Scoped to posts that actually have
+// something to show full-bleed — images, videos, carousels (multi-image/video
+// posts) and widgets — text and link posts stay mosaic/list-only, they don't
+// carry visual content. A post with multiple media items gets its own
+// horizontal swipe-through carousel nested inside the vertical slide (dot
+// progress bar at top), independent of which post is active.
+//
+// An IntersectionObserver tracks which slide is on screen (`activeId`) so
+// exactly one video plays at a time (muted by default, browsers refuse
+// unmuted autoplay); within a slide, the carousel's own scroll position picks
+// which media index plays. A second observer on the trailing sentinel pages
+// the feed the same way ExploreGrid's own sentinel does. Comment taps and the
+// follow button bubble straight back to the host — this component holds no
+// opinion on desktop-modal vs. mobile-permalink.
+import { notify } from '~/utils/notify'
+import { publicPostUrl } from '~/utils/community/postUrl'
+import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
+import type { CommunityFeedItem } from '~/types/profileFeed'
+
+const props = defineProps<{
+  items: CommunityFeedItem[]
+  loading: boolean
+  loadingMore: boolean
+  done: boolean
+  emptyText: string
+}>()
+
+const emit = defineEmits<{
+  (e: 'load-more'): void
+  (e: 'follow', post: CommunityFeedItem): void
+  (e: 'open-post', post: CommunityFeedItem): void
+  (e: 'close'): void
+}>()
+
+const { t } = useI18n({ useScope: 'global' })
+const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
+
+/** Reels are a visual medium: only posts with media (single, or a carousel)
+ *  or a live widget preview belong here. */
+function isReelable(item: CommunityFeedItem): boolean {
+  return item.media.length > 0 || (item.kind === 'widget' && !!item.artifact)
+}
+const reelItems = computed(() => props.items.filter(isReelable))
+
+const scroller = useTemplateRef<HTMLElement>('scroller')
+const sentinel = useTemplateRef<HTMLElement>('sentinel')
+
+const activeId = ref<string | null>(null)
+const muted = ref(true)
+/** Current carousel media index per post (multi-media posts only). */
+const carouselIndex = new Map<string, number>()
+
+const slideEls = new Map<string, HTMLElement>()
+const videoEls = new Map<string, HTMLVideoElement>()
+const carouselScrollTimers = new Map<string, number>()
+let slideObserver: IntersectionObserver | null = null
+let sentinelObserver: IntersectionObserver | null = null
+
+function mediaKey(postId: string, index: number): string {
+  return `${postId}:${index}`
+}
+
+function setSlideRef(id: string, el: Element | null) {
+  if (el) {
+    slideEls.set(id, el as HTMLElement)
+    slideObserver?.observe(el)
+  } else {
+    slideEls.delete(id)
+  }
+}
+
+function setVideoRef(key: string, el: Element | null) {
+  if (el) videoEls.set(key, el as HTMLVideoElement)
+  else videoEls.delete(key)
+}
+
+function syncVideoPlayback() {
+  for (const [key, video] of videoEls) {
+    const sep = key.lastIndexOf(':')
+    const postId = key.slice(0, sep)
+    const index = Number(key.slice(sep + 1))
+    video.muted = muted.value
+    const shouldPlay = postId === activeId.value && index === (carouselIndex.get(postId) ?? 0)
+    if (shouldPlay) void video.play().catch(() => {})
+    else video.pause()
+  }
+}
+
+watch(activeId, syncVideoPlayback)
+watch(muted, syncVideoPlayback)
+
+function toggleMuted() {
+  muted.value = !muted.value
+}
+
+/** Debounced: only settle on a carousel index once the swipe/scroll stops. */
+function onCarouselScroll(postId: string, event: Event) {
+  const el = event.currentTarget as HTMLElement
+  const existing = carouselScrollTimers.get(postId)
+  if (existing) window.clearTimeout(existing)
+  carouselScrollTimers.set(postId, window.setTimeout(() => {
+    carouselScrollTimers.delete(postId)
+    const index = Math.round(el.scrollLeft / Math.max(1, el.clientWidth))
+    if (carouselIndex.get(postId) !== index) {
+      carouselIndex.set(postId, index)
+      syncVideoPlayback()
+    }
+  }, 100))
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    emit('close')
+    return
+  }
+  const forward = event.key === 'ArrowDown' || event.key === 'PageDown'
+  const backward = event.key === 'ArrowUp' || event.key === 'PageUp'
+  if (!forward && !backward) return
+  event.preventDefault()
+  const ids = reelItems.value.map((item) => item.id)
+  const index = activeId.value ? ids.indexOf(activeId.value) : 0
+  const nextId = ids[index + (forward ? 1 : -1)]
+  if (nextId) slideEls.get(nextId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  if (!scroller.value || typeof IntersectionObserver === 'undefined') return
+
+  slideObserver = new IntersectionObserver((entries) => {
+    const mostVisible = entries
+      .filter((entry) => entry.isIntersecting)
+      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
+    if (mostVisible) activeId.value = (mostVisible.target as HTMLElement).dataset.postId ?? null
+  }, { root: scroller.value, threshold: [0.6] })
+  for (const el of slideEls.values()) slideObserver.observe(el)
+
+  sentinelObserver = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting) && !props.loading && !props.loadingMore && !props.done) {
+      emit('load-more')
+    }
+  }, { root: scroller.value, rootMargin: '400px' })
+  watch(sentinel, (el, prev) => {
+    if (prev) sentinelObserver?.unobserve(prev)
+    if (el) sentinelObserver?.observe(el)
+  }, { immediate: true })
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  slideObserver?.disconnect()
+  sentinelObserver?.disconnect()
+  for (const timer of carouselScrollTimers.values()) window.clearTimeout(timer)
+  for (const video of videoEls.values()) video.pause()
+})
+
+function authorName(item: CommunityFeedItem): string {
+  return item.author_display_name || item.author_username || t('community.post.unnamed')
+}
+
+function excerpt(body: string | null): string {
+  return (body ?? '').replace(/\s+/g, ' ').trim()
+}
+
+function sharePayload(item: CommunityFeedItem) {
+  const body = item.body?.trim()
+  const title = t('community.share.postTitle', { name: authorName(item) })
+  return {
+    url: publicPostUrl(item.id),
+    text: body ? (body.length > 140 ? `${body.slice(0, 137)}…` : body) : title,
+    title
+  }
+}
+
+async function onLike(item: CommunityFeedItem) {
+  if (!interactions) return
+  const { error } = await interactions.toggleLike(item)
+  if (error && error !== 'notSignedIn') {
+    notify({ level: 'error', title: t('community.actions.likeFailed') })
+  }
+}
+</script>
+
+<template>
+  <div class="relative h-full w-full bg-black">
+    <button
+      type="button"
+      class="absolute left-2 top-2 z-20 flex size-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-black/60"
+      :aria-label="t('community.explore.backToGrid')"
+      @click="emit('close')"
+    >
+      <UIcon name="i-lucide-chevron-left" class="size-5" />
+    </button>
+    <button
+      v-if="reelItems.length"
+      type="button"
+      class="absolute right-2 top-2 z-20 flex size-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-black/60"
+      :aria-label="muted ? t('community.explore.unmute') : t('community.explore.mute')"
+      @click="toggleMuted"
+    >
+      <UIcon :name="muted ? 'i-lucide-volume-x' : 'i-lucide-volume-2'" class="size-5" />
+    </button>
+
+    <div v-if="loading && !reelItems.length" class="flex h-full items-center justify-center">
+      <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-white/60" />
+    </div>
+
+    <div v-else-if="!reelItems.length && done" class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
+      <UIcon name="i-lucide-video" class="size-8 text-white/40" />
+      <p class="text-sm text-white/70">{{ emptyText }}</p>
+    </div>
+
+    <div v-else ref="scroller" class="reels-scroller h-full w-full snap-y snap-mandatory overflow-y-scroll overscroll-y-contain">
+      <section
+        v-for="item in reelItems"
+        :key="item.id"
+        :ref="(el) => setSlideRef(item.id, el as Element | null)"
+        :data-post-id="item.id"
+        class="relative flex h-full w-full snap-start snap-always items-center justify-center"
+      >
+        <!-- Photo / video cover, or a horizontal carousel when there's more than one -->
+        <template v-if="item.media.length">
+          <div
+            v-if="item.media.length > 1"
+            class="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto"
+            @scroll="onCarouselScroll(item.id, $event)"
+          >
+            <div v-for="(m, mIndex) in item.media" :key="m.id" class="h-full w-full shrink-0 snap-start snap-always">
+              <img
+                v-if="m.media_type === 'image'"
+                :src="m.url"
+                :alt="excerpt(item.body) || authorName(item)"
+                class="h-full w-full object-cover"
+              >
+              <video
+                v-else
+                :ref="(el) => setVideoRef(mediaKey(item.id, mIndex), el as Element | null)"
+                :src="m.url"
+                class="h-full w-full bg-black object-cover"
+                :muted="muted"
+                loop
+                playsinline
+                preload="metadata"
+                @click="toggleMuted"
+              />
+            </div>
+          </div>
+          <template v-else>
+            <img
+              v-if="item.media[0]!.media_type === 'image'"
+              :src="item.media[0]!.url"
+              :alt="excerpt(item.body) || authorName(item)"
+              class="absolute inset-0 h-full w-full object-cover"
+            >
+            <video
+              v-else
+              :ref="(el) => setVideoRef(mediaKey(item.id, 0), el as Element | null)"
+              :src="item.media[0]!.url"
+              class="absolute inset-0 h-full w-full bg-black object-cover"
+              :muted="muted"
+              loop
+              playsinline
+              preload="metadata"
+              @click="toggleMuted"
+            />
+          </template>
+          <div v-if="item.media.length > 1" class="absolute inset-x-3 top-3 z-10 flex gap-1">
+            <span
+              v-for="(m, mIndex) in item.media"
+              :key="m.id"
+              class="h-0.5 flex-1 rounded-full bg-white/30"
+              :class="{ 'bg-white': mIndex === (carouselIndex.get(item.id) ?? 0) }"
+            />
+          </div>
+        </template>
+
+        <!-- Widget tile: live (non-interactive) preview, title banner up top
+             (the bottom is already the author/caption overlay). -->
+        <div v-else class="absolute inset-0">
+          <CommunityWidgetPreview :post-id="item.id" :artifact="item.artifact!" class="pointer-events-none h-full w-full" />
+          <div class="absolute inset-x-3 top-14 z-10 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 backdrop-blur-sm">
+            <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-white" />
+            <p class="truncate text-xs font-medium text-white">{{ item.artifact!.title }}</p>
+          </div>
+        </div>
+
+        <!-- Author + caption -->
+        <div class="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 pb-6 pr-20">
+          <div class="flex items-center gap-2">
+            <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName(item)" size="sm" />
+            <p class="min-w-0 flex-1 truncate text-sm font-semibold text-white">{{ authorName(item) }}</p>
+            <UButton
+              v-if="!item.following_author"
+              :label="t('community.actions.follow')"
+              color="primary"
+              variant="solid"
+              size="3xs"
+              @click="emit('follow', item)"
+            />
+          </div>
+          <p v-if="excerpt(item.body)" class="mt-1.5 line-clamp-2 text-sm text-white/90">
+            {{ excerpt(item.body) }}
+          </p>
+        </div>
+
+        <!-- Action rail -->
+        <div class="absolute bottom-24 right-2 z-10 flex flex-col items-center gap-4">
+          <button
+            v-if="interactions"
+            type="button"
+            class="reel-action reel-like flex flex-col items-center gap-1 text-white"
+            :class="{ 'is-liked': interactions.isLiked(item.id) }"
+            :aria-label="interactions.isLiked(item.id) ? t('community.actions.unlike') : t('community.actions.like')"
+            @click="onLike(item)"
+          >
+            <UIcon name="i-lucide-heart" class="reel-like-heart size-7 drop-shadow" />
+            <span class="text-xs font-medium tabular-nums drop-shadow">{{ item.like_count }}</span>
+          </button>
+          <button
+            type="button"
+            class="reel-action flex flex-col items-center gap-1 text-white"
+            :aria-label="t('account.profile.comment')"
+            @click="emit('open-post', item)"
+          >
+            <UIcon name="i-lucide-message-circle" class="size-7 drop-shadow" />
+            <span class="text-xs font-medium tabular-nums drop-shadow">{{ item.comment_count }}</span>
+          </button>
+          <CommunityShareMenu :url="sharePayload(item).url" :text="sharePayload(item).text" :title="sharePayload(item).title">
+            <button type="button" class="reel-action flex flex-col items-center gap-1 text-white" :aria-label="t('community.share.share')">
+              <UIcon name="i-lucide-share-2" class="size-7 drop-shadow" />
+            </button>
+          </CommunityShareMenu>
+        </div>
+      </section>
+
+      <div v-if="!reelItems.length" class="flex h-full items-center justify-center">
+        <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-white/60" />
+      </div>
+      <div ref="sentinel" class="h-px" />
+      <div v-if="loadingMore" class="flex h-24 items-center justify-center">
+        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-white/60" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.reels-scroller {
+  scrollbar-width: none;
+}
+
+.reels-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.reel-action {
+  transition: transform 140ms ease;
+}
+
+.reel-action:hover {
+  transform: scale(1.08);
+}
+
+.reel-action:active {
+  transform: scale(0.94);
+}
+
+.reel-like.is-liked .reel-like-heart {
+  color: var(--ui-error);
+  fill: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-action,
+  .reel-action:hover,
+  .reel-action:active {
+    transition: none;
+    transform: none;
+  }
+}
+</style>

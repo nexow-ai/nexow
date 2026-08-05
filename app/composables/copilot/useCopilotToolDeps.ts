@@ -165,12 +165,20 @@ export function useCopilotToolDeps() {
         dashboards.tidyLayout(d.id)
         const chat = useWidgetChat(() => created.id)
         // Name the box up front so it doesn't read "Untitled" while it builds.
+        // generateTitle is its own AI round trip (its own credit gate + Anthropic
+        // call) — started here ALONGSIDE chat.send below, not awaited in front of
+        // it, so the code stream's first line no longer waits on the name finishing
+        // first. Both are awaited together below: the widget's title still lands
+        // before createWidget returns (nothing downstream has to guess whether
+        // naming raced ahead of the caller reading `res.title`), but naming a slow
+        // widget no longer costs it a slower first line of code too.
         if (title) dashboards.updateWidget(d.id, created.id, { title })
-        else {
-          const auto = await chat.generateTitle(text).catch(() => '')
-          if (auto) dashboards.updateWidget(d.id, created.id, { title: auto })
-        }
-        const built = await chat.send(text)
+        const namePromise = title
+          ? Promise.resolve()
+          : chat.generateTitle(text)
+              .then((auto) => { if (auto) dashboards.updateWidget(d.id, created.id, { title: auto }) })
+              .catch(() => {})
+        const [built] = await Promise.all([chat.send(text), namePromise])
         if (!built?.builtVersion) {
           // Two very different outcomes reach here. The widget agent legitimately
           // replies with a CLARIFYING QUESTION instead of building (send() returns

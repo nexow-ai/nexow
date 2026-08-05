@@ -140,9 +140,23 @@ describe('useDock items and popup anchoring', () => {
     // Docked right: popup right edge tracks the dock's (1200 − 1188 = 12).
     expect(dock.popupRight(384)).toBe(12)
 
-    // Docked left: raw right inset would be 988, but a 384-wide popup clamps
-    // to 1200 − 384 − 12 so its left edge stays on-screen.
+    // Docked left: preferred left would be negative, so the card shifts right
+    // (right inset 1200 − 384 − 12) and stays fully on-screen.
     dock.setPos(0)
+    expect(dock.popupRight(384)).toBe(804)
+  })
+
+  it('shifts popups over the panel strip when the dock sits left of open panels', async () => {
+    // Push mode reserves the open panel strip; parking the pill at the left of
+    // that shortened travel puts a 384-wide popup past the left screen edge if
+    // it stayed right-aligned to the dock. popupRight must slide it right
+    // (over the panels) instead.
+    const dock = await mountDock(1200)
+    useCommunity().communityOpen.value = true
+    await nextTick()
+    dock.setPos(0)
+
+    expect(dock.dockRight.value - 384).toBeLessThan(12)
     expect(dock.popupRight(384)).toBe(804)
   })
 })

@@ -8,9 +8,7 @@
     "close": "Cerrar",
     "tabChat": "Chat",
     "tabHistory": "Historial",
-    "tabPrompts": "Prompts",
-    "tabPromptsComingSoon": "Los prompts guardados llegarán pronto",
-    "tabPromptsComingSoonDesc": "Guarda prompts reutilizables para widgets, datos y preguntas sobre tu panel.",
+    "tabSkills": "Habilidades",
     "clearChat": "Nuevo chat",
     "placeholder": "Pregúntale lo que quieras al Copilot…",
     "resizeComposer": "Redimensionar el campo de prompt",
@@ -76,6 +74,14 @@
       "close": "Cerrar {name}"
     },
     "historyEmpty": "Aún no hay conversaciones guardadas. Tus chats aparecerán aquí.",
+    "history": {
+      "stats": {
+        "chats": "Chats",
+        "messages": "Mensajes",
+        "tokens": "Tokens",
+        "messagesCount": "{count} mensaje | {count} mensajes"
+      }
+    },
     "deleteConversation": "Eliminar conversación",
     "running": "en curso",
     "rel": {
@@ -94,6 +100,28 @@
     "attachError": "No se pudo adjuntar {name}",
     "sendError": "No se pudo enviar al Copilot",
     "upload": "Subida",
-    "widget": "widget"
+    "widget": "widget",
+    "skills": {
+      "searchPlaceholder": "Buscar habilidades…",
+      "categoryAll": "Todas",
+      "category": {
+        "widgets": "Widgets",
+        "data": "Datos",
+        "markets": "Mercados",
+        "web": "Web",
+        "dashboard": "Panel"
+      },
+      "new": "Nueva habilidad",
+      "empty": "Ninguna habilidad coincide con tu búsqueda.",
+      "clearFilters": "Quitar filtros",
+      "deleteSkill": "Eliminar habilidad",
+      "form": {
+        "titlePlaceholder": "Título de la habilidad",
+        "descriptionPlaceholder": "Para qué sirve (opcional)",
+        "promptPlaceholder": "¿Qué debe hacer el Copilot?",
+        "save": "Guardar habilidad",
+        "cancel": "Cancelar"
+      }
+    }
   }
 }

@@ -10,6 +10,7 @@ import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPref
 import { COPILOT_MODELS, copilotContextLimit, copilotReasoningLevelLetter } from '~/copilot/copilotContract'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { takePendingSkillPrompt } from '~/composables/copilot/useCopilotSkills'
 
 const copilot = useCopilot()
 const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, sessionUsage } = copilot
@@ -253,6 +254,11 @@ onMounted(() => {
   clockTimer = setInterval(() => {
     now.value = Date.now()
   }, 1000)
+  // A skill picked from the Skills tab hands its prompt here — this tab remounts
+  // fresh every time copilotTab switches back to 'chat' (keyed Transition in
+  // CopilotPanel.vue), so reading it on mount is enough; no watcher needed.
+  const prefill = takePendingSkillPrompt()
+  if (prefill) input.value = prefill
 })
 
 onBeforeUnmount(() => {

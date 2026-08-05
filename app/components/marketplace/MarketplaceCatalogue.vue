@@ -446,11 +446,12 @@ const indexById = computed(() => new Map(rows.value.map((row, index) => [row.ass
  *  default its content earns. Always clamped to the columns that exist right now —
  *  a 3-wide card remembered on a wide panel must not overflow a narrow one. */
 function spanOf(assetId: string): TileSpan {
-  const row = rows.value.find((r) => r.assetId === assetId)
-  const fallback = row
+  const index = indexById.value.get(assetId)
+  const row = index !== undefined ? rows.value[index] : undefined
+  const fallback = row && index !== undefined
     ? defaultAssetSpan({
         kind: row.kind,
-        index: indexById.value.get(assetId) ?? 0,
+        index,
         hasPreview: !!widgetPreview(row),
         hasCover: row.cover?.type === 'image'
       })
@@ -704,6 +705,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
              its shape while it fills and nothing jumps when the real cards land. -->
         <div
           v-if="loading && !rows.length"
+          ref="grid"
           class="marketplace-grid grid gap-1.5 pb-2"
           :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
           role="status"

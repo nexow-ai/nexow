@@ -234,13 +234,11 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-dock-visible',
   'nexow-toolbar-hidden',
   'nexow-toolbar-tray-visible',
-  // The tray's ring position ({ edge, pos } — a fraction of the travel, so it means
-  // the same thing on any screen). The key was renamed '-offset' → '-pos' when the
-  // tray gained the four-edge ring, and only the device-local half of the inventory
-  // was updated: the replicated entry kept pointing at a key nothing writes any more,
-  // so the position quietly stopped following the account while the applier below
-  // still had a live re-apply hook for it. LEGACY '-offset' stays so old docs drain.
-  'nexow-toolbar-pos',
+  // The tray's ring POSITION (nexow-toolbar-pos: { edge, pos }) is deliberately
+  // device-local — a phone wants bottom, a desktop the panel border, and syncing
+  // that geometry yanks the smaller screen onto the larger one's layout. LEGACY
+  // '-offset' (pre-ring key) stays listed so old cloud docs still drain/tombstone;
+  // nothing writes it any more, and the inbound mirror ignores unknown settings.
   'nexow-toolbar-offset',
   'nexow-header-autohide',
   'nexow-resize-neighbors',

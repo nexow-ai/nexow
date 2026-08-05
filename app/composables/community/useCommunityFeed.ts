@@ -24,9 +24,10 @@ export type FeedScope = Exclude<FeedMode, 'marketplace'>
 /** Post-type filter for Discover / Following (Marketplace is widget-only). */
 export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
 
-/** What the filter bar selects: the server-backed filters plus the
- *  client-side Discover mosaic view (which browses the unfiltered feed). */
-export type FeedView = FeedFilter | 'explore'
+/** What the filter bar selects: the server-backed filters plus the two
+ *  client-side Discover views over the unfiltered feed — the mosaic
+ *  ('explore') and the one-post-at-a-time swipe viewer ('reels'). */
+export type FeedView = FeedFilter | 'explore' | 'reels'
 
 const PAGE_SIZE = 20
 

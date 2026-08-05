@@ -6,12 +6,13 @@
 // (View.vue) to switch this widget into the prompt composer, or writes a starter
 // code module straight onto THIS widget via the shared dashboards store — no new
 // widget is created, the one already on the canvas gets its first version.
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
-import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
+import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
 import { isDashboardImageFile } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
+import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
 
 const props = defineProps<{ widgetId: string; disabled?: boolean }>()
 
@@ -30,6 +31,10 @@ const { applyStarterCode } = useDashboards()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { uploadDashboardImage } = useDashboardImageUpload()
+const webAccess = useWebEmbedAccess()
+const requiredWebPlan = computed(() => webAccess.planName('insert'))
+const { library, loadLibrary } = useWidgetLibrary()
+const { thumbnailFor, loadThumbnails } = useWidgetThumbnails()
 
 // Only one starter action may run at a time (upload / embed submit); tiles
 // disable themselves meanwhile so a double click can't apply code twice.
@@ -105,6 +110,63 @@ function onCamera() {
   void runApply({ code: cameraWidgetCode(), prompt: 'Camera' })
 }
 
+// ---- Library tile: swaps the grid for a square, scrollable gallery of the
+// user's own saved widgets (most recent first — getLibrary() already sorts that
+// way) so picking one writes its code straight onto THIS widget, same as the
+// other starter tiles. The tile itself only appears once the library has at
+// least one applyable widget — so we hydrate on mount (same shared store as
+// LibraryPanel) instead of waiting for a click. Never opens the side panel. ----
+const showLibraryGrid = ref(false)
+const libraryLoading = ref(false)
+
+/** A library entry's active (or latest) version — the one to reapply. */
+function activeVersionOf(entry: LibraryEntry) {
+  return entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions[entry.versions.length - 1]
+}
+
+// Drafts (a conversation with no build yet) have no code to apply, so they're
+// filtered out — this gallery is "pick a widget", not "resume a chat".
+const libraryWidgets = computed(() => (
+  library.value
+    .filter((entry) => !isDraftEntry(entry) && !!activeVersionOf(entry)?.code)
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+))
+
+/** Hide "Load my Library" until there's something to load. */
+const hasLibraryWidgets = computed(() => libraryWidgets.value.length > 0)
+
+onMounted(() => {
+  libraryLoading.value = true
+  void loadLibrary()
+    .then(() => { void loadThumbnails() })
+    .finally(() => { libraryLoading.value = false })
+})
+
+async function openLibraryGrid() {
+  if (interactionsDisabled.value || !hasLibraryWidgets.value) return
+  showEmbedForm.value = false
+  showLibraryGrid.value = true
+  // Refresh in case the library changed since mount (save from another widget).
+  libraryLoading.value = true
+  try {
+    await loadLibrary()
+    void loadThumbnails()
+  } finally {
+    libraryLoading.value = false
+  }
+}
+
+function closeLibraryGrid() {
+  showLibraryGrid.value = false
+}
+
+async function onPickLibraryWidget(entry: LibraryEntry) {
+  if (interactionsDisabled.value) return
+  const version = activeVersionOf(entry)
+  if (!version?.code) return
+  await runApply({ code: version.code, prompt: version.prompt || entry.title, title: entry.title })
+}
+
 // ---- Embed tile: swaps the grid for a tiny inline URL form. ----
 const showEmbedForm = ref(false)
 const embedUrl = ref('')
@@ -113,6 +175,7 @@ const embedInputEl = ref<HTMLInputElement | null>(null)
 
 function openEmbedForm() {
   if (interactionsDisabled.value) return
+  showLibraryGrid.value = false
   showEmbedForm.value = true
   embedUrl.value = ''
   embedError.value = ''
@@ -125,19 +188,12 @@ function cancelEmbedForm() {
   embedError.value = ''
 }
 
-function parseEmbedUrl(raw: string): string | null {
-  const text = raw.trim()
-  if (!text) return null
-  try {
-    const url = new URL(text)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
-  } catch {
-    return null
-  }
-}
-
 async function confirmEmbedForm() {
   if (busy.value) return
+  if (!webAccess.canInsert.value) {
+    webAccess.promptUpgrade()
+    return
+  }
   const url = parseEmbedUrl(embedUrl.value)
   if (!url) {
     embedError.value = t('widget.emptyHeroEmbedInvalid')
@@ -228,7 +284,10 @@ const ctaGradient = {
 </script>
 
 <template>
-  <div class="empty-hero relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-x-hidden overflow-y-auto px-4 py-4 text-center">
+  <div
+    class="empty-hero relative flex h-full w-full flex-col items-center gap-3 overflow-x-hidden px-4 py-4 text-center"
+    :class="showLibraryGrid ? 'min-h-0 justify-start overflow-hidden' : 'justify-center overflow-y-auto'"
+  >
     <span
       v-for="(ball, index) in glowBalls"
       :key="index"
@@ -270,41 +329,129 @@ const ctaGradient = {
       @change="onFileSelected"
     >
 
-    <!-- Inline URL form: replaces the tile grid while embedding a link. -->
+    <!-- Inline URL form: replaces the tile grid while inserting a website. A free
+         account still gets this form (see the module doc for why) — what changes
+         is what's inside it: a field when they can use it, the plan when they
+         can't, always with a button that goes there. -->
     <div
       v-if="showEmbedForm"
       class="empty-hero-embed-form relative flex w-full max-w-[16rem] flex-col gap-1.5"
     >
-      <input
-        ref="embedInputEl"
-        v-model="embedUrl"
-        type="url"
-        inputmode="url"
-        autocomplete="off"
-        :placeholder="$t('widget.emptyHeroEmbedPlaceholder')"
-        :aria-label="$t('widget.emptyHeroEmbed')"
-        :disabled="busy"
-        class="w-full rounded-lg border border-default bg-elevated/40 px-2.5 py-1.5 text-xs text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        @keydown="onEmbedKeydown"
+      <template v-if="webAccess.canInsert.value">
+        <input
+          ref="embedInputEl"
+          v-model="embedUrl"
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          :placeholder="$t('widget.emptyHeroEmbedPlaceholder')"
+          :aria-label="$t('widget.emptyHeroEmbed')"
+          :disabled="busy"
+          class="w-full rounded-lg border border-default bg-elevated/40 px-2.5 py-1.5 text-xs text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          @keydown="onEmbedKeydown"
+        >
+        <p v-if="embedError" class="text-left text-[11px] text-error">{{ embedError }}</p>
+        <div class="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            class="rounded-full px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            :disabled="busy"
+            @click="cancelEmbedForm"
+          >
+            {{ $t('widget.emptyHeroEmbedCancel') }}
+          </button>
+          <button
+            type="button"
+            class="rounded-full bg-primary px-3 py-1 text-[11px] font-medium text-inverted transition-colors hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-50"
+            :disabled="busy"
+            @click="confirmEmbedForm"
+          >
+            {{ $t('widget.emptyHeroEmbedConfirm') }}
+          </button>
+        </div>
+      </template>
+
+      <!-- Locked: no field to fail on, just what it costs and a way there. -->
+      <div v-else class="flex flex-col items-center gap-2 py-1 text-center">
+        <ThemesTierMark tier="supporter" :size="22" />
+        <p class="text-xs font-semibold text-highlighted">
+          {{ $t('widget.emptyHeroEmbedLockedTitle', { tier: requiredWebPlan }) }}
+        </p>
+        <p class="max-w-[14rem] text-[11px] leading-relaxed text-muted">
+          {{ $t('widget.emptyHeroEmbedLockedBody') }}
+        </p>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            class="rounded-full px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            @click="cancelEmbedForm"
+          >
+            {{ $t('widget.emptyHeroEmbedCancel') }}
+          </button>
+          <button
+            type="button"
+            class="rounded-full bg-primary px-3 py-1 text-[11px] font-medium text-inverted transition-colors hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            @click="webAccess.promptUpgrade()"
+          >
+            {{ $t('widget.emptyHeroEmbedSeePlans') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Library gallery: replaces the tile grid with a square, scrollable
+         gallery of the user's own saved widgets — never opens the side panel,
+         stays inside this widget's box (scroll down for older widgets). The
+         scrollport is a wrapper around the grid so max-height never compresses
+         row heights into the stacked-sliver look. -->
+    <div
+      v-else-if="showLibraryGrid"
+      class="empty-hero-library relative flex min-h-0 w-full max-w-[20rem] flex-1 flex-col gap-1.5"
+    >
+      <button
+        type="button"
+        class="flex w-fit shrink-0 items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        @click="closeLibraryGrid"
       >
-      <p v-if="embedError" class="text-left text-[11px] text-error">{{ embedError }}</p>
-      <div class="flex items-center justify-end gap-1.5">
-        <button
-          type="button"
-          class="rounded-full px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :disabled="busy"
-          @click="cancelEmbedForm"
-        >
-          {{ $t('widget.emptyHeroEmbedCancel') }}
-        </button>
-        <button
-          type="button"
-          class="rounded-full bg-primary px-3 py-1 text-[11px] font-medium text-inverted transition-colors hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-50"
-          :disabled="busy"
-          @click="confirmEmbedForm"
-        >
-          {{ $t('widget.emptyHeroEmbedConfirm') }}
-        </button>
+        <UIcon name="i-lucide-arrow-left" class="size-3.5" />
+        {{ $t('widget.emptyHeroLibraryBack') }}
+      </button>
+
+      <div v-if="libraryLoading" class="grid grid-cols-3 gap-1">
+        <USkeleton v-for="n in 6" :key="n" class="aspect-square w-full rounded-lg" />
+      </div>
+
+      <div v-else-if="!libraryWidgets.length" class="flex flex-col items-center gap-2 px-4 py-6 text-center">
+        <UIcon name="i-lucide-library" class="size-5 text-dimmed" />
+        <p class="text-[11px] leading-relaxed text-muted">{{ $t('widget.emptyHeroLibraryEmpty') }}</p>
+      </div>
+
+      <div v-else class="empty-hero-library-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
+        <div class="empty-hero-library-grid grid grid-cols-3 content-start gap-1">
+          <button
+            v-for="entry in libraryWidgets"
+            :key="entry.id"
+            type="button"
+            :title="entry.title"
+            class="empty-hero-library-tile group relative aspect-square w-full min-w-0 overflow-hidden rounded-lg border border-default bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+            :disabled="interactionsDisabled"
+            @click="onPickLibraryWidget(entry)"
+          >
+            <img
+              v-if="thumbnailFor(entry.id)"
+              :src="thumbnailFor(entry.id)"
+              :alt="entry.title"
+              class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
+              loading="lazy"
+            >
+            <div v-else class="flex h-full w-full items-center justify-center">
+              <UIcon name="i-lucide-box" class="size-4 text-dimmed" />
+            </div>
+            <span class="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white">
+              {{ entry.title }}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -326,45 +473,56 @@ const ctaGradient = {
         <span class="empty-hero-cta-label">{{ $t('widget.emptyHeroCreate') }}</span>
       </button>
 
+      <button
+        v-if="hasLibraryWidgets"
+        type="button"
+        class="empty-hero-tile empty-hero-tile--secondary flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+        :disabled="interactionsDisabled"
+        @click="openLibraryGrid"
+      >
+        <UIcon name="i-lucide-library" class="size-4" />
+        <span>{{ $t('widget.emptyHeroLibrary') }}</span>
+      </button>
+
       <div class="grid grid-cols-2 gap-1.5">
         <button
           type="button"
-          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
           @click="onPhotoClick"
         >
-          <UIcon name="i-lucide-image" class="size-4 text-muted" />
-          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroPhoto') }}</span>
+          <UIcon name="i-lucide-image" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroPhoto') }}</span>
         </button>
 
         <button
           type="button"
-          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
           @click="onCamera"
         >
-          <UIcon name="i-lucide-camera" class="size-4 text-muted" />
-          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroCamera') }}</span>
+          <UIcon name="i-lucide-camera" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroCamera') }}</span>
         </button>
 
         <button
           type="button"
-          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
           @click="openEmbedForm"
         >
-          <UIcon name="i-lucide-link" class="size-4 text-muted" />
-          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroEmbed') }}</span>
+          <UIcon name="i-lucide-globe" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroEmbed') }}</span>
         </button>
 
         <button
           type="button"
-          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="disabled"
           @click="openMarketplace()"
         >
-          <UIcon name="i-lucide-store" class="size-4 text-muted" />
-          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroExisting') }}</span>
+          <UIcon name="i-lucide-store" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroExisting') }}</span>
         </button>
       </div>
     </div>
@@ -451,8 +609,15 @@ const ctaGradient = {
 }
 
 .empty-hero-tiles,
-.empty-hero-embed-form {
+.empty-hero-embed-form,
+.empty-hero-library {
   animation: copy-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+/* Keep square tiles from collapsing when the scrollport is height-constrained —
+   aspect-ratio alone can lose to grid row compression under max-height. */
+.empty-hero-library-tile {
+  aspect-ratio: 1 / 1;
 }
 
 @keyframes copy-in {
@@ -464,6 +629,24 @@ const ctaGradient = {
     opacity: 1;
     transform: none;
   }
+}
+
+/* Secondary tiles sit over the drifting glow balls — a solid elevated fill,
+   accented border, and highlighted ink keep them readable without competing
+   with the gradient CTA above. */
+.empty-hero-tile--secondary {
+  border-color: var(--ui-border-accented);
+  background-color: color-mix(in oklch, var(--ui-bg-elevated) 82%, transparent);
+  color: var(--ui-text-highlighted);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.empty-hero-tile--secondary:not(:disabled):hover,
+.empty-hero-tile--secondary:not(:disabled):focus-visible {
+  border-color: color-mix(in oklch, var(--ui-primary) 45%, var(--ui-border-accented));
+  background-color: var(--ui-bg-elevated);
 }
 
 .empty-hero-tile--cta-live {
@@ -499,6 +682,7 @@ const ctaGradient = {
   .empty-hero-copy p,
   .empty-hero-tiles,
   .empty-hero-embed-form,
+  .empty-hero-library,
   .empty-hero-glow {
     animation: none !important;
   }

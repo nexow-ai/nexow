@@ -45,7 +45,7 @@ import { setBootState } from '~/composables/account/useAppBoot'
 import { signOutAndClean } from '~/accounts/logout'
 import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
 import { cancelWorkspacesPersist, createDefaultState } from '~/composables/widgets/useDashboards'
-import { sealSecret, openSecret } from '~/utils/security/deviceVault'
+import { sealSecret, openSecret, VaultLockedError } from '~/utils/security/deviceVault'
 import type { SessionTokens } from '~/composables/account/useAuth'
 import {
   listAccounts,
@@ -259,6 +259,10 @@ async function sealSession(userId: string, tokens: SessionTokens): Promise<void>
   try {
     await setSealedSession(userId, await sealSecret(JSON.stringify(tokens)))
   } catch (e) {
+    // Expected while App Lock holds the vault — writers fail fast by design
+    // (see deviceVault). The live Supabase session is fine; rehydrateAfterUnlock
+    // re-seals via syncActiveSession once the PIN lands.
+    if (e instanceof VaultLockedError) return
     console.warn('[nexow] could not persist session for account switching', e)
   }
 }

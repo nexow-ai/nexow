@@ -39,7 +39,7 @@ export type LayoutStyle = 'auto' | 'grid' | 'focus' | 'columns' | 'rows'
 
 /** Catalogue for the toolbar menu: order, i18n leaf key and icon per style. */
 export const LAYOUT_STYLES: { style: LayoutStyle; labelKey: string; icon: string }[] = [
-  { style: 'auto', labelKey: 'auto', icon: 'i-lucide-wand-sparkles' },
+  { style: 'auto', labelKey: 'auto', icon: 'i-lucide-layout-dashboard' },
   { style: 'grid', labelKey: 'grid', icon: 'i-lucide-grid-2x2' },
   { style: 'focus', labelKey: 'focus', icon: 'i-lucide-panel-left' },
   { style: 'columns', labelKey: 'columns', icon: 'i-lucide-columns-3' },

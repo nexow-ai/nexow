@@ -218,11 +218,16 @@
       "explore": "Explorar",
       "images": "Imágenes",
       "videos": "Vídeos",
-      "widgets": "Widgets"
+      "widgets": "Widgets",
+      "reels": "Reels"
     },
     "explore": {
       "resizeTile": "Cambiar tamaño",
-      "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde."
+      "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde.",
+      "backToGrid": "Volver a la cuadrícula",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido",
+      "reelsEmpty": "Nada que reproducir todavía: aquí aparecerán imágenes, vídeos y widgets."
     },
     "time": {
       "now": "ahora"

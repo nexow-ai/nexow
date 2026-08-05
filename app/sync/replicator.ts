@@ -195,6 +195,10 @@ function writeSettingsMirror(): void {
   if (typeof localStorage === 'undefined') return
   const cloudKeys = new Map<string, string>()
   for (const [key, doc] of cacheEntries<{ v?: unknown }>('settings')) {
+    // Only durable inventory keys — leftover cloud rows for keys that left the
+    // inventory (e.g. nexow-toolbar-pos, now device-local) must not clobber the
+    // device's own value. Unknown future keys stay inert until this build knows them.
+    if (!isSettingsDocKey(key)) continue
     if (typeof doc?.v === 'string') cloudKeys.set(key, doc.v)
   }
   withMirrorSuppressed(() => {
@@ -415,7 +419,10 @@ export function applyRemoteRows(rows: DocRow[]): void {
   const settingsKeys = touched.get('settings')
   if (settingsKeys?.length) {
     writeSettingsMirror()
-    _settingsApplier?.(settingsKeys)
+    // Only ping stores for keys still in the inventory — a leftover cloud row for a
+    // now-device-local key (toolbar tray position) must not look like a live apply.
+    const durable = settingsKeys.filter(isSettingsDocKey)
+    if (durable.length) _settingsApplier?.(durable)
   }
 
   // A widget is replicated as a head + per-version + per-message docs, but every consumer

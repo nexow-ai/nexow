@@ -27,10 +27,13 @@ describe('useToolbar', () => {
       useToolbar().hidden.value = {}
     })
 
-    it('shows every action on a fresh install', () => {
+    it('shows every default-visible action on a fresh install', () => {
       const { visibleActions, isVisible } = useToolbar()
-      expect(visibleActions.value).toHaveLength(TOOLBAR_ACTIONS.length)
-      for (const a of TOOLBAR_ACTIONS) expect(isVisible(a.id)).toBe(true)
+      // cloud-sync starts hidden; everything else is on.
+      const defaults = TOOLBAR_ACTIONS.filter(a => a.id !== 'cloud-sync')
+      expect(visibleActions.value.map(a => a.id)).toEqual(defaults.map(a => a.id))
+      for (const a of defaults) expect(isVisible(a.id)).toBe(true)
+      expect(isVisible('cloud-sync')).toBe(false)
     })
 
     it('keeps visible actions in catalogue order after a hide', () => {
@@ -38,7 +41,7 @@ describe('useToolbar', () => {
       toggle('undo')
 
       expect(visibleActions.value.map(a => a.id)).toEqual(
-        TOOLBAR_ACTIONS.filter(a => a.id !== 'undo').map(a => a.id)
+        TOOLBAR_ACTIONS.filter(a => a.id !== 'undo' && a.id !== 'cloud-sync').map(a => a.id)
       )
     })
 
@@ -68,11 +71,13 @@ describe('useToolbar', () => {
 
     // The watch is deep, but the composable still REPLACES the object on every
     // toggle — mutating a key in place would leave `delete`d entries in the JSON.
+    // cloud-sync is default-hidden: the flip key means "show it", not "hide it".
     it('writes the hidden set back to localStorage', async () => {
-      const { toggle } = useToolbar()
+      const { toggle, isVisible } = useToolbar()
       toggle('cloud-sync')
       await nextTick()
 
+      expect(isVisible('cloud-sync')).toBe(true)
       expect(JSON.parse(localStorage.getItem('nexow-toolbar-hidden')!)).toEqual({ 'cloud-sync': true })
     })
 

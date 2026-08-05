@@ -22,7 +22,7 @@ describe('CommunityFeedFilters', () => {
   it('renders every view in order, translated', async () => {
     const wrapper = await mount('all')
     expect(wrapper.findAll('button').map((b) => b.text()))
-      .toEqual(['Discover', 'All', 'Images', 'Videos', 'Widgets'])
+      .toEqual(['Discover', 'All', 'Images', 'Videos', 'Widgets', 'Reels'])
   })
 
   it('marks only the selected view as pressed', async () => {

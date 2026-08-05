@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Post-in-a-popup: fetch one post through the viewer's own session (RLS decides
-// visibility — restricted posts resolve for allowed viewers) and render the full
-// interactive card: media, live widget, reactions with likers, comments. Used by
-// the You-tab inbox ("Open post") and the activity tiles' quoted posts, so
+// visibility — restricted posts resolve for allowed viewers) and render it in
+// the asset-first CommunityPostAssetModal (widget/media fills the stage). Used
+// by the You-tab inbox ("Open post") and the activity tiles' quoted posts, so
 // neither has to leave its surface for the /p/<id> page.
 import {
   PROFILE_POST_INTERACTIONS_KEY,
@@ -58,38 +58,25 @@ const authorName = computed(() =>
 // lightbox is teleported outside the dialog, so its backdrop clicks would
 // otherwise register as outside-presses and close both layers at once.
 const lightboxDepth = useMediaLightboxDepth()
+
+const open = computed({
+  get: () => !!postId.value,
+  set: (value: boolean) => { if (!value) postId.value = null }
+})
 </script>
 
 <template>
-  <UiModal
-    :open="!!postId"
-    :ui="{ content: 'sm:max-w-2xl' }"
+  <CommunityPostAssetModal
+    v-model:open="open"
+    :post="post"
+    :author-name="authorName"
+    :author-username="author?.username"
+    :author-avatar="author?.avatar_url"
+    :author-country-code="author?.show_country_on_posts ? author?.country_code : null"
+    :author-accent-color="author?.show_accent_on_posts ? author?.accent_color : null"
+    :author-profile-theme="author?.profile_theme"
     :dismissible="lightboxDepth === 0"
-    @update:open="(value: boolean) => { if (!value) postId = null }"
-  >
-    <template #body>
-      <div v-if="loading && !post" class="flex justify-center py-10">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
-      </div>
-      <CommunityPostCard
-        v-else-if="post"
-        :key="post.id"
-        :post="post"
-        :author-name="authorName"
-        :author-username="author?.username"
-        :author-avatar="author?.avatar_url"
-        :author-country-code="author?.show_country_on_posts ? author?.country_code : null"
-        :author-accent-color="author?.show_accent_on_posts ? author?.accent_color : null"
-        :author-profile-theme="author?.profile_theme"
-        variant="card"
-        time-format="relative"
-        interactive
-        @delete="postId = null"
-      />
-      <div v-else-if="!loading" class="flex flex-col items-center gap-2 py-10 text-center">
-        <UIcon name="i-lucide-message-circle-off" class="size-6 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('community.postPage.notFound') }}</p>
-      </div>
-    </template>
-  </UiModal>
+    :loading="loading"
+    @delete="postId = null"
+  />
 </template>
