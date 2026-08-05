@@ -181,228 +181,228 @@ function linkTile(item: CommunityFeedItem) {
 <template>
   <!-- Mosaic -->
   <div class="explore-scroller h-full overflow-y-auto" data-explore-scroller>
-      <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
-        <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
-      </div>
+    <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
+      <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
+    </div>
 
-      <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
-        <UIcon name="i-lucide-layout-grid" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ emptyText }}</p>
-      </div>
+    <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
+      <UIcon name="i-lucide-layout-grid" class="size-8 text-dimmed" />
+      <p class="text-sm text-muted">{{ emptyText }}</p>
+    </div>
 
-      <template v-else>
-        <div class="explore-grid grid grid-cols-3 gap-0.5 p-0.5 [grid-auto-flow:dense]">
-          <a
-            v-for="(item, index) in items"
-            :key="item.id"
-            :href="publicPostPath(item.id)"
-            class="group relative block overflow-hidden rounded-sm bg-elevated/40"
-            :class="tileClass(item)"
-            @click="onTileClick($event, item)"
+    <template v-else>
+      <div class="explore-grid grid grid-cols-3 gap-0.5 p-0.5 [grid-auto-flow:dense]">
+        <a
+          v-for="(item, index) in items"
+          :key="item.id"
+          :href="publicPostPath(item.id)"
+          class="group relative block overflow-hidden rounded-sm bg-elevated/40"
+          :class="tileClass(item)"
+          @click="onTileClick($event, item)"
+        >
+          <!-- Photo / video cover -->
+          <template v-if="cover(item)">
+            <img
+              v-if="cover(item)!.media_type === 'image'"
+              :src="cover(item)!.url"
+              :alt="excerpt(item.body) || authorName(item)"
+              class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              loading="lazy"
+            >
+            <video
+              v-else
+              :src="cover(item)!.url"
+              class="h-full w-full bg-black object-cover"
+              muted
+              playsinline
+              preload="metadata"
+            />
+            <UIcon
+              v-if="cover(item)!.media_type === 'video'"
+              name="i-lucide-play"
+              class="absolute right-1.5 top-1.5 size-4 text-white drop-shadow"
+            />
+            <UIcon
+              v-else-if="item.media.length > 1"
+              name="i-lucide-copy"
+              class="absolute right-1.5 top-1.5 size-3.5 text-white drop-shadow"
+            />
+          </template>
+
+          <!-- Widget tile: live (non-interactive) preview, title banner on top -->
+          <div
+            v-else-if="item.kind === 'widget' && item.artifact"
+            class="relative h-full w-full"
           >
-            <!-- Photo / video cover -->
-            <template v-if="cover(item)">
+            <CommunityWidgetPreview
+              :post-id="item.id"
+              :artifact="item.artifact"
+              class="pointer-events-none h-full w-full"
+            />
+            <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
+              <UIcon name="i-lucide-box" class="size-3 shrink-0 text-white drop-shadow" />
+              <p class="truncate text-[10px] font-medium text-white drop-shadow">{{ item.artifact.title }}</p>
+              <p v-if="item.install_count" class="ml-auto shrink-0 text-[10px] tabular-nums text-white/80 drop-shadow">
+                {{ t('community.artifact.installs', { n: item.install_count }) }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Link tile: the unfurled page as the visual — thumbnail cover with a
+               title banner, or a card-styled tile when the page had no image. -->
+          <template v-else-if="linkTile(item)">
+            <div v-if="linkTile(item)!.thumbnailUrl" class="relative h-full w-full">
               <img
-                v-if="cover(item)!.media_type === 'image'"
-                :src="cover(item)!.url"
-                :alt="excerpt(item.body) || authorName(item)"
+                :src="linkTile(item)!.thumbnailUrl"
+                :alt="linkTile(item)!.title ?? ''"
                 class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 loading="lazy"
+                referrerpolicy="no-referrer"
               >
-              <video
-                v-else
-                :src="cover(item)!.url"
-                class="h-full w-full bg-black object-cover"
-                muted
-                playsinline
-                preload="metadata"
-              />
-              <UIcon
-                v-if="cover(item)!.media_type === 'video'"
-                name="i-lucide-play"
-                class="absolute right-1.5 top-1.5 size-4 text-white drop-shadow"
-              />
-              <UIcon
-                v-else-if="item.media.length > 1"
-                name="i-lucide-copy"
-                class="absolute right-1.5 top-1.5 size-3.5 text-white drop-shadow"
-              />
-            </template>
-
-            <!-- Widget tile: live (non-interactive) preview, title banner on top -->
-            <div
-              v-else-if="item.kind === 'widget' && item.artifact"
-              class="relative h-full w-full"
-            >
-              <CommunityWidgetPreview
-                :post-id="item.id"
-                :artifact="item.artifact"
-                class="pointer-events-none h-full w-full"
-              />
               <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
-                <UIcon name="i-lucide-box" class="size-3 shrink-0 text-white drop-shadow" />
-                <p class="truncate text-[10px] font-medium text-white drop-shadow">{{ item.artifact.title }}</p>
-                <p v-if="item.install_count" class="ml-auto shrink-0 text-[10px] tabular-nums text-white/80 drop-shadow">
-                  {{ t('community.artifact.installs', { n: item.install_count }) }}
-                </p>
-              </div>
-            </div>
-
-            <!-- Link tile: the unfurled page as the visual — thumbnail cover with a
-                 title banner, or a card-styled tile when the page had no image. -->
-            <template v-else-if="linkTile(item)">
-              <div v-if="linkTile(item)!.thumbnailUrl" class="relative h-full w-full">
-                <img
-                  :src="linkTile(item)!.thumbnailUrl"
-                  :alt="linkTile(item)!.title ?? ''"
-                  class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  loading="lazy"
-                  referrerpolicy="no-referrer"
-                >
-                <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
-                  <CommunityLinkProviderLogo
-                    :provider="linkTile(item)!.provider"
-                    :icon-url="linkTile(item)!.iconUrl"
-                    size="xs"
-                    tone="light"
-                    class="drop-shadow"
-                  />
-                  <p class="truncate text-[10px] font-medium text-white drop-shadow">
-                    {{ linkTile(item)!.title || linkArtifactDomain(linkTile(item)!) }}
-                  </p>
-                </div>
-              </div>
-              <div
-                v-else
-                class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
-                :class="isLarge(item) ? 'p-5' : 'p-3'"
-              >
                 <CommunityLinkProviderLogo
                   :provider="linkTile(item)!.provider"
                   :icon-url="linkTile(item)!.iconUrl"
-                  :size="isLarge(item) ? 'lg' : 'sm'"
-                  class="mb-1.5 text-primary/60"
+                  size="xs"
+                  tone="light"
+                  class="drop-shadow"
                 />
-                <p
-                  class="min-h-0 flex-1 overflow-hidden break-all font-medium text-highlighted"
-                  :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
-                >{{ linkTile(item)!.title || linkTile(item)!.url }}</p>
-                <p class="truncate text-[10px] font-medium text-muted">{{ linkTile(item)!.siteName || linkArtifactDomain(linkTile(item)!) }}</p>
+                <p class="truncate text-[10px] font-medium text-white drop-shadow">
+                  {{ linkTile(item)!.title || linkArtifactDomain(linkTile(item)!) }}
+                </p>
               </div>
-            </template>
-
-            <!-- Text tile: quote card -->
+            </div>
             <div
               v-else
               class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
               :class="isLarge(item) ? 'p-5' : 'p-3'"
             >
-              <UIcon
-                name="i-lucide-quote"
-                class="mb-1.5 shrink-0 text-primary/60"
-                :class="isLarge(item) ? 'size-5' : 'size-3.5'"
+              <CommunityLinkProviderLogo
+                :provider="linkTile(item)!.provider"
+                :icon-url="linkTile(item)!.iconUrl"
+                :size="isLarge(item) ? 'lg' : 'sm'"
+                class="mb-1.5 text-primary/60"
               />
               <p
-                class="min-h-0 flex-1 overflow-hidden font-medium text-highlighted"
+                class="min-h-0 flex-1 overflow-hidden break-all font-medium text-highlighted"
                 :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
-              >{{ excerpt(item.body) }}</p>
-              <div class="mt-2 flex min-w-0 items-center gap-1.5">
-                <UAvatar
-                  :src="item.author_avatar_url ?? undefined"
-                  :alt="authorName(item)"
-                  size="3xs"
-                />
-                <p class="truncate text-[10px] font-medium text-muted">{{ authorName(item) }}</p>
-              </div>
+              >{{ linkTile(item)!.title || linkTile(item)!.url }}</p>
+              <p class="truncate text-[10px] font-medium text-muted">{{ linkTile(item)!.siteName || linkArtifactDomain(linkTile(item)!) }}</p>
             </div>
+          </template>
 
-            <!-- Hover/focus overlay: live quick actions (like / comment / react) -->
-            <div
-              class="absolute inset-0 flex items-center justify-center gap-1 bg-black/45 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
-              :class="resizing?.id === item.id ? '!opacity-0' : ''"
-            >
-              <template v-if="interactions">
-                <button
-                  type="button"
-                  class="tile-action tile-like flex items-center gap-1 rounded-full px-2 py-1.5 text-xs font-semibold text-white"
-                  :class="{ 'is-liked': interactions.isLiked(item.id), 'tile-like--pop': likePop === item.id }"
-                  :aria-label="interactions.isLiked(item.id) ? t('community.actions.unlike') : t('community.actions.like')"
-                  @click.stop.prevent="onTileLike(item)"
-                >
-                  <UIcon name="i-lucide-heart" class="tile-like-heart size-3.5" />
-                  <span class="tabular-nums">{{ item.like_count }}</span>
-                </button>
-                <button
-                  type="button"
-                  class="tile-action flex items-center gap-1 rounded-full px-2 py-1.5 text-xs font-semibold text-white"
-                  :aria-label="t('account.profile.comment')"
-                  @click.stop.prevent="openPost(item)"
-                >
-                  <UIcon name="i-lucide-message-circle" class="size-3.5" />
-                  <span class="tabular-nums">{{ item.comment_count }}</span>
-                </button>
-                <UPopover
-                  :open="reactionPickerFor === item.id"
-                  :content="{ side: 'top', align: 'center' }"
-                  @update:open="reactionPickerFor = $event ? item.id : null"
-                >
-                  <button
-                    type="button"
-                    class="tile-action flex items-center rounded-full px-2 py-1.5 text-xs font-semibold text-white"
-                    :aria-label="t('account.profile.react')"
-                    @click.stop.prevent
-                  >
-                    <UIcon name="i-lucide-smile-plus" class="size-3.5" />
-                  </button>
-                  <template #content>
-                    <div class="flex gap-0.5 p-1">
-                      <button
-                        v-for="emoji in PROFILE_REACTION_EMOJIS"
-                        :key="emoji"
-                        type="button"
-                        class="flex size-8 items-center justify-center rounded-md text-lg transition-colors hover:bg-elevated"
-                        :class="interactions.hasViewerReaction(item.id, emoji) ? 'bg-primary/15 ring-1 ring-primary/30' : ''"
-                        :aria-label="t('account.profile.reactWith', { emoji })"
-                        @click="onTileReaction(item, emoji); reactionPickerFor = null"
-                      >
-                        {{ emoji }}
-                      </button>
-                    </div>
-                  </template>
-                </UPopover>
-              </template>
-              <template v-else>
-                <span class="flex items-center gap-1 text-xs font-semibold text-white">
-                  <UIcon name="i-lucide-heart" class="size-3.5" />
-                  <span class="tabular-nums">{{ item.like_count }}</span>
-                </span>
-                <span class="flex items-center gap-1 text-xs font-semibold text-white">
-                  <UIcon name="i-lucide-message-circle" class="size-3.5" />
-                  <span class="tabular-nums">{{ item.comment_count }}</span>
-                </span>
-              </template>
-            </div>
-
-            <!-- Sizing grip: drag to snap the tile anywhere between 1×1 and 3×3,
-                 tap to cycle small → medium → large, arrow keys to nudge an axis
-                 (the only options that work for a tile against the panel edge). -->
-            <CommunityTileResizeGrip
-              class="absolute bottom-1 right-1 z-10 opacity-80 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-              @resize-start="resize.start(item.id, $event)"
-              @resize="resize.move($event)"
-              @resize-end="resize.end(item.id, $event)"
-              @tap="resize.cycle(item.id)"
-              @step="resize.step(item.id, $event)"
+          <!-- Text tile: quote card -->
+          <div
+            v-else
+            class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
+            :class="isLarge(item) ? 'p-5' : 'p-3'"
+          >
+            <UIcon
+              name="i-lucide-quote"
+              class="mb-1.5 shrink-0 text-primary/60"
+              :class="isLarge(item) ? 'size-5' : 'size-3.5'"
             />
-          </a>
-        </div>
+            <p
+              class="min-h-0 flex-1 overflow-hidden font-medium text-highlighted"
+              :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
+            >{{ excerpt(item.body) }}</p>
+            <div class="mt-2 flex min-w-0 items-center gap-1.5">
+              <UAvatar
+                :src="item.author_avatar_url ?? undefined"
+                :alt="authorName(item)"
+                size="3xs"
+              />
+              <p class="truncate text-[10px] font-medium text-muted">{{ authorName(item) }}</p>
+            </div>
+          </div>
 
-        <div ref="sentinel" class="h-px" />
-        <div v-if="loadingMore" class="flex justify-center py-4">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
-        </div>
-        <p v-else-if="done" class="py-4 text-center text-[11px] text-dimmed">{{ $t('community.feed.end') }}</p>
-      </template>
+          <!-- Hover/focus overlay: live quick actions (like / comment / react) -->
+          <div
+            class="absolute inset-0 flex items-center justify-center gap-1 bg-black/45 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+            :class="resizing?.id === item.id ? '!opacity-0' : ''"
+          >
+            <template v-if="interactions">
+              <button
+                type="button"
+                class="tile-action tile-like flex items-center gap-1 rounded-full px-2 py-1.5 text-xs font-semibold text-white"
+                :class="{ 'is-liked': interactions.isLiked(item.id), 'tile-like--pop': likePop === item.id }"
+                :aria-label="interactions.isLiked(item.id) ? t('community.actions.unlike') : t('community.actions.like')"
+                @click.stop.prevent="onTileLike(item)"
+              >
+                <UIcon name="i-lucide-heart" class="tile-like-heart size-3.5" />
+                <span class="tabular-nums">{{ item.like_count }}</span>
+              </button>
+              <button
+                type="button"
+                class="tile-action flex items-center gap-1 rounded-full px-2 py-1.5 text-xs font-semibold text-white"
+                :aria-label="t('account.profile.comment')"
+                @click.stop.prevent="openPost(item)"
+              >
+                <UIcon name="i-lucide-message-circle" class="size-3.5" />
+                <span class="tabular-nums">{{ item.comment_count }}</span>
+              </button>
+              <UPopover
+                :open="reactionPickerFor === item.id"
+                :content="{ side: 'top', align: 'center' }"
+                @update:open="reactionPickerFor = $event ? item.id : null"
+              >
+                <button
+                  type="button"
+                  class="tile-action flex items-center rounded-full px-2 py-1.5 text-xs font-semibold text-white"
+                  :aria-label="t('account.profile.react')"
+                  @click.stop.prevent
+                >
+                  <UIcon name="i-lucide-smile-plus" class="size-3.5" />
+                </button>
+                <template #content>
+                  <div class="flex gap-0.5 p-1">
+                    <button
+                      v-for="emoji in PROFILE_REACTION_EMOJIS"
+                      :key="emoji"
+                      type="button"
+                      class="flex size-8 items-center justify-center rounded-md text-lg transition-colors hover:bg-elevated"
+                      :class="interactions.hasViewerReaction(item.id, emoji) ? 'bg-primary/15 ring-1 ring-primary/30' : ''"
+                      :aria-label="t('account.profile.reactWith', { emoji })"
+                      @click="onTileReaction(item, emoji); reactionPickerFor = null"
+                    >
+                      {{ emoji }}
+                    </button>
+                  </div>
+                </template>
+              </UPopover>
+            </template>
+            <template v-else>
+              <span class="flex items-center gap-1 text-xs font-semibold text-white">
+                <UIcon name="i-lucide-heart" class="size-3.5" />
+                <span class="tabular-nums">{{ item.like_count }}</span>
+              </span>
+              <span class="flex items-center gap-1 text-xs font-semibold text-white">
+                <UIcon name="i-lucide-message-circle" class="size-3.5" />
+                <span class="tabular-nums">{{ item.comment_count }}</span>
+              </span>
+            </template>
+          </div>
+
+          <!-- Sizing grip: drag to snap the tile anywhere between 1×1 and 3×3,
+               tap to cycle small → medium → large, arrow keys to nudge an axis
+               (the only options that work for a tile against the panel edge). -->
+          <CommunityTileResizeGrip
+            class="absolute bottom-1 right-1 z-10 opacity-80 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+            @resize-start="resize.start(item.id, $event)"
+            @resize="resize.move($event)"
+            @resize-end="resize.end(item.id, $event)"
+            @tap="resize.cycle(item.id)"
+            @step="resize.step(item.id, $event)"
+          />
+        </a>
+      </div>
+
+      <div ref="sentinel" class="h-px" />
+      <div v-if="loadingMore" class="flex justify-center py-4">
+        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+      </div>
+      <p v-else-if="done" class="py-4 text-center text-[11px] text-dimmed">{{ $t('community.feed.end') }}</p>
+    </template>
   </div>
 
   <!-- Desktop: asset-first modal — widget/media fills the stage. Mobile opens
