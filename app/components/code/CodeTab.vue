@@ -50,7 +50,7 @@ const starterDoc = computed(() =>
     <div v-if="generating" class="min-h-0 flex-1 overflow-auto">
       <CodeBlock :code="streamedCode || $t('widget.generatingComment')" />
     </div>
-    <CodeEditor
+    <LazyCodeEditor
       v-else
       :model-value="modelValue"
       :initial-doc="starterDoc"
