@@ -19,6 +19,7 @@ import { useDock, useDockVisibility } from '~/composables/ui-chrome/useDock'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 import { useWorkspaceRail } from '~/composables/ui-chrome/useWorkspaceRail'
 import { useToolbarPosition } from '~/composables/ui-chrome/useToolbarPosition'
+import { isSettingsDocKey } from '~/sync/docTypes'
 
 let clock = 0
 
@@ -94,13 +95,22 @@ describe('a peer\'s chrome preference takes effect live', () => {
     expect(rail.railAutoHide.value).toBe(true)
   })
 
-  it('applies the toolbar tray position — the key the inventory used to miss', () => {
+  it('leaves the toolbar tray position alone — it is device-local geometry', () => {
     const tray = useToolbarPosition()
+    // Seed a device-local spot a peer must not yank.
+    tray.edge.value = 'right'
+    tray.pos.value = 0.5
+    localStorage.setItem('nexow-toolbar-pos', JSON.stringify({ edge: 'right', pos: 0.5 }))
 
+    expect(isSettingsDocKey('nexow-toolbar-pos')).toBe(false)
     applyRemoteRows([settingsRow('nexow-toolbar-pos', JSON.stringify({ edge: 'bottom', pos: 0.2 }))])
 
-    expect(tray.edge.value).toBe('bottom')
-    expect(tray.pos.value).toBeCloseTo(0.2)
+    expect(tray.edge.value).toBe('right')
+    expect(tray.pos.value).toBeCloseTo(0.5)
+    expect(JSON.parse(localStorage.getItem('nexow-toolbar-pos') ?? '{}')).toEqual({
+      edge: 'right',
+      pos: 0.5
+    })
   })
 
   it('leaves the dock alone when the batch carries no dock key', () => {

@@ -36,7 +36,6 @@ import {
   reloadPersistedBooleanState,
   reloadPersistedStringState
 } from '~/composables/ui-chrome/usePersistedState'
-import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { reloadWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
