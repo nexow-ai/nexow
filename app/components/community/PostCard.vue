@@ -6,6 +6,8 @@
 //   - Profile pages (/<username>, in-app profile tab): variant="card", absolute
 //     time, owner controls (pin/delete) behind `editable`.
 //   - Post permalink /p/<id>: variant="card", read-only (no `interactive`).
+//   - Explore / inbox asset modal: variant="focus" — chrome stays compact and
+//     the widget/media block flex-grows to fill the dialog stage.
 // Self-edit (1-hour window) follows the signed-in viewer, likes/reactions/
 // comments come from the injected interactions store, and widget artifacts
 // carry library/canvas imports with a jump back to the dashboard.
@@ -38,8 +40,14 @@ const props = withDefaults(defineProps<{
   authorAccentColor?: string | null
   /** Author's profile-theme snapshot (untrusted jsonb) — themes this card only. */
   authorProfileTheme?: unknown
-  /** card = standalone rounded card (profile surfaces); row = feed row. */
-  variant?: 'card' | 'row'
+  /**
+   * card = standalone rounded card (profile surfaces);
+   * row = feed row;
+   * focus = asset-first modal layout — chrome stays compact, widget/media fills
+   * the remaining height so Explore/inbox popups don't drown a short preview in
+   * empty modal space.
+   */
+  variant?: 'card' | 'row' | 'focus'
   timeFormat?: 'absolute' | 'relative'
   /** Show likes/comments/reactions (needs the injected interactions store). */
   interactive?: boolean
@@ -376,9 +384,19 @@ async function openAuthorProfile() {
   await openCommunityProfile(props.authorUsername)
 }
 
+const isFocus = computed(() => props.variant === 'focus')
+
 const rootClass = computed(() => {
   if (props.variant === 'row') {
     return ['border-b border-default px-3 py-3', cardThemeVars.value ? 'bg-default' : '']
+  }
+  if (isFocus.value) {
+    // Fill the asset modal: header + reactions stay natural height, the
+    // widget/media block claims whatever is left (flex-1 below).
+    return [
+      'flex h-full min-h-0 flex-col rounded-none border-0 bg-transparent p-3 sm:p-4',
+      isPinned.value ? 'bg-primary/5' : ''
+    ]
   }
   return [
     'rounded-lg border bg-elevated/25 p-3',
@@ -390,7 +408,7 @@ const rootClass = computed(() => {
 // Mid-gray (not canvasText) so it stays a soft gray in both light and dark schemes.
 const rootStyle = computed(() => {
   const style: Record<string, string> = { ...(cardThemeVars.value ?? {}) }
-  if (props.variant !== 'row' && !isPinned.value) {
+  if (props.variant === 'card' && !isPinned.value) {
     style.borderColor = 'color-mix(in oklch, gray 40%, transparent)'
   }
   return style
@@ -615,14 +633,14 @@ function commentsLeave(el: Element) {
 <template>
   <article :class="rootClass" :style="rootStyle">
     <div
-      v-if="isPinned && variant === 'card'"
-      class="mb-2 flex items-center gap-1 text-[11px] font-medium text-primary"
+      v-if="isPinned && variant !== 'row'"
+      class="mb-2 flex shrink-0 items-center gap-1 text-[11px] font-medium text-primary"
     >
       <UIcon name="i-lucide-pin" class="size-3" />
       <span>{{ $t('account.profile.feed.pinned') }}</span>
     </div>
 
-    <div class="mb-2 flex items-start justify-between gap-2">
+    <div class="mb-2 flex shrink-0 items-start justify-between gap-2">
       <!-- flex-wrap: name, handle, stamp and the visibility mark can't all sit on
            one line in a thin panel, and the stamp wrapping under the author beats
            it running through the avatar. -->
@@ -778,45 +796,63 @@ function commentsLeave(el: Element) {
       v-if="editing"
       v-model="draft"
       :saving="saving"
+      class="shrink-0"
       @save="saveEdit"
       @cancel="cancelEdit"
     />
-    <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default"><CommunityRichText :body="post.body" /></p>
+    <p
+      v-else-if="post.body"
+      class="shrink-0 whitespace-pre-wrap text-sm leading-6 text-default"
+      :class="isFocus ? 'line-clamp-4' : ''"
+    ><CommunityRichText :body="post.body" /></p>
 
     <!-- Link post: the shared URL's card — its source's logo, and its video
          playing in place when it has one (CommunityPostLinkCard). -->
-    <CommunityPostLinkCard v-if="linkArtifact" :artifact="linkArtifact" class="mt-3" />
+    <CommunityPostLinkCard
+      v-if="linkArtifact"
+      :artifact="linkArtifact"
+      :class="isFocus ? 'mt-2 min-h-0 flex-1' : 'mt-3'"
+    />
 
     <div
       v-if="post.media.length"
-      class="mt-3 flex snap-x gap-2 overflow-x-auto pb-1"
-      :class="post.media.length === 1 ? '' : 'scroll-px-1'"
+      class="flex snap-x gap-2 overflow-x-auto"
+      :class="[
+        isFocus ? 'mt-2 min-h-0 flex-1 pb-0' : 'mt-3 pb-1',
+        post.media.length === 1 ? '' : 'scroll-px-1'
+      ]"
       @wheel="onMediaWheel"
     >
       <figure
         v-for="(item, index) in post.media"
         :key="item.id"
         class="min-w-full snap-start overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-default"
-        :class="post.media.length === 1 ? '' : 'sm:min-w-[82%]'"
+        :class="[
+          isFocus ? 'flex h-full min-h-0 items-center justify-center' : '',
+          post.media.length === 1 ? '' : 'sm:min-w-[82%]'
+        ]"
       >
         <button
           v-if="item.media_type === 'image'"
           type="button"
           class="block w-full cursor-zoom-in"
+          :class="isFocus ? 'flex h-full max-h-full items-center justify-center' : ''"
           :aria-label="t('community.mediaViewer.open')"
           @click.stop="lightboxIndex = index"
         >
           <img
             :src="item.url"
             :alt="mediaAlt(item, index)"
-            class="max-h-[520px] w-full object-cover"
+            class="w-full"
+            :class="isFocus ? 'max-h-full object-contain' : 'max-h-[520px] object-cover'"
             loading="lazy"
           >
         </button>
         <video
           v-else
           :src="item.url"
-          class="max-h-[520px] w-full bg-black"
+          class="w-full bg-black"
+          :class="isFocus ? 'max-h-full' : 'max-h-[520px]'"
           controls
           playsinline
         />
@@ -850,13 +886,15 @@ function commentsLeave(el: Element) {
       :artifact="post.artifact"
       :install-count="installCount"
       :seller="authorName"
+      :fill="isFocus"
     />
 
     <div
       v-if="widgetArtifact"
-      class="mt-3 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
+      class="overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
+      :class="isFocus ? 'mt-2 flex min-h-0 flex-1 flex-col' : 'mt-3'"
     >
-      <div class="flex items-center gap-2 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2">
+      <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2">
         <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
@@ -901,7 +939,7 @@ function commentsLeave(el: Element) {
       </div>
       <div
         v-if="connectorVenues.length || customSource"
-        class="flex flex-wrap items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20 px-2.5 py-1.5"
+        class="flex shrink-0 flex-wrap items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20 px-2.5 py-1.5"
         :aria-label="t('widget.connections.title')"
       >
         <button
@@ -954,6 +992,7 @@ function commentsLeave(el: Element) {
       <div
         v-if="locked"
         class="flex flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
+        :class="isFocus ? 'min-h-0 flex-1' : ''"
       >
         <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
           <UIcon name="i-lucide-lock" class="size-5 text-primary" />
@@ -976,7 +1015,7 @@ function commentsLeave(el: Element) {
         v-else
         :post-id="post.id"
         :artifact="widgetArtifact"
-        class="h-[min(360px,52vh)]"
+        :class="isFocus ? 'min-h-0 flex-1' : 'h-[min(360px,52vh)]'"
       />
     </div>
 
@@ -998,7 +1037,7 @@ function commentsLeave(el: Element) {
       :post="post"
       :comment-count="post.comment_count"
       :comments-active="showComments"
-      class="mt-2 text-dimmed"
+      class="mt-2 shrink-0 text-dimmed"
       @comments="showComments = !showComments"
     >
       <template #after-like>
@@ -1030,7 +1069,12 @@ function commentsLeave(el: Element) {
       @before-leave="beforeCommentsLeave"
       @leave="commentsLeave"
     >
-      <CommunityComments v-if="showComments" :post-id="post.id" class="comments-panel" />
+      <CommunityComments
+        v-if="showComments"
+        :post-id="post.id"
+        class="comments-panel shrink-0"
+        :class="isFocus ? 'max-h-[min(40vh,320px)] overflow-y-auto' : ''"
+      />
     </Transition>
   </article>
 </template>

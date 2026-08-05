@@ -1,17 +1,23 @@
 <script setup lang="ts">
-// TikTok-style one-post-at-a-time viewer over the same feed window the Explore
-// mosaic renders — a vertical scroll-snap stack, full-bleed media, one post per
-// screen. An IntersectionObserver tracks which slide is on screen (`activeId`)
-// so exactly one video plays at a time (muted by default, browsers refuse
-// unmuted autoplay); a second observer on the trailing sentinel pages the feed
-// the same way ExploreGrid's own sentinel does. Comment taps and the follow
-// button bubble straight back to the host (ExploreGrid already owns the
-// desktop-modal / mobile-permalink split via `openPost`).
+// TikTok-style one-post-at-a-time viewer: a vertical scroll-snap stack, full-
+// bleed media, one post per screen. Scoped to posts that actually have
+// something to show full-bleed — images, videos, carousels (multi-image/video
+// posts) and widgets — text and link posts stay mosaic/list-only, they don't
+// carry visual content. A post with multiple media items gets its own
+// horizontal swipe-through carousel nested inside the vertical slide (dot
+// progress bar at top), independent of which post is active.
+//
+// An IntersectionObserver tracks which slide is on screen (`activeId`) so
+// exactly one video plays at a time (muted by default, browsers refuse
+// unmuted autoplay); within a slide, the carousel's own scroll position picks
+// which media index plays. A second observer on the trailing sentinel pages
+// the feed the same way ExploreGrid's own sentinel does. Comment taps and the
+// follow button bubble straight back to the host — this component holds no
+// opinion on desktop-modal vs. mobile-permalink.
 import { notify } from '~/utils/notify'
 import { publicPostUrl } from '~/utils/community/postUrl'
-import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
-import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
+import type { CommunityFeedItem } from '~/types/profileFeed'
 
 const props = defineProps<{
   items: CommunityFeedItem[]
@@ -31,16 +37,30 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
+/** Reels are a visual medium: only posts with media (single, or a carousel)
+ *  or a live widget preview belong here. */
+function isReelable(item: CommunityFeedItem): boolean {
+  return item.media.length > 0 || (item.kind === 'widget' && !!item.artifact)
+}
+const reelItems = computed(() => props.items.filter(isReelable))
+
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const sentinel = useTemplateRef<HTMLElement>('sentinel')
 
 const activeId = ref<string | null>(null)
 const muted = ref(true)
+/** Current carousel media index per post (multi-media posts only). */
+const carouselIndex = new Map<string, number>()
 
 const slideEls = new Map<string, HTMLElement>()
 const videoEls = new Map<string, HTMLVideoElement>()
+const carouselScrollTimers = new Map<string, number>()
 let slideObserver: IntersectionObserver | null = null
 let sentinelObserver: IntersectionObserver | null = null
+
+function mediaKey(postId: string, index: number): string {
+  return `${postId}:${index}`
+}
 
 function setSlideRef(id: string, el: Element | null) {
   if (el) {
@@ -51,15 +71,19 @@ function setSlideRef(id: string, el: Element | null) {
   }
 }
 
-function setVideoRef(id: string, el: Element | null) {
-  if (el) videoEls.set(id, el as HTMLVideoElement)
-  else videoEls.delete(id)
+function setVideoRef(key: string, el: Element | null) {
+  if (el) videoEls.set(key, el as HTMLVideoElement)
+  else videoEls.delete(key)
 }
 
 function syncVideoPlayback() {
-  for (const [id, video] of videoEls) {
+  for (const [key, video] of videoEls) {
+    const sep = key.lastIndexOf(':')
+    const postId = key.slice(0, sep)
+    const index = Number(key.slice(sep + 1))
     video.muted = muted.value
-    if (id === activeId.value) void video.play().catch(() => {})
+    const shouldPlay = postId === activeId.value && index === (carouselIndex.get(postId) ?? 0)
+    if (shouldPlay) void video.play().catch(() => {})
     else video.pause()
   }
 }
@@ -71,6 +95,21 @@ function toggleMuted() {
   muted.value = !muted.value
 }
 
+/** Debounced: only settle on a carousel index once the swipe/scroll stops. */
+function onCarouselScroll(postId: string, event: Event) {
+  const el = event.currentTarget as HTMLElement
+  const existing = carouselScrollTimers.get(postId)
+  if (existing) window.clearTimeout(existing)
+  carouselScrollTimers.set(postId, window.setTimeout(() => {
+    carouselScrollTimers.delete(postId)
+    const index = Math.round(el.scrollLeft / Math.max(1, el.clientWidth))
+    if (carouselIndex.get(postId) !== index) {
+      carouselIndex.set(postId, index)
+      syncVideoPlayback()
+    }
+  }, 100))
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     emit('close')
@@ -80,7 +119,7 @@ function onKeydown(event: KeyboardEvent) {
   const backward = event.key === 'ArrowUp' || event.key === 'PageUp'
   if (!forward && !backward) return
   event.preventDefault()
-  const ids = props.items.map((item) => item.id)
+  const ids = reelItems.value.map((item) => item.id)
   const index = activeId.value ? ids.indexOf(activeId.value) : 0
   const nextId = ids[index + (forward ? 1 : -1)]
   if (nextId) slideEls.get(nextId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -113,6 +152,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   slideObserver?.disconnect()
   sentinelObserver?.disconnect()
+  for (const timer of carouselScrollTimers.values()) window.clearTimeout(timer)
   for (const video of videoEls.values()) video.pause()
 })
 
@@ -122,18 +162,6 @@ function authorName(item: CommunityFeedItem): string {
 
 function excerpt(body: string | null): string {
   return (body ?? '').replace(/\s+/g, ' ').trim()
-}
-
-function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
-  return item.media[0] ?? null
-}
-
-function linkTile(item: CommunityFeedItem) {
-  return item.kind === 'link' ? parsePostLinkArtifact(item.artifact) : null
-}
-
-function hasCaption(item: CommunityFeedItem): boolean {
-  return !!cover(item) || !!linkTile(item)?.thumbnailUrl
 }
 
 function sharePayload(item: CommunityFeedItem) {
@@ -166,7 +194,7 @@ async function onLike(item: CommunityFeedItem) {
       <UIcon name="i-lucide-chevron-left" class="size-5" />
     </button>
     <button
-      v-if="items.length"
+      v-if="reelItems.length"
       type="button"
       class="absolute right-2 top-2 z-20 flex size-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-black/60"
       :aria-label="muted ? t('community.explore.unmute') : t('community.explore.mute')"
@@ -175,74 +203,82 @@ async function onLike(item: CommunityFeedItem) {
       <UIcon :name="muted ? 'i-lucide-volume-x' : 'i-lucide-volume-2'" class="size-5" />
     </button>
 
-    <div v-if="loading && !items.length" class="flex h-full items-center justify-center">
+    <div v-if="loading && !reelItems.length" class="flex h-full items-center justify-center">
       <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-white/60" />
     </div>
 
-    <div v-else-if="!items.length" class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
+    <div v-else-if="!reelItems.length && done" class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
       <UIcon name="i-lucide-video" class="size-8 text-white/40" />
       <p class="text-sm text-white/70">{{ emptyText }}</p>
     </div>
 
     <div v-else ref="scroller" class="reels-scroller h-full w-full snap-y snap-mandatory overflow-y-scroll overscroll-y-contain">
       <section
-        v-for="item in items"
+        v-for="item in reelItems"
         :key="item.id"
         :ref="(el) => setSlideRef(item.id, el as Element | null)"
         :data-post-id="item.id"
         class="relative flex h-full w-full snap-start snap-always items-center justify-center"
       >
-        <!-- Photo / video cover -->
-        <template v-if="cover(item)">
-          <img
-            v-if="cover(item)!.media_type === 'image'"
-            :src="cover(item)!.url"
-            :alt="excerpt(item.body) || authorName(item)"
-            class="absolute inset-0 h-full w-full object-cover"
+        <!-- Photo / video cover, or a horizontal carousel when there's more than one -->
+        <template v-if="item.media.length">
+          <div
+            v-if="item.media.length > 1"
+            class="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto"
+            @scroll="onCarouselScroll(item.id, $event)"
           >
-          <video
-            v-else
-            :ref="(el) => setVideoRef(item.id, el as Element | null)"
-            :src="cover(item)!.url"
-            class="absolute inset-0 h-full w-full bg-black object-cover"
-            :muted="muted"
-            loop
-            playsinline
-            preload="metadata"
-            @click="toggleMuted"
-          />
-        </template>
-
-        <!-- Widget tile: live (non-interactive) preview -->
-        <div v-else-if="item.kind === 'widget' && item.artifact" class="absolute inset-0">
-          <CommunityWidgetPreview :post-id="item.id" :artifact="item.artifact" class="pointer-events-none h-full w-full" />
-        </div>
-
-        <!-- Link tile -->
-        <template v-else-if="linkTile(item)">
-          <img
-            v-if="linkTile(item)!.thumbnailUrl"
-            :src="linkTile(item)!.thumbnailUrl"
-            :alt="linkTile(item)!.title ?? ''"
-            class="absolute inset-0 h-full w-full object-cover"
-            referrerpolicy="no-referrer"
-          >
-          <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-primary/25 via-neutral-900 to-black p-10 text-center">
-            <CommunityLinkProviderLogo
-              :provider="linkTile(item)!.provider"
-              :icon-url="linkTile(item)!.iconUrl"
-              size="lg"
-              tone="light"
+            <div v-for="(m, mIndex) in item.media" :key="m.id" class="h-full w-full shrink-0 snap-start snap-always">
+              <img
+                v-if="m.media_type === 'image'"
+                :src="m.url"
+                :alt="excerpt(item.body) || authorName(item)"
+                class="h-full w-full object-cover"
+              >
+              <video
+                v-else
+                :ref="(el) => setVideoRef(mediaKey(item.id, mIndex), el as Element | null)"
+                :src="m.url"
+                class="h-full w-full bg-black object-cover"
+                :muted="muted"
+                loop
+                playsinline
+                preload="metadata"
+                @click="toggleMuted"
+              />
+            </div>
+          </div>
+          <template v-else>
+            <img
+              v-if="item.media[0]!.media_type === 'image'"
+              :src="item.media[0]!.url"
+              :alt="excerpt(item.body) || authorName(item)"
+              class="absolute inset-0 h-full w-full object-cover"
+            >
+            <video
+              v-else
+              :ref="(el) => setVideoRef(mediaKey(item.id, 0), el as Element | null)"
+              :src="item.media[0]!.url"
+              class="absolute inset-0 h-full w-full bg-black object-cover"
+              :muted="muted"
+              loop
+              playsinline
+              preload="metadata"
+              @click="toggleMuted"
             />
-            <p class="max-w-sm text-xl font-medium leading-8 text-white">{{ linkTile(item)!.title || linkTile(item)!.url }}</p>
-            <p class="text-xs text-white/60">{{ linkTile(item)!.siteName || linkArtifactDomain(linkTile(item)!) }}</p>
+          </template>
+          <div v-if="item.media.length > 1" class="absolute inset-x-3 top-3 z-10 flex gap-1">
+            <span
+              v-for="(m, mIndex) in item.media"
+              :key="m.id"
+              class="h-0.5 flex-1 rounded-full bg-white/30"
+              :class="{ 'bg-white': mIndex === (carouselIndex.get(item.id) ?? 0) }"
+            />
           </div>
         </template>
 
-        <!-- Text tile -->
-        <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-primary/25 via-neutral-900 to-black p-10 text-center">
-          <UIcon name="i-lucide-quote" class="size-6 text-white/50" />
-          <p class="max-w-sm text-xl font-medium leading-8 text-white">{{ excerpt(item.body) }}</p>
+        <!-- Widget tile: live (non-interactive) preview -->
+        <div v-else class="absolute inset-0">
+          <CommunityWidgetPreview :post-id="item.id" :artifact="item.artifact!" class="pointer-events-none h-full w-full" />
         </div>
 
         <!-- Author + caption -->
@@ -259,7 +295,7 @@ async function onLike(item: CommunityFeedItem) {
               @click="emit('follow', item)"
             />
           </div>
-          <p v-if="hasCaption(item) && excerpt(item.body)" class="mt-1.5 line-clamp-2 text-sm text-white/90">
+          <p v-if="excerpt(item.body)" class="mt-1.5 line-clamp-2 text-sm text-white/90">
             {{ excerpt(item.body) }}
           </p>
         </div>
@@ -294,6 +330,9 @@ async function onLike(item: CommunityFeedItem) {
         </div>
       </section>
 
+      <div v-if="!reelItems.length" class="flex h-full items-center justify-center">
+        <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-white/60" />
+      </div>
       <div ref="sentinel" class="h-px" />
       <div v-if="loadingMore" class="flex h-24 items-center justify-center">
         <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-white/60" />

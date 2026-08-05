@@ -81,7 +81,7 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.text()).toContain('user_c')
   })
 
-  it('opens the clicked post in a big modal over the grid', async () => {
+  it('opens the clicked post in the asset-first modal over the grid', async () => {
     const items = [item('a'), item('b')]
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }

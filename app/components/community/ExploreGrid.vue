@@ -40,11 +40,6 @@ const { isPhone } = usePhoneLayout()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 const { spanFor, setSpan } = useExploreTileSpans()
 
-/** Grid = the resizable mosaic; reels = the one-post-at-a-time swipe viewer
- *  (ExploreReelsView), best for phones but available anywhere. Purely a local
- *  view toggle — both modes browse the same `items` window. */
-const mode = ref<'grid' | 'reels'>('grid')
-
 const sentinel = useTemplateRef<HTMLElement>('sentinel')
 let observer: IntersectionObserver | null = null
 
@@ -184,9 +179,8 @@ function linkTile(item: CommunityFeedItem) {
 </script>
 
 <template>
-  <div class="relative h-full">
-    <!-- Mosaic -->
-    <div v-if="mode === 'grid'" class="explore-scroller h-full overflow-y-auto" data-explore-scroller>
+  <!-- Mosaic -->
+  <div class="explore-scroller h-full overflow-y-auto" data-explore-scroller>
       <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
         <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
       </div>
@@ -409,66 +403,25 @@ function linkTile(item: CommunityFeedItem) {
         </div>
         <p v-else-if="done" class="py-4 text-center text-[11px] text-dimmed">{{ $t('community.feed.end') }}</p>
       </template>
-    </div>
-
-    <!-- Reels: the same feed window, one post per screen. -->
-    <CommunityExploreReelsView
-      v-else
-      :items="items"
-      :loading="loading"
-      :loading-more="loadingMore"
-      :done="done"
-      :empty-text="emptyText"
-      @load-more="emit('load-more')"
-      @follow="emit('follow', $event)"
-      @open-post="openPost"
-      @close="mode = 'grid'"
-    />
-
-    <button
-      v-if="mode === 'grid' && items.length"
-      type="button"
-      class="absolute right-2 top-2 z-20 flex h-8 items-center gap-1.5 rounded-full bg-black/45 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/60"
-      :aria-label="t('community.explore.reelsMode')"
-      @click="mode = 'reels'"
-    >
-      <UIcon name="i-lucide-video" class="size-3.5" />
-      <span>{{ t('community.explore.reelsMode') }}</span>
-    </button>
   </div>
 
-  <!-- Desktop: the clicked post IS the modal — full interactive card, wide
-       viewport, minimal chrome. Mobile opens the permalink instead (see openPost). -->
-  <UiModal
+  <!-- Desktop: asset-first modal — widget/media fills the stage. Mobile opens
+       the permalink instead (see openPost). -->
+  <CommunityPostAssetModal
     v-if="!isPhone"
     :open="!!focusedItem"
-    :ui="{
-      content: 'max-w-[min(96vw,64rem)] w-full p-0 gap-0 overflow-hidden sm:max-w-[min(96vw,64rem)]',
-      body: 'p-0 overflow-y-auto max-h-[min(92vh,920px)]'
-    }"
+    :post="focusedItem"
+    :author-name="focusedItem ? authorName(focusedItem) : ''"
+    :author-username="focusedItem?.author_username"
+    :author-avatar="focusedItem?.author_avatar_url"
+    :author-country-code="focusedItem?.author_country_code"
+    :author-accent-color="focusedItem?.author_accent_color"
+    :author-profile-theme="focusedItem?.author_profile_theme"
+    show-follow
+    :following="focusedItem?.following_author ?? false"
     @update:open="(value: boolean) => { if (!value) focused = null }"
-  >
-    <template #body>
-      <CommunityPostCard
-        v-if="focusedItem"
-        :key="focusedItem.id"
-        :post="focusedItem"
-        :author-name="authorName(focusedItem)"
-        :author-username="focusedItem.author_username"
-        :author-avatar="focusedItem.author_avatar_url"
-        :author-country-code="focusedItem.author_country_code"
-        :author-accent-color="focusedItem.author_accent_color"
-        :author-profile-theme="focusedItem.author_profile_theme"
-        variant="card"
-        time-format="relative"
-        interactive
-        show-follow
-        :following="focusedItem.following_author"
-        class="rounded-none border-0 shadow-none"
-        @follow="emit('follow', focusedItem)"
-      />
-    </template>
-  </UiModal>
+    @follow="focusedItem && emit('follow', focusedItem)"
+  />
 </template>
 
 <style scoped>
