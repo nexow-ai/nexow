@@ -89,6 +89,10 @@ function onFilterChange(next: FeedView) {
     void navigateTo('/community')
     return
   }
+  if (next === 'reels') {
+    void navigateTo({ path: '/community', query: { view: 'reels' } })
+    return
+  }
   void feed.setFilter(next)
 }
 
@@ -116,7 +120,7 @@ async function onFollow(post: CommunityFeedItem) {
 }
 
 onMounted(() => {
-  void feed.loadInitial(scope.value, view.value === 'explore' ? 'all' : view.value)
+  void feed.loadInitial(scope.value, view.value === 'explore' || view.value === 'reels' ? 'all' : view.value)
   feed.startRealtime()
 })
 

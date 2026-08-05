@@ -52,8 +52,11 @@ const emptyText = computed(() => {
 })
 
 // Explore is a client-side view (mosaic over the unfiltered feed), not a
-// server filter — selecting it resets the RPC filter to 'all'.
-const view = ref<FeedView>('explore')
+// server filter — selecting it resets the RPC filter to 'all'. Reels is the
+// same idea, so it's the only other view worth a deep link here (the Feed
+// Discover page's "Reels" pill lands here via ?view=reels).
+const route = useRoute()
+const view = ref<FeedView>(route.query.view === 'reels' ? 'reels' : 'explore')
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 

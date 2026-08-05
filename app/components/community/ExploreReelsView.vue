@@ -276,9 +276,14 @@ async function onLike(item: CommunityFeedItem) {
           </div>
         </template>
 
-        <!-- Widget tile: live (non-interactive) preview -->
+        <!-- Widget tile: live (non-interactive) preview, title banner up top
+             (the bottom is already the author/caption overlay). -->
         <div v-else class="absolute inset-0">
           <CommunityWidgetPreview :post-id="item.id" :artifact="item.artifact!" class="pointer-events-none h-full w-full" />
+          <div class="absolute inset-x-3 top-14 z-10 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 backdrop-blur-sm">
+            <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-white" />
+            <p class="truncate text-xs font-medium text-white">{{ item.artifact!.title }}</p>
+          </div>
         </div>
 
         <!-- Author + caption -->

@@ -296,8 +296,10 @@ watch(
     }
     // Keep the active content view's server filter across reloads (scope
     // switches, URL-restored views) — loadInitial defaults it back to 'all'.
-    const clientView = view.value === 'explore' || view.value === 'reels'
-    void feed.loadInitial(currentScope as FeedMode, clientView ? 'all' : view.value)
+    void feed.loadInitial(
+      currentScope as FeedMode,
+      view.value === 'explore' || view.value === 'reels' ? 'all' : view.value
+    )
     feed.startRealtime()
   },
   { immediate: true }

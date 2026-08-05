@@ -1,15 +1,29 @@
-// Smoke tests for the TikTok-style one-post-at-a-time reels viewer: one slide
-// per feed item, the like/comment/follow rail wire to the same stores the
-// mosaic uses, and close/comment bubble back to the host unchanged.
+// Smoke tests for the TikTok-style one-post-at-a-time reels viewer: it's
+// scoped to visual posts (image/video/carousel/widget) — text and link posts
+// never render a slide — multi-media posts get a horizontal carousel, and the
+// like/comment/follow/close rail wires to the same stores the mosaic uses.
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ExploreReelsView from '~/components/community/ExploreReelsView.vue'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
-import type { CommunityFeedItem } from '~/types/profileFeed'
+import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 
 enableAutoUnmount(afterEach)
+
+function image(postId: string, id = `m-${postId}`): ProfileFeedMedia {
+  return {
+    id,
+    post_id: postId,
+    profile_id: 'a',
+    url: `https://example.test/${id}.jpg`,
+    storage_path: 'x',
+    media_type: 'image',
+    position: 0,
+    created_at: '2026-07-01T00:00:00Z'
+  }
+}
 
 function item(id: string, over: Partial<CommunityFeedItem> = {}): CommunityFeedItem {
   return {
@@ -31,7 +45,7 @@ function item(id: string, over: Partial<CommunityFeedItem> = {}): CommunityFeedI
     author_profile_theme: null,
     liked_by_viewer: false,
     following_author: false,
-    media: [],
+    media: [image(id)],
     ...over
   } as CommunityFeedItem
 }
@@ -48,7 +62,7 @@ function interactionsStore(overrides: Partial<{ isLiked: () => boolean, toggleLi
 }
 
 describe('CommunityExploreReelsView', () => {
-  it('renders one full-bleed slide per item', async () => {
+  it('renders one full-bleed slide per reelable item', async () => {
     const items = [item('a'), item('b', { body: 'second post' })]
     const wrapper = await mountSuspended(ExploreReelsView, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
@@ -60,7 +74,47 @@ describe('CommunityExploreReelsView', () => {
     expect(wrapper.text()).toContain('second post')
   })
 
-  it('shows the empty state when there is nothing to play', async () => {
+  it('skips text and link posts — reels is visual-only', async () => {
+    const items = [
+      item('a'),
+      item('b', { kind: 'text', media: [], body: 'just words, no picture' }),
+      item('c', { kind: 'link', media: [], artifact: null })
+    ]
+    const wrapper = await mountSuspended(ExploreReelsView, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    const slides = wrapper.findAll('[data-post-id]')
+    expect(slides).toHaveLength(1)
+    expect(slides[0]!.attributes('data-post-id')).toBe('a')
+    expect(wrapper.text()).not.toContain('just words, no picture')
+  })
+
+  it('renders a widget post full-bleed', async () => {
+    const items = [item('w', {
+      kind: 'widget',
+      media: [],
+      artifact: { kind: 'widget', title: 'My widget', versions: [], activeVersionId: null }
+    })]
+    const wrapper = await mountSuspended(ExploreReelsView, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    expect(wrapper.findAll('[data-post-id]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('My widget')
+  })
+
+  it('renders a carousel with a dot per media item for multi-image posts', async () => {
+    const items = [item('a', { media: [image('a', 'm-a-1'), image('a', 'm-a-2'), image('a', 'm-a-3')] })]
+    const wrapper = await mountSuspended(ExploreReelsView, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    expect(wrapper.findAll('img')).toHaveLength(3)
+    // 3 dots, one per media item, plus the like rail's icons — scope to the slide.
+    const slide = wrapper.find('[data-post-id="a"]')
+    const dots = slide.findAll('.bg-white\\/30')
+    expect(dots).toHaveLength(3)
+  })
+
+  it('shows the empty state once done with nothing reelable', async () => {
     const wrapper = await mountSuspended(ExploreReelsView, {
       props: { items: [], loading: false, loadingMore: false, done: true, emptyText: 'nothing to see' }
     })
@@ -100,7 +154,6 @@ describe('CommunityExploreReelsView', () => {
     const wrapper = await mountSuspended(ExploreReelsView, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
     })
-    await wrapper.find('button').element // ensure mounted
     const followButtons = wrapper.findAll('button').filter((b) => b.text() === 'Follow')
     expect(followButtons).toHaveLength(1)
     await followButtons[0]!.trigger('click')
