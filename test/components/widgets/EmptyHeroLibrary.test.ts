@@ -100,7 +100,7 @@ describe('EmptyHero — Load my Library', () => {
   })
 
   it('hides Load my Library when the library only has drafts', async () => {
-    const draft = libraryEntry({ id: 'd1', title: 'Unfinished chat', versions: [], activeVersionId: null, chat: [{ id: 'm1', role: 'user', content: 'hi', createdAt: Date.now() }] })
+    const draft = libraryEntry({ id: 'd1', title: 'Unfinished chat', versions: [], activeVersionId: null, chat: [{ id: 'm1', role: 'user', content: 'hi' }] })
     expect(isDraftEntry(draft)).toBe(true)
     store.library = [draft]
     const widgetId = makeEmptyWidget()
