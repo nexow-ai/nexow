@@ -18,6 +18,7 @@ import { getWidgetState } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useCopilotToolDeps } from '~/composables/copilot/useCopilotToolDeps'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
@@ -279,7 +280,9 @@ export function useCopilot() {
     if (!import.meta.client || session.discarded || session.messages.value.length === 0) return
     const firstUser = session.messages.value.find((m) => m.role === 'user')
     const titleSrc = firstUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text
-    const title = (titleSrc?.trim() || t('copilot.untitled')).slice(0, 60)
+    // The AI-named title (see requestConversationTitle) wins once it lands; until then
+    // — or if naming failed — the raw first-line truncation keeps the row readable.
+    const title = session.aiTitle?.trim() || (titleSrc?.trim() || t('copilot.untitled')).slice(0, 60)
     const now = Date.now()
     const existing = conversations.value.find((c) => c.id === session.id)
     const conv: CopilotConversation = {
@@ -293,6 +296,27 @@ export function useCopilot() {
     }
     await saveConversation(conv)
     conversations.value = [conv, ...conversations.value.filter((c) => c.id !== conv.id)]
+  }
+
+  /**
+   * Name a conversation from its opening message. Reuses the exact same
+   * `generateTitle()` service already used to auto-name widgets and links (fast
+   * model, refusal-proof fallback, its own credit accounting) — no bespoke Copilot
+   * naming path. Deliberately fire-and-forget: the caller doesn't await this, so a
+   * slow or failed naming call can never delay the turn it's naming. Resolves into
+   * `session.aiTitle`, which persistSession prefers over the raw truncation the next
+   * time it runs (called again here to flush the new title immediately rather than
+   * waiting for the next 600ms-debounced persist).
+   */
+  function requestConversationTitle(session: CopilotSession, prompt: string) {
+    generateTitle(prompt)
+      .then((title) => {
+        const clean = title.trim()
+        if (!clean || session.discarded) return
+        session.aiTitle = clean
+        void persistSession(session)
+      })
+      .catch(() => {})
   }
 
   /** A conversation loaded from storage whose last assistant turn never settled — the
@@ -601,6 +625,10 @@ export function useCopilot() {
       ...(body ? [{ type: 'text', text: body } as CopilotPart] : [])
     ]
     const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now() }
+    // True only on the conversation's very first user turn — checked BEFORE userMsg is
+    // appended below, so it can only ever be true once per session's lifetime (every
+    // later send sees its own prior user message and skips this).
+    const isFirstTurn = !!body && !session.messages.value.some((m) => m.role === 'user')
 
     // Stamp a matching quick-reply on the most recent unanswered ask so the pick
     // stays checked in the timeline after this turn.
@@ -643,6 +671,9 @@ export function useCopilot() {
     // Persist the user turn immediately so the conversation is in History from the
     // first message — even if it's still building when the user walks away from it.
     void persistSession(session)
+    // Name the chat from its opening message — fire-and-forget, in parallel with the
+    // turn itself (see requestConversationTitle) rather than blocking it.
+    if (isFirstTurn) requestConversationTitle(session, body)
 
     const controller = new AbortController()
     session.controller = controller

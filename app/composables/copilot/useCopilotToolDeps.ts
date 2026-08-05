@@ -164,11 +164,17 @@ export function useCopilotToolDeps() {
         // instead of the whole screen jumping once the build lands.
         dashboards.tidyLayout(d.id)
         const chat = useWidgetChat(() => created.id)
-        // Name the box up front so it doesn't read "Untitled" while it builds.
+        // Name the box up front so it doesn't read "Untitled" while it builds. Fired
+        // WITHOUT awaiting: generateTitle is its own AI round trip (its own credit
+        // gate + Anthropic call), and awaiting it here used to sit entirely in front
+        // of chat.send() below — the code stream's first line waited on the name
+        // finishing first for no reason. Run both at once; the title lands whenever
+        // it lands; a slow/failed naming call never delays the build it names.
         if (title) dashboards.updateWidget(d.id, created.id, { title })
         else {
-          const auto = await chat.generateTitle(text).catch(() => '')
-          if (auto) dashboards.updateWidget(d.id, created.id, { title: auto })
+          void chat.generateTitle(text)
+            .then((auto) => { if (auto) dashboards.updateWidget(d.id, created.id, { title: auto }) })
+            .catch(() => {})
         }
         const built = await chat.send(text)
         if (!built?.builtVersion) {
