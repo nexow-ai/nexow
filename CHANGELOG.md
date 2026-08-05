@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.2](https://github.com/nexow-ai/nexow/compare/v0.8.1...v0.8.2) (2026-08-05)
+
+
+### Bug Fixes
+
+* **account:** ignore vault-locked seals until App Lock unlocks ([276d822](https://github.com/nexow-ai/nexow/commit/276d8225e43dad3bb65ab85e10eea1ce07ce0e2e))
+* **account:** import supabase helpers explicitly in useAuth ([b97e6e1](https://github.com/nexow-ai/nexow/commit/b97e6e1d8770c2af0e36f99a408ffe9a5ad6ac01)), closes [#imports](https://github.com/nexow-ai/nexow/issues/imports)
+* **community:** keep the asset modal open while its model is set ([4223357](https://github.com/nexow-ai/nexow/commit/4223357da19971675e3a795dc2b49fabbc9f2fbf))
+* **copilot:** name widgets in parallel with the build stream ([19a77a9](https://github.com/nexow-ai/nexow/commit/19a77a942d8dcce2a468e61c733d3e1b5fd16342))
+* **marketplace:** bind the grid ref during skeleton loading ([7b71695](https://github.com/nexow-ai/nexow/commit/7b7169574337c0fb0dff05535d4c2bab49d91099))
+* **sync:** drop unused toolbar-position reload from auth apply ([f0e5dd8](https://github.com/nexow-ai/nexow/commit/f0e5dd896a90982645b882d65fc95ab356eaaa3e))
+* **sync:** keep toolbar tray position device-local ([6e39025](https://github.com/nexow-ai/nexow/commit/6e39025e9f46f1b322d65b93f85cdf278cd92154))
+* **sync:** skip settings appliers for non-inventory keys ([5cab4e8](https://github.com/nexow-ai/nexow/commit/5cab4e80209f899e7c1aa728627a88a46c2cbb86))
+* **ui:** keep dock popups on-screen over wide side panels ([6e32022](https://github.com/nexow-ai/nexow/commit/6e3202299d28ed7624e895e6f14d5c556de38e74))
+
+
+### Features
+
+* **community:** add a one-post Explore reels viewer ([1576a66](https://github.com/nexow-ai/nexow/commit/1576a66b8d711be2223e2075b2d7341f9da7131c))
+* **community:** deep-link reels and label widget slides ([1f7f1df](https://github.com/nexow-ai/nexow/commit/1f7f1dfe338f0d6b639f2ee1fa94c5f6d8fd5f01))
+* **community:** open explore posts in an asset-first modal ([636fc78](https://github.com/nexow-ai/nexow/commit/636fc785ef7ccc6a465df4f84635adbd1e9a1f64))
+* **community:** promote reels to a first-class feed view ([ff60899](https://github.com/nexow-ai/nexow/commit/ff608994331d9b81f7a968b1709bb9fefe419cbd))
+* **community:** vary Explore mosaic defaults across three sizes ([d0039db](https://github.com/nexow-ai/nexow/commit/d0039db3f943d8a015b26f4bbe4d3193fa4c70b0))
+* **copilot:** auto-name chats and stop blocking builds on titles ([84b9a7a](https://github.com/nexow-ai/nexow/commit/84b9a7a0bcc5c36ba870657fe5571fe0ca98773c))
+* **copilot:** replace the prompts placeholder with a skills tab ([b3db377](https://github.com/nexow-ai/nexow/commit/b3db377cd26de61fdb97a3dc798045db0374481f))
+* **copilot:** show usage stats and a weekly sparkline in history ([b81f23f](https://github.com/nexow-ai/nexow/commit/b81f23f1c4632cd293d14f6b876faa65dd1e9368))
+* **widgets:** harden empty-hero library pick and secondary tiles ([c63d0f5](https://github.com/nexow-ai/nexow/commit/c63d0f567088f72b4e65cd927435c636b1f697b0))
+* **widgets:** insert websites and library picks from the empty hero ([505f76b](https://github.com/nexow-ai/nexow/commit/505f76b9524c2cecedee4dbb001956154ed5b704))
+
+
+### Performance Improvements
+
+* **code:** lazy-load shiki and the widget CodeEditor ([b444aee](https://github.com/nexow-ai/nexow/commit/b444aee6b3137c9542ddd724aa6f190500c9b310))
+* **dashboard:** coalesce board-element pointer moves per frame ([ad7c3fb](https://github.com/nexow-ai/nexow/commit/ad7c3fbcad87fed114cf8963ac7d54346aa365b5))
+* **ui:** coalesce panel resize writes per frame ([f43f586](https://github.com/nexow-ai/nexow/commit/f43f586d990195d28fcabe2ad63e8154ac1a783f)), closes [Hi#rate](https://github.com/Hi/issues/rate)
+
 ## [0.8.1](https://github.com/nexow-ai/nexow/compare/v0.8.0...v0.8.1) (2026-08-04)
 
 
