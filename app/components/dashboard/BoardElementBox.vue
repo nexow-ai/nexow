@@ -83,6 +83,19 @@ interface Gesture {
 }
 let gesture: Gesture | null = null
 
+// rAF-coalesced like useWidgetDrag.ts: a raw pointermove can fire several times
+// per frame, and each one was writing straight into the persisted dashboard tree.
+let moveRaf: number | null = null
+let pendingPatch: Partial<Omit<BoardElement, 'id' | 'kind'>> | null = null
+
+function flushMove() {
+  moveRaf = null
+  if (!pendingPatch) return
+  const next = pendingPatch
+  pendingPatch = null
+  patch(next, false)
+}
+
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(Math.max(v, lo), hi)
 }
@@ -154,21 +167,28 @@ function onPointerMove(e: PointerEvent) {
   const dx = dxPx / s.w
   const dy = dyPx / s.h
   if (gesture.mode === 'move') {
-    patch({
+    pendingPatch = {
       fx: clamp(gesture.fx + dx, 0, Math.max(0, maxFx() - props.element.fw)),
       fy: clamp(gesture.fy + dy, 0, Math.max(0, maxFy() - props.element.fh))
-    }, false)
+    }
   } else {
     const minFw = MIN_W_PX / s.w
     const minFh = MIN_H_PX / s.h
-    patch({
+    pendingPatch = {
       fw: clamp(gesture.fw + dx, minFw, Math.max(minFw, maxFx() - props.element.fx)),
       fh: clamp(gesture.fh + dy, minFh, Math.max(minFh, maxFy() - props.element.fy))
-    }, false)
+    }
   }
+  if (moveRaf == null) moveRaf = requestAnimationFrame(flushMove)
 }
 
 function onPointerUp() {
+  // Apply the final geometry synchronously so the gesture ends on the exact
+  // release position, not the last frame's coalesced value.
+  if (moveRaf != null) {
+    cancelAnimationFrame(moveRaf)
+    flushMove()
+  }
   if (gesture?.moved) endGesture()
   gesture = null
 }
