@@ -70,6 +70,12 @@ async function startDrag(w: Awaited<ReturnType<typeof mount>>, x = 500) {
   return (to: number) => window.dispatchEvent(pointer('pointermove', to))
 }
 
+// The handle is rAF-throttled (see useWidgetDrag.ts's flushFrame pattern), so
+// setWidth fires on the next frame rather than synchronously during pointermove.
+function flushFrame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+}
+
 /** The teleported drag shield, if any. */
 const shield = () => document.querySelector('.fixed.inset-0.cursor-col-resize')
 
@@ -88,6 +94,7 @@ describe('PanelResizeHandle', () => {
       const move = await startDrag(wrapper, 500)
 
       move(440)
+      await flushFrame()
       expect(state.setWidth).toHaveBeenCalledWith('library', 380)
     })
 
@@ -96,20 +103,41 @@ describe('PanelResizeHandle', () => {
       const move = await startDrag(wrapper, 500)
 
       move(560)
+      await flushFrame()
       expect(state.setWidth).toHaveBeenCalledWith('library', 260)
     })
 
     // Every move is measured from where the drag STARTED, not from the last
     // position — accumulating deltas would drift as the pointer is sampled.
+    // Flushed individually: moves within the same frame coalesce to one write
+    // (see the rAF-throttling test below), so this checks the per-frame math.
     it('measures every move against the start of the gesture', async () => {
+      const wrapper = await mount()
+      const move = await startDrag(wrapper, 500)
+
+      move(480)
+      await flushFrame()
+      move(460)
+      await flushFrame()
+      move(490)
+      await flushFrame()
+
+      expect(state.setWidth.mock.calls.map(c => c[1])).toEqual([340, 360, 330])
+    })
+
+    // High-rate pointer devices can fire several moves per frame; only the
+    // latest should reach setWidth once the frame flushes.
+    it('coalesces multiple moves within the same frame into one write', async () => {
       const wrapper = await mount()
       const move = await startDrag(wrapper, 500)
 
       move(480)
       move(460)
       move(490)
+      await flushFrame()
 
-      expect(state.setWidth.mock.calls.map(c => c[1])).toEqual([340, 360, 330])
+      expect(state.setWidth).toHaveBeenCalledTimes(1)
+      expect(state.setWidth).toHaveBeenCalledWith('library', 330)
     })
 
     // Text selection during a drag leaves the page highlighted afterwards.
