@@ -6,7 +6,7 @@
 // (View.vue) to switch this widget into the prompt composer, or writes a starter
 // code module straight onto THIS widget via the shared dashboards store — no new
 // widget is created, the one already on the canvas gets its first version.
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
 import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
@@ -113,12 +113,11 @@ function onCamera() {
 // ---- Library tile: swaps the grid for a square, scrollable gallery of the
 // user's own saved widgets (most recent first — getLibrary() already sorts that
 // way) so picking one writes its code straight onto THIS widget, same as the
-// other starter tiles. Loaded on demand, once, the same way LibraryPanel.vue
-// hydrates the shared library/thumbnail stores when the side panel opens — this
-// never opens that panel, it stays inside the widget. ----
+// other starter tiles. The tile itself only appears once the library has at
+// least one applyable widget — so we hydrate on mount (same shared store as
+// LibraryPanel) instead of waiting for a click. Never opens the side panel. ----
 const showLibraryGrid = ref(false)
 const libraryLoading = ref(false)
-const libraryLoadedOnce = ref(false)
 
 /** A library entry's active (or latest) version — the one to reapply. */
 function activeVersionOf(entry: LibraryEntry) {
@@ -133,12 +132,21 @@ const libraryWidgets = computed(() => (
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
 ))
 
+/** Hide "Load my Library" until there's something to load. */
+const hasLibraryWidgets = computed(() => libraryWidgets.value.length > 0)
+
+onMounted(() => {
+  libraryLoading.value = true
+  void loadLibrary()
+    .then(() => { void loadThumbnails() })
+    .finally(() => { libraryLoading.value = false })
+})
+
 async function openLibraryGrid() {
-  if (interactionsDisabled.value) return
+  if (interactionsDisabled.value || !hasLibraryWidgets.value) return
   showEmbedForm.value = false
   showLibraryGrid.value = true
-  if (libraryLoadedOnce.value) return
-  libraryLoadedOnce.value = true
+  // Refresh in case the library changed since mount (save from another widget).
   libraryLoading.value = true
   try {
     await loadLibrary()
@@ -276,7 +284,10 @@ const ctaGradient = {
 </script>
 
 <template>
-  <div class="empty-hero relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-x-hidden overflow-y-auto px-4 py-4 text-center">
+  <div
+    class="empty-hero relative flex h-full w-full flex-col items-center gap-3 overflow-x-hidden px-4 py-4 text-center"
+    :class="showLibraryGrid ? 'min-h-0 justify-start overflow-hidden' : 'justify-center overflow-y-auto'"
+  >
     <span
       v-for="(ball, index) in glowBalls"
       :key="index"
@@ -390,14 +401,16 @@ const ctaGradient = {
 
     <!-- Library gallery: replaces the tile grid with a square, scrollable
          gallery of the user's own saved widgets — never opens the side panel,
-         stays inside this widget's box (scroll down for older widgets). -->
+         stays inside this widget's box (scroll down for older widgets). The
+         scrollport is a wrapper around the grid so max-height never compresses
+         row heights into the stacked-sliver look. -->
     <div
       v-else-if="showLibraryGrid"
-      class="empty-hero-library relative flex w-full max-w-[20rem] flex-col gap-1.5"
+      class="empty-hero-library relative flex min-h-0 w-full max-w-[20rem] flex-1 flex-col gap-1.5"
     >
       <button
         type="button"
-        class="flex w-fit items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        class="flex w-fit shrink-0 items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         @click="closeLibraryGrid"
       >
         <UIcon name="i-lucide-arrow-left" class="size-3.5" />
@@ -413,30 +426,32 @@ const ctaGradient = {
         <p class="text-[11px] leading-relaxed text-muted">{{ $t('widget.emptyHeroLibraryEmpty') }}</p>
       </div>
 
-      <div v-else class="empty-hero-library-grid grid max-h-56 grid-cols-3 gap-1 overflow-y-auto pr-0.5">
-        <button
-          v-for="entry in libraryWidgets"
-          :key="entry.id"
-          type="button"
-          :title="entry.title"
-          class="empty-hero-library-tile group relative aspect-square overflow-hidden rounded-lg border border-default bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
-          :disabled="interactionsDisabled"
-          @click="onPickLibraryWidget(entry)"
-        >
-          <img
-            v-if="thumbnailFor(entry.id)"
-            :src="thumbnailFor(entry.id)"
-            :alt="entry.title"
-            class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
-            loading="lazy"
+      <div v-else class="empty-hero-library-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
+        <div class="empty-hero-library-grid grid grid-cols-3 content-start gap-1">
+          <button
+            v-for="entry in libraryWidgets"
+            :key="entry.id"
+            type="button"
+            :title="entry.title"
+            class="empty-hero-library-tile group relative aspect-square w-full min-w-0 overflow-hidden rounded-lg border border-default bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+            :disabled="interactionsDisabled"
+            @click="onPickLibraryWidget(entry)"
           >
-          <div v-else class="flex h-full w-full items-center justify-center">
-            <UIcon name="i-lucide-box" class="size-4 text-dimmed" />
-          </div>
-          <span class="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white">
-            {{ entry.title }}
-          </span>
-        </button>
+            <img
+              v-if="thumbnailFor(entry.id)"
+              :src="thumbnailFor(entry.id)"
+              :alt="entry.title"
+              class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
+              loading="lazy"
+            >
+            <div v-else class="flex h-full w-full items-center justify-center">
+              <UIcon name="i-lucide-box" class="size-4 text-dimmed" />
+            </div>
+            <span class="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white">
+              {{ entry.title }}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -459,8 +474,9 @@ const ctaGradient = {
       </button>
 
       <button
+        v-if="hasLibraryWidgets"
         type="button"
-        class="empty-hero-tile flex items-center justify-center gap-1.5 rounded-xl border border-default px-3 py-2 text-[11px] font-medium text-muted transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+        class="empty-hero-tile empty-hero-tile--secondary flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
         :disabled="interactionsDisabled"
         @click="openLibraryGrid"
       >
@@ -471,42 +487,42 @@ const ctaGradient = {
       <div class="grid grid-cols-2 gap-1.5">
         <button
           type="button"
-          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
           @click="onPhotoClick"
         >
-          <UIcon name="i-lucide-image" class="size-4 text-muted" />
-          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroPhoto') }}</span>
+          <UIcon name="i-lucide-image" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroPhoto') }}</span>
         </button>
 
         <button
           type="button"
-          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
           @click="onCamera"
         >
-          <UIcon name="i-lucide-camera" class="size-4 text-muted" />
-          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroCamera') }}</span>
+          <UIcon name="i-lucide-camera" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroCamera') }}</span>
         </button>
 
         <button
           type="button"
-          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
           @click="openEmbedForm"
         >
-          <UIcon name="i-lucide-globe" class="size-4 text-muted" />
-          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroEmbed') }}</span>
+          <UIcon name="i-lucide-globe" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroEmbed') }}</span>
         </button>
 
         <button
           type="button"
-          class="empty-hero-tile flex flex-col items-center justify-center gap-1 rounded-xl border border-default px-2 py-2.5 text-center transition-colors hover:bg-elevated/70 hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="disabled"
           @click="openMarketplace()"
         >
-          <UIcon name="i-lucide-store" class="size-4 text-muted" />
-          <span class="text-[11px] font-medium leading-tight text-muted">{{ $t('widget.emptyHeroExisting') }}</span>
+          <UIcon name="i-lucide-store" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.emptyHeroExisting') }}</span>
         </button>
       </div>
     </div>
@@ -593,8 +609,15 @@ const ctaGradient = {
 }
 
 .empty-hero-tiles,
-.empty-hero-embed-form {
+.empty-hero-embed-form,
+.empty-hero-library {
   animation: copy-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+/* Keep square tiles from collapsing when the scrollport is height-constrained —
+   aspect-ratio alone can lose to grid row compression under max-height. */
+.empty-hero-library-tile {
+  aspect-ratio: 1 / 1;
 }
 
 @keyframes copy-in {
@@ -606,6 +629,24 @@ const ctaGradient = {
     opacity: 1;
     transform: none;
   }
+}
+
+/* Secondary tiles sit over the drifting glow balls — a solid elevated fill,
+   accented border, and highlighted ink keep them readable without competing
+   with the gradient CTA above. */
+.empty-hero-tile--secondary {
+  border-color: var(--ui-border-accented);
+  background-color: color-mix(in oklch, var(--ui-bg-elevated) 82%, transparent);
+  color: var(--ui-text-highlighted);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.empty-hero-tile--secondary:not(:disabled):hover,
+.empty-hero-tile--secondary:not(:disabled):focus-visible {
+  border-color: color-mix(in oklch, var(--ui-primary) 45%, var(--ui-border-accented));
+  background-color: var(--ui-bg-elevated);
 }
 
 .empty-hero-tile--cta-live {
@@ -641,6 +682,7 @@ const ctaGradient = {
   .empty-hero-copy p,
   .empty-hero-tiles,
   .empty-hero-embed-form,
+  .empty-hero-library,
   .empty-hero-glow {
     animation: none !important;
   }

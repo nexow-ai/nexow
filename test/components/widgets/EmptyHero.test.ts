@@ -11,6 +11,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import type { VueWrapper } from '@vue/test-utils'
 import EmptyHero from '~/components/widgets/EmptyHero.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { getWidgetRecord } from '~/widgets/db'
@@ -34,19 +35,19 @@ function makeEmptyWidget(): string {
   return id
 }
 
-function typeUrl(wrapper: Awaited<ReturnType<typeof mountSuspended>>, value: string) {
+function typeUrl(wrapper: VueWrapper, value: string) {
   const input = wrapper.find('input[type="url"]')
   ;(input.element as HTMLInputElement).value = value
   input.trigger('input')
 }
 
-function clickButton(wrapper: Awaited<ReturnType<typeof mountSuspended>>, label: string) {
+function clickButton(wrapper: VueWrapper, label: string) {
   const btn = wrapper.findAll('button').find((b) => b.text().trim() === label)
   if (!btn) throw new Error(`no "${label}" button`)
   return btn.trigger('click')
 }
 
-let wrapper: Awaited<ReturnType<typeof mountSuspended>> | null = null
+let wrapper: VueWrapper | null = null
 
 describe('EmptyHero — Insert website', () => {
   beforeEach(() => {
@@ -72,10 +73,18 @@ describe('EmptyHero — Insert website', () => {
     typeUrl(wrapper, 'example.com')
     await clickButton(wrapper, 'Add website')
 
-    const record = await getWidgetRecord(widgetId)
-    expect(record).toBeTruthy()
-    const active = record!.versions.find((v) => v.id === record!.activeVersionId)
-    expect(active?.code).toContain('"https://example.com"')
+    // confirmEmbedForm's own work (applyStarterCode → IndexedDB) runs past the
+    // click handler's microtask, so the record shows up after the DOM update.
+    const record = await vi.waitFor(async () => {
+      const r = await getWidgetRecord(widgetId)
+      if (!r?.versions.length) throw new Error('not written yet')
+      return r
+    })
+    const active = record.versions.find((v) => v.id === record.activeVersionId)
+    // The bare host, promoted to https and then run through `new URL()` by the
+    // embed gate — hence the trailing slash, same normalisation the removed
+    // dialog's own test asserted on.
+    expect(active?.code).toContain('"https://example.com/"')
   })
 
   it('rejects an explicit http:// URL instead of embedding a page that will fail at render', async () => {
