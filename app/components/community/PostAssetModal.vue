@@ -70,7 +70,7 @@ const modalUi = computed(() => {
 
 <template>
   <UiModal
-    :open="open && (!!post || loading)"
+    :open="open"
     :ui="modalUi"
     :dismissible="dismissible"
     @update:open="(value: boolean) => { if (!value) open = false }"
