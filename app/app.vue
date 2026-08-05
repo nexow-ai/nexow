@@ -33,7 +33,6 @@ const toaster = { position: 'bottom-left' as const }
     <WidgetsGhostFly />
     <HeaderScreenCaptureCropOverlay />
     <UiReportBugModal />
-    <UiInsertWebModal />
     <TipsDeactivateModal />
     <AccountBadgeModal />
     <AccountAppLockOverlay />

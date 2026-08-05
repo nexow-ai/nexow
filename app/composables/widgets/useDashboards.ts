@@ -45,7 +45,6 @@ import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoH
 import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import { resolveWebWidget } from '~/utils/dashboard/webWidget'
 import { boardElementDefaults, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
@@ -1287,47 +1286,6 @@ export function useDashboards() {
   }
 
   /**
-   * Put a live website on the screen.
-   *
-   * An ordinary widget whose code is one `ctx.embed.web()` call (see
-   * ~/utils/dashboard/webWidget) — so it is a real box with a header, links and
-   * version history, not a special case the rest of the canvas has to know about.
-   * Written the same way as addImageWidget: record first, box second, so a
-   * WidgetBox that mounts on the next tick always finds its code.
-   *
-   * THROWS on a URL that can't be embedded (non-HTTPS, malformed) rather than
-   * returning false, because the caller is a form with a field to put the message
-   * next to. Returns the new widget id; null when the screen won't take it.
-   *
-   * Entitlement is NOT checked here. This is the model layer, and the same widget
-   * arrives by other doors (an installed marketplace screen, a synced device); the
-   * gate belongs where a person asks for one — the Insert web dialog — and at the
-   * two rungs that actually spend money, server-side.
-   */
-  async function addWebWidget(
-    input: { url: string; title?: string; at?: { x: number; y: number } },
-    dashboardId?: string
-  ): Promise<string | null> {
-    const d = getDashboard(dashboardId)
-    if (!d || d.locked) return null
-    const spec = resolveWebWidget({ url: input.url, ...(input.title ? { title: input.title } : {}) })
-    snapshot()
-    const widgetId = uid()
-    const version: WidgetVersion = {
-      id: uid(),
-      prompt: `Web page: ${spec.url}`,
-      code: spec.code,
-      createdAt: Date.now()
-    }
-    await createWidgetRecord(widgetId, [version], version.id)
-    const b = bounds()
-    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
-    d.widgets.push({ id: widgetId, title: spec.title, ...geom })
-    markArriving(widgetId)
-    return widgetId
-  }
-
-  /**
    * Give an EMPTY widget already on the canvas its first version straight from a
    * pre-built code module — no AI turn, no new widget: the empty-hero's photo /
    * camera / embed tiles (EmptyHero.vue) use this so their widget id and geometry
@@ -2196,7 +2154,6 @@ export function useDashboards() {
     moveDashboard,
     addWidget,
     addImageWidget,
-    addWebWidget,
     applyStarterCode,
     addBoardElement,
     updateBoardElement,

@@ -4,7 +4,6 @@ import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 // Imported explicitly: auto-imported components can't be looked up by name here.
 import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
-import { useInsertWebModal } from '~/composables/ui-chrome/useInsertWebModal'
 
 // DashboardCanvas takes a `dashboard` prop and renders a WidgetBox per widget,
 // or an empty state when there are none. WidgetBox is stubbed so the canvas can
@@ -162,35 +161,4 @@ describe('DashboardCanvas', () => {
     ).resolves.toBeUndefined()
   })
 
-  // The canvas menu is the other way in to a web element (the toolbar button is the
-  // first). Its whole promise over the toolbar is placement: the box lands where you
-  // right-clicked. That means the pointer position has to survive the trip into the
-  // dialog, which is the part no other test looks at.
-  it('carries the right-click point into the Insert web page dialog', async () => {
-    const { open, request, close } = useInsertWebModal()
-    close()
-
-    const dashboard = makeDashboard({ id: 'd-web' })
-    const wrapper = await mountSuspended(DashboardCanvas, {
-      props: { dashboard },
-      global: { stubs: { DashboardWidgetBox: true } }
-    })
-
-    // Right-click sets the anchor the menu items read.
-    const canvas = wrapper.find('.canvas-grid')
-    await canvas.trigger('contextmenu', { clientX: 240, clientY: 180 })
-
-    const menu = wrapper.findComponent({ name: 'UiContextMenu' })
-    expect(menu.exists()).toBe(true)
-    const items = (menu.props('items') as { label: string; onSelect?: () => void }[][]).flat()
-    const insert = items.find((i) => i.label === 'Insert web page')
-    expect(insert).toBeTruthy()
-
-    insert!.onSelect!()
-    expect(open.value).toBe(true)
-    // Aimed at the screen that was right-clicked, not merely "the active one".
-    expect(request.value.dashboardId).toBe('d-web')
-
-    close()
-  })
 })

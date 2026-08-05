@@ -42,7 +42,6 @@
     },
     "toolbar": {
       "addWidget": "Añadir widget",
-      "addWeb": "Insertar página web",
       "autoLayout": "Organizar diseño",
       "screenshot": "Capturar panel",
       "undo": "Deshacer",
