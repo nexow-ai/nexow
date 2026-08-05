@@ -419,7 +419,10 @@ export function applyRemoteRows(rows: DocRow[]): void {
   const settingsKeys = touched.get('settings')
   if (settingsKeys?.length) {
     writeSettingsMirror()
-    _settingsApplier?.(settingsKeys)
+    // Only ping stores for keys still in the inventory — a leftover cloud row for a
+    // now-device-local key (toolbar tray position) must not look like a live apply.
+    const durable = settingsKeys.filter(isSettingsDocKey)
+    if (durable.length) _settingsApplier?.(durable)
   }
 
   // A widget is replicated as a head + per-version + per-message docs, but every consumer
