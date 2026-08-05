@@ -1,17 +1,17 @@
-// The social-relations surface behind the Community "Contacts" tab: the three
-// relation lists (contacts / followers / following), the blocked list, and the
-// mutations that reshape them (follow-back, unfollow, remove contact, block,
-// unblock). Contacts are derived server-side (a mutual follow) and maintained by
+// The social-relations surface behind the Community "Friends" tab: the three
+// relation lists (friends / followers / following), the blocked list, and the
+// mutations that reshape them (follow-back, unfollow, remove friend, block,
+// unblock). Friends are derived server-side (a mutual follow) and maintained by
 // DB triggers, so every mutation here is expressed in terms of profile_follows /
-// profile_blocks — the client never writes profile_contacts directly.
+// profile_blocks — the client never writes profile_friends directly.
 //
 // Singleton (module-level refs) like useCommunityNotifications so the panel's
-// Contacts-tab unread badge and the list views share one source. The owning
+// Friends-tab unread badge and the list views share one source. The owning
 // component drives load/start/stop over the panel's open state.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { computed, ref } from 'vue'
-import { useContactTags } from '~/composables/community/useContactTags'
+import { useFriendTags } from '~/composables/community/useFriendTags'
 import type { Database } from '~/types/database.types'
 
 export interface RelationPerson {
@@ -26,13 +26,13 @@ export interface RelationPerson {
 }
 
 // Server rule: A may message B iff B follows A. So the viewer may DM a person
-// exactly when that person follows the viewer (contacts satisfy this both ways;
+// exactly when that person follows the viewer (friends satisfy this both ways;
 // people you only follow do not, until they follow back). Mirrors public.can_dm.
 export function canDm(person: RelationPerson): boolean {
   return person.followsViewer
 }
 
-const contacts = ref<RelationPerson[]>([])
+const friends = ref<RelationPerson[]>([])
 const followers = ref<RelationPerson[]>([])
 const following = ref<RelationPerson[]>([])
 const blocked = ref<RelationPerson[]>([])
@@ -47,13 +47,13 @@ const totalUnread = computed(() =>
   Object.values(unreadByPeer.value).reduce((sum, n) => sum + n, 0)
 )
 
-export function useCommunityContacts() {
+export function useCommunityFriends() {
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
-  // Contact tags are purged server-side by a trigger the moment a mutual follow
+  // Friend tags are purged server-side by a trigger the moment a mutual follow
   // breaks (see 0105). The local map is dropped in step so the chips go with the
-  // contact even on a surface that never opened a realtime channel.
-  const contactTags = useContactTags()
+  // friend even on a surface that never opened a realtime channel.
+  const friendTags = useFriendTags()
 
   /** Fetch profile rows for `ids` and resolve both follow directions vs. the
    *  viewer in one round of queries, keyed by id for order-preserving mapping. */
@@ -81,16 +81,16 @@ export function useCommunityContacts() {
     return ids.map((id) => map.get(id)).filter((p): p is RelationPerson => !!p)
   }
 
-  async function loadContacts(): Promise<void> {
+  async function loadFriends(): Promise<void> {
     const uid = auth.userId.value
-    if (!uid) { contacts.value = []; return }
+    if (!uid) { friends.value = []; return }
     const { data } = await supabase
-      .from('profile_contacts')
+      .from('profile_friends')
       .select('profile_a, profile_b, created_at')
       .or(`profile_a.eq.${uid},profile_b.eq.${uid}`)
       .order('created_at', { ascending: false })
     const ids = (data ?? []).map((r) => (r.profile_a === uid ? r.profile_b : r.profile_a))
-    contacts.value = order(ids, await hydrate(ids))
+    friends.value = order(ids, await hydrate(ids))
   }
 
   async function loadFollowers(): Promise<void> {
@@ -147,58 +147,58 @@ export function useCommunityContacts() {
     if (!auth.userId.value) return
     loading.value = true
     try {
-      await Promise.all([loadContacts(), loadFollowers(), loadFollowing(), loadBlocked(), loadUnread()])
+      await Promise.all([loadFriends(), loadFollowers(), loadFollowing(), loadBlocked(), loadUnread()])
     } finally {
       loading.value = false
     }
   }
 
   /** Follow someone. If they already follow the viewer this completes a mutual
-   *  pair and the DB trigger creates the contact — so we refresh contacts. */
+   *  pair and the DB trigger creates the friend — so we refresh friends. */
   async function followBack(person: RelationPerson): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
     const { error } = await supabase.from('profile_follows').insert({ follower_id: uid, following_id: person.id })
     if (error) return { error: 'failed' }
     person.followedByViewer = true
-    if (person.followsViewer) await loadContacts()
+    if (person.followsViewer) await loadFriends()
     return {}
   }
 
-  /** Unfollow a person the viewer follows. Removing a contact is the same
+  /** Unfollow a person the viewer follows. Removing a friend is the same
    *  operation: dropping the viewer→person follow breaks the mutual follow, so
-   *  the DB trigger deletes the contact automatically. The other user keeps
+   *  the DB trigger drops the friendship automatically. The other user keeps
    *  following the viewer (becoming a plain follower) until they also unfollow.
-   *  This is exactly the "contacts auto-remove when one side unfollows" rule. */
+   *  This is exactly the "friends auto-remove when one side unfollows" rule. */
   async function unfollow(person: RelationPerson): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
     const { error } = await supabase.from('profile_follows').delete().eq('follower_id', uid).eq('following_id', person.id)
     if (error) return { error: 'failed' }
-    contacts.value = contacts.value.filter((p) => p.id !== person.id)
+    friends.value = friends.value.filter((p) => p.id !== person.id)
     following.value = following.value.filter((p) => p.id !== person.id)
-    contactTags.forget(person.id)
+    friendTags.forget(person.id)
     return {}
   }
 
-  /** Alias documenting intent at the call site: remove contact === unfollow. */
-  const removeContact = unfollow
+  /** Alias documenting intent at the call site: remove friend === unfollow. */
+  const removeFriend = unfollow
 
   /** Block a profile. The DB trigger severs follows in both directions (which in
-   *  turn drops any contact), so we optimistically clear the person from every
+   *  turn drops any friend), so we optimistically clear the person from every
    *  relation list and surface them under Blocked. */
   async function block(person: RelationPerson): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
     const { error } = await supabase.from('profile_blocks').insert({ blocker_id: uid, blocked_id: person.id })
     if (error) return { error: 'failed' }
-    contacts.value = contacts.value.filter((p) => p.id !== person.id)
+    friends.value = friends.value.filter((p) => p.id !== person.id)
     followers.value = followers.value.filter((p) => p.id !== person.id)
     following.value = following.value.filter((p) => p.id !== person.id)
     if (!blocked.value.some((p) => p.id === person.id)) {
       blocked.value = [{ ...person, followedByViewer: false, followsViewer: false }, ...blocked.value]
     }
-    contactTags.forget(person.id)
+    friendTags.forget(person.id)
     return {}
   }
 
@@ -231,18 +231,18 @@ export function useCommunityContacts() {
     if (!uid) return
     stopRealtime()
     channel = supabase
-      .channel(`community-contacts-${++channelSeq}`)
-      // Someone followed/unfollowed the viewer → followers (and maybe contacts) shift.
+      .channel(`community-friends-${++channelSeq}`)
+      // Someone followed/unfollowed the viewer → followers (and maybe friends) shift.
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'profile_follows', filter: `following_id=eq.${uid}` },
-        () => { void loadFollowers(); void loadContacts() }
+        () => { void loadFollowers(); void loadFriends() }
       )
-      // The viewer's own follows changed → following (and maybe contacts) shift.
+      // The viewer's own follows changed → following (and maybe friends) shift.
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'profile_follows', filter: `follower_id=eq.${uid}` },
-        () => { void loadFollowing(); void loadContacts() }
+        () => { void loadFollowing(); void loadFriends() }
       )
       .on(
         'postgres_changes',
@@ -262,7 +262,7 @@ export function useCommunityContacts() {
   }
 
   return {
-    contacts,
+    friends,
     followers,
     following,
     blocked,
@@ -270,14 +270,14 @@ export function useCommunityContacts() {
     totalUnread,
     loading,
     loadAll,
-    loadContacts,
+    loadFriends,
     loadFollowers,
     loadFollowing,
     loadBlocked,
     loadUnread,
     followBack,
     unfollow,
-    removeContact,
+    removeFriend,
     block,
     unblock,
     markPeerRead,

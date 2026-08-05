@@ -1,4 +1,4 @@
-// The Discover feed's scope pill (everyone / contacts / following). It is a
+// The Discover feed's scope pill (everyone / friends / following). It is a
 // three-state radio drawn as buttons, so the promises are: all three scopes are
 // always offered, exactly one reads as pressed, and clicking one asks the parent
 // to switch rather than switching anything itself.
@@ -17,15 +17,15 @@ describe('CommunityFeedScope', () => {
     const wrapper = await mount('discover')
     const buttons = wrapper.findAll('button')
     expect(buttons).toHaveLength(3)
-    expect(buttons.map((b) => b.text())).toEqual(['Everyone', 'Contacts', 'Following'])
+    expect(buttons.map((b) => b.text())).toEqual(['Everyone', 'Friends', 'Following'])
     expect(wrapper.find('[role="group"]').attributes('aria-label')).toBe('Feed scope')
   })
 
   it('presses exactly the selected scope', async () => {
-    const wrapper = await mount('contacts')
+    const wrapper = await mount('friends')
     const pressed = wrapper.findAll('button').filter((b) => b.attributes('aria-pressed') === 'true')
     expect(pressed).toHaveLength(1)
-    expect(pressed[0]!.text()).toBe('Contacts')
+    expect(pressed[0]!.text()).toBe('Friends')
     // …and the selected one is the one carrying the raised styling.
     expect(pressed[0]!.classes()).toContain('bg-default')
     expect(wrapper.findAll('button')[0]!.classes()).not.toContain('bg-default')
@@ -47,8 +47,8 @@ describe('CommunityFeedScope', () => {
 
   it('follows the prop when the parent switches scope', async () => {
     const wrapper = await mount('discover')
-    await wrapper.setProps({ modelValue: 'contacts' })
+    await wrapper.setProps({ modelValue: 'friends' })
     const pressed = wrapper.findAll('button').filter((b) => b.attributes('aria-pressed') === 'true')
-    expect(pressed.map((b) => b.text())).toEqual(['Contacts'])
+    expect(pressed.map((b) => b.text())).toEqual(['Friends'])
   })
 })

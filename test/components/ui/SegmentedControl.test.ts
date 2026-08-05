@@ -106,3 +106,58 @@ describe('SegmentedControl', () => {
     wrapper.unmount()
   })
 })
+
+// A profile carries a dozen tabs and a side panel can be dragged down to 240px.
+// Dividing the row equally there leaves ~18px per tab — icons colliding, nothing
+// tappable — so past a floor the row stops sharing its width and scrolls instead.
+describe('SegmentedControl — more tabs than the row can hold', () => {
+  const manyTabs = Array.from({ length: 12 }, (_, i) => ({
+    value: `t${i}`,
+    label: `Tab ${i}`,
+    icon: 'i-lucide-box'
+  }))
+
+  /** Mount at a pinned row width, with labels too wide to fit their slot. */
+  async function mountAt(width: number) {
+    const wrapper = await mountSuspended(SegmentedControl, {
+      props: { modelValue: 't0', items: manyTabs, fill: true },
+      attachTo: document.body
+    })
+    const root = wrapper.find('.w-full').element as HTMLElement
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: width })
+    for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
+      Object.defineProperty(mirrored, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ width: 90, height: 24, top: 0, left: 0, right: 90, bottom: 24, x: 0, y: 0, toJSON: () => {} })
+      })
+    }
+    // Re-run the measurement now that the row has a size: one tick for the
+    // measurement, one more for the layout it decides on.
+    await wrapper.setProps({ items: [...manyTabs] })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await wrapper.vm.$nextTick()
+    // The slot each tab sits in — the element the row's flex rules act on.
+    const slot = (wrapper.find('button[aria-label="Tab 0"]').element as HTMLElement)
+      .parentElement as HTMLElement
+    return { wrapper, root, slot }
+  }
+
+  it('scrolls, keeping every tab at a tap target, in a 260px row', async () => {
+    const { wrapper, root, slot } = await mountAt(260)
+
+    expect(root.className).toContain('overflow-x-auto')
+    expect(slot.className).toContain('min-w-8')
+    expect(slot.className).not.toContain('flex-1')
+    // All twelve stay reachable — the row scrolls, it does not drop any.
+    expect(wrapper.findAll('button[aria-label^="Tab "]')).toHaveLength(manyTabs.length)
+    wrapper.unmount()
+  })
+
+  it('goes back to sharing the width once the row is wide enough', async () => {
+    const { wrapper, root, slot } = await mountAt(900)
+
+    expect(root.className).not.toContain('overflow-x-auto')
+    expect(slot.className).toContain('flex-1')
+    wrapper.unmount()
+  })
+})

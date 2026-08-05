@@ -423,9 +423,6 @@ window.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   parent.postMessage({ __nexow:true, type:'contextmenu', x: e.clientX, y: e.clientY }, '*');
 });
-window.addEventListener('dblclick', () => {
-  parent.postMessage({ __nexow:true, type:'dblclick' }, '*');
-});
 parent.postMessage({ __nexow:true, type:'ready' }, '*');
 <\/script></body></html>`
 

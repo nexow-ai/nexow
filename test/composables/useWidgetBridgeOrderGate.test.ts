@@ -68,7 +68,6 @@ function makeBridge() {
     code: () => 'CODE',
     theme: () => widgetTheme(false),
     onContextMenu: vi.fn(),
-    onDblClick: vi.fn(),
     onFocus: vi.fn(),
     onShortcutKey: vi.fn(),
     onLog: vi.fn(),

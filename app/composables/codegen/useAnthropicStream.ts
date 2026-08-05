@@ -19,7 +19,7 @@ import {
   type WidgetSearchResult
 } from '~/codegen/widgetToolLoop'
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
-import { stallGuarded } from '~/codegen/streamWatchdog'
+import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import {
   USAGE_MARKER,
@@ -180,12 +180,22 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // platform: stream from the Nitro proxy (existing behavior). Carry the user's
   // selected model in the body so platform mode honors the Settings model picker
   // instead of always running Opus server-side (the server validates it).
-  const res = await fetch(opts.endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...(opts.body as Record<string, unknown>), model: opts.model }),
-    signal: opts.signal
-  })
+  // Deadline the OPEN, not the stream: `fetch` has no timeout of its own, so a socket
+  // that black-holes before the response headers left the turn hanging forever with the
+  // one-turn-at-a-time lock held — the same failure stallGuarded fixes for the body, one
+  // step earlier (see codegen/streamWatchdog.ts).
+  const open = deadlineSignal(opts.signal, AI_STREAM_OPEN_MS)
+  let res: Response
+  try {
+    res = await fetch(opts.endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...(opts.body as Record<string, unknown>), model: opts.model }),
+      signal: open.signal
+    })
+  } finally {
+    open.settle()
+  }
   if (!res.ok || !res.body) {
     // Out of credits: the server reserved nothing and spent nothing. Surface a typed
     // error the UI catches to show the top-up / upgrade (and "switch to your own key")
@@ -300,7 +310,16 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
  *
  * Auto-naming spends (a few dozen) tokens, so each successful call records a
  * 'title' event in the usage history.
+ *
+ * DEADLINED, because the caller treats this as fire-and-forget while a flag it owns
+ * (`naming`) stays true until this settles — and `naming` disables the composer. With no
+ * timeout on either transport, a request whose socket black-holed never settled, so the
+ * widget's composer stayed disabled for the rest of the session with no Stop to press:
+ * the auto-title only runs on a widget's FIRST message, which is exactly when the builder
+ * was reported to freeze. A name is worth a few seconds and not one second more.
  */
+export const TITLE_TIMEOUT_MS = 15_000
+
 export async function generateTitle(prompt: string): Promise<string> {
   const text = prompt.trim()
   if (!text) return ''
@@ -309,16 +328,20 @@ export async function generateTitle(prompt: string): Promise<string> {
     if (!usage || totalTokens(usage) === 0) return
     void recordUsage({ kind: 'title', mode: mode.value, model: TITLE_MODEL, label: text, usage })
   }
+  const deadline = deadlineSignal(undefined, TITLE_TIMEOUT_MS)
   try {
     if (mode.value === 'private') {
       if (!apiKey.value) return titleFromPrompt(text)
       const client = await createBrowserAnthropic(apiKey.value)
-      const message = await client.messages.create({
-        model: TITLE_MODEL,
-        max_tokens: 32,
-        system: TITLE_SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: text }]
-      })
+      const message = await client.messages.create(
+        {
+          model: TITLE_MODEL,
+          max_tokens: 32,
+          system: TITLE_SYSTEM_PROMPT,
+          messages: [{ role: 'user', content: text }]
+        },
+        { signal: deadline.signal }
+      )
       logUsage(usageFromMessage(message))
       const raw = message.content
         .map((b) => (b.type === 'text' ? b.text : ''))
@@ -328,13 +351,18 @@ export async function generateTitle(prompt: string): Promise<string> {
     const res = await fetch('/api/widgets/title', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt: text })
+      body: JSON.stringify({ prompt: text }),
+      signal: deadline.signal
     })
     if (!res.ok) return titleFromPrompt(text)
     const data = (await res.json()) as { title?: string; usage?: unknown }
     logUsage(coerceUsage(data.usage))
     return (data.title ?? '').trim() || titleFromPrompt(text)
   } catch {
+    // Includes the deadline firing: a name derived from the prompt is a perfectly good
+    // answer, and the point is that this function ALWAYS answers.
     return titleFromPrompt(text)
+  } finally {
+    deadline.settle()
   }
 }

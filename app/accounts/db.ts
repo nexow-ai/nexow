@@ -22,13 +22,13 @@ import type { BackupBundle } from '~/backup'
 import type { PlanKey } from '~/billing/plans'
 
 /** Social + reputation counts cached on the switcher card.
- *  Contacts and reputation need a live session to refresh; parked accounts
+ *  Friends and reputation need a live session to refresh; parked accounts
  *  keep the last value written while that account was active on this device. */
 export interface StoredAccountStats {
   posts: number
   followers: number
   likes: number
-  contacts: number
+  friends: number
   reputation: number
 }
 
@@ -111,13 +111,31 @@ function db(): Promise<IDBPDatabase> {
   return dbPromise
 }
 
+/**
+ * Read a stored row, accepting the shape written before mutual follows were
+ * renamed from "contacts" to friends.
+ *
+ * The count only refreshes while an account is LIVE on this device, so a parked
+ * account's card would otherwise read 0 friends until the next time someone
+ * signs into it — which, for an account parked here, may be never. Reading the
+ * legacy key costs one property lookup and the row corrects itself on its next
+ * write.
+ */
+function hydrate(row: StoredAccount | undefined): StoredAccount | undefined {
+  const stats = row?.stats as (StoredAccountStats & { contacts?: number }) | undefined
+  if (!row || !stats || typeof stats.friends === 'number') return row
+  return { ...row, stats: { ...stats, friends: stats.contacts ?? 0 } }
+}
+
 export async function listAccounts(): Promise<StoredAccount[]> {
   const rows = (await (await db()).getAll(ACCOUNTS_STORE)) as StoredAccount[]
-  return rows.sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  return rows
+    .map((row) => hydrate(row) as StoredAccount)
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
 }
 
 export async function getAccount(userId: string): Promise<StoredAccount | undefined> {
-  return (await (await db()).get(ACCOUNTS_STORE, userId)) as StoredAccount | undefined
+  return hydrate((await (await db()).get(ACCOUNTS_STORE, userId)) as StoredAccount | undefined)
 }
 
 export async function putAccount(row: StoredAccount): Promise<void> {

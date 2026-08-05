@@ -414,6 +414,57 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
   })
 
+  // THE LOCKOUT. Send/Stop used to swap on `sending` while the INPUT was disabled by the
+  // wider `busy` — so a mirrored background build (a job left 'running' by a failed ack, a
+  // dead worker, another device) rendered a disabled Send over a dead textarea: nothing to
+  // type into, and nothing to press. The user could not stop the build or start a new turn
+  // until the tab was reloaded.
+  it('offers Stop — not a dead Send — while a detached build holds the composer', async () => {
+    const wrapper = await mount()
+    backgroundBuilding.value = true
+    await nextTick()
+    await nextTick()
+
+    expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Send"]').exists()).toBe(false)
+
+    await wrapper.find('[aria-label="Stop"]').trigger('click')
+    expect(stop).toHaveBeenCalled()
+  })
+
+  // Auto-titling is cosmetic and fire-and-forget, but `naming` used to be part of `busy`
+  // and is cleared only by that promise settling. A title request whose socket died left
+  // the composer disabled for the rest of the session — with no Stop, because `sending`
+  // was false. It only runs on a widget's FIRST message, which is where the builder was
+  // reported to freeze.
+  it('never lets a hung auto-title lock the composer', async () => {
+    isFirstPrompt.value = true
+    // A title request that never comes back.
+    generateTitle.mockImplementation(() => new Promise(() => {}) as never)
+    const wrapper = await mount({ widgetTitle: 'Widget 1' })
+    await submit(wrapper, 'btc candlestick chart')
+    await nextTick()
+
+    expect(generateTitle).toHaveBeenCalled()
+    // The turn itself is over (`sending` is false), so the composer is the user's again.
+    expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('.composer-input--folded').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Send"]').exists()).toBe(true)
+  })
+
+  // send() has guards that refuse a turn before appending anything (a read-only compiled
+  // copy, a job already running). The draft is cleared up front, so those refusals used to
+  // eat the user's message: no bubble, no error, no text — indistinguishable from a freeze.
+  it('gives the typed message back when the turn is refused before it starts', async () => {
+    send.mockResolvedValue(null as never)
+    const wrapper = await mount()
+    await submit(wrapper, 'a chart of nothing')
+    await nextTick()
+
+    expect(send).toHaveBeenCalledWith('a chart of nothing')
+    expect(wrapper.find('textarea').element.value).toBe('a chart of nothing')
+  })
+
   // The stage used to be a fixed slice of the panel: the code was there, but you
   // couldn't give it more room (or less) without waiting for the build to end.
   it('keeps the resize handle live mid-build and resizes the stage with it', async () => {
@@ -447,6 +498,108 @@ describe('WidgetsPromptChat', () => {
     await nextTick()
     await nextTick()
     expect(height()).toBe(160)
+  })
+
+  // ---- A widget box is resized by hand, down to a few rows ------------------
+  // The composer's height is a durable preference and the panel's is whatever the
+  // user dragged the box to, so the two have to negotiate: a 160px prompt in a 190px
+  // panel used to leave the conversation with no room at all — the thread the
+  // composer exists to continue was pushed off screen by the composer itself.
+  describe('in a box too short for its own composer', () => {
+    /** jsdom measures every element as zero-height, and every clamp here is keyed to
+     *  the panel's measured height — so a short box has to be faked. */
+    function withPanelHeight(px: number) {
+      const proto = HTMLElement.prototype as unknown as Record<string, unknown>
+      const original = Object.getOwnPropertyDescriptor(proto, 'clientHeight')
+      Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => px })
+      return () => {
+        if (original) Object.defineProperty(proto, 'clientHeight', original)
+        else delete proto.clientHeight
+      }
+    }
+
+    const heightOf = (wrapper: any) =>
+      Number.parseFloat(wrapper.find('.composer-box').attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+
+    it('caps the resting composer so the conversation keeps its floor', async () => {
+      const restore = withPanelHeight(190)
+      try {
+        const wrapper = await mount()
+        // 45% of the panel — not the 160px resting default, which was most of it.
+        expect(heightOf(wrapper)).toBe(86)
+      } finally {
+        restore()
+      }
+    })
+
+    // The stage used to take "everything but 92px", i.e. ~80% of any normal panel —
+    // a mostly empty pane (nothing is written for the first seconds) on top of two
+    // surviving lines of conversation.
+    it('gives the build stage half the panel, not all of it', async () => {
+      const restore = withPanelHeight(430)
+      try {
+        const wrapper = await mount()
+        sending.value = true
+        await nextTick()
+        await nextTick()
+
+        expect(heightOf(wrapper)).toBe(215)
+      } finally {
+        restore()
+      }
+    })
+
+    // Caught in the running app: dragged narrow, the toolbar wraps its controls onto
+    // two or three lines and becomes taller than the whole panel. The composer sized
+    // itself from that (toolbar + a line of text) and hung out through the bottom of
+    // the widget, send button and all.
+    it('never grows past the panel, even when the toolbar alone is taller than it', async () => {
+      const proto = HTMLElement.prototype as unknown as Record<string, unknown>
+      const originalOffset = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')
+      Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 104 })
+      const restore = withPanelHeight(116)
+      try {
+        const wrapper = await mount()
+        // 116 − 48 for the thread. NOT 148 (the wrapped toolbar plus a line of text).
+        expect(heightOf(wrapper)).toBe(68)
+      } finally {
+        restore()
+        if (originalOffset) Object.defineProperty(proto, 'offsetHeight', originalOffset)
+        else delete proto.offsetHeight
+      }
+    })
+
+    it('keeps the build stage inside the box it is running in', async () => {
+      const restore = withPanelHeight(190)
+      try {
+        const wrapper = await mount()
+        sending.value = true
+        await nextTick()
+        await nextTick()
+
+        expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
+        expect(heightOf(wrapper)).toBeLessThanOrEqual(142)
+      } finally {
+        restore()
+      }
+    })
+  })
+
+  // The composer grows into the build stage, which carries the status, the reasoning,
+  // the reference chips and the code. The bubble showing the same run a second time —
+  // clipped differently, scrolling separately — read as two runs at once.
+  it('leaves the running turn’s detail to the stage and keeps the bubble to one line', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: '', pending: true }
+    ]
+    sending.value = true
+    const wrapper = await mount()
+
+    const activity = wrapper.find('widgets-generation-activity-stub')
+    expect(activity.exists()).toBe(true)
+    expect(activity.attributes('compact')).toBeDefined()
+    expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
   })
 
   // ---- Version timeline ---------------------------------------------------

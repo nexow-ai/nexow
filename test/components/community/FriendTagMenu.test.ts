@@ -1,23 +1,23 @@
-// CommunityContactTagMenu: the control that answers "who is this person to me?"
-// on a contact's profile.
+// CommunityFriendTagMenu: the control that answers "who is this person to me?"
+// on a friend's profile.
 //
 // Two rules from 0105 have to be visible in the UI, not just enforced in the DB.
-// The first is contacts-only: someone you merely follow cannot be tagged, and
+// The first is friends-only: someone you merely follow cannot be tagged, and
 // the control says so rather than disappearing — a missing button teaches
 // nothing about how to earn it. The second is that a person can hold several
 // labels at once (Family *and* Work), which is why selecting one has to
 // preventDefault and keep the menu open instead of closing after each pick.
 //
 // The trigger is also the smallest place the colour system shows up: an
-// already-tagged contact wears their first tag's icon before the menu is ever
+// already-tagged friend wears their first tag's icon before the menu is ever
 // opened.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
-import ContactTagMenu from '~/components/community/ContactTagMenu.vue'
-import { useContactTags } from '~/composables/community/useContactTags'
+import FriendTagMenu from '~/components/community/FriendTagMenu.vue'
+import { useFriendTags } from '~/composables/community/useFriendTags'
 
 enableAutoUnmount(afterEach)
 
@@ -100,12 +100,12 @@ const stubs = {
 }
 
 function tag(slug: string): Row {
-  return { owner_id: 'viewer-1', contact_id: 'u1', tag: slug }
+  return { owner_id: 'viewer-1', friend_id: 'u1', tag: slug }
 }
 
 async function mount(props: Record<string, unknown> = {}): Promise<VueWrapper> {
-  const wrapper = await mountSuspended(ContactTagMenu, {
-    props: { contactId: 'u1', isContact: true, name: 'Ada', ...props },
+  const wrapper = await mountSuspended(FriendTagMenu, {
+    props: { friendId: 'u1', isFriend: true, name: 'Ada', ...props },
     global: { stubs }
   })
   await flushPromises()
@@ -123,15 +123,15 @@ beforeEach(() => {
   state.error = null
   userId.value = 'viewer-1'
   vi.clearAllMocks()
-  useContactTags().reset()
+  useFriendTags().reset()
 })
 
-describe('CommunityContactTagMenu', () => {
+describe('CommunityFriendTagMenu', () => {
   it('offers the whole registry, in order, each with its own icon', async () => {
     const wrapper = await mount()
 
     expect(items(wrapper).map((b) => b.attributes('data-label'))).toEqual([
-      'Friend', 'Family', 'Partner', 'Work', 'Team', 'School', 'Mentor', 'Favourite'
+      'Close', 'Family', 'Partner', 'Work', 'Team', 'School', 'Mentor', 'Favourite'
     ])
     // Colour can't survive a screenshot or a colourblind viewer; the icon can.
     const icons = items(wrapper).map((b) => b.attributes('data-icon'))
@@ -139,14 +139,14 @@ describe('CommunityContactTagMenu', () => {
     expect(icons[0]).toBe('i-lucide-heart-handshake')
   })
 
-  it('checks the tags already on this contact and nothing else', async () => {
-    state.rows = [tag('friend'), tag('work')]
+  it('checks the tags already on this friend and nothing else', async () => {
+    state.rows = [tag('close'), tag('work')]
     const wrapper = await mount()
 
     const checked = items(wrapper)
       .filter((b) => b.attributes('data-checked') === 'true')
       .map((b) => b.attributes('data-label'))
-    expect(checked).toEqual(['Friend', 'Work'])
+    expect(checked).toEqual(['Close', 'Work'])
   })
 
   it('picking a tag writes it and keeps the menu open for the next one', async () => {
@@ -157,7 +157,7 @@ describe('CommunityContactTagMenu', () => {
     await flushPromises()
 
     expect(state.writes).toEqual([
-      { op: 'insert', payload: { owner_id: 'viewer-1', contact_id: 'u1', tag: 'family' } }
+      { op: 'insert', payload: { owner_id: 'viewer-1', friend_id: 'u1', tag: 'family' } }
     ])
     // People tag in bursts — Family *and* Work — so the menu must not close.
     expect(preventDefault).toHaveBeenCalled()
@@ -165,14 +165,14 @@ describe('CommunityContactTagMenu', () => {
   })
 
   it('picking a checked tag takes it off again', async () => {
-    state.rows = [tag('friend')]
+    state.rows = [tag('close')]
     const wrapper = await mount()
 
     await items(wrapper)[0]!.trigger('click')
     await flushPromises()
 
     expect(state.writes).toEqual([
-      { op: 'delete', payload: { owner_id: 'viewer-1', contact_id: 'u1', tag: 'friend' } }
+      { op: 'delete', payload: { owner_id: 'viewer-1', friend_id: 'u1', tag: 'close' } }
     ])
     expect(items(wrapper)[0]!.attributes('data-checked')).toBe('false')
   })
@@ -221,8 +221,8 @@ describe('CommunityContactTagMenu', () => {
     expect(wrapper.find('.menu').text()).toContain('Add tag')
   })
 
-  it('disables itself — visibly — for someone who is not a contact', async () => {
-    const wrapper = await mount({ isContact: false })
+  it('disables itself — visibly — for someone who is not a friend', async () => {
+    const wrapper = await mount({ isFriend: false })
 
     // No menu at all: there is nothing to offer until the follow is mutual.
     expect(wrapper.find('.menu').exists()).toBe(false)

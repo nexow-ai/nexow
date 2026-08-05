@@ -61,6 +61,28 @@ describe('WidgetView', () => {
     expect(wrapper.text()).toContain('Build anything you imagine!')
   })
 
+  // The composer's own overlays — the "+" attach/connections menu, a dropdown, a
+  // dialog — are PORTALLED to <body>, so a pointerdown in one of them is genuinely
+  // outside the widget body. Folding the builder away on that click made the
+  // connections picker unreachable on a widget with nothing in it yet, which is
+  // precisely the widget you open it to set up.
+  it('keeps the builder open when the click lands in one of its portalled menus', async () => {
+    const wrapper = await mount({ widget: { ...widget, id: 'empty3' } })
+    await wrapper.find('button').trigger('click')
+    expect(useWidgetView().get('empty3')).toBe('prompt')
+
+    const portal = document.createElement('div')
+    portal.setAttribute('data-reka-popper-content-wrapper', '')
+    const row = document.createElement('button')
+    portal.appendChild(row)
+    document.body.appendChild(portal)
+    row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(useWidgetView().get('empty3')).toBe('prompt')
+    portal.remove()
+  })
+
   it('renders the runtime when active code exists', async () => {
     activeCode.value = 'export function render(){}'
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })
@@ -89,35 +111,18 @@ describe('WidgetView', () => {
     expect(wrapper.text()).not.toContain('Build anything you imagine!')
   })
 
-  it('emits requestMaximize on dblclick in Builder (prompt) mode', async () => {
+  // Double-click to maximize belongs to the header bar alone (covered in
+  // DashboardWidgetBoxHeader's own test). The body must stay out of it: a
+  // widget generates its own UI and may want double-click for itself, and a
+  // stray double-click while reading one shouldn't throw it fullscreen.
+  it('does not maximize on dblclick in Builder (prompt) mode', async () => {
     useWidgetView().set('prompt-dbl', 'prompt')
     const wrapper = await mount({ widget: { ...widget, id: 'prompt-dbl' } })
     const panel = wrapper.find('widgets-prompt-panel-stub')
     expect(panel.exists()).toBe(true)
 
     await panel.trigger('dblclick')
-    expect(wrapper.emitted('requestMaximize')).toBeTruthy()
-  })
-
-  it('does not maximize when dblclick lands on an interactive builder control', async () => {
-    // Mount a real panel root so closest() can see a button target — the stub
-    // alone has no inner interactive nodes.
-    const stubsWithPanel = {
-      ...stubs,
-      WidgetsPromptPanel: {
-        template: `<div class="panel"><button type="button">tab</button><div class="pad">pad</div></div>`
-      }
-    }
-    useWidgetView().set('prompt-dbl-btn', 'prompt')
-    const wrapper = await mountSuspended(WidgetView, {
-      props: { widget: { ...widget, id: 'prompt-dbl-btn' } },
-      global: { stubs: stubsWithPanel }
-    })
-
-    await wrapper.find('button').trigger('dblclick')
     expect(wrapper.emitted('requestMaximize')).toBeFalsy()
-
-    await wrapper.find('.pad').trigger('dblclick')
-    expect(wrapper.emitted('requestMaximize')).toBeTruthy()
   })
+
 })

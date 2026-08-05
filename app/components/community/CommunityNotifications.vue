@@ -30,7 +30,7 @@ function actionText(n: CommunityNotification): string {
 }
 
 function iconFor(type: CommunityNotification['type']): string {
-  if (type === 'like') return 'i-lucide-heart'
+  if (type === 'like' || type === 'comment_like') return 'i-lucide-heart'
   if (type === 'comment') return 'i-lucide-message-circle'
   if (type === 'reply') return 'i-lucide-reply'
   if (type === 'mention') return 'i-lucide-at-sign'

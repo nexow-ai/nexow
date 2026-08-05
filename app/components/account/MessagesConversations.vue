@@ -14,7 +14,7 @@ const emit = defineEmits<{ open: [peer: Conversation['peer']] }>()
 const { t, locale } = useI18n()
 const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
 const { conversations, loading } = useDirectConversations()
-const { unreadByPeer } = useCommunityContacts()
+const { unreadByPeer } = useCommunityFriends()
 const { isOnline } = useDmPresence()
 
 function peerName(c: Conversation): string {

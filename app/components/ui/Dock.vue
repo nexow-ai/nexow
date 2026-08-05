@@ -26,8 +26,8 @@ const { t } = useI18n({ useScope: 'global' })
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { messagesOpen, toggleMessages } = useMessagesPopup()
 const { notificationsOpen, toggleNotifications } = useNotificationsPopup()
-const contacts = useCommunityContacts()
-const contactTags = useContactTags()
+const friends = useCommunityFriends()
+const friendTags = useFriendTags()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
 const reputation = useReputation()
@@ -58,7 +58,7 @@ const visible = computed(() =>
   auth.isAuthenticated.value && dockVisible.value && bootState.value === 'ready'
 )
 const onDashboard = computed(() => route.path === '/')
-const messagesUnread = computed(() => contacts.totalUnread.value + dmGroups.unreadGroupCount.value)
+const messagesUnread = computed(() => friends.totalUnread.value + dmGroups.unreadGroupCount.value)
 
 // Likes, comments and follows land while the app just sits open, and each
 // moves a badge stat. Re-snapshot shortly after an arrival — one pending
@@ -111,8 +111,8 @@ watch(
   (authed) => {
     if (!import.meta.client) return
     if (authed) {
-      void contacts.loadUnread()
-      contacts.startRealtime()
+      void friends.loadUnread()
+      friends.startRealtime()
       void dmGroups.load()
       dmGroups.startRealtime()
       void notifications.load()
@@ -121,7 +121,7 @@ watch(
       // only when a reputation surface happens to load (see useReputation).
       loadReputationWhenReady()
     } else {
-      contacts.stopRealtime()
+      friends.stopRealtime()
       dmGroups.stopRealtime()
       notifications.stopRealtime()
       messagesOpen.value = false
@@ -137,16 +137,16 @@ watch(
   { immediate: true }
 )
 
-// Contact tags are private notes about other people, so they follow the ACCOUNT,
+// Friend tags are private notes about other people, so they follow the ACCOUNT,
 // not the session: switching accounts without a reload must not leave one
-// person's "Family" chips hanging off another's contacts. The dock is the one
+// person's "Family" chips hanging off another's friends. The dock is the one
 // component always mounted, so the rebind is wired here rather than in any of
 // the surfaces that happen to render chips.
 watch(
   () => auth.userId.value,
   () => {
     if (!import.meta.client) return
-    void contactTags.rebind()
+    void friendTags.rebind()
   }
 )
 

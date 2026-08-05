@@ -224,4 +224,45 @@ describe('GenerationActivity', () => {
       expect(wrapper.text()).toContain('Writing the widget…')
     })
   })
+
+  // Inside the pending chat bubble the composer below has grown into the build stage,
+  // which already carries the reasoning, the chips and the code. Showing all of it a
+  // second time — clipped differently, scrolling separately — read as two runs at
+  // once, so there the feed is one line: what is happening, and where in the thread.
+  describe('the compact form', () => {
+    // The stage right below the bubble spells out what is happening. Printing
+    // "Thinking…" here too put the same word on screen twice for one run — so the
+    // bubble keeps the SIGN that a reply is coming, and the sentence stays for screen
+    // readers, who have no stage to look at.
+    it('shows a typing indicator rather than a second copy of the status', async () => {
+      const wrapper = await mount({ compact: true })
+
+      expect(wrapper.find('.ga-dots').exists()).toBe(true)
+      expect(wrapper.find('.sr-only').text()).toBe('Writing the widget…')
+      expect(wrapper.find('[role="status"]').exists()).toBe(true)
+    })
+
+    it('swaps the indicator for an outcome mark once the run settles', async () => {
+      state.busy.value = false
+      state.phase.value = 'error'
+      const wrapper = await mount({ compact: true })
+
+      expect(wrapper.find('.ga-dots').exists()).toBe(false)
+      expect(wrapper.find('[name="i-lucide-triangle-alert"]').exists()).toBe(true)
+    })
+
+    it('keeps the status and leaves everything else to the build stage', async () => {
+      state.thinking.value = 'Checking which endpoint gives candles.'
+      state.docReads.value = [{ path: 'binance/rest.md', done: false }]
+      state.searches.value = [{ query: 'binance klines endpoint', done: true }]
+      state.streamedCode.value = 'CODE'
+      const wrapper = await mount({ compact: true })
+
+      expect(wrapper.text()).toContain('Writing the widget…')
+      expect(wrapper.text()).not.toContain('Reasoning')
+      expect(wrapper.text()).not.toContain('BINANCE')
+      expect(chips(wrapper)).toHaveLength(0)
+      expect(code(wrapper).exists()).toBe(false)
+    })
+  })
 })

@@ -16,6 +16,7 @@ const emit = defineEmits<{
   (e: 'reply', comment: CommunityComment): void
   (e: 'delete', comment: CommunityComment): void
   (e: 'edit', comment: CommunityComment, body: string): void
+  (e: 'like', comment: CommunityComment): void
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -124,6 +125,27 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
         </p>
         <div v-if="!editing" class="mt-1 flex items-center gap-1">
           <UButton
+            :color="comment.liked_by_viewer ? 'error' : 'neutral'"
+            variant="ghost"
+            size="3xs"
+            square
+            class="comment-like"
+            :class="{ 'is-liked': comment.liked_by_viewer }"
+            :aria-label="comment.liked_by_viewer ? t('community.actions.unlike') : t('community.actions.like')"
+            @click="emit('like', comment)"
+          >
+            <UIcon name="i-lucide-heart" class="like-heart size-3.5" />
+          </UButton>
+          <!-- Silent at zero: a column of "0"s down a thread is noise the post
+               card can afford and a nested reply cannot. -->
+          <CommunityLikers
+            v-if="comment.like_count > 0"
+            kind="comment"
+            :id="comment.id"
+            :count="comment.like_count"
+            class="mr-1 text-dimmed"
+          />
+          <UButton
             :label="t('community.comments.reply')"
             icon="i-lucide-git-branch-plus"
             color="neutral"
@@ -161,6 +183,7 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
         @reply="emit('reply', $event)"
         @delete="emit('delete', $event)"
         @edit="(target, body) => emit('edit', target, body)"
+        @like="emit('like', $event)"
       />
     </TransitionGroup>
   </li>
@@ -203,6 +226,23 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
 
 .comment-card {
   transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
+}
+
+/* Filled heart once liked — the same read as the post card's like button,
+   without its burst animation (too much for a nested reply row). */
+.comment-like .like-heart {
+  transition: transform 160ms cubic-bezier(0.2, 1.7, 0.36, 1);
+}
+
+.comment-like.is-liked .like-heart {
+  fill: currentColor;
+  transform: scale(1.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-like .like-heart {
+    transition: none;
+  }
 }
 
 .comment-card:hover {

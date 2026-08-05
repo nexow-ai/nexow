@@ -156,7 +156,7 @@ describe('GET /api/public-post/[id]', () => {
   })
 
   it('does NOT serve a post that is not public, whatever its tier', async () => {
-    for (const visibility of ['followers', 'contacts', 'private', 'unlisted']) {
+    for (const visibility of ['followers', 'friends', 'private', 'unlisted']) {
       tables.data.profile_posts = [{ id: POST_ID, profile_id: 'p1', visibility, kind: 'text', artifact: null }]
       const res = await publicPost(event())
       // Indistinguishable from "no such post" — it does not leak that one exists.

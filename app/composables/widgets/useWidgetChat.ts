@@ -9,12 +9,13 @@
 // it survives the prompt panel unmounting — e.g. when a build flips the box to the
 // running-widget view and the user later toggles back to keep iterating.
 
-import { computed } from 'vue'
+import { computed, getCurrentInstance } from 'vue'
+import { notify } from '~/utils/notify'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
-import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
+import { markWidgetTurnSettled, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useConnections } from '~/composables/connections/useConnections'
 import {
   attachmentBlocks,
@@ -25,6 +26,13 @@ import { AiStreamInterruptedError, AiUnavailableError, AuthRequiredError } from 
 import { totalTokens } from '~/codegen/usage'
 import { buildChatTurn, parseAssistantOptions, lintWidgetCode } from '~/codegen/widgetPrompt'
 import { getVenue } from '~/connections/connectionCatalog'
+import {
+  findPublicApiByPin,
+  isPublicApiPin,
+  loadPublicApiDirectory,
+  publicApiPinNote,
+  type PublicApi
+} from '~/connections/publicApiDirectory'
 import { getVersionLogs, setWidgetChat, type WidgetChatAuthor } from '~/widgets/db'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
@@ -57,6 +65,26 @@ function authorStamp(): WidgetChatAuthor | undefined {
   }
 }
 
+/**
+ * Instance-safe, failure-proof translator (the useWebEmbedAccess pattern).
+ *
+ * This composable is built from a component in the app but from bare harnesses in the
+ * tests, where vue-i18n's useI18n() throws — and a missing i18n context must never be
+ * the reason a refusal goes back to being silent, which is the whole point of the copy
+ * it fetches. Falls back to the English string.
+ */
+function translate(key: string, fallback: string): string {
+  try {
+    const t = getCurrentInstance()
+      ? useI18n({ useScope: 'global' }).t
+      : (useNuxtApp().$i18n as { t: (k: string) => string }).t
+    const out = t(key)
+    return out && out !== key ? out : fallback
+  } catch {
+    return fallback
+  }
+}
+
 type DocIndex = { id: string; name: string; paths: string[] }[]
 
 /** Union two doc indexes by venue id — the automatic (relevance-matched) set and
@@ -68,13 +96,43 @@ function mergeDocIndex(a: DocIndex, b: DocIndex): DocIndex {
   return [...byId.values()]
 }
 
+/**
+ * Name what the user pinned, for the turn's "attached connections" line.
+ *
+ * Two kinds share one list: catalog VENUES (named by the catalog) and single entries
+ * of the keyless Public APIs directory, pinned as `public_apis:<slug>`. The directory
+ * is a lazily imported 150KB JSON, so it is only read when such an id is actually
+ * present — a conversation pinned to venues alone never pays for it. An entry that has
+ * since left the directory degrades to its slug rather than dropping the pin.
+ */
+async function resolvePinned(ids: string[]): Promise<{ id: string; name: string }[]> {
+  const apiPins = ids.filter(isPublicApiPin)
+  let apis: PublicApi[] = []
+  if (apiPins.length) {
+    try {
+      apis = (await loadPublicApiDirectory()).apis
+    } catch {
+      /* named by slug below */
+    }
+  }
+  return ids.map((id) => {
+    if (!isPublicApiPin(id)) return { id, name: getVenue(id)?.name ?? id }
+    const api = findPublicApiByPin(apis, id)
+    // Gone from the directory: name it by the slug half of `<slug>@<docs-host>` rather
+    // than dropping a pin the user can still see in the composer.
+    return { id, name: api ? publicApiPinNote(api) : id.slice(id.indexOf(':') + 1).split('@')[0]! }
+  })
+}
+
 // The thread's shared-state reconcile lives in ~/composables/widgets/useWidgetThread so
 // the replication layer can drive it without instantiating this composable (which also
 // pulls in the AI client, connections and prefs).
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 
 export function useWidgetChat(widgetId: () => string) {
-  const { chatMessages, generating } = useWidgetGeneration(widgetId())
+  // `thinking` is the live reasoning feed for this widget's run — read here so a turn
+  // the user STOPS keeps the reasoning it had gathered, exactly like a settled one.
+  const { chatMessages, generating, activeTurnId, thinking } = useWidgetGeneration(widgetId())
   const ai = useWidgetAI(widgetId())
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
@@ -84,9 +142,6 @@ export function useWidgetChat(widgetId: () => string) {
 
   const messages = chatMessages
   const sending = computed(() => generating.value)
-  /** The turn currently in flight, so Stop can name it when telling the server the
-   *  cancel was intentional (see useWidgetAI.abort). */
-  let _activeTurnId: string | null = null
 
   /**
    * Tell the server this turn's result is durably persisted on the client, so its build job
@@ -104,7 +159,22 @@ export function useWidgetChat(widgetId: () => string) {
    * let the lease expire, so the sweep re-runs the turn.
    */
   async function ackTurn(turnId: string, versionId?: string): Promise<void> {
-    _activeTurnId = null
+    if (activeTurnId.value === turnId) activeTurnId.value = null
+    // RELEASE THE COMPOSER FIRST — before the flush, before the ack, before any of the
+    // bookkeeping below, none of which the user is waiting for.
+    //
+    // The turn's result is committed locally by the time this is called, but its job row
+    // stays 'running' until the ack lands (by design: 'done' has to mean "someone durably
+    // has this"). `backgroundBuilding` is exactly "a job is mirrored and nothing is
+    // streaming" — which is what every finished turn looks like in that window. So a
+    // SUCCESSFUL build locked the widget it had just built: for a second or two normally,
+    // and indefinitely when the flush below fails and the ack is deliberately skipped.
+    //
+    // Marking the turn settled (not just clearing the mirror) is what makes the release
+    // stick: a refresh landing a moment later would otherwise re-read the same 'running'
+    // row and lock it straight back.
+    markWidgetTurnSettled(turnId)
+    clearBuildMirror()
     try {
       if (isCloudMode() && !(await flushOutbox())) return
     } catch {
@@ -243,7 +313,22 @@ export function useWidgetChat(widgetId: () => string) {
     } catch (err) {
       console.warn('[nexow] widget chat could not refresh versions — sending against the loaded record', err)
     }
-    if (versions.readOnly.value) return null
+    // SAY SO. This refusal is permanent for this widget (a compiled copy never becomes
+    // editable), and returning silently made the composer look broken: the text vanished,
+    // no bubble appeared, and nothing on screen explained why. The caller restores the
+    // draft; this says what happened.
+    if (versions.readOnly.value) {
+      notify({
+        level: 'warn',
+        source: 'widgets',
+        title: translate('widget.chat.readOnlyTitle', 'This widget cannot be edited'),
+        description: translate(
+          'widget.chat.readOnlyBody',
+          'It is a compiled copy — duplicate it to build on top of it.'
+        )
+      })
+      return null
+    }
 
     // The files staged on the composer ride THIS turn. They stay staged until the
     // turn settles cleanly, so a failed/interrupted build can be retried with the
@@ -303,8 +388,9 @@ export function useWidgetChat(widgetId: () => string) {
         pendingSince: Date.now()
       }
     ]
-    // The live turn, so stop() can tell the server this Stop was deliberate.
-    _activeTurnId = turnId
+    // The live turn, so stop() can tell the server this Stop was deliberate. Shared
+    // state, so it survives this panel unmounting mid-build (see WidgetGeneration).
+    activeTurnId.value = turnId
     // Persist the user turn NOW (persist drops the pending placeholder): if the
     // tab/device dies mid-build, the conversation survives the reload — hydrate()
     // then offers an "interrupted, retry" card instead of a blank widget.
@@ -347,7 +433,13 @@ export function useWidgetChat(widgetId: () => string) {
       // and it is the only way a keyless venue (no stored credential, so invisible to
       // the connected-venue scan) can contribute its docs at all.
       const pinnedIds = prefs.value.venueIds
-      const pinned = pinnedIds.map((id) => ({ id, name: getVenue(id)?.name ?? id }))
+      // A pinned id is a venue OR one entry of the keyless Public APIs directory
+      // (`public_apis:<slug>`, see publicApiDirectory). A directory entry has no venue
+      // record, so without this it reached the model as a bare slug — the picker let
+      // the user name the API and the prompt then said nothing about it. Resolving it
+      // hands over what the directory actually knows: what it serves and where its
+      // documentation is.
+      const pinned = await resolvePinned(pinnedIds)
       let currentCode = ''
       let providersWithBriefs: ReturnType<typeof providerInfo> = []
       let docIndex: ReturnType<typeof connectedVenueDocs> = []
@@ -492,6 +584,26 @@ export function useWidgetChat(widgetId: () => string) {
       // error-free too, and reading that as a cancel would silently delete what the
       // user typed instead of offering them a Retry.
       if (started && generating.value === false && ai.error.value == null) {
+        // …unless the model had already said something. Stop is pressed BECAUSE there is
+        // an answer on screen — often a long one, sometimes the only one the user wanted
+        // — and deleting it (along with the prompt that produced it) is the app taking
+        // away what the user just read. Keep the partial reply, mark it stopped so the
+        // transcript stays honest about why it ends mid-sentence, and keep the reasoning
+        // gathered so far. An empty placeholder still goes, prompt and all: there is
+        // nothing to keep and a blank bubble is worse than no bubble.
+        const partial = chatMessages.value.find((m) => m.id === asstId)?.content ?? ''
+        if (partial.trim()) {
+          patch(asstId, {
+            content: partial,
+            pending: false,
+            stopped: true,
+            retryable: true,
+            thinking: thinking.value.trim() || undefined,
+            durationMs: Date.now() - startedAt
+          })
+          persist()
+          return null
+        }
         chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId && m.id !== userMsg.id)
         persist({ replace: true })
         return null
@@ -540,12 +652,44 @@ export function useWidgetChat(widgetId: () => string) {
       // cannot clobber the success or error patches.
       // This turn is no longer in flight, whatever happened to it. Cleared here (not just
       // in ackTurn) so a Stop pressed AFTER a failed turn can't cancel an unrelated job.
-      if (_activeTurnId === turnId) _activeTurnId = null
+      if (activeTurnId.value === turnId) activeTurnId.value = null
       if (chatMessages.value.some((m) => m.id === asstId && m.pending)) {
         patch(asstId, { content: '', pending: false, error: true, retryable: true })
         persist()
       }
     }
+  }
+
+  /**
+   * Stop whatever is holding this widget's composer — and make the release VISIBLE.
+   *
+   * Stop used to mean only "abort the in-flight fetch", which left the two other things
+   * that disable the composer untouched:
+   *
+   *  - the mirrored build job. `send()` no-ops while `builds[widgetId]` is set, and the
+   *    only things that ever cleared it were a realtime event, a resubscribe or a device
+   *    wake. A job stranded 'running' (an ack that never landed because the outbox flush
+   *    failed, a worker that died between phase updates) therefore locked the widget with
+   *    no in-flight request to abort — so the old Stop was a no-op precisely in the case
+   *    the user needed it. Clearing the local mirror here releases the lock immediately;
+   *    realtime converges it back if a build really is still running elsewhere.
+   *  - the turn id. Naming the turn is what tells the server the cancel was DELIBERATE
+   *    (otherwise the route requeues it and the sweep re-runs it). After a remount the
+   *    live id is now read from shared state, and failing that from the last user turn —
+   *    which is how a build started on another device, or before a reload, can be named
+   *    at all.
+   */
+  function stop(): void {
+    let turnId = activeTurnId.value
+    if (!turnId) {
+      for (let i = chatMessages.value.length - 1; i >= 0; i--) {
+        const m = chatMessages.value[i]!
+        if (m.role === 'user' && m.turnId) { turnId = m.turnId; break }
+      }
+    }
+    activeTurnId.value = null
+    ai.abort(turnId ?? undefined)
+    clearBuildMirror()
   }
 
   /** Retry the last turn (after a transient failure): drop the failed assistant
@@ -601,11 +745,7 @@ export function useWidgetChat(widgetId: () => string) {
     hydrate,
     sending,
     backgroundBuilding,
-    // Stop names the live turn so the server knows the cancel was DELIBERATE. Without
-    // that, the stream cancel is indistinguishable from a tab close, and the turn was
-    // requeued — re-running the build, re-charging the gate, and resurrecting a turn this
-    // client had already retracted from the thread.
-    stop: () => ai.abort(_activeTurnId ?? undefined),
+    stop,
     reset,
     // Version read/actions the chat panel surfaces (compact history + restore), plus
     // the first-prompt/auto-title hooks — all from the one shared versions instance.

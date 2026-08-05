@@ -8,7 +8,7 @@
 // Messages and notifications live in the floating dock popups. Per-action auth:
 // reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
-import { contactTagLabel } from '~/utils/community/contactTags'
+import { friendTagLabel } from '~/utils/community/friendTags'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
@@ -54,7 +54,7 @@ async function onFollow(post: CommunityFeedItem) {
 const tab = ref<CommunityTab>('discover')
 // People/post search popover anchored to the tab row (used to be a tab).
 const searchOpen = ref(false)
-// Everyone / contacts / following, a toggle inside the feed (following used to
+// Everyone / friends / following, a toggle inside the feed (following used to
 // be a separate tab). Sticky while the panel lives; signed-out users only get
 // 'discover'.
 const scope = ref<FeedScope>('discover')
@@ -114,14 +114,18 @@ const URL_VIEWS: readonly FeedView[] = ['explore', 'all', 'image', 'video', 'wid
 // 'following' is no longer a tab — old links (and the URL writer below) encode
 // the following scope of the Discover feed under the same `tab` param. 'people'
 // stopped being a tab too: those links land on Discover with the search popover
-// open.
+// open. 'contacts' is what the friends scope was called before mutual follows
+// were named friends: links already out there still land where they meant to.
 function applyRequestedTab(requested: string) {
   closeProfilePeek()
   if ((URL_TABS as readonly string[]).includes(requested)) {
     tab.value = requested as CommunityTab
-  } else if (requested === 'following' || requested === 'contacts') {
+  } else if (requested === 'following' || requested === 'friends') {
     tab.value = 'discover'
     scope.value = requested
+  } else if (requested === 'contacts') {
+    tab.value = 'discover'
+    scope.value = 'friends'
   } else if (requested === 'people') {
     tab.value = 'discover'
     searchOpen.value = true
@@ -229,12 +233,12 @@ const tabItems = computed(() => [
 
 const emptyText = computed(() => {
   if (feed.tag.value) return t('community.feed.emptyTag')
-  if (feed.contactTag.value) {
-    return t('community.contactTags.emptyFeed', {
-      tag: contactTagLabel(feed.contactTag.value, t)
+  if (feed.friendTag.value) {
+    return t('community.friendTags.emptyFeed', {
+      tag: friendTagLabel(feed.friendTag.value, t)
     })
   }
-  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
+  if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
   if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
@@ -242,9 +246,9 @@ const emptyText = computed(() => {
   return t('community.feed.emptyDiscover')
 })
 
-function onContactTagChange(next: string | null) {
+function onFriendTagChange(next: string | null) {
   exploreFocus.value = null
-  void feed.setContactTag(next)
+  void feed.setFriendTag(next)
 }
 
 function onFilterChange(next: FeedView) {
@@ -442,14 +446,14 @@ watch(
               @click="onClearTag"
             />
           </div>
-          <!-- Feed scope: everyone / contacts / following (signed-in only), on
+          <!-- Feed scope: everyone / friends / following (signed-in only), on
                top of whatever content view is selected below. -->
           <CommunityFeedScope v-if="auth.isAuthenticated.value" v-model="scope" />
-          <!-- Contacts scope only: narrow to Friends / Family / Work / … -->
-          <CommunityContactTagFilter
-            v-if="auth.isAuthenticated.value && scope === 'contacts'"
-            :model-value="feed.contactTag.value"
-            @update:model-value="onContactTagChange"
+          <!-- Friends scope only: narrow to Friends / Family / Work / … -->
+          <CommunityFriendTagFilter
+            v-if="auth.isAuthenticated.value && scope === 'friends'"
+            :model-value="feed.friendTag.value"
+            @update:model-value="onFriendTagChange"
           />
           <CommunityFeedFilters
             :model-value="view"

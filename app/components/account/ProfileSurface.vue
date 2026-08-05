@@ -159,8 +159,14 @@ const postsCount = ref(0)
 const followersCount = ref(0)
 const followingCount = ref(0)
 
+/** Profile whose exact (RLS-aware) counts already landed — the snapshot's own
+ *  numbers are the signed-out tier, and it can resolve AFTER loadCounts on the
+ *  You tab / the lazy client fetch. Without this guard it clobbers them. */
+const exactCountsFor = ref<string | null>(null)
+
 watch(() => snapshot.value?.counts, (counts) => {
   if (!counts) return
+  if (exactCountsFor.value && exactCountsFor.value === profileId.value) return
   postsCount.value = counts.posts
   followersCount.value = counts.followers
   followingCount.value = counts.following
@@ -181,11 +187,13 @@ async function loadCounts(id: string) {
   postsCount.value = posts.count ?? feed.posts.value.length
   followersCount.value = followers.count ?? 0
   followingCount.value = following.count ?? 0
+  exactCountsFor.value = id
 }
 
 watch(profileId, (id) => {
   if (!id) {
     countsSeq++
+    exactCountsFor.value = null
     postsCount.value = 0
     followersCount.value = 0
     followingCount.value = 0
@@ -339,7 +347,7 @@ const feed = useProfileFeed()
 const postSearch = useProfilePostSearch(() => profileId.value)
 
 // Seed from the snapshot for the first paint, then re-read through the client so
-// visibility tiers the anonymous snapshot cannot ship (followers/contacts/own
+// visibility tiers the anonymous snapshot cannot ship (followers/friends/own
 // private posts) appear for the viewers allowed to see them.
 watch(profileId, async (id) => {
   postSearch.clear()

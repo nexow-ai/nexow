@@ -21,6 +21,7 @@ const {
   add,
   edit,
   remove,
+  toggleLike,
   startRealtime
 } = useCommunityComments(props.postId)
 
@@ -117,6 +118,17 @@ async function onDelete(comment: CommunityComment) {
   if (error) notify({ level: 'error', title: t('community.comments.errors.failed') })
 }
 
+// Auth-gated like a reply: a signed-out tap opens the modal rather than failing
+// silently against RLS.
+async function onLike(comment: CommunityComment) {
+  if (!auth.userId.value) {
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
+  const { error } = await toggleLike(comment)
+  if (error) notify({ level: 'error', title: t('community.actions.likeFailed') })
+}
+
 async function onEdit(comment: CommunityComment, body: string) {
   const { error } = await edit(comment, body)
   if (error && error !== 'empty') {
@@ -152,6 +164,7 @@ async function onEdit(comment: CommunityComment, body: string) {
           @reply="startReply"
           @delete="onDelete"
           @edit="onEdit"
+          @like="onLike"
         />
       </TransitionGroup>
     </template>

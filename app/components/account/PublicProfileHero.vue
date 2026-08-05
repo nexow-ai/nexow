@@ -77,6 +77,38 @@ const showConnect = computed(() => !props.isSelf && props.authed && connect.valu
 // the banner, the gutters, the avatar and the controls step down one size.
 const actionSize = computed(() => (props.dense ? 'xs' as const : 'sm' as const))
 
+// `dense` says "this is a panel", not how wide that panel is — the user drags it
+// anywhere between 240px and 960px. So the action row measures ITSELF and drops
+// its labels when they no longer fit beside the avatar; a viewport media query
+// would answer about the window, which is the wrong element entirely.
+const heroEl = useTemplateRef<HTMLElement>('heroEl')
+const heroWidth = ref(0)
+let widthObserver: ResizeObserver | null = null
+
+onMounted(() => {
+  const el = heroEl.value
+  if (!el) return
+  heroWidth.value = el.clientWidth
+  if (typeof ResizeObserver === 'undefined') return
+  widthObserver = new ResizeObserver((entries) => {
+    const entry = entries[0]
+    if (entry) heroWidth.value = entry.contentRect.width
+  })
+  widthObserver.observe(el)
+})
+
+onBeforeUnmount(() => {
+  widthObserver?.disconnect()
+  widthObserver = null
+})
+
+/** Room the labelled buttons need next to the avatar: the owner carries one
+ *  ("Edit profile"), a visitor carries two (Connect + Follow) plus the icons. */
+const roomyActions = computed(() => {
+  if (heroWidth.value <= 0) return true // unmeasured (SSR, first paint): assume room
+  return heroWidth.value >= (props.isSelf ? 300 : 400)
+})
+
 const connectButton = computed(() => {
   if (connect.value === 'pendingOut') {
     return {
@@ -136,7 +168,10 @@ const overflowMenu = computed(() => [[
 </script>
 
 <template>
-  <section>
+  <!-- The hero fills a 1200px page column and a 240px side panel alike, so the
+       action row sizes itself from `heroEl`'s measured width (see roomyActions)
+       rather than from a viewport breakpoint that can't tell the two apart. -->
+  <section ref="heroEl">
     <div
       class="relative w-full bg-cover bg-center"
       :class="[
@@ -187,28 +222,40 @@ const overflowMenu = computed(() => [[
             @click="emit('edit-avatar')"
           />
         </span>
-        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5 pb-1">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 pb-1">
           <template v-if="!isSelf">
             <UTooltip v-if="showConnect" :text="connectButton.tooltip">
               <UButton
-                :label="connectButton.label"
+                :label="roomyActions ? connectButton.label : undefined"
+                :square="!roomyActions"
                 :icon="connectButton.icon"
                 :color="connectButton.color"
                 :variant="connectButton.variant"
                 :size="actionSize"
                 :loading="connectPending"
+                :aria-label="connectButton.label"
                 @click="onConnectClick"
               />
             </UTooltip>
-            <UButton
-              :label="following ? t('community.actions.following') : t('community.actions.follow')"
-              :icon="following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
-              :color="following ? 'neutral' : showConnect ? 'neutral' : 'primary'"
-              :variant="following || showConnect ? 'subtle' : 'solid'"
-              :size="actionSize"
-              :loading="followPending"
-              @click="emit('follow')"
-            />
+            <!-- The tooltip only earns its keep once the label is gone. -->
+            <UTooltip
+              :text="following ? t('community.actions.following') : t('community.actions.follow')"
+              :disabled="roomyActions"
+            >
+              <UButton
+                :label="roomyActions
+                  ? (following ? t('community.actions.following') : t('community.actions.follow'))
+                  : undefined"
+                :square="!roomyActions"
+                :icon="following ? 'i-lucide-user-check' : 'i-lucide-user-plus'"
+                :color="following ? 'neutral' : showConnect ? 'neutral' : 'primary'"
+                :variant="following || showConnect ? 'subtle' : 'solid'"
+                :size="actionSize"
+                :loading="followPending"
+                :aria-label="following ? t('community.actions.following') : t('community.actions.follow')"
+                @click="emit('follow')"
+              />
+            </UTooltip>
             <UTooltip
               v-if="authed"
               :text="canDm ? t('account.profile.hero.message') : t('community.messages.needsMutualShort')"
@@ -227,24 +274,27 @@ const overflowMenu = computed(() => [[
             <!-- Tagging is the rung above connecting, so the control lives right
                  where the Connect button used to be: once there is nothing left
                  to ask, the question becomes "who is this person to me?". -->
-            <CommunityContactTagMenu
+            <CommunityFriendTagMenu
               v-if="authed && connect === 'connected'"
-              :contact-id="profile.id"
-              is-contact
+              :friend-id="profile.id"
+              is-friend
               :name="displayName"
               icon-only
               size="sm"
             />
           </template>
-          <UButton
-            v-if="isSelf && canEdit"
-            icon="i-lucide-pencil"
-            color="neutral"
-            variant="soft"
-            :size="actionSize"
-            :label="t('community.you.editProfile')"
-            @click="emit('edit')"
-          />
+          <UTooltip v-if="isSelf && canEdit" :text="t('community.you.editProfile')" :disabled="roomyActions">
+            <UButton
+              icon="i-lucide-pencil"
+              color="neutral"
+              variant="soft"
+              :size="actionSize"
+              :square="!roomyActions"
+              :label="roomyActions ? t('community.you.editProfile') : undefined"
+              :aria-label="t('community.you.editProfile')"
+              @click="emit('edit')"
+            />
+          </UTooltip>
           <CommunityShareMenu
             v-if="shareUrl"
             :url="shareUrl"
@@ -279,7 +329,7 @@ const overflowMenu = computed(() => [[
             :style="{ backgroundColor: profile.accent_color }"
           />
           <!-- The viewer's own labels, beside the name they gave them to. -->
-          <CommunityContactTagChips v-if="!isSelf" :contact-id="profile.id" class="shrink-0" />
+          <CommunityFriendTagChips v-if="!isSelf" :friend-id="profile.id" class="shrink-0" />
         </h1>
         <p v-if="profile.username" class="text-sm text-primary">@{{ profile.username }}</p>
         <p
@@ -291,9 +341,11 @@ const overflowMenu = computed(() => [[
         </p>
       </div>
 
+      <!-- flex-wrap: three counts + their nouns run past a 240px column in any
+           language, and a wrapped second line beats a clipped one. -->
       <div
-        class="mt-3 flex items-center"
-        :class="dense ? 'gap-3 text-xs' : 'gap-4 text-sm'"
+        class="mt-3 flex flex-wrap items-center gap-y-1"
+        :class="dense ? 'gap-x-3 text-xs' : 'gap-x-4 text-sm'"
       >
         <span class="text-muted">
           <span class="font-semibold tabular-nums text-highlighted">{{ postsCount }}</span>

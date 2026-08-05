@@ -10,7 +10,7 @@
 // a Message button that is disabled until the follow is mutual, and no
 // report/block menu on your own profile.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import PublicProfileHero from '~/components/account/PublicProfileHero.vue'
@@ -56,6 +56,8 @@ interface HeroProps {
   connectPending?: boolean
   avatarUploading?: boolean
   bannerUploading?: boolean
+  dense?: boolean
+  canEdit?: boolean
 }
 
 function mount(over: Partial<HeroProps> = {}): Promise<VueWrapper> {
@@ -245,5 +247,60 @@ describe('AccountPublicProfileHero — the stats row', () => {
     await buttons[0]!.trigger('click')
     await buttons[1]!.trigger('click')
     expect(wrapper.emitted('show-relations')).toEqual([['followers'], ['following']])
+  })
+})
+
+// The hero is the same component in a 1200px page column and in a side panel the
+// user can drag down to 240px, so the action row sizes itself from its OWN
+// measured width. Below the width its labels need, every button becomes an icon
+// that keeps the label as its accessible name — nothing is dropped, only spelled
+// shorter.
+describe('AccountPublicProfileHero — an action row in a thin panel', () => {
+  let restoreWidth: (() => void) | null = null
+
+  /** happy-dom measures every element as 0×0; pin the width the hero reads. */
+  function heroWidth(px: number) {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px })
+    restoreWidth = () => {
+      if (original) Object.defineProperty(HTMLElement.prototype, 'clientWidth', original)
+      else Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth')
+    }
+    // No ResizeObserver here (the component guards for it); the mount measurement
+    // is the one that decides.
+    vi.stubGlobal('ResizeObserver', undefined)
+  }
+
+  afterEach(() => {
+    restoreWidth?.()
+    restoreWidth = null
+    vi.unstubAllGlobals()
+  })
+
+  it('spells Connect and Follow out when the hero has the room', async () => {
+    heroWidth(720)
+    const wrapper = await mount()
+    expect(byText(wrapper, 'Connect')).toBeTruthy()
+    expect(byText(wrapper, 'Follow')).toBeTruthy()
+  })
+
+  it('collapses them to icons, keeping each label as the accessible name', async () => {
+    heroWidth(260)
+    const wrapper = await mount({ dense: true })
+    expect(byText(wrapper, 'Connect')).toBeUndefined()
+    expect(byText(wrapper, 'Follow')).toBeUndefined()
+    expect(wrapper.find('button[aria-label="Connect"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Follow"]').exists()).toBe(true)
+  })
+
+  it('does the same to the owner\'s Edit profile button', async () => {
+    heroWidth(260)
+    const wrapper = await mount({ isSelf: true, canEdit: true, dense: true })
+    expect(byText(wrapper, 'Edit profile')).toBeUndefined()
+    const edit = wrapper.find('button[aria-label="Edit profile"]')
+    expect(edit.exists()).toBe(true)
+
+    await edit.trigger('click')
+    expect(wrapper.emitted('edit')).toHaveLength(1)
   })
 })

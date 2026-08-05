@@ -1,7 +1,7 @@
 // The on-device account switcher. Its promises are identity (each row must name
 // the right account, and the live one must be unmistakable), safety (removing an
 // account from the device asks first, and says so when it fails), and honesty
-// about parked accounts — contacts/reputation are owner-only, so a parked row
+// about parked accounts — friends/reputation are owner-only, so a parked row
 // keeps its cached number instead of being blanked to a false 0, and a transient
 // stats error must never empty a card either.
 //
@@ -23,7 +23,7 @@ const { putAccountMock, fetchStatsMock, notifyMock } = vi.hoisted(() => ({
       _userId: string,
       _opts: { owner: boolean, createdAt?: string | null }
     ): Promise<StoredAccountStats> => ({
-      posts: 0, followers: 0, likes: 0, contacts: 0, reputation: 0
+      posts: 0, followers: 0, likes: 0, friends: 0, reputation: 0
     })
   ),
   notifyMock: vi.fn((_notice: { level?: string, title?: string, description?: string }) => {})
@@ -79,7 +79,7 @@ function account(over: Partial<StoredAccount> = {}): StoredAccount {
 }
 
 function stats(over: Partial<StoredAccountStats> = {}): StoredAccountStats {
-  return { posts: 0, followers: 0, likes: 0, contacts: 0, reputation: 0, ...over }
+  return { posts: 0, followers: 0, likes: 0, friends: 0, reputation: 0, ...over }
 }
 
 const mount = (props: { embedded?: boolean } = {}) =>

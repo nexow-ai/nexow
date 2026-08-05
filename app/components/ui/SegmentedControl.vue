@@ -79,9 +79,27 @@ const rootEl = ref<HTMLElement | null>(null)
 const mirrorEl = ref<HTMLElement | null>(null)
 const iconOnly = ref(true)
 
+/** Narrowest an icon tab may get before the row stops dividing the width and
+ *  starts scrolling instead. Twelve tabs (a profile in a 260px panel) sharing
+ *  the row equally leave ~18px each: the icons collide and nothing is tappable,
+ *  so past this floor the tabs keep their size and the row becomes a rail. */
+const MIN_SLOT = 32
+
+const tight = ref(false)
+
 const responsiveIcons = computed(
   () => props.fill && props.items.some(item => item.icon)
 )
+
+/** A tab's share of the row — an equal slice, or its natural size on the rail. */
+const slotClass = computed(() =>
+  tight.value ? 'min-w-8 shrink-0 snap-start' : 'min-w-0 flex-1 basis-0'
+)
+
+/** …and inside that slot the button fills it, except on the rail where filling
+ *  the row is exactly what it must not do (`w-100%` there resolves against the
+ *  whole scroller, so every tab would be a row of its own). */
+const slotFillClass = computed(() => (tight.value ? '' : 'w-full'))
 
 function measureLabels() {
   if (!responsiveIcons.value) return
@@ -100,11 +118,22 @@ function measureLabels() {
   const gapW = Number.isNaN(gap) ? 4 : gap
   const slotW = (containerW - (n - 1) * gapW) / n
 
+  // The tab shape stands on the rule under it and would be clipped by a
+  // scroller, so tab-variant rows keep dividing the width however thin they get.
+  tight.value = !tabs.value && slotW < MIN_SLOT
+
   const children = Array.from(mirror.children) as HTMLElement[]
   const allFit = children.length === n
     && children.every(child => Math.ceil(child.getBoundingClientRect().width) <= slotW)
 
   iconOnly.value = !allFit
+}
+
+/** On a rail the selected tab can sit offscreen — bring it back into the row. */
+function revealSelected() {
+  if (!tight.value) return
+  const el = rootEl.value?.querySelector('[data-seg-active="true"]')
+  if (el instanceof HTMLElement) el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 }
 
 let observer: ResizeObserver | null = null
@@ -121,6 +150,7 @@ onMounted(() => {
 })
 
 watch(() => [props.items, props.size] as const, () => nextTick(measureLabels), { deep: true })
+watch([() => props.modelValue, tight], () => nextTick(revealSelected))
 
 onBeforeUnmount(() => {
   observer?.disconnect()
@@ -134,7 +164,8 @@ onBeforeUnmount(() => {
     class="relative flex gap-1"
     :class="[
       fill ? 'w-full min-w-0' : '',
-      tabs ? 'items-end overflow-visible' : 'items-center'
+      tabs ? 'items-end overflow-visible' : 'items-center',
+      tight ? 'rail-x snap-x scroll-px-1 overflow-x-auto' : ''
     ]"
   >
     <template v-for="(item, i) in items" :key="i">
@@ -222,7 +253,7 @@ onBeforeUnmount(() => {
         <UTooltip
           v-if="iconOnly"
           :text="item.label"
-          class="min-w-0 flex-1 basis-0"
+          :class="slotClass"
         >
           <UChip
             v-if="item.chip"
@@ -230,7 +261,7 @@ onBeforeUnmount(() => {
             :color="item.chip.color ?? 'error'"
             size="sm"
             :inset="true"
-            class="w-full"
+            :class="slotFillClass"
           >
             <UButton
               :size="size"
@@ -238,10 +269,11 @@ onBeforeUnmount(() => {
               color="neutral"
               :icon="item.icon"
               square
-              block
-              class="w-full justify-center"
-              :class="selectedClass(item)"
+              :block="!tight"
+              class="justify-center"
+              :class="[slotFillClass, selectedClass(item)]"
               :aria-label="item.label"
+              :data-seg-active="isSelected(item) ? 'true' : undefined"
               @click="emit('update:modelValue', item.value)"
             />
           </UChip>
@@ -252,10 +284,11 @@ onBeforeUnmount(() => {
             color="neutral"
             :icon="item.icon"
             square
-            block
-            class="w-full justify-center"
-            :class="selectedClass(item)"
+            :block="!tight"
+            class="justify-center"
+            :class="[slotFillClass, selectedClass(item)]"
             :aria-label="item.label"
+            :data-seg-active="isSelected(item) ? 'true' : undefined"
             @click="emit('update:modelValue', item.value)"
           />
         </UTooltip>
@@ -265,7 +298,7 @@ onBeforeUnmount(() => {
           :color="item.chip.color ?? 'error'"
           size="sm"
           :inset="true"
-          class="min-w-0 flex-1 basis-0"
+          :class="slotClass"
         >
           <UButton
             :size="size"
@@ -273,10 +306,11 @@ onBeforeUnmount(() => {
             color="neutral"
             :icon="item.icon"
             :label="item.label"
-            class="w-full justify-center overflow-hidden"
-            :class="selectedClass(item)"
+            class="justify-center overflow-hidden"
+            :class="[slotFillClass, selectedClass(item)]"
             :ui="{ label: 'truncate' }"
             :aria-label="item.label"
+            :data-seg-active="isSelected(item) ? 'true' : undefined"
             @click="emit('update:modelValue', item.value)"
           />
         </UChip>
@@ -287,10 +321,11 @@ onBeforeUnmount(() => {
           color="neutral"
           :icon="item.icon"
           :label="item.label"
-          class="min-w-0 flex-1 basis-0 justify-center overflow-hidden"
-          :class="selectedClass(item)"
+          class="justify-center overflow-hidden"
+          :class="[slotClass, selectedClass(item)]"
           :ui="{ label: 'truncate' }"
           :aria-label="item.label"
+          :data-seg-active="isSelected(item) ? 'true' : undefined"
           @click="emit('update:modelValue', item.value)"
         />
       </template>
@@ -346,23 +381,26 @@ onBeforeUnmount(() => {
       />
     </template>
 
-    <!-- Hidden mirror: natural icon+label widths for the fit decision. -->
+    <!-- Hidden mirror: natural icon+label widths for the fit decision. Clipped to
+         a zero-sized box so its (wider than the row) contents never count toward
+         the scrollable width once the row turns into a rail. -->
     <div
       v-if="responsiveIcons"
-      ref="mirrorEl"
       aria-hidden="true"
-      class="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap"
+      class="pointer-events-none invisible absolute left-0 top-0 size-0 overflow-hidden"
     >
-      <UButton
-        v-for="(item, i) in items.filter(x => x.icon)"
-        :key="i"
-        :size="size"
-        variant="ghost"
-        color="neutral"
-        :icon="item.icon"
-        :label="item.label"
-        class="shrink-0"
-      />
+      <div ref="mirrorEl" class="flex items-center gap-1 whitespace-nowrap">
+        <UButton
+          v-for="(item, i) in items.filter(x => x.icon)"
+          :key="i"
+          :size="size"
+          variant="ghost"
+          color="neutral"
+          :icon="item.icon"
+          :label="item.label"
+          class="shrink-0"
+        />
+      </div>
     </div>
   </div>
 </template>

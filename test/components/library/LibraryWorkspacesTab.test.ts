@@ -1,9 +1,8 @@
 // The Workspaces tab of the Library panel — the same archive/publish shape as
 // Screens, one level up. What differs and matters:
 //
-//   * A workspace is SEVERAL screens, so its preview is several wireframes and the
-//     count of them has to be capped by the layout: four fit a full-width row, two
-//     fit a grid tile, and the overflow is shown as "+n" rather than clipped.
+//   * A workspace is SEVERAL screens, so its line wears the first one as its
+//     wireframe and opens the whole set behind it (LibraryWorkspacePreview).
 //   * Installing one OPENS A NEW WORKSPACE — it never merges into the current one.
 //   * The active workspace has nowhere to switch to, so it gets no jump button.
 
@@ -17,7 +16,6 @@ const { store, notify } = vi.hoisted(() => ({
   store: {
     workspaces: [] as unknown[],
     workspaceLibrary: [] as unknown[],
-    layout: 'row' as 'row' | 'tile',
     account: true,
     mine: false,
     publishResult: { assetId: 'a1', version: 2 } as unknown,
@@ -66,8 +64,8 @@ mockNuxtImport('useShareDialog', () => () => ({
 }))
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
 mockNuxtImport('useLibraryLayout', () => () => ({
-  layout: ref(store.layout),
-  gridClass: ref('grid')
+  showMeta: ref(true),
+  listClass: 'flex flex-col'
 }))
 
 const widget = (id: string) => ({ id, title: id, fx: 0, fy: 0, fw: 1, fh: 1 })
@@ -99,7 +97,6 @@ const META = { description: 'd', category: 'trading', subcategory: '', tags: ['x
 beforeEach(() => {
   store.workspaces = [{ id: 'ws1', name: 'Desk', dashboards: [{ id: 'd1', widgets: [widget('w1')] }] }]
   store.workspaceLibrary = []
-  store.layout = 'row'
   store.account = true
   store.mine = false
   store.publishResult = { assetId: 'a1', version: 2 }
@@ -148,8 +145,8 @@ describe('LibraryWorkspacesTab', () => {
       const wrapper = await mount()
 
       expect(wrapper.text()).toContain('Workspaces · 2')
-      expect(rows(wrapper)[0]!.props('subtitle')).toBe('2 screens')
-      expect(rows(wrapper)[1]!.props('subtitle')).toBe('1 screen')
+      expect(rows(wrapper)[0]!.props('meta')).toBe('2 screens')
+      expect(rows(wrapper)[1]!.props('meta')).toBe('1 screen')
     })
 
     // You are already here — a jump button on the active workspace does nothing.
@@ -206,38 +203,27 @@ describe('LibraryWorkspacesTab', () => {
     it('describes an entry by screens and total widgets', async () => {
       const wrapper = await mount()
 
-      expect(rows(wrapper).at(-1)!.props('subtitle')).toBe('2 screens · 3 widgets')
+      expect(rows(wrapper).at(-1)!.props('meta')).toBe('2 screens · 3 widgets')
     })
 
-    it('previews one wireframe per screen', async () => {
+    // The line's 28px box has room for exactly one wireframe: the first screen.
+    // The whole set lives behind it (LibraryWorkspacePreview, tested on its own —
+    // the popover it sits in only mounts its content once opened).
+    it('wears the first screen as its wireframe, and opens the rest', async () => {
       const wrapper = await mount()
 
-      expect(wrapper.findAllComponents({ name: 'MarketplaceLayoutPreview' })).toHaveLength(2)
+      expect(wrapper.findAllComponents({ name: 'MarketplaceLayoutPreview' })).toHaveLength(1)
+      expect(rows(wrapper).at(-1)!.vm.$slots.preview).toBeTypeOf('function')
     })
 
-    // Five wireframes in a row would each be unreadable; the fifth-onward become a
-    // count so the shape of the first four stays legible.
-    it('caps the row preview at four screens and counts the rest', async () => {
-      store.workspaceLibrary = [entry({ screens: [screen(), screen(), screen(), screen(), screen(), screen()] })]
+    // An entry saved with no screens at all still has to render a line rather
+    // than throwing on `screens[0]`.
+    it('survives an entry with no screens', async () => {
+      store.workspaceLibrary = [entry({ screens: [] })]
       const wrapper = await mount()
 
-      expect(wrapper.findAllComponents({ name: 'MarketplaceLayoutPreview' })).toHaveLength(4)
-      expect(wrapper.text()).toContain('+2')
-    })
-
-    it('caps the tile preview at two screens', async () => {
-      store.layout = 'tile'
-      store.workspaceLibrary = [entry({ screens: [screen(), screen(), screen()] })]
-      const wrapper = await mount()
-
-      expect(wrapper.findAllComponents({ name: 'MarketplaceLayoutPreview' })).toHaveLength(2)
-      expect(wrapper.text()).toContain('+1')
-    })
-
-    it('shows no overflow chip when every screen fits', async () => {
-      const wrapper = await mount()
-
-      expect(wrapper.text()).not.toContain('+0')
+      expect(rows(wrapper).at(-1)!.props('title')).toBe('Saved desk')
+      expect(wrapper.findComponent({ name: 'MarketplaceLayoutPreview' }).props('boxes')).toEqual([])
     })
 
     it('renames an entry', async () => {

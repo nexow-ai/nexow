@@ -4,7 +4,7 @@
 // invoker over public SELECT policies); every interaction — like, reaction,
 // comment, follow, report — stays auth-gated and opens the signup modal.
 import { notify } from '~/utils/notify'
-import { contactTagLabel } from '~/utils/community/contactTags'
+import { friendTagLabel } from '~/utils/community/friendTags'
 import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
@@ -30,18 +30,18 @@ provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
 
 const searchActive = computed(() => search.active.value)
 
-// Everyone / contacts / following for signed-in visitors (the same pill as the
+// Everyone / friends / following for signed-in visitors (the same pill as the
 // panel); anonymous browsing is Discover-only.
 const scope = ref<FeedScope>('discover')
 
 const emptyText = computed(() => {
   if (searchActive.value) return t('community.search.empty')
-  if (feed.contactTag.value) {
-    return t('community.contactTags.emptyFeed', {
-      tag: contactTagLabel(feed.contactTag.value, t)
+  if (feed.friendTag.value) {
+    return t('community.friendTags.emptyFeed', {
+      tag: friendTagLabel(feed.friendTag.value, t)
     })
   }
-  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
+  if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
   if (feed.filter.value === 'image') return t('community.feed.emptyImages')
   if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
@@ -55,9 +55,9 @@ const view = ref<FeedView>('explore')
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
-function onContactTagChange(next: string | null) {
+function onFriendTagChange(next: string | null) {
   exploreFocus.value = null
-  void feed.setContactTag(next)
+  void feed.setFriendTag(next)
 }
 
 function onFilterChange(next: FeedView) {
@@ -208,10 +208,10 @@ useHead(() => ({
             v-model="scope"
             class="pb-1"
           />
-          <CommunityContactTagFilter
-            v-if="auth.isAuthenticated.value && !searchActive && scope === 'contacts'"
-            :model-value="feed.contactTag.value"
-            @update:model-value="onContactTagChange"
+          <CommunityFriendTagFilter
+            v-if="auth.isAuthenticated.value && !searchActive && scope === 'friends'"
+            :model-value="feed.friendTag.value"
+            @update:model-value="onFriendTagChange"
           />
           <CommunityFeedFilters
             v-if="!searchActive"

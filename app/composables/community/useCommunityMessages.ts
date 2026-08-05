@@ -6,7 +6,7 @@
 //
 // Per-chat instance (not a singleton): the chat view creates one for the peer it
 // renders and disposes it on unmount. The panel-wide unread badge lives in
-// useCommunityContacts instead.
+// useCommunityFriends instead.
 //
 // Three Realtime channels, each with its own lifecycle:
 //   • messages   — postgres_changes INSERT on dm_messages (incoming) + read_at

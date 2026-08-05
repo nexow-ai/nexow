@@ -223,7 +223,7 @@ function profileRow(over: Row = {}): Row {
     username: 'ada',
     display_name: 'Ada',
     avatar_url: null,
-    default_post_visibility: 'contacts',
+    default_post_visibility: 'friends',
     ...over
   }
 }
@@ -415,7 +415,7 @@ describe('useProfileFeed', () => {
 
   it('createPost stamps the owner default visibility, uploads media in order, then reloads', async () => {
     const feed = useProfileFeed()
-    feed.setInitialProfile(asProfile(profileRow({ default_post_visibility: 'contacts' })))
+    feed.setInitialProfile(asProfile(profileRow({ default_post_visibility: 'friends' })))
 
     const { error } = await feed.createPost('  hi there  ', [
       new File(['a'], 'shot.PNG', { type: 'image/png' }),
@@ -425,7 +425,7 @@ describe('useProfileFeed', () => {
 
     expect(state.inserts[0]).toMatchObject({
       table: 'profile_posts',
-      values: { profile_id: 'p1', body: 'hi there', visibility: 'contacts' }
+      values: { profile_id: 'p1', body: 'hi there', visibility: 'friends' }
     })
     expect(state.uploads).toHaveLength(2)
     expect(state.uploads[0]!.path).toMatch(/^p1\/profile_posts-1\/0-\d+\.png$/)

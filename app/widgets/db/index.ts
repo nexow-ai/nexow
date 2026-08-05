@@ -256,6 +256,17 @@ export interface WidgetChatMessage {
    * produced nothing, so the card is always retryable.
    */
   emptyReply?: boolean
+  /**
+   * The user pressed Stop while this reply was streaming, and words had already
+   * arrived.
+   *
+   * Stop used to delete the turn outright — the half-written answer AND the prompt
+   * that asked for it. That is right for a turn that had said nothing (there is no
+   * point stranding a blank bubble), and wrong the moment there is text on screen:
+   * the user stopped it BECAUSE they had read enough, and the app then took the thing
+   * they had just read away from them. A stopped turn is kept, marked, and retryable.
+   */
+  stopped?: boolean
   /** Tokens spent on this assistant turn — absent on errors and on turns that
    *  predate usage accounting. Build turns also carry usage on the version. */
   usage?: TokenUsage

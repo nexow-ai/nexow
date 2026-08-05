@@ -54,6 +54,16 @@ export interface WidgetGeneration {
   searches: Ref<WidgetSearch[]>
   /** The creator chat thread for this widget (turn-based, connection-aware). */
   chatMessages: Ref<WidgetChatMessage[]>
+  /** The turn currently in flight (its idempotency key), or null.
+   *
+   *  SHARED for the same reason `generating` is. It used to be a local variable inside
+   *  useWidgetChat, i.e. per COMPOSABLE INSTANCE — and a successful build flips the box to
+   *  the running-widget view, which unmounts the prompt panel and disposes that instance.
+   *  Coming back mid-run gave Stop a null turn id, so it could no longer tell the server the
+   *  cancel was deliberate: the route saw a bare stream cancel (indistinguishable from a tab
+   *  close), requeued the job, and the sweep re-ran the turn the user had just stopped —
+   *  which also re-mirrored the build and locked the composer again. */
+  activeTurnId: Ref<string | null>
 }
 
 // In-flight generation controllers, keyed by widget id, so a run can be cancelled
@@ -95,7 +105,8 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
     thinking: useState<string>(`nexow-widget-thinking-${widgetId}`, () => ''),
     docReads: useState<WidgetDocRead[]>(`nexow-widget-docreads-${widgetId}`, () => []),
     searches: useState<WidgetSearch[]>(`nexow-widget-searches-${widgetId}`, () => []),
-    chatMessages: useState<WidgetChatMessage[]>(`nexow-widget-chat-${widgetId}`, () => [])
+    chatMessages: useState<WidgetChatMessage[]>(`nexow-widget-chat-${widgetId}`, () => []),
+    activeTurnId: useState<string | null>(`nexow-widget-turn-${widgetId}`, () => null)
   }
 }
 
@@ -118,4 +129,5 @@ export function clearWidgetGeneration(widgetId: string): void {
   g.docReads.value = []
   g.searches.value = []
   g.chatMessages.value = []
+  g.activeTurnId.value = null
 }

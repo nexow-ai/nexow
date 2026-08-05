@@ -25,6 +25,8 @@ function comment(over: Partial<Branch> = {}): Branch {
     profile_id: 'u-1',
     parent_id: null,
     body: 'nice chart',
+    like_count: 0,
+    liked_by_viewer: false,
     created_at: NOW,
     updated_at: NOW,
     author: { username: 'ada', display_name: 'Ada', avatar_url: null },
@@ -125,6 +127,36 @@ describe('CommunityCommentNode — who gets which controls', () => {
     const wrapper = await mount({ comment: target, viewerId: null })
     await buttonWith(wrapper, 'Reply')!.trigger('click')
     expect(wrapper.emitted('reply')).toEqual([[target]])
+  })
+})
+
+describe('CommunityCommentNode — liking', () => {
+  it('offers the heart to everyone and asks the thread to toggle it', async () => {
+    const target = comment()
+    const wrapper = await mount({ comment: target, viewerId: null })
+    const heart = wrapper.find('button[aria-label="Like"]')
+    expect(heart.exists()).toBe(true)
+
+    await heart.trigger('click')
+    // The node never writes: the thread owns the optimistic flip and the write.
+    expect(wrapper.emitted('like')).toEqual([[target]])
+  })
+
+  it('reads as liked, and offers to undo it, once the viewer has', async () => {
+    const wrapper = await mount({
+      comment: comment({ liked_by_viewer: true, like_count: 3 }),
+      viewerId: 'someone-else'
+    })
+    expect(wrapper.find('button[aria-label="Unlike"]').exists()).toBe(true)
+    expect(wrapper.find('.comment-like').classes()).toContain('is-liked')
+  })
+
+  it('keeps the count out of the row until somebody likes it', async () => {
+    const quiet = await mount({ comment: comment(), viewerId: null })
+    expect(quiet.find('button[aria-label="Liked by"]').exists()).toBe(false)
+
+    const liked = await mount({ comment: comment({ like_count: 3 }), viewerId: null })
+    expect(liked.find('button[aria-label="Liked by"]').text()).toBe('3')
   })
 })
 

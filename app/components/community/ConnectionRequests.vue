@@ -18,7 +18,7 @@ import type { ConnectionRequest } from '~/types/profileFeed'
 const { t } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const requests = useConnectionRequests()
-const contacts = useCommunityContacts()
+const friends = useCommunityFriends()
 const { openCommunityProfile } = useCommunity()
 const { openMessagesWith } = useMessagesPopup()
 
@@ -44,7 +44,7 @@ async function accept(request: ConnectionRequest) {
   justAccepted.value = [request, ...justAccepted.value]
   // Both follows just landed, so the viewer's relation lists (and the DM
   // permission they encode) are stale until they're re-read.
-  void contacts.loadAll()
+  void friends.loadAll()
 }
 
 async function decline(request: ConnectionRequest) {

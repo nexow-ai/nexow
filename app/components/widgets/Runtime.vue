@@ -19,7 +19,6 @@ const props = defineProps<{ code: string; widgetId: string; zoom?: number; pause
 // its console output / runtime errors so the host can show them in a log view.
 const emit = defineEmits<{
   contextmenu: [{ x: number; y: number }]
-  dblclick: []
   focus: []
   shortcutKey: [ForwardedShortcutKey]
   log: [WidgetLogEntry]
@@ -43,9 +42,15 @@ const theme = computed<WidgetTheme>(() => ({
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 const embeddedMedia = ref<EmbeddedMedia | null>(null)
 
+// Publish it: with an embed up, the sandbox document underneath is hidden and
+// blank, so a thumbnail capture of this widget photographs nothing. The panel and
+// the capture pipeline both read this to show (or skip) the right thing.
+const { setWidgetEmbed } = useWidgetEmbeds()
+
 function setEmbeddedMedia(media: EmbeddedMedia | null) {
   if (sameEmbeddedMedia(embeddedMedia.value, media)) return
   embeddedMedia.value = media
+  setWidgetEmbed(props.widgetId, media)
 }
 
 // Structural rebuild key: a fresh iframe document is created only when the code or
@@ -90,7 +95,6 @@ const bridge = useWidgetBridge({
   code: () => props.code,
   theme: () => theme.value,
   onContextMenu: (p) => emit('contextmenu', p),
-  onDblClick: () => emit('dblclick'),
   onFocus: () => emit('focus'),
   onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),
@@ -129,6 +133,9 @@ watch(
   (id, old) => {
     capture.unregister(old, captureEntry)
     capture.register(id, captureEntry)
+    // The embed belongs to the widget, not to this component instance.
+    setWidgetEmbed(old, null)
+    setWidgetEmbed(id, embeddedMedia.value)
   }
 )
 
@@ -166,6 +173,7 @@ watch(
 
 onBeforeUnmount(() => {
   if (themeTimer) clearTimeout(themeTimer)
+  setWidgetEmbed(props.widgetId, null)
   capture.unregister(props.widgetId, captureEntry)
   bridge.dispose()
   unregisterMsg?.()

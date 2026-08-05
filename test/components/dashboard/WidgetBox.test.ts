@@ -5,6 +5,7 @@ import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import type { Widget } from '~/composables/widgets/useDashboards'
 import { shareHostState } from '~/composables/marketplace/useShareHost'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
@@ -74,7 +75,9 @@ vi.mock('~/composables/account/useAuthModal', () => ({
 // own behaviour (geometry, header, context menu, focus, rename) is isolated.
 const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true }
 
-const widget = { id: 'w1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
+// Typed as Widget (not inferred) so optional fields like `tiled` are valid in
+// the per-test overrides.
+const widget: Widget = { id: 'w1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 const libraryEntry = {
   id: 'lib-1',
   title: 'W',
@@ -261,5 +264,159 @@ describe('WidgetBox', () => {
     await wrapper.find('div.absolute').trigger('contextmenu')
     expect(document.body.textContent).toContain('Move to')
     expect(document.body.textContent).toContain('Rerender')
+  })
+
+  // Every context-menu action must actually run. "Edit widget" is the one that
+  // was reported dead, and it's the same wiring as the header button.
+  it('the context menu "Edit widget" entry switches to the prompt', async () => {
+    const view = useWidgetView()
+    view.set('w1', 'ui')
+
+    const wrapper = await mount()
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+
+    const row = [...document.body.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Edit widget')).at(-1)
+    expect(row).toBeTruthy()
+
+    row!.click()
+    await nextTick()
+    expect(view.get('w1')).toBe('prompt')
+    view.set('w1', 'ui')
+  })
+
+  it('the context menu "Show widget" entry returns from the prompt', async () => {
+    const view = useWidgetView()
+    const wrapper = await mount()
+    view.set('w1', 'prompt')
+    await nextTick()
+
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+
+    const row = [...document.body.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Show widget')).at(-1)
+    expect(row).toBeTruthy()
+
+    row!.click()
+    await nextTick()
+    expect(view.get('w1')).toBe('ui')
+  })
+
+  it('a tiled widget opens up when a menu action needs its body', async () => {
+    const view = useWidgetView()
+    view.set('w1', 'ui')
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+
+    const row = [...document.body.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Edit widget')).at(-1)
+    expect(row).toBeTruthy()
+
+    row!.click()
+    await nextTick()
+
+    // Switching to the Builder is meaningless while the body is unmounted, so
+    // the tile has to open as part of the same action.
+    const patches = (wrapper.emitted('update') ?? []).map((e) => e[0] as Record<string, unknown>)
+    expect(patches.some((p) => p.tiled === false)).toBe(true)
+    expect(view.get('w1')).toBe('prompt')
+    view.set('w1', 'ui')
+  })
+
+  // Double-click belongs to the header bar and nowhere else — the body is the
+  // widget's own surface, and it may want double-click for itself.
+  it('double-clicking the header bar maximizes', async () => {
+    const wrapper = await mount()
+    const header = wrapper.find('[data-widget-header], .no-callout')
+    expect(header.exists()).toBe(true)
+
+    const before = wrapper.find('div.absolute').attributes('style')
+    await header.trigger('dblclick')
+    await nextTick()
+    expect(wrapper.find('div.absolute').attributes('style')).not.toBe(before)
+  })
+
+  it('double-clicking a header button does not maximize', async () => {
+    const wrapper = await mount()
+    const before = wrapper.find('div.absolute').attributes('style')
+
+    await wrapper.find('[aria-label="Rerender widget"]').trigger('dblclick')
+    await nextTick()
+    expect(wrapper.find('div.absolute').attributes('style')).toBe(before)
+  })
+
+  // A tile is a state, not just a small box: the body unmounts so a parked
+  // widget stops costing anything, and clicking it opens it back to its old
+  // size rather than fullscreen.
+  it('collapsing to a tile unmounts the body and remembers the size', async () => {
+    const wrapper = await mount()
+    await wrapper.find('[aria-label="Collapse to tile"]').trigger('click')
+    await nextTick()
+
+    const patch = wrapper.emitted('update')?.at(-1)?.[0] as Record<string, unknown>
+    expect(patch.tiled).toBe(true)
+    expect(patch.tileRestore).toEqual({ fw: 0.3, fh: 0.3 })
+  })
+
+  it('a tiled widget renders the tile instead of the widget body', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+    expect(wrapper.find('.widget-tile').exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'WidgetsView' }).exists()).toBe(false)
+  })
+
+  it('clicking a tile restores the remembered size, not fullscreen', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.42, fh: 0.36 } } })
+    await wrapper.find('.widget-tile').trigger('click')
+
+    const patch = wrapper.emitted('update')?.at(-1)?.[0] as Record<string, unknown>
+    expect(patch.tiled).toBe(false)
+    expect(patch.fw).toBe(0.42)
+    expect(patch.fh).toBe(0.36)
+  })
+
+  // A tile has no header, so it is its own drag handle. Dragging it must not
+  // also count as the click that opens it.
+  it('dragging a tile moves it instead of opening it', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+    const tile = wrapper.find('.widget-tile')
+
+    await tile.trigger('pointerdown', { clientX: 100, clientY: 100, button: 0 })
+    await tile.trigger('click', { clientX: 160, clientY: 140 })
+
+    const patches = (wrapper.emitted('update') ?? []).map((e) => e[0] as Record<string, unknown>)
+    expect(patches.some((p) => p.tiled === false)).toBe(false)
+  })
+
+  // A tile is a fixed square: nothing may resize it, or the collapse quietly
+  // comes undone.
+  it('a tile has no resize grips and cannot be minimized further', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+
+    expect(wrapper.find('.grip').exists()).toBe(false)
+
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+    const row = [...document.body.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Minimize')).at(-1)
+    expect(row?.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('a tile can be renamed in place', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+
+    // `.line-clamp-2` is the label itself — a bare `span` would match the icon.
+    await wrapper.find('.widget-tile .line-clamp-2').trigger('dblclick')
+    const input = wrapper.find('.widget-tile input')
+    expect(input.exists()).toBe(true)
+
+    await input.setValue('Renamed')
+    await input.trigger('keydown.enter')
+
+    const patches = (wrapper.emitted('update') ?? []).map((e) => e[0] as Record<string, unknown>)
+    expect(patches.some((p) => p.title === 'Renamed')).toBe(true)
   })
 })

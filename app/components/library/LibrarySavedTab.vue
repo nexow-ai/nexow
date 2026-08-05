@@ -2,11 +2,21 @@
 // The Library tab of the widgets panel: persisted, reusable widget entries.
 // The list auto-fills (every closed non-empty widget archives here), so it
 // ships the anti-clutter kit: title search, sort (recently edited by default),
-// and a selection mode for bulk deletion. List ⇄ card grid is not a control
-// here — like every other tab it follows the panel's width (useLibraryLayout).
+// and a selection mode for bulk deletion.
+//
+// This is the tab the panel's dense line was designed for, and every other tab
+// now follows it: a card sells recall through a thumbnail, and a saved widget
+// only has one if it was captured after a build — so most entries rendered as an
+// 80px grey box with a glyph in it, and a wide panel became six empty frames
+// where a list would have shown twenty widgets. The shape is the line at every
+// width and it is the COLUMNS that respond: the category appears once there is
+// room for it. The preview lives behind the line's thumbnail, so it costs nothing
+// when it is missing (see LibraryRow).
+//
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
 import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
+import { embedUrlFromCode } from '~/utils/dashboard/embedTarget'
 import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
@@ -18,7 +28,9 @@ const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
 const { thumbnailFor, isFresh } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
-const { layout, gridClass } = useLibraryLayout()
+// The category column is the first thing a narrow panel drops: the title is what
+// the list is scanned by, and the chips above already say which filter is on.
+const { showMeta: showCategory, listClass } = useLibraryLayout()
 
 // --- Search + sort ----------------------------------------------------------
 type LibrarySort = 'recent' | 'name' | 'versions'
@@ -71,20 +83,117 @@ function isDraft(entry: LibraryEntry): boolean {
   return isDraftEntry(entry)
 }
 
+/**
+ * The site an entry embeds, if it embeds one.
+ *
+ * An embed widget's capture is a white rectangle by construction — the host lays
+ * the real page over the sandbox, and the capture is of the sandbox (see
+ * ~/utils/dashboard/embedTarget). So these rows ignore their stored thumbnail,
+ * wear the site's mark and open the site itself instead.
+ */
+function embedUrlOf(entry: LibraryEntry): string | null {
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions.at(-1)
+  return embedUrlFromCode(active?.code)
+}
+
+// --- Families ---------------------------------------------------------------
+//
+// This list AUTO-FILLS: every build snapshots the widget here, and snapshots only
+// dedupe on identical active code — so iterating on one widget leaves a trail of
+// entries with the same name, one per build. The panel showed them as unrelated
+// cards distinguished by a 9px "v2" in a corner, which reads as "you have two
+// weather widgets" rather than "this is the same widget, twice".
+//
+// `lineage.id` is what actually answers "is this the same widget": the identity a
+// widget is minted with and keeps across copies, archives, installs and redeploys
+// (see ~/widgets/lineage — a FORK deliberately gets a new one, and so is a
+// different family, correctly). Entries predating lineage, or created signed-out,
+// have none and stand alone under their own id rather than being lumped together.
+
+interface LibraryFamily {
+  key: string
+  /** The snapshot the card shows: the most recently edited of the family. */
+  head: LibraryEntry
+  /** Earlier snapshots of the same widget, newest first. */
+  rest: LibraryEntry[]
+}
+
+function familyKey(entry: LibraryEntry): string {
+  return entry.lineage?.id ?? `entry:${entry.id}`
+}
+
+const families = computed<LibraryFamily[]>(() => {
+  const byKey = new Map<string, LibraryEntry[]>()
+  for (const e of entries.value) {
+    const members = byKey.get(familyKey(e))
+    if (members) members.push(e)
+    else byKey.set(familyKey(e), [e])
+  }
+  const grouped = [...byKey].map(([key, members]) => {
+    // Newest first WITHIN a family regardless of the list's sort: "which of these is
+    // the current one" has one right answer, and it is not "whichever sorts first".
+    const sorted = [...members].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    return { key, head: sorted[0]!, rest: sorted.slice(1) }
+  })
+  // Order the families by the same rule the flat list used, applied to the card the
+  // user actually sees.
+  switch (sort.value) {
+    case 'name':
+      return grouped.sort((a, b) => a.head.title.localeCompare(b.head.title))
+    case 'versions':
+      return grouped.sort((a, b) => b.head.versions.length - a.head.versions.length)
+    default:
+      return grouped.sort((a, b) => (b.head.updatedAt ?? 0) - (a.head.updatedAt ?? 0))
+  }
+})
+
+/** Site per listed widget, resolved once per list change rather than once per
+ *  render: reading it means scanning the entry's code. */
+const embedUrls = computed(() => {
+  const byEntryId = new Map<string, string>()
+  for (const { head } of families.value) {
+    const url = embedUrlOf(head)
+    if (url) byEntryId.set(head.id, url)
+  }
+  return byEntryId
+})
+
+/** Families whose earlier snapshots are on screen. Collapsed by default: the point
+ *  is to shorten the list, and the older snapshots are a detail of one widget. */
+const expandedFamilies = ref(new Set<string>())
+
+function toggleFamily(key: string) {
+  const next = new Set(expandedFamilies.value)
+  if (!next.delete(key)) next.add(key)
+  expandedFamilies.value = next
+}
+
+/** Bare relative age — "5m", "2h", "3d", then a date past a week. */
+function ageStamp(then: number): string {
+  const mins = Math.floor((Date.now() - then) / 60000)
+  if (mins < 60) return `${mins}m`
+  if (mins < 1440) return `${Math.floor(mins / 60)}h`
+  if (mins < 10080) return `${Math.floor(mins / 1440)}d`
+  return new Date(then).toLocaleDateString()
+}
+
+/** The line's right-hand column. Bare ("6m"), because the column IS the sentence:
+ *  twenty rows each spelling out "edited 6m ago" is the noise a list is meant to
+ *  remove. `editedAgo` still supplies the full phrase as the column's tooltip. */
+function editedStamp(entry: LibraryEntry): string {
+  const then = entry.updatedAt ?? entry.createdAt
+  if (!then) return ''
+  const mins = Math.floor((Date.now() - then) / 60000)
+  return mins < 1 ? t('library.editedNowShort') : ageStamp(then)
+}
+
 /** Compact relative "edited …" stamp ("5m", "2h", "3d", then a date). */
 function editedAgo(entry: LibraryEntry): string {
   const then = entry.updatedAt ?? entry.createdAt
   if (!then) return ''
   const mins = Math.floor((Date.now() - then) / 60000)
   if (mins < 1) return t('library.editedNow')
-  const stamp = mins < 60
-    ? `${mins}m`
-    : mins < 1440
-      ? `${Math.floor(mins / 60)}h`
-      : mins < 10080
-        ? `${Math.floor(mins / 1440)}d`
-        : new Date(then).toLocaleDateString()
-  return t('library.editedAgo', { time: stamp })
+  return t('library.editedAgo', { time: ageStamp(then) })
 }
 
 // --- Selection mode + bulk delete ------------------------------------------
@@ -307,70 +416,152 @@ function createWidget() {
     </p>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <!-- One shape per item, chosen by the panel's width: strips in a narrow
-           column, cards once there is room for the thumbnail to carry recall. -->
-      <div class="pb-2" :class="gridClass">
-        <LibraryRow
-          v-for="entry in entries"
-          :key="entry.id"
-          :title="entry.title"
-          :subtitle="editedAgo(entry)"
-          preview
-          :layout="layout"
-          :draggable="!selecting"
-          :editable="!selecting"
-          :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
-          :thumbnail="thumbnailFor(entry.id)"
-          :version="entry.versions.length"
-          :badge="isDraft(entry) ? t('library.draftBadge') : undefined"
-          badge-class="text-warning"
-          :fresh="isFresh(entry.id)"
-          :class="selecting && selected.has(entry.id) ? 'ring-2 ring-inset ring-primary' : ''"
-          @rename="renameLibrary(entry.id, $event)"
-          @dragstart="startDrag($event, 'library', entry.id, entry.title)"
-          @dragend="endLibraryDrag"
-          @click="selecting && toggleSelected(entry.id)"
-        >
-          <template #actions>
-            <template v-if="selecting">
-              <span class="flex size-5 items-center justify-center rounded-full border border-default bg-default">
-                <UIcon v-if="selected.has(entry.id)" name="i-lucide-check" class="size-3.5 text-primary" />
+      <!-- A flat list at every width — see the note at the top of this file. Each
+           family owns a wrapper so its expanded snapshots can be a SIBLING of the
+           line rather than crammed inside it. -->
+      <div :class="listClass" class="pb-2">
+        <div v-for="{ key, head: entry, rest } in families" :key="key">
+          <LibraryRow
+            :title="entry.title"
+            :subtitle="editedStamp(entry)"
+            :subtitle-hint="editedAgo(entry)"
+            :draggable="!selecting"
+            :editable="!selecting"
+            :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
+            :thumbnail="embedUrls.has(entry.id) ? undefined : thumbnailFor(entry.id)"
+            :version="entry.versions.length"
+            :badge="isDraft(entry) ? t('library.draftBadge') : undefined"
+            badge-class="text-warning"
+            :fresh="isFresh(entry.id)"
+            :selected="selecting && selected.has(entry.id)"
+            @rename="renameLibrary(entry.id, $event)"
+            @dragstart="startDrag($event, 'library', entry.id, entry.title)"
+            @dragend="endLibraryDrag"
+            @click="selecting && toggleSelected(entry.id)"
+          >
+            <!-- The disclosure. It is a chevron and nothing else: the line already
+                 carries a vN chip, and "3 versions" next to "v3" reads as two
+                 competing counts of the same thing. The count lives in its label,
+                 where a screen reader gets it and the eye is not taxed by it.
+                 Hidden while selecting, where a click on the line means "select". -->
+            <template #lead>
+              <button
+                v-if="rest.length && !selecting"
+                type="button"
+                class="family-toggle"
+                :aria-expanded="expandedFamilies.has(key)"
+                :aria-label="$t('library.familyVersions', { n: rest.length + 1 }, rest.length + 1)"
+                @click.stop="toggleFamily(key)"
+              >
+                <UIcon
+                  :name="expandedFamilies.has(key) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                  class="size-3.5"
+                />
+              </button>
+              <!-- Keeps the thumbnails of chevron-less lines on the same axis. -->
+              <span v-else class="size-4 shrink-0" />
+            </template>
+
+            <!-- An embed widget wears the site's own mark and opens the site
+                 itself: its capture is a blank sandbox (see embedUrlOf). -->
+            <template v-if="embedUrls.has(entry.id)" #thumb>
+              <LibrarySiteIcon :url="embedUrls.get(entry.id)!" />
+            </template>
+            <template v-if="embedUrls.has(entry.id)" #preview>
+              <LibrarySitePreview :url="embedUrls.get(entry.id)!" :title="entry.title" />
+            </template>
+
+            <template v-if="showCategory && entry.meta?.category" #meta>
+              <span class="shrink-0 truncate text-[11px] capitalize text-dimmed">
+                {{ $t(`widget.categories.${entry.meta.category}`, entry.meta.category) }}
               </span>
             </template>
-            <template v-else>
+
+            <template #actions>
+              <template v-if="selecting">
+                <span class="flex size-5 items-center justify-center rounded-full border border-default bg-default">
+                  <UIcon v-if="selected.has(entry.id)" name="i-lucide-check" class="size-3.5 text-primary" />
+                </span>
+              </template>
+              <template v-else>
+                <!-- Destructive and one-way actions stay faded until the pointer is
+                     on the line, but keep their box: revealing them by reflow would
+                     shift the buttons out from under the cursor on approach. -->
+                <UButton
+                  icon="i-lucide-trash-2"
+                  color="error"
+                  variant="ghost"
+                  size="3xs"
+                  square
+                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                  :aria-label="$t('library.deleteSavedWidget')"
+                  @click.stop="pendingDelete = entry"
+                />
+                <UTooltip v-if="!isDraft(entry)" :text="t('library.publish')">
+                  <UButton
+                    icon="i-lucide-upload"
+                    color="neutral"
+                    variant="ghost"
+                    size="3xs"
+                    square
+                    class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                    :aria-label="t('library.publish')"
+                    @click.stop="openPublish(entry)"
+                  />
+                </UTooltip>
+                <UButton
+                  :icon="isDraft(entry) ? 'i-lucide-play' : 'i-lucide-plus'"
+                  color="neutral"
+                  variant="soft"
+                  size="3xs"
+                  square
+                  :aria-label="isDraft(entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
+                  @click.stop="deployFromLibrary(entry)"
+                />
+              </template>
+            </template>
+          </LibraryRow>
+
+          <!-- Earlier snapshots of this same widget, folded away by default: the
+               point is to shorten the list, and they are a detail of one widget.
+               Indented under their head rather than nested inside it, so an open
+               family reads as a branch of the list it belongs to. -->
+          <ul
+            v-if="rest.length && !selecting && expandedFamilies.has(key)"
+            class="mb-1 ml-[1.4rem] flex flex-col border-l border-default pl-2"
+          >
+            <li
+              v-for="member in [entry, ...rest]"
+              :key="member.id"
+              class="flex items-center gap-1.5 rounded-md py-0.5 pr-1 hover:bg-elevated/60"
+            >
+              <span class="family-version">v{{ member.versions.length }}</span>
+              <span class="min-w-0 flex-1 truncate text-[11px] text-dimmed">
+                {{ editedAgo(member) }}
+                <template v-if="member.id === entry.id"> · {{ $t('library.familyCurrent') }}</template>
+              </span>
               <UButton
+                v-if="member.id !== entry.id"
                 icon="i-lucide-trash-2"
                 color="error"
                 variant="ghost"
-                size="xs"
+                size="3xs"
                 square
-                class="opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
                 :aria-label="$t('library.deleteSavedWidget')"
-                @click.stop="pendingDelete = entry"
+                @click.stop="pendingDelete = member"
               />
-              <UTooltip v-if="!isDraft(entry)" :text="t('library.publish')">
-                <UButton
-                  icon="i-lucide-upload"
-                  color="neutral"
-                  variant="soft"
-                  size="xs"
-                  square
-                  :aria-label="t('library.publish')"
-                  @click.stop="openPublish(entry)"
-                />
-              </UTooltip>
               <UButton
-                :icon="isDraft(entry) ? 'i-lucide-play' : 'i-lucide-plus'"
+                :icon="isDraft(member) ? 'i-lucide-play' : 'i-lucide-plus'"
                 color="neutral"
-                variant="soft"
-                size="xs"
+                variant="ghost"
+                size="3xs"
                 square
-                :aria-label="isDraft(entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
-                @click.stop="deployFromLibrary(entry)"
+                :aria-label="isDraft(member) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
+                @click.stop="deployFromLibrary(member)"
               />
-            </template>
-          </template>
-        </LibraryRow>
+            </li>
+          </ul>
+        </div>
       </div>
     </div>
   </div>
@@ -413,4 +604,46 @@ function createWidget() {
     @publish="onPublish"
   />
 </template>
+
+<style scoped>
+/* The disclosure that says these lines are one widget. It occupies the same 1rem
+   the spacer holds for chevron-less lines, so every thumbnail in the list sits on
+   one axis whether or not its widget has a history. */
+.family-toggle {
+  display: inline-flex;
+  height: 1rem;
+  width: 1rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.25rem;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+
+.family-toggle:hover {
+  background: var(--ui-bg-accented);
+  color: var(--ui-text-highlighted);
+}
+
+/* The version each earlier snapshot is, as a chip rather than prose: the number is
+   the thing being compared down this list, so it gets a fixed width to line up.
+   Deliberately the same chip as the line's own vN — an expanded family is the same
+   column continued one level down. */
+.family-version {
+  display: inline-flex;
+  min-width: 1.6rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.25rem;
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  padding: 0 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 650;
+  color: var(--ui-primary);
+}
+</style>
 

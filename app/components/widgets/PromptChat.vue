@@ -16,6 +16,7 @@ import {
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { getVenue } from '~/connections/connectionCatalog'
+import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The conversational widget creator: a turn-based, connection-aware chat scoped to
@@ -63,7 +64,14 @@ const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
 const naming = ref(false)
 // A background (detached, server-side) build counts as busy: one turn at a time.
-const busy = computed(() => sending.value || naming.value || backgroundBuilding.value)
+//
+// `naming` deliberately does NOT. Auto-titling is cosmetic and runs beside the turn, but
+// it used to gate the composer — and it is cleared only by its own promise settling, so a
+// title request that never came back disabled the input for the rest of the session with
+// no Stop to press (the Stop button used to render on `sending` alone). Two independent
+// fixes: the request is deadlined now (see generateTitle), and a name being decided is no
+// longer a reason the user cannot type.
+const busy = computed(() => sending.value || backgroundBuilding.value)
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
 // What this widget inherited: the commits made before this copy existed, and the
 // identity it carries since inception (see ~/widgets/lineage). An installed or
@@ -184,10 +192,48 @@ function attachmentIcon(kind: 'image' | 'pdf' | 'text'): string {
 
 // The connections pinned to this conversation, resolved to their catalog identity
 // for the chips (a venue that left the catalog still shows, by id).
+//
+// A pin can also be one entry of the keyless Public APIs directory
+// (`public_apis:<slug>`), which has no catalog record — it would otherwise sit in the
+// composer as a raw slug. The directory is a 150KB lazy import, so it is only read
+// when such a pin exists, and until it lands the slug is shown de-hyphenated rather
+// than the chip flickering in late.
+const pinnedApiNames = ref<Record<string, string>>({})
+watch(
+  () => prefs.value.venueIds.filter(isPublicApiPin).join('|'),
+  async (joined) => {
+    if (!joined) return
+    try {
+      const { apis } = await loadPublicApiDirectory()
+      const named: Record<string, string> = {}
+      for (const id of joined.split('|')) {
+        const api = findPublicApiByPin(apis, id)
+        if (api) named[id] = api.name
+      }
+      pinnedApiNames.value = named
+    } catch {
+      /* the slug fallback below stands */
+    }
+  },
+  { immediate: true }
+)
+
+function pinLabel(id: string): string {
+  if (!isPublicApiPin(id)) return getVenue(id)?.name ?? id
+  // Fallback while the directory loads (or once an entry has left it): the slug half
+  // of `public_apis:<slug>@<docs-host>`, read back as words.
+  return pinnedApiNames.value[id] ?? id.slice(id.indexOf(':') + 1).split('@')[0]!.replace(/-/g, ' ')
+}
+
 const pinnedVenues = computed(() =>
   prefs.value.venueIds.map((id) => {
     const venue = getVenue(id)
-    return { id, name: venue?.name ?? id, logoUrl: venue?.logoUrl ?? null, logoFit: venue?.logoFit ?? 'contain' }
+    return {
+      id,
+      name: pinLabel(id),
+      logoUrl: venue?.logoUrl ?? null,
+      logoFit: venue?.logoFit ?? 'contain'
+    }
   })
 )
 
@@ -270,6 +316,7 @@ async function onSend(text?: string) {
   // Send FIRST: it appends the user turn to the thread synchronously, so the
   // conversation is visible (and survives a click-away) from the very first beat.
   const firstMessage = messages.value.length === 0
+  const threadLength = messages.value.length
   const sent = chat.send(msg)
 
   // Auto-title on the widget's very first message, mirroring one-shot generation:
@@ -288,8 +335,29 @@ async function onSend(text?: string) {
     }
   }
 
-  await sent
+  const result = await sent
+  // GIVE THE TEXT BACK when the turn was refused before it ever reached the thread.
+  // send() has guards that return null without appending anything (a read-only compiled
+  // copy, a job already running), and the draft was cleared up front — so the user's
+  // message simply vanished and the panel looked frozen. A turn that DID start owns its
+  // own bubbles, so this cannot fight the error and cancel paths: those either leave the
+  // thread longer than it was, or retract the turn deliberately, which is itself a reason
+  // to hand the text back.
+  if (!result && messages.value.length <= threadLength) setDraft(msg)
   await scrollToEnd()
+}
+
+/**
+ * Stop means STOP — including the states with no in-flight fetch to abort.
+ *
+ * chat.stop() cancels the turn (naming it to the server so the build is not requeued and
+ * re-run) and releases the mirrored background-build lock. `naming` is cleared here as a
+ * belt-and-braces: it no longer gates the composer, but it does drive the auto-title
+ * spinner, and Stop should never leave a spinner running.
+ */
+function onStop() {
+  chat.stop()
+  naming.value = false
 }
 
 async function onRetry() {
@@ -487,8 +555,18 @@ function measureToolbar() {
 /** Room the textarea still needs below the toolbar to be worth showing at all —
  *  a wrapped row of context chips must never squeeze the input to nothing. */
 const COMPOSER_TEXT_MIN = 44
-/** Panel height the expanded stage leaves for the thread above it. */
-const THREAD_RESERVE = 92
+/** Share of the panel the build stage takes. It used to be "everything but 92px",
+ *  which on any normal box meant ~80% of the panel — a huge, mostly empty pane
+ *  (nothing is written for the first seconds of a run) sitting on two surviving lines
+ *  of conversation. Half is enough to watch the code land and still read what was
+ *  asked for. */
+const STAGE_SHARE = 0.5
+/** …and never more than this, however tall the widget is: past it the pane is
+ *  scrolling code nobody is reading, in place of the thread. */
+const STAGE_MAX = 420
+/** Share of the panel the RESTING composer may take, for the same reason: a fixed
+ *  160px prompt box is a third of a small widget. */
+const COMPOSER_SHARE = 0.45
 /** Floor for the stage on a very short widget — below this it shows nothing. */
 const STAGE_MIN = 150
 /** Thread kept visible above a dragged-up stage: the conversation never resizes
@@ -502,10 +580,36 @@ function measureRoot() {
   if (rootEl.value) rootHeight.value = rootEl.value.clientHeight
 }
 
+/** Too short for decoration: the empty state drops its icon so the headline and the
+ *  composer both stay on screen. Zero means "not measured yet" (SSR, or the test
+ *  DOM), which must not read as short. */
+const shortPanel = computed(() => rootHeight.value > 0 && rootHeight.value < 220)
+
 const expandedHeight = computed(() => {
   const room = rootHeight.value
   if (!room) return 260
-  return Math.min(Math.max(STAGE_MIN, room - THREAD_RESERVE), room)
+  return Math.min(Math.max(STAGE_MIN, Math.round(room * STAGE_SHARE)), STAGE_MAX, room)
+})
+
+/** The resting composer's ceiling. A widget box is resizable down to a few rows, and
+ *  the composer's height is a durable preference — so a 160px prompt in a 190px panel
+ *  used to leave the conversation with nothing on screen: the thread the composer
+ *  exists to continue was pushed out by the composer itself. Whatever height was
+ *  dragged (or restored) is therefore capped to what the panel can actually spare,
+ *  and grows straight back when the box is made taller again. */
+const composerCeiling = computed(() => {
+  const room = rootHeight.value
+  if (!room) return COMPOSER_MAX
+  // The floor is itself capped by the room: in a box a few rows tall the toolbar
+  // alone (which wraps as it narrows) can be taller than the panel, and a floor
+  // computed from it would push the composer straight out through the bottom of the
+  // widget — controls half off the box, which is what "not responsive" looks like.
+  const floor = Math.min(toolbarHeight.value + COMPOSER_TEXT_MIN, Math.max(64, room - THREAD_MIN))
+  // Proportional, not just "panel minus a floor": on a short box the latter still let
+  // the prompt take nearly all of it. The floor wins when the two disagree — a
+  // composer smaller than its own toolbar plus a line of text is not a composer.
+  const share = Math.min(room - THREAD_MIN, Math.round(room * COMPOSER_SHARE))
+  return Math.max(floor, Math.min(COMPOSER_MAX, share))
 })
 
 /** Height the user dragged the STAGE to (null = the auto-expanded default). Kept
@@ -513,7 +617,14 @@ const expandedHeight = computed(() => {
  *  prompt box the run settles back into — and so a stage the user sized once keeps
  *  that size on the next build. */
 const stageHeight = ref<number | null>(null)
-const stageMin = computed(() => toolbarHeight.value + 88)
+/** The stage's own floor — itself capped by the panel, or a short box would be handed
+ *  a minimum taller than it is and the stage would overflow the widget. */
+const stageMin = computed(() => {
+  const ideal = toolbarHeight.value + 88
+  const room = rootHeight.value
+  if (!room) return ideal
+  return Math.min(ideal, Math.max(toolbarHeight.value + 24, room - THREAD_MIN))
+})
 const stageMax = computed(() =>
   Math.max(stageMin.value, (rootHeight.value || expandedHeight.value) - THREAD_MIN)
 )
@@ -522,17 +633,19 @@ function clampStage(px: number): number {
   return Math.min(stageMax.value, Math.max(stageMin.value, px))
 }
 
-const effectiveComposerHeight = computed(() =>
-  busy.value
-    ? clampStage(stageHeight.value ?? expandedHeight.value)
-    : Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
-)
+const effectiveComposerHeight = computed(() => {
+  if (busy.value) return clampStage(stageHeight.value ?? expandedHeight.value)
+  const wanted = Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
+  const capped = Math.min(composerCeiling.value, wanted)
+  // Last word: never taller than the panel itself, whatever the toolbar measured.
+  return rootHeight.value ? Math.min(capped, rootHeight.value) : capped
+})
 
 function onComposerResizeMove(e: PointerEvent) {
   const next = resizeStartHeight + (resizeStartY - e.clientY)
   // Mid-build the handle owns the stage; at rest it owns the prompt box.
   if (busy.value) stageHeight.value = clampStage(next)
-  else composerHeight.value = Math.min(COMPOSER_MAX, Math.max(COMPOSER_MIN, next))
+  else composerHeight.value = Math.min(composerCeiling.value, Math.max(COMPOSER_MIN, next))
 }
 
 function stopComposerResize() {
@@ -741,22 +854,24 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 </script>
 
 <template>
-  <div ref="rootEl" class="flex h-full min-h-0 flex-col gap-2">
+  <div ref="rootEl" class="flex h-full min-h-0 flex-col gap-2" :class="{ 'chat--short': shortPanel }">
     <!-- Named container so the version rail can shrink itself when the conversation
          beside it runs out of room (a widget box is resizable down to very little). -->
     <div class="chat-row flex min-h-0 flex-1 gap-1.5">
       <!-- Conversation + composer -->
-      <div class="flex min-w-0 flex-1 flex-col gap-2">
+      <div class="chat-col flex min-w-0 flex-1 flex-col gap-2">
         <!-- Thread -->
-        <div ref="threadEl" class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-          <!-- Empty state -->
+        <div ref="threadEl" class="chat-thread min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          <!-- Empty state. No min-height: in a box dragged down to a few rows it was
+               taller than the thread it sits in, so the pitch scrolled and the icon
+               was the only part on screen. -->
           <div
             v-if="!messages.length"
-            class="flex h-full min-h-32 flex-col items-center justify-center gap-1.5 px-4 text-center"
+            class="chat-empty flex h-full flex-col items-center justify-center gap-1.5 px-4 text-center"
           >
-            <UIcon name="i-lucide-sparkles" class="size-6 text-primary/70" />
+            <UIcon name="i-lucide-sparkles" class="chat-empty-icon size-6 shrink-0 text-primary/70" />
             <p class="text-[13px] font-medium text-highlighted">{{ $t('widget.chat.emptyTitle') }}</p>
-            <p class="max-w-[16rem] text-[11px] leading-relaxed text-muted">{{ $t('widget.chat.emptyBody') }}</p>
+            <p class="chat-empty-body max-w-[16rem] text-[11px] leading-relaxed text-muted">{{ $t('widget.chat.emptyBody') }}</p>
           </div>
 
           <template v-for="m in messages" :key="m.id">
@@ -769,14 +884,14 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
             >
               <WidgetsChatAuthorBadge v-if="multiAuthor && m.author" :author="m.author" align="end" />
               <div
-                class="max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
+                class="chat-bubble chat-bubble--user whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
                 @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
               >
                 {{ m.content }}
               </div>
               <!-- Files this turn was sent with. Metadata only — the bytes are never
                    stored on the widget record (see WidgetChatAttachment). -->
-              <div v-if="m.attachments?.length" class="flex max-w-[85%] flex-wrap justify-end gap-1">
+              <div v-if="m.attachments?.length" class="chat-bubble chat-bubble--user flex flex-wrap justify-end gap-1">
                 <span v-for="a in m.attachments" :key="a.id" class="context-chip" :title="a.name">
                   <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
                   <span class="max-w-32 truncate">{{ a.name }}</span>
@@ -838,13 +953,16 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                     <p class="mt-0.5 text-[11px] leading-relaxed text-muted">{{ t('widget.chat.backgroundBuildingBody') }}</p>
                   </div>
                 </div>
-                <WidgetsGenerationActivity v-else :widget-id="widgetId" hide-code />
+                <!-- One line only: the composer below has grown into the build stage,
+                     which carries the reasoning, the reference chips and the code. Two
+                     readouts of one run, clipped differently, read as two runs. -->
+                <WidgetsGenerationActivity v-else :widget-id="widgetId" hide-code compact />
               </div>
 
               <!-- The reply text (streams in) -->
               <div
                 v-else
-                class="max-w-[92%] rounded-xl rounded-bl-sm border px-3 py-1.5 text-[12.5px] leading-relaxed"
+                class="chat-bubble chat-bubble--assistant rounded-xl rounded-bl-sm border px-3 py-1.5 text-[12.5px] leading-relaxed"
                 :class="m.error
                   ? 'border-error/40 bg-error/10 text-error'
                   : 'border-default bg-default/50 text-highlighted'"
@@ -921,6 +1039,25 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                     <span class="min-w-0">{{ issue }}</span>
                   </li>
                 </ul>
+              </div>
+
+              <!-- Stopped mid-sentence, on purpose. The reply above is kept (that is
+                   what the user was reading when they pressed Stop); this says why it
+                   ends where it does, and offers the way to pick it back up. -->
+              <div v-if="m.stopped" class="flex items-center gap-1.5 pl-1">
+                <p class="inline-flex items-center gap-1 text-[10px] text-dimmed">
+                  <UIcon name="i-lucide-square" class="size-2.5 shrink-0" />
+                  {{ $t('widget.chat.stoppedNote') }}
+                </p>
+                <button
+                  type="button"
+                  class="stopped-retry"
+                  :disabled="busy || disabled"
+                  @click="onRetry"
+                >
+                  <UIcon name="i-lucide-rotate-cw" class="size-2.5" />
+                  {{ $t('widget.chat.retry') }}
+                </button>
               </div>
 
               <!-- What this reply cost: wall-clock + tokens -->
@@ -1125,25 +1262,35 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
                   <!-- Dictation. Renders only where the browser has speech
                        recognition; describing a widget out loud beats typing it on a
-                       phone by a wide margin. -->
-                  <NativeVoiceButton :disabled="disabled || busy" @text="appendDictated" />
+                       phone by a wide margin. First control dropped when the box is
+                       too narrow to hold the row on one line — see .composer-voice. -->
+                  <span class="composer-voice inline-flex">
+                    <NativeVoiceButton :disabled="disabled || busy" @text="appendDictated" />
+                  </span>
                 </div>
                 <!-- No busy mark here on purpose: the stage above already carries the
                      live status line, the spinner and the line count, and a second
                      "Crafting…" in the corner only competed with it. -->
 
+                <!-- Send and Stop swap on `busy`, NOT on `sending`. They used to swap on
+                     `sending` while the INPUT was disabled by the wider `busy`, so every
+                     state that is busy-without-streaming — a mirrored background build,
+                     and formerly a stuck auto-title — rendered a disabled Send over a
+                     dead input: nothing to type into and nothing to press. Whatever
+                     closes the composer must also offer the way out of it. -->
                 <UButton
-                  v-if="!sending"
+                  v-if="!busy"
                   size="xs"
                   color="primary"
                   class="ml-auto shrink-0 gap-1"
-                  :loading="naming"
                   :disabled="!draft.trim() || disabled"
                   :aria-label="$t('widget.chat.send')"
                   @click="composer?.vanishAndSubmit()"
                 >
                   <UIcon name="i-lucide-arrow-up" class="size-3.5" />
-                  <span class="flex items-center gap-0.5">
+                  <!-- The shortcut hint is the first thing to go when the box is
+                       narrow: the arrow is the button, the kbds are a reminder. -->
+                  <span class="send-kbd flex items-center gap-0.5">
                     <UKbd value="meta" size="sm" />
                     <UKbd value="enter" size="sm" />
                   </span>
@@ -1156,7 +1303,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                   icon="i-lucide-square"
                   class="ml-auto shrink-0"
                   :aria-label="$t('widget.stop')"
-                  @click="chat.stop()"
+                  @click="onStop"
                 />
               </div>
             </div>
@@ -1237,6 +1384,119 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   container: widget-chat / inline-size;
 }
 
+/* ── how the conversation answers its own width ──
+   A widget box is resized by hand, from a couple of hundred pixels to a maximized
+   screen, and the panel inside it has to hold at both ends. Everything below is
+   keyed to the CHAT ROW's width rather than the viewport's: what matters is the room
+   this conversation has, which on a canvas of many boxes the viewport cannot say. */
+
+/* Default (roughly 22–46rem): bubbles leave a margin that shows who is speaking. */
+.chat-bubble--user {
+  max-width: 85%;
+}
+
+.chat-bubble--assistant {
+  max-width: 92%;
+}
+
+/* Narrow box: the speaking-side margin costs more than it says. Bubbles take the
+   width and keep their rounded corner as the only side marker. */
+@container widget-chat (max-width: 22rem) {
+  .chat-bubble--user,
+  .chat-bubble--assistant {
+    max-width: 100%;
+  }
+
+  /* Words off the controls; the icons and their hit targets stay. */
+  .composer-toggle-label,
+  .send-kbd {
+    display: none;
+  }
+
+  .composer-toggle {
+    padding-inline: 0.35rem;
+  }
+
+  .chat-empty-body {
+    display: none;
+  }
+}
+
+/* Narrower than the control row is wide. The row must NOT wrap here: the toolbar is
+   anchored to the foot of the composer, so every line it gains is a line the composer
+   has to grow by — and in a short box that is how the send button ends up hanging
+   below the widget. Dictation goes first (it is a convenience, and the keyboard is
+   right there); web search keeps its place because it changes what the build can do. */
+@container widget-chat (max-width: 15rem) {
+  .composer-toggles {
+    flex-wrap: nowrap;
+  }
+
+  .composer-voice {
+    display: none;
+  }
+}
+
+/* Very short box (a widget dragged down to a few rows): the empty pitch keeps its
+   headline and drops the ornament rather than scrolling. Driven by the measured
+   panel height, not a container query — the row is an INLINE-size container (its
+   height is still being negotiated with the composer), so it cannot be asked how
+   tall it is. */
+.chat--short .chat-empty-icon {
+  display: none;
+}
+
+.chat--short .chat-empty {
+  gap: 0.25rem;
+}
+
+/* Every gap and inset the conversation can give back, it gives back — a box this
+   short has room for one thing at a time, and that thing is the text. */
+.chat--short .chat-col {
+  gap: 0.25rem;
+}
+
+/* The resting insets are sized for a composer with room to breathe; in a short box
+   they are most of it. Tighten them to the toolbar's measured height so a line of
+   what is being typed is still on screen. */
+.chat--short .composer-input :deep(textarea),
+.chat--short .composer-input :deep(.absolute.inset-0) {
+  padding-top: 0.35rem;
+  padding-bottom: calc(var(--composer-toolbar-h, 2.5rem) + 0.25rem);
+}
+
+/* The toolbar's top inset only exists so its gradient has something to fade over.
+   In a short box that fade is most of the writing area — take it back. */
+.chat--short .composer-toolbar {
+  padding-top: 0.375rem;
+}
+
+/* Wide box — a maximized widget, or a full-screen workspace. Prose set across 1000px
+   is unreadable however pretty the bubble is, so the thread stops growing with the
+   box and centres itself instead, and the type comes up to match the extra room. */
+@container widget-chat (min-width: 46rem) {
+  .chat-thread {
+    --chat-measure: 52rem;
+  }
+
+  .chat-thread > * {
+    max-width: var(--chat-measure);
+    margin-inline: auto;
+  }
+
+  .chat-bubble {
+    font-size: 13.5px;
+  }
+
+  .chat-bubble--user {
+    max-width: 75%;
+  }
+
+  .chat-bubble--assistant {
+    max-width: 82%;
+  }
+}
+
 /* Where a rail jump landed. A ring rather than a background wash: it has to read on
    both the user bubble (primary tint) and the assistant bubble (neutral) without
    recolouring either. Fades itself out, so nothing has to clean up the styling. */
@@ -1261,6 +1521,32 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
     animation-duration: 0.01s;
     box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 40%, transparent);
   }
+}
+
+/* "Pick it back up" next to a stopped turn — quieter than the error card's Retry,
+   because a stopped turn is not a failure. */
+.stopped-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.stopped-retry:hover:not(:disabled) {
+  color: var(--ui-text-muted);
+  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+}
+
+.stopped-retry:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Git-style "Widget updated" chip button */

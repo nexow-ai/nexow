@@ -1,4 +1,4 @@
-import { CONTACT_TAGS, contactTagStyle, type ContactTag } from '~/utils/community/contactTags'
+import { FRIEND_TAGS, friendTagStyle, type FriendTag } from '~/utils/community/friendTags'
 
 // Reputation scoring: pure math over a snapshot of the user's Nexow activity.
 // GitHub-achievements-style: each achievement has three tiers (bronze → silver
@@ -9,24 +9,24 @@ import { CONTACT_TAGS, contactTagStyle, type ContactTag } from '~/utils/communit
 // public version can layer on later without changing these shapes).
 
 /**
- * One count per contact tag: how many contacts the owner filed under it.
+ * One count per friend tag: how many friends the owner filed under it.
  * Derived from the tag registry so a new tag cannot be added without deciding
  * what it means for reputation — the key appears here, and every construction
  * site stops compiling until it is filled in.
  */
-export type ContactTagStats = Record<`${ContactTag}Tags`, number>
+export type FriendTagStats = Record<`${FriendTag}Tags`, number>
 
 /** The stat key a tag's badge reads. */
-export function contactTagStatKey(tag: ContactTag): keyof ContactTagStats {
+export function friendTagStatKey(tag: FriendTag): keyof FriendTagStats {
   return `${tag}Tags`
 }
 
 /** The achievement id a tag's badge uses — also its i18n leaf. */
-export function contactTagBadgeId(tag: ContactTag): string {
+export function friendTagBadgeId(tag: FriendTag): string {
   return `tag${tag.charAt(0).toUpperCase()}${tag.slice(1)}`
 }
 
-export interface ReputationStats extends ContactTagStats {
+export interface ReputationStats extends FriendTagStats {
   /** Distinct tags the owner has used at least once (breadth, not depth). */
   tagKindsUsed: number
   posts: number
@@ -35,7 +35,7 @@ export interface ReputationStats extends ContactTagStats {
   commentsWritten: number
   followers: number
   following: number
-  contacts: number
+  friends: number
   widgetsBuilt: number
   assetsPublished: number
   installsReceived: number
@@ -62,9 +62,9 @@ export interface AchievementDef {
 }
 
 /**
- * Thresholds per contact tag, scaled to how many people that relationship
+ * Thresholds per friend tag, scaled to how many people that relationship
  * plausibly covers — a gold "Family" at thirty would be nonsense, and a gold
- * "Friend" at three would be free.
+ * "Close" at three would be free.
  *
  * `partner` is deliberately absent: it is a one-person relationship, so it is a
  * single-threshold RARE medal below rather than a three-tier badge. Tiers must
@@ -75,8 +75,8 @@ export interface AchievementDef {
  * registry still forces a decision, because ReputationStats gains its key and
  * every construction site stops compiling.
  */
-const CONTACT_TAG_TIERS: Partial<Record<ContactTag, readonly [number, number, number]>> = {
-  friend: [1, 10, 30],
+const FRIEND_TAG_TIERS: Partial<Record<FriendTag, readonly [number, number, number]>> = {
+  close: [1, 10, 30],
   family: [1, 5, 15],
   work: [1, 10, 30],
   team: [1, 8, 25],
@@ -86,15 +86,15 @@ const CONTACT_TAG_TIERS: Partial<Record<ContactTag, readonly [number, number, nu
 }
 
 /** Each tag's badge wears the tag's own icon, so a gold Work badge and a Work
- *  chip on a contact are visibly the same thing. */
-function contactTagAchievements(): AchievementDef[] {
-  return CONTACT_TAGS.flatMap((tag) => {
-    const tiers = CONTACT_TAG_TIERS[tag]
+ *  chip on a friend are visibly the same thing. */
+function friendTagAchievements(): AchievementDef[] {
+  return FRIEND_TAGS.flatMap((tag) => {
+    const tiers = FRIEND_TAG_TIERS[tag]
     if (!tiers) return []
     return [{
-      id: contactTagBadgeId(tag),
-      icon: contactTagStyle(tag).icon,
-      stat: contactTagStatKey(tag),
+      id: friendTagBadgeId(tag),
+      icon: friendTagStyle(tag).icon,
+      stat: friendTagStatKey(tag),
       tiers
     }]
   })
@@ -109,7 +109,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'hypeTrain', icon: 'i-lucide-megaphone', stat: 'commentsReceived', tiers: [10, 100, 500] },
   { id: 'magnet', icon: 'i-lucide-users', stat: 'followers', tiers: [5, 25, 100] },
   { id: 'socialButterfly', icon: 'i-lucide-sparkles', stat: 'following', tiers: [10, 50, 200] },
-  { id: 'innerCircle', icon: 'i-lucide-handshake', stat: 'contacts', tiers: [3, 10, 25] },
+  { id: 'innerCircle', icon: 'i-lucide-handshake', stat: 'friends', tiers: [3, 10, 25] },
   { id: 'architect', icon: 'i-lucide-blocks', stat: 'widgetsBuilt', tiers: [1, 10, 50] },
   { id: 'shipwright', icon: 'i-lucide-package', stat: 'assetsPublished', tiers: [1, 5, 20] },
   { id: 'sensation', icon: 'i-lucide-flame', stat: 'installsReceived', tiers: [10, 100, 1000] },
@@ -120,7 +120,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'emojiSommelier', icon: 'i-lucide-smile-plus', stat: 'reactionsGiven', tiers: [10, 100, 500] },
   { id: 'nightOwl', icon: 'i-lucide-moon', stat: 'nightPosts', tiers: [1, 15, 75] },
   { id: 'penPal', icon: 'i-lucide-mail', stat: 'dmThreads', tiers: [1, 10, 40] },
-  ...contactTagAchievements()
+  ...friendTagAchievements()
 ] as const
 
 /** Single-threshold prestige medal (rare or legendary). */
@@ -143,16 +143,18 @@ export const RARE_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'catalyst', icon: 'i-lucide-zap', stat: 'commentsReceived', threshold: 5000 },
   { id: 'foundry', icon: 'i-lucide-factory', stat: 'assetsPublished', threshold: 100 },
   { id: 'pantheon', icon: 'i-lucide-landmark', stat: 'boards', threshold: 75 },
-  { id: 'dynasty', icon: 'i-lucide-gem', stat: 'contacts', threshold: 100 },
+  { id: 'dynasty', icon: 'i-lucide-gem', stat: 'friends', threshold: 100 },
   { id: 'warden', icon: 'i-lucide-shield-check', stat: 'reportsFiled', threshold: 100 },
   { id: 'benefactor', icon: 'i-lucide-hand-heart', stat: 'likesGiven', threshold: 10000 },
   { id: 'midnightSun', icon: 'i-lucide-moon-star', stat: 'nightPosts', threshold: 500 },
   { id: 'nexus', icon: 'i-lucide-radio-tower', stat: 'dmThreads', threshold: 200 },
   // A partner is one person, so it is one medal rather than a ladder.
   { id: 'tagPartner', icon: 'i-lucide-handshake', stat: 'partnerTags', threshold: 1 },
-  // Breadth across the tag set. The threshold is a LITERAL, not CONTACT_TAGS.length:
+  // Breadth across the tag set. The threshold is a LITERAL, not FRIEND_TAGS.length:
   // tying it to the registry would un-earn the medal for everyone the day a ninth
   // tag ships, and an earned badge must never be taken back.
+  // An address-card glyph, deliberately: the badge is about keeping a filing
+  // system, which is what a rolodex is — nothing to do with the friend relation.
   { id: 'rolodex', icon: 'i-lucide-contact-round', stat: 'tagKindsUsed', threshold: 8 }
 ] as const
 
@@ -168,10 +170,10 @@ export const LEGENDARY_ACHIEVEMENTS: readonly PrestigeDef[] = [
 
 /**
  * Raw-activity weights (points per unit). nightPosts is badge-only (subset of
- * posts). Contact tags are badge-only too, and on purpose: a tag is a private
+ * posts). Friend tags are badge-only too, and on purpose: a tag is a private
  * label the owner applies for free, so paying per unit would make points a
  * reward for relabelling your address book. The tier bonuses are enough — and
- * they are bounded by having the contacts in the first place.
+ * they are bounded by having the friends in the first place.
  */
 const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   posts: 5,
@@ -180,7 +182,7 @@ const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   commentsWritten: 1,
   followers: 3,
   following: 1,
-  contacts: 2,
+  friends: 2,
   widgetsBuilt: 5,
   assetsPublished: 25,
   installsReceived: 10,

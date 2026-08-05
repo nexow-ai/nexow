@@ -313,7 +313,7 @@ function labelFor(node: RailNode): string {
           <p v-if="installedLabel" class="version-card-note">{{ installedLabel }}</p>
 
           <!-- The makers, each reachable: their picture, a link to their profile, and
-               the one thing you can actually do with them (message a contact, ask to
+               the one thing you can actually do with them (message a friend, ask to
                connect otherwise). Attribution you cannot act on is a dead end. -->
           <div v-if="contributors.length" class="version-card-authors">
             <CommunityAuthorChip
@@ -653,6 +653,23 @@ function labelFor(node: RailNode): string {
   }
 
   .version-node-author {
+    display: none;
+  }
+}
+
+/* Narrower still — a widget box dragged to a column. Even a stacked stamp is wider
+   than the conversation can spare, so the rail becomes what it fundamentally is: a
+   spine of numbered dots. Every fact it dropped is in the hover card, and the click
+   target is unchanged. */
+@container widget-chat (max-width: 15rem) {
+  .version-rail {
+    width: 1.85rem;
+    padding-left: 0.15rem;
+  }
+
+  .version-node-meta,
+  .version-node-jump,
+  .version-node-forkmark {
     display: none;
   }
 }

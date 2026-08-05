@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The second row under the Contacts scope: narrow the feed to one of the tags
+// The second row under the Friends scope: narrow the feed to one of the tags
 // the viewer applied — Friends only, Family only, Work only.
 //
 // Built from the tags actually in use, not from the registry: offering "Mentor"
@@ -11,13 +11,13 @@
 // wears on profiles and post headers. That is the whole point of the palette:
 // "green heart-handshake" means Friend everywhere in the app.
 import { computed, onBeforeUnmount, onMounted } from 'vue'
-import { contactTagLabel, contactTagStyle } from '~/utils/community/contactTags'
+import { friendTagLabel, friendTagStyle } from '~/utils/community/friendTags'
 
 defineProps<{ modelValue: string | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { usedTags, countsByTag, ensureLoaded, startRealtime, stopRealtime } = useContactTags()
+const { usedTags, countsByTag, ensureLoaded, startRealtime, stopRealtime } = useFriendTags()
 
 // The row's contents ARE the data, so it loads its own and stays live: tag
 // someone on the profile page, come back, and the chip is already here.
@@ -30,9 +30,9 @@ onBeforeUnmount(stopRealtime)
 const chips = computed(() =>
   usedTags.value.map((tag) => ({
     tag,
-    label: contactTagLabel(tag, t),
+    label: friendTagLabel(tag, t),
     count: countsByTag.value[tag] ?? 0,
-    style: contactTagStyle(tag)
+    style: friendTagStyle(tag)
   }))
 )
 </script>
@@ -42,7 +42,7 @@ const chips = computed(() =>
     v-if="chips.length"
     class="flex shrink-0 items-center gap-1.5 overflow-x-auto px-3 pt-2 sm:justify-center"
     role="group"
-    :aria-label="t('community.contactTags.filterLabel')"
+    :aria-label="t('community.friendTags.filterLabel')"
   >
     <button
       type="button"
@@ -54,7 +54,7 @@ const chips = computed(() =>
       @click="emit('update:modelValue', null)"
     >
       <UIcon name="i-lucide-users" class="size-3.5 shrink-0" />
-      <span>{{ t('community.contactTags.allContacts') }}</span>
+      <span>{{ t('community.friendTags.allFriends') }}</span>
     </button>
 
     <button

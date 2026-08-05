@@ -261,9 +261,9 @@ describe('CommunityComposer — publishing', () => {
   it('shows the audience the post will go to', async () => {
     const wrapper = await mount()
     expect(button(wrapper, 'Public')).toBeTruthy()
-    visibility.value = 'contacts'
+    visibility.value = 'friends'
     await nextTick()
-    expect(button(wrapper, 'Contacts')).toBeTruthy()
+    expect(button(wrapper, 'Friends')).toBeTruthy()
     expect(button(wrapper, 'Public')).toBeUndefined()
   })
 })

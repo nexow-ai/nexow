@@ -66,9 +66,9 @@
         },
         "innerCircle": {
           "title": "Inner circle",
-          "desc": "Mutual follows become contacts — your trusted circle on Nexow.",
-          "how": "Follow people who follow you back. Bronze at {bronze}, silver at {silver}, gold at {gold} contacts.",
-          "why": "Contacts are your people — closer connections and stronger community roots."
+          "desc": "Mutual follows become friends — your trusted circle on Nexow.",
+          "how": "Follow people who follow you back. Bronze at {bronze}, silver at {silver}, gold at {gold} friends.",
+          "why": "Friends are your people — closer connections and stronger community roots."
         },
         "architect": {
           "title": "Architect",
@@ -198,8 +198,8 @@
         },
         "dynasty": {
           "title": "Dynasty",
-          "desc": "A rare medal for an enormous mutual-contact network.",
-          "how": "Forge {threshold} contacts — past gold Inner circle.",
+          "desc": "A rare medal for an enormous circle of friends.",
+          "how": "Forge {threshold} friends — past gold Inner circle.",
           "why": "Your circle is a court — rare social capital on Nexow."
         },
         "warden": {
@@ -226,58 +226,58 @@
           "how": "Start {threshold} DM threads — past gold Pen pal.",
           "why": "Every inbox seems to lead here — rare connector status."
         },
-        "tagFriend": {
-          "title": "Friend",
-          "desc": "Contacts you've tagged as friends — the people you'd actually text on a Saturday.",
-          "how": "Open a contact's profile and tag them Friend. Bronze at {bronze}, silver at {silver}, gold at {gold} friends.",
+        "tagClose": {
+          "title": "Close",
+          "desc": "The friends you'd actually text on a Saturday.",
+          "how": "Open a friend's profile and tag them Close. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
           "why": "Tags are private notes only you can see, and they let you filter the feed down to the people who matter most."
         },
         "tagFamily": {
           "title": "Family",
-          "desc": "The contacts you've filed under family.",
-          "how": "Tag contacts Family from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "desc": "The friends you've filed under family.",
+          "how": "Tag friends Family from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
           "why": "A Family filter turns a noisy feed into the handful of updates you'd never want to miss."
         },
         "tagWork": {
           "title": "Colleague",
-          "desc": "The contacts you've filed under work.",
-          "how": "Tag contacts Work from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "desc": "The friends you've filed under work.",
+          "how": "Tag friends Work from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
           "why": "Keeping work separate is what lets you read it when you want to — and skip it when you don't."
         },
         "tagTeam": {
           "title": "Teammate",
-          "desc": "The contacts you build alongside.",
-          "how": "Tag contacts Team from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "desc": "The friends you build alongside.",
+          "how": "Tag friends Team from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
           "why": "A team filter is the fastest way to catch what the people you ship with are posting."
         },
         "tagSchool": {
           "title": "Classmate",
-          "desc": "The contacts you know from studying.",
-          "how": "Tag contacts School from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "desc": "The friends you know from studying.",
+          "how": "Tag friends School from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
           "why": "Old cohorts scatter. A tag keeps them findable long after the course ended."
         },
         "tagMentor": {
           "title": "Mentor",
-          "desc": "The contacts you learn from.",
-          "how": "Tag contacts Mentor from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "desc": "The friends you learn from.",
+          "how": "Tag friends Mentor from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
           "why": "Naming who you learn from makes it easy to go back and read them properly."
         },
         "tagFavorite": {
           "title": "Favourites",
-          "desc": "The contacts you never want to scroll past.",
-          "how": "Tag contacts Favourite from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "desc": "The friends you never want to scroll past.",
+          "how": "Tag friends Favourite from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
           "why": "A favourites filter is your feed on the days you only have five minutes."
         },
         "tagPartner": {
           "title": "Plus one",
           "desc": "A rare medal for tagging your partner.",
-          "how": "Tag {threshold} contact as Partner. One person, one medal — no tiers here.",
+          "how": "Tag {threshold} friend as Partner. One person, one medal — no tiers here.",
           "why": "Some relationships aren't a leaderboard. This one just quietly counts."
         },
         "rolodex": {
           "title": "Rolodex",
           "desc": "A rare medal for an address book with real range.",
-          "how": "Use {threshold} different contact tags at least once each.",
+          "how": "Use {threshold} different friend tags at least once each.",
           "why": "Breadth, not depth: it means you actually sort the people you know instead of lumping them together."
         }
       },
@@ -408,7 +408,7 @@
       "unnamed": "Unnamed",
       "tabs": {
         "conversations": "Chats",
-        "contacts": "Contacts",
+        "friends": "Friends",
         "followers": "Followers",
         "following": "Following"
       },
@@ -424,8 +424,8 @@
       "sent": "Sent",
       "empty": "No messages yet. Say hello!",
       "emptyConversations": "No conversations yet",
-      "emptyConversationsHint": "Open Contacts, Followers or Following to start a chat.",
-      "emptyContacts": "No contacts yet. When you and someone follow each other, they become a contact you can chat with.",
+      "emptyConversationsHint": "Open Friends, Followers or Following to start a chat.",
+      "emptyFriends": "No friends yet. When you and someone follow each other, they become a friend you can chat with.",
       "emptyFollowers": "No followers yet.",
       "emptyFollowing": "You're not following anyone yet.",
       "emptyBlocked": "You haven't blocked anyone.",
@@ -469,7 +469,7 @@
       },
       "follow": "Follow",
       "unfollow": "Unfollow",
-      "removeContact": "Remove contact",
+      "removeFriend": "Remove friend",
       "block": "Block",
       "unblock": "Unblock",
       "blocked": "Blocked",
@@ -496,7 +496,7 @@
       "lastActiveOn": "Active {date}",
       "lastActiveUnknown": "Last active unknown",
       "stats": {
-        "contacts": "Contacts",
+        "friends": "Friends",
         "followers": "Followers",
         "likes": "Likes",
         "posts": "Posts",
@@ -1061,7 +1061,7 @@
         "followFailed": "Could not update follow.",
         "relation": {
           "self": "You",
-          "contact": "Contact",
+          "friend": "Friend",
           "follower": "Follower",
           "following": "Following"
         }

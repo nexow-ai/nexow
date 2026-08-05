@@ -299,6 +299,24 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_post_comment_likes: {
+        Row: {
+          comment_id: string
+          profile_id: string
+          created_at: string
+        }
+        Insert: {
+          comment_id: string
+          profile_id: string
+          created_at?: string
+        }
+        Update: {
+          comment_id?: string
+          profile_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_post_reactions: {
         Row: {
           post_id: string
@@ -327,6 +345,7 @@ export interface Database {
           profile_id: string
           parent_id: string | null
           body: string
+          like_count: number
           created_at: string
           updated_at: string
         }
@@ -336,6 +355,7 @@ export interface Database {
           profile_id: string
           parent_id?: string | null
           body: string
+          like_count?: number
           created_at?: string
           updated_at?: string
         }
@@ -345,6 +365,7 @@ export interface Database {
           profile_id?: string
           parent_id?: string | null
           body?: string
+          like_count?: number
           created_at?: string
           updated_at?: string
         }
@@ -418,7 +439,7 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like'
           post_id: string | null
           comment_id: string | null
           request_id: string | null
@@ -429,7 +450,7 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
@@ -440,7 +461,7 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
@@ -1292,7 +1313,7 @@ export interface Database {
         }
         Relationships: []
       }
-      profile_contacts: {
+      profile_friends: {
         Row: {
           profile_a: string
           profile_b: string
@@ -1310,22 +1331,22 @@ export interface Database {
         }
         Relationships: []
       }
-      profile_contact_tags: {
+      profile_friend_tags: {
         Row: {
           owner_id: string
-          contact_id: string
+          friend_id: string
           tag: string
           created_at: string
         }
         Insert: {
           owner_id: string
-          contact_id: string
+          friend_id: string
           tag: string
           created_at?: string
         }
         Update: {
           owner_id?: string
-          contact_id?: string
+          friend_id?: string
           tag?: string
           created_at?: string
         }
@@ -2063,7 +2084,7 @@ export interface Database {
           p_kind?: string | null
           p_media_type?: string | null
           p_tag?: string | null
-          p_contact_tag?: string | null
+          p_friend_tag?: string | null
         }
         Returns: {
           id: string

@@ -62,7 +62,6 @@ function makeBridge() {
   } as unknown as HTMLIFrameElement
   const cb = {
     onContextMenu: vi.fn(),
-    onDblClick: vi.fn(),
     onFocus: vi.fn(),
     onShortcutKey: vi.fn(),
     onLog: vi.fn(),
@@ -90,13 +89,13 @@ describe('useWidgetBridge', () => {
   })
 
   it('ignores messages from a foreign source', () => {
-    h.bridge.onMessage({ source: {}, data: { __nexow: true, type: 'dblclick' } } as MessageEvent)
-    expect(h.cb.onDblClick).not.toHaveBeenCalled()
+    h.bridge.onMessage({ source: {}, data: { __nexow: true, type: 'focus' } } as MessageEvent)
+    expect(h.cb.onFocus).not.toHaveBeenCalled()
   })
 
   it('ignores non-nexow messages', () => {
-    h.bridge.onMessage(h.evt({ type: 'dblclick' }))
-    expect(h.cb.onDblClick).not.toHaveBeenCalled()
+    h.bridge.onMessage(h.evt({ type: 'focus' }))
+    expect(h.cb.onFocus).not.toHaveBeenCalled()
   })
 
   it('boots the widget on the ready handshake (with restored state)', async () => {
@@ -129,10 +128,7 @@ describe('useWidgetBridge', () => {
     expect(h.cb.onContextMenu).toHaveBeenCalledWith({ x: 15, y: 26 })
   })
 
-  it('forwards dblclick and log/error', () => {
-    h.bridge.onMessage(h.evt({ __nexow: true, type: 'dblclick' }))
-    expect(h.cb.onDblClick).toHaveBeenCalled()
-
+  it('forwards focus, shortcut keys and log/error', () => {
     h.bridge.onMessage(h.evt({ __nexow: true, type: 'focus' }))
     expect(h.cb.onFocus).toHaveBeenCalled()
 

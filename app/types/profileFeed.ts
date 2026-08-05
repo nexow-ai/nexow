@@ -221,6 +221,10 @@ export type CommentAuthor = Pick<PublicProfile, 'username' | 'display_name' | 'a
 
 export interface CommunityComment extends ProfileFeedComment {
   author: CommentAuthor | null
+  /** Whether the signed-in viewer likes this comment. Merged in by the thread
+   *  (one lookup per loaded window), the way community_feed does for posts —
+   *  the comment rows themselves carry only the aggregate like_count. */
+  liked_by_viewer: boolean
 }
 
 // One entry in a profile's public "Community" activity timeline (from the

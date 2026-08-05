@@ -155,7 +155,7 @@ function expandComposer() {
 
 <template>
   <div
-    class="relative shrink-0 border-b border-default p-2.5"
+    class="@container/compose relative shrink-0 border-b border-default p-2.5"
     @dragenter="onMediaDragEnter"
     @dragover="onMediaDragOver"
     @dragleave="onMediaDragLeave"
@@ -319,7 +319,7 @@ function expandComposer() {
     </div>
 
     <div class="mt-1.5 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-1">
+      <div class="flex min-w-0 flex-1 items-center gap-1">
         <input ref="mediaInput" type="file" accept="image/*,video/*" multiple class="hidden" @change="onMediaPicked">
         <UButton
           icon="i-lucide-paperclip"
@@ -359,15 +359,22 @@ function expandComposer() {
         </UPopover>
         <!-- Audience for this post; pre-set from Account → Privacy's default. -->
         <UDropdownMenu :items="visibilityItems" :content="{ align: 'start' }">
+          <!-- The audience name is the only elastic thing on this row: below a
+               ~288px composer it steps aside entirely (its icon already says
+               public / friends / private) so Post keeps its full size. -->
           <UButton
             :icon="POST_VISIBILITY_ICONS[visibility]"
-            :label="$t(`community.visibility.${visibility}`)"
             color="neutral"
             variant="ghost"
             size="xs"
             trailing-icon="i-lucide-chevron-down"
+            class="min-w-0"
             :aria-label="$t('community.visibility.pickerLabel')"
-          />
+          >
+            <span class="hidden truncate @2xs/compose:block">
+              {{ $t(`community.visibility.${visibility}`) }}
+            </span>
+          </UButton>
         </UDropdownMenu>
       </div>
       <UButton
@@ -375,6 +382,7 @@ function expandComposer() {
         :label="$t('community.compose.post')"
         color="primary"
         size="xs"
+        class="shrink-0"
         :disabled="!canPost"
         :loading="posting"
         @click="onPost"

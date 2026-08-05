@@ -516,6 +516,36 @@ const ctaGradient = {
 <style scoped>
 .empty-hero {
   animation: empty-hero-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* SIZE, not inline-size: what the pitch has to answer here is how SHORT the box is,
+     and the hero's own height is handed to it by the widget body (h-full inside a
+     definite-height column), so containing it costs nothing. */
+  container: widget-hero / size;
+}
+
+/* A box dragged down to a few rows: the pitch is what goes, the tiles are what the
+   box is for. Losing the copy beats scrolling the only controls out of reach. */
+@container widget-hero (max-height: 13rem) {
+  .empty-hero-copy p {
+    display: none;
+  }
+}
+
+@container widget-hero (max-height: 9rem) {
+  .empty-hero-copy {
+    display: none;
+  }
+
+  .empty-hero-tile {
+    padding-block: 0.3rem;
+  }
+}
+
+/* A box dragged narrow: two columns of tiles become one line of icons rather than
+   four cramped labels. */
+@container widget-hero (max-width: 13rem) {
+  .empty-hero-tile span:not(.empty-hero-cta-label) {
+    display: none;
+  }
 }
 
 @keyframes empty-hero-in {

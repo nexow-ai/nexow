@@ -6,7 +6,7 @@
 // dock can never disagree with the UI.
 //
 // So what these tests protect is the aggregation and the gating, not the OS call:
-//  - the badge is the SUM of bot alerts + community notifications + contact
+//  - the badge is the SUM of bot alerts + community notifications + friend
 //    unreads + DM groups, and it follows any one of them changing;
 //  - the user's switch wins — off means the OS badge is CLEARED, not merely left
 //    stale, and turning it back on restores the real count;
@@ -25,12 +25,12 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 // Supabase subscriptions behind them; the badge's own logic is what is under test.
 const inboxUnread = ref(0)
 const notificationsUnread = ref(0)
-const contactsUnread = ref(0)
+const friendsUnread = ref(0)
 const dmUnread = ref(0)
 
 mockNuxtImport('useBotInbox', () => () => ({ unread: inboxUnread }))
 mockNuxtImport('useCommunityNotifications', () => () => ({ unreadCount: notificationsUnread }))
-mockNuxtImport('useCommunityContacts', () => () => ({ totalUnread: contactsUnread }))
+mockNuxtImport('useCommunityFriends', () => () => ({ totalUnread: friendsUnread }))
 mockNuxtImport('useDmGroups', () => () => ({ unreadGroupCount: dmUnread }))
 
 import { useAppBadge, resetAppBadgeSyncForTests } from '~/composables/native/useAppBadge'
@@ -117,7 +117,7 @@ beforeEach(() => {
   clearAppBadge.mockResolvedValue(undefined)
   inboxUnread.value = 0
   notificationsUnread.value = 0
-  contactsUnread.value = 0
+  friendsUnread.value = 0
   dmUnread.value = 0
   localStorage.clear()
 })
@@ -202,7 +202,7 @@ describe('startAppBadgeSync', () => {
   it('badges the union of every unread counter as soon as it binds', async () => {
     inboxUnread.value = 2
     notificationsUnread.value = 3
-    contactsUnread.value = 1
+    friendsUnread.value = 1
     dmUnread.value = 4
 
     const api = await withSync()
@@ -260,7 +260,7 @@ describe('startAppBadgeSync', () => {
     expect(setAppBadge).toHaveBeenCalledTimes(1)
 
     setAppBadge.mockClear()
-    contactsUnread.value = 5
+    friendsUnread.value = 5
     await settle()
     expect(setAppBadge).toHaveBeenCalledTimes(1)
   })

@@ -23,8 +23,11 @@ const {
 } = useDashboards()
 const { startDrag, endLibraryDrag, readDrop, mime } = useWidgetDnD()
 const { thumbnailFor, isFresh } = useWidgetThumbnails()
-// Widgets sit two levels into the tree, so they use the indented grid.
-const { layout, nestedGridClass } = useLibraryLayout()
+// A widget showing a host-level embed has a BLANK sandbox — the site is painted
+// over it by the host — so its capture is a white rectangle. These rows show the
+// site itself instead (see LibrarySitePreview).
+const { embedUrlFor } = useWidgetEmbeds()
+const { listClass } = useLibraryLayout()
 
 interface WidgetRow {
   widgetId: string
@@ -261,14 +264,12 @@ function headerDropClass(key: string): string {
             <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ screen.widgets.length }}</span>
           </div>
 
-          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="pb-1 pl-2" :class="nestedGridClass">
+          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="pb-1 pl-2" :class="listClass">
             <LibraryRow
               v-for="w in screen.widgets"
               :key="w.widgetId"
               :title="w.title"
-              preview
-              :layout="layout"
-              :thumbnail="thumbnailFor(w.widgetId)"
+              :thumbnail="embedUrlFor(w.widgetId) ? undefined : thumbnailFor(w.widgetId)"
               :fresh="isFresh(w.widgetId)"
               :class="w.hidden ? 'opacity-50' : ''"
               @rename="updateWidget(screen.dashboardId, w.widgetId, { title: $event })"
@@ -277,14 +278,20 @@ function headerDropClass(key: string): string {
               @mouseenter="highlightWidgetId = w.widgetId"
               @mouseleave="highlightWidgetId = null"
             >
+              <template v-if="embedUrlFor(w.widgetId)" #thumb>
+                <LibrarySiteIcon :url="embedUrlFor(w.widgetId)!" />
+              </template>
+              <template v-if="embedUrlFor(w.widgetId)" #preview>
+                <LibrarySitePreview :url="embedUrlFor(w.widgetId)!" :title="w.title" />
+              </template>
               <template #actions>
                 <UButton
                   icon="i-lucide-crosshair"
                   color="neutral"
                   variant="ghost"
-                  size="xs"
+                  size="3xs"
                   square
-                  class="opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
+                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                   :aria-label="$t('library.locateWidget')"
                   @click="locate(ws.workspaceId, screen.dashboardId, w)"
                 />
@@ -292,9 +299,9 @@ function headerDropClass(key: string): string {
                   :icon="w.hidden ? 'i-lucide-eye-off' : 'i-lucide-eye'"
                   color="neutral"
                   variant="ghost"
-                  size="xs"
+                  size="3xs"
                   square
-                  :class="w.hidden ? '' : 'opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100'"
+                  :class="w.hidden ? '' : 'opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100'"
                   :aria-label="w.hidden ? $t('library.showWidget') : $t('library.hideWidget')"
                   @click="toggleWidgetHidden(screen.dashboardId, w.widgetId)"
                 />

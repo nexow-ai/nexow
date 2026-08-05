@@ -232,7 +232,7 @@ describe('useReputation', () => {
     const uid = auth.userId.value!
     seedSeen(uid, {}) // an empty map is still "looked before", not a baseline
     supa.countByTable.profile_follows = 1000 // luminary (legendary, 1000 followers)
-    supa.countByTable.profile_contacts = 100 // dynasty (rare, 100 contacts)
+    supa.countByTable.profile_friends = 100 // dynasty (rare, 100 friends)
 
     await api.load()
 

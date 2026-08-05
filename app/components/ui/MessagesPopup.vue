@@ -2,7 +2,7 @@
 // Floating Messages card, anchored above the dock's bubble wherever the pill
 // was dragged. Renders the existing DM surface (AccountMessagesTab) on any
 // page. Owns the heavy DM wiring while open: full relation lists, the
-// conversation inbox and presence (reads as "online" to contacts, so it stays
+// conversation inbox and presence (reads as "online" to friends, so it stays
 // scoped to the popup being open). The unread-badge singletons live with the
 // dock, not here.
 const { messagesOpen } = useMessagesPopup()
@@ -10,7 +10,7 @@ const dock = useDock()
 // 400 mirrors the card's w-[min(25rem,…)] cap below.
 const anchorRight = computed(() => dock.popupRight(400))
 const auth = useAuth()
-const contacts = useCommunityContacts()
+const friends = useCommunityFriends()
 const conversations = useDirectConversations()
 const presence = useDmPresence()
 const { t } = useI18n({ useScope: 'global' })
@@ -20,7 +20,7 @@ watch(
   ([open, authed]) => {
     if (!import.meta.client) return
     if (open && authed) {
-      void contacts.loadAll()
+      void friends.loadAll()
       void conversations.load()
       conversations.startRealtime()
       presence.start()

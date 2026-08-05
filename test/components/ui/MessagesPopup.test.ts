@@ -2,7 +2,7 @@
 // shell, this one OWNS the heavy DM wiring while it is open — full relation
 // lists, the conversation inbox, and presence.
 //
-// Presence is the reason the scoping matters: starting it tells contacts you are
+// Presence is the reason the scoping matters: starting it tells friends you are
 // online, so it has to follow the popup being open rather than the app being
 // loaded. Closing the card, or signing out with it open, must tear it back down.
 
@@ -40,7 +40,7 @@ state.authed = ref(true)
 mockNuxtImport('useMessagesPopup', () => () => ({ messagesOpen: state.open }))
 mockNuxtImport('useAuth', () => () => ({ isAuthenticated: state.authed }))
 mockNuxtImport('useDock', () => () => ({ popupRight: state.popupRight }))
-mockNuxtImport('useCommunityContacts', () => () => ({ loadAll: state.loadAll }))
+mockNuxtImport('useCommunityFriends', () => () => ({ loadAll: state.loadAll }))
 mockNuxtImport('useDirectConversations', () => () => ({
   load: state.loadConversations,
   startRealtime: state.startRealtime,
@@ -126,7 +126,7 @@ describe('MessagesPopup', () => {
   })
 
   describe('the DM wiring', () => {
-    it('loads contacts and conversations and joins realtime when opened', async () => {
+    it('loads friends and conversations and joins realtime when opened', async () => {
       await mount()
 
       expect(state.loadAll).toHaveBeenCalled()
@@ -134,7 +134,7 @@ describe('MessagesPopup', () => {
       expect(state.startRealtime).toHaveBeenCalled()
     })
 
-    // Presence tells contacts you are online — it must be scoped to the popup
+    // Presence tells friends you are online — it must be scoped to the popup
     // being open, not to the app being loaded.
     it('goes online only while the card is up', async () => {
       const wrapper = await mount()
