@@ -157,6 +157,57 @@ describe('CopilotHistoryTab', () => {
     })
   })
 
+  describe('the usage summary', () => {
+    it('totals chats, messages, and tokens across every conversation', async () => {
+      state.conversations.value = [
+        conversation({
+          id: 'c1',
+          messages: [{ role: 'user' }, { role: 'assistant' }],
+          usage: { inputTokens: 100, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0 }
+        }),
+        conversation({
+          id: 'c2',
+          messages: [{ role: 'user' }],
+          usage: { inputTokens: 500, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 }
+        })
+      ]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('2') // chats
+      expect(wrapper.text()).toContain('3') // messages: 2 + 1
+      expect(wrapper.text()).toContain('1.5k') // tokens: 500 + 1000
+    })
+
+    it('stays hidden when there is no history', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.text()).not.toContain('Tokens')
+    })
+
+    it('renders a week of activity bars, one per day', async () => {
+      state.conversations.value = [conversation({ messages: [{ role: 'user', createdAt: Date.now() }] })]
+      const wrapper = await mount()
+
+      expect(wrapper.findAll('.bg-primary\\/70')).toHaveLength(7)
+    })
+  })
+
+  describe('the row preview', () => {
+    it("shows the last turn's text under the title", async () => {
+      state.conversations.value = [
+        conversation({
+          messages: [
+            { role: 'user', parts: [{ type: 'text', text: 'Build me a BTC chart' }] },
+            { role: 'assistant', events: [{ type: 'text', text: 'Done — added it to your dashboard.', done: true }] }
+          ]
+        })
+      ]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Done — added it to your dashboard.')
+    })
+  })
+
   describe('the actions', () => {
     it('starts a fresh thread', async () => {
       const wrapper = await mount()
