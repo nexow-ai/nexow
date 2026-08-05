@@ -195,6 +195,10 @@ function writeSettingsMirror(): void {
   if (typeof localStorage === 'undefined') return
   const cloudKeys = new Map<string, string>()
   for (const [key, doc] of cacheEntries<{ v?: unknown }>('settings')) {
+    // Only durable inventory keys — leftover cloud rows for keys that left the
+    // inventory (e.g. nexow-toolbar-pos, now device-local) must not clobber the
+    // device's own value. Unknown future keys stay inert until this build knows them.
+    if (!isSettingsDocKey(key)) continue
     if (typeof doc?.v === 'string') cloudKeys.set(key, doc.v)
   }
   withMirrorSuppressed(() => {

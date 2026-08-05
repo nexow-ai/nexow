@@ -13,9 +13,11 @@
 //
 // The set is deliberately NARROW. Only genuine per-window VIEW state qualifies; per
 // account PREFERENCES (panel button visibility, overlay/switcher/resizable behaviour,
-// toolbar/header chrome, appearance, locale, AI model) stay in localStorage and keep
-// syncing. The active workspace/screen pointers are handled separately in
-// useDashboards (they were embedded in the content blob, not their own keys).
+// toolbar action visibility / header chrome, appearance, locale, AI model) stay in
+// localStorage and keep syncing. The toolbar tray's EDGE POSITION is the exception
+// among chrome geometry — device-local on purpose (see useToolbarPosition). The
+// active workspace/screen pointers are handled separately in useDashboards (they
+// were embedded in the content blob, not their own keys).
 
 /**
  * Is this an owned key whose value is a per-WINDOW view concern (not synced content

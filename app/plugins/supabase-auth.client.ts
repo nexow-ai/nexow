@@ -264,7 +264,8 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (keys.some((k) => k.startsWith('nexow-dock-'))) reloadDockPrefs()
       if (has('nexow-toolbar-hidden')) reloadJsonLocalState('nexow-toolbar-hidden')
       if (has('nexow-toolbar-tray-visible')) reloadPersistedBooleanState('nexow-toolbar-tray-visible', true)
-      if (has('nexow-toolbar-pos') || has('nexow-toolbar-offset')) reloadToolbarPos()
+      // Toolbar tray POSITION is device-local (phone bottom vs desktop panel edge) —
+      // never re-applied from a peer. Visibility/hidden-actions above still sync.
       if (has('nexow-header-autohide')) reloadBooleanLocalState('nexow-header-autohide', false)
       if (has('nexow-resize-neighbors')) reloadPersistedBooleanState('nexow-resize-neighbors', true)
       if (has('nexow-tips-enabled')) reloadPersistedBooleanState('nexow-tips-enabled', true)
