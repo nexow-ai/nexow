@@ -34,8 +34,11 @@ vi.mock('~/composables/widgets/useWidgetLogs', () => ({
 }))
 
 const saveWidgetToLibrary = vi.fn()
+const loadLibrary = vi.fn(async () => {})
 vi.mock('~/composables/library/useWidgetLibrary', () => ({
   useWidgetLibrary: vi.fn(() => ({
+    library: ref([]),
+    loadLibrary,
     saveWidgetToLibrary
   }))
 }))
