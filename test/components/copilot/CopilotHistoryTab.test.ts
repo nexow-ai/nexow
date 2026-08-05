@@ -9,7 +9,19 @@ import { ref, type Ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import CopilotHistoryTab from '~/components/copilot/CopilotHistoryTab.vue'
 
-interface Conversation { id: string, title: string, updatedAt: number }
+interface MockMessage {
+  role: 'user' | 'assistant'
+  parts?: Array<{ type: 'text', text: string }>
+  events?: Array<{ type: 'text', text: string, done?: boolean }>
+  createdAt?: number
+}
+interface Conversation {
+  id: string
+  title: string
+  updatedAt: number
+  messages: MockMessage[]
+  usage?: { inputTokens: number, outputTokens: number, cacheReadTokens: number, cacheWriteTokens: number }
+}
 
 interface CopilotState {
   conversations: Ref<Conversation[]>
@@ -49,6 +61,7 @@ const conversation = (over: Partial<Conversation> = {}): Conversation => ({
   id: 'c1',
   title: 'Build me a BTC chart',
   updatedAt: Date.now() - 5 * MINUTE,
+  messages: [],
   ...over
 })
 
