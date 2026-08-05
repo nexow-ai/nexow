@@ -10,7 +10,10 @@ import { notify } from '~/utils/notify'
 // range, panel rules, item visibility); this renders the pill, forwards the
 // drag pointer events and hosts the right-click customize menu. It sits UNDER
 // the side panels: the panel stack (z-[70]) floats above its z-[35], and in
-// push mode useDock stops the travel at the open panel strip's left edge.
+// push mode useDock stops the travel at the open panel strip's left edge. The
+// Messages / Notifications cards teleport to <body> at z-[90] so they can slide
+// over that strip when the pill is pinned left — never clipped by the panel
+// border or the left screen edge.
 //
 // Messages are decoupled from the Community panel — the bubble toggles the
 // floating popup and shows on every page for signed-in users, so a DM is never

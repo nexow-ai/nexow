@@ -52,6 +52,7 @@ mockNuxtImport('useDmPresence', () => () => ({
 }))
 
 beforeEach(() => {
+  document.body.innerHTML = ''
   state.open.value = true
   state.authed.value = true
   vi.clearAllMocks()
@@ -70,58 +71,66 @@ afterEach(() => {
 
 async function mount() {
   const wrapper = await mountSuspended(MessagesPopup, {
+    attachTo: document.body,
     global: { stubs: { AccountMessagesTab: true } }
   })
   mounted.push(wrapper)
   return wrapper
 }
-const card = (w: Awaited<ReturnType<typeof mount>>) => w.find('[role="dialog"]')
+// Teleported to <body>, so assert against the document, not the wrapper tree.
+const card = () => document.body.querySelector('[role="dialog"]') as HTMLElement | null
 
 describe('MessagesPopup', () => {
   describe('what it shows', () => {
     it('renders the DM surface when open and signed in', async () => {
       const wrapper = await mount()
 
-      expect(card(wrapper).exists()).toBe(true)
+      expect(card()).not.toBeNull()
       expect(wrapper.findComponent({ name: 'AccountMessagesTab' }).exists()).toBe(true)
     })
 
     it('renders nothing while closed', async () => {
       state.open.value = false
-      const wrapper = await mount()
+      await mount()
 
-      expect(card(wrapper).exists()).toBe(false)
+      expect(card()).toBeNull()
     })
 
     it('renders nothing for a signed-out viewer', async () => {
       state.authed.value = false
-      const wrapper = await mount()
+      await mount()
 
-      expect(card(wrapper).exists()).toBe(false)
+      expect(card()).toBeNull()
     })
 
     // The pill is draggable; the card follows it.
     it('anchors to the dock, sized to its own width cap', async () => {
       state.popupRight.mockReturnValue(210)
-      const wrapper = await mount()
+      await mount()
 
       expect(state.popupRight).toHaveBeenCalledWith(400)
-      expect(card(wrapper).attributes('style')).toContain('right: 210px')
+      expect(card()?.getAttribute('style')).toContain('right: 210px')
+    })
+
+    it('floats above the side panels so a left-shift can overflow them', async () => {
+      await mount()
+      expect(card()?.className).toContain('z-[90]')
     })
 
     // The DM tab has no header of its own here, so the shell supplies one.
     it('carries its own titled header with a close button', async () => {
-      const wrapper = await mount()
+      await mount()
 
-      expect(wrapper.text()).toContain('Messages')
-      await wrapper.find('button[aria-label="Close messages"]').trigger('click')
+      expect(document.body.textContent).toContain('Messages')
+      const close = document.body.querySelector('button[aria-label="Close messages"]') as HTMLButtonElement
+      close.click()
       expect(state.open.value).toBe(false)
     })
 
     it('announces itself as a labelled dialog', async () => {
-      const wrapper = await mount()
+      await mount()
 
-      expect(card(wrapper).attributes('aria-label')).toBe('Messages')
+      expect(card()?.getAttribute('aria-label')).toBe('Messages')
     })
   })
 

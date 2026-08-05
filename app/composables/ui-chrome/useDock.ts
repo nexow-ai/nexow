@@ -306,14 +306,24 @@ export function useDock() {
     itemOverrides.value = next
   }
 
-  /** Right inset (px) for a popup anchored to the pill: its right edge tracks
-   *  the dock's, clamped fully on-screen given the popup's CSS width cap. */
+  /** Right inset (px) for a popup anchored to the pill. Prefers aligning the
+   *  popup's right edge with the dock's, then shifts it so the card stays fully
+   *  inside the viewport. Wide side panels can force the dock left — the popup
+   *  then slides right (over the panels; the shells sit above the panel stack)
+   *  rather than clipping past the left screen edge. `popupMaxW` is the CSS px
+   *  cap (not rem — rem≠16px would desync the clamp from the rendered width). */
   function popupRight(popupMaxW: number): number {
     const vw = viewportW.value
-    if (vw <= 0) return 20
-    const w = Math.min(popupMaxW, vw - 40) // mirrors w-[min(Xrem,calc(100vw-2.5rem))]
-    const raw = vw - dockRight.value
-    return Math.round(Math.min(Math.max(raw, EDGE_GAP), Math.max(EDGE_GAP, vw - w - EDGE_GAP)))
+    if (vw <= 0) return EDGE_GAP
+    const w = Math.min(popupMaxW, Math.max(0, vw - EDGE_GAP * 2))
+    if (w <= 0) return EDGE_GAP
+    // Preferred: right edges match. Clamp the resulting left so neither side
+    // leaves the viewport (EDGE_GAP breathing room on both ends).
+    const preferredLeft = dockRight.value - w
+    const minLeft = EDGE_GAP
+    const maxLeft = Math.max(minLeft, vw - w - EDGE_GAP)
+    const left = Math.min(Math.max(preferredLeft, minLeft), maxLeft)
+    return Math.round(vw - left - w)
   }
 
   return {

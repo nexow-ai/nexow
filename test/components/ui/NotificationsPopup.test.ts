@@ -29,6 +29,7 @@ mockNuxtImport('useAuth', () => () => ({ isAuthenticated: state.authed }))
 mockNuxtImport('useDock', () => () => ({ popupRight: state.popupRight }))
 
 beforeEach(() => {
+  document.body.innerHTML = ''
   state.open.value = true
   state.authed.value = true
   vi.clearAllMocks()
@@ -47,26 +48,28 @@ afterEach(() => {
 
 async function mount() {
   const wrapper = await mountSuspended(NotificationsPopup, {
+    attachTo: document.body,
     global: { stubs: { CommunityNotifications: true } }
   })
   mounted.push(wrapper)
   return wrapper
 }
-const card = (w: Awaited<ReturnType<typeof mount>>) => w.find('[role="dialog"]')
+// Teleported to <body>, so assert against the document, not the wrapper tree.
+const card = () => document.body.querySelector('[role="dialog"]') as HTMLElement | null
 
 describe('NotificationsPopup', () => {
   it('shows the inbox when it is open and the viewer is signed in', async () => {
     const wrapper = await mount()
 
-    expect(card(wrapper).exists()).toBe(true)
+    expect(card()).not.toBeNull()
     expect(wrapper.findComponent({ name: 'CommunityNotifications' }).exists()).toBe(true)
   })
 
   it('renders nothing while closed', async () => {
     state.open.value = false
-    const wrapper = await mount()
+    await mount()
 
-    expect(card(wrapper).exists()).toBe(false)
+    expect(card()).toBeNull()
   })
 
   // Notifications are per-account; a signed-out viewer has no inbox to show, and
@@ -75,17 +78,22 @@ describe('NotificationsPopup', () => {
     state.authed.value = false
     const wrapper = await mount()
 
-    expect(card(wrapper).exists()).toBe(false)
+    expect(card()).toBeNull()
     expect(wrapper.findComponent({ name: 'CommunityNotifications' }).exists()).toBe(false)
   })
 
   // The dock pill is draggable; the card has to sit above wherever it ended up.
   it('anchors to the dock, sized to its own width cap', async () => {
     state.popupRight.mockReturnValue(180)
-    const wrapper = await mount()
+    await mount()
 
     expect(state.popupRight).toHaveBeenCalledWith(384)
-    expect(card(wrapper).attributes('style')).toContain('right: 180px')
+    expect(card()?.getAttribute('style')).toContain('right: 180px')
+  })
+
+  it('floats above the side panels so a left-shift can overflow them', async () => {
+    await mount()
+    expect(card()?.className).toContain('z-[90]')
   })
 
   it('adds the close affordance the inbox does not have on its own', async () => {
@@ -98,8 +106,8 @@ describe('NotificationsPopup', () => {
   })
 
   it('announces itself as a labelled dialog', async () => {
-    const wrapper = await mount()
+    await mount()
 
-    expect(card(wrapper).attributes('aria-label')).toBe('Notifications')
+    expect(card()?.getAttribute('aria-label')).toBe('Notifications')
   })
 })
