@@ -19,7 +19,13 @@ import {
   getSealedSession,
   setSealedSession
 } from '~/accounts/db'
-import { sealSecret, openSecret } from '~/utils/security/deviceVault'
+import {
+  sealSecret,
+  openSecret,
+  createWrappedActiveKey,
+  lockVault,
+  __resetDeviceVaultForTests
+} from '~/utils/security/deviceVault'
 import { importBundle, exportBundle } from '~/backup'
 import { saveRecoverySnapshot } from '~/backup/recovery'
 import type { SessionTokens } from '~/composables/account/useAuth'
@@ -267,5 +273,34 @@ describe('useAccounts switch session handling', () => {
 
     const restored = await storedSession(d)
     expect(restored.refresh_token).toBe(`${d}|r|2`)
+  })
+
+  it('persistSession is a no-op while App Lock holds the vault (writers fail fast)', async () => {
+    // A locked boot fires SIGNED_IN / TOKEN_REFRESHED before the PIN lands. Sealing
+    // must not throw or spam the console — syncActiveSession catches up on unlock.
+    __resetDeviceVaultForTests(1000)
+    await createWrappedActiveKey('1234')
+    await lockVault()
+
+    const d = 'locked-seal'
+    await putAccount({ userId: d, email: 'd@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 5 })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(
+      useAccounts().persistSession({
+        user: { id: d },
+        access_token: `${d}|a|1`,
+        refresh_token: `${d}|r|1`,
+        expires_at: 9_999_999_999
+      })
+    ).resolves.toBeUndefined()
+
+    expect(await getSealedSession(d)).toBeUndefined()
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('could not persist session for account switching'),
+      expect.anything()
+    )
+    warn.mockRestore()
+    __resetDeviceVaultForTests()
   })
 })

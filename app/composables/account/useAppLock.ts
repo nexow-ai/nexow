@@ -88,6 +88,10 @@ async function rehydrateAfterUnlock(): Promise<void> {
   try {
     useApiKey().reloadFromStorage()
     await useConnections().reloadFromStorage()
+    // TOKEN_REFRESHED / registerActive while locked could not re-seal (writers
+    // fail fast). Catch the banked switcher copy up to the live session before
+    // any account switch can replay a consumed refresh token.
+    await useAccounts().syncActiveSession()
     // Only after the store holds real credentials again: a stream reopened earlier
     // would race the reload and could re-resolve against a credential-less listing.
     hubUnlock()
