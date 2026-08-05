@@ -222,7 +222,11 @@
     },
     "explore": {
       "resizeTile": "Cambiar tamaño",
-      "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde."
+      "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde.",
+      "reelsMode": "Reels",
+      "backToGrid": "Volver a la cuadrícula",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido"
     },
     "time": {
       "now": "ahora"

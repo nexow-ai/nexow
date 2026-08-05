@@ -105,9 +105,9 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.findAll('a[href^="/p/"]')).toHaveLength(0)
   })
 
-  it('applies stored spans and the woven-in 2×2 feature default', async () => {
+  it('applies stored spans and the woven-in small/middle/big rhythm', async () => {
     useExploreTileSpans().setSpan('a', { x: 2, y: 1 })
-    const items = Array.from({ length: 6 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))
+    const items = Array.from({ length: 12 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
     })
@@ -115,11 +115,15 @@ describe('CommunityExploreGrid', () => {
     // Stored span wins for post 'a'.
     expect(tiles[0]!.classes()).toContain('col-span-2')
     expect(tiles[0]!.classes()).not.toContain('row-span-2')
-    // Unsized tile at index 4 keeps the feature-tile default (index % 8 === 4).
-    expect(tiles[4]!.classes()).toContain('col-span-2')
-    expect(tiles[4]!.classes()).toContain('row-span-2')
-    // Plain tiles span a single cell.
+    // Unsized tiles keep the default rhythm's square sizes: middle (2×2)…
+    expect(tiles[3]!.classes()).toContain('col-span-2')
+    expect(tiles[3]!.classes()).toContain('row-span-2')
+    // …and an occasional big (3×3) feature tile.
+    expect(tiles[11]!.classes()).toContain('col-span-3')
+    expect(tiles[11]!.classes()).toContain('row-span-3')
+    // Most tiles stay small (1×1).
     expect(tiles[1]!.classes()).not.toContain('col-span-2')
+    expect(tiles[1]!.classes()).not.toContain('col-span-3')
   })
 
   it('renders a resize grip per tile that never triggers the tile link', async () => {
