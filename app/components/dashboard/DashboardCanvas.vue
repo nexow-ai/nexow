@@ -827,15 +827,37 @@ function confirmRemoveDashboard() {
   removeDashboard(props.dashboard.id)
 }
 
-// Single-widget removal confirmation. Every removal path (header close button,
-// widget context menu, the remove-widget shortcut) funnels through WidgetBox's
-// `remove` emit, so gating it here covers all three with one modal instead of
-// mounting one per widget. `pendingRemove` holds the widget until the user
-// answers so the dialog can name it.
+// Single-widget removal. Every removal path (header close button, widget context
+// menu, the remove-widget shortcut) funnels through WidgetBox's `remove` emit.
+// Phones keep a confirm modal (easy to mis-tap the close control); desktop closes
+// immediately and offers a short undo toast — same undo stack the toolbar uses.
 const pendingRemove = ref<Widget | null>(null)
 
+function showWidgetClosedToast(widget: Widget) {
+  toast.add({
+    title: t('widget.widgetClosedToast', { name: widget.title || t('widget.untitledWidget') }),
+    icon: 'i-lucide-trash-2',
+    color: 'neutral',
+    duration: 5000,
+    actions: [
+      {
+        label: t('header.toolbar.undo'),
+        icon: 'i-lucide-undo-2',
+        color: 'neutral',
+        variant: 'outline',
+        onClick: () => { void undo() }
+      }
+    ]
+  })
+}
+
 function requestRemoveWidget(widget: Widget) {
-  pendingRemove.value = widget
+  if (isPhone.value) {
+    pendingRemove.value = widget
+    return
+  }
+  removeWidget(props.dashboard.id, widget.id)
+  showWidgetClosedToast(widget)
 }
 
 function confirmRemoveWidget() {

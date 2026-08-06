@@ -121,6 +121,8 @@
     "removeAll": "Remove all",
     "removeWidgetConfirm": "Remove widget?",
     "removeWidgetDescription": "“{name}” will be removed from this screen and archived in your library, so you can add it back later.",
+    "widgetClosedToast": "“{name}” closed",
+    "untitledWidget": "Widget",
     "screenEmpty": "This screen is empty",
     "selectedCount": "{count} selected",
     "cancel": "Cancel",

@@ -121,6 +121,8 @@
     "removeAll": "Eliminar todos",
     "removeWidgetConfirm": "¿Eliminar widget?",
     "removeWidgetDescription": "«{name}» se quitará de esta pantalla y se archivará en tu biblioteca, para que puedas volver a añadirlo más tarde.",
+    "widgetClosedToast": "«{name}» cerrado",
+    "untitledWidget": "Widget",
     "screenEmpty": "Esta pantalla está vacía",
     "selectedCount": "{count} seleccionados",
     "cancel": "Cancelar",
