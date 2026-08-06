@@ -239,7 +239,7 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
       : 'border-default'"
   >
     <div
-      class="relative h-36 bg-elevated bg-cover bg-center sm:h-44"
+      class="relative h-52 bg-elevated bg-cover bg-center sm:h-64"
       :style="displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})` } : undefined"
     >
       <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
