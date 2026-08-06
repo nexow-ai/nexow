@@ -684,6 +684,15 @@ html.dark .shiki span,
   height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
   margin-bottom: calc(-1 * var(--nexow-chrome-inset));
   min-width: 0;
+  z-index: 0;
+}
+
+/* The active tab's stroke bleeds past its own box into a neighbour's — its
+ * fillets curve out to `-r`/`w+r` (see TabSubShell.vue's pathD). Without this,
+ * a hovered neighbour paints its fill on top of that bleed whenever it sits
+ * later in the DOM than the active tab. */
+.chrome-tab-sub-shell--active {
+  z-index: 1;
 }
 
 /* Resolves --nexow-chrome-tab-radius to px for the SVG path; never painted. */
@@ -712,10 +721,11 @@ html.dark .shiki span,
 }
 
 .chrome-tab-sub-stroke-path {
-  stroke: var(--ui-border);
-  stroke-width: 1;
+  stroke: var(--ui-primary);
+  stroke-width: 1.25;
   stroke-linecap: butt;
   stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px color-mix(in oklch, var(--ui-primary) 55%, transparent));
 }
 
 .chrome-tab-sub {
