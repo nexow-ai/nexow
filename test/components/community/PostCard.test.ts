@@ -217,11 +217,14 @@ describe('CommunityPostCard — focus (asset modal)', () => {
 
     const root = wrapper.find('article')
     expect(root.classes()).toContain('flex')
-    expect(root.classes()).toContain('h-full')
+    expect(root.classes()).toContain('flex-col')
 
     const preview = wrapper.find('community-widget-preview-stub')
     expect(preview.exists()).toBe(true)
     expect(preview.classes()).toContain('flex-1')
+    expect(preview.classes()).toContain('min-h-[min(36rem,58vh)]')
     expect(preview.classes().some((c) => c.startsWith('h-[min('))).toBe(false)
+    // Boolean stub attrs land as the empty string when true.
+    expect(preview.attributes()).toHaveProperty('eager')
   })
 })

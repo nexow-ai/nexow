@@ -6,12 +6,22 @@
 import { resolveActiveWidgetCode } from '~/utils/community/widgetArtifact'
 import type { WidgetArtifact } from '~/types/profileFeed'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   postId: string
   artifact: WidgetArtifact
   /** Drop the 200px floor so the host can render a short preview strip. */
   compact?: boolean
-}>()
+  /**
+   * Boot the sandbox immediately — skip the IntersectionObserver gate.
+   * Use in modals / detail pages where the preview is the reason the surface
+   * opened; feed tiles keep the default deferred mount so a mosaic doesn't
+   * spin up every iframe at once.
+   */
+  eager?: boolean
+}>(), {
+  compact: false,
+  eager: false
+})
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -24,7 +34,10 @@ const visible = ref(false)
 let observer: IntersectionObserver | null = null
 
 onMounted(() => {
-  if (!root.value || typeof IntersectionObserver === 'undefined') {
+  // Modals and listing pages ask for the widget up front. Waiting on intersection
+  // left those surfaces stuck on a spinner whenever the observer never fired
+  // (teleported overlays, zero-height flex stages before layout, etc.).
+  if (props.eager || !root.value || typeof IntersectionObserver === 'undefined') {
     mounted.value = true
     visible.value = true
     return

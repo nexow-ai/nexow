@@ -7,12 +7,14 @@
 // against the panel edge, where there is no room to drag. The hover overlay carries live quick
 // actions — like, react, comment. Clicking a tile opens the FULL POST in a
 // big modal over the grid (media carousel, live widget, reactions, comments);
-// cmd/middle-click still opens the permalink. The grid pages through the feed
-// via a bottom sentinel.
+// marketplace-backed widget/screen/workspace posts open the listing page instead
+// so they match the catalogue. Cmd/middle-click still opens the permalink. The
+// grid pages through the feed via a bottom sentinel.
 // Layout note: rows come from grid-auto-rows in container-query units (one row
 // = one column track), so any span combination keeps tile edges aligned.
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { postListingAssetId } from '~/utils/community/postAssetId'
 import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import type { TileSpan } from '~/utils/community/tileSpan'
 import { quoteDisplay, quoteMaxChars } from '~/utils/community/contentKindFilter'
@@ -38,6 +40,7 @@ const focused = defineModel<string | null>('focused', { default: null })
 
 const { t } = useI18n({ useScope: 'global' })
 const { isPhone } = usePhoneLayout()
+const { openMarketItem } = useMarketplacePanel()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 const { spanFor, setSpan } = useExploreTileSpans()
 
@@ -78,6 +81,13 @@ function openPost(item: CommunityFeedItem) {
     void navigateTo({ path: publicPostPath(item.id), query: { from: 'discover' } })
     return
   }
+  // Same modal the Marketplace catalogue opens — taller live preview, install/
+  // buy, room, activity. Legacy shares without a listing stay on the post modal.
+  const listingId = postListingAssetId(item)
+  if (listingId) {
+    openMarketItem(listingId)
+    return
+  }
   focused.value = item.id
 }
 
@@ -92,6 +102,16 @@ watch(focused, (id) => {
 const focusedItem = computed(() =>
   focused.value ? props.items.find((item) => item.id === focused.value) ?? null : null
 )
+
+// Deep links (`?post=<id>`) set `focused` before we know whether the post is a
+// marketplace listing. Once the feed row lands, hand listings to AssetPage.
+watch(focusedItem, (item) => {
+  if (!item || isPhone.value) return
+  const listingId = postListingAssetId(item)
+  if (!listingId) return
+  focused.value = null
+  openMarketItem(listingId)
+})
 
 function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
   return item.media[0] ?? null

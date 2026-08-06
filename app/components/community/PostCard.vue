@@ -391,10 +391,10 @@ const rootClass = computed(() => {
     return ['border-b border-default px-3 py-3', cardThemeVars.value ? 'bg-default' : '']
   }
   if (isFocus.value) {
-    // Fill the asset modal: header + reactions stay natural height, the
-    // widget/media block claims whatever is left (flex-1 below).
+    // Marketplace-width scrollable modal: chrome stays compact, the widget
+    // stage carries its own tall min-height (see CommunityWidgetPreview below).
     return [
-      'flex h-full min-h-0 flex-col rounded-none border-0 bg-transparent p-3 sm:p-4',
+      'flex flex-col rounded-none border-0 bg-transparent p-3 sm:p-4',
       isPinned.value ? 'bg-primary/5' : ''
     ]
   }
@@ -1015,7 +1015,8 @@ function commentsLeave(el: Element) {
         v-else
         :post-id="post.id"
         :artifact="widgetArtifact"
-        :class="isFocus ? 'min-h-0 flex-1' : 'h-[min(360px,52vh)]'"
+        :eager="isFocus"
+        :class="isFocus ? 'min-h-[min(36rem,58vh)] flex-1' : 'h-[min(360px,52vh)]'"
       />
     </div>
 

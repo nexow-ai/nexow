@@ -10,6 +10,7 @@ import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, type VueWrapper } from '@vue/test-utils'
 import PostModal from '~/components/community/PostModal.vue'
+import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
 
 enableAutoUnmount(afterEach)
 
@@ -200,6 +201,25 @@ describe('CommunityPostModal', () => {
     expect(close).toBeTruthy()
     close.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await settle()
+    expect(wrapper.emitted('update:postId')).toContainEqual([null])
+  })
+
+  it('hands marketplace-backed widget posts to the listing page', async () => {
+    useMarketplacePanel().closeMarketItem()
+    state.post = postRow({
+      kind: 'widget',
+      artifact: {
+        kind: 'widget',
+        title: 'Listed',
+        versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+        activeVersionId: 'v1',
+        assetId: 'listing-42'
+      }
+    })
+    const wrapper = await mountSuspended(PostModal, { props: { postId: null } })
+    await open(wrapper as unknown as VueWrapper)
+    expect(document.body.querySelector('article')).toBeNull()
+    expect(useMarketplacePanel().marketItemId.value).toBe('listing-42')
     expect(wrapper.emitted('update:postId')).toContainEqual([null])
   })
 })

@@ -4,10 +4,15 @@
 // the asset-first CommunityPostAssetModal (widget/media fills the stage). Used
 // by the You-tab inbox ("Open post") and the activity tiles' quoted posts, so
 // neither has to leave its surface for the /p/<id> page.
+//
+// Marketplace-backed widget/screen/workspace posts open the listing page instead
+// — same shell as clicking a catalogue card — so the community and marketplace
+// never diverge on how a shared asset is presented.
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
 } from '~/composables/account/useProfilePostInteractions'
+import { postListingAssetId } from '~/utils/community/postAssetId'
 import type { Database } from '~/types/database.types'
 import type { ProfileFeedMedia } from '~/types/profileFeed'
 
@@ -18,6 +23,7 @@ const postId = defineModel<string | null>('postId', { default: null })
 
 const { t } = useI18n({ useScope: 'global' })
 const supabase = useSupabaseClient<Database>()
+const { openMarketItem } = useMarketplacePanel()
 
 const loading = ref(false)
 // artifact widened to unknown: the recursive Json type trips TS2589 in spreads.
@@ -38,6 +44,14 @@ watch(postId, async (id) => {
   try {
     const { data: row } = await supabase.from('profile_posts').select('*').eq('id', id).maybeSingle()
     if (!row || postId.value !== id) return
+    const listingId = postListingAssetId({ kind: row.kind, artifact: row.artifact })
+    if (listingId) {
+      // Hand off to the marketplace page and clear this modal so it doesn't
+      // flash an empty/loading shell underneath.
+      openMarketItem(listingId)
+      postId.value = null
+      return
+    }
     const [{ data: authorRow }, { data: media }] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', row.profile_id).maybeSingle(),
       supabase.from('profile_post_media').select('*').eq('post_id', row.id).order('position', { ascending: true })

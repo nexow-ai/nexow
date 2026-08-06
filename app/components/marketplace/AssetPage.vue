@@ -330,7 +330,7 @@ onBeforeUnmount(() => {
                   v-if="shown.type === 'image'"
                   :src="shown.url"
                   :alt="shown.caption ?? item.title"
-                  class="max-h-[22rem] w-full bg-black/5 object-contain"
+                  class="max-h-[min(36rem,58vh)] w-full bg-black/5 object-contain"
                 >
                 <iframe
                   v-else-if="shownEmbed"
@@ -344,7 +344,7 @@ onBeforeUnmount(() => {
                 <video
                   v-else
                   :src="shown.url"
-                  class="max-h-[22rem] w-full bg-black object-contain"
+                  class="max-h-[min(36rem,58vh)] w-full bg-black object-contain"
                   controls
                   playsinline
                 />
@@ -360,7 +360,8 @@ onBeforeUnmount(() => {
                   v-if="widgetPreview"
                   :post-id="`${item.assetId}:page`"
                   :artifact="widgetPreview"
-                  class="h-[20rem] w-full"
+                  eager
+                  class="h-[min(36rem,58vh)] w-full"
                 />
                 <div v-else-if="screenPreview" class="p-2">
                   <MarketplaceLayoutPreview :boxes="screenPreview.boxes" />

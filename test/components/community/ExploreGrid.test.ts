@@ -8,6 +8,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ExploreGrid from '~/components/community/ExploreGrid.vue'
 import { useExploreTileSpans } from '~/composables/community/useExploreTileSpans'
+import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
@@ -95,6 +96,28 @@ describe('CommunityExploreGrid', () => {
     const modalArticle = document.body.querySelector('article')
     expect(modalArticle).toBeTruthy()
     expect(modalArticle!.textContent).toContain('post a')
+  })
+
+  it('opens marketplace-backed widget posts on the listing page, not the post modal', async () => {
+    useMarketplacePanel().closeMarketItem()
+    const items = [item('w', {
+      kind: 'widget',
+      artifact: {
+        kind: 'widget',
+        title: 'Listed widget',
+        versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+        activeVersionId: 'v1',
+        assetId: 'listing-9'
+      }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    await wrapper.find('a[href="/p/w"]').trigger('click')
+    await nextTick()
+    expect(wrapper.emitted('update:focused')).toBeUndefined()
+    expect(document.body.querySelector('article')).toBeNull()
+    expect(useMarketplacePanel().marketItemId.value).toBe('listing-9')
   })
 
   it('shows the empty state when there is nothing to explore', async () => {
