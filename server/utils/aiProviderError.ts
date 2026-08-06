@@ -40,15 +40,43 @@ export interface AiErrorFrame {
   status: number
   code?: string
   message?: string
+  /** Present on insufficient_credits so the client can refresh the displayed balance. */
+  balance?: number
 }
 
 /** The single mapping both `upstreamAiError` (pre-stream) and the in-band error
  *  frames (post-header) share, so the two can never disagree about what a given
  *  upstream failure means. `route` only tags the server-side log. */
 export function aiErrorFrame(err: unknown, route: string): AiErrorFrame {
-  const e = (err ?? {}) as ProviderError
-  const status = typeof e.status === 'number' ? e.status : 0
+  const e = (err ?? {}) as ProviderError & {
+    statusCode?: number
+    statusMessage?: string
+    data?: { error?: string; balance?: number }
+  }
+  // Anthropic SDK errors carry `status`; H3 createError() carries `statusCode`.
+  // Streaming routes may hit either — credit-gate / auth failures are H3, upstream
+  // provider failures are SDK — and once headers are out both travel as the same
+  // in-band frame, so the mapping must accept both shapes.
+  const status =
+    typeof e.status === 'number' && e.status > 0
+      ? e.status
+      : typeof e.statusCode === 'number' ? e.statusCode : 0
   const message = typeof e.message === 'string' ? e.message : ''
+  const statusMessage = typeof e.statusMessage === 'string' ? e.statusMessage : ''
+
+  // H3 createError() vs Anthropic SDK APIError: both can surface as status 401, but
+  // they mean opposite things (our auth wall vs a rejected operator key). Prefer the
+  // SDK's own `status` field when present; otherwise treat statusCode as H3.
+  const fromH3 = typeof e.status !== 'number' && typeof e.statusCode === 'number'
+
+  // User-credit / auth failures thrown AFTER the stream answered 200 (widget generate
+  // opens the stream before reserving, so a 402 can no longer ride as HTTP status).
+  if (status === 402 || statusMessage === 'insufficient_credits' || e.data?.error === 'insufficient_credits') {
+    return { status: 402, code: 'insufficient_credits', balance: Number(e.data?.balance ?? 0) }
+  }
+  if (fromH3 && status === 401) {
+    return { status: 401, code: 'auth_required' }
+  }
 
   // Out of funds, or a key the provider won't accept: the operator must act. Never
   // blame the user's credits for it.

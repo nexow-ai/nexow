@@ -54,7 +54,7 @@ export type ActivityEvent =
   // truncated (often ZERO-byte) 200, which every client read as a successful empty
   // answer — a blank chat bubble with no error and no Retry. The mapped error
   // therefore rides IN BAND and the client re-types it (see aiErrorFromFrame).
-  | { t: 'error'; status: number; code?: string; message?: string }
+  | { t: 'error'; status: number; code?: string; message?: string; balance?: number }
 
 /** ASCII record separator — distinct from USAGE_MARKER ('\x1f') and TURN_RESET ('\f'). */
 export const ACTIVITY_MARKER = '\x1e'

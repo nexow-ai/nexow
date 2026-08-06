@@ -42,9 +42,10 @@ export const AI_STREAM_STALL_MS = 150_000
  * black-holes before the response line is the same dead socket described above: the
  * promise never settles, and the turn hangs holding the one-turn-at-a-time lock.
  *
- * Sized for the slowest healthy open, not for the model: the routes do their credit-gate
- * and job-row writes before returning the stream, so this is database latency, not
- * generation time. Nothing legitimate takes a minute to send headers.
+ * Sized for the slowest healthy open, not for the model. Widget generate flushes a
+ * phase ping (and thus headers) before its credit-gate / job-row writes, so this is
+ * proxy/network latency to first byte — not ledger time. Nothing legitimate takes a
+ * minute to send headers once the route is reachable.
  */
 export const AI_STREAM_OPEN_MS = 60_000
 

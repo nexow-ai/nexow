@@ -106,6 +106,33 @@ describe('aiErrorFrame', () => {
       .toEqual({ status: 500, message: 'fetch failed' })
   })
 
+  it('maps an H3 credit-gate 402 (statusCode + data.balance) into an in-band frame', () => {
+    // Widget generate opens the stream before reserving, so a 402 can no longer ride
+    // as HTTP status — it has to become the same frame the client re-types from a
+    // pre-stream 402. H3 createError uses statusCode/data, not the SDK's status.
+    const err = Object.assign(new Error('insufficient_credits'), {
+      statusCode: 402,
+      statusMessage: 'insufficient_credits',
+      data: { error: 'insufficient_credits', balance: 42 }
+    })
+    expect(aiErrorFrame(err, '/api/widgets/generate')).toEqual({
+      status: 402,
+      code: 'insufficient_credits',
+      balance: 42
+    })
+  })
+
+  it('maps an H3 auth 401 to auth_required, not operator-key-unavailable', () => {
+    const err = Object.assign(new Error('Sign in to use platform AI'), {
+      statusCode: 401,
+      statusMessage: 'Sign in to use platform AI'
+    })
+    expect(aiErrorFrame(err, '/api/widgets/generate')).toEqual({
+      status: 401,
+      code: 'auth_required'
+    })
+  })
+
   it('agrees with upstreamAiError on every case it maps', () => {
     for (const err of [
       apiError(400, 'Your credit balance is too low'),

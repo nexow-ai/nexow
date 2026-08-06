@@ -36,7 +36,12 @@ vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => cfgState.runtimeConfig
 }))
 
-// Billing gate pulls in #supabase/server; stub it so node tests stay offline.
+// Billing gate pulls in #supabase/server; stub both so node tests stay offline.
+// Auth now runs in the route BEFORE the stream opens (so anonymous callers still
+// get a real HTTP 401); the gate itself is mocked and never calls serverSupabaseUser.
+vi.mock('#supabase/server', () => ({
+  serverSupabaseUser: vi.fn(async () => ({ sub: 'test-user' }))
+}))
 vi.mock('~~/server/utils/billing/credits', () => ({
   estimateTokens: (chars: number) => Math.ceil(Math.max(0, chars) / 3.5),
   openCreditGate: vi.fn(async (_event: unknown, opts: { maxTokens: number }) => ({
@@ -413,6 +418,75 @@ describe('POST /api/widgets/generate', () => {
     const raw = await drain(await handler(fakeEvent()))
     expect(records(raw).at(-1)).toEqual({ t: 'done' })
   })
+
+  it('flushes a phase ping before the credit gate resolves, so headers are not blocked on the ledger', async () => {
+    // The bug this locks: credit-gate + createBuildJob ran before the stream was
+    // returned, so a slow reserve left the browser waiting on headers until
+    // AI_STREAM_OPEN_MS fired with "the reply never arrived" and no job to rescue.
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    let releaseGate!: () => void
+    const gateHeld = new Promise<void>((r) => { releaseGate = r })
+    vi.mocked(openCreditGate).mockImplementationOnce(async (_event, opts: { maxTokens: number }) => {
+      await gateHeld
+      return {
+        userId: 'test-user',
+        holdId: 'test-hold',
+        granted: 999_999,
+        cappedMaxTokens: opts.maxTokens,
+        finish: vi.fn(async () => {})
+      }
+    })
+
+    streamState.deltas = ['export async function render() {}']
+    const stream = await handler(fakeEvent())
+    const reader = stream.getReader()
+    // First chunk must arrive while the gate is still held — that's the open ping.
+    const first = await reader.read()
+    expect(first.done).toBe(false)
+    const firstText = new TextDecoder().decode(first.value as Uint8Array)
+    expect(records(firstText)).toContainEqual({ t: 'phase', phase: 'thinking' })
+    // Gate has not resolved yet — the model must not have been called.
+    expect(streamFn).not.toHaveBeenCalled()
+
+    releaseGate()
+    // Drain the rest so the handler settles cleanly.
+    for (;;) {
+      const { done } = await reader.read()
+      if (done) break
+    }
+    expect(streamFn).toHaveBeenCalled()
+  })
+
+  it('surfaces an in-stream credit-gate 402 as an error frame (status is already spent)', async () => {
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    vi.mocked(openCreditGate).mockRejectedValueOnce(
+      createError({
+        statusCode: 402,
+        statusMessage: 'insufficient_credits',
+        data: { error: 'insufficient_credits', balance: 12 }
+      })
+    )
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const raw = await drain(await handler(fakeEvent()))
+    spy.mockRestore()
+
+    expect(records(raw)).toContainEqual({
+      t: 'error',
+      status: 402,
+      code: 'insufficient_credits',
+      balance: 12
+    })
+    expect(records(raw)).not.toContainEqual({ t: 'done' })
+    // Never reached the model.
+    expect(streamFn).not.toHaveBeenCalled()
+  })
+
+  it('rejects with 401 before opening the stream when there is no session', async () => {
+    const { serverSupabaseUser } = await import('#supabase/server')
+    vi.mocked(serverSupabaseUser).mockResolvedValueOnce(null)
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 401 })
+    expect(streamFn).not.toHaveBeenCalled()
+  })
 })
 
 // A durable-build chat body: `messages` + `widgetId` is what makes the route open a
@@ -441,6 +515,17 @@ function hangFinalMessage(): (result: unknown) => void {
   return (result: unknown) => resolve(result)
 }
 
+/**
+ * Credit gate + createBuildJob now run inside start() after the stream is returned.
+ * Pull the first chunk (the phase ping) so those awaits have resolved before a test
+ * fires cancel() — otherwise cancel races the insert and sees no jobId.
+ */
+async function awaitStreamOpen(stream: ReadableStream): Promise<void> {
+  const reader = stream.getReader()
+  await reader.read()
+  reader.releaseLock()
+}
+
 describe('POST /api/widgets/generate — disconnect handling (durable chat builds)', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -452,6 +537,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     const { event, tasks } = fakeEventCapturingWaitUntil()
 
     const result = await handler(event)
+    await awaitStreamOpen(result)
     // Elapsed time since request start is near-zero here — nowhere near
     // DETACH_MAX_REMAINING_MS of CODEGEN_TIMEOUT_MS's budget, so this is the ordinary
     // "disconnected early" case.
@@ -473,6 +559,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     const { event, tasks } = fakeEventCapturingWaitUntil()
 
     const result = await handler(event)
+    await awaitStreamOpen(result)
     // Advance well past CODEGEN_TIMEOUT_MS - DETACH_MAX_REMAINING_MS, so the
     // disconnect lands inside the detach-eligible window.
     vi.advanceTimersByTime(110_000)
@@ -502,6 +589,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     const { event, tasks } = fakeEventCapturingWaitUntil()
 
     const result = await handler(event)
+    await awaitStreamOpen(result)
     vi.advanceTimersByTime(110_000)
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
@@ -522,6 +610,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const result = await handler(event)
+    await awaitStreamOpen(result)
     vi.advanceTimersByTime(110_000)
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'Built it.' }] })
@@ -540,6 +629,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     const { event, tasks } = fakeEventCapturingWaitUntil()
 
     const result = await handler(event)
+    await awaitStreamOpen(result)
     vi.advanceTimersByTime(110_000) // inside the window — the flag alone must suppress detaching
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
