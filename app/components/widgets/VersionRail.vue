@@ -438,15 +438,17 @@ function labelFor(node: RailNode): string {
 <style scoped>
 .version-rail {
   display: flex;
-  /* Wide enough for `Jul 30, 14:02` on one line beside the dot. The rail earns the
+  /* Wide enough for `Aug 7 12:34 AM` on one line beside the dot. The rail earns the
      extra room by answering "when, and by whom" without a hover. */
-  width: 6.75rem;
+  width: 7.5rem;
   flex-shrink: 0;
   flex-direction: column;
   min-height: 0;
   gap: 0.25rem;
   border-left: 1px solid color-mix(in oklch, var(--ui-border) 65%, transparent);
-  padding-left: 0.25rem;
+  /* Leave room for the active-dot halo (3px ring) — the track clips overflow-x,
+     so padding must live inside that clip box, not only on this outer shell. */
+  padding-left: 0.15rem;
 }
 
 .version-rail-head {
@@ -469,6 +471,9 @@ function labelFor(node: RailNode): string {
   flex-direction: column;
   overflow-y: auto;
   overflow-x: hidden;
+  /* Keep the active-dot's 3px box-shadow inside the overflow clip so the left
+     edge of the green sphere isn't shaved flat against the rail border. */
+  padding-left: 4px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
@@ -502,7 +507,7 @@ function labelFor(node: RailNode): string {
   width: 100%;
   flex-shrink: 0;
   align-items: flex-start;
-  gap: 0.3rem;
+  gap: 0.4rem;
   padding-block: 0.25rem;
   text-align: left;
   cursor: pointer;
@@ -637,14 +642,14 @@ function labelFor(node: RailNode): string {
   opacity: 0.8;
 }
 
-/* A widget box can be dragged narrow, and a 6.75rem rail beside a 12rem conversation
+/* A widget box can be dragged narrow, and a 7.5rem rail beside a 12rem conversation
    is the rail winning an argument it should lose. Below that, the stamp stacks and
    the handle retreats into the tooltip — nothing is lost, it is just one hover away.
    Keyed to the chat row (PromptChat marks it a container), because what matters is
    how much room the CONVERSATION has, which the rail's own fixed width can't say. */
 @container widget-chat (max-width: 22rem) {
   .version-rail {
-    width: 4.15rem;
+    width: 4.5rem;
   }
 
   .version-node-time {
