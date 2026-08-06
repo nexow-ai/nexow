@@ -20,6 +20,18 @@ export interface WidgetUser {
   avatarUrl: string | null
 }
 
+/** One recorded ctx.usage entry, joined with the recording player's public
+ *  profile fields — enough to render a leaderboard row and link to their profile
+ *  (e.g. `/${username}`). */
+export interface WidgetUsageEntry {
+  userId: string
+  username: string | null
+  name: string | null
+  avatarUrl: string | null
+  data: Record<string, unknown>
+  updatedAt: number
+}
+
 /** The context object passed to a widget's exported `render` function. */
 export interface RenderCtx {
   mount: HTMLElement
@@ -81,6 +93,19 @@ export interface RenderCtx {
    *  installer's identity. null when nobody is signed in (a public preview on a
    *  community/profile page reachable while signed out). Always guard for null. */
   user: WidgetUser | null
+  /** Cross-player data for a PUBLISHED widget — the channel behind a
+   *  leaderboard/ranking. A no-op for a private or not-yet-published widget:
+   *  record() resolves false and list() resolves [] rather than rejecting, since
+   *  that is an expected state, not an error. */
+  usage: {
+    /** Upsert THIS viewer's own entry (e.g. `{ score, level }`). Must be
+     *  JSON-safe and small (a few KB). Resolves false when it did not apply —
+     *  nobody signed in, or this widget is not a published lineage. */
+    record: (data: Record<string, unknown>) => Promise<boolean>
+    /** Every recorded entry across ALL players of this published widget — what a
+     *  leaderboard renders. Empty for a private/unpublished widget. */
+    list: (opts?: { limit?: number }) => Promise<WidgetUsageEntry[]>
+  }
 }
 
 export type WidgetModule = {
@@ -256,6 +281,19 @@ const store = {
   list: () => storeRequest('list'),
   delete: (key) => storeRequest('delete', key)
 };
+// ctx.usage — cross-player data for a PUBLISHED widget (the leaderboard channel).
+// Same postMessage-RPC shape as store above; the host resolves 'record'/'list'
+// against the widget's lineage id, which this document never sees directly.
+function usageRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'usage:request', reqId, method, params }, '*');
+  });
+}
+const usage = {
+  record: (data) => usageRequest('record', data),
+  list: (opts) => usageRequest('list', opts || {})
+};
 const data = {
   history: (params) => request('history', params),
   account: (params) => request('account', params),
@@ -417,7 +455,7 @@ async function boot(code, theme, mode, state, user){
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
       const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, user: (user && typeof user === 'object') ? user : null };
+      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, user: (user && typeof user === 'object') ? user : null, usage };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
@@ -428,7 +466,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no
   // history() call) had no way to learn its stream had died: it rendered blank forever with

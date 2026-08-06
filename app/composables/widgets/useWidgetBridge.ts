@@ -24,7 +24,8 @@ import type {
 } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
-import { deleteWidgetDataItem, getWidgetDataItem, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
+import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
+import { useSupabaseClient } from '#imports'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
 import { assertCredentialsAvailable } from '~/connections/credentials'
 import { canonicalVenueId } from '~/connections/connectionTypes'
@@ -33,6 +34,9 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
+import { useAuth } from '~/composables/account/useAuth'
+import type { WidgetUser } from '~/widgets/sandbox'
+import type { Json } from '~/types/database.types'
 import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
@@ -110,6 +114,25 @@ export function useWidgetBridge(opts: {
   // whether or not there is a current component instance — the gate must never be
   // the reason a widget runtime fails to construct.
   const webAccess = useWebEmbedAccess()
+  const auth = useAuth()
+  const supabase = useSupabaseClient()
+
+  // The person currently viewing this widget, for ctx.user — null when signed out
+  // (the same sandboxed runtime also mounts on public, signed-out-reachable
+  // surfaces like a community widget preview). Read fresh at 'ready' time rather
+  // than cached, so a frame swap after sign-in/out picks up the change.
+  function currentWidgetUser(): WidgetUser | null {
+    if (!auth.isAuthenticated.value) return null
+    const uid = auth.userId.value
+    if (!uid) return null
+    const profile = auth.profile.value
+    return {
+      id: uid,
+      username: profile?.username ?? null,
+      name: profile?.display_name ?? null,
+      avatarUrl: profile?.avatar_url ?? null
+    }
+  }
 
   // A request may target a specific account on a venue via connectionId/account;
   // otherwise it resolves to that venue's default connection.
@@ -448,7 +471,17 @@ export function useWidgetBridge(opts: {
       Promise.resolve()
         .then(() => getWidgetState(opts.widgetId()))
         .catch(() => ({}))
-        .then((state) => post({ type: 'init', code: opts.code(), theme: opts.theme(), state }))
+        .then((state) => post({
+          type: 'init',
+          code: opts.code(),
+          theme: opts.theme(),
+          state,
+          user: currentWidgetUser(),
+          // Absolute origin the iframe (opaque origin, no allow-same-origin) needs
+          // to build a same-origin proxy URL for ctx.image() — a relative path
+          // cannot resolve inside the sandboxed srcdoc document.
+          appOrigin: import.meta.client ? window.location.origin : ''
+        }))
     },
     'bus:emit'(m) {
       // The widget broadcast a semantic event — route it through any Links.
@@ -502,6 +535,60 @@ export function useWidgetBridge(opts: {
         })
         .then((result) => post({ type: 'store:response', reqId, result }))
         .catch((err) => post({ type: 'store:response', reqId, error: String((err as Error)?.message ?? err) }))
+    },
+    'usage:request'(m) {
+      // ctx.usage — cross-player data for a PUBLISHED widget (the leaderboard
+      // channel). Resolved against the widget's LINEAGE id, not its per-canvas
+      // widgetId, so every install of the same widget shares one dataset (see
+      // app/widgets/lineage.ts). The RPCs re-verify the lineage is actually
+      // published server-side; the lookup here just short-circuits the common
+      // "not a published widget" case without a round trip.
+      const reqId = m.reqId
+      const method = typeof m.method === 'string' ? m.method : ''
+      Promise.resolve()
+        .then(async (): Promise<unknown> => {
+          const record = await getWidgetRecord(opts.widgetId())
+          const lineageId = record?.lineage?.id
+          if (!lineageId) return method === 'list' ? [] : false
+
+          if (method === 'record') {
+            const raw = m.params && typeof m.params === 'object' ? m.params : {}
+            let payload: Record<string, unknown>
+            try {
+              payload = JSON.parse(JSON.stringify(raw))
+            } catch {
+              throw new Error('ctx.usage.record: data must be JSON-serializable')
+            }
+            const { data: ok, error } = await supabase.rpc('record_widget_usage', {
+              p_lineage_id: lineageId,
+              p_data: payload as unknown as Json
+            })
+            if (error) throw new Error(error.message)
+            return !!ok
+          }
+
+          if (method === 'list') {
+            const params = m.params as { limit?: unknown } | undefined
+            const limit = typeof params?.limit === 'number' ? params.limit : undefined
+            const { data: rows, error } = await supabase.rpc('widget_usage_list', {
+              p_lineage_id: lineageId,
+              p_limit: limit
+            })
+            if (error) throw new Error(error.message)
+            return (rows ?? []).map((r) => ({
+              userId: r.user_id,
+              username: r.username,
+              name: r.display_name,
+              avatarUrl: r.avatar_url,
+              data: (r.data ?? {}) as Record<string, unknown>,
+              updatedAt: new Date(r.updated_at).getTime()
+            }))
+          }
+
+          throw new Error(`ctx.usage: unknown method '${method}'`)
+        })
+        .then((result) => post({ type: 'usage:response', reqId, result }))
+        .catch((err) => post({ type: 'usage:response', reqId, error: String((err as Error)?.message ?? err) }))
     },
     'data:request'(m) {
       if (m.method === 'history') {

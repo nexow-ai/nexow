@@ -77,6 +77,23 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("delete: (key) => storeRequest('delete', key)")
   })
 
+  it('wires ctx.image() to the same-origin image proxy, seeded from the init appOrigin', () => {
+    expect(SANDBOX_SRCDOC).toContain("function ctxImage(url){ return appOrigin + '/api/connections/image?u='")
+    expect(SANDBOX_SRCDOC).toContain("appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''")
+    expect(SANDBOX_SRCDOC).toContain('image: ctxImage')
+  })
+
+  it('wires ctx.user from the init message, defaulting to null', () => {
+    expect(SANDBOX_SRCDOC).toContain("user: (user && typeof user === 'object') ? user : null")
+  })
+
+  it('wires the ctx.usage cross-player channel (record/list)', () => {
+    expect(SANDBOX_SRCDOC).toContain("type:'usage:request'")
+    expect(SANDBOX_SRCDOC).toContain("record: (data) => usageRequest('record', data)")
+    expect(SANDBOX_SRCDOC).toContain("list: (opts) => usageRequest('list', opts || {})")
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'usage:response'")
+  })
+
   it('cleans accidental prose or fenced output before importing widget code', () => {
     expect(SANDBOX_SRCDOC).toContain('function cleanModuleCode')
     expect(SANDBOX_SRCDOC).toContain('hasWidgetExport')

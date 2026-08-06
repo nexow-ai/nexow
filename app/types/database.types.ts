@@ -2450,6 +2450,25 @@ export interface Database {
         Args: { p_asset_id: string; p_viewer_key?: string | null }
         Returns: number
       }
+      /** ctx.usage.record — upserts the caller's own row; false when the
+       *  lineage isn't published (0118). */
+      record_widget_usage: {
+        Args: { p_lineage_id: string; p_data: Json }
+        Returns: boolean
+      }
+      /** ctx.usage.list — every recorded entry for a published widget lineage,
+       *  joined with the recording player's public profile fields (0118). */
+      widget_usage_list: {
+        Args: { p_lineage_id: string; p_limit?: number }
+        Returns: {
+          user_id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          data: Json
+          updated_at: string
+        }[]
+      }
       /** Every published version of a widget lineage, plus everything forked off it. */
       widget_lineage: {
         Args: { p_lineage_id: string }

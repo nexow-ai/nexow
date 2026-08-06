@@ -115,6 +115,9 @@
     "cleanDashboard": "Limpiar panel",
     "cleanDashboardConfirm": "¿Limpiar panel?",
     "cleanDashboardDescription": "Esto elimina los {count} widget(s) de «{name}». Esta acción no se puede deshacer.",
+    "removeDashboard": "Eliminar panel",
+    "removeDashboardConfirm": "¿Eliminar panel?",
+    "removeDashboardDescription": "Esto elimina permanentemente «{name}» y sus {count} widget(s). Esta acción no se puede deshacer.",
     "removeAll": "Eliminar todos",
     "removeWidgetConfirm": "¿Eliminar widget?",
     "removeWidgetDescription": "«{name}» se quitará de esta pantalla y se archivará en tu biblioteca, para que puedas volver a añadirlo más tarde.",
@@ -155,6 +158,10 @@
       "customHint": "Este widget obtiene sus propios datos",
       "customBlocked": "Llamada de red bloqueada",
       "customBlockedHint": "Los widgets no pueden hacer fetch directamente: usa ctx.data.http() para APIs públicas, o conecta el proveedor."
+    },
+    "usageBadge": {
+      "title": "Registra tu actividad",
+      "body": "Este es un widget de la comunidad. Puede guardar datos sobre lo que haces aquí —como una puntuación o tu progreso— y mostrarlos, junto con tu nombre y perfil, a otras personas que lo usen."
     },
     "promptPlaceholder": "Describe el widget — p. ej. un panel del tiempo, un ticker de noticias, un reloj mundial o un gráfico de BTC",
     "regenerate": "Regenerar",

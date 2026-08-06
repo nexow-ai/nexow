@@ -30,6 +30,13 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('Never render a black placeholder')
   })
 
+  it('documents ctx.image, ctx.user, and ctx.usage', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.image(url)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.user')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.usage.record')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.usage.list')
+  })
+
   it('builds deterministic host-side web embeds for explicit web page requests', () => {
     const req = simpleWebEmbedRequest('create a Forex Factory Calendar widget')
     expect(req).toEqual({
@@ -232,6 +239,16 @@ describe('lintWidgetCode', () => {
     const issues = lintWidgetCode("export async function render(ctx) { ctx.mount.textContent = 'We don't'; }", providers)
 
     expect(issues.some((i) => i.includes('not valid JavaScript'))).toBe(true)
+  })
+
+  it('flags a raw external image src and points the fix at ctx.image()', () => {
+    const issues = lintWidgetCode(r('img.src = "https://photos.example.com/cat.jpg"'), providers)
+    expect(issues.some((i) => i.includes('ctx.image'))).toBe(true)
+  })
+
+  it('does not flag an image src already routed through ctx.image()', () => {
+    const issues = lintWidgetCode(r('img.src = ctx.image(url)'), providers)
+    expect(issues.some((i) => i.includes('ctx.image'))).toBe(false)
   })
 })
 

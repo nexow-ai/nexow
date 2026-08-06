@@ -5,7 +5,7 @@
 
 import type { ProviderSpec } from '../connections/contract'
 // Pure, DOM-free helper (this module must stay importable by the Nitro route).
-import { detectDirectNetworkCalls } from '../connections/scanWidgetCode'
+import { detectDirectNetworkCalls, detectRawExternalImageSrc } from '../connections/scanWidgetCode'
 
 // ---------------------------------------------------------------------------
 // The instructions the model must follow. Kept as a plain string so the server
@@ -33,6 +33,7 @@ EXECUTION ENVIRONMENT
 - YOU HAVE NO NETWORK OF YOUR OWN. The iframe's Content-Security-Policy sets \`connect-src 'none'\`, so \`fetch()\`, \`XMLHttpRequest\`, \`WebSocket\`, \`EventSource\` and \`navigator.sendBeacon\` ALL FAIL inside your code, silently or with an opaque network error. Never write them. Every byte of data must come through \`ctx\`:
     * a connected venue -> ctx.data.history / subscribe / account / positions / query / feed / search / optionsChain / economy / venueGet
     * any other public HTTP API -> ctx.data.http({ url }) (see below). This is the ONLY way to reach an arbitrary endpoint.
+    * an external IMAGE you want to display -> ctx.image(url) (see below). A raw \`<img src="https://...">\` pointing at an external host is ALSO CSP-blocked (img-src has its own short allowlist) and renders broken — ctx.image(url) is the ONLY way to show one.
   (CDN \`import()\` still works — module loading is governed by script-src, not connect-src.)
 
 THE ctx OBJECT (the only capabilities you have)
@@ -70,6 +71,10 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.emit(topic, payload): broadcast a semantic event so other widgets LINKED to this one can react. See INTER-WIDGET EVENTS below.
 - ctx.on(topic, handler) -> unsubscribe: react to an event delivered from a linked widget. Register in render(), unsubscribe in ctx.onCleanup.
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
+- ctx.image(url) -> string: turns an external image URL into a safe, CSP-allowed src you can drop straight into \`<img src="...">\`, a CSS \`background-image\`, or \`new Image().src\`. Synchronous — it just builds a URL, no await needed. Whenever the user asks for a photo, avatar, illustration, or any image from outside the app, ALWAYS wrap the URL with this before using it as a src; a raw external URL renders broken (see EXECUTION ENVIRONMENT above).
+- ctx.user: \`{ id, username, name, avatarUrl } | null\` — the person currently viewing/running THIS widget right now. For a published widget someone else installed from the marketplace, this is THAT installer's identity, not the widget's original author. It is \`null\` whenever nobody is signed in (this same runtime also renders public, signed-out-reachable previews, e.g. on a community feed or profile page) — ALWAYS guard for null, e.g. \`ctx.user?.name ?? 'there'\`. Use it to personalize a greeting ("Hi, \${ctx.user?.name ?? 'there'}!") or to attribute a player's own entry when building a leaderboard (see ctx.usage below).
+- ctx.usage.record(data) -> Promise<boolean>  // Persist a small, JSON-safe object (e.g. \`{ score, level }\`) describing what THIS viewer just did in this widget, attributed to their account. ONLY reach for this when the request is genuinely about tracking scores/progress/rankings ACROSS players — a quiz, a game, a leaderboard. Most widgets should never call it. It resolves \`false\` (never rejects) when it did not apply — nobody signed in, or this widget has never been published to the marketplace — treat that as a normal "no leaderboard yet" state, not an error. This is DIFFERENT from ctx.store: ctx.store is private to the current viewer and never shared; ctx.usage.record is the one channel that makes a viewer's data visible to OTHER players of the same published widget.
+- ctx.usage.list({ limit }) -> Promise<{ userId, username, name, avatarUrl, data, updatedAt }[]>  // Every entry every player has recorded for this published widget — what you sort/rank client-side to render a leaderboard. Resolves \`[]\` for a private/unpublished widget. Link a row's name to their profile with an href of \`/\${username}\` (skip the link when username is null).
 
 DATA PROVIDERS (the optional \`provider\` field on every data request)
 - Every ctx.data call takes an optional \`provider\` — a venue id. The venues available to this user are listed in the request under "Data providers available to this user", each with a capability card: its symbol format + examples, supported interval strings, and what it can do — the \`can\` line.
@@ -228,6 +233,9 @@ export const WIDGET_STARTER_TEMPLATE = `export async function render(ctx) {
   //   ctx.data.account({ provider }) / ctx.data.positions({ provider })  // connected broker
   //   ctx.setState(patch) / ctx.state   // persist small runtime selections across reloads
   //   ctx.store.put/get/list/delete     // durable KV for user-authored items (todos, notes)
+  //   ctx.image(url)   -> string  // safe src for an external image — a raw <img src> to
+  //                                  an external host is CSP-blocked and renders broken
+  //   ctx.user   { id, username, name, avatarUrl } | null   // the current viewer; null when signed out
   //   ctx.onCleanup(fn)  // teardown: remove listeners, dispose charts, clear timers
   //
   // You MAY import ESM libraries from a CDN with a full URL, e.g.
@@ -570,6 +578,17 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
     issues.push(
       `The code calls ${api}, which cannot work: the widget sandbox blocks all direct network access (connect-src 'none'). `
       + 'Use ctx.data.history / subscribe / query / feed for a connected venue, or ctx.data.http({ url }) for a public keyless API.'
+    )
+  }
+  // Same class of silent failure as the network-primitive check above, for images:
+  // the model reaches for a plain <img src="https://..."> (nothing told it not
+  // to), the sandbox's img-src allowlist blocks it, and the image just renders
+  // broken with no console error to notice.
+  if (detectRawExternalImageSrc(code)) {
+    issues.push(
+      'The code assigns an external image URL directly to a `src` (e.g. `<img src="https://...">` or `el.src = \'https://...\'`), '
+      + 'which cannot work: the sandbox\'s img-src CSP only allows a short list of module-CDN hosts. '
+      + 'Wrap the URL with ctx.image(url) instead, e.g. `<img src="${ctx.image(theUrl)}">` or `el.src = ctx.image(theUrl)`.'
     )
   }
   if (providers?.length) {

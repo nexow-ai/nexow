@@ -20,6 +20,8 @@ export type BridgeMessage =
   | { type: 'data:request'; reqId: unknown; method: unknown; params?: unknown }
   // ctx.store — durable per-widget key/value items (put/get/list/delete).
   | { type: 'store:request'; reqId: unknown; method: unknown; key?: unknown; value?: unknown }
+  // ctx.usage — cross-player data for a PUBLISHED widget (record/list).
+  | { type: 'usage:request'; reqId: unknown; method: unknown; params?: unknown }
   | { type: 'data:subscribe'; subId: unknown; params: DataParams }
   | { type: 'data:unsubscribe'; subId: unknown }
   // Reply to a host 'capture:request': the widget rasterized its own #root to a PNG
@@ -41,6 +43,7 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'embed:request',
   'data:request',
   'store:request',
+  'usage:request',
   'data:subscribe',
   'data:unsubscribe',
   'capture:result'

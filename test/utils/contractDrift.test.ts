@@ -28,7 +28,9 @@ const REQUIRED_CTX_METHODS = [
   'setState',
   'onThemeChange',
   'onResume',
-  'onCleanup'
+  'onCleanup',
+  'image',
+  'usage'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {

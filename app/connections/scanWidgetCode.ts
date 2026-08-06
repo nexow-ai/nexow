@@ -32,6 +32,28 @@ const MODULE_CDN_HOSTS = new Set([
 // is deliberately excluded — that's a module load, covered by MODULE_CDN_HOSTS.
 const NETWORK_PRIMITIVE = /\b(?:fetch|WebSocket|EventSource|XMLHttpRequest)\s*\(/
 
+// Hosts already allowed in the sandbox's img-src (see ASSET_ORIGINS in
+// app/widgets/sandbox.ts) — an <img> pointing straight at one of these actually
+// loads, so flagging it would be a false positive. Not imported from sandbox.ts
+// (that module is DOM-adjacent, this one stays pure): keep in sync by hand if the
+// CSP allowlist changes.
+const IMG_ALLOWED_HOSTS = new Set([
+  'esm.sh',
+  'cdn.jsdelivr.net',
+  'unpkg.com',
+  'cdn.skypack.dev',
+  'ga.jspm.io',
+  'esm.run',
+  'cdn.esm.sh',
+  'fonts.gstatic.com'
+])
+
+// A literal external URL assigned straight to a `src` — `<img src="https://...">`
+// or `el.src = 'https://...'`. Deliberately misses a DYNAMIC source (a template
+// expression, a variable, a ctx.image(...) call): those are either already safe
+// or unknowable statically, so only the guaranteed-broken literal case is flagged.
+const RAW_IMAGE_SRC_RE = /(?:\bsrc\s*=\s*|\.src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/g
+
 /** Each direct network primitive the code uses, named for a diagnostic.
  *
  *  These CANNOT work: the sandbox sets `connect-src 'none'`. The regex above already
@@ -47,6 +69,32 @@ export function detectDirectNetworkCalls(code: string): string[] {
   // sendBeacon is blocked by the same directive but reads differently in code.
   if (/\bsendBeacon\s*\(/.test(code)) found.push('navigator.sendBeacon()')
   return found
+}
+
+/** True when the code assigns a literal external image URL straight to a `src` —
+ *  this CANNOT work: the sandbox's img-src allowlist is short (module CDNs + the
+ *  app's own storage/proxy origins), so the load is silently CSP-blocked and the
+ *  image renders broken. Feeds lintWidgetCode, which points the fix at
+ *  ctx.image(url) (see app/widgets/sandbox.ts). */
+export function detectRawExternalImageSrc(code: string): boolean {
+  if (!code) return false
+  RAW_IMAGE_SRC_RE.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = RAW_IMAGE_SRC_RE.exec(code))) {
+    const host = m[2]!.toLowerCase()
+    if (!IMG_ALLOWED_HOSTS.has(host)) return true
+  }
+  return false
+}
+
+/** True when the code calls ctx.usage.record — the one channel that makes a
+ *  viewer's own data visible to OTHER players of the same published widget (see
+ *  app/widgets/sandbox.ts). Drives the header disclosure badge: shown only for a
+ *  widget that actually uses this, not blanket on every public/installed widget,
+ *  since most never touch it. */
+export function detectsUsageRecording(code: string): boolean {
+  if (!code) return false
+  return /\bctx\s*\.\s*usage\s*\.\s*record\s*\(/.test(code)
 }
 
 export function scanWidgetCode(code: string): ScannedConnections {
