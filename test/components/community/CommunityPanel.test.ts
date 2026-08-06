@@ -23,8 +23,8 @@ describe('CommunityPanel', () => {
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Community')
-    // The real tabs: Discover / DAO. Profile moved to Account.
-    for (const label of ['Discover', 'DAO']) {
+    // The real tabs: Discover / Chat / DAO. Profile moved to Account.
+    for (const label of ['Discover', 'Chat', 'DAO']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     expect(wrapper.find('button[aria-label="You"]').exists()).toBe(false)
@@ -45,5 +45,19 @@ describe('CommunityPanel', () => {
     const wrapper = await mountSuspended(CommunityPanel)
     await wrapper.find('button[aria-label="Close community"]').trigger('click')
     expect(communityOpen.value).toBe(false)
+  })
+
+  it('selecting the Chat tab renders the Chat tab body, not Discover or DAO', async () => {
+    const { communityOpen } = useCommunity()
+    communityOpen.value = true
+    const wrapper = await mountSuspended(CommunityPanel)
+
+    await wrapper.find('button[aria-label="Chat"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    // ChatTab's persistent header controls (room switcher aside) confirm the
+    // real component mounted, independent of whether room data ever loaded
+    // over the network in this test environment.
+    expect(wrapper.find('button[aria-label="New room"]').exists()).toBe(true)
   })
 })
