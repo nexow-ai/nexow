@@ -2393,6 +2393,10 @@ export interface Database {
           /** Basis points (0-3000) this author collects on sales of listings descended
            *  from this one. Clamped server-side; frozen once published. */
           p_royalty_bps?: number
+          /** False creates an unlisted asset (off the Marketplace shelf). */
+          p_list_in_marketplace?: boolean
+          /** Audience for the announcement post. */
+          p_visibility?: string
         }
         Returns: {
           asset_id: string

@@ -299,10 +299,13 @@ async function onPublish(meta: ShareMeta) {
     parentAssetId: entry.origin?.assetId ?? null,
     sourcePostId: entry.origin?.sourcePostId ?? null,
     body: meta.body,
+    listInMarketplace: meta.listInMarketplace,
     shareToFeed: meta.shareToFeed,
+    feedVisibility: meta.feedVisibility,
     priceUsdc: meta.priceUsdc,
     sellerWallet: meta.sellerWallet,
-    media: meta.media
+    media: meta.media,
+    royaltyBps: meta.royaltyBps
   })
   if (error || !result) {
     if (error === 'notSignedIn') openAuth('email')

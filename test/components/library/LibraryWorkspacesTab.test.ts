@@ -92,7 +92,7 @@ const ORIGIN = {
   installedAt: 1_754_000_000_000
 }
 
-const META = { description: 'd', category: 'trading', subcategory: '', tags: ['x'], body: '', shareToFeed: false, priceUsdc: 0, sellerWallet: null, media: [] }
+const META = { description: 'd', category: 'trading', subcategory: '', tags: ['x'], body: '', listInMarketplace: true, shareToFeed: false, feedVisibility: 'public' as const, priceUsdc: 0, sellerWallet: null, media: [], royaltyBps: 0 }
 
 beforeEach(() => {
   store.workspaces = [{ id: 'ws1', name: 'Desk', dashboards: [{ id: 'd1', widgets: [widget('w1')] }] }]

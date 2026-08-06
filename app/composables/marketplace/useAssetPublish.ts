@@ -33,7 +33,11 @@ export interface PublishInput {
   sourcePostId?: string | null
   /** Post body, when also sharing to the community feed. */
   body?: string
+  /** List on the Marketplace shelf. Defaults to true; false creates an unlisted asset. */
+  listInMarketplace?: boolean
   shareToFeed?: boolean
+  /** Audience for the feed announcement post. Defaults to public. */
+  feedVisibility?: 'public' | 'followers' | 'friends' | 'private'
   /** 0 (the default) lists it free; anything above needs a payout wallet. */
   priceUsdc?: number
   /** The Solana address buyers pay. Snapshotted onto the listing, and remembered on
@@ -96,6 +100,8 @@ export function useAssetPublish() {
         p_source_post_id: input.sourcePostId ?? null,
         p_body: input.body?.trim() ? input.body.trim() : null,
         p_share_to_feed: input.shareToFeed !== false,
+        p_list_in_marketplace: input.listInMarketplace !== false,
+        p_visibility: input.feedVisibility ?? 'public',
         p_price_usdc: Math.max(0, Number(input.priceUsdc ?? 0)),
         p_seller_wallet: input.sellerWallet?.trim() || null,
         p_media: (input.media ?? []) as unknown as Json,

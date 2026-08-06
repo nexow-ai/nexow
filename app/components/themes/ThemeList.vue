@@ -187,10 +187,12 @@ async function onShare(meta: ShareMeta) {
     category: meta.category,
     subcategory: meta.subcategory,
     tags: meta.tags,
+    listInMarketplace: true,
     shareToFeed: false,
     priceUsdc: meta.priceUsdc,
     sellerWallet: meta.sellerWallet,
-    media: meta.media
+    media: meta.media,
+    royaltyBps: meta.royaltyBps
   })
   if (error || !result) {
     notify({

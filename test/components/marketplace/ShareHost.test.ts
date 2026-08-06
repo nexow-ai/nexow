@@ -94,11 +94,14 @@ const META = {
   subcategory: '',
   tags: ['btc'],
   body: 'look at this',
+  listInMarketplace: true,
   shareToFeed: true,
+  feedVisibility: 'public' as const,
   priceUsdc: 0,
   sellerWallet: null,
   media: [],
-  scope: { versions: 'head', chat: false }
+  scope: { versions: 'head', chat: false },
+  royaltyBps: 0
 }
 
 const request = (over: Partial<ShareRequest> = {}): ShareRequest => ({
@@ -202,7 +205,9 @@ describe('MarketplaceShareHost', () => {
         connectors: ['binance'],
         description: 'A BTC chart',
         tags: ['btc'],
-        shareToFeed: true
+        listInMarketplace: true,
+        shareToFeed: true,
+        feedVisibility: 'public'
       }))
     })
 

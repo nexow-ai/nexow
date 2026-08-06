@@ -103,11 +103,14 @@ const META = {
   subcategory: '',
   tags: ['x'],
   body: '',
+  listInMarketplace: true,
   shareToFeed: false,
+  feedVisibility: 'public' as const,
   priceUsdc: 0,
   sellerWallet: null,
   media: [],
-  scope: { versions: 'head', chat: false }
+  scope: { versions: 'head', chat: false },
+  royaltyBps: 0
 }
 
 beforeEach(() => {

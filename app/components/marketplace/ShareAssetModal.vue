@@ -9,8 +9,8 @@
 //                          history, and whether the conversation goes with the code.
 //                          First, because it is the only question about the THING —
 //                          everything below is about the listing.
-//   2. WHERE does it go?   Always listed in the marketplace; the community feed
-//                          announcement is a separate, opt-in act.
+//   2. WHERE does it go?   Marketplace shelf and/or community feed — both on by
+//                          default, either can be turned off (at least one stays).
 //   3. WHAT does it cost?  Free (the default) or a USDC price, paid straight from
 //                          the buyer's wallet to yours — no escrow, no cut.
 //   4. HOW is it found?    Description, category, subcategory, tags.
@@ -54,6 +54,7 @@ import {
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import type { WidgetPublishScope, WidgetPublishVisibility } from '~/types/profileFeed'
 import { MAX_PUBLISHED_VERSIONS } from '~/utils/community/widgetArtifact'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 
 const props = defineProps<{
   open: boolean
@@ -93,12 +94,17 @@ const wallet = useSolanaWallet()
 // once, signed with the wallet that will be paid.
 const seller = useSellerSetup()
 
+const { profile } = useAuth()
+
 const description = ref('')
 const category = ref('other')
 const subcategory = ref('')
 const tagsText = ref('')
 const body = ref('')
-const shareToFeed = ref(false)
+/** Both destinations default on — publishing is sharing; opting out is the deliberate act. */
+const listInMarketplace = ref(true)
+const shareToFeed = ref(true)
+const feedVisibility = ref<PostVisibility>('public')
 const pricing = ref<'free' | 'paid'>('free')
 /**
  * The cut this author takes when someone SELLS a remake of this, as a percentage.
@@ -142,7 +148,10 @@ watch(
     subcategory.value = props.subcategory ?? ''
     tagsText.value = (props.tags ?? []).join(', ')
     body.value = ''
-    shareToFeed.value = false
+    listInMarketplace.value = true
+    // Feed card only exists for widget / screen / workspace — the rest stay shelf-only.
+    shareToFeed.value = !['bot', 'agent', 'theme'].includes(props.kind)
+    feedVisibility.value = asPostVisibility(profile.value?.default_post_visibility)
     pricing.value = 'free'
     priceText.value = ''
     royaltyPercent.value = 0
@@ -297,6 +306,28 @@ const feedBlockedReason = computed(() => {
   if (isPaid.value) return t('marketplace.publish.feedPaid')
   return ''
 })
+/** Bots/agents/themes and paid listings have nowhere else to go — the shelf stays on. */
+const canToggleMarketplace = computed(() => canShareToFeed.value && shareToFeed.value)
+const canToggleFeed = computed(() => canShareToFeed.value && listInMarketplace.value)
+const hasDestination = computed(() =>
+  listInMarketplace.value || (canShareToFeed.value && shareToFeed.value)
+)
+
+const feedVisibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
+  label: t(`community.visibility.${tier}`),
+  icon: POST_VISIBILITY_ICONS[tier],
+  type: 'checkbox' as const,
+  checked: feedVisibility.value === tier,
+  onSelect: () => { feedVisibility.value = tier }
+})))
+
+// Kinds with no feed card can't leave the shelf empty.
+watch(canShareToFeed, (ok) => {
+  if (!ok) {
+    listInMarketplace.value = true
+    shareToFeed.value = false
+  }
+}, { immediate: true })
 
 // ---- Price -------------------------------------------------------------------
 
@@ -317,13 +348,21 @@ const walletValid = computed(() => !isPaid.value || payoutValid.value)
 /** Selling needs the terms signed. Sharing for free never does. */
 const needsSellerSetup = computed(() => isPaid.value && !seller.accepted.value)
 const canPublish = computed(
-  () => !props.publishing && priceValid.value && walletValid.value && !needsSellerSetup.value
+  () => !props.publishing
+    && hasDestination.value
+    && priceValid.value
+    && walletValid.value
+    && !needsSellerSetup.value
 )
 
-// Switching to a price is the moment to ask, not the Publish button — being told
-// what selling means AFTER filling in a price would be an ambush.
+// Paid needs the shelf (and skips the feed). Switching to a price is also the
+// moment to ask for seller terms — being told what selling means AFTER filling
+// in a price would be an ambush.
 watch(pricing, (mode) => {
-  if (mode === 'paid' && !seller.accepted.value) seller.openSetup()
+  if (mode !== 'paid') return
+  listInMarketplace.value = true
+  shareToFeed.value = false
+  if (!seller.accepted.value) seller.openSetup()
 })
 
 // The terms were just signed (in the root-mounted setup modal): adopt the wallet
@@ -380,9 +419,11 @@ const draft = computed<ShareMeta>(() => ({
   subcategory: subcategory.value.trim().slice(0, 40),
   tags: tagList(),
   body: body.value.trim(),
+  listInMarketplace: listInMarketplace.value || isPaid.value || !feedSupportsKind.value,
   shareToFeed: canShareToFeed.value && shareToFeed.value,
-  priceUsdc: isPaid.value ? (price.value ?? 0) : 0,
-  sellerWallet: isPaid.value ? walletText.value.trim() : '',
+  feedVisibility: feedVisibility.value,
+  priceUsdc: isPaid.value && listInMarketplace.value ? (price.value ?? 0) : 0,
+  sellerWallet: isPaid.value && listInMarketplace.value ? walletText.value.trim() : '',
   media: media.value,
   scope: scope.value,
   royaltyBps: royaltyBps.value
@@ -390,8 +431,11 @@ const draft = computed<ShareMeta>(() => ({
 
 /** The confirm screen's bullet list: the handful of facts that are irreversible. */
 const confirmFacts = computed(() => {
-  const facts: { icon: string; text: string; warn?: boolean }[] = [
-    { icon: 'i-lucide-store', text: t('marketplace.publish.confirm.listed') },
+  const facts: { icon: string; text: string; warn?: boolean }[] = []
+  if (draft.value.listInMarketplace) {
+    facts.push({ icon: 'i-lucide-store', text: t('marketplace.publish.confirm.listed') })
+  }
+  facts.push(
     {
       icon: draft.value.priceUsdc > 0 ? 'i-lucide-coins' : 'i-lucide-gift',
       text: draft.value.priceUsdc > 0
@@ -402,7 +446,7 @@ const confirmFacts = computed(() => {
         : t('marketplace.publish.confirm.free')
     },
     { icon: 'i-lucide-git-branch', text: t('marketplace.publish.confirm.permanent') }
-  ]
+  )
   // What of the author's own work is in the box. Said on the confirm screen because
   // both of these are irreversible disclosures: a published version can be unlisted
   // but never unsaid, and a conversation is the author's own words.
@@ -424,7 +468,12 @@ const confirmFacts = computed(() => {
     }
   }
   if (draft.value.shareToFeed) {
-    facts.push({ icon: 'i-lucide-megaphone', text: t('marketplace.publish.confirm.feed') })
+    facts.push({
+      icon: 'i-lucide-megaphone',
+      text: t('marketplace.publish.confirm.feed', {
+        audience: t(`community.visibility.${draft.value.feedVisibility}`)
+      })
+    })
   }
   if (props.origin && !props.originIsMine) {
     facts.push({
@@ -614,31 +663,81 @@ function onPublish() {
             {{ t('marketplace.publish.whereTitle') }}
           </h3>
 
-          <div class="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2.5">
-            <UIcon name="i-lucide-store" class="mt-0.5 size-4 shrink-0 text-primary" />
+          <div
+            class="flex items-start gap-2 rounded-lg border p-2.5"
+            :class="listInMarketplace
+              ? 'border-primary/30 bg-primary/5'
+              : 'border-default'"
+          >
+            <UIcon
+              name="i-lucide-store"
+              class="mt-0.5 size-4 shrink-0"
+              :class="listInMarketplace ? 'text-primary' : 'text-muted'"
+            />
             <div class="min-w-0 flex-1">
               <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.publish.toMarketplace') }}</p>
-              <p class="text-[11px] leading-4 text-muted">{{ t('marketplace.publish.toMarketplaceHint') }}</p>
+              <p class="text-[11px] leading-4 text-muted">
+                {{ feedSupportsKind
+                  ? t('marketplace.publish.toMarketplaceHint')
+                  : t('marketplace.publish.feedUnsupported') }}
+              </p>
             </div>
-            <UIcon name="i-lucide-check" class="mt-0.5 size-4 shrink-0 text-primary" />
+            <USwitch
+              v-model="listInMarketplace"
+              size="sm"
+              class="mt-0.5 shrink-0"
+              :disabled="!canToggleMarketplace"
+              :aria-label="t('marketplace.publish.toMarketplace')"
+            />
           </div>
 
-          <div class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
-            <USwitch
-              v-model="shareToFeed"
-              size="sm"
-              :disabled="!canShareToFeed"
-              :label="t('marketplace.publish.shareToFeed')"
-              :description="canShareToFeed ? t('marketplace.publish.shareToFeedHint') : feedBlockedReason"
-            />
-            <UTextarea
-              v-if="canShareToFeed && shareToFeed"
-              v-model="body"
-              :rows="2"
-              autoresize
-              size="sm"
-              :placeholder="t('marketplace.publish.bodyPlaceholder')"
-            />
+          <div
+            class="flex flex-col gap-2 rounded-lg border p-2.5"
+            :class="canShareToFeed && shareToFeed
+              ? 'border-primary/30 bg-primary/5'
+              : 'border-default'"
+          >
+            <div class="flex items-start gap-2">
+              <UIcon
+                name="i-lucide-megaphone"
+                class="mt-0.5 size-4 shrink-0"
+                :class="canShareToFeed && shareToFeed ? 'text-primary' : 'text-muted'"
+              />
+              <div class="min-w-0 flex-1">
+                <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.publish.shareToFeed') }}</p>
+                <p class="text-[11px] leading-4 text-muted">
+                  {{ canShareToFeed ? t('marketplace.publish.shareToFeedHint') : feedBlockedReason }}
+                </p>
+              </div>
+              <USwitch
+                v-model="shareToFeed"
+                size="sm"
+                class="mt-0.5 shrink-0"
+                :disabled="!canShareToFeed || !canToggleFeed"
+                :aria-label="t('marketplace.publish.shareToFeed')"
+              />
+            </div>
+            <template v-if="canShareToFeed && shareToFeed">
+              <UDropdownMenu :items="feedVisibilityItems" :content="{ align: 'start' }">
+                <UButton
+                  :icon="POST_VISIBILITY_ICONS[feedVisibility]"
+                  :label="t(`community.visibility.${feedVisibility}`)"
+                  color="neutral"
+                  variant="soft"
+                  size="xs"
+                  trailing-icon="i-lucide-chevron-down"
+                  class="self-start"
+                  :aria-label="t('community.visibility.pickerLabel')"
+                />
+              </UDropdownMenu>
+              <UTextarea
+                v-model="body"
+                :rows="2"
+                autoresize
+                size="sm"
+                :placeholder="t('marketplace.publish.bodyPlaceholder')"
+              />
+            </template>
           </div>
         </section>
 

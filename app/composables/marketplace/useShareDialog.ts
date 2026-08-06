@@ -8,6 +8,7 @@
 
 import type { AssetMedia, AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetPublishScope } from '~/types/profileFeed'
+import type { PostVisibility } from '~/utils/community/postVisibility'
 
 /** What the share dialog emits — the same shape whatever is being shared. */
 export interface ShareMeta {
@@ -17,7 +18,11 @@ export interface ShareMeta {
   subcategory: string
   tags: string[]
   body: string
+  /** List it on the Marketplace shelf. Off → unlisted; still installable from a feed post. */
+  listInMarketplace: boolean
   shareToFeed: boolean
+  /** Audience for the feed announcement when shareToFeed is on. */
+  feedVisibility: PostVisibility
   /** 0 lists it free. */
   priceUsdc: number
   /** Empty on a free listing. */
