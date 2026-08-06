@@ -3,6 +3,8 @@
 // Saves to IndexedDB, switches to private mode, and closes — no full Settings trip.
 const open = defineModel<boolean>('open', { default: false })
 
+const emit = defineEmits<{ saved: [] }>()
+
 const { apiKey, hasKey, setKey, setMode, validateKey } = useApiKey()
 
 const keyDraft = ref('')
@@ -34,6 +36,7 @@ async function save() {
     setMode('private')
     keyDraft.value = trimmed
     open.value = false
+    emit('saved')
   } catch (e) {
     // The seal can fail (IndexedDB closed by a private-window eviction, a device
     // vault that won't unlock). Staying open and not claiming private mode was

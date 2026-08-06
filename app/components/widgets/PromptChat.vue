@@ -911,7 +911,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
               <WidgetsChatAuthorBadge v-if="multiAuthor && m.author" :author="m.author" />
 
               <!-- Auth gate: platform mode without a session -->
-              <WidgetsAiGateBanner v-if="m.authRequired" class="w-full" />
+              <WidgetsAiGateBanner v-if="m.authRequired" class="w-full" @resolved="onRetry" />
 
               <!-- Friendly error card with a Retry affordance (transient failures) -->
               <div
