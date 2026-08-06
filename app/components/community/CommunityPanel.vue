@@ -14,13 +14,11 @@ import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
+import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
 
 type CommunityTab = 'discover' | 'you' | 'dao'
 
 const { communityOpen, communityActiveTab, communityUrlTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
-// The Widgets filter chip links out to the Marketplace panel (the browsable
-// widget catalogue) instead of filtering the feed in place.
-const { openMarketplace } = useMarketplacePanel()
 // DMs and notifications live in the floating dock popups now — old
 // ?tab=messages / ?tab=inbox deep links (and openCommunityTab callers) are
 // routed there.
@@ -94,6 +92,9 @@ onBeforeUnmount(() => {
 // server filter — selecting it resets the RPC filter to 'all'. Declared before
 // the deep-link reader below so a shared/returned URL can restore them.
 const view = ref<FeedView>('explore')
+/** Multi-select content kinds; empty = show every post. */
+const contentKinds = ref<ContentKindFilter[]>([])
+const filteredItems = computed(() => filterByContentKinds(feed.items.value, contentKinds.value))
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
@@ -110,7 +111,13 @@ const exploreFocus = ref<string | null>(null)
 const route = useRoute()
 const router = useRouter()
 const URL_TABS: readonly CommunityTab[] = ['discover', 'you', 'dao']
-const URL_VIEWS: readonly FeedView[] = ['explore', 'all', 'image', 'video', 'widget', 'reels']
+const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
+// Legacy exclusive-filter deep links land on the mosaic with that kind selected.
+const LEGACY_VIEW_KINDS: Record<string, ContentKindFilter> = {
+  image: 'image',
+  video: 'video',
+  widget: 'widget'
+}
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
 // the following scope of the Discover feed under the same `tab` param. 'people'
@@ -150,7 +157,13 @@ if (import.meta.client && linkedCommunity.value !== null) {
   communityOpen.value = true
   applyRequestedTab(linkedCommunity.value)
   const requestedView = String(route.query.view ?? '')
-  if ((URL_VIEWS as readonly string[]).includes(requestedView)) view.value = requestedView as FeedView
+  if ((URL_VIEWS as readonly string[]).includes(requestedView)) {
+    view.value = requestedView as FeedView
+  } else if (requestedView === 'all' || requestedView in LEGACY_VIEW_KINDS) {
+    view.value = 'explore'
+    const kind = LEGACY_VIEW_KINDS[requestedView]
+    if (kind) contentKinds.value = [kind]
+  }
   const requestedPost = String(route.query.post ?? '')
   if (requestedPost && view.value === 'explore') exploreFocus.value = requestedPost
 }
@@ -242,9 +255,9 @@ const emptyText = computed(() => {
   }
   if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
-  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
-  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
+  if (contentKinds.value.length && !filteredItems.value.length && feed.items.value.length) {
+    return t('community.filters.emptyKinds')
+  }
   return t('community.feed.emptyDiscover')
 })
 
@@ -256,11 +269,12 @@ function onFriendTagChange(next: string | null) {
 function onFilterChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
-  if (next === 'explore' || next === 'reels') {
-    if (feed.filter.value !== 'all') void feed.setFilter('all')
-    return
-  }
-  void feed.setFilter(next)
+  if (feed.filter.value !== 'all') void feed.setFilter('all')
+}
+
+function onContentKindsChange(next: ContentKindFilter[]) {
+  contentKinds.value = next
+  exploreFocus.value = null
 }
 
 const exploreActive = computed(() => view.value === 'explore')
@@ -294,12 +308,8 @@ watch(
       feed.stopRealtime()
       return
     }
-    // Keep the active content view's server filter across reloads (scope
-    // switches, URL-restored views) — loadInitial defaults it back to 'all'.
-    void feed.loadInitial(
-      currentScope as FeedMode,
-      view.value === 'explore' || view.value === 'reels' ? 'all' : view.value
-    )
+    // Discover views filter client-side; the RPC always loads the unfiltered feed.
+    void feed.loadInitial(currentScope as FeedMode, 'all')
     feed.startRealtime()
   },
   { immediate: true }
@@ -469,15 +479,15 @@ watch(
           />
           <CommunityFeedFilters
             :model-value="view"
-            widgets-link-out
+            :kinds="contentKinds"
             @update:model-value="onFilterChange"
-            @open-widgets="openMarketplace()"
+            @update:kinds="onContentKindsChange"
           />
           <div class="relative min-h-0 flex-1">
             <CommunityExploreGrid
               v-if="exploreActive"
               v-model:focused="exploreFocus"
-              :items="feed.items.value"
+              :items="filteredItems"
               :loading="feed.loading.value"
               :loading-more="feed.loadingMore.value"
               :done="feed.done.value"
@@ -487,7 +497,7 @@ watch(
             />
             <CommunityExploreReelsView
               v-else-if="reelsActive"
-              :items="feed.items.value"
+              :items="filteredItems"
               :loading="feed.loading.value"
               :loading-more="feed.loadingMore.value"
               :done="feed.done.value"
@@ -499,7 +509,7 @@ watch(
             />
             <CommunityFeed
               v-else
-              :items="feed.items.value"
+              :items="filteredItems"
               :loading="feed.loading.value"
               :loading-more="feed.loadingMore.value"
               :done="feed.done.value"

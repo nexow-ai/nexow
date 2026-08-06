@@ -21,13 +21,13 @@ export type FeedMode = 'discover' | 'friends' | 'following' | 'marketplace'
 /** The user-facing scope pill on the Discover feed (marketplace is not a scope). */
 export type FeedScope = Exclude<FeedMode, 'marketplace'>
 
-/** Post-type filter for Discover / Following (Marketplace is widget-only). */
+/** Legacy server post-type filter (Marketplace still forces widget). Content
+ *  kind filtering in Discover is client-side via ContentKindFilter chips. */
 export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
 
-/** What the filter bar selects: the server-backed filters plus the two
- *  client-side Discover views over the unfiltered feed — the mosaic
- *  ('explore') and the one-post-at-a-time swipe viewer ('reels'). */
-export type FeedView = FeedFilter | 'explore' | 'reels'
+/** Discover surface: the mosaic ('explore') or the one-post-at-a-time swipe
+ *  viewer ('reels'). Content-kind chips filter whichever view is active. */
+export type FeedView = 'explore' | 'reels'
 
 const PAGE_SIZE = 20
 

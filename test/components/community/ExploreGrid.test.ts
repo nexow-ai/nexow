@@ -105,9 +105,9 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.findAll('a[href^="/p/"]')).toHaveLength(0)
   })
 
-  it('applies stored spans and the woven-in small/middle/big rhythm', async () => {
+  it('applies stored spans and the woven-in mixed rhythm', async () => {
     useExploreTileSpans().setSpan('a', { x: 2, y: 1 })
-    const items = Array.from({ length: 12 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))
+    const items = Array.from({ length: 16 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
     })
@@ -115,15 +115,36 @@ describe('CommunityExploreGrid', () => {
     // Stored span wins for post 'a'.
     expect(tiles[0]!.classes()).toContain('col-span-2')
     expect(tiles[0]!.classes()).not.toContain('row-span-2')
-    // Unsized tiles keep the default rhythm's square sizes: middle (2×2)…
-    expect(tiles[3]!.classes()).toContain('col-span-2')
+    // Default rhythm mixes rectangles: index 2 is 2×1, index 3 is 1×2…
+    expect(tiles[2]!.classes()).toContain('col-span-2')
+    expect(tiles[2]!.classes()).not.toContain('row-span-2')
     expect(tiles[3]!.classes()).toContain('row-span-2')
-    // …and an occasional big (3×3) feature tile.
-    expect(tiles[11]!.classes()).toContain('col-span-3')
-    expect(tiles[11]!.classes()).toContain('row-span-3')
+    expect(tiles[3]!.classes()).not.toContain('col-span-2')
+    // …and an occasional big (3×3) feature tile (index 15).
+    expect(tiles[15]!.classes()).toContain('col-span-3')
+    expect(tiles[15]!.classes()).toContain('row-span-3')
     // Most tiles stay small (1×1).
     expect(tiles[1]!.classes()).not.toContain('col-span-2')
     expect(tiles[1]!.classes()).not.toContain('col-span-3')
+  })
+
+  it('sizes quote text by length and truncates with an ellipsis', async () => {
+    const short = item('s', { body: 'Hi' })
+    const long = item('l', { body: 'word '.repeat(80).trim() })
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: {
+        items: [short, long],
+        loading: false,
+        loadingMore: false,
+        done: true,
+        emptyText: 'empty'
+      }
+    })
+    const shortP = wrapper.find('a[href="/p/s"] p.font-medium')
+    const longP = wrapper.find('a[href="/p/l"] p.font-medium')
+    expect(shortP.classes().some((c) => c.startsWith('text-2xl'))).toBe(true)
+    expect(longP.text().endsWith('…')).toBe(true)
+    expect(longP.classes().some((c) => c.startsWith('text-xs') || c.startsWith('text-sm'))).toBe(true)
   })
 
   it('renders a resize grip per tile that never triggers the tile link', async () => {

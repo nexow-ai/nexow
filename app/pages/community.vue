@@ -10,6 +10,7 @@ import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/com
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
+import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -35,6 +36,15 @@ const searchActive = computed(() => search.active.value)
 // panel); anonymous browsing is Discover-only.
 const scope = ref<FeedScope>('discover')
 
+// Explore / Reels are client-side views over the unfiltered feed. Content-kind
+// chips filter whichever view is active. Reels deep-links via ?view=reels.
+const route = useRoute()
+const view = ref<FeedView>(route.query.view === 'reels' ? 'reels' : 'explore')
+const contentKinds = ref<ContentKindFilter[]>([])
+const filteredItems = computed(() => filterByContentKinds(feed.items.value, contentKinds.value))
+// Post open in the Explore big modal (null = closed).
+const exploreFocus = ref<string | null>(null)
+
 const emptyText = computed(() => {
   if (view.value === 'reels') return t('community.explore.reelsEmpty')
   if (searchActive.value) return t('community.search.empty')
@@ -45,20 +55,11 @@ const emptyText = computed(() => {
   }
   if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
-  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
-  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
+  if (contentKinds.value.length && !filteredItems.value.length && feed.items.value.length) {
+    return t('community.filters.emptyKinds')
+  }
   return t('community.feed.emptyDiscover')
 })
-
-// Explore is a client-side view (mosaic over the unfiltered feed), not a
-// server filter — selecting it resets the RPC filter to 'all'. Reels is the
-// same idea, so it's the only other view worth a deep link here (the Feed
-// Discover page's "Reels" pill lands here via ?view=reels).
-const route = useRoute()
-const view = ref<FeedView>(route.query.view === 'reels' ? 'reels' : 'explore')
-// Post open in the Explore big modal (null = closed).
-const exploreFocus = ref<string | null>(null)
 
 function onFriendTagChange(next: string | null) {
   exploreFocus.value = null
@@ -68,11 +69,12 @@ function onFriendTagChange(next: string | null) {
 function onFilterChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
-  if (next === 'explore' || next === 'reels') {
-    if (feed.filter.value !== 'all') void feed.setFilter('all')
-    return
-  }
-  void feed.setFilter(next)
+  if (feed.filter.value !== 'all') void feed.setFilter('all')
+}
+
+function onContentKindsChange(next: ContentKindFilter[]) {
+  contentKinds.value = next
+  exploreFocus.value = null
 }
 
 const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
@@ -126,7 +128,7 @@ watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => 
     scope.value = 'discover'
     return
   }
-  void feed.loadInitial(currentScope, feed.filter.value)
+  void feed.loadInitial(currentScope, 'all')
 })
 
 // Switching scope reloads the feed — close an open Explore post modal so it
@@ -153,7 +155,7 @@ useHead(() => ({
     <CommunityExploreReelsView
       v-if="reelsActive"
       class="min-h-0 flex-1"
-      :items="feed.items.value"
+      :items="filteredItems"
       :loading="feed.loading.value"
       :loading-more="feed.loadingMore.value"
       :done="feed.done.value"
@@ -245,13 +247,15 @@ useHead(() => ({
           <CommunityFeedFilters
             v-if="!searchActive"
             :model-value="view"
+            :kinds="contentKinds"
             @update:model-value="onFilterChange"
+            @update:kinds="onContentKindsChange"
           />
         </div>
         <CommunityExploreGrid
           v-if="exploreActive"
           v-model:focused="exploreFocus"
-          :items="feed.items.value"
+          :items="filteredItems"
           :loading="feed.loading.value"
           :loading-more="feed.loadingMore.value"
           :done="feed.done.value"
@@ -270,7 +274,7 @@ useHead(() => ({
         />
         <CommunityFeed
           v-else
-          :items="feed.items.value"
+          :items="filteredItems"
           :loading="feed.loading.value"
           :loading-more="feed.loadingMore.value"
           :done="feed.done.value"

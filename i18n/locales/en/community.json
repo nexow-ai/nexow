@@ -219,7 +219,12 @@
       "images": "Images",
       "videos": "Videos",
       "widgets": "Widgets",
-      "reels": "Reels"
+      "bots": "Bots",
+      "agents": "Agents",
+      "reels": "Reels",
+      "views": "Discover views",
+      "contentKinds": "Content filters",
+      "emptyKinds": "Nothing matches these filters."
     },
     "explore": {
       "resizeTile": "Resize tile",

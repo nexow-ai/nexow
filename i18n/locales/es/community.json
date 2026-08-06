@@ -219,7 +219,12 @@
       "images": "Imágenes",
       "videos": "Vídeos",
       "widgets": "Widgets",
-      "reels": "Reels"
+      "bots": "Bots",
+      "agents": "Agentes",
+      "reels": "Reels",
+      "views": "Vistas de descubrir",
+      "contentKinds": "Filtros de contenido",
+      "emptyKinds": "Nada coincide con estos filtros."
     },
     "explore": {
       "resizeTile": "Cambiar tamaño",
