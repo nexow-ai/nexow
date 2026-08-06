@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport'
 
 export interface RateRule {
   limit: number
@@ -57,7 +57,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // event reports. All user-initiated and infrequent, so an auth-like budget. The
   // recovery-code endpoints are guarded twice — this per-IP budget plus their own
   // per-ACCOUNT attempt limit, which is the one that matters against guessing.
-  security: { limit: 30, windowMs: 60_000 }
+  security: { limit: 30, windowMs: 60_000 },
+  // "Report this build" from widget chat — user-initiated and infrequent, same
+  // shape as the community report budget. The DB-side rate guard (0125, reused
+  // from 0043) backstops this per-account at 5/min, 30/hour.
+  buildReport: { limit: 10, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -90,7 +94,11 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   device: 8 * 1024,
   // A policy patch (a couple of booleans + up to 24 two-letter country codes), a
   // recovery code, or an event kind — all tiny.
-  security: 8 * 1024
+  security: 8 * 1024,
+  // A build report's message is tiny, but the optional debug payload carries a
+  // whole version's prompt + generated code plus recent runtime logs — give it
+  // headroom similar to codegen's previousCode, without codegen's 3MB ceiling.
+  buildReport: 512 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -143,7 +151,15 @@ export const FIELD_CAPS = {
   // (useWidgetChatAttachments); these are the server's own copy of that contract.
   messageBlocks: 8, // content blocks in one turn (media + the built text)
   attachmentBase64: 1_600_000, // one encoded file
-  attachmentsBase64Total: 2_200_000 // all media in one request
+  attachmentsBase64Total: 2_200_000, // all media in one request
+  // "Report this build" (widget chat). The message mirrors the DB check
+  // constraint (0125); debug.prompt/debug.code reuse the `prompt`/`code` caps
+  // above — a build report's version is the same shape as a codegen turn's.
+  reportMessage: 4_000,
+  reportResponse: 20_000, // debug.response — the assistant's visible reply text
+  reportThinking: 20_000, // debug.thinking — persisted reasoning summary
+  reportLogs: 200, // debug.logs — recent runtime log lines
+  reportLogMessage: 2_000 // one log line's message
 } as const
 
 /** Map a request path to the scope it falls under, or null if it isn't guarded.
@@ -152,6 +168,10 @@ export const FIELD_CAPS = {
 export function guardScope(path: string): GuardScope | null {
   const p = path.split('?')[0] ?? path
   if (p.startsWith('/api/widgets/title')) return 'title'
+  // "Report this build" spends no AI tokens (no operator key involved) — carve it
+  // out of the generic /api/widgets/ codegen scope before that catch-all below,
+  // same as title.
+  if (p.startsWith('/api/widgets/report')) return 'buildReport'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   // Bot codegen spends the operator key, so it shares the codegen scope (and its
   // platform-mode off-switch); the run path is its own lighter scope. Match the
@@ -351,6 +371,33 @@ export function validateReportBody(body: unknown): Violation | null {
     capString('version', b.version, FIELD_CAPS.reportVersion),
     capString('diagnostics', b.diagnostics, FIELD_CAPS.reportDiagnostics)
   ]
+  return checks.find((c): c is Violation => c !== null) ?? null
+}
+
+/** Validate a POST /api/widgets/report body ("Report this build" from widget
+ *  chat). Required-ness of widgetId/message is enforced by the route; this only
+ *  bounds the size of every field, including the optional debug payload (a
+ *  version's prompt + generated code, the reply text/reasoning, and recent
+ *  runtime log lines) so an opted-in report can't smuggle an arbitrarily large
+ *  write past the scope's body-byte cap. */
+export function validateWidgetReportBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const debug = asRecord(b.debug)
+  const checks: (Violation | null)[] = [
+    capString('widgetId', b.widgetId, 128),
+    capString('messageId', b.messageId, 128),
+    capString('turnId', b.turnId, 128),
+    capString('versionId', b.versionId, 128),
+    capString('message', b.message, FIELD_CAPS.reportMessage),
+    capString('debug.prompt', debug.prompt, FIELD_CAPS.prompt),
+    capString('debug.code', debug.code, FIELD_CAPS.code),
+    capString('debug.response', debug.response, FIELD_CAPS.reportResponse),
+    capString('debug.thinking', debug.thinking, FIELD_CAPS.reportThinking),
+    capArray('debug.logs', debug.logs, FIELD_CAPS.reportLogs)
+  ]
+  if (Array.isArray(debug.logs)) {
+    for (const l of debug.logs) checks.push(capString('debug.logs.message', asRecord(l).message, FIELD_CAPS.reportLogMessage))
+  }
   return checks.find((c): c is Violation => c !== null) ?? null
 }
 

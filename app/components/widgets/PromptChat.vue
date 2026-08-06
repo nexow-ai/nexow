@@ -853,6 +853,23 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
   return [actions]
 })
+
+// "Report this build" modal target. The version (for its prompt + code) is
+// resolved from `history` by the message's versionId — the same lookup
+// resolveAssistantUsage already does — rather than carried on the message
+// itself, since code lives on the version, not the chat turn.
+const reportModalOpen = ref(false)
+const reportTarget = ref<WidgetChatMessage | null>(null)
+
+const reportTargetVersion = computed(() => {
+  const id = reportTarget.value?.versionId
+  return id ? history.value.find((v) => v.id === id) ?? null : null
+})
+
+function openReportModal(m: WidgetChatMessage) {
+  reportTarget.value = m
+  reportModalOpen.value = true
+}
 </script>
 
 <template>
@@ -1059,14 +1076,27 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 </button>
               </div>
 
-              <!-- What this reply cost: wall-clock + tokens -->
-              <p
-                v-if="turnMetaById[m.id]"
-                class="inline-flex items-center gap-1 pl-1 text-[10px] tabular-nums text-dimmed"
-              >
-                <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
-                {{ turnMetaById[m.id] }}
-              </p>
+              <!-- What this reply cost (wall-clock + tokens), plus a way to flag
+                   this build as broken. Shown once the turn has settled — never
+                   while a reply is still streaming, and never on the sign-in
+                   gate (there's no build yet to report). -->
+              <div v-if="!m.pending && !m.authRequired" class="flex items-center gap-2 pl-1">
+                <p
+                  v-if="turnMetaById[m.id]"
+                  class="inline-flex items-center gap-1 text-[10px] tabular-nums text-dimmed"
+                >
+                  <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
+                  {{ turnMetaById[m.id] }}
+                </p>
+                <button
+                  type="button"
+                  class="report-build-btn"
+                  @click="openReportModal(m)"
+                >
+                  <UIcon name="i-lucide-flag" class="size-3" />
+                  {{ t('widget.chat.report.button') }}
+                </button>
+              </div>
 
               <!-- Quick-reply options: the answers to the question just asked.
                    selectedOption is persisted so the pick stays checked in history. -->
@@ -1101,14 +1131,17 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
             />
           </div>
           <div
-            class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default bg-default/40 focus-within:border-primary/60"
+            class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default focus-within:border-primary/60"
             :class="{ 'composer-box--anim': !composerResizing, 'composer-box--building': busy }"
             :style="{ height: `${effectiveComposerHeight}px`, '--composer-toolbar-h': `${toolbarHeight}px` }"
           >
+            <!-- Fill on a clipped child: bg on the bordered node paints square
+                 ears past the radius under the widget shell's backdrop-blur. -->
+            <div class="pointer-events-none absolute inset-0 bg-default/40" aria-hidden="true" />
             <CommonPlaceholdersAndVanishInput
               ref="composer"
               :model-value="draft"
-              class="composer-input"
+              class="composer-input relative"
               @update:model-value="setDraft"
               :class="{ 'composer-input--folded': busy }"
               :placeholders="busy ? [] : widgetChatPlaceholders"
@@ -1361,6 +1394,18 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
         </div>
       </template>
     </UiContextMenu>
+
+    <WidgetsReportBuildModal
+      v-model:open="reportModalOpen"
+      :widget-id="widgetId"
+      :message-id="reportTarget?.id ?? null"
+      :turn-id="reportTarget?.turnId ?? null"
+      :version-id="reportTarget?.versionId ?? null"
+      :prompt="reportTargetVersion?.prompt ?? null"
+      :code="reportTargetVersion?.code ?? null"
+      :response="reportTarget?.content ?? null"
+      :thinking="reportTarget?.thinking ?? null"
+    />
   </div>
 </template>
 
@@ -1548,6 +1593,25 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   cursor: default;
 }
 
+/* "Report this build" — quiet by default; only reads as a warning affordance on
+   hover, since it's the one action here that flags something as broken. */
+.report-build-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.report-build-btn:hover {
+  color: var(--ui-error);
+}
+
 /* Git-style "Widget updated" chip button */
 .version-chip {
   display: inline-flex;
@@ -1623,7 +1687,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
 /* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3)
    — insets must scale with them or the text, toggles and send button sink
-   into the curves. Current values are the floor. */
+   into the curves. Current values are the floor. The shell clips; keep the
+   textarea square so a second radius can't fight the overflow mask. */
 /* The bottom inset tracks the toolbar's measured height (--composer-toolbar-h),
    because a wrapped row of context chips makes it taller than the button row
    alone — a fixed inset would let the text slide under the chips. */
@@ -1631,7 +1696,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   height: 100%;
   min-height: 100%;
   border: none;
-  border-radius: var(--radius-xl);
+  border-radius: 0;
   background: transparent;
   padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2))
     max(3.25rem, calc(var(--composer-toolbar-h, 3.25rem) + 0.5rem));
@@ -1651,8 +1716,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   pointer-events: none;
   padding-inline: max(0.625rem, calc(var(--ui-radius) * 1.05));
   padding-bottom: max(0.5rem, calc(var(--ui-radius) * 0.75));
-  border-bottom-left-radius: var(--radius-xl);
-  border-bottom-right-radius: var(--radius-xl);
+  /* Parent overflow clips the fill; no bottom radius here — a second curve
+     on an opaque foot was reading as square ears outside the green border. */
   background: linear-gradient(
     to top,
     color-mix(in oklch, var(--ui-bg) 92%, transparent) 55%,

@@ -710,6 +710,48 @@ export interface Database {
         }
         Relationships: []
       }
+      widget_build_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          widget_id: string
+          message_id: string | null
+          turn_id: string | null
+          version_id: string | null
+          message: string
+          include_debug: boolean
+          debug_payload: Json | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          widget_id: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string | null
+          message: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          widget_id?: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string | null
+          message?: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       bots: {
         Row: {
           id: string
