@@ -9,6 +9,17 @@
 import type { WidgetDataApi } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 
+/** The person currently viewing/running a widget — sourced from the host's own
+ *  auth session, never something widget code can set. Absent fields are null
+ *  rather than omitted, so widget code can rely on the shape without a guard on
+ *  each property (only on ctx.user itself, which is null when signed out). */
+export interface WidgetUser {
+  id: string
+  username: string | null
+  name: string | null
+  avatarUrl: string | null
+}
+
 /** The context object passed to a widget's exported `render` function. */
 export interface RenderCtx {
   mount: HTMLElement
@@ -59,6 +70,17 @@ export interface RenderCtx {
   emit: (topic: string, payload?: unknown) => void
   /** Subscribe to events delivered from a linked widget. Returns an unsubscribe. */
   on: (topic: string, handler: (payload: unknown) => void) => () => void
+  /** Build a safe, CSP-allowed URL for an external image, so `<img src="...">` (or a
+   *  CSS background-image / canvas drawImage) actually loads. A raw
+   *  `<img src="https://some-external-host/...">` is BLOCKED by the sandbox CSP and
+   *  renders broken — always wrap an external image URL through this before using
+   *  it as a src. Synchronous: it just builds a URL, no network round trip here. */
+  image: (url: string) => string
+  /** The person currently viewing/running THIS widget — not necessarily its
+   *  author. For a published widget someone else installed, this is that
+   *  installer's identity. null when nobody is signed in (a public preview on a
+   *  community/profile page reachable while signed out). Always guard for null. */
+  user: WidgetUser | null
 }
 
 export type WidgetModule = {
@@ -94,7 +116,9 @@ export function hash(s: string): string {
 // Bump when the static sandbox document changes in a way that should rebuild
 // already-mounted iframes during HMR or long-lived sessions.
 // v4: CSP resource directives narrowed from wildcard https to ASSET_ORIGINS.
-export const SANDBOX_VERSION = 'sandbox-v4'
+// v5: added ctx.image()/ctx.user, and the app's own origin to img-src for the
+// image proxy behind ctx.image().
+export const SANDBOX_VERSION = 'sandbox-v5'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -337,6 +361,11 @@ let currentTheme = {}; let themeCbs = [];
 // off-screen — see the host bridge's resumeData() and ctx.onResume.
 let resumeCbs = [];
 function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); }
+// The host's own origin, seeded from the init message. Static for the iframe's
+// whole lifetime (does not change on a code regeneration), so it lives outside
+// boot() rather than being re-threaded through it every time.
+let appOrigin = '';
+function ctxImage(url){ return appOrigin + '/api/connections/image?u=' + encodeURIComponent(url == null ? '' : String(url)); }
 function hasWidgetExport(body){ return /export\\s+(?:async\\s+)?function\\s+render\\b|export\\s+(?:const|let|var)\\s+render\\b|export\\s*\\{[^}]*\\brender\\b[^}]*\\}/.test(body); }
 function hasLinkExport(body){ return /export\\s+(?:async\\s+)?function\\s+connect\\b|export\\s+(?:const|let|var)\\s+connect\\b|export\\s*\\{[^}]*\\bconnect\\b[^}]*\\}/.test(body); }
 function hasRunnableExport(body, mode){ return mode === 'link' ? hasLinkExport(body) : hasWidgetExport(body); }
@@ -364,7 +393,7 @@ function cleanModuleCode(raw, mode){
   }
   return code;
 }
-async function boot(code, theme, mode, state){
+async function boot(code, theme, mode, state, user){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
   themeCbs = []; resumeCbs = []; setTheme(theme);
@@ -388,14 +417,14 @@ async function boot(code, theme, mode, state){
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
       const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn) };
+      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, user: (user && typeof user === 'object') ? user : null };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
 }
 window.addEventListener('message', (e) => {
   const m = e.data; if(!m || m.__nexow !== true) return;
-  if (m.type === 'init') boot(m.code, m.theme, m.mode, m.state);
+  if (m.type === 'init') { appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''; boot(m.code, m.theme, m.mode, m.state, m.user); }
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
@@ -431,10 +460,13 @@ parent.postMessage({ __nexow:true, type:'ready' }, '*');
 let _appSrcdoc: string | null = null
 
 /**
- * The sandbox document with the app's own Supabase storage origin allowed in
- * img-src — this is what lets a dropped-image widget (imageWidgetCode) actually
- * display the file it just uploaded to our storage. Falls back to the static
- * SANDBOX_SRCDOC when runtime config isn't reachable (unit tests).
+ * The sandbox document with the app's own origin(s) allowed in img-src:
+ * - the Supabase storage origin, so a dropped-image widget (imageWidgetCode) can
+ *   display the file it just uploaded there;
+ * - the app's own origin, so ctx.image(url) — which routes an external image
+ *   through /api/connections/image on THIS origin — actually loads. window is
+ *   guarded because this module is also imported by unit tests with no DOM.
+ * Falls back to the static SANDBOX_SRCDOC when neither is reachable.
  */
 export function sandboxSrcdoc(): string {
   if (_appSrcdoc) return _appSrcdoc
@@ -442,9 +474,12 @@ export function sandboxSrcdoc(): string {
   try {
     // Lazy + guarded: this module is imported by unit tests with no Nuxt app.
     const url = (useRuntimeConfig().public as { supabase?: { url?: string } }).supabase?.url
-    if (typeof url === 'string' && url) extra = ` ${new URL(url).origin}`
+    if (typeof url === 'string' && url) extra += ` ${new URL(url).origin}`
   } catch {
     // Outside a Nuxt app context — the static doc is the right answer there.
+  }
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    extra += ` ${window.location.origin}`
   }
   _appSrcdoc = extra ? SANDBOX_SRCDOC.replace(SANDBOX_CSP, sandboxCsp(extra)) : SANDBOX_SRCDOC
   return _appSrcdoc
