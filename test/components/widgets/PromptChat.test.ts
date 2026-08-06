@@ -114,7 +114,15 @@ const stubs = {
       <button class="rail-jump" @click="$emit('jump', history[0].id)" />
     </div>`
   },
-  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
+  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
+  // The real modal touches IndexedDB (getVersionLogs) the moment it opens — stubbed
+  // here to a findable marker so this suite can assert what the host feeds it
+  // without a fake IDB. Tested on its own in ReportBuildModal.test.ts.
+  WidgetsReportBuildModal: {
+    name: 'WidgetsReportBuildModal',
+    props: ['open', 'widgetId', 'messageId', 'turnId', 'versionId', 'prompt', 'code', 'response', 'thinking'],
+    template: '<div class="report-build-modal-stub" />'
+  }
 }
 
 beforeEach(() => {
@@ -369,6 +377,102 @@ describe('WidgetsPromptChat', () => {
     const wrapper = await mount()
     expect(wrapper.text()).not.toContain('3.2s')
   })
+
+  // ---- "Report this build" ------------------------------------------------
+  describe('report build button', () => {
+    function reportModal(wrapper: Awaited<ReturnType<typeof mount>>) {
+      return wrapper.findComponent({ name: 'WidgetsReportBuildModal' })
+    }
+
+    it('shows a Report button under every settled assistant turn', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'done' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(true)
+    })
+
+    it('hides the Report button while a reply is still streaming', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'streaming…', pending: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(false)
+    })
+
+    it('hides the Report button on the sign-in gate — there is no build yet to report', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: '', error: true, authRequired: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(false)
+    })
+
+    it('still offers Report on a retryable error card — that is exactly when a user wants to flag it', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Failed to fetch', error: true, retryable: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(true)
+    })
+
+    it('opens the modal with this turn\'s ids and the built version\'s prompt/code', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'built it',
+          thinking: 'reasoned about it',
+          turnId: 't1',
+          builtVersion: true,
+          versionId: 'v1'
+        }
+      ]
+      history.value = [{ id: 'v1', prompt: 'chart', code: 'export default {}', createdAt: 1 }]
+      const wrapper = await mount()
+
+      const modal = reportModal(wrapper)
+      expect(modal.props('open')).toBe(false)
+
+      await wrapper.find('button.report-build-btn').trigger('click')
+
+      expect(modal.props()).toMatchObject({
+        open: true,
+        widgetId: 'w1',
+        messageId: 'a1',
+        turnId: 't1',
+        versionId: 'v1',
+        prompt: 'chart',
+        code: 'export default {}',
+        response: 'built it',
+        thinking: 'reasoned about it'
+      })
+    })
+
+    it('opens the modal with null prompt/code when the turn built no version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Failed to fetch', error: true, retryable: true }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.report-build-btn').trigger('click')
+
+      expect(reportModal(wrapper).props()).toMatchObject({
+        open: true,
+        versionId: null,
+        prompt: null,
+        code: null,
+        response: 'Failed to fetch'
+      })
+    })
+  })
+
   // ---- The composer while a turn runs ------------------------------------
   // It used to fold away to the bare Stop row, hiding the build. It now GROWS
   // into the live code stage instead; these lock in the direction of travel.
