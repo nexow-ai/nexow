@@ -88,6 +88,12 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('video: ctxVideo')
   })
 
+  it('wires ctx.map to a {z}/{x}/{y} tile URL template on the same-origin tile proxy', () => {
+    expect(SANDBOX_SRCDOC).toContain("function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style='")
+    expect(SANDBOX_SRCDOC).toContain('tileUrl: ctxMapTileUrl')
+    expect(SANDBOX_SRCDOC).toMatch(/image: ctxImage, video: ctxVideo, map,/)
+  })
+
   it('allows media-src in the sandbox CSP, using the same origins as img-src', () => {
     const cspMatch = SANDBOX_SRCDOC.match(/content="([^"]*)"/)
     expect(cspMatch).not.toBeNull()

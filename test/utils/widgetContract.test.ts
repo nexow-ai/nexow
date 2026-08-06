@@ -44,6 +44,14 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('HLS/DASH')
   })
 
+  it('documents ctx.map, the Leaflet CDN path, and the icon/attribution gotchas', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.tileUrl(style)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/leaflet@1.9.4')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('L.Icon.Default.mergeOptions')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.attribution')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('leaflet-draw')
+  })
+
   it('recommends a charting library per chart type and forbids library-owned network calls', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('lightweight-charts')
     expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/chart.js')

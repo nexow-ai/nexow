@@ -280,6 +280,13 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
+    // Platform-held map tile provider key, behind the /api/maps/tile proxy (ctx.map
+    // in the widget sandbox). Override with NUXT_MAP_TILER_API_KEY or
+    // MAPTILER_API_KEY. Never exposed to the browser — see server/utils/mapTileAccess.
+    // When empty, the tile route fails closed (503) rather than silently serving
+    // unauthenticated (and likely rate-limited to nothing) requests.
+    mapTilerApiKey: '',
+    mapTilerStyle: 'streets-v2',
     // Stripe (prepaid credits / plan subscriptions). Server-only. On Workers set these
     // via `wrangler secret put STRIPE_SECRET_KEY` etc. (raw names, read by
     // server/utils/billing/stripe.ts); these NUXT_STRIPE_* runtimeConfig keys are the

@@ -100,6 +100,24 @@ export interface RenderCtx {
    *  + `getImageData()` work without a tainted-canvas error — set
    *  `video.crossOrigin = 'anonymous'` before setting `src` to read pixels. */
   video: (url: string) => string
+  /** In-widget raster maps (Leaflet or similar), with your own drawing layers —
+   *  markers, polygons, heatmaps — via that library's own APIs. Distinct from
+   *  ctx.embed.web(), which renders a full external map PAGE with no programmatic
+   *  access. Like ctx.image()/ctx.video(), this is always present — a deployment
+   *  with no map tile provider configured fails at the PER-TILE request (a broken
+   *  tile), not by making ctx.map itself absent; handle that the same way you would
+   *  any other empty/error data state. */
+  map: {
+    /** A tile URL TEMPLATE with literal `{z}`/`{x}`/`{y}` tokens — exactly what
+     *  `L.tileLayer(url, opts)` expects; Leaflet substitutes them per tile. Pass an
+     *  optional style id (see the MAPS section of your instructions for the
+     *  allowed list); omitting it uses the deployment default. Synchronous — it
+     *  just builds a URL string, no await needed. */
+    tileUrl: (style?: string) => string
+    /** Attribution text you MUST pass to the tile layer's `attribution` option —
+     *  required by the tile provider's terms, not optional polish. */
+    attribution: string
+  }
   /** The person currently viewing/running THIS widget — not necessarily its
    *  author. For a published widget someone else installed, this is that
    *  installer's identity. null when nobody is signed in (a public preview on a
@@ -162,7 +180,10 @@ export function hash(s: string): string {
 // (raw external img/video src, disallowed import(), a direct fetch()) previously
 // failed with nothing to see there, since it isn't a thrown 'error' or
 // 'unhandledrejection'.
-export const SANDBOX_VERSION = 'sandbox-v7'
+// v8: added ctx.map (tileUrl()/attribution) for an in-widget Leaflet map — no CSP
+// change needed, tiles load as plain <img> requests against the app's own origin,
+// already allowed in img-src for ctx.image().
+export const SANDBOX_VERSION = 'sandbox-v8'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -448,6 +469,14 @@ function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (
 let appOrigin = '';
 function ctxImage(url){ return appOrigin + '/api/connections/image?u=' + encodeURIComponent(url == null ? '' : String(url)); }
 function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeURIComponent(url == null ? '' : String(url)); }
+// A URL TEMPLATE (literal {z}/{x}/{y} tokens, not substituted here) — Leaflet's
+// L.tileLayer() does the per-tile substitution itself. The key never appears here:
+// it's attached server-side by /api/maps/tile.
+function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style=' + encodeURIComponent(style || 'streets-v2'); }
+var map = {
+  tileUrl: ctxMapTileUrl,
+  attribution: '© MapTiler © OpenStreetMap contributors'
+};
 function hasWidgetExport(body){ return /export\\s+(?:async\\s+)?function\\s+render\\b|export\\s+(?:const|let|var)\\s+render\\b|export\\s*\\{[^}]*\\brender\\b[^}]*\\}/.test(body); }
 function hasLinkExport(body){ return /export\\s+(?:async\\s+)?function\\s+connect\\b|export\\s+(?:const|let|var)\\s+connect\\b|export\\s*\\{[^}]*\\bconnect\\b[^}]*\\}/.test(body); }
 function hasRunnableExport(body, mode){ return mode === 'link' ? hasLinkExport(body) : hasWidgetExport(body); }
@@ -499,7 +528,7 @@ async function boot(code, theme, mode, state, user){
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
       const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, user: (user && typeof user === 'object') ? user : null, usage };
+      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, map, user: (user && typeof user === 'object') ? user : null, usage };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
