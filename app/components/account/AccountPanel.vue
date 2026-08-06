@@ -1,17 +1,30 @@
 <script setup lang="ts">
-// The account side panel shell: header + Profile / Reputation / Usage / Notices /
-// Packs / Plans tab bar and the active tab body (mirrors LibraryPanel). Security
-// lives in Settings.
+// The account side panel shell: header + Profile / Inbox / Reputation / Usage /
+// Notices / Packs / Plans tab bar and the active tab body (mirrors LibraryPanel).
+// Security lives in Settings.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
+import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
 
 const { accountOpen, accountTab, accountTabRequest } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
+
+// Inbox tab badge: answerable notifications or a pending connection request —
+// both read the shared singleton stores the dock already loads/subscribes.
+const notifications = useCommunityNotifications()
+const connectionRequests = useConnectionRequests()
+onMounted(() => { void connectionRequests.ensureLoaded() })
+const inboxBadge = computed(() =>
+  connectionRequests.incomingCount.value > 0
+  || notifications.items.value.some(
+    (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
+  )
+)
 
 // Messages (DMs + relations) moved to Community → Messages; its singletons are
 // wired by CommunityPanel now.
@@ -65,6 +78,7 @@ async function signOutBanked() {
 }
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-circle-user' },
+  { value: 'inbox', label: t('account.tabInbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value } },
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
@@ -143,6 +157,7 @@ const tabItems = computed(() => [
         :class="tab === 'profile' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
       >
         <AccountProfileTab v-if="tab === 'profile'" />
+        <AccountInboxTab v-else-if="tab === 'inbox'" />
         <AccountReputationTab v-else-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />

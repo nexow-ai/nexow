@@ -1,6 +1,6 @@
 // AccountProfileTab: the signed-out prompt, and the signed-in profile surface —
-// the public hero + public tab set, plus the owner-only tabs and the in-place
-// profile editor.
+// the public hero + public tab set, plus the in-place profile editor and board
+// creation. Owner-only surfaces (Inbox/Requests/Saved) live in Account → Inbox.
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { nextTick } from 'vue'
@@ -115,7 +115,7 @@ describe('AccountProfileTab', () => {
     expect(openAuthMock).toHaveBeenCalledWith('email')
   })
 
-  it('signed in: the public hero and the public tab set, plus the owner tabs', async () => {
+  it('signed in: the same public hero and public tab set the world sees, plus editing', async () => {
     signIn()
     const wrapper = await mountProfileTab()
 
@@ -124,14 +124,14 @@ describe('AccountProfileTab', () => {
     expect(wrapper.text()).toContain('@ada')
     expect(wrapper.text()).toContain('followers')
 
-    // The public tab set, in the public order…
+    // The public tab set, in the public order — nothing more, nothing less.
     for (const label of ['Posts', 'Widgets', 'Activity', 'Boards', 'Replies', 'Likes']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
-    // …then the owner surfaces that have no public equivalent. Badges live in
-    // Account → Reputation (and optionally pinned on the hero via Edit profile).
+    // Owner-only surfaces with no public equivalent moved to Account → Inbox;
+    // badges live in Account → Reputation (and optionally pinned via Edit profile).
     for (const label of ['Inbox', 'Requests', 'Saved']) {
-      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
     expect(wrapper.find('button[aria-label="Badges"]').exists()).toBe(false)
     // The merged-activity filter row is gone — Posts/Replies/Likes are tabs now.

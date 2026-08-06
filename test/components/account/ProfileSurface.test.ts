@@ -153,7 +153,7 @@ describe('AccountProfileSurface — a visitor', () => {
     // No boards and no shared dashboards in this snapshot → no empty tabs.
     expect(wrapper.find('button[aria-label="Boards"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Dashboards"]').exists()).toBe(false)
-    // Inbox / Requests / Saved are yours alone.
+    // Inbox / Requests / Saved moved to Account → Inbox — Profile never renders them.
     for (const label of ['Inbox', 'Requests', 'Saved']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
@@ -206,5 +206,21 @@ describe('AccountProfileSurface — the counts', () => {
     await new Promise((resolve) => setTimeout(resolve, 60))
     await nextTick()
     expect(counts()).toContain('4 followers')
+  })
+
+  it('offers the same public tab set on your own profile too — no Inbox/Requests/Saved here', async () => {
+    const wrapper = await mountSuspended(ProfileSurface, {
+      props: { username: 'ada', profile: PROFILE, own: true, variant: 'panel' as const }
+    })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Ada Lovelace'))
+
+    for (const label of ['Posts', 'Widgets', 'Activity', 'Replies', 'Likes']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
+    }
+    for (const label of ['Inbox', 'Requests', 'Saved']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
+    }
+    // The owner still gets to edit and add boards.
+    expect(wrapper.find('button[aria-label="Edit profile"]').exists()).toBe(true)
   })
 })

@@ -3,7 +3,7 @@
 // owns loading + realtime. Rows are actionable: like/comment/mention/reply open
 // the post (marking the row read on the way), follow opens the actor's profile
 // (in-panel peek on the dashboard), and a connection request opens Account →
-// Profile → Requests, where the note and the Accept/Decline buttons live. Each
+// Inbox → Requests, where the note and the Accept/Decline buttons live. Each
 // row deletes on hover; the header can mark-all-read or clear the whole inbox
 // (two-step confirm, no modal).
 import type { CommunityNotification } from '~/types/profileFeed'
@@ -19,7 +19,7 @@ const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
 const { openCommunityProfile } = useCommunity()
-const { openProfileSection } = useAccount()
+const { openInboxSection } = useAccount()
 const modalPostId = ref<string | null>(null)
 
 function actorName(n: CommunityNotification): string {
@@ -47,7 +47,7 @@ function iconFor(type: CommunityNotification['type']): string {
 function onRowClick(n: CommunityNotification) {
   void markOneRead(n)
   if (n.type === 'connection_request') {
-    openProfileSection('requests')
+    openInboxSection('requests')
     emit('close')
     return
   }

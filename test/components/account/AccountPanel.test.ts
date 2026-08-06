@@ -53,6 +53,23 @@ describe('AccountPanel', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('No AI usage yet'))
   })
 
+  it('switches to the Inbox tab and offers its Requests and Saved subtabs', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Inbox').trigger('click')
+    expect(wrapper.find('button[aria-label="Requests"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Saved"]').exists()).toBe(true)
+    // Default subtab is the answer inbox.
+    expect(wrapper.text()).toContain('Comments, replies and mentions land here')
+  })
+
+  it('keeps Requests and Saved out of the default Profile tab — they live in Inbox now', async () => {
+    // accountTab is shared state — an earlier test may have left it on Inbox.
+    useAccount().accountTab.value = 'profile'
+    const wrapper = await openPanel()
+    expect(wrapper.find('button[aria-label="Requests"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Saved"]').exists()).toBe(false)
+  })
+
   it('has no Messages tab — DMs moved to Community → Messages', async () => {
     const wrapper = await openPanel()
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)

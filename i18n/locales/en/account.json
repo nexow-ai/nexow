@@ -4,6 +4,7 @@
     "close": "Close account",
     "moreActions": "Account options",
     "tabProfile": "Profile",
+    "tabInbox": "Inbox",
     "tabReputation": "Reputation",
     "profileTab": {
       "signedOutTitle": "Your profile",

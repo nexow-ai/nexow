@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Account → Profile: the viewer's own profile surface — the same public hero and
-// tab set the world sees on /<username>, plus owner-only Inbox / Requests / Saved /
-// Badges, and the in-place profile editor. Signed out it's a sign-in prompt.
+// tab set the world sees on /<username>, plus the in-place profile editor and
+// board creation. Owner-only surfaces (Inbox / Requests / Saved) live in
+// Account → Inbox instead; badges live in Account → Reputation. Signed out it's
+// a sign-in prompt.
 import type { ProfileTab } from '~/utils/profile/tabs'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -17,12 +19,12 @@ const editingProfile = ref(false)
 const tab = ref<ProfileTab>('posts')
 
 // A notification row (or any other surface) can point straight at a section —
-// answering a connection request from the dock shouldn't land on Posts and leave
-// the user to find the tab. 'feed' is the old name of the Posts tab.
+// 'feed' is the only section left ('inbox'/'requests'/'saved' now live in
+// Account → Inbox), kept as the old name of the Posts tab.
 const { profileSectionRequest, clearProfileSectionRequest } = useAccount()
 watch(profileSectionRequest, (request) => {
   if (!request) return
-  tab.value = request.section === 'feed' ? 'posts' : request.section
+  tab.value = 'posts'
   editingProfile.value = false
   clearProfileSectionRequest()
 }, { immediate: true })

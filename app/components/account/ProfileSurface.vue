@@ -9,8 +9,9 @@
 // The public page is the reference: hero (banner, identity, social stats, the
 // Connect/Follow/Message row) then the tab set — Posts, Widgets, Activity,
 // Dashboards, Boards, Replies, Likes. The panel gets exactly that at panel
-// scale, plus, on your own profile, three surfaces that have no public
-// equivalent: the answer Inbox, connection Requests and Saved links.
+// scale, plus, on your own profile, in-place editing and board creation.
+// Owner-only surfaces with no public equivalent — the answer Inbox, connection
+// Requests, Saved links — live in Account → Inbox instead.
 //
 // Data comes from the same snapshot endpoint the page SSRs (`managed` hosts
 // hand theirs down; the panel fetches its own). Posts are seeded from the
@@ -22,7 +23,6 @@ import { parseBoardLinkMeta } from '~/utils/community/boardLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { useAppearance } from '~/composables/settings/useAppearance'
-import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -511,18 +511,6 @@ async function createBoard() {
 // --- shared dashboards ------------------------------------------------------
 const sharedScreens = computed(() => snapshot.value?.sharedScreens ?? [])
 
-// --- owner-only surfaces ----------------------------------------------------
-// Chips on the owner tabs: answerable notifications, and connection asks still
-// waiting. Both read the shared live stores the dock already loads.
-const notifications = useCommunityNotifications()
-const inboxUnread = computed(() =>
-  props.own
-    ? notifications.items.value.filter(
-        (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
-      ).length
-    : 0
-)
-
 // --- tabs -------------------------------------------------------------------
 const innerTab = ref<ProfileTab>('posts')
 
@@ -548,24 +536,7 @@ const tabItems = computed(() => [
     ? [{ value: 'boards' as const, label: t('account.profile.hero.tabs.boards'), icon: 'i-lucide-layout-dashboard' }]
     : []),
   { value: 'replies' as const, label: t('account.profile.hero.tabs.replies'), icon: 'i-lucide-message-circle' },
-  { value: 'likes' as const, label: t('account.profile.hero.tabs.likes'), icon: 'i-lucide-heart' },
-  ...(props.own
-    ? [
-        {
-          value: 'inbox' as const,
-          label: t('community.you.inboxTab'),
-          icon: 'i-lucide-at-sign',
-          chip: { show: inboxUnread.value > 0 }
-        },
-        {
-          value: 'requests' as const,
-          label: t('community.connect.requests.tab'),
-          icon: 'i-lucide-user-round-plus',
-          chip: { show: connectionRequests.incomingCount.value > 0 }
-        },
-        { value: 'saved' as const, label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' }
-      ]
-    : [])
+  { value: 'likes' as const, label: t('account.profile.hero.tabs.likes'), icon: 'i-lucide-heart' }
 ])
 
 // A tab that stops existing (the last public board went private, the owner
@@ -820,24 +791,6 @@ onBeforeUnmount(() => observer?.disconnect())
         <p v-else class="py-12 text-center text-sm text-muted">
           {{ t('community.boards.emptyList') }}
         </p>
-      </div>
-
-      <!-- The three owner surfaces. Each is wrapped in a plain block: they were
-           written as `flex-1` panes of a full-height panel, and a flex item with
-           `min-h-0 flex-1` inside this auto-height column collapses to nothing. -->
-      <!-- Answer inbox -->
-      <div v-else-if="innerTab === 'inbox'" class="min-h-48">
-        <CommunityYouInbox />
-      </div>
-
-      <!-- Connection requests -->
-      <div v-else-if="innerTab === 'requests'" class="min-h-48">
-        <CommunityConnectionRequests />
-      </div>
-
-      <!-- Everything saved in from other platforms, across every board -->
-      <div v-else-if="innerTab === 'saved'" class="min-h-48">
-        <CommunitySavedLinksGrid />
       </div>
 
       <!-- Replies / Likes -->
