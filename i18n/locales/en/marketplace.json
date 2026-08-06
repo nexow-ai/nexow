@@ -6,8 +6,6 @@
     "sortLabel": "Sort by",
     "connectorLabel": "Connector",
     "allConnectors": "All connectors",
-    "expandPreview": "Expand preview",
-    "closePreview": "Close preview",
     "sortInstalls": "Most installed",
     "sortRecent": "Recent",
     "allCategories": "All",
@@ -420,7 +418,6 @@
     },
     "openListing": "Open this listing",
     "openAuthor": "Open {name}'s profile",
-    "resetSizes": "Reset card sizes",
     "freshListings": "1 new listing | {n} new listings",
     "lockedPostHint": "The creator sells this widget. Buying pays them directly in USDC and unlocks the code, which then installs like any other.",
     "stats": {

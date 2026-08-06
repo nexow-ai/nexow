@@ -168,7 +168,7 @@ const needsSetup = computed(() => {
 // ---- Signals -----------------------------------------------------------------
 
 // Zeroes are dropped (see cardStats): "0 installs · 0 forks" makes a new listing look
-// rejected rather than new. How many fit depends on how wide the card is.
+// rejected rather than new.
 const stats = computed(() =>
   cardStats(props.row, (id, value) => t(`marketplace.stats.${id}`, { n: compactCount(value) }, value), 5)
 )
@@ -192,7 +192,6 @@ const addLabel = computed(() => {
 function openAuthor() {
   directory.openProfile(props.row.authorId ?? undefined, props.row.authorUsername)
 }
-
 </script>
 
 <template>
@@ -417,10 +416,10 @@ function openAuthor() {
              disabled Add here: an action you cannot take should not be drawn. -->
         <UButton
           v-if="locked"
-          :label="wide ? t('marketplace.buyFor', { price: formatUsdc(row.priceUsdc) }) : t('marketplace.buyShort')"
+          :label="t('marketplace.buyFor', { price: formatUsdc(row.priceUsdc) })"
           icon="i-lucide-coins"
           color="primary"
-          :variant="showcase ? 'solid' : 'soft'"
+          variant="solid"
           size="3xs"
           class="shrink-0"
           :disabled="!!busy"

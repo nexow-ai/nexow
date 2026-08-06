@@ -8,13 +8,12 @@
 // seventh tab, MINE, is the seller's side: what you have listed, what it earned,
 // and what you have bought.
 //
-// It is a RESIZABLE MOSAIC, not a list. A single column gave a four-colour theme
-// swatch exactly as much room as a live trading widget somebody is deciding whether
-// to buy, which is the wrong allocation in both directions. Cards sit on a dense
-// span grid whose column count follows the panel's own width, each card can be
-// dragged (or tapped, or arrow-keyed) between 1×1 and 3×3, and every card decides
-// what it can honestly show at its size — see MarketplaceAssetCard. Sizes are
-// remembered per listing, locally: it is a reading preference, not shared state.
+// It is a UNIFORM GRID, not a list. A single column gave a four-colour theme swatch
+// exactly as much room as a live trading widget somebody is deciding whether to buy,
+// which is the wrong allocation in both directions — so every card is the same fixed
+// size and always leads with a picture (the widget's own preview, an author's cover
+// shot, a layout wireframe, a theme's swatch). Column count follows the panel's own
+// width; see MarketplaceAssetCard for what each card shows.
 //
 // Data comes from browse_marketplace_assets, which returns ONE card per creator per
 // lineage (their latest version) — so an author's update replaces their card while
@@ -44,8 +43,6 @@ import {
   type ThemeAssetPreview,
   type WorkspaceAssetPreview
 } from '~/marketplace/assetTypes'
-import { clampAxis, type TileSpan } from '~/utils/community/tileSpan'
-import { defaultAssetSpan } from '~/composables/marketplace/useMarketplaceTileSpans'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
 
@@ -427,70 +424,15 @@ function isSingleTarget(row: CatalogueAsset): boolean {
   return (SINGLE_TARGET_KINDS as readonly string[]).includes(row.kind)
 }
 
-// ---- The mosaic ---------------------------------------------------------------
+// ---- The grid -------------------------------------------------------------------
 //
 // Columns follow the PANEL, not the viewport: this is a side panel whose width the
-// user drags, so a media query would answer about the wrong element. A tile may
-// never span more tracks than exist, which is why the count is needed in JS as well
-// as in CSS.
+// user drags, so a media query would answer about the wrong element.
 
 const grid = ref<HTMLElement | null>(null)
-// 150px is the narrowest a 1×1 card can be and still fit its title, its creator and
-// its two actions — which is what makes the panel's own 420px default open on two
-// columns rather than on a list with extra ceremony.
-const { columns } = useGridColumns(grid, { minCardPx: 150, gapPx: 6 })
-
-const { spanFor: storedSpan, setSpan, resetSpans, hasCustomSpans } = useMarketplaceTileSpans()
-
-/** Position in the current page, which is what gives the default layout its rhythm
- *  (see defaultAssetSpan) — recomputed per page rather than threaded through. */
-const indexById = computed(() => new Map(rows.value.map((row, index) => [row.assetId, index])))
-
-/** The size a listing opens at: whatever the reader last chose for it, else the
- *  default its content earns. Always clamped to the columns that exist right now —
- *  a 3-wide card remembered on a wide panel must not overflow a narrow one. */
-function spanOf(assetId: string): TileSpan {
-  const index = indexById.value.get(assetId)
-  const row = index !== undefined ? rows.value[index] : undefined
-  const fallback = row && index !== undefined
-    ? defaultAssetSpan({
-        kind: row.kind,
-        index,
-        hasPreview: !!widgetPreview(row),
-        hasCover: row.cover?.type === 'image'
-      })
-    : { x: 1 as const, y: 1 as const }
-  const span = storedSpan(assetId, fallback)
-  return { x: clampAxis(span.x, columns.value), y: span.y }
-}
-
-const resize = useTileResize({
-  spanOf,
-  commit: (id, span) => setSpan(id, span),
-  tileSelector: '[data-marketplace-tile]',
-  scrollerSelector: '[data-marketplace-scroller]',
-  gapPx: 6,
-  // Horizontally bounded by the grid; vertically always free, so a card in a
-  // one-column panel can still be given room to breathe.
-  max: () => columns.value,
-  maxY: 3
-})
-const { resizing, justResized } = resize
-
-const COL_SPAN: Record<number, string> = { 1: '', 2: 'col-span-2', 3: 'col-span-3' }
-const ROW_SPAN: Record<number, string> = { 1: '', 2: 'row-span-2', 3: 'row-span-3' }
-
-function tileClass(row: CatalogueAsset): string[] {
-  const span = resize.spanFor(row.assetId)
-  return [
-    COL_SPAN[span.x] ?? '',
-    ROW_SPAN[span.y] ?? '',
-    resizing.value?.id === row.assetId ? 'tile-resizing' : '',
-    justResized.value === row.assetId ? 'tile-settle' : ''
-  ]
-}
-
-onBeforeUnmount(() => resize.dispose())
+// 220px is the narrowest a card can be and still fit its picture, its title, its
+// creator and its two actions without crowding.
+const { columns } = useGridColumns(grid, { minCardPx: 220, gapPx: 6 })
 
 // ---- Installing --------------------------------------------------------------
 
@@ -530,9 +472,6 @@ function failedTitle(rowKind: AssetKind, target: 'canvas' | 'library'): string {
   return target === 'canvas' ? t('community.artifact.deployFailed') : t('community.artifact.addFailed')
 }
 
-const addToCanvas = (row: CatalogueAsset) => install(row, 'canvas')
-const addToLibrary = (row: CatalogueAsset) => install(row, 'library')
-
 // ---- Buying ------------------------------------------------------------------
 
 const checkoutRow = ref<CatalogueAsset | null>(null)
@@ -557,7 +496,7 @@ async function onPurchased(assetId: string) {
   await install(row, isSingleTarget(row) ? 'library' : 'canvas')
 }
 
-// ---- Lineage + expanded preview ----------------------------------------------
+// ---- Lineage -------------------------------------------------------------------
 
 const historyAsset = ref<CatalogueAsset | null>(null)
 const historyOpen = ref(false)
@@ -565,36 +504,6 @@ function openHistory(row: CatalogueAsset) {
   historyAsset.value = row
   historyOpen.value = true
 }
-
-// Click-to-expand: widget cards only show the top of a widget, so clicking opens the
-// full, INTERACTIVE live preview in an overlay.
-const expanded = ref<CatalogueAsset | null>(null)
-function openPreview(row: CatalogueAsset) {
-  if (widgetPreview(row)) expanded.value = row
-}
-function onOverlayKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && expanded.value) {
-    e.stopPropagation()
-    expanded.value = null
-  }
-}
-watch(expanded, (open) => {
-  if (!import.meta.client) return
-  if (open) window.addEventListener('keydown', onOverlayKey, true)
-  else window.removeEventListener('keydown', onOverlayKey, true)
-})
-onBeforeUnmount(() => {
-  if (import.meta.client) window.removeEventListener('keydown', onOverlayKey, true)
-})
-
-const addLabel = computed<Record<AssetKind, string>>(() => ({
-  widget: t('community.artifact.addToCanvas'),
-  screen: t('marketplace.addScreen'),
-  workspace: t('marketplace.addWorkspace'),
-  bot: t('marketplace.addBot'),
-  agent: t('marketplace.addAgent'),
-  theme: t('marketplace.addTheme')
-}))
 
 /** How many card ghosts to draw while the first page is out: enough to fill the
  *  columns that exist, so the shelf keeps its shape instead of collapsing to one. */
@@ -706,10 +615,8 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         </div>
       </details>
 
-      <!-- Catalogue: a dense span grid whose column count follows the panel's own
-           width. `grid-auto-flow: dense` is what lets a 1×1 fall back into the hole
-           a 2×2 leaves beside it, so resizing never strands empty tracks. -->
-      <div class="relative min-h-0 flex-1 overflow-y-auto" data-marketplace-scroller>
+      <!-- Catalogue: a uniform grid whose column count follows the panel's own width. -->
+      <div class="relative min-h-0 flex-1 overflow-y-auto">
         <!-- Something new was published while you were looking. An offer, not a
              jump: refetching under a reader mid-scroll is a hostile refresh. -->
         <Transition name="fresh">
@@ -738,7 +645,6 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
             v-for="i in ghostCount"
             :key="i"
             class="ghost overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
-            :class="i % 4 === 1 ? 'row-span-2' : ''"
             :style="{ '--i': i - 1 }"
             aria-hidden="true"
           >
@@ -771,21 +677,17 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         <template v-else>
           <div
             ref="grid"
-            class="marketplace-grid grid gap-1.5 pb-2 [grid-auto-flow:dense]"
+            class="marketplace-grid grid gap-1.5 pb-2"
             :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
           >
             <div
               v-for="row in rows"
               :key="row.assetId"
-              class="group/tile relative min-w-0"
-              :class="tileClass(row)"
-              data-marketplace-tile
+              class="min-w-0"
             >
               <MarketplaceAssetCard
                 :row="row"
-                :span="resize.spanFor(row.assetId)"
                 :busy="busy"
-                :resizing="resizing?.id === row.assetId"
                 :widget-preview="widgetPreview(row)"
                 :screen-preview="screenPreview(row)"
                 :workspace-preview="workspacePreview(row)"
@@ -793,28 +695,14 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
                 :agent-preview="agentPreview(row)"
                 :theme-preview="themePreview(row)"
                 @open="openMarketItem(row.assetId)"
-                @expand="openPreview(row)"
                 @history="openHistory(row)"
                 @buy="openCheckout(row)"
                 @install="(target) => install(row, target)"
               />
-
-              <!-- Sizing grip: drag to snap the card anywhere the grid allows, tap
-                   to cycle small → medium → large, arrow keys to nudge one axis —
-                   the only two that work for a card against the panel edge, where
-                   there is no room left to drag outwards. -->
-              <CommunityTileResizeGrip
-                class="absolute bottom-1 right-1 z-10 opacity-0 transition-opacity group-hover/tile:opacity-90 group-focus-within/tile:opacity-100"
-                @resize-start="resize.start(row.assetId, $event)"
-                @resize="resize.move($event)"
-                @resize-end="resize.end(row.assetId, $event)"
-                @tap="resize.cycle(row.assetId)"
-                @step="resize.step(row.assetId, $event)"
-              />
             </div>
           </div>
 
-          <div class="flex items-center justify-center gap-2 py-2">
+          <div class="flex items-center justify-center py-2">
             <UButton
               v-if="!done"
               :label="t('marketplace.loadMore')"
@@ -824,90 +712,10 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
               :loading="loading"
               @click="fetchPage(false)"
             />
-            <!-- Hand-set sizes are a reading preference, so there has to be a way
-                 back out of one. Only offered once there is something to undo. -->
-            <UButton
-              v-if="hasCustomSpans"
-              :label="t('marketplace.resetSizes')"
-              icon="i-lucide-grid-2x2"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              @click="resetSpans()"
-            />
           </div>
         </template>
       </div>
     </template>
-
-    <!-- Expanded widget preview: the widget runs full-size and INTERACTIVE here.
-         Fixed corner radius — themed radius must never clip the header. -->
-    <Teleport to="body">
-      <div
-        v-if="expanded"
-        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4"
-        @click.self="expanded = null"
-      >
-        <div class="flex h-[min(80vh,34rem)] w-[min(46rem,100%)] flex-col overflow-hidden rounded-[0.75rem] border border-default bg-default shadow-2xl">
-          <div class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-2">
-            <UIcon name="i-lucide-box" class="size-4 shrink-0 text-muted" />
-            <p class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
-              {{ expanded.title || t('community.artifact.widget') }}
-            </p>
-            <span
-              v-if="expanded.category"
-              class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary"
-            >
-              {{ categoryLabel(expanded.category) }}
-            </span>
-            <UButton
-              icon="i-lucide-x"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              square
-              :aria-label="t('marketplace.closePreview')"
-              @click="expanded = null"
-            />
-          </div>
-
-          <!-- Distinct id suffix: the card strip already runs this asset's preview,
-               and two runtimes must not share a widget id. -->
-          <CommunityWidgetPreview
-            :post-id="`${expanded.assetId}:zoom`"
-            :artifact="widgetPreview(expanded)!"
-            class="min-h-0 flex-1"
-          />
-
-          <div class="flex shrink-0 items-center gap-2 border-t border-default px-3 py-2">
-            <UAvatar :src="expanded.authorAvatarUrl ?? undefined" :alt="authorName(expanded)" size="3xs" />
-            <p class="min-w-0 flex-1 truncate text-[11px] text-muted">
-              <span class="text-dimmed">{{ authorName(expanded) }}</span>
-              <template v-if="expanded.description"> — {{ expanded.description }}</template>
-            </p>
-            <UButton
-              icon="i-lucide-library"
-              color="neutral"
-              variant="soft"
-              size="xs"
-              :label="t('community.artifact.add')"
-              :loading="busy === `library:${expanded.assetId}`"
-              :disabled="!!busy"
-              @click="addToLibrary(expanded)"
-            />
-            <UButton
-              icon="i-lucide-plus"
-              color="primary"
-              size="xs"
-              :label="t('community.artifact.addToCanvas')"
-              :loading="busy === `canvas:${expanded.assetId}`"
-              :disabled="!!busy"
-              @click="addToCanvas(expanded)"
-            />
-          </div>
-        </div>
-      </div>
-    </Teleport>
 
     <MarketplaceAssetHistory
       v-model:open="historyOpen"
@@ -976,29 +784,10 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 /* A fixed row track rather than a square one (which is what the Explore mosaic
    uses): a marketplace card is mostly TEXT, and tying its height to the column
    width would make every card taller as the panel widens — exactly backwards, since
-   a wider panel is where the text needs less height, not more. 9.5rem is the
-   smallest a 1×1 can be and still hold a title, a creator and an action. */
+   a wider panel is where the text needs less height, not more. 19rem is what the
+   card's picture, title, description, tags, creator and signal row need together. */
 .marketplace-grid {
-  grid-auto-rows: 9.5rem;
-}
-
-/* Mid-drag the card is lifted above its neighbours so the outline is never clipped
-   by the tile the preview is growing into. */
-.tile-resizing {
-  z-index: 10;
-  outline: 2px solid var(--ui-primary);
-  outline-offset: -2px;
-  border-radius: min(var(--radius-lg), 0.75rem);
-}
-
-.tile-settle {
-  animation: tile-settle 420ms cubic-bezier(0.2, 1.7, 0.36, 1);
-}
-
-@keyframes tile-settle {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.015); }
-  100% { transform: scale(1); }
+  grid-auto-rows: 19rem;
 }
 
 /* The "new listings" pill drops in from the top of the scroller. */
@@ -1034,10 +823,6 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
   .ghost {
     animation: none;
     opacity: 0.6;
-  }
-
-  .tile-settle {
-    animation: none;
   }
 
   .fresh-enter-active,

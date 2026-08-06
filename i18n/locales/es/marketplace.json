@@ -6,8 +6,6 @@
     "sortLabel": "Ordenar por",
     "connectorLabel": "Conector",
     "allConnectors": "Todos los conectores",
-    "expandPreview": "Ampliar vista previa",
-    "closePreview": "Cerrar vista previa",
     "sortInstalls": "Más instalados",
     "sortRecent": "Recientes",
     "allCategories": "Todos",
@@ -420,7 +418,6 @@
     },
     "openListing": "Abrir esta publicación",
     "openAuthor": "Abrir el perfil de {name}",
-    "resetSizes": "Restablecer tamaños",
     "freshListings": "1 publicación nueva | {n} publicaciones nuevas",
     "lockedPostHint": "La persona creadora vende este widget. Al comprarlo le pagas directamente en USDC y se desbloquea el código, que después se instala como cualquier otro.",
     "stats": {

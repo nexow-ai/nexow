@@ -1,16 +1,12 @@
-// ONE LISTING AT FIVE SIZES, AND THE ONE SIZE THAT IS NOT A SIZE.
+// ONE LISTING, AS A FIXED-SIZE CARD.
 //
-// The card's whole premise is that space is earned: the reader drags a listing bigger
-// because they want to judge it, and the card has to answer with something worth the
-// room rather than the same strip of text stretched. So what is asserted here is the
-// LADDER — what appears at 2×1 that was absent at 1×1, what appears at 2×2 that was
-// absent at 2×1 — because a card that showed everything at every size would pass a
-// "does it render" test and still make the mosaic pointless.
-//
-// The locked card is the exception that is not about size at all. A priced listing you
-// have not bought must offer Buy and must NOT offer Add — not a disabled Add, not an
-// Add that fails on click. An action you cannot take should not be drawn, and the
-// paywall is only as good as the weakest button on the card.
+// The card is no longer a resizable mosaic tile — every card is the same shape and
+// always leads with a picture (the widget's own preview, an author's cover shot, a
+// layout wireframe, a theme's swatch) before falling back to a kind glyph. What is
+// asserted here is CONTENT, not a size ladder: what a listing with a description
+// shows versus one without, what a bot/agent's spec line stands in for when there is
+// no picture to draw, and the paywall's hard rule that a priced, unowned listing
+// offers Buy and never a disabled (or working) Add.
 //
 // The sandbox is stubbed: whether a widget actually boots is CommunityWidgetPreview's
 // suite. What matters here is whether the card decided to give it a band.
@@ -19,7 +15,6 @@ import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AssetCard from '~/components/marketplace/AssetCard.vue'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
-import type { TileSpan } from '~/utils/community/tileSpan'
 import type { WidgetArtifact } from '~/types/profileFeed'
 
 const stubs = {
@@ -71,11 +66,10 @@ const widget: WidgetArtifact = {
   activeVersionId: 'v1'
 }
 
-function mount(span: TileSpan, over: Partial<CatalogueAsset> = {}, preview: WidgetArtifact | null = null) {
+function mount(over: Partial<CatalogueAsset> = {}, preview: WidgetArtifact | null = null) {
   return mountSuspended(AssetCard, {
     props: {
       row: row(over),
-      span,
       busy: null,
       widgetPreview: preview,
       screenPreview: null,
@@ -88,60 +82,49 @@ function mount(span: TileSpan, over: Partial<CatalogueAsset> = {}, preview: Widg
   })
 }
 
-describe('MarketplaceAssetCard density ladder', () => {
-  // A 40px-tall widget is decoration, not information — so the smallest card spends
-  // its whole surface on identity and one action.
-  it('gives a 1×1 card no media band, however runnable the listing is', async () => {
-    const wrapper = await mount({ x: 1, y: 1 }, {}, widget)
+describe('MarketplaceAssetCard media', () => {
+  it('runs the widget as its picture when there is a live preview', async () => {
+    const wrapper = await mount({}, widget)
+    expect(wrapper.find('community-widget-preview-stub').exists()).toBe(true)
+  })
 
+  it('falls back to the kind glyph when there is nothing to draw a picture from', async () => {
+    const wrapper = await mount({ kind: 'bot' }, null)
     expect(wrapper.find('community-widget-preview-stub').exists()).toBe(false)
     expect(wrapper.text()).toContain('BTC desk')
   })
 
-  it('withholds the author’s words until there is height for them', async () => {
-    const short = await mount({ x: 2, y: 1 }, {}, widget)
-    expect(short.text()).not.toContain('Order book, funding')
+  it('shows the author’s cover shot ahead of the live sandbox', async () => {
+    const wrapper = await mount({ cover: { type: 'image', url: 'https://example.com/x.png' } }, widget)
+    expect(wrapper.find('img').exists()).toBe(true)
+    expect(wrapper.find('community-widget-preview-stub').exists()).toBe(false)
+  })
+})
 
-    const tall = await mount({ x: 2, y: 2 }, {}, widget)
-    expect(tall.text()).toContain('Order book, funding')
+describe('MarketplaceAssetCard content', () => {
+  it('shows the author’s description, category, subcategory and tags', async () => {
+    const wrapper = await mount({}, widget)
+    expect(wrapper.text()).toContain('Order book, funding')
+    expect(wrapper.text()).toContain('derivatives')
+    expect(wrapper.text()).toContain('#binance')
   })
 
-  // Two tracks on both axes is the size at which a widget is worth actually running.
-  it('runs the widget once the card is tall, not merely wide', async () => {
-    const wide = await mount({ x: 3, y: 1 }, {}, widget)
-    expect(wide.find('community-widget-preview-stub').exists()).toBe(false)
-
-    const showcase = await mount({ x: 2, y: 2 }, {}, widget)
-    expect(showcase.find('community-widget-preview-stub').exists()).toBe(true)
-  })
-
-  it('shelves the listing — category, subcategory, tags — only at showcase size', async () => {
-    const wide = await mount({ x: 2, y: 1 }, {}, widget)
-    expect(wide.text()).not.toContain('#binance')
-
-    const showcase = await mount({ x: 2, y: 2 }, {}, widget)
-    expect(showcase.text()).toContain('#binance')
-    expect(showcase.text()).toContain('derivatives')
-  })
-
-  it('carries the creator and the version at every size — attribution is not a luxury', async () => {
-    for (const span of [{ x: 1, y: 1 }, { x: 3, y: 2 }] as TileSpan[]) {
-      const wrapper = await mount(span, {}, widget)
-      expect(wrapper.find('button[aria-label="Open Ada Lovelace\'s profile"]').exists()).toBe(true)
-      expect(wrapper.text()).toContain('v2')
-      expect(wrapper.text()).toContain('/3')
-    }
+  it('carries the creator and the version', async () => {
+    const wrapper = await mount({}, widget)
+    expect(wrapper.find('button[aria-label="Open Ada Lovelace\'s profile"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('v2')
+    expect(wrapper.text()).toContain('/3')
   })
 })
 
 describe('MarketplaceAssetCard signals', () => {
   it('shows nothing rather than a row of noughts on a listing nobody has touched', async () => {
-    const wrapper = await mount({ x: 2, y: 2 })
+    const wrapper = await mount()
     expect(wrapper.text()).not.toContain('0')
   })
 
   it('draws the counters it has, compacted', async () => {
-    const wrapper = await mount({ x: 3, y: 2 }, { installCount: 1400, forkCount: 2 })
+    const wrapper = await mount({ installCount: 1400, forkCount: 2 })
     expect(wrapper.text()).toContain('1.4k')
     expect(wrapper.text()).toContain('2')
   })
@@ -151,7 +134,7 @@ describe('MarketplaceAssetCard paywall', () => {
   const priced = { priceUsdc: 12, owned: false }
 
   it('offers Buy and NOT Add — never a disabled Add — while it is unpaid', async () => {
-    const wrapper = await mount({ x: 2, y: 2 }, priced, null)
+    const wrapper = await mount(priced, null)
 
     const buy = wrapper.findAll('button').find((b) => b.text().includes('Buy'))
     expect(buy).toBeTruthy()
@@ -164,14 +147,14 @@ describe('MarketplaceAssetCard paywall', () => {
   })
 
   it('states the price without a click, on the card itself', async () => {
-    const wrapper = await mount({ x: 2, y: 2 }, priced)
+    const wrapper = await mount(priced)
     expect(wrapper.text()).toContain('12')
   })
 
   // `owned` is the server's answer, which is also why an author browsing their own
   // paid listing gets Add rather than an invitation to buy their own work.
   it('hands the buyer their Add buttons back once they own it', async () => {
-    const wrapper = await mount({ x: 2, y: 2 }, { priceUsdc: 12, owned: true })
+    const wrapper = await mount({ priceUsdc: 12, owned: true })
 
     expect(wrapper.findAll('button').some((b) => b.text().includes('Buy'))).toBe(false)
     expect(wrapper.text()).toContain('Owned')
@@ -179,30 +162,31 @@ describe('MarketplaceAssetCard paywall', () => {
   })
 
   it('says Free on a free listing so silence never has to mean anything', async () => {
-    const wrapper = await mount({ x: 2, y: 2 })
+    const wrapper = await mount()
     expect(wrapper.text()).toContain('Free')
   })
 })
 
 describe('MarketplaceAssetCard actions', () => {
-  it('routes the title to the listing page and the picture to the big preview', async () => {
-    const wrapper = await mount({ x: 2, y: 2 }, {}, widget)
+  it('routes both the title and the picture to the listing page — no in-place overlay', async () => {
+    const wrapper = await mount({}, widget)
 
     await wrapper.findAll('button').find((b) => b.text().trim() === 'BTC desk')!.trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
 
-    await wrapper.find('button[aria-label="Expand preview"]').trigger('click')
-    expect(wrapper.emitted('expand')).toHaveLength(1)
+    await wrapper.find('button[aria-label="Open this listing"]').trigger('click')
+    expect(wrapper.emitted('open')).toHaveLength(2)
+    expect(wrapper.emitted('expand')).toBeUndefined()
   })
 
   it('opens the lineage from the version chip', async () => {
-    const wrapper = await mount({ x: 2, y: 2 })
+    const wrapper = await mount()
     await wrapper.find('button[aria-label="History"]').trigger('click')
     expect(wrapper.emitted('history')).toHaveLength(1)
   })
 
   it('installs to the library or the canvas from the two add buttons', async () => {
-    const wrapper = await mount({ x: 2, y: 2 })
+    const wrapper = await mount()
 
     await wrapper.find('button[aria-label="Add"]').trigger('click')
     await wrapper.find('button[aria-label="Add to canvas"]').trigger('click')
@@ -215,7 +199,6 @@ describe('MarketplaceAssetCard actions', () => {
     const wrapper = await mountSuspended(AssetCard, {
       props: {
         row: row({ kind: 'theme', title: 'Midnight' }),
-        span: { x: 2, y: 2 },
         busy: null,
         widgetPreview: null,
         screenPreview: null,
