@@ -287,6 +287,12 @@ export default defineNuxtConfig({
     // unauthenticated (and likely rate-limited to nothing) requests.
     mapTilerApiKey: '',
     mapTilerStyle: 'streets-v2',
+    // Platform-held Tenor API key, behind the /api/community/chat/gifs proxy
+    // (GIF/sticker search for the Community Chat tab). Override with
+    // NUXT_TENOR_API_KEY or TENOR_API_KEY. Never exposed to the browser — see
+    // server/utils/tenorAccess. When empty, the route fails closed (503)
+    // rather than silently serving a broken picker.
+    tenorApiKey: '',
     // Stripe (prepaid credits / plan subscriptions). Server-only. On Workers set these
     // via `wrangler secret put STRIPE_SECRET_KEY` etc. (raw names, read by
     // server/utils/billing/stripe.ts); these NUXT_STRIPE_* runtimeConfig keys are the

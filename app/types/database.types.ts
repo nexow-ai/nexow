@@ -1532,6 +1532,108 @@ export interface Database {
         }
         Relationships: []
       }
+      chat_rooms: {
+        Row: {
+          id: string
+          kind: string
+          title: string
+          description: string | null
+          creator_id: string | null
+          member_count: number
+          created_at: string
+          last_message_at: string
+          last_message_preview: string | null
+          last_message_sender_id: string | null
+        }
+        Insert: {
+          id?: string
+          kind: string
+          title: string
+          description?: string | null
+          creator_id?: string | null
+          member_count?: number
+          created_at?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          last_message_sender_id?: string | null
+        }
+        Update: {
+          id?: string
+          kind?: string
+          title?: string
+          description?: string | null
+          creator_id?: string | null
+          member_count?: number
+          created_at?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          last_message_sender_id?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_members: {
+        Row: {
+          room_id: string
+          profile_id: string
+          role: string
+          added_by: string | null
+          joined_at: string
+          last_read_at: string | null
+        }
+        Insert: {
+          room_id: string
+          profile_id: string
+          role?: string
+          added_by?: string | null
+          joined_at?: string
+          last_read_at?: string | null
+        }
+        Update: {
+          room_id?: string
+          profile_id?: string
+          role?: string
+          added_by?: string | null
+          joined_at?: string
+          last_read_at?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_messages: {
+        Row: {
+          id: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body: string | null
+          media_url: string | null
+          media_meta: Json | null
+          created_at: string
+          deleted_at: string | null
+        }
+        Insert: {
+          id?: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body?: string | null
+          media_url?: string | null
+          media_meta?: Json | null
+          created_at?: string
+          deleted_at?: string | null
+        }
+        Update: {
+          id?: string
+          room_id?: string
+          sender_id?: string
+          kind?: string
+          body?: string | null
+          media_url?: string | null
+          media_meta?: Json | null
+          created_at?: string
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
       shared_themes: {
         Row: {
           id: string
@@ -2665,6 +2767,42 @@ export interface Database {
       send_dm_group_message: {
         Args: { p_group: string; p_body: string }
         Returns: string
+      }
+      create_chat_room: {
+        Args: { p_kind: string; p_title: string; p_description?: string | null; p_member_ids?: string[] }
+        Returns: string
+      }
+      join_public_room: {
+        Args: { p_room: string }
+        Returns: undefined
+      }
+      add_private_room_member: {
+        Args: { p_room: string; p_profile: string }
+        Returns: undefined
+      }
+      send_chat_message: {
+        Args: {
+          p_room: string
+          p_kind: string
+          p_body?: string | null
+          p_media_url?: string | null
+          p_media_meta?: Json | null
+        }
+        Returns: {
+          id: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body: string | null
+          media_url: string | null
+          media_meta: Json | null
+          created_at: string
+          deleted_at: string | null
+        }
+      }
+      delete_chat_message: {
+        Args: { p_message: string }
+        Returns: undefined
       }
       send_connection_request: {
         Args: { p_recipient: string; p_note?: string | null; p_email?: string | null }
