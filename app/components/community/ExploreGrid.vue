@@ -235,11 +235,11 @@ function linkTile(item: CommunityFeedItem) {
             />
           </template>
 
-          <!-- Widget tile: a static card (no live runtime — the mosaic can hold
-               hundreds of these; the widget itself only mounts once the post
-               is opened in the modal below, and unmounts when it closes). The
-               author's captured screenshot wins when there is one; a placeholder
-               otherwise (legacy posts, or a capture that never landed). -->
+          <!-- Widget tile: the author's captured screenshot wins when there is
+               one — cheap to draw across a whole mosaic. Posts from before capture
+               existed (or whose capture never landed) fall back to the widget
+               itself, running non-interactively, so the tile always shows real
+               content rather than a placeholder. -->
           <div
             v-else-if="item.kind === 'widget' && item.artifact"
             class="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
@@ -251,7 +251,13 @@ function linkTile(item: CommunityFeedItem) {
               class="h-full w-full object-cover"
               loading="lazy"
             >
-            <UIcon v-else name="i-lucide-box" class="size-8 text-primary/40" />
+            <CommunityWidgetPreview
+              v-else
+              :post-id="item.id"
+              :artifact="item.artifact"
+              compact
+              class="pointer-events-none h-full w-full"
+            />
             <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
               <UIcon name="i-lucide-box" class="size-3 shrink-0 text-white drop-shadow" />
               <p class="truncate text-[10px] font-medium text-white drop-shadow">{{ item.artifact.title }}</p>
