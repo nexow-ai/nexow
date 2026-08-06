@@ -25,10 +25,11 @@ const kindItems = computed(() => [
 const contentEl = ref<HTMLElement | null>(null)
 watch(open, (isOpen) => {
   if (!isOpen) return
+  void search.loadPeopleSuggestions()
   void nextTick(() => {
     contentEl.value?.querySelector('input')?.focus()
   })
-})
+}, { immediate: true })
 
 function personName(person: CommunityPerson): string {
   return person.display_name || person.username || t('community.post.unnamed')
@@ -105,9 +106,53 @@ function onSubmit() {
           />
         </div>
 
-        <p v-if="!search.active.value" class="px-2 py-2 text-xs text-muted">
-          {{ t('community.people.hint') }}
-        </p>
+        <template v-if="!search.active.value">
+          <template v-if="kind === 'people'">
+            <p
+              v-if="search.peopleSuggestionsLoading.value && !search.peopleSuggestions.value.length"
+              class="flex items-center gap-2 px-2 py-2 text-xs text-muted"
+            >
+              <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
+              <span>{{ t('account.profile.search.searching') }}</span>
+            </p>
+            <template v-else-if="search.peopleSuggestions.value.length">
+              <p class="px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+                {{ t('community.people.suggested') }}
+              </p>
+              <ul class="mt-0.5 flex max-h-80 flex-col overflow-y-auto">
+                <li v-for="person in search.peopleSuggestions.value" :key="person.id">
+                  <button
+                    type="button"
+                    class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left transition-colors hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                    @click="openPerson(person)"
+                  >
+                    <UAvatar :src="person.avatar_url ?? undefined" :alt="personName(person)" size="sm" class="shrink-0" />
+                    <span class="min-w-0 flex-1">
+                      <span class="flex min-w-0 items-center gap-1.5">
+                        <span class="truncate text-sm font-medium text-highlighted">{{ personName(person) }}</span>
+                        <UBadge
+                          v-if="relationLabel(person.relation)"
+                          :label="relationLabel(person.relation)!"
+                          color="primary"
+                          variant="subtle"
+                          size="xs"
+                          class="shrink-0"
+                        />
+                      </span>
+                      <span v-if="person.username" class="block truncate text-[11px] text-dimmed">{{ '@' + person.username }}</span>
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </template>
+            <p v-else class="px-2 py-2 text-xs text-muted">
+              {{ t('community.people.hint') }}
+            </p>
+          </template>
+          <p v-else class="px-2 py-2 text-xs text-muted">
+            {{ t('community.people.hint') }}
+          </p>
+        </template>
         <p
           v-else-if="search.loading.value && !(kind === 'people' ? search.peopleResults.value.length : search.results.value.length)"
           class="flex items-center gap-2 px-2 py-2 text-xs text-muted"

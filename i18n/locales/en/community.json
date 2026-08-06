@@ -364,6 +364,7 @@
     "people": {
       "searchPlaceholder": "Search people by name or {'@'}handle",
       "hint": "Search for people to follow.",
+      "suggested": "Suggested",
       "empty": "No people found.",
       "followFailed": "Could not update follow."
     },

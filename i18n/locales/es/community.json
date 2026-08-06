@@ -364,6 +364,7 @@
     "people": {
       "searchPlaceholder": "Busca personas por nombre o {'@'}usuario",
       "hint": "Busca personas para seguir.",
+      "suggested": "Sugeridos",
       "empty": "No se encontraron personas.",
       "followFailed": "No se pudo actualizar el seguimiento."
     },

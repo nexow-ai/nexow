@@ -2645,6 +2645,19 @@ export interface Database {
           relation: string | null
         }[]
       }
+      suggested_profiles: {
+        Args: {
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          following: boolean
+          relation: string | null
+        }[]
+      }
       shared_themes_feed: {
         Args: {
           p_before?: string | null
