@@ -20,6 +20,7 @@ import type {
   Candle,
   ClosePositionParams,
   CollectionInfo,
+  CustomApiParams,
   DataParams,
   DbCountParams,
   DbDeleteParams,
@@ -32,6 +33,7 @@ import type {
   DbWriteResult,
   EconomicParams,
   EconomicRow,
+  HttpResult,
   OptionContract,
   OptionsChainParams,
   OrderParams,
@@ -180,4 +182,11 @@ export interface MarketProvider {
    *  enforces GET-only + a path allow-list; returns the venue's raw JSON. Its
    *  presence IS the venue-REST capability marker. */
   restGet?: (params: VenueRestParams, conn: ProviderConnection | null) => Promise<unknown>
+  /** GET a path against a USER-CONFIGURED base URL (the custom_api venue only) —
+   *  unlike every other method here, the upstream host is not fixed in code, it's
+   *  the connection's own `meta.baseUrl`. Present only on the custom_api adapter;
+   *  its presence IS the capability marker. Returns {status,data,text} rather than
+   *  raw JSON, since an arbitrary user endpoint isn't guaranteed to return
+   *  well-behaved JSON. */
+  restCustomApi?: (params: CustomApiParams, conn: ProviderConnection | null) => Promise<HttpResult>
 }

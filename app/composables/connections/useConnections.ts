@@ -333,15 +333,22 @@ export function useConnections() {
    */
   function providerInfo(): GenProvider[] {
     return PROVIDER_LIST.filter((p) => {
-      // A service venue serves no typed capability — only raw public HTTP — so it
-      // is useful to a widget exactly when it needs no key.
+      // A service venue with no typed capability of its own (Browserbase: browser
+      // sessions, not data) serves nothing to a widget until it needs an unmet key
+      // — advertise it only when keyless (open-data services). A service venue
+      // that DOES expose a typed capability (custom_api's restCustomApi) is useful
+      // once connected, so it's advertised regardless of requiresKey.
       if (getVenue(p.id)?.kind !== 'service') return true
+      if (p.restCustomApi) return true
       return p.requiresKey === false
     }).map((p) => {
       // Open-data services throw from fetchHistory/subscribe by construction
       // (providers/lib/openData.ts), so they must NOT advertise candle `data` —
       // that is what would send the model to ctx.data.history() for the weather.
-      const openData = getVenue(p.id)?.kind === 'service'
+      // custom_api is ALSO a service venue but is not "open data" in that sense
+      // (it's keyed, per-connection, and has its own typed capability) — excluded
+      // here so it gets the `customApi` capability below instead of `http`.
+      const openData = getVenue(p.id)?.kind === 'service' && !p.restCustomApi
       return {
         id: p.id,
         name: p.name,
@@ -351,9 +358,10 @@ export function useConnections() {
         // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable
         // one is a SOCIAL venue (kind=social) — they serve SQL results / vector
         // points / a posts feed, not candles — so they do NOT advertise the candle
-        // `data` capability.
+        // `data` capability. Same reasoning for a custom API connection: it has no
+        // fetchHistory/subscribe of its own either.
         capabilities: {
-          data: !p.query && !p.vectorSearch && !p.fetchFeed && !openData,
+          data: !p.query && !p.vectorSearch && !p.fetchFeed && !openData && !p.restCustomApi,
           account: !!p.fetchAccount,
           trading: !!p.placeOrder,
           query: !!p.query,
@@ -363,7 +371,8 @@ export function useConnections() {
           options: !!p.fetchOptionsChain,
           economy: !!p.fetchEconomic,
           rest: !!p.restGet,
-          http: openData
+          http: openData,
+          customApi: !!p.restCustomApi
         },
         environments: p.environments?.map((e) => e.value) ?? [],
         multiAccount: !!p.multiAccount,

@@ -9,10 +9,13 @@
 // reach and reached for demo data instead, which is exactly what "the builder is
 // only focused on trading" looks like from the outside. Nothing failed.
 //
-// The rule now is one line: a service venue is exposed IFF it needs no key.
-// Keyed services stay hidden ON PURPOSE — `ctx.data.http()` attaches no
-// credentials, so a widget cannot call Tavily or FRED even after the user
-// connects one, and offering it would only produce code that 401s.
+// The rule now is: a service venue is exposed when it needs no key, OR when it has
+// a typed capability of its own beyond keyless http (today, only 'custom_api' —
+// its restCustomApi is genuinely usable once connected, unlike Tavily/FRED, which
+// would need a credential ctx.data.http() has no way to attach). Every OTHER keyed
+// service stays hidden ON PURPOSE — `ctx.data.http()` attaches no credentials, so a
+// widget cannot call Tavily or FRED even after the user connects one, and offering
+// them would only produce code that 401s.
 //
 // This file asserts that rule against the REAL catalog and the REAL registry
 // (only storage and the doc globs are stubbed), so it fails if the filter is
@@ -41,9 +44,11 @@ import { PROVIDERS } from '~/connections'
 import { getVenue } from '~/connections/connectionCatalog'
 
 /** Every venue with a real adapter whose catalog kind is `service`, split by
- *  whether the ADAPTER (not the catalog) says it needs a credential. */
+ *  whether the ADAPTER (not the catalog) says it needs a credential. `custom_api`
+ *  is excluded from the keyed bucket: it's the one DELIBERATE exception (see the
+ *  dedicated test below), not something this split should flag as a leak. */
 function serviceVenues() {
-  const entries = Object.entries(PROVIDERS).filter(([id, p]) => !!p && getVenue(id)?.kind === 'service')
+  const entries = Object.entries(PROVIDERS).filter(([id, p]) => !!p && getVenue(id)?.kind === 'service' && id !== 'custom_api')
   return {
     keyless: entries.filter(([, p]) => p!.requiresKey === false).map(([id]) => id).sort(),
     keyed: entries.filter(([, p]) => p!.requiresKey !== false).map(([id]) => id).sort()
@@ -121,6 +126,20 @@ describe('which venues reach the widget builder', () => {
       // The description is the ONLY place the builder learns which host to call.
       expect(card.description, `${id} has no description — the builder cannot know what to fetch`).toBeTruthy()
       expect(card.description!.length, `${id}'s description is too thin to name an endpoint`).toBeGreaterThan(40)
+    }
+  })
+
+  it('exposes custom_api as the one deliberate keyed-service exception, flagged as customApi not http', () => {
+    const info = useConnections().providerInfo()
+    const card = info.find((p) => p.id === 'custom_api')
+    expect(card, 'custom_api has a real typed capability (restCustomApi) and must reach the builder').toBeTruthy()
+    expect(card!.capabilities?.customApi, 'custom_api must be flagged as the customApi capability').toBe(true)
+    // Distinct from the open-data services above: it is keyed/per-connection, has
+    // no fixed endpoint to describe, and must NOT be told to use ctx.data.http()
+    // (which sends no credentials) instead of ctx.data.customApi().
+    expect(card!.capabilities?.http, 'custom_api is keyed, not a keyless open-data source').toBeFalsy()
+    for (const cap of ['data', 'query', 'vector', 'social', 'trading', 'account'] as const) {
+      expect(card!.capabilities?.[cap], `custom_api must not advertise "${cap}"`).toBeFalsy()
     }
   })
 

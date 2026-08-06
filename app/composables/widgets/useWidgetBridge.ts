@@ -7,6 +7,7 @@
 import type {
   Candle,
   ClosePositionParams,
+  CustomApiParams,
   DataParams,
   DbCountParams,
   DbDeleteParams,
@@ -55,6 +56,7 @@ type BrokerCapability =
   | 'fetchOptionsChain'
   | 'fetchEconomic'
   | 'restGet'
+  | 'restCustomApi'
 
 type EmbedRequestMessage = Extract<BridgeMessage, { type: 'embed:request' }>
 
@@ -206,6 +208,7 @@ export function useWidgetBridge(opts: {
       : capability === 'fetchOptionsChain' ? 'Connect an options-capable data venue (e.g. Massive) for this operation'
       : capability === 'fetchEconomic' ? 'Connect an economic-data venue (e.g. Massive) for this operation'
       : capability === 'restGet' ? 'Connect a venue with a REST read surface (e.g. Massive) for this operation'
+      : capability === 'restCustomApi' ? 'Connect a custom API for this operation'
       : 'Connect a broker (e.g. OANDA) for this operation'
     )
   }
@@ -705,6 +708,21 @@ export function useWidgetBridge(opts: {
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'restGet')
             return provider.restGet!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'customApi') {
+        // GET on a USER-CONFIGURED "custom API" connection (venue id 'custom_api')
+        // — the bring-your-own-REST-API escape hatch. Structurally identical to
+        // venueGet above; the difference is the upstream host is the connection's
+        // own meta.baseUrl rather than one fixed in an adapter, so the server route
+        // re-validates it as an SSRF boundary on every request (see
+        // server/api/connections/custom-api.post.ts).
+        const params = m.params as CustomApiParams
+        connectionsReady()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'restCustomApi')
+            return provider.restCustomApi!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))

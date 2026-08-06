@@ -357,6 +357,11 @@ function deriveCapabilities(v: RawVenue): Capability[] {
     if (v.venue_type === 'open_data') return ['open_data']
     if (v.venue_type === 'knowledge_service') return ['open_data']
     if (v.venue_type === 'news_service') return ['news']
+    // Reuses 'open_data': from the catalog's point of view, a user-configured
+    // bring-your-own API is another arbitrary/open data source, same badge as the
+    // keyless open-data services above — even though (unlike those) it's keyed
+    // and per-connection.
+    if (v.venue_type === 'custom_api_service') return ['open_data']
     return []
   }
   if (v.kind === 'wallet') return ['wallet_tracking']

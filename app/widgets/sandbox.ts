@@ -183,7 +183,9 @@ export function hash(s: string): string {
 // v8: added ctx.map (tileUrl()/attribution) for an in-widget Leaflet map — no CSP
 // change needed, tiles load as plain <img> requests against the app's own origin,
 // already allowed in img-src for ctx.image().
-export const SANDBOX_VERSION = 'sandbox-v8'
+// v9: added ctx.data.customApi() (the 'custom_api' venue) — reuses the existing
+// data:request RPC, no new message type or CSP change.
+export const SANDBOX_VERSION = 'sandbox-v9'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -377,6 +379,7 @@ const data = {
   optionsChain: (params) => request('optionsChain', params),
   economy: (params) => request('economy', params),
   venueGet: (params) => request('venueGet', params),
+  customApi: (params) => request('customApi', params),
   http: (params) => request('http', typeof params === 'string' ? { url: params } : params),
   subscribe: (params, cb) => {
     const subId = ++subSeq; subs.set(subId, cb);

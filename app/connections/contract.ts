@@ -411,6 +411,30 @@ export interface VenueRestParams {
   params?: Record<string, string | number | boolean>
 }
 
+/**
+ * A GET against a user-configured "custom API" connection (venue id 'custom_api') —
+ * the bring-your-own-API escape hatch for data sources outside the curated catalog.
+ * `path` is relative to the CONNECTION's own base URL (set once in the connect
+ * form, not something generated code chooses), and the host attaches whatever
+ * header/bearer/query auth that connection was configured with. Same shape as
+ * VenueRestParams by design (provider/connectionId/account/path/params), but the
+ * host has no idea what this arbitrary endpoint returns, so the result is
+ * HttpResult ({status,data,text}) rather than raw passthrough JSON.
+ */
+export interface CustomApiParams {
+  /** Always 'custom_api' — kept explicit (rather than defaulted) so a widget with
+   *  several custom API connections must say which one it means. */
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Path relative to the connection's base URL, e.g. '/v1/items'. Must start with
+   *  '/' and stay under the connection's configured host — the host enforces this,
+   *  a widget cannot escape to a different origin via '..' or an absolute URL. */
+  path: string
+  /** Query parameters appended to the request. */
+  params?: Record<string, string | number | boolean>
+}
+
 /** The data surface handed to a widget; all calls are mediated by the host. */
 export interface WidgetDataApi {
   history(params: DataParams): Promise<Candle[]>
@@ -464,6 +488,8 @@ export interface WidgetDataApi {
   /** Raw read-only GET on a connected venue's REST API (key attached host-side);
    *  returns the venue's raw JSON. See VenueRestParams. */
   venueGet(params: VenueRestParams): Promise<unknown>
+  /** GET a path against a user-configured "custom API" connection. See CustomApiParams. */
+  customApi(params: CustomApiParams): Promise<HttpResult>
   /** GET a public, keyless HTTP API and return the parsed body. See HttpParams. */
   http(params: HttpParams): Promise<HttpResult>
 }
