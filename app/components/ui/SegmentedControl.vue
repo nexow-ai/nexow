@@ -72,6 +72,14 @@ function selectedClass(item: SegmentedItem): string {
   return `bg-elevated ring-1 ring-inset ${ring}`
 }
 
+/** A fill+icon tab's shell width: equal share normally, but the selected tab
+ *  claims its natural (icon + label) width once the row falls back to
+ *  icon-only — it's the one tab that keeps its label, so it needs the room
+ *  the others just gave up. */
+function tabShellClass(item: SegmentedItem): string {
+  return iconOnly.value && isSelected(item) ? 'min-w-0 shrink-0' : 'min-w-0 flex-1 basis-0'
+}
+
 // Fill + icon tabs: show labels when each tab's equal share fits the natural
 // label width; otherwise icon-only with tooltips. Driven by the row's live width
 // (panel resize, window resize) via ResizeObserver + a hidden mirror row.
@@ -172,7 +180,7 @@ onBeforeUnmount(() => {
       <UiTabSubShell
         v-if="tabs && fill && item.icon"
         :active="isSelected(item)"
-        class="min-w-0 flex-1 basis-0"
+        :class="tabShellClass(item)"
       >
         <!-- The selected tab keeps its label even when the row falls back to
              icon-only — it's the one tab you need to read, not just recognise. -->
