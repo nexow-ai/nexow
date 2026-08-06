@@ -795,10 +795,11 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 /* A fixed row track rather than a square one (which is what the Explore mosaic
    uses): a marketplace card is mostly TEXT, and tying its height to the column
    width would make every card taller as the panel widens — exactly backwards, since
-   a wider panel is where the text needs less height, not more. 28rem is a capped
-   picture (10rem) plus title, three description lines, tags, creator and signals. */
+   a wider panel is where the text needs less height, not more. 33rem is a capped
+   picture (15rem, square at the grid's minimum card width) plus title, three
+   description lines, tags, creator and signals. */
 .marketplace-grid {
-  grid-auto-rows: 28rem;
+  grid-auto-rows: 33rem;
 }
 
 /* The "new listings" pill drops in from the top of the scroller. */

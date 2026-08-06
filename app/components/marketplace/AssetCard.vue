@@ -207,7 +207,7 @@ function openAuthor() {
          sells the thing without shipping it — and never the asset itself. -->
     <div
       v-if="hasMedia"
-      class="relative h-40 shrink-0 overflow-hidden border-b border-default"
+      class="relative h-60 shrink-0 overflow-hidden border-b border-default"
     >
       <button
         type="button"
