@@ -254,6 +254,13 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-copilot-crt',
   'nexow-copilot-active',
   'nexow-copilot-tab',
+  // Last active workspace + per-workspace active screen (useDashboards' `view`,
+  // mirrored to localStorage — see LAST_ACTIVE_WORKSPACE_KEY/LAST_ACTIVE_SCREEN_KEY).
+  // Same "opens where you left off, not live-applied" contract as the copilot pointers
+  // just above: a fresh device/tab boots onto them, but a peer's move never yanks an
+  // already-open window to another screen.
+  'nexow-active-workspace',
+  'nexow-active-screen',
   // The open thread tabs. Replicated for the same reason as the active pointer (a
   // fresh device opens where you left off) and, like it, deliberately NOT re-applied
   // live — see the applier in supabase-auth.client.ts.

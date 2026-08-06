@@ -181,6 +181,16 @@ export interface Workspace {
 const STORAGE_KEY = 'nexow:workspaces:v1'
 const LEGACY_DASHBOARDS_KEY = 'nexow:dashboards:v2'
 
+// Device-durable "last used" pointers, mirrored from `view` (see loadWindowView below).
+// WINDOW_VIEW_KEY (sessionStorage) only survives THIS tab's own reloads; these two live
+// in localStorage so a brand-new tab/window, or a PWA relaunch (fresh sessionStorage
+// either way), resumes on the same workspace/screen instead of always landing on the
+// first one. Replicated as settings docs (SETTINGS_DOC_KEYS) so a signed-in device opens
+// where another device left off — same "opens where you left off" contract as
+// nexow-copilot-active, and likewise not live-applied to an already-open window.
+const LAST_ACTIVE_WORKSPACE_KEY = 'nexow-active-workspace'
+const LAST_ACTIVE_SCREEN_KEY = 'nexow-active-screen'
+
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
 let persistenceBound = false
@@ -396,6 +406,20 @@ export function loadWindowView(): WindowView {
         }
       }
     } catch {
+      /* fall through to the device-durable fallback below */
+    }
+    // No view for THIS window yet — a brand-new tab/window, or a PWA relaunch (fresh
+    // sessionStorage either way). Fall back to wherever this device was last left
+    // instead of always landing on the first workspace/screen.
+    try {
+      const workspaceId = localStorage.getItem(LAST_ACTIVE_WORKSPACE_KEY)
+      const screenRaw = localStorage.getItem(LAST_ACTIVE_SCREEN_KEY)
+      const activeScreen = screenRaw ? (JSON.parse(screenRaw) as unknown) : {}
+      return {
+        activeWorkspaceId: workspaceId || null,
+        activeScreen: activeScreen && typeof activeScreen === 'object' ? activeScreen as Record<string, string> : {}
+      }
+    } catch {
       /* fall through to a fresh view */
     }
   }
@@ -598,6 +622,12 @@ export function useDashboards() {
         view,
         (v) => {
           try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
+          // Mirror the device-durable "last used" pointers too (see loadWindowView)
+          // so the NEXT window/tab/PWA relaunch on this device resumes here.
+          try {
+            if (v.activeWorkspaceId) localStorage.setItem(LAST_ACTIVE_WORKSPACE_KEY, v.activeWorkspaceId)
+            localStorage.setItem(LAST_ACTIVE_SCREEN_KEY, JSON.stringify(v.activeScreen))
+          } catch { /* storage unavailable */ }
         },
         { deep: true }
       )

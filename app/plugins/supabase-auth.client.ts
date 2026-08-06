@@ -242,10 +242,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   // pulling the new value into the in-memory singleton that actually renders it.
   // A key without an entry below still syncs; it just takes effect on next boot.
   //
-  // Deliberately NOT re-applied live: 'nexow-copilot-tab', 'nexow-copilot-active' and
-  // 'nexow-copilot-tabs'. They replicate (so a fresh device opens where you left off)
-  // but yanking the panel's tab, its open threads or the active conversation out from
-  // under someone mid-sentence because another device moved is hostile, not helpful.
+  // Deliberately NOT re-applied live: 'nexow-copilot-tab', 'nexow-copilot-active',
+  // 'nexow-copilot-tabs', 'nexow-active-workspace' and 'nexow-active-screen'. They
+  // replicate (so a fresh device/tab opens where you left off) but yanking the panel's
+  // tab, its open threads, the active conversation, or the on-screen workspace out from
+  // under someone because another device moved is hostile, not helpful.
   registerSettingsApplier((keys) => {
     const has = (k: string) => keys.includes(k)
     try {
