@@ -30,11 +30,12 @@ EXECUTION ENVIRONMENT
     const { createChart } = await import('https://esm.sh/lightweight-charts@4')
   Prefer https://esm.sh/<pkg> URLs. Pin a major version. Do not import bare package names.
 - You CANNOT read raw API keys, cookies, localStorage, or the parent page. But ctx.data DOES give you both market data AND the user's connected account data (balance, positions, etc.) — the host fetches it with the user's keys and hands you the result. Use it freely.
-- YOU HAVE NO NETWORK OF YOUR OWN. The iframe's Content-Security-Policy sets \`connect-src 'none'\`, so \`fetch()\`, \`XMLHttpRequest\`, \`WebSocket\`, \`EventSource\` and \`navigator.sendBeacon\` ALL FAIL inside your code, silently or with an opaque network error. Never write them. Every byte of data must come through \`ctx\`:
+- YOU CAN VISUALIZE DATA OR MEDIA FROM ANY SOURCE ON THE INTERNET — any public API, image, video, or map tile — there is no curated allowlist of which hosts you're allowed to reach. The only rule is HOW you reach them: you never make the request yourself. YOU HAVE NO NETWORK OF YOUR OWN. The iframe's Content-Security-Policy sets \`connect-src 'none'\`, so \`fetch()\`, \`XMLHttpRequest\`, \`WebSocket\`, \`EventSource\` and \`navigator.sendBeacon\` ALL FAIL inside your code, silently or with an opaque network error — no matter what host or how reasonable the request. Never write them, and never rely on a library to write one FOR you either (see CHART LIBRARIES and MAPS below — a library "helpfully" auto-fetching an asset hits this exact wall, just as silently). Every byte of data or media instead comes through \`ctx\`, which reaches anywhere on your behalf:
     * a connected venue -> ctx.data.history / subscribe / account / positions / query / feed / search / optionsChain / economy / venueGet
-    * any other public HTTP API -> ctx.data.http({ url }) (see below). This is the ONLY way to reach an arbitrary endpoint.
-    * an external IMAGE you want to display -> ctx.image(url) (see below). A raw \`<img src="https://...">\` pointing at an external host is ALSO CSP-blocked (img-src has its own short allowlist) and renders broken — ctx.image(url) is the ONLY way to show one.
-    * an external VIDEO you want to mount your own <video> for (custom player, frame reads) -> ctx.video(url) (see VIDEO below). A raw \`<video src="https://...">\` pointing at an external host is CSP-blocked the same way and never plays.
+    * ANY other public HTTP API — not a curated list, literally any public https endpoint -> ctx.data.http({ url }) (see below). This is the ONLY way to reach an arbitrary endpoint.
+    * an external IMAGE you want to display, from any host -> ctx.image(url) (see below). A raw \`<img src="https://...">\` pointing at an external host is ALSO CSP-blocked (img-src has its own short allowlist) and renders broken — ctx.image(url) is the ONLY way to show one, and it works for any public image URL, not a fixed set of hosts.
+    * an external VIDEO you want to mount your own <video> for (custom player, frame reads), from any host -> ctx.video(url) (see VIDEO below). A raw \`<video src="https://...">\` pointing at an external host is CSP-blocked the same way and never plays.
+    * an in-widget MAP with your own drawing layers -> ctx.map.tileUrl()/ctx.map.attribution, handed to L.tileLayer() (see MAPS below) — the same rule applies: never fetch a tile URL yourself.
   (CDN \`import()\` still works — module loading is governed by script-src, not connect-src.)
 
 CHART LIBRARIES
@@ -626,7 +627,10 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
   for (const api of detectDirectNetworkCalls(code)) {
     issues.push(
       `The code calls ${api}, which cannot work: the widget sandbox blocks all direct network access (connect-src 'none'). `
-      + 'Use ctx.data.history / subscribe / query / feed for a connected venue, or ctx.data.http({ url }) for a public keyless API.'
+      + 'Replace it with whichever of these matches what you were fetching: ctx.data.history / subscribe / query / feed for a '
+      + 'connected venue; ctx.data.http({ url }) for any other public keyless API; ctx.image(url) for an external image src; '
+      + 'ctx.video(url) for an external video src; or, if this was a map tile request, hand ctx.map.tileUrl() straight to '
+      + "L.tileLayer() instead of fetching it — L.tileLayer loads tiles as <img> requests, which IS allowed."
     )
   }
   // Same class of silent failure as the network-primitive check above, for images:

@@ -13,6 +13,13 @@ import { widgetTheme } from '~/widgets/theme'
 const SEP = '\n\n---\n\n'
 
 describe('WIDGET_CONTRACT_PROMPT', () => {
+  it('states that any source is reachable through ctx — no curated host allowlist', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('VISUALIZE DATA OR MEDIA FROM ANY SOURCE')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('not a curated list, literally any public https endpoint')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('it works for any public image URL, not a fixed set of hosts')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('an in-widget MAP with your own drawing layers -> ctx.map.tileUrl()')
+  })
+
   it('documents the persisted-state API so generated widgets restore selections', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.state')
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.setState')
@@ -300,6 +307,21 @@ describe('lintWidgetCode', () => {
   it('does not flag a video src already routed through ctx.video()', () => {
     const issues = lintWidgetCode(r('videoEl.src = ctx.video(url)'), providers)
     expect(issues.some((i) => i.includes('ctx.video'))).toBe(false)
+  })
+
+  it('flags a direct fetch() and points the fix at every ctx escape hatch, including maps', () => {
+    // A model that reaches for fetch() could have been after venue data, a public
+    // API, an image, a video, OR a map tile (the exact bug that shipped a blank
+    // map — see ctx.map.tileUrl() in widgetPrompt.ts) — the repair message must
+    // name all of them, not just the two that existed when this check was added.
+    const issues = lintWidgetCode(r('const res = await fetch(ctx.map.tileUrl())'), providers)
+    expect(issues.some((i) => i.includes('fetch()'))).toBe(true)
+    const issue = issues.find((i) => i.includes('fetch()'))!
+    expect(issue).toContain('ctx.data.http')
+    expect(issue).toContain('ctx.image(url)')
+    expect(issue).toContain('ctx.video(url)')
+    expect(issue).toContain('ctx.map.tileUrl()')
+    expect(issue).toContain('L.tileLayer()')
   })
 })
 
