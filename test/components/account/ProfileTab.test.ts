@@ -125,8 +125,12 @@ describe('AccountProfileTab', () => {
     expect(wrapper.text()).toContain('followers')
 
     // The public tab set, in the public order — nothing more, nothing less.
-    for (const label of ['Posts', 'Widgets', 'Activity', 'Boards', 'Replies', 'Likes']) {
+    // Replies/Likes folded into Activity.
+    for (const label of ['Posts', 'Widgets', 'Activity', 'Boards']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
+    }
+    for (const label of ['Replies', 'Likes']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
     // Owner-only surfaces with no public equivalent moved to Account → Inbox;
     // badges live in Account → Reputation (and optionally pinned via Edit profile).
@@ -134,7 +138,6 @@ describe('AccountProfileTab', () => {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
     expect(wrapper.find('button[aria-label="Badges"]').exists()).toBe(false)
-    // The merged-activity filter row is gone — Posts/Replies/Likes are tabs now.
     expect(wrapper.find('button[aria-label="All"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
 
@@ -173,20 +176,21 @@ describe('AccountProfileTab', () => {
     expect(wrapper.text()).toContain('Références')
   })
 
-  it('loads replies through the profile_activity rpc', async () => {
+  it('loads comments and likes through the activity tab', async () => {
     signIn()
     const wrapper = await mountProfileTab()
     client.rpc.mockClear()
 
-    await wrapper.find('button[aria-label="Replies"]').trigger('click')
+    await wrapper.find('button[aria-label="Activity"]').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
 
     expect(client.rpc).toHaveBeenCalledWith(
       'profile_activity',
-      expect.objectContaining({ p_type: 'comment' })
+      expect.objectContaining({ p_type: null })
     )
-    expect(wrapper.text()).toContain('No replies yet.')
+    expect(wrapper.find('button[aria-label="Replies"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Likes"]').exists()).toBe(false)
   })
 
   it('expands the profile editor full-panel — the surface hides until done', async () => {
