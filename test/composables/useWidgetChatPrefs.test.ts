@@ -22,10 +22,10 @@ beforeEach(() => {
 })
 
 describe('useWidgetChatPrefs', () => {
-  it('builds in Fast mode on a fresh install — reasoning is opt-in', async () => {
+  it('builds in Fast mode on a fresh install — reasoning is opt-in, web search is not', async () => {
     const { prefs } = await freshPrefs()
     expect(prefs.value.reasoningLevel).toBe('fast')
-    expect(prefs.value.webSearch).toBe(false)
+    expect(prefs.value.webSearch).toBe(true)
   })
 
   it('moves the dial, one level at a time', async () => {
@@ -40,7 +40,7 @@ describe('useWidgetChatPrefs', () => {
     const { prefs, setReasoning, toggle } = await freshPrefs()
     setReasoning('deep')
     toggle('webSearch')
-    expect(prefs.value.webSearch).toBe(true)
+    expect(prefs.value.webSearch).toBe(false)
     expect(prefs.value.reasoningLevel).toBe('deep')
   })
 

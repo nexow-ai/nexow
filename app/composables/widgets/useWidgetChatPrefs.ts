@@ -43,7 +43,10 @@ interface LegacyChatPrefs {
 }
 
 const STORAGE_KEY = 'nexow-widget-chat-prefs'
-const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
+// webSearch defaults ON, same as Copilot (useCopilotPrefs) — a build that needs a
+// live camera URL, a current API shape, or "what's the endpoint for X" should not
+// require the user to discover and flip a toggle first.
+const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: true, venueIds: [] }
 let _initialized = false
 
 /**
