@@ -25,8 +25,10 @@ provideWidgetVisible(screenVisible)
 const { t } = useI18n({ useScope: 'global' })
 
 const {
+  dashboards,
   updateWidget,
   removeWidget,
+  removeDashboard,
   addWidget,
   resizeWidget,
   swapBoxes,
@@ -49,8 +51,11 @@ const {
   deployFromLibrary,
   deployFromWidget,
   beginGesture,
-  endGesture
+  endGesture,
+  undo
 } = useDashboards()
+
+const toast = useToast()
 
 const auth = useAuth()
 const { openAuth } = useAuthModal()
@@ -757,6 +762,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       onSelect: () => {
         confirmClearOpen.value = true
       }
+    },
+    {
+      label: t('widget.removeDashboard'),
+      icon: 'i-lucide-trash-2',
+      color: 'error',
+      // The last remaining screen can't be removed.
+      disabled: dashboards.value.length <= 1,
+      onSelect: () => {
+        confirmRemoveOpen.value = true
+      }
     }
   ]
 ])
@@ -804,6 +819,12 @@ const confirmClearOpen = ref(false)
 
 function confirmClear() {
   clearWidgets(props.dashboard.id)
+}
+
+const confirmRemoveOpen = ref(false)
+
+function confirmRemoveDashboard() {
+  removeDashboard(props.dashboard.id)
 }
 
 // Single-widget removal confirmation. Every removal path (header close button,
@@ -983,6 +1004,14 @@ function confirmRemoveWidget() {
     :description="$t('widget.cleanDashboardDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"
     :confirm-label="$t('widget.removeAll')"
     @confirm="confirmClear"
+  />
+
+  <UiConfirmModal
+    v-model:open="confirmRemoveOpen"
+    :title="$t('widget.removeDashboardConfirm')"
+    :description="$t('widget.removeDashboardDescription', { count: props.dashboard.widgets.length, name: props.dashboard.name })"
+    :confirm-label="$t('widget.removeDashboard')"
+    @confirm="confirmRemoveDashboard"
   />
 
   <UiConfirmModal
