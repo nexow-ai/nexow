@@ -67,8 +67,8 @@ describe('POST /api/connections/custom-api', () => {
     const res = await handler(fakeEvent())
     expect(res).toEqual({ status: 200, data: { ok: true }, text: '{"ok":true}' })
     expect(spy).toHaveBeenCalledTimes(1)
-    const [url] = spy.mock.calls[0] as [string]
-    expect(url).toBe('https://api.example.com/v1/items?limit=10')
+    const [url] = spy.mock.calls[0] as [URL]
+    expect(String(url)).toBe('https://api.example.com/v1/items?limit=10')
   })
 
   it('returns a non-2xx upstream status rather than throwing', async () => {
