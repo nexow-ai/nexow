@@ -512,7 +512,10 @@ html.dark .shiki span,
   border-bottom-color: var(--ui-border);
 }
 
-/* Tab / segmented-control row below the panel title bar — matches header height. */
+/* Tab / segmented-control row below the panel title bar — matches header height.
+ * Same accent language as the header's rule: the whole span glows primary, not
+ * just the active tab's stroke, so the strip reads lit even before you look for
+ * which tab is selected. */
 .chrome-panel-subheader {
   display: flex;
   height: var(--nexow-chrome-bar-size);
@@ -520,7 +523,8 @@ html.dark .shiki span,
   align-items: center;
   padding-inline: 0.75rem;
   border-bottom-width: 1px;
-  border-bottom-color: var(--ui-border);
+  border-bottom-color: var(--ui-primary);
+  box-shadow: 0 1px 4px -1px color-mix(in oklch, var(--ui-primary) 55%, transparent);
 }
 
 /* Tab rows sit on the rule like header screen tabs sit on the accent. */
@@ -738,6 +742,13 @@ html.dark .shiki span,
 .chrome-tab-sub--active {
   background: var(--ui-bg);
   color: var(--ui-text-highlighted);
+}
+
+/* Same hover fill as a header panel toggle. The active tab's shell sits at a
+ * higher z-index (see .chrome-tab-sub-shell--active) so this never paints over
+ * the selected tab's glow when a neighbour's fillet bleed overlaps it. */
+.chrome-tab-sub:hover:not(.chrome-tab-sub--active) {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
 }
 
 .chrome-tab-rail {
