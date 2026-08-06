@@ -81,7 +81,9 @@
         "overlayHint": "Panels float over the dashboard instead of resizing it.",
         "overlayLocked": "Locked on small screens, and while too many panels are open — close some or enable one panel at a time.",
         "resizable": "Resizable panels",
-        "resizableHint": "Drag a panel's edge to change its width."
+        "resizableHint": "Drag a panel's edge to change its width.",
+        "sameSize": "Same size panels",
+        "sameSizeHint": "Resizing one panel applies that width to every panel."
       },
       "canvas": {
         "title": "Canvas",

@@ -12,7 +12,7 @@ const { t, locale, locales, setLocale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
 const { prefs, setMode: setColorMode } = useAppearance()
-const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
+const { panelSwitcher, panelOverlay, panelResizable, panelSameSize, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
 const { themesOpen } = useThemesPanel()
 const { restart: replayOnboarding } = useOnboarding()
@@ -191,7 +191,7 @@ async function test() {
       </div>
     </section>
 
-    <!-- Panels (behavior: one-at-a-time / overlay / resizable) -->
+    <!-- Panels (behavior: one-at-a-time / overlay / resizable / same-size) -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.panels.title') }}</div>
       <div class="flex flex-col gap-2 px-1">
@@ -242,6 +242,13 @@ async function test() {
             <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.resizableHint') }}</p>
           </div>
           <USwitch v-model="panelResizable" size="sm" class="mt-0.5 shrink-0" />
+        </div>
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ t('settings.appearance.panels.sameSize') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.sameSizeHint') }}</p>
+          </div>
+          <USwitch v-model="panelSameSize" size="sm" class="mt-0.5 shrink-0" />
         </div>
       </div>
     </section>

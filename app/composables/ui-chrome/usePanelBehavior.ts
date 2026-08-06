@@ -1,10 +1,11 @@
-// Cross-panel behavior driven by three user settings:
+// Cross-panel behavior driven by user settings:
 //   - panelSwitcher:  only one panel open at a time (opening one closes the rest);
 //                     forced on + locked on small screens that can't fit two panels
 //   - panelOverlay:   panels float over the dashboard instead of resizing it;
 //                     auto-forced (and locked) when several panels are open in push
 //                     mode and would leave the header too narrow for the viewport
 //   - panelResizable: panels can be drag-resized (width persisted per panel)
+//   - panelSameSize:  resizing one panel writes that width to every panel
 //   - open-order stack: when the open panels would extend past the viewport,
 //     the most recently opened panel(s) close until everything fits
 //
@@ -40,7 +41,7 @@ const SMALL_SCREEN_QUERY = '(max-width: 767px)'
 // widths. Below this minimum the header can't collapse cleanly, so overlay is
 // auto-enabled until enough panels close or the viewport widens.
 const MIN_APP_COLUMN_W = 560
-const RAIL_DOCKED_W = 28 // --nexow-chrome-bar-size (1.75rem) — matches WorkspaceRail's in-flow spacer
+const RAIL_DOCKED_W = 24 // --nexow-chrome-bar-size (1.5rem) — matches WorkspaceRail's in-flow spacer
 
 // Default panel widths (px), keyed by PANEL_ACTIONS id. Connectors is wider.
 const DEFAULT_WIDTHS: Record<string, number> = {
@@ -64,6 +65,7 @@ const DEFAULT_WIDTHS: Record<string, number> = {
 let _switcherWired = false
 let _overlayWired = false
 let _overflowWired = false
+let _sameSizeWired = false
 let _widthInitialized = false
 // Panel id currently opening — preserved for width watchers in the same tick.
 let _overflowKeepId: string | undefined
@@ -97,6 +99,7 @@ export function usePanelBehavior() {
   const panelSwitcher = usePersistedBooleanState('nexow-panels-switcher', true)
   const panelOverlay = usePersistedBooleanState('nexow-panels-overlay', false)
   const panelResizable = usePersistedBooleanState('nexow-panels-resizable', true)
+  const panelSameSize = usePersistedBooleanState('nexow-panels-same-size', false)
 
   // Per-panel width overrides { id → px }. Empty ⇒ fall back to DEFAULT_WIDTHS.
   const widths = useState<Record<string, number>>(WIDTH_KEY, () => ({}))
@@ -130,16 +133,32 @@ export function usePanelBehavior() {
     return !!openById[id]?.value
   }
 
+  /** Stored/default column width — never the phone full-viewport override. */
+  function storedWidth(id: string): number {
+    return widths.value[id] ?? DEFAULT_WIDTHS[id] ?? 320
+  }
+
   function widthFor(id: string): number {
     // Phones show one panel at a time as a full-viewport overlay (the rail is
     // hidden), so every panel spans the window width — ignore the stored/default
     // column widths (and never persist a viewport-derived width over them).
     if (isSmallScreen.value && viewportW.value > 0) return viewportW.value
-    return widths.value[id] ?? DEFAULT_WIDTHS[id] ?? 320
+    return storedWidth(id)
+  }
+
+  function applyWidthToAll(px: number) {
+    const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(px)))
+    const next: Record<string, number> = { ...widths.value }
+    for (const a of PANEL_ACTIONS) next[a.id] = clamped
+    widths.value = next
   }
 
   function setWidth(id: string, px: number) {
     const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(px)))
+    if (panelSameSize.value) {
+      applyWidthToAll(clamped)
+      return
+    }
     widths.value = { ...widths.value, [id]: clamped }
   }
 
@@ -307,8 +326,21 @@ export function usePanelBehavior() {
     })
   }
 
+  // Same-size: when the pref turns on (toggle or remote apply), equalize every
+  // panel to the most recently opened column — or library's stored width if none.
+  if (import.meta.client && !_sameSizeWired) {
+    _sameSizeWired = true
+    watch(panelSameSize, (on) => {
+      if (!on) return
+      const refId = openOrder.value[openOrder.value.length - 1]
+        ?? openPanelIds.value[openPanelIds.value.length - 1]
+        ?? 'library'
+      applyWidthToAll(storedWidth(refId))
+    })
+  }
+
   return {
-    panelSwitcher, panelOverlay, panelResizable,
+    panelSwitcher, panelOverlay, panelResizable, panelSameSize,
     switcherActive, switcherLocked,
     overlayActive, overlayLocked,
     openPanelsWidth,

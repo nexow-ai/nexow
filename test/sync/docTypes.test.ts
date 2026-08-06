@@ -49,6 +49,7 @@ describe('isSettingsDocKey', () => {
       'nexow-panels-switcher',
       'nexow-panels-overlay',
       'nexow-panels-resizable',
+      'nexow-panels-same-size',
       'nexow-workspace-rail-autohide',
       'nexow-dock-items',
       'nexow-dock-pos',

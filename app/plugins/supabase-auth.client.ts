@@ -258,6 +258,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (has('nexow-panels-switcher')) reloadPersistedBooleanState('nexow-panels-switcher', true)
       if (has('nexow-panels-overlay')) reloadPersistedBooleanState('nexow-panels-overlay', false)
       if (has('nexow-panels-resizable')) reloadPersistedBooleanState('nexow-panels-resizable', true)
+      if (has('nexow-panels-same-size')) reloadPersistedBooleanState('nexow-panels-same-size', false)
       if (has('nexow-workspace-rail-autohide')) reloadBooleanLocalState('nexow-workspace-rail-autohide', false)
       // The dock's five keys land as separate docs but share one reload (it re-reads
       // all of them), so a customize-menu change that touches two keys costs one pass.

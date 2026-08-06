@@ -221,6 +221,7 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-panels-switcher',
   'nexow-panels-overlay',
   'nexow-panels-resizable',
+  'nexow-panels-same-size',
   'nexow-workspace-rail-autohide',
   // The dock pill, whose own docstring calls it "a per-account preference": which
   // shortcuts it hosts, its button size, its position fraction along the edge,

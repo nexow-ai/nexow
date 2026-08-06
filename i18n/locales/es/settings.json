@@ -81,7 +81,9 @@
         "overlayHint": "Los paneles flotan sobre el Dashboard en lugar de redimensionarlo.",
         "overlayLocked": "Bloqueado en pantallas pequeñas y mientras hay demasiados paneles abiertos — cierra algunos o activa un panel a la vez.",
         "resizable": "Paneles redimensionables",
-        "resizableHint": "Arrastra el borde de un panel para cambiar su ancho."
+        "resizableHint": "Arrastra el borde de un panel para cambiar su ancho.",
+        "sameSize": "Paneles del mismo tamaño",
+        "sameSizeHint": "Al redimensionar un panel, ese ancho se aplica a todos."
       },
       "canvas": {
         "title": "Lienzo",
