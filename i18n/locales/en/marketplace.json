@@ -11,6 +11,7 @@
     "sortInstalls": "Most installed",
     "sortRecent": "Recent",
     "allCategories": "All",
+    "categoriesLabel": "Categories",
     "empty": {
       "filteredTitle": "Nothing matches those filters",
       "filteredBody": "Drop one and this shelf fills back up.",

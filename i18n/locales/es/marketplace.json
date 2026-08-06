@@ -11,6 +11,7 @@
     "sortInstalls": "Más instalados",
     "sortRecent": "Recientes",
     "allCategories": "Todos",
+    "categoriesLabel": "Categorías",
     "empty": {
       "filteredTitle": "Nada coincide con esos filtros",
       "filteredBody": "Quita uno y este estante vuelve a llenarse.",

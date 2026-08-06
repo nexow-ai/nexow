@@ -65,6 +65,10 @@ const kind = ref<CatalogueTab>('widget')
 const isAssetTab = computed(() => kind.value !== 'mine')
 const query = ref('')
 const category = ref<string | null>(null)
+// Category chips are a lot of chrome for a first open — collapsed behind one
+// row until asked for. Persists like the live strip above: someone who never
+// wants the facet should only have to fold it once.
+const categoriesOpen = usePersistedBooleanState('nexow-marketplace-categories-open', false)
 // 'all' sentinel: Reka UI select items reject an empty-string value.
 const connector = ref<string>('all')
 const priceFilter = ref<'all' | 'free' | 'paid'>('all')
@@ -644,8 +648,9 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         />
       </div>
 
-      <!-- Price + category chips — wrap so every filter stays visible. -->
-      <div class="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
+      <!-- Price chips stay on one line; categories fold behind a summary so the
+           shelf keeps its first screen for browsing rather than for facets. -->
+      <div class="flex shrink-0 flex-wrap items-center gap-1.5 pb-1.5">
         <button
           v-for="p in priceItems"
           :key="p.value"
@@ -660,28 +665,46 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
           />
           {{ p.label }}
         </button>
-        <span class="h-4 w-px shrink-0 bg-default" />
-        <button
-          type="button"
-          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-          :class="chipClass(category === null)"
-          @click="category = null"
-        >
-          <UIcon name="i-lucide-layout-grid" class="size-3 shrink-0" />
-          {{ t('marketplace.allCategories') }}
-        </button>
-        <button
-          v-for="c in WIDGET_CATEGORIES"
-          :key="c"
-          type="button"
-          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
-          :class="chipClass(category === c)"
-          @click="category = category === c ? null : c"
-        >
-          <UIcon :name="categoryIcon(c)" class="size-3 shrink-0" />
-          {{ categoryLabel(c) }}
-        </button>
       </div>
+      <details
+        class="marketplace-category-group mb-2 shrink-0"
+        :open="categoriesOpen"
+        @toggle="categoriesOpen = ($event.currentTarget as HTMLDetailsElement).open"
+      >
+        <summary class="marketplace-category-summary">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <UIcon name="i-lucide-tags" class="size-3 shrink-0" />
+            <span class="truncate">{{ t('marketplace.categoriesLabel') }}</span>
+            <span
+              v-if="category"
+              class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium capitalize text-primary"
+            >{{ categoryLabel(category) }}</span>
+          </span>
+          <UIcon name="i-lucide-chevron-down" class="marketplace-category-chevron size-3 shrink-0 text-dimmed" />
+        </summary>
+        <div class="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-0.5">
+          <button
+            type="button"
+            class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+            :class="chipClass(category === null)"
+            @click="category = null"
+          >
+            <UIcon name="i-lucide-layout-grid" class="size-3 shrink-0" />
+            {{ t('marketplace.allCategories') }}
+          </button>
+          <button
+            v-for="c in WIDGET_CATEGORIES"
+            :key="c"
+            type="button"
+            class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
+            :class="chipClass(category === c)"
+            @click="category = category === c ? null : c"
+          >
+            <UIcon :name="categoryIcon(c)" class="size-3 shrink-0" />
+            {{ categoryLabel(c) }}
+          </button>
+        </div>
+      </details>
 
       <!-- Catalogue: a dense span grid whose column count follows the panel's own
            width. `grid-auto-flow: dense` is what lets a 1×1 fall back into the hole
@@ -907,6 +930,49 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 </template>
 
 <style scoped>
+/* Same fold language as the connections catalog facets: a quiet summary row that
+   opens into chips, so the category list doesn't own the first screen. */
+.marketplace-category-group {
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background-color: color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 24%, transparent);
+}
+
+.marketplace-category-group[open] {
+  border-color: color-mix(in oklch, var(--ui-border) 76%, transparent);
+  background-color: color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 40%, transparent);
+}
+
+.marketplace-category-summary {
+  display: flex;
+  min-height: 1.75rem;
+  cursor: pointer;
+  list-style: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.marketplace-category-summary::-webkit-details-marker {
+  display: none;
+}
+
+.marketplace-category-summary:hover {
+  color: var(--ui-text);
+}
+
+.marketplace-category-chevron {
+  transition: transform 0.16s ease;
+}
+
+.marketplace-category-group[open] .marketplace-category-chevron {
+  transform: rotate(180deg);
+}
+
 /* A fixed row track rather than a square one (which is what the Explore mosaic
    uses): a marketplace card is mostly TEXT, and tying its height to the column
    width would make every card taller as the panel widens — exactly backwards, since
@@ -976,6 +1042,10 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 
   .fresh-enter-active,
   .fresh-leave-active {
+    transition: none;
+  }
+
+  .marketplace-category-chevron {
     transition: none;
   }
 }
