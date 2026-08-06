@@ -88,6 +88,10 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('video: ctxVideo')
   })
 
+  it('wires ctx.data.customApi through the existing data:request RPC (no new message type)', () => {
+    expect(SANDBOX_SRCDOC).toContain("customApi: (params) => request('customApi', params)")
+  })
+
   it('wires ctx.map to a {z}/{x}/{y} tile URL template on the same-origin tile proxy', () => {
     expect(SANDBOX_SRCDOC).toContain("function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style='")
     expect(SANDBOX_SRCDOC).toContain('tileUrl: ctxMapTileUrl')

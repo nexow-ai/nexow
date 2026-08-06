@@ -44,6 +44,13 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('HLS/DASH')
   })
 
+  it('documents ctx.data.customApi and how it differs from ctx.data.http', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.data.customApi(')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('CUSTOM API CONNECTIONS')
+    expect(WIDGET_CONTRACT_PROMPT).toContain("provider: 'custom_api'")
+    expect(WIDGET_CONTRACT_PROMPT).toContain('never pass your own')
+  })
+
   it('documents ctx.map, the Leaflet CDN path, and the icon/attribution gotchas', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.tileUrl(style)')
     expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/leaflet@1.9.4')
