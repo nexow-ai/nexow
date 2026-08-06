@@ -214,6 +214,7 @@
     },
     "filters": {
       "discover": "Descubrir",
+      "mosaic": "Mosaico",
       "all": "Todo",
       "explore": "Explorar",
       "images": "Imágenes",
@@ -229,7 +230,7 @@
     "explore": {
       "resizeTile": "Cambiar tamaño",
       "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde.",
-      "backToGrid": "Volver a la cuadrícula",
+      "backToGrid": "Volver al mosaico",
       "mute": "Silenciar",
       "unmute": "Activar sonido",
       "reelsEmpty": "Nada que reproducir todavía: aquí aparecerán imágenes, vídeos y widgets."

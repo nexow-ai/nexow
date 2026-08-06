@@ -191,7 +191,7 @@ async function onLike(item: CommunityFeedItem) {
       :aria-label="t('community.explore.backToGrid')"
       @click="emit('close')"
     >
-      <UIcon name="i-lucide-chevron-left" class="size-5" />
+      <UIcon name="i-lucide-layout-grid" class="size-5" />
     </button>
     <button
       v-if="reelItems.length"

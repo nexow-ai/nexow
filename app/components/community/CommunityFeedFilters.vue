@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Discover chrome: exclusive mosaic/Reels view chips, plus a pluggable
+// Discover chrome: exclusive Mosaic/Reels view chips, plus a pluggable
 // multi-select for content kinds (Widgets / Bots / Agents / Videos / Images).
 import type { FeedView } from '~/composables/community/useCommunityFeed'
 import type { ContentKindFilter } from '~/utils/community/contentKindFilter'
@@ -18,7 +18,7 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 
 const views = computed(() => [
-  { value: 'explore' as const, label: t('community.filters.discover'), icon: 'i-lucide-compass' },
+  { value: 'explore' as const, label: t('community.filters.mosaic'), icon: 'i-lucide-layout-grid' },
   { value: 'reels' as const, label: t('community.filters.reels'), icon: 'i-lucide-clapperboard' }
 ])
 

@@ -1,5 +1,5 @@
-// Discover chrome: exclusive mosaic/Reels chips plus pluggable content-kind
-// multi-select. Neither Discover nor Reels is required to be pressed (list page
+// Discover chrome: exclusive Mosaic/Reels chips plus pluggable content-kind
+// multi-select. Neither Mosaic nor Reels is required to be pressed (list page
 // passes null); content chips toggle independently.
 
 import { describe, it, expect } from 'vitest'
@@ -21,10 +21,10 @@ const chip = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll('button').find((b) => b.text() === label)!
 
 describe('CommunityFeedFilters', () => {
-  it('renders Discover/Reels then the pluggable content kinds', async () => {
+  it('renders Mosaic/Reels then the pluggable content kinds', async () => {
     const wrapper = await mount('explore')
     expect(wrapper.findAll('button').map((b) => b.text())).toEqual([
-      'Discover',
+      'Mosaic',
       'Reels',
       'Widgets',
       'Bots',
@@ -39,7 +39,7 @@ describe('CommunityFeedFilters', () => {
     const pressed = wrapper.findAll('button').filter((b) => b.attributes('aria-pressed') === 'true')
     expect(pressed.map((b) => b.text())).toEqual(['Reels'])
     expect(chip(wrapper, 'Reels').classes()).toContain('ring-accented')
-    expect(chip(wrapper, 'Discover').classes()).not.toContain('ring-accented')
+    expect(chip(wrapper, 'Mosaic').classes()).not.toContain('ring-accented')
   })
 
   it('allows neither view to be pressed on the list page', async () => {
