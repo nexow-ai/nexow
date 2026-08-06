@@ -4,9 +4,8 @@
 // WORKSPACES (several screens), BOTS (cloud automations, installed paused into the
 // viewer's fleet), AGENTS (a described harness, installed undeployed) and THEMES
 // (an appearance snapshot, installed but never auto-applied) — with category chips,
-// text search, connector filter, a free/paid filter and install/recency sort. A
-// seventh tab, MINE, is the seller's side: what you have listed, what it earned,
-// and what you have bought.
+// text search, connector filter, a free/paid filter and install/recency sort.
+// Seller/buyer ledgers live in Account → Mine.
 //
 // It is a UNIFORM GRID, not a list. A single column gave a four-colour theme swatch
 // exactly as much room as a live trading widget somebody is deciding whether to buy,
@@ -54,12 +53,7 @@ const entitlements = useEntitlements()
 
 const PAGE = 24
 
-// 'mine' is not an asset kind: it renders the seller/buyer ledger instead of a
-// catalogue query.
-type CatalogueTab = AssetKind | 'mine'
-
-const kind = ref<CatalogueTab>('widget')
-const isAssetTab = computed(() => kind.value !== 'mine')
+const kind = ref<AssetKind>('widget')
 const query = ref('')
 const category = ref<string | null>(null)
 // Price + category chips are a lot of chrome for a first open — collapsed
@@ -81,12 +75,11 @@ const busy = ref<string | null>(null)
 let seq = 0
 
 async function fetchPage(reset: boolean) {
-  if (!isAssetTab.value) return
   const ticket = ++seq
   loading.value = true
   try {
     const page = await browse({
-      kind: kind.value as AssetKind,
+      kind: kind.value,
       query: query.value,
       category: category.value,
       connector: connector.value === 'all' ? null : connector.value,
@@ -216,14 +209,13 @@ const suggestedKinds = computed(() =>
 )
 
 watch([rows, loading], () => {
-  if (loading.value || !isAssetTab.value || rows.value.length) return
+  if (loading.value || rows.value.length) return
   void probeShelves()
 })
 
 const connectorItems = ref<{ value: string; label: string }[]>([])
 async function loadConnectors() {
-  if (!isAssetTab.value) return
-  const found = await browseConnectors(kind.value as AssetKind)
+  const found = await browseConnectors(kind.value)
   connectorItems.value = [
     { value: 'all', label: t('marketplace.allConnectors') },
     ...found.map((c) => ({
@@ -245,24 +237,19 @@ watch(kind, () => {
   connector.value = 'all'
   category.value = null
   previewCache.clear()
-  if (!isAssetTab.value) {
-    rows.value = []
-    connectorItems.value = []
-    return
-  }
   void fetchPage(true)
   void loadConnectors()
 })
 // Another surface can send someone straight to a shelf ("browse themes" from the
-// Themes panel, "my sales" from a toast). The request is consumed once so it does
-// not re-hijack the tab on every reopen.
+// Themes panel). The request is consumed once so it does not re-hijack the tab on
+// every reopen.
 const { marketplaceTab, marketplaceKind, marketplaceQuery, openMarketItem } = useMarketplacePanel()
 watch(
   marketplaceTab,
   (requested) => {
     if (!requested) return
-    if (([...ASSET_KINDS, 'mine'] as string[]).includes(requested)) {
-      kind.value = requested as CatalogueTab
+    if ((ASSET_KINDS as readonly string[]).includes(requested)) {
+      kind.value = requested as AssetKind
     }
     marketplaceTab.value = null
   },
@@ -292,7 +279,7 @@ const live = useMarketplaceLive(() => rows.value, {
   onEvent: (event) => {
     // Only "something NEW exists" needs an invitation to refetch; installs and forks
     // have already patched the cards they belong to.
-    if (event.kind !== 'published' || !isAssetTab.value) return
+    if (event.kind !== 'published') return
     if (rows.value.some((row) => row.assetId === event.assetId)) return
     freshCount.value += 1
   }
@@ -334,10 +321,10 @@ onBeforeUnmount(() => {
 })
 
 const kindItems = computed(() =>
-  ([...ASSET_KINDS, 'mine'] as CatalogueTab[]).map((k) => ({
+  ASSET_KINDS.map((k) => ({
     value: k,
     label: t(`marketplace.kinds.${k}`),
-    icon: k === 'mine' ? 'i-lucide-user-round-cog' : ASSET_ICONS[k as AssetKind]
+    icon: ASSET_ICONS[k]
   }))
 )
 
@@ -533,202 +520,197 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
       class="chrome-tab-rule-glow mb-2 shrink-0"
     />
 
-    <!-- Mine: the seller/buyer ledger, not a catalogue query. -->
-    <MarketplaceMyListings v-if="kind === 'mine'" class="min-h-0 flex-1" />
+    <!-- Search + sort -->
+    <div class="flex shrink-0 items-center gap-1 pb-1.5">
+      <UInput
+        v-model="query"
+        icon="i-lucide-search"
+        size="xs"
+        class="min-w-0 flex-1"
+        :placeholder="t('marketplace.searchPlaceholder')"
+      />
+      <USelect
+        v-if="connectorItems.length > 1"
+        v-model="connector"
+        :items="connectorItems"
+        value-key="value"
+        size="xs"
+        class="w-32 shrink-0"
+        :aria-label="t('marketplace.connectorLabel')"
+      />
+      <USelect
+        v-model="sort"
+        :items="sortItems"
+        value-key="value"
+        size="xs"
+        class="w-28 shrink-0"
+        :aria-label="t('marketplace.sortLabel')"
+      />
+    </div>
 
-    <template v-else>
-      <!-- Search + sort -->
-      <div class="flex shrink-0 items-center gap-1 pb-1.5">
-        <UInput
-          v-model="query"
-          icon="i-lucide-search"
-          size="xs"
-          class="min-w-0 flex-1"
-          :placeholder="t('marketplace.searchPlaceholder')"
-        />
-        <USelect
-          v-if="connectorItems.length > 1"
-          v-model="connector"
-          :items="connectorItems"
-          value-key="value"
-          size="xs"
-          class="w-32 shrink-0"
-          :aria-label="t('marketplace.connectorLabel')"
-        />
-        <USelect
-          v-model="sort"
-          :items="sortItems"
-          value-key="value"
-          size="xs"
-          class="w-28 shrink-0"
-          :aria-label="t('marketplace.sortLabel')"
-        />
+    <!-- Price + category chips fold behind one summary so the shelf keeps its
+         first screen for browsing rather than for facets. -->
+    <details
+      class="marketplace-category-group mb-2 shrink-0"
+      :open="categoriesOpen"
+      @toggle="categoriesOpen = ($event.currentTarget as HTMLDetailsElement).open"
+    >
+      <summary class="marketplace-category-summary">
+        <span class="flex min-w-0 items-center gap-1.5">
+          <UIcon name="i-lucide-sliders-horizontal" class="size-3 shrink-0" />
+          <span class="truncate">{{ t('marketplace.filtersLabel') }}</span>
+          <span
+            v-if="activePriceLabel"
+            class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary"
+          >{{ activePriceLabel }}</span>
+          <span
+            v-if="category"
+            class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium capitalize text-primary"
+          >{{ categoryLabel(category) }}</span>
+        </span>
+        <UIcon name="i-lucide-chevron-down" class="marketplace-category-chevron size-3 shrink-0 text-dimmed" />
+      </summary>
+      <div class="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-0.5">
+        <button
+          v-for="p in priceItems"
+          :key="p.value"
+          type="button"
+          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+          :class="chipClass(priceFilter === p.value)"
+          @click="priceFilter = p.value as 'all' | 'free' | 'paid'"
+        >
+          <UIcon
+            :name="p.value === 'paid' ? 'i-lucide-coins' : p.value === 'free' ? 'i-lucide-gift' : 'i-lucide-circle-dollar-sign'"
+            class="size-3 shrink-0"
+          />
+          {{ p.label }}
+        </button>
+        <span class="h-4 w-px shrink-0 bg-default" />
+        <button
+          type="button"
+          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+          :class="chipClass(category === null)"
+          @click="category = null"
+        >
+          <UIcon name="i-lucide-layout-grid" class="size-3 shrink-0" />
+          {{ t('marketplace.allCategories') }}
+        </button>
+        <button
+          v-for="c in WIDGET_CATEGORIES"
+          :key="c"
+          type="button"
+          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
+          :class="chipClass(category === c)"
+          @click="category = category === c ? null : c"
+        >
+          <UIcon :name="categoryIcon(c)" class="size-3 shrink-0" />
+          {{ categoryLabel(c) }}
+        </button>
+      </div>
+    </details>
+
+    <!-- Catalogue: a uniform grid whose column count follows the panel's own width. -->
+    <div class="relative min-h-0 flex-1 overflow-y-auto">
+      <!-- Something new was published while you were looking. An offer, not a
+           jump: refetching under a reader mid-scroll is a hostile refresh. -->
+      <Transition name="fresh">
+        <button
+          v-if="freshCount && rows.length"
+          type="button"
+          class="sticky top-1 z-20 mx-auto flex items-center gap-1.5 rounded-full border border-primary/30 bg-default/95 px-3 py-1 text-[11px] font-semibold text-primary shadow-sm backdrop-blur transition-colors hover:bg-primary/10"
+          @click="loadFresh"
+        >
+          <UIcon name="i-lucide-arrow-up" class="size-3" />
+          {{ t('marketplace.freshListings', { n: freshCount }, freshCount) }}
+        </button>
+      </Transition>
+
+      <!-- Loading: card-shaped ghosts rather than a spinner, so the shelf keeps
+           its shape while it fills and nothing jumps when the real cards land. -->
+      <div
+        v-if="loading && !rows.length"
+        ref="grid"
+        class="marketplace-grid grid gap-1.5 pb-2"
+        :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
+        role="status"
+      >
+        <span class="sr-only">{{ t('marketplace.loadingShelf') }}</span>
+        <div
+          v-for="i in ghostCount"
+          :key="i"
+          class="ghost flex h-full flex-col overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
+          :style="{ '--i': i - 1 }"
+          aria-hidden="true"
+        >
+          <div class="h-40 shrink-0 border-b border-default bg-elevated/40" />
+          <div class="flex flex-1 flex-col gap-1.5 p-2.5">
+            <div class="h-3 w-1/2 rounded bg-elevated" />
+            <div class="h-2 w-3/4 rounded bg-elevated/70" />
+            <div class="h-2 w-full rounded bg-elevated/60" />
+            <div class="h-2 w-5/6 rounded bg-elevated/60" />
+            <div class="mt-auto flex items-center gap-1.5 pt-0.5">
+              <div class="size-4 shrink-0 rounded-full bg-elevated" />
+              <div class="h-2 w-16 rounded bg-elevated/70" />
+            </div>
+          </div>
+        </div>
       </div>
 
-      <!-- Price + category chips fold behind one summary so the shelf keeps its
-           first screen for browsing rather than for facets. -->
-      <details
-        class="marketplace-category-group mb-2 shrink-0"
-        :open="categoriesOpen"
-        @toggle="categoriesOpen = ($event.currentTarget as HTMLDetailsElement).open"
-      >
-        <summary class="marketplace-category-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <UIcon name="i-lucide-sliders-horizontal" class="size-3 shrink-0" />
-            <span class="truncate">{{ t('marketplace.filtersLabel') }}</span>
-            <span
-              v-if="activePriceLabel"
-              class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary"
-            >{{ activePriceLabel }}</span>
-            <span
-              v-if="category"
-              class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium capitalize text-primary"
-            >{{ categoryLabel(category) }}</span>
-          </span>
-          <UIcon name="i-lucide-chevron-down" class="marketplace-category-chevron size-3 shrink-0 text-dimmed" />
-        </summary>
-        <div class="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-0.5">
-          <button
-            v-for="p in priceItems"
-            :key="p.value"
-            type="button"
-            class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-            :class="chipClass(priceFilter === p.value)"
-            @click="priceFilter = p.value as 'all' | 'free' | 'paid'"
-          >
-            <UIcon
-              :name="p.value === 'paid' ? 'i-lucide-coins' : p.value === 'free' ? 'i-lucide-gift' : 'i-lucide-circle-dollar-sign'"
-              class="size-3 shrink-0"
-            />
-            {{ p.label }}
-          </button>
-          <span class="h-4 w-px shrink-0 bg-default" />
-          <button
-            type="button"
-            class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-            :class="chipClass(category === null)"
-            @click="category = null"
-          >
-            <UIcon name="i-lucide-layout-grid" class="size-3 shrink-0" />
-            {{ t('marketplace.allCategories') }}
-          </button>
-          <button
-            v-for="c in WIDGET_CATEGORIES"
-            :key="c"
-            type="button"
-            class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
-            :class="chipClass(category === c)"
-            @click="category = category === c ? null : c"
-          >
-            <UIcon :name="categoryIcon(c)" class="size-3 shrink-0" />
-            {{ categoryLabel(c) }}
-          </button>
-        </div>
-      </details>
+      <!-- Empty: the animated shelf art, and whichever way out actually applies —
+           lift a filter, or publish the first one of these. -->
+      <MarketplaceEmptyShelf
+        v-else-if="!rows.length"
+        :key="kind"
+        :kind="kind"
+        :filtered="hasFilters"
+        :chips="filterChips"
+        :suggestions="suggestedKinds"
+        @clear="clearFilters"
+        @lift="liftFilter"
+        @pick="(next: AssetKind) => (kind = next)"
+      />
 
-      <!-- Catalogue: a uniform grid whose column count follows the panel's own width. -->
-      <div class="relative min-h-0 flex-1 overflow-y-auto">
-        <!-- Something new was published while you were looking. An offer, not a
-             jump: refetching under a reader mid-scroll is a hostile refresh. -->
-        <Transition name="fresh">
-          <button
-            v-if="freshCount && rows.length"
-            type="button"
-            class="sticky top-1 z-20 mx-auto flex items-center gap-1.5 rounded-full border border-primary/30 bg-default/95 px-3 py-1 text-[11px] font-semibold text-primary shadow-sm backdrop-blur transition-colors hover:bg-primary/10"
-            @click="loadFresh"
-          >
-            <UIcon name="i-lucide-arrow-up" class="size-3" />
-            {{ t('marketplace.freshListings', { n: freshCount }, freshCount) }}
-          </button>
-        </Transition>
-
-        <!-- Loading: card-shaped ghosts rather than a spinner, so the shelf keeps
-             its shape while it fills and nothing jumps when the real cards land. -->
+      <template v-else>
         <div
-          v-if="loading && !rows.length"
           ref="grid"
           class="marketplace-grid grid gap-1.5 pb-2"
           :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
-          role="status"
         >
-          <span class="sr-only">{{ t('marketplace.loadingShelf') }}</span>
           <div
-            v-for="i in ghostCount"
-            :key="i"
-            class="ghost flex h-full flex-col overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
-            :style="{ '--i': i - 1 }"
-            aria-hidden="true"
+            v-for="row in rows"
+            :key="row.assetId"
+            class="min-w-0"
           >
-            <div class="h-40 shrink-0 border-b border-default bg-elevated/40" />
-            <div class="flex flex-1 flex-col gap-1.5 p-2.5">
-              <div class="h-3 w-1/2 rounded bg-elevated" />
-              <div class="h-2 w-3/4 rounded bg-elevated/70" />
-              <div class="h-2 w-full rounded bg-elevated/60" />
-              <div class="h-2 w-5/6 rounded bg-elevated/60" />
-              <div class="mt-auto flex items-center gap-1.5 pt-0.5">
-                <div class="size-4 shrink-0 rounded-full bg-elevated" />
-                <div class="h-2 w-16 rounded bg-elevated/70" />
-              </div>
-            </div>
+            <MarketplaceAssetCard
+              :row="row"
+              :busy="busy"
+              :widget-preview="widgetPreview(row)"
+              :screen-preview="screenPreview(row)"
+              :workspace-preview="workspacePreview(row)"
+              :bot-preview="botPreview(row)"
+              :agent-preview="agentPreview(row)"
+              :theme-preview="themePreview(row)"
+              @open="openMarketItem(row.assetId)"
+              @history="openHistory(row)"
+              @buy="openCheckout(row)"
+              @install="(target) => install(row, target)"
+            />
           </div>
         </div>
 
-        <!-- Empty: the animated shelf art, and whichever way out actually applies —
-             lift a filter, or publish the first one of these. -->
-        <MarketplaceEmptyShelf
-          v-else-if="!rows.length"
-          :key="kind"
-          :kind="kind as AssetKind"
-          :filtered="hasFilters"
-          :chips="filterChips"
-          :suggestions="suggestedKinds"
-          @clear="clearFilters"
-          @lift="liftFilter"
-          @pick="(next: AssetKind) => (kind = next)"
-        />
-
-        <template v-else>
-          <div
-            ref="grid"
-            class="marketplace-grid grid gap-1.5 pb-2"
-            :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
-          >
-            <div
-              v-for="row in rows"
-              :key="row.assetId"
-              class="min-w-0"
-            >
-              <MarketplaceAssetCard
-                :row="row"
-                :busy="busy"
-                :widget-preview="widgetPreview(row)"
-                :screen-preview="screenPreview(row)"
-                :workspace-preview="workspacePreview(row)"
-                :bot-preview="botPreview(row)"
-                :agent-preview="agentPreview(row)"
-                :theme-preview="themePreview(row)"
-                @open="openMarketItem(row.assetId)"
-                @history="openHistory(row)"
-                @buy="openCheckout(row)"
-                @install="(target) => install(row, target)"
-              />
-            </div>
-          </div>
-
-          <div class="flex items-center justify-center py-2">
-            <UButton
-              v-if="!done"
-              :label="t('marketplace.loadMore')"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              :loading="loading"
-              @click="fetchPage(false)"
-            />
-          </div>
-        </template>
-      </div>
-    </template>
+        <div class="flex items-center justify-center py-2">
+          <UButton
+            v-if="!done"
+            :label="t('marketplace.loadMore')"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :loading="loading"
+            @click="fetchPage(false)"
+          />
+        </div>
+      </template>
+    </div>
 
     <MarketplaceAssetHistory
       v-model:open="historyOpen"

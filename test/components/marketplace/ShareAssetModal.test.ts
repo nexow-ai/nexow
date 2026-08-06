@@ -102,7 +102,7 @@ describe('MarketplaceShareAssetModal', () => {
   it('says where it goes: marketplace and community feed, both on by default', async () => {
     await mount()
     expect(bodyText()).toContain('List in the Marketplace')
-    expect(bodyText()).toContain('Post to the community feed')
+    expect(bodyText()).toContain('Share to community')
     expect(bodyText()).toContain('Public')
   })
 

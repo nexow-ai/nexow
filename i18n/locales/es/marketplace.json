@@ -21,17 +21,17 @@
       "replay": "Reproducir la animación",
       "widget": {
         "title": "Aún no hay widgets en este estante",
-        "body": "Crea uno en el lienzo, guárdalo en tu biblioteca y pulsa Compartir — llega aquí con todo su historial de versiones.",
+        "body": "Crea uno en el lienzo, guárdalo en tu biblioteca y pulsa Publicar — llega aquí con todo su historial de versiones.",
         "cta": "Publicar un widget"
       },
       "screen": {
         "title": "Aún no hay pantallas publicadas",
-        "body": "Una pantalla viaja entera — cada widget, grupo y enlace de su diseño. Guarda una en tu biblioteca y compártela desde ahí.",
+        "body": "Una pantalla viaja entera — cada widget, grupo y enlace de su diseño. Guarda una en tu biblioteca y publícala desde ahí.",
         "cta": "Publicar una pantalla"
       },
       "workspace": {
         "title": "Aún no hay espacios publicados",
-        "body": "Un espacio son varias pantallas bajo un mismo nombre. Guarda el tuyo en la biblioteca y comparte el conjunto de una vez.",
+        "body": "Un espacio son varias pantallas bajo un mismo nombre. Guarda el tuyo en la biblioteca y publica el conjunto de una vez.",
         "cta": "Publicar un espacio"
       },
       "bot": {
@@ -77,7 +77,7 @@
       "categoryLabel": "Categoría",
       "tagsLabel": "Etiquetas",
       "tagsPlaceholder": "etiquetas, separadas por comas",
-      "shareToFeed": "Publicar en el feed de la comunidad",
+      "shareToFeed": "Compartir con la comunidad",
       "shareToFeedHint": "Anúncialo en el feed para que la comunidad pueda encontrarlo e instalarlo.",
       "bodyPlaceholder": "Nota opcional para el post del feed…",
       "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
@@ -95,7 +95,7 @@
       "feedPaid": "Las publicaciones de pago no se anuncian en el feed: allí se instala con un toque, y esa no es la puerta adecuada para algo que se paga.",
       "free": "Gratis",
       "paid": "De pago",
-      "freeHint": "Cualquiera puede instalarlo sin coste. Puedes ponerle precio más tarde en Marketplace → Lo mío.",
+      "freeHint": "Cualquiera puede instalarlo sin coste. Puedes ponerle precio más tarde en Cuenta → Lo mío.",
       "priceLabel": "Precio",
       "priceHint": "Quien lo compre te paga {price} directamente a tu monedero. Sin custodia ni comisión de la plataforma.",
       "pricePlaceholderHint": "Indica cuánto cuesta una instalación. La mayoría empieza entre 5 y 50 USDC.",

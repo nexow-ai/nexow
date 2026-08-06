@@ -21,17 +21,17 @@
       "replay": "Play the animation",
       "widget": {
         "title": "No widgets on this shelf yet",
-        "body": "Build one on the canvas, save it to your library, then press Share — it arrives here with its version history intact.",
+        "body": "Build one on the canvas, save it to your library, then press Publish — it arrives here with its version history intact.",
         "cta": "Publish a widget"
       },
       "screen": {
         "title": "No screens published yet",
-        "body": "A screen travels whole — every widget, group and link in its layout. Save one to your library and share it from there.",
+        "body": "A screen travels whole — every widget, group and link in its layout. Save one to your library and publish it from there.",
         "cta": "Publish a screen"
       },
       "workspace": {
         "title": "No workspaces published yet",
-        "body": "A workspace is several screens under one name. Save yours to the library and share the set in one go.",
+        "body": "A workspace is several screens under one name. Save yours to the library and publish the set in one go.",
         "cta": "Publish a workspace"
       },
       "bot": {
@@ -77,7 +77,7 @@
       "categoryLabel": "Category",
       "tagsLabel": "Tags",
       "tagsPlaceholder": "tags, comma-separated",
-      "shareToFeed": "Post to the community feed",
+      "shareToFeed": "Share to community",
       "shareToFeedHint": "Announce it on the feed so people can find and install it from the community.",
       "bodyPlaceholder": "Optional note for the feed post…",
       "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
@@ -95,7 +95,7 @@
       "feedPaid": "Paid listings aren’t announced on the feed: a feed post installs in one tap, which is the wrong door for something people pay for.",
       "free": "Free",
       "paid": "Paid",
-      "freeHint": "Anyone can install it at no cost. You can add a price later from Marketplace → Mine.",
+      "freeHint": "Anyone can install it at no cost. You can add a price later from Account → Mine.",
       "priceLabel": "Price",
       "priceHint": "Buyers pay {price} straight to your wallet. No escrow, no platform cut.",
       "pricePlaceholderHint": "Set what one install costs. Most creators start between 5 and 50 USDC.",

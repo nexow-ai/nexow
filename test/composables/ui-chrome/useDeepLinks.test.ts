@@ -170,16 +170,20 @@ describe('URL → state: surfaces', () => {
     expect(settings().settingsOpen.value).toBe(true)
   })
 
-  it('opens a marketplace shelf by asset kind, and "mine"', () => {
+  it('opens a marketplace shelf by asset kind', () => {
     links.applyQuery({ marketplace: 'theme' })
     expect(marketplace().marketplaceTab.value).toBe('theme')
 
-    links.applyQuery({ marketplace: 'mine' })
-    expect(marketplace().marketplaceTab.value).toBe('mine')
-
     // Not a shelf → open the catalogue where it already was.
     links.applyQuery({ marketplace: 'nonsense' })
-    expect(marketplace().marketplaceTab.value).toBe('mine')
+    expect(marketplace().marketplaceTab.value).toBe('theme')
+  })
+
+  it('routes legacy Marketplace → Mine deep links to Account → Mine', () => {
+    links.applyQuery({ marketplace: 'mine' })
+    expect(account().accountOpen.value).toBe(true)
+    expect(account().accountTab.value).toBe('mine')
+    expect(marketplace().marketplaceOpen.value).toBe(false)
   })
 
   it('opens a listing page without opening the catalogue behind it', () => {

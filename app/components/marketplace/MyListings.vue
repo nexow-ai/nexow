@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The seller's side of the marketplace: what you have listed, what it has earned,
-// and what you have bought.
+// Account → Mine: the seller/buyer ledger for marketplace assets — what you have
+// listed, what it has earned, and what you have bought.
 //
 // It exists because publishing without this is a one-way door — you press Share and
 // then have no idea whether anyone installed it, whether the price is right, or
@@ -14,8 +14,7 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const { myListings, myPurchases, myRoyalties, updateListing } = useMarketplaceAssets()
 const wallet = useSolanaWallet()
-// The purchases tab's empty state sends people back to a shelf — the catalogue is
-// this component's parent, so the request travels through the panel's tab state.
+// The purchases tab's empty state sends people to a Marketplace shelf to browse.
 const { openMarketplace } = useMarketplacePanel()
 
 const tab = ref<'listings' | 'purchases'>('listings')

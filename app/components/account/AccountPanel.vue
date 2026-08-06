@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The account side panel shell: header + Profile / Inbox / Reputation / Usage /
-// Notices / Packs / Plans tab bar and the active tab body (mirrors LibraryPanel).
-// Security lives in Settings.
+// Mine / Notices / Packs / Plans tab bar and the active tab body (mirrors
+// LibraryPanel). Mine is the marketplace seller/buyer ledger. Security lives in
+// Settings.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
@@ -81,6 +82,7 @@ const tabItems = computed(() => [
   { value: 'inbox', label: t('account.tabInbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value } },
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
+  { value: 'mine', label: t('account.tabMine'), icon: 'i-lucide-user-round-cog' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
   { value: 'tokenPacks', label: t('account.tabTokenPacks'), icon: 'i-lucide-package' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
@@ -151,15 +153,16 @@ const tabItems = computed(() => [
 
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
-      <!-- Active tab body. Profile owns its own scroll/padding; the rest share a pad. -->
+      <!-- Active tab body. Profile and Mine own their own scroll/padding; the rest share a pad. -->
       <div
         class="min-h-0 flex-1"
-        :class="tab === 'profile' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
+        :class="tab === 'profile' || tab === 'mine' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
       >
         <AccountProfileTab v-if="tab === 'profile'" />
         <AccountInboxTab v-else-if="tab === 'inbox'" />
         <AccountReputationTab v-else-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
+        <MarketplaceMyListings v-else-if="tab === 'mine'" class="h-full" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />
         <AccountTokenPacksTab v-else-if="tab === 'tokenPacks'" />
         <AccountPlansTab v-else />

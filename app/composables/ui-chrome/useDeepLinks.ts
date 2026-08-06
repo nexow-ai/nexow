@@ -121,7 +121,13 @@ export function useDeepLinks() {
       isOpen: () => marketplace.marketplaceOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (marketplace.marketplaceOpen.value = false)
-        const shelf = sub === 'mine' || (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
+        // Legacy: Marketplace → Mine moved to Account → Mine.
+        if (sub === 'mine') {
+          marketplace.marketplaceOpen.value = false
+          account.openAccountTab('mine')
+          return
+        }
+        const shelf = (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
         marketplace.openMarketplace(shelf || undefined)
       },
       readSub: () => marketplace.marketplaceKind.value
