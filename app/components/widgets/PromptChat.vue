@@ -7,7 +7,6 @@ import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
-import { BACKGROUND_BUILD_MSG_ID } from '~/composables/widgets/useWidgetThread'
 import {
   ATTACHMENT_ACCEPT,
   useWidgetChatAttachments,
@@ -494,7 +493,10 @@ function errorCardBody(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedBody')
   if (m.emptyReply) return t('widget.chat.emptyReplyBody')
   if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')
-  return m.content
+  // send()'s catch no longer stamps the raw exception text here (e.g. "Failed to
+  // fetch") — but a message stored before that fix still might, so this stays a
+  // fallback rather than always showing the friendly copy.
+  return m.content || t('widget.chat.errorBody')
 }
 
 function toggleThinking(id: string) {
@@ -938,25 +940,22 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
                 </UButton>
               </div>
 
-              <!-- Live activity while this reply is still streaming with no text yet -->
+              <!-- Live activity while this reply is still streaming with no text yet.
+                   ONE path regardless of where the work is actually happening: a detached
+                   build (this device reconnected mid-build, or another device started it)
+                   looks exactly like a build streaming in this tab — same compact dots,
+                   same phase-aware label (useGenerationStatus falls back to the mirrored
+                   remote phase once nothing is streaming locally). No separate "running on
+                   our servers" card: the user shouldn't need to know or care where. -->
               <div
                 v-else-if="m.pending && !m.content"
                 class="w-full rounded-xl rounded-bl-sm border border-default bg-default/40 p-2.5"
                 @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
               >
-                <!-- Detached build: the turn is running server-side (this device may have
-                     reconnected mid-build, or another device started it). Safe to close. -->
-                <div v-if="m.id === BACKGROUND_BUILD_MSG_ID" class="flex items-start gap-2">
-                  <UIcon name="i-lucide-loader-circle" class="mt-0.5 size-3.5 shrink-0 animate-spin text-primary/80" />
-                  <div class="min-w-0">
-                    <p class="text-[12.5px] font-medium text-highlighted">{{ t('widget.chat.backgroundBuildingTitle') }}</p>
-                    <p class="mt-0.5 text-[11px] leading-relaxed text-muted">{{ t('widget.chat.backgroundBuildingBody') }}</p>
-                  </div>
-                </div>
                 <!-- One line only: the composer below has grown into the build stage,
                      which carries the reasoning, the reference chips and the code. Two
                      readouts of one run, clipped differently, read as two runs. -->
-                <WidgetsGenerationActivity v-else :widget-id="widgetId" hide-code compact />
+                <WidgetsGenerationActivity :widget-id="widgetId" hide-code compact />
               </div>
 
               <!-- The reply text (streams in) -->

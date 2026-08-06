@@ -24,8 +24,12 @@ const props = withDefaults(
   }>(),
   { hideCode: false, compact: false }
 )
-const { phase, thinking, docReads, searches, streamedCode } = useWidgetGeneration(props.widgetId)
-const { statusLabel, busy } = useGenerationStatus(props.widgetId)
+const { thinking, docReads, searches, streamedCode } = useWidgetGeneration(props.widgetId)
+// `phase` comes from useGenerationStatus, not directly off useWidgetGeneration: it
+// falls back to the mirrored REMOTE phase (a background/cross-device build) whenever
+// nothing is streaming in this tab, so the icon here agrees with the label instead of
+// freezing on the local default.
+const { statusLabel, busy, phase } = useGenerationStatus(props.widgetId)
 
 // Auto-scroll the reasoning panel as summarized thinking streams in.
 const thinkEl = ref<HTMLElement | null>(null)

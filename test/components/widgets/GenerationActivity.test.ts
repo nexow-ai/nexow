@@ -49,7 +49,7 @@ vi.mock('~/composables/codegen/useWidgetGeneration', () => ({
   }
 }))
 vi.mock('~/composables/codegen/useGenerationStatus', () => ({
-  useGenerationStatus: () => ({ statusLabel: state.statusLabel, busy: state.busy })
+  useGenerationStatus: () => ({ statusLabel: state.statusLabel, busy: state.busy, phase: state.phase })
 }))
 
 beforeEach(() => {
