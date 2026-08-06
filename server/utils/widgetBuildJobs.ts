@@ -297,8 +297,19 @@ export async function persistBuildResult(
   // never fired (silent TCP death, device sleep), leaving the row 'running' until its
   // lease expired and the sweep re-ran the whole turn. De-duping "only the user turn" was
   // not enough, because the give-away is the ASSISTANT side. The turn id makes it explicit.
+  //
+  // `!m.retryable` matters: the client stamps a failed/interrupted turn's own stub
+  // assistant message with the SAME turnId and `retryable: true` before it can know a
+  // detached rescue is still in flight (see useWidgetChat.ts's send() catch racing
+  // useWidgetBuildJobs' async mirror refresh). Treating that stub as "already persisted"
+  // silently discarded the real, successful rescue result underneath it — the job still
+  // flipped to 'done', but nothing durable ever got the real answer. No genuinely-settled
+  // turn (ask-only or built, with or without lint warnings) ever sets `retryable`, so this
+  // stays a clean discriminator between "really done" and "a client gave up on this turn."
   if (args.turnId) {
-    const already = (record.chat ?? []).some((m) => m.turnId === args.turnId && m.role === 'assistant')
+    const already = (record.chat ?? []).some(
+      (m) => m.turnId === args.turnId && m.role === 'assistant' && !m.retryable
+    )
     if (already) {
       const built = (record.chat ?? []).find((m) => m.turnId === args.turnId && m.versionId)
       return { versionId: built?.versionId ?? null }
@@ -338,8 +349,19 @@ export async function persistBuildResult(
     })
   }
 
-  const last = (record.chat ?? [])[(record.chat ?? []).length - 1]
-  if (args.userText && (!last || last.role !== 'user' || last.content !== args.userText)) {
+  // Was "is the LAST message this user turn" — safe only while a rescue only ever ran
+  // against a thread still ending on the user turn. Now that the idempotency check above
+  // can see past a poisoned retryable stub, that stub (an assistant message) can be the
+  // last one, so the old check would re-append a duplicate user turn underneath it. Scan
+  // by turnId instead wherever we have one; keep the old positional check as the fallback
+  // for the (theoretical) turnId-less caller.
+  const hasUserTurn = args.turnId
+    ? (record.chat ?? []).some((m) => m.turnId === args.turnId && m.role === 'user')
+    : (() => {
+        const last = (record.chat ?? [])[(record.chat ?? []).length - 1]
+        return !!last && last.role === 'user' && last.content === args.userText
+      })()
+  if (args.userText && !hasUserTurn) {
     chatDoc({ id: newId(), role: 'user', content: args.userText, ...(args.turnId ? { turnId: args.turnId } : {}) })
   }
   const { content, options } = parseAssistantOptions(args.text)

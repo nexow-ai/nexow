@@ -50,8 +50,16 @@ const h = vi.hoisted(() => ({
   /** Make persistence explode SYNCHRONOUSLY (a rejected promise is already handled). */
   breakPersist: false,
   /** Threads handed to setWidgetChat, newest last. */
-  persisted: [] as WidgetChatMessage[][]
+  persisted: [] as WidgetChatMessage[][],
+  /** Called by the useWidgetBuildJobs mock's refresh(): tests override this to simulate
+   *  the async build-job mirror catching up (or not) while send()'s catch is racing it. */
+  refreshBuilds: async (_builds: { value: Record<string, unknown> }, _userId: string) => {}
 }))
+
+/** Cloud-mode flag and the signed-in user id, both controllable per test — the
+ *  mirror-refresh race (Fix 2) only runs in cloud mode with a known user. */
+const syncMode = vi.hoisted(() => ({ cloud: false }))
+const authState = vi.hoisted(() => ({ userId: '' }))
 
 // The shared per-widget state. In the real app useWidgetChat and useWidgetAI reach the
 // SAME refs through this module, which is what makes send()'s "did the user press
@@ -132,7 +140,11 @@ vi.mock('~/composables/widgets/useWidgetChatPrefs', async () => {
 vi.mock('~/composables/widgets/useWidgetBuildJobs', async () => {
   const { ref } = await import('vue')
   const builds = ref({} as Record<string, unknown>)
-  return { useWidgetBuildState: () => builds, markWidgetTurnSettled: (id: string) => settledTurns.push(id) }
+  return {
+    useWidgetBuildState: () => builds,
+    useWidgetBuildJobs: () => ({ refresh: (userId: string) => h.refreshBuilds(builds, userId) }),
+    markWidgetTurnSettled: (id: string) => settledTurns.push(id)
+  }
 })
 /** Turns the chat declared finished-and-committed, so their job row stops gating the
  *  composer while its ack is still in flight. */
@@ -185,8 +197,12 @@ vi.mock('~/widgets/db', () => ({
 }))
 
 vi.mock('~/sync/outbox', () => ({ flushOutbox: async () => true }))
-vi.mock('~/sync/mode', () => ({ isCloudMode: () => false }))
+vi.mock('~/sync/mode', () => ({ isCloudMode: () => syncMode.cloud }))
 vi.mock('~/composables/widgets/useWidgetThread', () => ({ hydrateWidgetThread: vi.fn(async () => {}) }))
+vi.mock('~/composables/account/useAuth', async () => {
+  const { computed } = await import('vue')
+  return { useAuth: () => ({ userId: computed(() => authState.userId), profile: computed(() => null) }) }
+})
 
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
@@ -217,6 +233,9 @@ beforeEach(() => {
   h.breakPersist = false
   h.persisted = []
   h.reply = { text: 'built it', code: null, usage: null, thinking: '', actions: [] }
+  h.refreshBuilds = async () => {}
+  syncMode.cloud = false
+  authState.userId = ''
   settledTurns.length = 0
   vi.stubGlobal('$fetch', vi.fn(async () => ({})))
 })
