@@ -17,10 +17,11 @@ const emit = defineEmits<{ (e: 'posted'): void }>()
 const { t } = useI18n({ useScope: 'global' })
 const {
   body, files, artifact, visibility, posting, canPost,
-  addFiles, removeFile, attachWidget, updateArtifactMeta, metaPending, clearArtifact,
+  addFiles, removeFile, attachWidget, updateArtifactMeta, setArtifactThumbnail, metaPending, clearArtifact,
   linkPreview, refreshLinkPreview, dismissLinkPreview, submit
 } = useCommunityCompose()
 const { library, loadLibrary } = useWidgetLibrary()
+const { thumbnailFor } = useWidgetThumbnails()
 
 const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
   label: t(`community.visibility.${tier}`),
@@ -62,6 +63,7 @@ onUnmounted(() => clearTimeout(linkDebounce))
 const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
 const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
+const thumbnailStage = ref<{ captureCode: (code: string) => Promise<string | null> } | null>(null)
 const attachOpen = ref(false)
 const dropActive = ref(false)
 const collapsed = ref(true)
@@ -129,6 +131,20 @@ function onMediaDrop(e: DragEvent) {
 function pickWidget(entry: LibraryEntry) {
   attachWidget(entry)
   attachOpen.value = false
+  // Best-effort mosaic picture: reuse the library row's own thumbnail when it has
+  // one (most do), otherwise stage the widget off-screen just long enough to
+  // capture one. Either way the post ships fine even if this never resolves.
+  const cached = thumbnailFor(entry.id)
+  if (cached) {
+    setArtifactThumbnail(cached, entry.activeVersionId)
+    return
+  }
+  const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code
+  if (code) {
+    void thumbnailStage.value?.captureCode?.(code)?.then((dataUrl) => {
+      if (dataUrl) setArtifactThumbnail(dataUrl, entry.activeVersionId)
+    })
+  }
 }
 
 async function publish() {
@@ -167,6 +183,8 @@ function expandComposer() {
     >
       {{ $t('community.compose.dropMedia') }}
     </div>
+
+    <WidgetsThumbnailStage ref="thumbnailStage" />
 
     <button
       v-if="!expanded"

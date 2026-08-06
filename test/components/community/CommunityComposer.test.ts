@@ -40,6 +40,7 @@ const removeFile = vi.fn((index: number) => {
   files.value = files.value.filter((_, i) => i !== index)
 })
 const attachWidget = vi.fn((_entry: LibraryEntry) => {})
+const setArtifactThumbnail = vi.fn((_dataUrl: string, _forVersionId: string | null) => {})
 const updateArtifactMeta = vi.fn((_patch: { description?: string, category?: string, tags?: string[] }) => {})
 const clearArtifact = vi.fn(() => {
   artifact.value = null
@@ -63,6 +64,7 @@ mockNuxtImport('useCommunityCompose', () => () => ({
   removeFile,
   attachWidget,
   updateArtifactMeta,
+  setArtifactThumbnail,
   metaPending,
   clearArtifact,
   submit
@@ -72,6 +74,7 @@ const library = ref<LibraryEntry[]>([])
 const loadLibrary = vi.fn(async () => {})
 
 mockNuxtImport('useWidgetLibrary', () => () => ({ library, loadLibrary }))
+mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => undefined }))
 
 const mentions = {
   suggestions: ref<MentionSuggestion[]>([]),
@@ -129,8 +132,11 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
+// The off-screen capture stage is real infrastructure (mounts a live widget
+// runtime to rasterize a picture) unrelated to what this file tests; stubbed
+// out so picking a widget doesn't try to drive a real sandboxed runtime.
 const mount = (): Promise<VueWrapper> =>
-  mountSuspended(CommunityComposer) as unknown as Promise<VueWrapper>
+  mountSuspended(CommunityComposer, { global: { stubs: { WidgetsThumbnailStage: true } } }) as unknown as Promise<VueWrapper>
 
 const button = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll('button').find((b) => b.text().includes(label))

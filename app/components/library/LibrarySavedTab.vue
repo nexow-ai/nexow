@@ -244,6 +244,7 @@ const { openAuth } = useAuthModal()
 
 const publishTarget = ref<LibraryEntry | null>(null)
 const publishOpen = ref(false)
+const thumbnailStage = ref<{ captureCode: (code: string) => Promise<string | null> } | null>(null)
 
 function openPublish(entry: LibraryEntry) {
   if (!requireAccount()) return
@@ -259,6 +260,11 @@ async function onPublish(meta: ShareMeta) {
   if (!entry) return
   const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
   const connectors = detectWidgetConnectors(code)
+  // The catalogue picture: reuse the library row's own thumbnail when it has one
+  // (most do — see LibraryRow), otherwise stage the widget off-screen just long
+  // enough to capture one. Best-effort either way; a miss just leaves the listing
+  // on its placeholder card.
+  const thumbnail = thumbnailFor(entry.id) ?? (code ? await thumbnailStage.value?.captureCode?.(code) ?? undefined : undefined)
   // Projected to exactly what the author chose to publish — the head alone or the
   // whole rail, with or without the conversation. What isn't ticked never leaves.
   const payload = publishWidgetArtifact(
@@ -271,6 +277,7 @@ async function onPublish(meta: ShareMeta) {
       description: meta.description,
       category: meta.category,
       tags: meta.tags,
+      ...(thumbnail ? { thumbnail } : {}),
       ...(entry.lineage ? { lineage: entry.lineage } : {}),
       ...(entry.ancestry?.length ? { history: entry.ancestry } : {}),
       ...(entry.chat?.length ? { chat: entry.chat } : {})
@@ -319,6 +326,7 @@ function createWidget() {
 </script>
 
 <template>
+  <WidgetsThumbnailStage ref="thumbnailStage" />
   <LibraryWelcomePanel
     v-if="!library.length"
     icon="i-lucide-library"

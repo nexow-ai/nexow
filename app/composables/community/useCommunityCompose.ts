@@ -203,6 +203,15 @@ export function useCommunityCompose() {
     artifact.value = { ...artifact.value, ...patch }
   }
 
+  /** The mosaic tile's picture, captured by the composer right after attaching (see
+   *  ThumbnailStage) — best-effort, so a failed/slow capture just leaves the tile on
+   *  its placeholder card rather than blocking the post. Ignored if the attachment
+   *  changed (a different widget, or cleared) while the capture was in flight. */
+  function setArtifactThumbnail(dataUrl: string, forVersionId: string | null) {
+    if (artifact.value?.kind !== 'widget' || artifact.value.activeVersionId !== forVersionId) return
+    artifact.value = { ...artifact.value, thumbnail: dataUrl }
+  }
+
   function clearArtifact() {
     artifact.value = null
   }
@@ -350,6 +359,7 @@ export function useCommunityCompose() {
     removeFile,
     attachWidget,
     updateArtifactMeta,
+    setArtifactThumbnail,
     metaPending,
     clearArtifact,
     linkPreview,

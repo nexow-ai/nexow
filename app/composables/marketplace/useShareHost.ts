@@ -72,6 +72,7 @@ export function useShareHost() {
   const { saveWidgetToLibrary } = useWidgetLibrary()
   const { saveScreen, stampScreenOrigin } = useScreenLibrary()
   const { saveWorkspace, stampWorkspaceOrigin } = useWorkspaceLibrary()
+  const { captureThumbnailFor } = useWidgetThumbnails()
 
   /** Open the dialog on an already-built request. */
   function share(next: ShareRequest) {
@@ -108,6 +109,10 @@ export function useShareHost() {
       return
     }
     const title = widget.title.trim() || entry.title
+    // Best-effort mosaic/catalogue picture, captured from the still-live canvas
+    // widget while it's right here — a failed/slow capture just leaves the
+    // listing on its placeholder card, never blocks the share.
+    const thumbnail = await captureThumbnailFor(widget.id)
     share({
       kind: 'widget',
       title,
@@ -135,6 +140,7 @@ export function useShareHost() {
             description: entry.meta?.description ?? '',
             category: entry.meta?.category ?? 'other',
             tags: entry.meta?.tags ?? [],
+            ...(thumbnail ? { thumbnail } : {}),
             ...(entry.lineage ? { lineage: entry.lineage } : {}),
             ...(entry.ancestry?.length ? { history: entry.ancestry } : {}),
             ...(entry.chat?.length ? { chat: entry.chat } : {})
