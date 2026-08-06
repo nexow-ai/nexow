@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Neon wireframe cube that holds the empty "waiting for the first line" slot in
-// the build stage and the Copilot build card. Six SVG faces on a CSS 3D hinge so
-// it tumbles in place, picks up --ui-primary, and stops under prefers-reduced-motion.
+// Neon wireframe cube that holds the empty waiting-quote slot in the build stage
+// and the Copilot build card. Six SVG faces on a CSS 3D hinge so it tumbles in
+// place, picks up --ui-primary, and stops under prefers-reduced-motion.
 withDefaults(
   defineProps<{
     /** Edge length in CSS pixels. */

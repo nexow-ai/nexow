@@ -261,6 +261,19 @@
         "edit": "Edit",
         "copied": "Copied to clipboard"
       },
+      "report": {
+        "button": "Report build",
+        "modalTitle": "Report a problem",
+        "modalDescription": "Tell us what went wrong with this build.",
+        "fieldMessage": "What happened?",
+        "fieldMessagePlaceholder": "Describe what's wrong — a blank screen, wrong data, a crash…",
+        "includeDebug": "Include debug info",
+        "includeDebugHint": "Shares the prompt, generated code, reply, and recent logs for this build.",
+        "cancel": "Cancel",
+        "submit": "Send report",
+        "sent": "Thanks — your report was sent",
+        "failed": "Couldn’t send your report"
+      },
       "attach": {
         "add": "Add context",
         "image": "Image",
@@ -372,7 +385,23 @@
     },
     "stream": {
       "lines": "{count} lines",
-      "waiting": "Waiting for the first line…",
+      "waitingQuotes": [
+        "Bribing the compiler with snacks…",
+        "Negotiating with undefined…",
+        "Herding async callbacks…",
+        "Convincing CSS to center a div…",
+        "Summoning the first curly brace…",
+        "Polishing ones and zeros…",
+        "Asking the void for a semicolon…",
+        "Warming up the pixel forge…",
+        "Untangling spaghetti… carefully…",
+        "Teaching electrons to behave…",
+        "Sharpening the cursor…",
+        "Whispering sweet nothings to the API…",
+        "Counting to infinity — twice…",
+        "Finding where we left that bracket…",
+        "Downloading more RAM (just kidding)…"
+      ],
       "follow": "Follow"
     }
   }

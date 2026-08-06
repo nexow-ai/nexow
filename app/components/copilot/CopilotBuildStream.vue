@@ -96,7 +96,7 @@ const label = computed(() => {
       <template #empty>
         <p class="copilot-build-idle">
           <CodeStreamWaitingCube :size="12" />
-          {{ t('widget.stream.waiting') }}
+          <CodeStreamWaitingQuote />
         </p>
       </template>
     </CodeStreamView>

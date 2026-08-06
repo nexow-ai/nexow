@@ -261,6 +261,19 @@
         "edit": "Editar",
         "copied": "Copiado al portapapeles"
       },
+      "report": {
+        "button": "Reportar build",
+        "modalTitle": "Reportar un problema",
+        "modalDescription": "Cuéntanos qué falló en este build.",
+        "fieldMessage": "¿Qué ha pasado?",
+        "fieldMessagePlaceholder": "Describe el problema: pantalla en blanco, datos incorrectos, un error…",
+        "includeDebug": "Incluir información de depuración",
+        "includeDebugHint": "Comparte el prompt, el código generado, la respuesta y los registros recientes de este build.",
+        "cancel": "Cancelar",
+        "submit": "Enviar reporte",
+        "sent": "Gracias — tu reporte se envió",
+        "failed": "No se pudo enviar tu reporte"
+      },
       "attach": {
         "add": "Añadir contexto",
         "image": "Imagen",
@@ -372,7 +385,23 @@
     },
     "stream": {
       "lines": "{count} líneas",
-      "waiting": "Esperando la primera línea…",
+      "waitingQuotes": [
+        "Sobornando al compilador con snacks…",
+        "Negociando con undefined…",
+        "Pastoreando callbacks async…",
+        "Convenciendo a CSS de centrar un div…",
+        "Invocando la primera llave…",
+        "Puliendo unos y ceros…",
+        "Pidiéndole al vacío un punto y coma…",
+        "Calentando la forja de píxeles…",
+        "Desenredando espagueti… con cuidado…",
+        "Enseñando a los electrones a comportarse…",
+        "Afilando el cursor…",
+        "Susurrándole piropos a la API…",
+        "Contando hasta el infinito — dos veces…",
+        "Buscando dónde dejamos ese corchete…",
+        "Descargando más RAM (es broma)…"
+      ],
       "follow": "Seguir"
     }
   }

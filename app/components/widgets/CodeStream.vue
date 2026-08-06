@@ -145,7 +145,7 @@ watch([thinking, reasoningOpen], async () => {
       <template #empty>
         <p class="code-stream-idle">
           <CodeStreamWaitingCube :size="14" />
-          {{ $t('widget.stream.waiting') }}
+          <CodeStreamWaitingQuote />
         </p>
       </template>
     </CodeStreamView>
