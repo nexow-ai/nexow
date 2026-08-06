@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The badge wall: every achievement, rare medal and legendary medal as one
-// filterable grid. Shared by Account → Reputation and Community → You, so a
+// filterable grid. Shared by Account → Reputation and Account → Profile, so a
 // badge looks and reads the same wherever it is found.
 //
 // Two things this adds over a row of medallions: a card says WHEN it was earned

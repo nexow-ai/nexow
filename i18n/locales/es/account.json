@@ -3,7 +3,13 @@
     "title": "Cuenta",
     "close": "Cerrar cuenta",
     "moreActions": "Opciones de cuenta",
+    "tabProfile": "Perfil",
     "tabReputation": "Reputación",
+    "profileTab": {
+      "signedOutTitle": "Tu perfil",
+      "signedOutBody": "Inicia sesión para ver tu perfil, publicaciones e interacciones.",
+      "signIn": "Iniciar sesión"
+    },
     "reputation": {
       "pointsLabel": "Reputación",
       "pts": "pts",

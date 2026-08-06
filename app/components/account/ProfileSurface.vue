@@ -3,7 +3,7 @@
 //
 // Three hosts share this component:
 //   · /<username>            — the public page (SSR snapshot + live room around it)
-//   · Community → You        — your own profile inside the app panel
+//   · Account → Profile      — your own profile inside the app panel
 //   · Community profile peek — someone else's profile, slid over the panel
 //
 // The public page is the reference: hero (banner, identity, social stats, the

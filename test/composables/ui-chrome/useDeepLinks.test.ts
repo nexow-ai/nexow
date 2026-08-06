@@ -133,10 +133,16 @@ describe('URL → state: surfaces', () => {
     expect(account().accountTab.value).toBe('plans')
   })
 
-  it('still honours the pre-bare-key form, ?panel=community&tab=you', () => {
+  it('routes legacy Community → You deep links to Account → Profile', () => {
     links.applyQuery({ panel: 'community', tab: 'you' })
-    expect(community().communityOpen.value).toBe(true)
-    expect(community().communityActiveTab.value).toBe('you')
+    expect(account().accountOpen.value).toBe(true)
+    expect(account().accountTab.value).toBe('profile')
+    expect(community().communityOpen.value).toBe(false)
+
+    closeAll()
+    links.applyQuery({ community: 'you' })
+    expect(account().accountOpen.value).toBe(true)
+    expect(account().accountTab.value).toBe('profile')
   })
 
   it('opens community with no tab at all', () => {

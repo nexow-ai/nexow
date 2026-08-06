@@ -105,6 +105,12 @@ export function useDeepLinks() {
       isOpen: () => community.communityOpen.value,
       setOpen: (open, sub) => {
         if (!open) return community.closeCommunity()
+        // Legacy: Community → You moved to Account → Profile.
+        if (sub === 'you') {
+          community.closeCommunity()
+          account.openAccountTab('profile')
+          return
+        }
         if (sub) community.openCommunityTab(sub as CommunityOpenTarget)
         else community.communityOpen.value = true
       },

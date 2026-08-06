@@ -1,14 +1,13 @@
 <script setup lang="ts">
-// The account side panel shell: header + Reputation / Usage / Notices / Packs /
-// Plans tab bar and the active tab body (mirrors LibraryPanel). Security lives
-// in Settings; the editable profile lives in Community → You.
+// The account side panel shell: header + Profile / Reputation / Usage / Notices /
+// Packs / Plans tab bar and the active tab body (mirrors LibraryPanel). Security
+// lives in Settings.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
 
 const { accountOpen, accountTab, accountTabRequest } = useAccount()
-const { openCommunityTab } = useCommunity()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n({ useScope: 'global' })
@@ -35,11 +34,9 @@ function requestSignOut() {
   signOutOpen.value = true
 }
 
-// The header identity is the way to YOUR profile (feed, badges, editor) — it
-// lives in Community → You. Swap panels rather than stacking both.
+// The header identity jumps to Profile when another account tab is showing.
 function openMyProfile() {
-  accountOpen.value = false
-  openCommunityTab('you')
+  tab.value = 'profile'
 }
 
 // Cloud confirm AND privacy-mode erase: plain clean sign-out (no banking).
@@ -67,6 +64,7 @@ async function signOutBanked() {
   }
 }
 const tabItems = computed(() => [
+  { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-circle-user' },
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
@@ -139,9 +137,13 @@ const tabItems = computed(() => [
 
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
-      <!-- Active tab body. -->
-      <div class="min-h-0 flex-1 overflow-y-auto p-2">
-        <AccountReputationTab v-if="tab === 'reputation'" />
+      <!-- Active tab body. Profile owns its own scroll/padding; the rest share a pad. -->
+      <div
+        class="min-h-0 flex-1"
+        :class="tab === 'profile' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
+      >
+        <AccountProfileTab v-if="tab === 'profile'" />
+        <AccountReputationTab v-else-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />
         <AccountTokenPacksTab v-else-if="tab === 'tokenPacks'" />

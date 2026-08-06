@@ -1,7 +1,7 @@
 // The notifications inbox. Every row is a link to somewhere, and WHERE it goes is
 // the whole design:
 //
-//   * A connection request can only be answered in Community → You → Requests, so
+//   * A connection request can only be answered in Account → Profile → Requests, so
 //     it must go there — opening the actor's profile would leave the user hunting
 //     for the Accept button.
 //   * Anything post-scoped opens the post in place.
@@ -35,7 +35,7 @@ const { store } = vi.hoisted(() => ({
     clearAll: vi.fn(async () => {}),
     toggleOs: vi.fn(),
     openCommunityProfile: vi.fn(),
-    openYouSection: vi.fn()
+    openProfileSection: vi.fn()
   }
 }))
 
@@ -57,8 +57,10 @@ mockNuxtImport('useOsNotifications', () => () => ({
   toggle: store.toggleOs
 }))
 mockNuxtImport('useCommunity', () => () => ({
-  openCommunityProfile: store.openCommunityProfile,
-  openYouSection: store.openYouSection
+  openCommunityProfile: store.openCommunityProfile
+}))
+mockNuxtImport('useAccount', () => () => ({
+  openProfileSection: store.openProfileSection
 }))
 
 function notif(over: Partial<CommunityNotification> = {}): CommunityNotification {
@@ -188,14 +190,14 @@ describe('CommunityNotifications', () => {
       expect(store.openCommunityProfile).toHaveBeenCalledWith('bob')
     })
 
-    // Requests are answered in Community → You → Requests and nowhere else; the
-    // profile has no Accept button.
+    // Requests are answered in Account → Profile → Requests and nowhere else; the
+    // public profile has no Accept button.
     it('sends a connection request to the Requests tab and closes the popup', async () => {
       store.items = [notif({ type: 'connection_request', post_id: null })]
       const wrapper = await mount()
       await rows(wrapper)[0]!.trigger('click')
 
-      expect(store.openYouSection).toHaveBeenCalledWith('requests')
+      expect(store.openProfileSection).toHaveBeenCalledWith('requests')
       expect(wrapper.emitted('close')).toHaveLength(1)
       expect(store.openCommunityProfile).not.toHaveBeenCalled()
     })
@@ -206,7 +208,7 @@ describe('CommunityNotifications', () => {
       const wrapper = await mount()
       await rows(wrapper)[0]!.trigger('click')
 
-      expect(store.openYouSection).toHaveBeenCalledWith('requests')
+      expect(store.openProfileSection).toHaveBeenCalledWith('requests')
       expect(wrapper.findComponent({ name: 'CommunityPostModal' }).props('postId')).toBeNull()
     })
 

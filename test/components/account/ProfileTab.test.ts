@@ -1,4 +1,4 @@
-// CommunityYouTab: the signed-out prompt, and the signed-in profile surface —
+// AccountProfileTab: the signed-out prompt, and the signed-in profile surface —
 // the public hero + public tab set, plus the owner-only tabs and the in-place
 // profile editor.
 
@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
-import YouTab from '~/components/community/YouTab.vue'
+import ProfileTab from '~/components/account/ProfileTab.vue'
 import { useProfileBoards } from '~/composables/account/useProfileBoards'
 
 enableAutoUnmount(afterEach)
@@ -86,14 +86,14 @@ function signIn() {
 }
 
 /** Mount, then let the snapshot fetch, the board load and the feed read settle. */
-async function mountYouTab() {
-  const wrapper = await mountSuspended(YouTab)
+async function mountProfileTab() {
+  const wrapper = await mountSuspended(ProfileTab)
   await new Promise((resolve) => setTimeout(resolve, 0))
   await nextTick()
   return wrapper
 }
 
-describe('CommunityYouTab', () => {
+describe('AccountProfileTab', () => {
   beforeEach(() => {
     authMock.isAuthenticated.value = false
     authMock.userId.value = null
@@ -109,15 +109,15 @@ describe('CommunityYouTab', () => {
   })
 
   it('prompts anonymous viewers to sign in', async () => {
-    const wrapper = await mountSuspended(YouTab)
-    expect(wrapper.text()).toContain('Your corner of the community')
+    const wrapper = await mountSuspended(ProfileTab)
+    expect(wrapper.text()).toContain('Your profile')
     await wrapper.find('button').trigger('click')
     expect(openAuthMock).toHaveBeenCalledWith('email')
   })
 
   it('signed in: the public hero and the public tab set, plus the owner tabs', async () => {
     signIn()
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
 
     // The same hero the public page shows: identity + social counts.
     expect(wrapper.text()).toContain('Ada')
@@ -147,9 +147,9 @@ describe('CommunityYouTab', () => {
     expect(wrapper.text()).toContain('pts')
   })
 
-  it('opens the badges wall from the strip, without leaving Community', async () => {
+  it('opens the badges wall from the strip, without leaving Profile', async () => {
     signIn()
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
 
     await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
     await wrapper.find('button[aria-label="Open your badges"]').trigger('click')
@@ -182,7 +182,7 @@ describe('CommunityYouTab', () => {
       board('b2', 'Références', 'public')
     ]
 
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
     await wrapper.find('button[aria-label="Boards"]').trigger('click')
     await nextTick()
 
@@ -194,7 +194,7 @@ describe('CommunityYouTab', () => {
 
   it('loads replies through the profile_activity rpc', async () => {
     signIn()
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
     client.rpc.mockClear()
 
     await wrapper.find('button[aria-label="Replies"]').trigger('click')
@@ -210,7 +210,7 @@ describe('CommunityYouTab', () => {
 
   it('expands the profile editor full-panel — the surface hides until done', async () => {
     signIn()
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
 
     expect(wrapper.find('button[aria-label="Posts"]').exists()).toBe(true)
 
@@ -252,7 +252,7 @@ describe('CommunityYouTab', () => {
       created_at: 'x'
     }]
 
-    const wrapper = await mountYouTab()
+    const wrapper = await mountProfileTab()
     expect(wrapper.text()).toContain('my own post')
 
     const remove = wrapper.find('button[aria-label="Delete post"]')

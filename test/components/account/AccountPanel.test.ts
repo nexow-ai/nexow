@@ -17,14 +17,20 @@ function tabButton(wrapper: Awaited<ReturnType<typeof openPanel>>, label: string
 }
 
 describe('AccountPanel', () => {
-  it('opens on the Reputation tab with the signed-out upsell', async () => {
+  it('opens on the Profile tab first, with Reputation still available', async () => {
     const wrapper = await openPanel()
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
-    expect(wrapper.text()).toContain('Unlock the full Nexow')
-    // Profile moved to Community → You; its slot became Reputation.
+    expect(wrapper.find('button[aria-label="Profile"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Profile"]').exists()).toBe(false)
+    // Signed-out Profile is a sign-in prompt (the panel is usually behind the auth wall).
+    expect(wrapper.text()).toContain('Your profile')
+  })
+
+  it('switches to the Reputation tab and shows the signed-out upsell', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Reputation').trigger('click')
+    expect(wrapper.text()).toContain('Unlock the full Nexow')
   })
 
   it('switches to the Plans tab and shows the pricing cards', async () => {

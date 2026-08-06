@@ -2,11 +2,11 @@
 // The Community side panel: a tabbed social surface.
 //  - Discover:  global latest feed (public, browsable signed-out); a scope pill
 //               narrows it to followed authors for signed-in viewers
-//  - You:       the viewer's own profile (sign-in prompt when anonymous)
 //  - DAO:       Nexow DAO placeholder
-// People/post search lives in a popover off the tab row (was the People tab);
-// Messages and notifications live in the floating dock popups. Per-action auth:
-// reads are public, actions call openAuth.
+// The viewer's own profile lives in Account → Profile (legacy ?community=you
+// deep links still land there). People/post search lives in a popover off the
+// tab row (was the People tab); Messages and notifications live in the floating
+// dock popups. Per-action auth: reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
 import { friendTagLabel } from '~/utils/community/friendTags'
 import { publicPostPath } from '~/utils/community/postUrl'
@@ -16,7 +16,7 @@ import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useC
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
 
-type CommunityTab = 'discover' | 'you' | 'dao'
+type CommunityTab = 'discover' | 'dao'
 
 const { communityOpen, communityActiveTab, communityUrlTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
 // DMs and notifications live in the floating dock popups now — old
@@ -110,7 +110,7 @@ const exploreFocus = ref<string | null>(null)
 // The pre-bare-key form (/?panel=community&tab=…) is still read.
 const route = useRoute()
 const router = useRouter()
-const URL_TABS: readonly CommunityTab[] = ['discover', 'you', 'dao']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'dao']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
 // Legacy exclusive-filter deep links land on the mosaic with that kind selected.
 const LEGACY_VIEW_KINDS: Record<string, ContentKindFilter> = {
@@ -126,6 +126,12 @@ const LEGACY_VIEW_KINDS: Record<string, ContentKindFilter> = {
 // were named friends: links already out there still land where they meant to.
 function applyRequestedTab(requested: string) {
   closeProfilePeek()
+  // Legacy: Community → You moved to Account → Profile.
+  if (requested === 'you') {
+    useAccount().openAccountTab('profile')
+    closeCommunity()
+    return
+  }
   if ((URL_TABS as readonly string[]).includes(requested)) {
     tab.value = requested as CommunityTab
   } else if (requested === 'following' || requested === 'friends') {
@@ -241,7 +247,6 @@ function onClearTag() {
 
 const tabItems = computed(() => [
   { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
-  { value: 'you' as const, label: t('community.tabs.you'), icon: 'i-lucide-circle-user' },
   { value: 'dao' as const, label: t('community.tabs.dao'), icon: 'i-lucide-landmark' }
 ])
 
@@ -548,7 +553,6 @@ watch(
           </div>
         </div>
 
-        <CommunityYouTab v-else-if="tab === 'you'" />
         <CommunityDaoTab v-else />
         </div>
         </Transition>

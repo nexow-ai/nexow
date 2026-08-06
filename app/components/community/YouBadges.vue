@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Community → You → Badges: the owner's trophy case, in the tab where they
+// Account → Profile → Badges: the owner's trophy case, in the tab where they
 // already are. Level header, then the shared badge grid (AccountBadgeGrid) —
 // every badge, filterable, each one expanding in place to say what it means,
 // why it matters and since when they have had it.

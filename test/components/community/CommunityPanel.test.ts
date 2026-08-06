@@ -23,10 +23,11 @@ describe('CommunityPanel', () => {
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Community')
-    // The three real tabs: Discover / You / DAO.
-    for (const label of ['Discover', 'You', 'DAO']) {
+    // The real tabs: Discover / DAO. Profile moved to Account.
+    for (const label of ['Discover', 'DAO']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
+    expect(wrapper.find('button[aria-label="You"]').exists()).toBe(false)
     // People collapsed into the search popover; Marketplace moved to Widgets;
     // Messages moved to the floating dock.
     expect(wrapper.find('button[aria-label="People"]').exists()).toBe(false)

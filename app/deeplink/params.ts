@@ -7,6 +7,7 @@
 //
 //   /?marketplace                open the Marketplace panel
 //   /?connectors=binance         open Connections, focused on Binance
+//   /?account=profile            open Account on the Profile tab
 //   /?account=plans              open Account on the Plans tab
 //   /?notifications              open the dock's notifications bubble
 //   /?w=Forex&screen=Oanda       show the Forex workspace, Oanda screen
@@ -86,7 +87,8 @@ export type IntentKey = (typeof INTENT_KEYS)[number]
 
 /** The pre-bare-key form, still honoured: `/?panel=marketplace`. */
 export const LEGACY_PANEL_KEY = 'panel'
-/** Sub-state of the legacy form: `/?panel=community&tab=you`. */
+/** Sub-state of the legacy form: `/?panel=community&tab=discover`.
+ *  (`tab=you` still resolves via the deep-link engine → Account → Profile.) */
 export const LEGACY_TAB_KEY = 'tab'
 
 /**
