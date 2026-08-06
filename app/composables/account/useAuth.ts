@@ -31,6 +31,8 @@ export interface Profile {
   profile_theme_preset: string | null
   /** Full appearance snapshot (canonicalLook) — sanitized client-side on read. */
   profile_theme: Json | null
+  /** Ordered badges pinned to the public profile (`{id,tier,kind}[]`). */
+  showcase_badges?: Json | null
   storage_mode: string
   /** Solana address the marketplace pays this author's sales into. Remembered on
    *  the first paid listing so later share dialogs prefill it. */

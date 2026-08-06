@@ -1039,6 +1039,14 @@
       "theme": "Tema del perfil",
       "themeHint": "Se aplica en tu página pública de perfil",
       "themePreview": "Vista previa en vivo",
+      "showcase": {
+        "title": "Insignias en el perfil",
+        "label": "Insignias del perfil",
+        "hint": "Elige hasta {max} insignias ganadas para mostrar en tu perfil público.",
+        "empty": "Gana insignias en Reputación y elige aquí cuáles mostrar.",
+        "openReputation": "Abrir Reputación",
+        "showing": "{n} / {max} visibles"
+      },
       "avatar": "Foto de perfil",
       "banner": "Portada",
       "change": "Cambiar",

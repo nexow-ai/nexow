@@ -6,7 +6,8 @@
 // The first seven are PUBLIC (anyone looking at the profile gets them, subject
 // to the profile actually having boards/dashboards). The last three are OWNER
 // surfaces with no public equivalent — they only ever appear on your own
-// profile inside the app.
+// profile inside the app. Reputation / badges live in Account → Reputation;
+// a public showcase of chosen badges sits on the hero (profiles.showcase_badges).
 
 export const PUBLIC_PROFILE_TABS = [
   'posts',
@@ -18,9 +19,7 @@ export const PUBLIC_PROFILE_TABS = [
   'likes'
 ] as const
 
-// 'badges' is the trophy case: reputation is computed from data only the owner
-// can read, so it can never be one of the public tabs above.
-export const OWNER_PROFILE_TABS = ['inbox', 'requests', 'saved', 'badges'] as const
+export const OWNER_PROFILE_TABS = ['inbox', 'requests', 'saved'] as const
 
 export type PublicProfileTab = (typeof PUBLIC_PROFILE_TABS)[number]
 export type OwnerProfileTab = (typeof OWNER_PROFILE_TABS)[number]

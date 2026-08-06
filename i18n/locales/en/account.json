@@ -1039,6 +1039,14 @@
       "theme": "Profile theme",
       "themeHint": "Applied on your public profile page",
       "themePreview": "Live preview",
+      "showcase": {
+        "title": "Badges on profile",
+        "label": "Profile badges",
+        "hint": "Pick up to {max} earned badges to show on your public profile.",
+        "empty": "Earn badges in Reputation, then pick which ones to show here.",
+        "openReputation": "Open Reputation",
+        "showing": "{n} / {max} showing"
+      },
       "avatar": "Profile picture",
       "banner": "Banner",
       "change": "Change",

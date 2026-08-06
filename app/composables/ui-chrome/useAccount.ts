@@ -5,7 +5,8 @@
 export type AccountPanelTab = 'profile' | 'reputation' | 'usage' | 'notices' | 'tokenPacks' | 'plans'
 
 /** Inner sections of Account → Profile (boards add their own ids at runtime).
- *  'feed' is the legacy name of Posts — kept so older callers still land right. */
+ *  'feed' is the legacy name of Posts — kept so older callers still land right.
+ *  'badges' is accepted and routed to Account → Reputation (trophy case left Profile). */
 export type ProfileSection = 'feed' | 'inbox' | 'requests' | 'saved' | 'badges'
 
 const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'reputation', 'usage', 'notices', 'tokenPacks', 'plans']
@@ -43,6 +44,11 @@ export function useAccount() {
 
   /** Open Account → Profile already scrolled to one of its sections. */
   function openProfileSection(section: ProfileSection) {
+    // Badges left Profile for the dedicated Reputation tab.
+    if (section === 'badges') {
+      openAccountTab('reputation')
+      return
+    }
     openAccountTab('profile')
     profileSectionRequest.value = { section, nonce: Date.now() }
   }

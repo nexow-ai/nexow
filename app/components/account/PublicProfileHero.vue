@@ -339,6 +339,8 @@ const overflowMenu = computed(() => [[
         >
           {{ profile.description }}
         </p>
+        <!-- Owner-picked badges (responsive rail — container queries, not viewport). -->
+        <AccountShowcaseBadges :badges="profile.showcase_badges" :dense="dense" />
       </div>
 
       <!-- flex-wrap: three counts + their nouns run past a 240px column in any

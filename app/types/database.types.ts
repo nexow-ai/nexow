@@ -35,6 +35,7 @@ export interface Database {
           // makes ref/spread instantiation over profile rows explode (TS2589),
           // and readers sanitize the snapshot anyway. Insert/Update keep Json.
           profile_theme: unknown
+          showcase_badges: unknown
           storage_mode: string
           payout_wallet: string | null
           marketplace_terms_version: number | null
@@ -57,6 +58,7 @@ export interface Database {
           default_post_visibility?: string
           profile_theme_preset?: string | null
           profile_theme?: Json | null
+          showcase_badges?: Json
           storage_mode?: string
           payout_wallet?: string | null
           marketplace_terms_version?: number | null
@@ -79,6 +81,7 @@ export interface Database {
           default_post_visibility?: string
           profile_theme_preset?: string | null
           profile_theme?: Json | null
+          showcase_badges?: Json
           storage_mode?: string
           payout_wallet?: string | null
           marketplace_terms_version?: number | null

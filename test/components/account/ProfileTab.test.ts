@@ -128,39 +128,20 @@ describe('AccountProfileTab', () => {
     for (const label of ['Posts', 'Widgets', 'Activity', 'Boards', 'Replies', 'Likes']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
-    // …then the owner surfaces that have no public equivalent. Badges is one of
-    // them by necessity: reputation is computed from data only the owner can read.
-    for (const label of ['Inbox', 'Requests', 'Saved', 'Badges']) {
+    // …then the owner surfaces that have no public equivalent. Badges live in
+    // Account → Reputation (and optionally pinned on the hero via Edit profile).
+    for (const label of ['Inbox', 'Requests', 'Saved']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
+    expect(wrapper.find('button[aria-label="Badges"]').exists()).toBe(false)
     // The merged-activity filter row is gone — Posts/Replies/Likes are tabs now.
     expect(wrapper.find('button[aria-label="All"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(true)
 
     // Posts is the landing tab: the owner's empty-feed prompt.
     expect(wrapper.text()).toContain('Your public feed is empty')
-
-    // The reputation strip still sits under the hero (spans supabase mocks + an
-    // IndexedDB library read — poll). Its chrome opens the Badges tab of this same
-    // surface, so it is labelled for that rather than for the Account panel.
-    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
-    expect(wrapper.text()).toContain('pts')
-  })
-
-  it('opens the badges wall from the strip, without leaving Profile', async () => {
-    signIn()
-    const wrapper = await mountProfileTab()
-
-    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(true))
-    await wrapper.find('button[aria-label="Open your badges"]').trigger('click')
-    await nextTick()
-
-    // The trophy case takes over the tab body: the wall's own chrome plus the
-    // badges themselves. The feed is gone, so nothing navigated away — the
-    // section opened right here.
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Storyteller'))
-    expect(wrapper.find('input[aria-label="Search badges"]').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('Your public feed is empty')
+    // Reputation strip left Profile — trophy case is Account → Reputation.
+    expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(false)
   })
 
   it('lists the owner boards under the Boards tab, private ones included', async () => {
