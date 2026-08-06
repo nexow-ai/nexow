@@ -24,7 +24,7 @@
     },
     "tabs": {
       "discover": "Descubrir",
-      "chat": "Chat",
+      "rooms": "Salas",
       "you": "Tú",
       "dao": "DAO",
       "following": "Siguiendo",
@@ -516,8 +516,16 @@
         "descriptionPlaceholder": "¿De qué trata esta sala? (opcional)",
         "pickFriends": "Añadir amigos",
         "noFriends": "Necesitas al menos un amigo para añadir a una sala privada.",
+        "addCover": "Añadir portada",
+        "removeCover": "Quitar portada",
         "cancel": "Cancelar",
         "confirm": "Crear sala"
+      },
+      "stats": {
+        "online": "{n} en línea",
+        "assets": "{n} compartidos",
+        "messages": "{n} mensajes",
+        "createdAgo": "Creada {time}"
       },
       "thread": {
         "back": "Volver a las salas",
@@ -555,9 +563,10 @@
         "failed": "No se pudo subir ese archivo."
       },
       "errors": {
-        "notSignedIn": "Inicia sesión para usar el Chat.",
+        "notSignedIn": "Inicia sesión para usar Salas.",
         "notAFriend": "Solo puedes añadir amigos a una sala privada.",
         "tooManyMembers": "Esta sala alcanzó su límite de miembros.",
+        "invalidCover": "Ese archivo de portada no es compatible.",
         "invalidKind": "Ese tipo de sala no está disponible.",
         "notAPublicRoom": "Esta sala no está abierta para unirse.",
         "notAPrivateRoom": "Esta sala no es privada.",
@@ -568,6 +577,17 @@
         "rateLimited": "Estás haciendo eso demasiado — inténtalo de nuevo en un momento.",
         "failed": "Algo salió mal."
       }
+    },
+    "roomPage": {
+      "title": "{title} en Nexow",
+      "notFoundTitle": "Sala no encontrada",
+      "notFound": "Esta sala no existe o es privada.",
+      "fallbackDescription": "Una sala de la comunidad en Nexow.",
+      "createdBy": "Creada por {name}",
+      "signInToJoin": "Inicia sesión para unirte",
+      "open": "Abrir en Nexow",
+      "join": "Unirse a la sala",
+      "openApp": "Abrir Nexow"
     },
     "postPage": {
       "title": "Publicación de {name} en Nexow",

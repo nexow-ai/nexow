@@ -4,13 +4,17 @@
 // MessagesGroupList.vue's create-group-from-friends modal — with a live
 // counter against the 50-member cap create_chat_room enforces server-side.
 import { notify } from '~/utils/notify'
+import { useAuth } from '~/composables/account/useAuth'
 import { useChatRooms } from '~/composables/community/useChatRooms'
+import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 
 const emit = defineEmits<{ created: [roomId: string] }>()
 const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n({ useScope: 'global' })
+const auth = useAuth()
 const { createRoom } = useChatRooms()
+const { uploadRoomCover } = useChatMediaUpload()
 const friends = useCommunityFriends()
 
 const MEMBER_CAP = 50
@@ -21,7 +25,31 @@ const description = ref('')
 const selected = ref<Set<string>>(new Set())
 const creating = ref(false)
 
+const coverFile = ref<File | null>(null)
+const coverPreviewUrl = ref<string | null>(null)
+const coverFileInput = ref<HTMLInputElement | null>(null)
+
 const canCreate = computed(() => title.value.trim().length > 0 && !creating.value)
+
+function onCoverClick() {
+  coverFileInput.value?.click()
+}
+
+function onCoverChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (coverPreviewUrl.value) URL.revokeObjectURL(coverPreviewUrl.value)
+  coverFile.value = file
+  coverPreviewUrl.value = URL.createObjectURL(file)
+}
+
+function clearCover() {
+  if (coverPreviewUrl.value) URL.revokeObjectURL(coverPreviewUrl.value)
+  coverFile.value = null
+  coverPreviewUrl.value = null
+}
 
 function toggleMember(id: string) {
   if (selected.value.size >= MEMBER_CAP && !selected.value.has(id)) return
@@ -40,17 +68,31 @@ function reset() {
   title.value = ''
   description.value = ''
   selected.value = new Set()
+  clearCover()
 }
 
 async function onCreate() {
   if (!canCreate.value) return
+  const uid = auth.userId.value
+  if (!uid) return
   creating.value = true
   try {
+    let cover: { url: string, kind: 'image' | 'video' } | null = null
+    if (coverFile.value) {
+      const uploaded = await uploadRoomCover(coverFile.value, uid)
+      if (uploaded.error || !uploaded.url || !uploaded.kind) {
+        notify({ level: 'error', title: t(`community.chat.media.${uploaded.error ?? 'failed'}`) })
+        return
+      }
+      cover = { url: uploaded.url, kind: uploaded.kind }
+    }
+
     const { roomId, error } = await createRoom(
       kind.value,
       title.value,
       description.value,
-      kind.value === 'private' ? [...selected.value] : []
+      kind.value === 'private' ? [...selected.value] : [],
+      cover
     )
     if (error || !roomId) {
       notify({ level: 'error', title: t(`community.chat.errors.${error ?? 'failed'}`) })
@@ -97,6 +139,42 @@ watch(open, (isOpen) => {
               {{ t('community.chat.create.privateLabel') }}
             </span>
             <span class="mt-0.5 block text-[11px] text-dimmed">{{ t('community.chat.create.privateHint') }}</span>
+          </button>
+        </div>
+
+        <input ref="coverFileInput" type="file" accept="image/*,video/*" class="hidden" @change="onCoverChange">
+        <div
+          class="relative flex h-24 items-center justify-center overflow-hidden rounded-lg border border-dashed border-default bg-elevated/40 transition hover:bg-elevated/70"
+        >
+          <template v-if="coverPreviewUrl">
+            <video
+              v-if="coverFile?.type.startsWith('video/')"
+              :src="coverPreviewUrl"
+              muted
+              playsinline
+              preload="metadata"
+              class="h-full w-full object-cover"
+            />
+            <img v-else :src="coverPreviewUrl" alt="" class="h-full w-full object-cover">
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="solid"
+              size="3xs"
+              square
+              class="absolute right-1.5 top-1.5"
+              :aria-label="t('community.chat.create.removeCover')"
+              @click="clearCover"
+            />
+          </template>
+          <button
+            v-else
+            type="button"
+            class="flex flex-col items-center gap-1 text-dimmed transition hover:text-muted"
+            @click="onCoverClick"
+          >
+            <UIcon name="i-lucide-image-plus" class="size-5" />
+            <span class="text-[11px] font-medium">{{ t('community.chat.create.addCover') }}</span>
           </button>
         </div>
 

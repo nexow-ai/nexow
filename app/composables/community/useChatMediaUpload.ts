@@ -28,6 +28,12 @@ export interface ChatMediaUploadResult {
   error?: string
 }
 
+export interface ChatCoverUploadResult {
+  url?: string
+  kind?: 'image' | 'video'
+  error?: string
+}
+
 function randomPathId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -127,5 +133,38 @@ export function useChatMediaUpload() {
     return { url: uploaded.url, mediaMeta: { width: probed.width, height: probed.height, duration: probed.duration } }
   }
 
-  return { uploadImage, uploadVideo }
+  /** Validate + upload a room's cover image/video, picked in the create-room
+   *  modal before the room itself exists — so the path has no roomId, just a
+   *  covers subfolder keyed by upload time (`create_chat_room` takes the
+   *  resulting URL directly rather than the room being patched after the
+   *  fact). Kind is inferred from the file's own MIME type. */
+  async function uploadRoomCover(file: File, userId: string): Promise<ChatCoverUploadResult> {
+    const isVideo = file.type.startsWith('video/')
+    if (isVideo) {
+      if (!ACCEPTED_VIDEO_TYPES.includes(file.type)) return { error: 'unsupportedType' }
+      if (file.size > MAX_VIDEO_BYTES) return { error: 'tooLarge' }
+      let probed: { duration: number }
+      try {
+        probed = await probeVideo(file)
+      } catch {
+        return { error: 'unsupportedType' }
+      }
+      if (probed.duration > MAX_VIDEO_SECONDS) return { error: 'videoTooLong' }
+    } else {
+      if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) return { error: 'unsupportedType' }
+      if (file.size > MAX_IMAGE_BYTES) return { error: 'tooLarge' }
+      try {
+        await probeImage(file)
+      } catch {
+        return { error: 'unsupportedType' }
+      }
+    }
+
+    const path = `${userId}/chat/covers/${Date.now()}-${randomPathId()}.${extensionFor(file)}`
+    const uploaded = await uploadTo(path, file)
+    if (uploaded.error || !uploaded.url) return { error: uploaded.error ?? 'failed' }
+    return { url: uploaded.url, kind: isVideo ? 'video' : 'image' }
+  }
+
+  return { uploadImage, uploadVideo, uploadRoomCover }
 }

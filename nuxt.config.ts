@@ -481,7 +481,7 @@ export default defineNuxtConfig({
       // connection should hit the cached shell instead of the network. Shares
       // carrying a query string already miss this pattern (workbox matches
       // pathname + search); the carve-out is what saves a bare /share.
-      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
+      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
       // NOT precached: the connector imports it lazily, so only someone who adds a

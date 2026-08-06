@@ -37,8 +37,17 @@ function icon(room: ChatRoomSummary): string {
           :class="room.unread ? 'border-l-primary bg-primary/[0.04]' : 'border-l-transparent'"
           @click="emit('open', room)"
         >
-          <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated">
-            <UIcon :name="icon(room)" class="size-4 text-muted" />
+          <span class="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-elevated">
+            <video
+              v-if="room.coverKind === 'video'"
+              :src="room.coverUrl ?? undefined"
+              muted
+              playsinline
+              preload="metadata"
+              class="size-full object-cover"
+            />
+            <img v-else-if="room.coverUrl" :src="room.coverUrl" alt="" class="size-full object-cover">
+            <UIcon v-else :name="icon(room)" class="size-4 text-muted" />
           </span>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
@@ -51,6 +60,20 @@ function icon(room: ChatRoomSummary): string {
             <span class="block truncate text-xs" :class="room.unread ? 'text-muted' : 'text-dimmed'">
               {{ preview(room) }}
             </span>
+            <div v-if="room.kind !== 'main'" class="mt-0.5 flex items-center gap-2.5 text-[10px] text-dimmed">
+              <span class="flex items-center gap-0.5">
+                <UIcon name="i-lucide-users" class="size-3" />
+                {{ room.memberCount }}
+              </span>
+              <span v-if="room.onlineCount > 0" class="flex items-center gap-1 text-success">
+                <span class="size-1.5 rounded-full bg-success" />
+                {{ t('community.chat.stats.online', { n: room.onlineCount }) }}
+              </span>
+              <span v-if="room.assetCount > 0" class="flex items-center gap-0.5">
+                <UIcon name="i-lucide-image" class="size-3" />
+                {{ room.assetCount }}
+              </span>
+            </div>
           </div>
           <span v-if="room.unread" class="size-1.5 shrink-0 rounded-full bg-primary" />
         </button>

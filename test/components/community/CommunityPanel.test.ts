@@ -24,7 +24,7 @@ describe('CommunityPanel', () => {
     expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
     expect(wrapper.text()).toContain('Community')
     // The real tabs: Discover / Chat / DAO. Profile moved to Account.
-    for (const label of ['Discover', 'Chat', 'DAO']) {
+    for (const label of ['Discover', 'Rooms', 'DAO']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     expect(wrapper.find('button[aria-label="You"]').exists()).toBe(false)
@@ -47,12 +47,12 @@ describe('CommunityPanel', () => {
     expect(communityOpen.value).toBe(false)
   })
 
-  it('selecting the Chat tab renders the Chat tab body, not Discover or DAO', async () => {
+  it('selecting the Rooms tab renders the Rooms tab body, not Discover or DAO', async () => {
     const { communityOpen } = useCommunity()
     communityOpen.value = true
     const wrapper = await mountSuspended(CommunityPanel)
 
-    await wrapper.find('button[aria-label="Chat"]').trigger('click')
+    await wrapper.find('button[aria-label="Rooms"]').trigger('click')
     await wrapper.vm.$nextTick()
 
     // ChatTab's persistent header controls (room switcher aside) confirm the

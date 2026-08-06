@@ -132,6 +132,10 @@ const exploreFocus = ref<string | null>(null)
 // The pre-bare-key form (/?panel=community&tab=…) is still read.
 const route = useRoute()
 const router = useRouter()
+// /?community=chat&room=<id> (also reached from the public /r/<id> page's
+// "Open"/"Join" buttons) opens straight into that room instead of Main.
+// Read-only here — ChatTab owns clearing/consuming the request.
+const requestedRoomId = computed(() => (tab.value === 'chat' && route.query.room) ? String(route.query.room) : null)
 const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
 // Legacy exclusive-filter deep links land on the mosaic with that kind selected.
@@ -271,7 +275,7 @@ const tabItems = computed(() => [
   { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
   {
     value: 'chat' as const,
-    label: t('community.tabs.chat'),
+    label: t('community.tabs.rooms'),
     icon: 'i-lucide-message-circle',
     chip: { show: chatRooms.unreadRoomCount.value > 0 }
   },
@@ -581,7 +585,7 @@ watch(
           </div>
         </div>
 
-        <CommunityChatTab v-else-if="tab === 'chat'" />
+        <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" />
         <CommunityDaoTab v-else />
         </div>
         </Transition>

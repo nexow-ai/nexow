@@ -32,6 +32,10 @@ type MessageRow = Database['public']['Tables']['chat_room_messages']['Row']
 // History window, both for the initial open and for each "load older" step.
 const PAGE_SIZE = 50
 const LIVE_BUFFER_MAX = 300
+// How often the open thread pings touch_room_presence. Well under the RPC's
+// own 10-minute stale-row cleanup window, so a room that stays open reads as
+// continuously online rather than flickering in and out.
+const HEARTBEAT_INTERVAL_MS = 30_000
 
 let channelSeq = 0
 
@@ -47,6 +51,7 @@ export function useChatRoomChat(roomId: string) {
   const sending = ref(false)
 
   let channel: RealtimeChannel | null = null
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null
   const senders = new Map<string, CommentAuthor | null>()
 
   async function resolveSenders(ids: string[]): Promise<void> {
@@ -230,7 +235,31 @@ export function useChatRoomChat(roomId: string) {
       .subscribe()
   }
 
-  onBeforeUnmount(stopRealtime)
+  /** "Members online" for this room's cards/header — see roomPresence.ts and
+   *  touch_room_presence. Pings immediately, then every HEARTBEAT_INTERVAL_MS
+   *  while the thread stays open; failures (e.g. a momentary network blip)
+   *  are swallowed, since a missed heartbeat just means one stale reading,
+   *  not a broken thread. */
+  function startHeartbeat(): void {
+    if (!import.meta.client || heartbeatTimer) return
+    // supabase-js resolves RPC calls with {data, error} rather than
+    // rejecting on ordinary API errors, so this needs no catch — a failed
+    // ping just means one stale reading, not an unhandled rejection.
+    const ping = () => { void supabase.rpc('touch_room_presence', { p_room: roomId }) }
+    ping()
+    heartbeatTimer = setInterval(ping, HEARTBEAT_INTERVAL_MS)
+  }
+
+  function stopHeartbeat(): void {
+    if (!heartbeatTimer) return
+    clearInterval(heartbeatTimer)
+    heartbeatTimer = null
+  }
+
+  onBeforeUnmount(() => {
+    stopRealtime()
+    stopHeartbeat()
+  })
 
   return {
     messages,
@@ -242,6 +271,8 @@ export function useChatRoomChat(roomId: string) {
     load,
     loadOlder,
     send,
+    startHeartbeat,
+    stopHeartbeat,
     deleteMessage,
     startRealtime,
     stopRealtime

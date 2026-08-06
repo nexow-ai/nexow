@@ -6,11 +6,18 @@
 // the state survives switching tabs), the "my rooms" list, and the global
 // public-room directory. The CRT skin toggle shares the DM surface's own
 // persisted key — it's one skin, not a second one to keep in sync.
+import { notify } from '~/utils/notify'
 import { useChatRooms, type ChatRoomSummary } from '~/composables/community/useChatRooms'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
+// /?community=chat&room=<id>, set by CommunityPanel (itself reached from the
+// public /r/<id> page's Open/Join buttons, or a hand-typed deep link).
+const props = defineProps<{ initialRoomId?: string | null }>()
+
 const { t } = useI18n({ useScope: 'global' })
-const { rooms } = useChatRooms()
+const route = useRoute()
+const router = useRouter()
+const { rooms, joinRoom } = useChatRooms()
 const crt = usePersistedBooleanState('nexow-dm-crt', true)
 
 type ChatView = 'thread' | 'rooms' | 'directory'
@@ -22,14 +29,53 @@ const activeRoom = computed<ChatRoomSummary | null>(
   () => rooms.value.find((r) => r.id === activeRoomId.value) ?? null
 )
 
-// Land on Main the moment it's loaded, but only ever pick a default once —
-// after that, whatever the viewer navigated to stands.
-let defaulted = false
-watch(rooms, (list) => {
-  if (defaulted) return
+/** Drop just the `room` key so a consumed deep link doesn't stick around on
+ *  later tab switches — mirrors the app's "URL wins once, touches only its
+ *  own keys" deep-link contract. */
+function clearRoomQuery() {
+  const next = { ...route.query }
+  delete next.room
+  void router.replace({ query: next })
+}
+
+// A requested room (via initialRoomId) takes priority over the Main default;
+// either way this only ever picks ONE default — after that, whatever the
+// viewer navigated to stands.
+let requestHandled = false
+watch([rooms, () => props.initialRoomId], async ([list, requestedId]) => {
+  if (requestHandled) return
+
+  if (requestedId) {
+    const existing = list.find((r) => r.id === requestedId)
+    if (existing) {
+      requestHandled = true
+      activeRoomId.value = existing.id
+      view.value = 'thread'
+      clearRoomQuery()
+      return
+    }
+    // Not yet in "my rooms" — likely a public room reached via a shared
+    // link the viewer hasn't joined. Wait for the first load, then try
+    // joining once; a private/nonexistent id fails silently and falls
+    // through to the Main default below.
+    if (!list.length) return
+    requestHandled = true
+    const { error } = await joinRoom(requestedId)
+    if (!error) {
+      activeRoomId.value = requestedId
+      view.value = 'thread'
+    } else {
+      const main = list.find((r) => r.kind === 'main')
+      if (main) activeRoomId.value = main.id
+      notify({ level: 'error', title: t(`community.chat.errors.${error}`) })
+    }
+    clearRoomQuery()
+    return
+  }
+
   const main = list.find((r) => r.kind === 'main')
   if (!main) return
-  defaulted = true
+  requestHandled = true
   activeRoomId.value = main.id
 }, { immediate: true })
 
@@ -71,7 +117,7 @@ function onCreated(roomId: string) {
           @click="view = 'rooms'"
         />
         <span class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
-          {{ view === 'directory' ? t('community.chat.directory.title') : t('community.tabs.chat') }}
+          {{ view === 'directory' ? t('community.chat.directory.title') : t('community.tabs.rooms') }}
         </span>
         <UTooltip v-if="view === 'rooms'" :text="t('community.chat.directory.browse')">
           <UButton

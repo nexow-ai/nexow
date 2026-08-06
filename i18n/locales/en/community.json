@@ -24,7 +24,7 @@
     },
     "tabs": {
       "discover": "Discover",
-      "chat": "Chat",
+      "rooms": "Rooms",
       "you": "You",
       "dao": "DAO",
       "following": "Following",
@@ -516,8 +516,16 @@
         "descriptionPlaceholder": "What's this room about? (optional)",
         "pickFriends": "Add friends",
         "noFriends": "You need at least one friend to add to a private room.",
+        "addCover": "Add a cover",
+        "removeCover": "Remove cover",
         "cancel": "Cancel",
         "confirm": "Create room"
+      },
+      "stats": {
+        "online": "{n} online",
+        "assets": "{n} shared",
+        "messages": "{n} messages",
+        "createdAgo": "Created {time}"
       },
       "thread": {
         "back": "Back to rooms",
@@ -555,9 +563,10 @@
         "failed": "Could not upload that file."
       },
       "errors": {
-        "notSignedIn": "Sign in to use Chat.",
+        "notSignedIn": "Sign in to use Rooms.",
         "notAFriend": "You can only add friends to a private room.",
         "tooManyMembers": "This room is at its member limit.",
+        "invalidCover": "That cover file isn't supported.",
         "invalidKind": "That room type isn't available.",
         "notAPublicRoom": "This room isn't open to join.",
         "notAPrivateRoom": "This room isn't private.",
@@ -568,6 +577,17 @@
         "rateLimited": "You're doing that too much — try again in a bit.",
         "failed": "Something went wrong."
       }
+    },
+    "roomPage": {
+      "title": "{title} on Nexow",
+      "notFoundTitle": "Room not found",
+      "notFound": "This room doesn't exist or is private.",
+      "fallbackDescription": "A community room on Nexow.",
+      "createdBy": "Created by {name}",
+      "signInToJoin": "Sign in to join",
+      "open": "Open in Nexow",
+      "join": "Join room",
+      "openApp": "Open Nexow"
     },
     "postPage": {
       "title": "Post by {name} on Nexow",

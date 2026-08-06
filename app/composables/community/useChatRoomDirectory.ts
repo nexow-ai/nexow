@@ -9,12 +9,19 @@
 
 import { ref } from 'vue'
 import type { Database } from '~/types/database.types'
+import { fetchOnlineCounts } from '~/utils/community/roomPresence'
 
 export interface ChatRoomDirectoryEntry {
   id: string
   title: string
   description: string | null
   memberCount: number
+  coverUrl: string | null
+  coverKind: 'image' | 'video' | null
+  messageCount: number
+  assetCount: number
+  onlineCount: number
+  createdAt: string
   lastMessageAt: string
   isMember: boolean
 }
@@ -36,7 +43,7 @@ export function useChatRoomDirectory() {
     const uid = auth.userId.value
     let request = supabase
       .from('chat_rooms')
-      .select('id, title, description, member_count, last_message_at')
+      .select('id, title, description, member_count, cover_url, cover_kind, message_count, asset_count, created_at, last_message_at')
       .eq('kind', 'public')
       .order('last_message_at', { ascending: false })
       .range(offset, offset + PAGE_SIZE)
@@ -48,9 +55,9 @@ export function useChatRoomDirectory() {
     const rowsData = data ?? []
     hasMore.value = rowsData.length > PAGE_SIZE
     const page = rowsData.slice(0, PAGE_SIZE)
+    const ids = page.map((r) => r.id)
 
     let memberIds = new Set<string>()
-    const ids = page.map((r) => r.id)
     if (uid && ids.length) {
       const { data: memberships } = await supabase
         .from('chat_room_members')
@@ -59,12 +66,19 @@ export function useChatRoomDirectory() {
         .in('room_id', ids)
       memberIds = new Set((memberships ?? []).map((m) => m.room_id))
     }
+    const onlineCounts = await fetchOnlineCounts(supabase, ids)
 
     return page.map((r) => ({
       id: r.id,
       title: r.title,
       description: r.description,
       memberCount: r.member_count,
+      coverUrl: r.cover_url,
+      coverKind: r.cover_kind as 'image' | 'video' | null,
+      messageCount: r.message_count,
+      assetCount: r.asset_count,
+      onlineCount: onlineCounts.get(r.id) ?? 0,
+      createdAt: r.created_at,
       lastMessageAt: r.last_message_at,
       isMember: memberIds.has(r.id)
     }))

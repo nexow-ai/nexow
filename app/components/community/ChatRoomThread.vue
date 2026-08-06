@@ -11,6 +11,7 @@ import { useChatRoomChat, type ChatRoomMessage } from '~/composables/community/u
 import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { buildChatRoomRows, dayKey } from '~/utils/community/chatRoomRows'
+import { publicRoomUrl } from '~/utils/community/roomUrl'
 
 const props = defineProps<{ room: ChatRoomSummary, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
@@ -65,6 +66,12 @@ function icon(): string {
   if (props.room.kind === 'private') return 'i-lucide-lock'
   return 'i-lucide-globe'
 }
+
+// Only main/public rooms have a page a non-member can land on — a private
+// room's metadata is membership-gated even for signed-in visitors (see
+// server/api/public-room/[id].get.ts), so sharing its link would be a dead
+// end at best and a confusing 404 at worst.
+const shareUrl = computed(() => (props.room.kind !== 'private' ? publicRoomUrl(props.room.id) : ''))
 
 function senderName(message: ChatRoomMessage): string {
   return message.sender?.display_name || message.sender?.username || t('community.post.unnamed')
@@ -177,6 +184,7 @@ function onLoadOlder() {
 
 onMounted(async () => {
   chat.startRealtime()
+  chat.startHeartbeat()
   await chat.load()
   void markRead(props.room.id)
   scrollToBottom()
@@ -201,15 +209,39 @@ watch(() => chat.messages.value.length, () => {
         :aria-label="t('community.chat.thread.back')"
         @click="emit('back')"
       />
-      <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated">
-        <UIcon :name="icon()" class="dm-glow size-4 text-primary" />
+      <span class="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-elevated">
+        <video
+          v-if="room.coverKind === 'video'"
+          :src="room.coverUrl ?? undefined"
+          muted
+          playsinline
+          preload="metadata"
+          class="size-full object-cover"
+        />
+        <img v-else-if="room.coverUrl" :src="room.coverUrl" alt="" class="size-full object-cover">
+        <UIcon v-else :name="icon()" class="dm-glow size-4 text-primary" />
       </span>
       <div class="min-w-0 flex-1 leading-tight">
         <span class="block truncate text-sm font-semibold text-highlighted">{{ room.title }}</span>
-        <span class="block truncate text-[10px] uppercase tracking-wide text-dimmed">
+        <span class="flex items-center gap-1.5 truncate text-[10px] uppercase tracking-wide text-dimmed">
           {{ t('community.chat.thread.memberCount', { n: room.memberCount }) }}
+          <template v-if="room.onlineCount > 0">
+            · <span class="flex items-center gap-1 normal-case text-success">
+              <span class="size-1.5 rounded-full bg-success" />
+              {{ t('community.chat.stats.online', { n: room.onlineCount }) }}
+            </span>
+          </template>
         </span>
       </div>
+      <CommunityShareMenu
+        v-if="shareUrl"
+        :url="shareUrl"
+        :title="room.title"
+        :copied-title="t('community.share.linkCopied')"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+      />
       <UDropdownMenu v-if="menuItems.length" :items="menuItems" :content="{ align: 'end' }">
         <UButton
           icon="i-lucide-ellipsis-vertical"

@@ -3,7 +3,7 @@
 // No precedent elsewhere in this codebase: dm_groups has no directory concept
 // at all, since it's closed at creation.
 import { notify } from '~/utils/notify'
-import { useChatRoomDirectory } from '~/composables/community/useChatRoomDirectory'
+import { useChatRoomDirectory, type ChatRoomDirectoryEntry } from '~/composables/community/useChatRoomDirectory'
 import { useChatRooms } from '~/composables/community/useChatRooms'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
@@ -15,6 +15,10 @@ const { rooms, loading, loadingMore, search, loadMore } = useChatRoomDirectory()
 const { joinRoom } = useChatRooms()
 const joiningId = ref<string | null>(null)
 const q = ref('')
+
+function createdAgo(room: ChatRoomDirectoryEntry): string {
+  return t('community.chat.stats.createdAgo', { time: relativeTime(room.createdAt) })
+}
 
 onMounted(() => { void search('') })
 
@@ -64,38 +68,74 @@ function onScroll(event: Event) {
       <p v-else-if="!rooms.length" class="p-6 text-center text-sm text-dimmed">
         {{ t('community.chat.directory.empty') }}
       </p>
-      <ul v-else class="flex flex-col gap-1.5">
+      <ul v-else class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <li
           v-for="room in rooms"
           :key="room.id"
-          class="flex items-center gap-2.5 rounded-lg border border-default p-2.5"
+          class="flex flex-col overflow-hidden rounded-xl border border-default"
         >
-          <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated">
-            <UIcon name="i-lucide-globe" class="size-4 text-muted" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-semibold text-highlighted">{{ room.title }}</p>
-            <p class="truncate text-xs text-dimmed">
-              {{ t('community.chat.directory.memberCount', { n: room.memberCount }) }}
-              · {{ relativeTime(room.lastMessageAt) }}
-            </p>
+          <div class="relative flex h-24 shrink-0 items-center justify-center overflow-hidden bg-elevated">
+            <video
+              v-if="room.coverKind === 'video'"
+              :src="room.coverUrl ?? undefined"
+              muted
+              playsinline
+              preload="metadata"
+              class="size-full object-cover"
+            />
+            <img v-else-if="room.coverUrl" :src="room.coverUrl" alt="" class="size-full object-cover">
+            <UIcon v-else name="i-lucide-globe" class="size-7 text-dimmed" />
+            <span
+              v-if="room.onlineCount > 0"
+              class="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-1.5 py-0.5 text-[10px] font-medium text-success shadow-sm backdrop-blur"
+            >
+              <span class="size-1.5 rounded-full bg-success" />
+              {{ t('community.chat.stats.online', { n: room.onlineCount }) }}
+            </span>
           </div>
-          <UButton
-            v-if="room.isMember"
-            :label="t('community.chat.directory.open')"
-            color="neutral"
-            variant="soft"
-            size="xs"
-            @click="emit('open', room.id)"
-          />
-          <UButton
-            v-else
-            :label="t('community.chat.directory.join')"
-            color="primary"
-            size="xs"
-            :loading="joiningId === room.id"
-            @click="onJoin(room.id)"
-          />
+
+          <div class="flex flex-1 flex-col gap-1.5 p-2.5">
+            <p class="truncate text-sm font-semibold text-highlighted">{{ room.title }}</p>
+            <p v-if="room.description" class="line-clamp-2 text-xs text-muted">{{ room.description }}</p>
+
+            <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-dimmed">
+              <span class="flex items-center gap-0.5">
+                <UIcon name="i-lucide-users" class="size-3" />
+                {{ t('community.chat.directory.memberCount', { n: room.memberCount }) }}
+              </span>
+              <span class="flex items-center gap-0.5">
+                <UIcon name="i-lucide-image" class="size-3" />
+                {{ t('community.chat.stats.assets', { n: room.assetCount }) }}
+              </span>
+              <span class="flex items-center gap-0.5">
+                <UIcon name="i-lucide-message-square" class="size-3" />
+                {{ t('community.chat.stats.messages', { n: room.messageCount }) }}
+              </span>
+              <span class="flex items-center gap-0.5">
+                <UIcon name="i-lucide-clock" class="size-3" />
+                {{ createdAgo(room) }}
+              </span>
+            </div>
+
+            <UButton
+              v-if="room.isMember"
+              :label="t('community.chat.directory.open')"
+              color="neutral"
+              variant="soft"
+              size="xs"
+              class="mt-1 self-start"
+              @click="emit('open', room.id)"
+            />
+            <UButton
+              v-else
+              :label="t('community.chat.directory.join')"
+              color="primary"
+              size="xs"
+              class="mt-1 self-start"
+              :loading="joiningId === room.id"
+              @click="onJoin(room.id)"
+            />
+          </div>
         </li>
       </ul>
       <div v-if="loadingMore" class="flex justify-center py-2">

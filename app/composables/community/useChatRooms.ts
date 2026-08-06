@@ -11,6 +11,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { computed, ref } from 'vue'
 import type { Database } from '~/types/database.types'
+import { fetchOnlineCounts } from '~/utils/community/roomPresence'
 
 export type ChatRoomKind = 'main' | 'public' | 'private'
 
@@ -21,6 +22,13 @@ export interface ChatRoomSummary {
   description: string | null
   creatorId: string | null
   memberCount: number
+  coverUrl: string | null
+  coverKind: 'image' | 'video' | null
+  messageCount: number
+  assetCount: number
+  /** Active in the last 2 minutes (chat_room_presence) — see roomPresence.ts. */
+  onlineCount: number
+  createdAt: string
   lastMessageAt: string
   lastMessagePreview: string | null
   /** The viewer sent the last message ("You: " prefix, never unread). */
@@ -61,10 +69,14 @@ export function useChatRooms() {
         : 'kind.eq.main'
       const { data: rowsData } = await supabase
         .from('chat_rooms')
-        .select('id, kind, title, description, creator_id, member_count, last_message_at, last_message_preview, last_message_sender_id')
+        .select(
+          'id, kind, title, description, creator_id, member_count, cover_url, cover_kind, message_count, asset_count, created_at, last_message_at, last_message_preview, last_message_sender_id'
+        )
         .or(filter)
         .order('last_message_at', { ascending: false })
         .limit(100)
+
+      const onlineCounts = await fetchOnlineCounts(supabase, (rowsData ?? []).map((r) => r.id))
 
       rooms.value = (rowsData ?? [])
         .map((row) => {
@@ -78,6 +90,12 @@ export function useChatRooms() {
             description: row.description,
             creatorId: row.creator_id,
             memberCount: row.member_count,
+            coverUrl: row.cover_url,
+            coverKind: row.cover_kind as 'image' | 'video' | null,
+            messageCount: row.message_count,
+            assetCount: row.asset_count,
+            onlineCount: onlineCounts.get(row.id) ?? 0,
+            createdAt: row.created_at,
             lastMessageAt: row.last_message_at,
             lastMessagePreview: row.last_message_preview,
             lastMessageMine: mine,
@@ -97,24 +115,32 @@ export function useChatRooms() {
     }
   }
 
-  /** Create a public or private room. Returns an i18n error code on failure. */
+  /** Create a public or private room, with an optional cover image/video
+   *  already uploaded (see useChatMediaUpload.uploadRoomCover — the file has
+   *  to land in Storage before the room exists, since create_chat_room takes
+   *  the resulting URL rather than a file). Returns an i18n error code on
+   *  failure. */
   async function createRoom(
     kind: 'public' | 'private',
     title: string,
     description: string,
-    memberIds: string[] = []
+    memberIds: string[] = [],
+    cover: { url: string, kind: 'image' | 'video' } | null = null
   ): Promise<{ roomId?: string, error?: string }> {
     if (!auth.userId.value) return { error: 'notSignedIn' }
     const { data, error } = await supabase.rpc('create_chat_room', {
       p_kind: kind,
       p_title: title,
       p_description: description.trim() || null,
-      p_member_ids: memberIds
+      p_member_ids: memberIds,
+      p_cover_url: cover?.url ?? null,
+      p_cover_kind: cover?.kind ?? null
     })
     if (error || !data) {
       const message = error?.message ?? ''
       if (message.includes('not_a_friend')) return { error: 'notAFriend' }
       if (message.includes('too_many_members')) return { error: 'tooManyMembers' }
+      if (message.includes('invalid_cover')) return { error: 'invalidCover' }
       if (message.includes('invalid_kind')) return { error: 'invalidKind' }
       if (message.includes('rate_limited')) return { error: 'rateLimited' }
       return { error: 'failed' }

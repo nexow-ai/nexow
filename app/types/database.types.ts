@@ -1540,6 +1540,10 @@ export interface Database {
           description: string | null
           creator_id: string | null
           member_count: number
+          cover_url: string | null
+          cover_kind: string | null
+          message_count: number
+          asset_count: number
           created_at: string
           last_message_at: string
           last_message_preview: string | null
@@ -1552,6 +1556,10 @@ export interface Database {
           description?: string | null
           creator_id?: string | null
           member_count?: number
+          cover_url?: string | null
+          cover_kind?: string | null
+          message_count?: number
+          asset_count?: number
           created_at?: string
           last_message_at?: string
           last_message_preview?: string | null
@@ -1564,10 +1572,32 @@ export interface Database {
           description?: string | null
           creator_id?: string | null
           member_count?: number
+          cover_url?: string | null
+          cover_kind?: string | null
+          message_count?: number
+          asset_count?: number
           created_at?: string
           last_message_at?: string
           last_message_preview?: string | null
           last_message_sender_id?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_presence: {
+        Row: {
+          room_id: string
+          profile_id: string
+          last_active_at: string
+        }
+        Insert: {
+          room_id: string
+          profile_id: string
+          last_active_at?: string
+        }
+        Update: {
+          room_id?: string
+          profile_id?: string
+          last_active_at?: string
         }
         Relationships: []
       }
@@ -2786,7 +2816,14 @@ export interface Database {
         Returns: string
       }
       create_chat_room: {
-        Args: { p_kind: string; p_title: string; p_description?: string | null; p_member_ids?: string[] }
+        Args: {
+          p_kind: string
+          p_title: string
+          p_description?: string | null
+          p_member_ids?: string[]
+          p_cover_url?: string | null
+          p_cover_kind?: string | null
+        }
         Returns: string
       }
       join_public_room: {
@@ -2795,6 +2832,10 @@ export interface Database {
       }
       add_private_room_member: {
         Args: { p_room: string; p_profile: string }
+        Returns: undefined
+      }
+      touch_room_presence: {
+        Args: { p_room: string }
         Returns: undefined
       }
       send_chat_message: {
