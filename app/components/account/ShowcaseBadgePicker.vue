@@ -3,7 +3,6 @@
 // on the public profile. Order is selection order; tap to toggle.
 import {
   earnedShowcaseCandidates,
-  refreshShowcaseFromSummary,
   SHOWCASE_BADGES_MAX,
   showcaseFromSummary,
   showcaseHexVariant,
@@ -25,15 +24,6 @@ watch(
   },
   { immediate: true }
 )
-
-// Drop badges that are no longer earned; refresh tiers from the live summary.
-watch(summary, (next) => {
-  if (!next) return
-  const refreshed = refreshShowcaseFromSummary(selected.value, next)
-  if (JSON.stringify(refreshed) !== JSON.stringify(selected.value)) {
-    selected.value = refreshed
-  }
-})
 
 const candidates = computed(() => earnedShowcaseCandidates(summary.value))
 const selectedIds = computed(() => new Set(selected.value.map((b) => b.id)))
