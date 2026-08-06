@@ -7,6 +7,8 @@
     "twoWay": "Two-way",
     "create": "Create",
     "noLinksForWidget": "No links yet. Link this widget to another so they react to each other.",
+    "emptyTitle": "What are Links?",
+    "emptyBody": "A Link wires events between two widgets — change something in A and B reacts. Turn on Two-way so they sync both directions.",
     "disableLink": "Disable link",
     "enableLink": "Enable link",
     "deleteLink": "Delete link",

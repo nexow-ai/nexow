@@ -7,6 +7,8 @@
     "twoWay": "Bidireccional",
     "create": "Crear",
     "noLinksForWidget": "Aún no hay enlaces. Enlaza este widget con otro para que reaccionen entre sí.",
+    "emptyTitle": "¿Qué son los enlaces?",
+    "emptyBody": "Un enlace conecta eventos entre dos widgets: cambia algo en A y B reacciona. Activa Bidireccional para sincronizar en ambos sentidos.",
     "disableLink": "Desactivar enlace",
     "enableLink": "Activar enlace",
     "deleteLink": "Eliminar enlace",

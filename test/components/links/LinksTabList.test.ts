@@ -113,11 +113,13 @@ describe('LinksTabList', () => {
   })
 
   describe('the link list', () => {
-    it('says so when this widget has no links', async () => {
+    it('explains what Links are when this widget has none', async () => {
       linksArr.value = [link({ id: 'other', sourceWidgetId: 'w2', targetWidgetId: 'w3' })]
       const wrapper = await mount()
 
-      expect(wrapper.text()).toContain('No links yet.')
+      expect(wrapper.text()).toContain('What are Links?')
+      expect(wrapper.text()).toContain('wires events between two widgets')
+      expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(true)
     })
 
     // The store holds every link on the screen; only the ones touching this widget

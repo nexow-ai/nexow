@@ -56,7 +56,8 @@ describe('LinksTab', () => {
   it('starts on the list view with the new-link form', async () => {
     const wrapper = await mount()
     expect(wrapper.text()).toContain('New link')
-    expect(wrapper.text()).toContain('No links yet. Link this widget to another so they react to each other.')
+    expect(wrapper.text()).toContain('What are Links?')
+    expect(wrapper.text()).toContain('wires events between two widgets')
     // List view has no prompt textarea.
     expect(wrapper.find('textarea').exists()).toBe(false)
   })

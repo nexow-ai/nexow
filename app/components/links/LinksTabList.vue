@@ -87,9 +87,21 @@ async function removeLink(id: string) {
 
     <!-- Existing links -->
     <div class="min-h-40 flex-1 overflow-auto">
-      <p v-if="!myLinks.length" class="text-xs text-dimmed">
-        {{ $t('links.noLinksForWidget') }}
-      </p>
+      <div
+        v-if="!myLinks.length"
+        class="links-empty flex flex-col items-center gap-2.5 px-1 py-4 text-center"
+        role="status"
+      >
+        <LinksEmptyArt />
+        <div class="flex max-w-[15rem] flex-col items-center gap-1">
+          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+            {{ $t('links.emptyTitle') }}
+          </p>
+          <p class="text-[11px] leading-snug text-muted">
+            {{ $t('links.emptyBody') }}
+          </p>
+        </div>
+      </div>
       <div
         v-for="l in myLinks"
         :key="l.id"
@@ -120,3 +132,26 @@ async function removeLink(id: string) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.links-empty {
+  animation: links-empty-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes links-empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .links-empty {
+    animation: none;
+  }
+}
+</style>
