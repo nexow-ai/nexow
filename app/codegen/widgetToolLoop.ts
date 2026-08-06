@@ -209,6 +209,33 @@ function parseSearchResults(block: ContentBlock): { results: WidgetSearchResult[
   return { results }
 }
 
+/**
+ * Mark the last content block of the last message with an ephemeral cache breakpoint,
+ * returning a NEW array — `messages` itself is left untouched so later `.push()`es
+ * aren't tainted by a marker that belongs to this one request.
+ *
+ * Only the system prompt was cached before this (see cachedSystem in config.ts), so
+ * every round of every tool loop — and every retry of the same turn — re-sent and
+ * re-billed the ENTIRE growing conversation at full price and full latency. A
+ * breakpoint here lets round 2+ of this turn's loop reuse round 1's already-processed
+ * prefix, and lets the next chat turn reuse this one's cache (within the ~5 min
+ * ephemeral TTL) instead of reprocessing the whole thread from scratch.
+ */
+function withCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
+  if (!messages.length) return messages
+  const last = messages[messages.length - 1]!
+  const blocks: unknown[] =
+    typeof last.content === 'string'
+      ? [{ type: 'text', text: last.content }]
+      : Array.isArray(last.content)
+        ? [...last.content]
+        : [last.content]
+  if (!blocks.length) return messages
+  const lastBlock = blocks[blocks.length - 1] as Record<string, unknown>
+  blocks[blocks.length - 1] = { ...lastBlock, cache_control: { type: 'ephemeral' } }
+  return [...messages.slice(0, -1), { ...last, content: blocks }]
+}
+
 /** Surface any web searches performed this turn (server_tool_use start + result
  *  blocks) via the callbacks, de-duping results already emitted. */
 function emitSearches(
@@ -273,7 +300,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
         ...(effort ? { output_config: { effort } } : {}),
         // Cache the static contract prefix so rounds 2..N of the loop reuse it.
         system: cachedSystem(opts.system),
-        messages,
+        // Cache the growing conversation too — see withCacheBreakpoint.
+        messages: withCacheBreakpoint(messages),
         ...(tools.length ? { tools } : {})
       },
       opts.signal ? { signal: opts.signal } : undefined
