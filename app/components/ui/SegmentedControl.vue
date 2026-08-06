@@ -174,8 +174,10 @@ onBeforeUnmount(() => {
         :active="isSelected(item)"
         class="min-w-0 flex-1 basis-0"
       >
+        <!-- The selected tab keeps its label even when the row falls back to
+             icon-only — it's the one tab you need to read, not just recognise. -->
         <UTooltip
-          v-if="iconOnly"
+          v-if="iconOnly && !isSelected(item)"
           :text="item.label"
           class="h-full w-full min-w-0"
         >
