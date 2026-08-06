@@ -62,9 +62,9 @@ const kind = ref<CatalogueTab>('widget')
 const isAssetTab = computed(() => kind.value !== 'mine')
 const query = ref('')
 const category = ref<string | null>(null)
-// Category chips are a lot of chrome for a first open — collapsed behind one
-// row until asked for. Persists like the live strip above: someone who never
-// wants the facet should only have to fold it once.
+// Price + category chips are a lot of chrome for a first open — collapsed
+// behind one row until asked for. Persists like the live strip above: someone
+// who never wants the facets should only have to fold them once.
 const categoriesOpen = usePersistedBooleanState('nexow-marketplace-categories-open', false)
 // 'all' sentinel: Reka UI select items reject an empty-string value.
 const connector = ref<string>('all')
@@ -352,6 +352,12 @@ const priceItems = computed(() => [
   { value: 'paid', label: t('marketplace.priceOnlyPaid') }
 ])
 
+const activePriceLabel = computed(() =>
+  priceFilter.value === 'all'
+    ? null
+    : (priceItems.value.find((p) => p.value === priceFilter.value)?.label ?? null)
+)
+
 // Parsed previews, cached per asset so the wireframe/sandbox isn't rebuilt on every
 // render (the widget branch mounts a real runtime).
 const previewCache = new Map<string, unknown>()
@@ -430,9 +436,9 @@ function isSingleTarget(row: CatalogueAsset): boolean {
 // user drags, so a media query would answer about the wrong element.
 
 const grid = ref<HTMLElement | null>(null)
-// 220px is the narrowest a card can be and still fit its picture, its title, its
-// creator and its two actions without crowding.
-const { columns } = useGridColumns(grid, { minCardPx: 220, gapPx: 6 })
+// 240px is the narrowest a card can be and still fit its picture, its title, a
+// readable description and its two actions without crowding.
+const { columns } = useGridColumns(grid, { minCardPx: 240, gapPx: 6 })
 
 // ---- Installing --------------------------------------------------------------
 
@@ -557,24 +563,8 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         />
       </div>
 
-      <!-- Price chips stay on one line; categories fold behind a summary so the
-           shelf keeps its first screen for browsing rather than for facets. -->
-      <div class="flex shrink-0 flex-wrap items-center gap-1.5 pb-1.5">
-        <button
-          v-for="p in priceItems"
-          :key="p.value"
-          type="button"
-          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-          :class="chipClass(priceFilter === p.value)"
-          @click="priceFilter = p.value as 'all' | 'free' | 'paid'"
-        >
-          <UIcon
-            :name="p.value === 'paid' ? 'i-lucide-coins' : p.value === 'free' ? 'i-lucide-gift' : 'i-lucide-circle-dollar-sign'"
-            class="size-3 shrink-0"
-          />
-          {{ p.label }}
-        </button>
-      </div>
+      <!-- Price + category chips fold behind one summary so the shelf keeps its
+           first screen for browsing rather than for facets. -->
       <details
         class="marketplace-category-group mb-2 shrink-0"
         :open="categoriesOpen"
@@ -582,8 +572,12 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
       >
         <summary class="marketplace-category-summary">
           <span class="flex min-w-0 items-center gap-1.5">
-            <UIcon name="i-lucide-tags" class="size-3 shrink-0" />
-            <span class="truncate">{{ t('marketplace.categoriesLabel') }}</span>
+            <UIcon name="i-lucide-sliders-horizontal" class="size-3 shrink-0" />
+            <span class="truncate">{{ t('marketplace.filtersLabel') }}</span>
+            <span
+              v-if="activePriceLabel"
+              class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary"
+            >{{ activePriceLabel }}</span>
             <span
               v-if="category"
               class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium capitalize text-primary"
@@ -592,6 +586,21 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
           <UIcon name="i-lucide-chevron-down" class="marketplace-category-chevron size-3 shrink-0 text-dimmed" />
         </summary>
         <div class="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-0.5">
+          <button
+            v-for="p in priceItems"
+            :key="p.value"
+            type="button"
+            class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+            :class="chipClass(priceFilter === p.value)"
+            @click="priceFilter = p.value as 'all' | 'free' | 'paid'"
+          >
+            <UIcon
+              :name="p.value === 'paid' ? 'i-lucide-coins' : p.value === 'free' ? 'i-lucide-gift' : 'i-lucide-circle-dollar-sign'"
+              class="size-3 shrink-0"
+            />
+            {{ p.label }}
+          </button>
+          <span class="h-4 w-px shrink-0 bg-default" />
           <button
             type="button"
             class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
@@ -644,15 +653,17 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
           <div
             v-for="i in ghostCount"
             :key="i"
-            class="ghost overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
+            class="ghost flex h-full flex-col overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
             :style="{ '--i': i - 1 }"
             aria-hidden="true"
           >
-            <div class="h-1/2 border-b border-default bg-elevated/40" />
-            <div class="flex flex-col gap-1.5 p-2">
+            <div class="h-40 shrink-0 border-b border-default bg-elevated/40" />
+            <div class="flex flex-1 flex-col gap-1.5 p-2.5">
               <div class="h-3 w-1/2 rounded bg-elevated" />
               <div class="h-2 w-3/4 rounded bg-elevated/70" />
-              <div class="flex items-center gap-1.5 pt-0.5">
+              <div class="h-2 w-full rounded bg-elevated/60" />
+              <div class="h-2 w-5/6 rounded bg-elevated/60" />
+              <div class="mt-auto flex items-center gap-1.5 pt-0.5">
                 <div class="size-4 shrink-0 rounded-full bg-elevated" />
                 <div class="h-2 w-16 rounded bg-elevated/70" />
               </div>
@@ -784,10 +795,10 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 /* A fixed row track rather than a square one (which is what the Explore mosaic
    uses): a marketplace card is mostly TEXT, and tying its height to the column
    width would make every card taller as the panel widens — exactly backwards, since
-   a wider panel is where the text needs less height, not more. 19rem is what the
-   card's picture, title, description, tags, creator and signal row need together. */
+   a wider panel is where the text needs less height, not more. 28rem is a capped
+   picture (10rem) plus title, three description lines, tags, creator and signals. */
 .marketplace-grid {
-  grid-auto-rows: 19rem;
+  grid-auto-rows: 28rem;
 }
 
 /* The "new listings" pill drops in from the top of the scroller. */

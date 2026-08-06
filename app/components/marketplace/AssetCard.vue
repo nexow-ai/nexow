@@ -67,14 +67,16 @@ const singleTarget = computed(() =>
 )
 const cover = computed(() => (props.row.cover?.type === 'image' ? props.row.cover : null))
 
-/** The widget, running non-interactively — the click target opens the listing page,
- *  not an in-place overlay, so the sandbox never has to handle pointer input here. */
-const runsWidget = computed(() => !!props.widgetPreview)
+/** A widget preview area. The captured screenshot when the publish flow got one —
+ *  cheap to draw hundreds of. Falls back to a live, non-interactive render of the
+ *  widget for listings published before capture existed (or when it failed), so a
+ *  card never has to show a bare placeholder in front of real content. */
+const showsWidgetMedia = computed(() => !!props.widgetPreview)
 
 /** Does this card draw a media band at all? Bots and agents have no picture — their
  *  spec line stands in for one — so their card skips straight to the icon glyph. */
 const hasMedia = computed(
-  () => !!(cover.value || runsWidget.value || props.screenPreview || props.workspacePreview || props.themePreview)
+  () => !!(cover.value || showsWidgetMedia.value || props.screenPreview || props.workspacePreview || props.themePreview)
 )
 
 const kindIcon = computed(() => ASSET_ICONS[props.row.kind as AssetKind] ?? 'i-lucide-box')
@@ -205,7 +207,7 @@ function openAuthor() {
          sells the thing without shipping it — and never the asset itself. -->
     <div
       v-if="hasMedia"
-      class="relative min-h-0 flex-1 shrink-0 overflow-hidden border-b border-default"
+      class="relative h-40 shrink-0 overflow-hidden border-b border-default"
     >
       <button
         type="button"
@@ -221,9 +223,18 @@ function openAuthor() {
           class="h-full w-full object-cover transition-transform duration-300 group-hover/card:scale-[1.02]"
           loading="lazy"
         >
-        <!-- The widget, running non-interactively — a picture of it, not a control. -->
+        <!-- The widget's captured screenshot — cheap to draw hundreds of. -->
+        <img
+          v-else-if="showsWidgetMedia && widgetPreview!.thumbnail"
+          :src="widgetPreview!.thumbnail"
+          :alt="widgetPreview!.title"
+          class="h-full w-full object-cover transition-transform duration-300 group-hover/card:scale-[1.02]"
+          loading="lazy"
+        >
+        <!-- No capture yet (or it failed): the widget itself, running
+             non-interactively — still a real picture, not a placeholder. -->
         <CommunityWidgetPreview
-          v-else-if="runsWidget"
+          v-else-if="showsWidgetMedia"
           :post-id="row.assetId"
           :artifact="widgetPreview!"
           compact
@@ -273,9 +284,11 @@ function openAuthor() {
       </div>
     </div>
 
-    <!-- ---- Body ------------------------------------------------------------- -->
-    <div class="flex min-h-0 flex-1 shrink-0 flex-col gap-1 p-2">
-      <div class="flex min-w-0 items-start gap-1.5">
+    <!-- ---- Body -------------------------------------------------------------
+         Sized for the words: the picture above is capped, so title + description
+         + tags keep a stable block of room instead of losing to a flex split. -->
+    <div class="flex min-h-0 flex-1 flex-col gap-1.5 p-2.5">
+      <div class="flex min-w-0 shrink-0 items-start gap-1.5">
         <!-- No media band: the kind's glyph stands in, so a picture-less card still
              says at a glance what sort of thing it is. -->
         <span
@@ -311,8 +324,8 @@ function openAuthor() {
         >{{ t('marketplace.free') }}</span>
       </div>
 
-      <!-- The author's own words. -->
-      <p v-if="row.description" class="line-clamp-2 text-[11px] leading-4 text-muted">
+      <!-- The author's own words — three lines, and never shrink-clamped away. -->
+      <p v-if="row.description" class="shrink-0 line-clamp-3 text-xs leading-5 text-muted">
         {{ row.description }}
       </p>
 
@@ -337,7 +350,7 @@ function openAuthor() {
       </p>
 
       <!-- Category, subcategory and tags: the author's own shelving. -->
-      <div v-if="row.category || row.subcategory || tags.length" class="flex min-w-0 flex-wrap items-center gap-1">
+      <div v-if="row.category || row.subcategory || tags.length" class="flex min-w-0 shrink-0 flex-wrap items-center gap-1">
         <span
           v-if="row.category"
           class="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium capitalize text-primary"

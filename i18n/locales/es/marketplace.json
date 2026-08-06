@@ -10,6 +10,7 @@
     "sortRecent": "Recientes",
     "allCategories": "Todos",
     "categoriesLabel": "Categorías",
+    "filtersLabel": "Filtros",
     "empty": {
       "filteredTitle": "Nada coincide con esos filtros",
       "filteredBody": "Quita uno y este estante vuelve a llenarse.",

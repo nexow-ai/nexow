@@ -10,6 +10,7 @@
     "sortRecent": "Recent",
     "allCategories": "All",
     "categoriesLabel": "Categories",
+    "filtersLabel": "Filters",
     "empty": {
       "filteredTitle": "Nothing matches those filters",
       "filteredBody": "Drop one and this shelf fills back up.",

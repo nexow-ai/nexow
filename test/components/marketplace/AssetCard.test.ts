@@ -1,15 +1,12 @@
 // ONE LISTING, AS A FIXED-SIZE CARD.
 //
 // The card is no longer a resizable mosaic tile — every card is the same shape and
-// always leads with a picture (the widget's own preview, an author's cover shot, a
-// layout wireframe, a theme's swatch) before falling back to a kind glyph. What is
-// asserted here is CONTENT, not a size ladder: what a listing with a description
-// shows versus one without, what a bot/agent's spec line stands in for when there is
-// no picture to draw, and the paywall's hard rule that a priced, unowned listing
-// offers Buy and never a disabled (or working) Add.
-//
-// The sandbox is stubbed: whether a widget actually boots is CommunityWidgetPreview's
-// suite. What matters here is whether the card decided to give it a band.
+// always leads with a picture (the widget's captured thumbnail, an author's cover
+// shot, a layout wireframe, a theme's swatch) before falling back to a kind glyph.
+// What is asserted here is CONTENT, not a size ladder: what a listing with a
+// description shows versus one without, what a bot/agent's spec line stands in for
+// when there is no picture to draw, and the paywall's hard rule that a priced,
+// unowned listing offers Buy and never a disabled (or working) Add.
 
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
@@ -18,7 +15,6 @@ import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAss
 import type { WidgetArtifact } from '~/types/profileFeed'
 
 const stubs = {
-  CommunityWidgetPreview: true,
   MarketplaceLayoutPreview: true
 }
 
@@ -83,21 +79,31 @@ function mount(over: Partial<CatalogueAsset> = {}, preview: WidgetArtifact | nul
 }
 
 describe('MarketplaceAssetCard media', () => {
-  it('runs the widget as its picture when there is a live preview', async () => {
+  it('shows the widget’s captured thumbnail as its picture when there is one', async () => {
+    const wrapper = await mount({}, { ...widget, thumbnail: 'data:image/jpeg;base64,AAAA' })
+    const img = wrapper.find('img')
+    expect(img.exists()).toBe(true)
+    expect(img.attributes('src')).toBe('data:image/jpeg;base64,AAAA')
+  })
+
+  it('falls back to a placeholder glyph for a widget with no captured thumbnail yet', async () => {
     const wrapper = await mount({}, widget)
-    expect(wrapper.find('community-widget-preview-stub').exists()).toBe(true)
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Open this listing"]').exists()).toBe(true)
   })
 
   it('falls back to the kind glyph when there is nothing to draw a picture from', async () => {
     const wrapper = await mount({ kind: 'bot' }, null)
-    expect(wrapper.find('community-widget-preview-stub').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Open this listing"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('BTC desk')
   })
 
-  it('shows the author’s cover shot ahead of the live sandbox', async () => {
-    const wrapper = await mount({ cover: { type: 'image', url: 'https://example.com/x.png' } }, widget)
-    expect(wrapper.find('img').exists()).toBe(true)
-    expect(wrapper.find('community-widget-preview-stub').exists()).toBe(false)
+  it('shows the author’s cover shot ahead of the widget’s own thumbnail', async () => {
+    const wrapper = await mount(
+      { cover: { type: 'image', url: 'https://example.com/x.png' } },
+      { ...widget, thumbnail: 'data:image/jpeg;base64,AAAA' }
+    )
+    expect(wrapper.find('img').attributes('src')).toBe('https://example.com/x.png')
   })
 })
 
