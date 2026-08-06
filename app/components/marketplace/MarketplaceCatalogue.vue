@@ -522,13 +522,15 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
          browsing: it is the one thing here the viewer has already paid for. -->
     <MarketplacePendingPayments />
 
-    <!-- What kind of asset to browse. -->
+    <!-- What kind of asset to browse. Not a .chrome-panel-subheader (it sits mid-panel,
+         below the pending-payments strip), so the row rule comes from
+         .chrome-tab-rule-glow directly instead. -->
     <UiSegmentedControl
       v-model="kind"
       variant="tabs"
       fill
       :items="kindItems"
-      class="mb-2 shrink-0"
+      class="chrome-tab-rule-glow mb-2 shrink-0"
     />
 
     <!-- Mine: the seller/buyer ledger, not a catalogue query. -->
