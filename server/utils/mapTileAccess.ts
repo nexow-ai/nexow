@@ -21,8 +21,30 @@ export class MapTileError extends Error {
 }
 
 /** Styles a widget may request. Never pass a widget-supplied style straight through
- *  — validated here so an unknown/malformed value can't reach the provider. */
+ *  — validated here so an unknown/malformed value can't reach the provider. This is
+ *  the family id a widget picks (theme-independent) — DARK_STYLE_VARIANT below maps
+ *  it to the actual light/dark upstream id; a widget/the sandbox never sees or
+ *  requests a `-dark` id directly. */
 export const ALLOWED_MAP_STYLES = new Set(['streets-v2', 'satellite', 'topo-v2', 'dataviz'])
+
+/** MapTiler's dark-mode counterpart for each style family that has one (confirmed
+ *  against MapTiler's own style catalog — not every family does: raster imagery
+ *  like `satellite` has no light/dark skin, so it's simply absent here and
+ *  resolveUpstreamStyle falls back to the base id). Server-side only: the widget
+ *  and the sandbox glue never learn these ids, they just pass `dark` through. */
+export const DARK_STYLE_VARIANT: Partial<Record<string, string>> = {
+  'streets-v2': 'streets-v2-dark',
+  'topo-v2': 'topo-v2-dark',
+  dataviz: 'dataviz-dark'
+}
+
+/** The actual MapTiler style id to request upstream — the base family in light
+ *  mode, its dark counterpart in dark mode when one exists. Centralized so the
+ *  edge cache key (the full request URL, including `dark`) and the upstream URL
+ *  can never disagree about which variant was served. */
+export function resolveUpstreamStyle(style: string, dark: boolean): string {
+  return (dark && DARK_STYLE_VARIANT[style]) || style
+}
 
 export interface MapTileProviderConfig {
   apiKey: string
@@ -47,6 +69,7 @@ export interface TileCoords {
   x: number
   y: number
   style: string
+  dark: boolean
 }
 
 function parseTileInt(raw: unknown, name: string): number {
@@ -59,7 +82,7 @@ function parseTileInt(raw: unknown, name: string): number {
  *  reason. z is capped at 19 (typical raster-provider ceiling); x/y must fall
  *  within the tile grid for that zoom, which also catches the negative/huge values
  *  a malformed widget (or a scripted abuse attempt) might send. */
-export function parseTileCoords(query: { z?: unknown, x?: unknown, y?: unknown, style?: unknown }): TileCoords {
+export function parseTileCoords(query: { z?: unknown, x?: unknown, y?: unknown, style?: unknown, dark?: unknown }): TileCoords {
   const z = parseTileInt(query.z, 'z')
   if (z < 0 || z > 19) throw new MapTileError("'z' must be between 0 and 19")
   const x = parseTileInt(query.x, 'x')
@@ -71,12 +94,16 @@ export function parseTileCoords(query: { z?: unknown, x?: unknown, y?: unknown, 
   if (!ALLOWED_MAP_STYLES.has(style)) {
     throw new MapTileError(`Unknown map style '${style}' — use one of: ${[...ALLOWED_MAP_STYLES].join(', ')}`)
   }
-  return { z, x, y, style }
+  // Set by the sandbox glue from the widget's live ctx.theme.dark — a widget never
+  // picks a dark id itself (see DARK_STYLE_VARIANT), only whether it's in dark mode.
+  const dark = query.dark === '1' || query.dark === 'true'
+  return { z, x, y, style, dark }
 }
 
 /** MapTiler's raster tile endpoint, key appended server-side. Centralized so a
  *  future provider swap (see docs on the server-side-proxy ToS check that must
  *  happen before this goes to real production traffic) touches one function. */
 export function buildMapTileUpstreamUrl(coords: TileCoords, apiKey: string): string {
-  return `https://api.maptiler.com/maps/${coords.style}/${coords.z}/${coords.x}/${coords.y}.png?key=${encodeURIComponent(apiKey)}`
+  const style = resolveUpstreamStyle(coords.style, coords.dark)
+  return `https://api.maptiler.com/maps/${style}/${coords.z}/${coords.x}/${coords.y}.png?key=${encodeURIComponent(apiKey)}`
 }

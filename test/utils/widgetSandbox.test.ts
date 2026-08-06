@@ -98,6 +98,13 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toMatch(/image: ctxImage, video: ctxVideo, map,/)
   })
 
+  it('folds the live theme into ctx.map.tileUrl() as a dark=1 flag, not a style id', () => {
+    // The sandbox never learns MapTiler's dark-variant ids (e.g. 'streets-v2-dark')
+    // — it only knows currentTheme.dark, and the tile proxy resolves the actual
+    // upstream style server-side (see DARK_STYLE_VARIANT in mapTileAccess.ts).
+    expect(SANDBOX_SRCDOC).toContain("(currentTheme.dark ? '&dark=1' : '')")
+  })
+
   it('allows media-src in the sandbox CSP, using the same origins as img-src', () => {
     const cspMatch = SANDBOX_SRCDOC.match(/content="([^"]*)"/)
     expect(cspMatch).not.toBeNull()

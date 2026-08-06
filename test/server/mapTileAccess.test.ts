@@ -24,6 +24,8 @@ vi.mock('#app/nuxt', () => ({
 import {
   MapTileError,
   ALLOWED_MAP_STYLES,
+  DARK_STYLE_VARIANT,
+  resolveUpstreamStyle,
   parseTileCoords,
   buildMapTileUpstreamUrl,
   mapTileProviderConfig
@@ -34,14 +36,25 @@ function fakeEvent(cloudflareEnv?: Record<string, string>): H3Event {
 }
 
 describe('parseTileCoords', () => {
-  it('accepts valid coordinates and defaults the style', () => {
-    expect(parseTileCoords({ z: '4', x: '3', y: '2' })).toEqual({ z: 4, x: 3, y: 2, style: 'streets-v2' })
+  it('accepts valid coordinates and defaults the style, dark off', () => {
+    expect(parseTileCoords({ z: '4', x: '3', y: '2' })).toEqual({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false })
   })
 
   it('accepts an explicit allowed style', () => {
     expect(parseTileCoords({ z: '4', x: '3', y: '2', style: 'satellite' })).toEqual({
-      z: 4, x: 3, y: 2, style: 'satellite'
+      z: 4, x: 3, y: 2, style: 'satellite', dark: false
     })
+  })
+
+  it('accepts dark=1, seeded from the widget\'s live ctx.theme.dark', () => {
+    expect(parseTileCoords({ z: '4', x: '3', y: '2', dark: '1' })).toEqual({
+      z: 4, x: 3, y: 2, style: 'streets-v2', dark: true
+    })
+  })
+
+  it('treats any value other than \'1\'/\'true\' as dark off', () => {
+    expect(parseTileCoords({ z: '4', x: '3', y: '2', dark: '0' }).dark).toBe(false)
+    expect(parseTileCoords({ z: '4', x: '3', y: '2', dark: undefined }).dark).toBe(false)
   })
 
   it('rejects a non-integer coordinate', () => {
@@ -61,11 +74,17 @@ describe('parseTileCoords', () => {
   })
 
   it('accepts x/y at the edge of the grid', () => {
-    expect(parseTileCoords({ z: '2', x: '3', y: '3' })).toEqual({ z: 2, x: 3, y: 3, style: 'streets-v2' })
+    expect(parseTileCoords({ z: '2', x: '3', y: '3' })).toEqual({ z: 2, x: 3, y: 3, style: 'streets-v2', dark: false })
   })
 
   it('rejects an unknown style rather than passing it through', () => {
     expect(() => parseTileCoords({ z: '4', x: '3', y: '2', style: 'attacker-supplied' })).toThrow(MapTileError)
+  })
+
+  it('rejects a widget-supplied dark style id directly — dark is a flag, not a style', () => {
+    // A widget never learns 'streets-v2-dark' exists; only the base family ids are
+    // in ALLOWED_MAP_STYLES, so passing the dark id straight through must still 400.
+    expect(() => parseTileCoords({ z: '4', x: '3', y: '2', style: 'streets-v2-dark' })).toThrow(MapTileError)
   })
 })
 
@@ -76,10 +95,41 @@ describe('ALLOWED_MAP_STYLES', () => {
   })
 })
 
+describe('DARK_STYLE_VARIANT / resolveUpstreamStyle', () => {
+  it('has a dark counterpart for every allowed style except satellite imagery', () => {
+    expect(DARK_STYLE_VARIANT['streets-v2']).toBe('streets-v2-dark')
+    expect(DARK_STYLE_VARIANT['topo-v2']).toBe('topo-v2-dark')
+    expect(DARK_STYLE_VARIANT.dataviz).toBe('dataviz-dark')
+    expect(DARK_STYLE_VARIANT.satellite).toBeUndefined()
+  })
+
+  it('resolves to the dark id when dark is true and one exists', () => {
+    expect(resolveUpstreamStyle('streets-v2', true)).toBe('streets-v2-dark')
+  })
+
+  it('resolves to the base id when dark is false', () => {
+    expect(resolveUpstreamStyle('streets-v2', false)).toBe('streets-v2')
+  })
+
+  it('falls back to the base id in dark mode when no dark variant exists (satellite)', () => {
+    expect(resolveUpstreamStyle('satellite', true)).toBe('satellite')
+  })
+})
+
 describe('buildMapTileUpstreamUrl', () => {
   it('appends the key server-side and URL-encodes it', () => {
-    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2' }, 'a b&c')
+    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false }, 'a b&c')
     expect(url).toBe('https://api.maptiler.com/maps/streets-v2/4/3/2.png?key=a%20b%26c')
+  })
+
+  it('requests the dark variant style id when dark is true', () => {
+    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: true }, 'key')
+    expect(url).toBe('https://api.maptiler.com/maps/streets-v2-dark/4/3/2.png?key=key')
+  })
+
+  it('falls back to the base style in dark mode for a style with no dark variant', () => {
+    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'satellite', dark: true }, 'key')
+    expect(url).toBe('https://api.maptiler.com/maps/satellite/4/3/2.png?key=key')
   })
 })
 

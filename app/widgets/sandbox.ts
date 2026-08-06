@@ -112,7 +112,12 @@ export interface RenderCtx {
      *  `L.tileLayer(url, opts)` expects; Leaflet substitutes them per tile. Pass an
      *  optional style id (see the MAPS section of your instructions for the
      *  allowed list); omitting it uses the deployment default. Synchronous — it
-     *  just builds a URL string, no await needed. */
+     *  just builds a URL string, no await needed. ALREADY THEME-AWARE: it folds in
+     *  the app's current light/dark mode automatically, so a first render is
+     *  correctly themed with no extra code. It is NOT reactive on its own — a tile
+     *  layer created from an earlier call keeps its original URL until you refresh
+     *  it; call this again and `layer.setUrl(...)` the result inside
+     *  ctx.onThemeChange to repaint an already-mounted map when the mode flips. */
     tileUrl: (style?: string) => string
     /** Attribution text you MUST pass to the tile layer's `attribution` option —
      *  required by the tile provider's terms, not optional polish. */
@@ -185,7 +190,11 @@ export function hash(s: string): string {
 // already allowed in img-src for ctx.image().
 // v9: added ctx.data.customApi() (the 'custom_api' venue) — reuses the existing
 // data:request RPC, no new message type or CSP change.
-export const SANDBOX_VERSION = 'sandbox-v9'
+// v10: ctx.map.tileUrl() now folds in the widget's live currentTheme.dark as a
+// `dark=1` query flag — the tile proxy resolves the actual light/dark MapTiler
+// style server-side (see DARK_STYLE_VARIANT in mapTileAccess.ts), so a widget gets
+// correctly-themed tiles on first render with zero extra code. No CSP change.
+export const SANDBOX_VERSION = 'sandbox-v10'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -474,8 +483,10 @@ function ctxImage(url){ return appOrigin + '/api/connections/image?u=' + encodeU
 function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeURIComponent(url == null ? '' : String(url)); }
 // A URL TEMPLATE (literal {z}/{x}/{y} tokens, not substituted here) — Leaflet's
 // L.tileLayer() does the per-tile substitution itself. The key never appears here:
-// it's attached server-side by /api/maps/tile.
-function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style=' + encodeURIComponent(style || 'streets-v2'); }
+// it's attached server-side by /api/maps/tile. 'dark' rides along as a flag, not a
+// style id — the sandbox never learns the actual dark-variant id, the tile proxy
+// resolves it (see DARK_STYLE_VARIANT server-side).
+function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style=' + encodeURIComponent(style || 'streets-v2') + (currentTheme.dark ? '&dark=1' : ''); }
 var map = {
   tileUrl: ctxMapTileUrl,
   attribution: '© MapTiler © OpenStreetMap contributors'

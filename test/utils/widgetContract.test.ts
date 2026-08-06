@@ -59,6 +59,16 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('leaflet-draw')
   })
 
+  it('documents that map tiles are theme-aware and how to repaint an already-mounted map', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ALREADY light/dark themed')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('tiles.setUrl(ctx.map.tileUrl())')
+  })
+
+  it('warns against fetching map tiles directly and confirms the map is interactive by default', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('do not `fetch()`/`XMLHttpRequest` it either')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('interactive out of the box')
+  })
+
   it('recommends a charting library per chart type and forbids library-owned network calls', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('lightweight-charts')
     expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/chart.js')
