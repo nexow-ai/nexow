@@ -395,6 +395,75 @@ describe('persistBuildResult — a poisoned client failure-stub must not swallow
   })
 })
 
+describe('finishGenerationResult — the shared success/catch tail', () => {
+  // Extracted from runBuildJob's own success/catch tail so the sweep's detached
+  // re-run and the route's bounded late-disconnect finish path (generate.post.ts's
+  // cancel() handler) share ONE implementation — this is that refactor's regression
+  // guard: runBuildJob's existing tests above already cover it end-to-end, this
+  // exercises the extracted function directly.
+  function fakeGate() {
+    const calls: unknown[] = []
+    return {
+      gate: {
+        userId: 'u1',
+        holdId: 'hold-1',
+        granted: 1000,
+        cappedMaxTokens: 1000,
+        finish: vi.fn(async (result: unknown) => { calls.push(result) })
+      },
+      calls
+    }
+  }
+
+  it('settles the gate once, persists the version + reply, and marks the job done', async () => {
+    const { finishGenerationResult } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const job = seedJob({ id: 'job-1', turn_id: 'turn-1' })
+    const { gate } = fakeGate()
+
+    const { versionId } = await finishGenerationResult(db, gate as never, job, {
+      label: 'a BTC chart',
+      userText: 'a BTC chart',
+      model: 'claude-test',
+      turnId: 'turn-1',
+      text: 'Built it.',
+      code: 'export async function render(){}',
+      thinking: '',
+      actions: [],
+      usage: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      outChars: 20,
+      durationMs: 5
+    })
+
+    expect(versionId).toBeTruthy()
+    expect(gate.finish).toHaveBeenCalledTimes(1)
+    expect(docsOf('widget-version')).toHaveLength(1)
+    expect(job.status).toBe('done')
+    expect(job.version_id).toBe(versionId)
+  })
+
+  it('a genuinely empty result throws and never marks the job done', async () => {
+    const { finishGenerationResult } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const job = seedJob({ id: 'job-2', turn_id: 'turn-2' })
+    const { gate } = fakeGate()
+
+    await expect(
+      finishGenerationResult(db, gate as never, job, {
+        label: 'x', userText: 'x', turnId: 'turn-2', text: '', code: null,
+        thinking: '', actions: [], usage: { inputTokens: 1, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        outChars: 0, durationMs: 1
+      })
+    ).rejects.toThrow(/no reply and no widget code/i)
+
+    // Settled ONCE despite the internal try-then-catch double call site — gate.finish
+    // is idempotent, but this still proves it was actually invoked, not skipped.
+    expect(gate.finish).toHaveBeenCalled()
+    expect(job.status).not.toBe('done')
+    expect(docsOf('widget-version')).toHaveLength(0)
+  })
+})
+
 describe('job lifecycle', () => {
   it('requeueJob hands a disconnected run back to the sweep', async () => {
     const { requeueJob } = await import('~~/server/utils/widgetBuildJobs')

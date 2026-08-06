@@ -98,6 +98,24 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
  *  spending tokens with no consumer. See SCALABILITY_FINDINGS.md #7. */
 export const CODEGEN_TIMEOUT_MS = 120_000
 
+/**
+ * On a client disconnect, only attempt to finish an ALREADY-IN-FLIGHT generation
+ * detached (inside event.waitUntil) rather than aborting it and handing the job to
+ * the once-a-minute widgets:build sweep — when this little of CODEGEN_TIMEOUT_MS's
+ * budget remains. Cloudflare Workers' waitUntil() extends execution roughly 30s past
+ * the response ending, shared across every waitUntil call for the request — NOT "as
+ * long as the request needs" — so this must stay small enough to comfortably finish
+ * (persist writes included) inside that window. A disconnect earlier than this still
+ * falls back to the unchanged abort+requeue+sweep path; that is intentional, not a
+ * gap — fixing the early-disconnect case needs checkpointed progress or a
+ * faster-than-a-minute sweep, a materially bigger change.
+ *
+ * Starting value is a reasoned guess (30s cap minus margin for the persist round trip
+ * and scheduling jitter) — tune from observed p95/p99 finish latency once this has run
+ * in production.
+ */
+export const DETACH_MAX_REMAINING_MS = 15_000
+
 /** Per-field caps applied to the parsed codegen bodies (characters / item counts).
  *  Generous enough for real use; they exist to reject a single pathological field
  *  that slips under the total byte cap and would inflate the Anthropic call. */

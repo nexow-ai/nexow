@@ -48,6 +48,20 @@ vi.mock('~~/server/utils/billing/credits', () => ({
   }))
 }))
 
+// Durable-build bookkeeping — stubbed so the disconnect-handling tests below exercise
+// ONLY the route's own dispatch logic (which branch runs, with what arguments), not
+// widgetBuildJobs.ts's internals (covered by test/server/widgetBuildJobs.test.ts).
+const jobFns = vi.hoisted(() => ({
+  createBuildJob: vi.fn(async () => 'job-1'),
+  finishGenerationResult: vi.fn(async () => ({ versionId: 'v1' })),
+  jobWasCancelled: vi.fn(async () => false),
+  markJobError: vi.fn(async () => {}),
+  requeueJob: vi.fn(async () => {}),
+  requeueTimeoutOnce: vi.fn(async () => {})
+}))
+vi.mock('~~/server/utils/widgetBuildJobs', () => jobFns)
+vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
+
 // ---- Anthropic SDK mock -----------------------------------------------------
 // Captures the most recent constructor args and stream() call so tests can make
 // assertions about how the request was built.
@@ -136,6 +150,13 @@ beforeEach(() => {
   })
   setHeaderMock.mockClear()
   delete process.env.ANTHROPIC_API_KEY
+  delete process.env.NEXOW_DETACH_WIDGET_BUILD
+  jobFns.createBuildJob.mockClear().mockResolvedValue('job-1')
+  jobFns.finishGenerationResult.mockClear().mockResolvedValue({ versionId: 'v1' })
+  jobFns.jobWasCancelled.mockClear().mockResolvedValue(false)
+  jobFns.markJobError.mockClear().mockResolvedValue(undefined)
+  jobFns.requeueJob.mockClear().mockResolvedValue(undefined)
+  jobFns.requeueTimeoutOnce.mockClear().mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -226,7 +247,7 @@ describe('POST /api/widgets/generate', () => {
     const args = streamState.streamArgs as {
       model: string
       system: { type: string; text: string; cache_control: { type: string } }[]
-      messages: { role: string; content: string }[]
+      messages: { role: string; content: { type: string; text: string; cache_control?: unknown }[] }[]
     }
     expect(args.model).toBe('claude-sonnet-4-6')
     // System is a cache-controlled content block (prompt caching, #37).
@@ -234,9 +255,13 @@ describe('POST /api/widgets/generate', () => {
       { type: 'text', text: WIDGET_CONTRACT_PROMPT, cache_control: { type: 'ephemeral' } }
     ])
     expect(args.messages[0]!.role).toBe('user')
-    // buildGenerationPrompt output: provider capability card + the new request.
-    expect(args.messages[0]!.content).toContain('oanda (OANDA) — CONNECTED')
-    expect(args.messages[0]!.content).toContain('a candlestick chart for ETH')
+    // buildGenerationPrompt output: provider capability card + the new request. The
+    // single user message is wrapped into a content-block array with a cache
+    // breakpoint on its last (only) block — see withCacheBreakpoint in widgetToolLoop.ts.
+    const promptText = args.messages[0]!.content[0]!.text
+    expect(promptText).toContain('oanda (OANDA) — CONNECTED')
+    expect(promptText).toContain('a candlestick chart for ETH')
+    expect(args.messages[0]!.content[0]!.cache_control).toEqual({ type: 'ephemeral' })
 
     // The deltas emitted by the stream reached the consumer in order (once the
     // interleaved activity records — e.g. the phase:writing marker — are stripped).
@@ -256,13 +281,14 @@ describe('POST /api/widgets/generate', () => {
 
     const args = streamState.streamArgs as {
       tools?: { name: string }[]
-      messages: { content: string }[]
+      messages: { content: { type: string; text: string }[] }[]
     }
     // The retrieval tool is offered...
     expect(args.tools?.map((t) => t.name)).toContain('get_venue_doc')
     // ...and the available paths are listed in the prompt for the model to pick.
-    expect(args.messages[0]!.content).toContain('Available reference docs')
-    expect(args.messages[0]!.content).toContain('oanda/v20/endpoints/Order.md')
+    const promptText = args.messages[0]!.content[0]!.text
+    expect(promptText).toContain('Available reference docs')
+    expect(promptText).toContain('oanda/v20/endpoints/Order.md')
     // No tool was actually called (mock returns no tool_use), so the code streams
     // straight through with no turn-reset marker.
     expect(codeChannel(streamed)).toBe('export async function render(){}')
@@ -386,5 +412,140 @@ describe('POST /api/widgets/generate', () => {
     streamState.deltas = ['export async function render() {}']
     const raw = await drain(await handler(fakeEvent()))
     expect(records(raw).at(-1)).toEqual({ t: 'done' })
+  })
+})
+
+// A durable-build chat body: `messages` + `widgetId` is what makes the route open a
+// widget_build_jobs row at all — one-shot generation (no widgetId) never reaches any
+// of the branches below.
+const chatBodyWithWidget = () => ({
+  messages: [{ role: 'user', content: 'a BTC chart' }],
+  widgetId: 'w1',
+  userText: 'a BTC chart',
+  turnId: 'turn-1',
+  label: 'a BTC chart'
+})
+
+/** A fake H3Event whose waitUntil captures the detached promise(s) `cancel()` hands
+ *  it, so tests can await them instead of racing real background work. */
+function fakeEventCapturingWaitUntil() {
+  const tasks: Promise<unknown>[] = []
+  return { event: { waitUntil: (p: Promise<unknown>) => { tasks.push(p) } } as unknown, tasks }
+}
+
+/** Hold the Anthropic call open until the test decides to resolve it — lets a test
+ *  fire cancel() while the generation is still genuinely in flight. */
+function hangFinalMessage(): (result: unknown) => void {
+  let resolve!: (result: unknown) => void
+  streamState.finalMessage = vi.fn(() => new Promise((r) => { resolve = r }))
+  return (result: unknown) => resolve(result)
+}
+
+describe('POST /api/widgets/generate — disconnect handling (durable chat builds)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('an early disconnect still aborts and hands the job to the sweep (unchanged)', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    hangFinalMessage() // never resolved — irrelevant to this branch, which doesn't await it
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+
+    const result = await handler(event)
+    // Elapsed time since request start is near-zero here — nowhere near
+    // DETACH_MAX_REMAINING_MS of CODEGEN_TIMEOUT_MS's budget, so this is the ordinary
+    // "disconnected early" case.
+    await result.cancel('client went away')
+    await Promise.all(tasks)
+
+    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
+  })
+
+  it('a late disconnect within the detach window finishes and persists instead of throwing the work away', async () => {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    const resolveFinal = hangFinalMessage()
+    // The loop's returned text comes from accumulated onDelta calls (registered
+    // synchronously when messages.stream() is called), not from finalMessage()'s
+    // content — so this must be set before handler() drives that call.
+    streamState.deltas = ['Built it.']
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+
+    const result = await handler(event)
+    // Advance well past CODEGEN_TIMEOUT_MS - DETACH_MAX_REMAINING_MS, so the
+    // disconnect lands inside the detach-eligible window.
+    vi.advanceTimersByTime(110_000)
+    await result.cancel('client went away')
+    // The generation was still genuinely in flight when the disconnect happened —
+    // it was NOT aborted, and resolves normally afterward.
+    resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'Built it.' }] })
+    await Promise.all(tasks)
+
+    expect(jobFns.finishGenerationResult).toHaveBeenCalledTimes(1)
+    expect(jobFns.finishGenerationResult).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ id: 'job-1', widget_id: 'w1', turn_id: 'turn-1' }),
+      expect.objectContaining({ text: 'Built it.', turnId: 'turn-1', userText: 'a BTC chart' })
+    )
+    expect(jobFns.requeueJob).not.toHaveBeenCalled()
+    expect(jobFns.markJobError).not.toHaveBeenCalled()
+  })
+
+  it('an explicit Stop is honored even inside the detach window — nothing is persisted', async () => {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    jobFns.jobWasCancelled.mockResolvedValue(true) // the client already called /api/widgets/cancel
+    const resolveFinal = hangFinalMessage()
+    streamState.deltas = ['ignored']
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+
+    const result = await handler(event)
+    vi.advanceTimersByTime(110_000)
+    await result.cancel('client went away')
+    resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
+    await Promise.all(tasks)
+
+    expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
+    // A deliberate Stop is retracted, not rescued — it must not go back to the sweep.
+    expect(jobFns.requeueJob).not.toHaveBeenCalled()
+  })
+
+  it('falls back to requeuing for the sweep when the detached finish itself fails', async () => {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    jobFns.finishGenerationResult.mockRejectedValueOnce(new Error('persist failed'))
+    const resolveFinal = hangFinalMessage()
+    streamState.deltas = ['Built it.']
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handler(event)
+    vi.advanceTimersByTime(110_000)
+    await result.cancel('client went away')
+    resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'Built it.' }] })
+    await Promise.all(tasks)
+    spy.mockRestore()
+
+    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+  })
+
+  it('the NEXOW_DETACH_WIDGET_BUILD=0 escape hatch falls back to the old abort+requeue behavior', async () => {
+    process.env.NEXOW_DETACH_WIDGET_BUILD = '0'
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    const resolveFinal = hangFinalMessage()
+    streamState.deltas = ['ignored']
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+
+    const result = await handler(event)
+    vi.advanceTimersByTime(110_000) // inside the window — the flag alone must suppress detaching
+    await result.cancel('client went away')
+    resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
+    await Promise.all(tasks)
+
+    expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
+    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 })

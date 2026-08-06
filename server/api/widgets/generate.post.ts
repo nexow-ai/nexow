@@ -19,19 +19,28 @@ import {
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel, isAdaptiveCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS, CODEGEN_THINKING_BUDGET } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
-import { encodeActivity } from '../../../app/codegen/activity'
+import { encodeActivity, venueFromDocPath } from '../../../app/codegen/activity'
+import type { WidgetChatAction } from '../../../app/widgets/db'
 import { loadServerDoc } from '../../utils/connectionDocs'
 import {
   CODEGEN_TIMEOUT_MS,
+  DETACH_MAX_REMAINING_MS,
   chatInputChars,
   validateWidgetGenerateBody,
   validateWidgetChatBody
 } from '../../utils/requestGuards'
-import { readEventEnv } from '../../utils/runtimeEnv'
+import { readEventEnv, readBoolEnvDefault } from '../../utils/runtimeEnv'
 import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { createBuildJob, jobWasCancelled, markJobError, requeueJob, requeueTimeoutOnce } from '../../utils/widgetBuildJobs'
+import {
+  createBuildJob,
+  finishGenerationResult,
+  jobWasCancelled,
+  markJobError,
+  requeueJob,
+  requeueTimeoutOnce
+} from '../../utils/widgetBuildJobs'
 
 interface GenerateBody {
   prompt?: string
@@ -201,10 +210,30 @@ export default defineEventHandler(async (event) => {
   // `widget` activity record (see codegen/activity.ts); wired once the stream opens.
   let emitWidgetCode: (code: string) => void = () => {}
 
+  // DETACH-ON-DISCONNECT bookkeeping (see cancel() below). Mirrors the sweep's own
+  // action-tracking (server/utils/widgetBuildJobs.ts's runBuildJob) so a detached
+  // finish has the same shape to persist that a rescue would build — dead weight on
+  // the ordinary attached path (the client tracks its own actions from the streamed
+  // activity records), but there is nothing else to hand finishGenerationResult here.
+  let capturedCode: string | null = null
+  let capturedThinking = ''
+  const capturedActions: WidgetChatAction[] = []
+  const finishAction = (kind: WidgetChatAction['kind'], patch?: Partial<WidgetChatAction>) => {
+    for (let i = capturedActions.length - 1; i >= 0; i--) {
+      if (capturedActions[i]!.kind === kind && !capturedActions[i]!.done) {
+        capturedActions[i] = { ...capturedActions[i]!, done: true, ...patch }
+        break
+      }
+    }
+  }
+
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
-      if (code.trim()) emitWidgetCode(code)
+      if (code.trim()) {
+        capturedCode = code
+        emitWidgetCode(code)
+      }
       return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
     }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
@@ -220,9 +249,11 @@ export default defineEventHandler(async (event) => {
 
   // Abort the Anthropic call when the consumer goes away (ReadableStream.cancel,
   // fired on browser disconnect) or after an overall timeout, so an abandoned or
-  // stalled generation can't keep burning tokens with no reader.
+  // stalled generation can't keep burning tokens with no reader — UNLESS cancel()
+  // chooses to detach instead (see below), in which case the loop keeps running.
   const ac = new AbortController()
   let cancelled = false
+  const requestStartedAt = Date.now()
   const timeout = setTimeout(() => ac.abort(), CODEGEN_TIMEOUT_MS)
 
   // Accumulated across the whole tool loop (all turns) — settled once at the end.
@@ -230,18 +261,40 @@ export default defineEventHandler(async (event) => {
   let usage = zeroUsage()
   let outChars = 0
 
+  // The in-flight generation's promise, hoisted so cancel() can await the SAME call to
+  // completion (detach path) instead of starting a second one. Whichever of start()'s
+  // tail or cancel()'s handling reaches a terminal state FIRST claims settlement via
+  // claimSettle() — the other becomes a no-op, so the credit gate is never settled
+  // twice with different numbers and the job is never finished/requeued twice.
+  let loopPromise: Promise<string> | null = null
+  let settled = false
+  function claimSettle(): boolean {
+    if (settled) return false
+    settled = true
+    return true
+  }
+
   const encoder = new TextEncoder()
   return new ReadableStream({
     async start(controller) {
       // write_widget's module source rides back as a `widget` activity record; the
       // client turns it into a new version. Available only now that the stream is open.
-      emitWidgetCode = (code) => controller.enqueue(encoder.encode(encodeActivity({ t: 'widget', code })))
+      // Guarded: once cancelled the controller may be torn down, but the tool loop —
+      // now possibly running detached — must keep calling this harmlessly.
+      emitWidgetCode = (code) => {
+        if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'widget', code })))
+      }
       try {
         // Stream live token-by-token. One-shot: with no docs a single turn; with docs
         // the loop may take silent tool turns first, then stream the final code. Chat:
         // the model reads docs / calls write_widget, then confirms in natural language.
         // A turn-reset marker separates turns as a safety net.
-        await runWidgetToolLoop({
+        //
+        // Hoisted into `loopPromise` (not just awaited inline) so cancel()'s detach
+        // path can await this SAME call to completion instead of starting a second one
+        // — and every enqueue below is guarded so the loop surviving past cancel() (the
+        // whole point of detaching) never throws trying to write to a torn-down stream.
+        loopPromise = runWidgetToolLoop({
           client: client as never,
           model,
           maxTokens: gate.cappedMaxTokens,
@@ -257,22 +310,56 @@ export default defineEventHandler(async (event) => {
           maxRounds,
           executeTool,
           signal: ac.signal,
-          onTurnBoundary: () => controller.enqueue(encoder.encode(TURN_RESET)),
-          onDelta: (delta) => { outChars += delta.length; controller.enqueue(encoder.encode(delta)) },
+          onTurnBoundary: () => { if (!cancelled) controller.enqueue(encoder.encode(TURN_RESET)) },
+          onDelta: (delta) => {
+            outChars += delta.length
+            if (!cancelled) controller.enqueue(encoder.encode(delta))
+          },
           // Interleave structured activity records so the browser can render a live
           // "what it's doing" feed (thinking / reading docs / writing). The client
           // strips these before the code text is parsed (see codegen/activity.ts).
-          onThinking: (delta) => controller.enqueue(encoder.encode(encodeActivity({ t: 'thinking', d: delta }))),
-          onPhase: (p) => controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))),
-          onToolStart: ({ name, input }) =>
-            controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? '') }))),
-          onToolEnd: ({ name, input }) =>
-            controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? ''), done: true }))),
-          onSearchStart: ({ query }) => controller.enqueue(encoder.encode(encodeActivity({ t: 'search', query }))),
-          onSearchResult: ({ results, error }) => controller.enqueue(encoder.encode(encodeActivity({ t: 'search', done: true, results, error }))),
-          onWidgetCodeDelta: (code) => controller.enqueue(encoder.encode(encodeActivity({ t: 'widget-delta', code }))),
+          onThinking: (delta) => {
+            capturedThinking += delta
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'thinking', d: delta })))
+          },
+          onPhase: (p) => { if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))) },
+          onToolStart: ({ name, input }) => {
+            if (name === 'get_venue_doc') {
+              const path = String((input as { path?: unknown })?.path ?? '')
+              capturedActions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
+            }
+            if (!cancelled) {
+              controller.enqueue(
+                encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? '') }))
+              )
+            }
+          },
+          onToolEnd: ({ name, input }) => {
+            if (name === 'get_venue_doc') finishAction('connector')
+            if (!cancelled) {
+              controller.enqueue(
+                encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? ''), done: true }))
+              )
+            }
+          },
+          onSearchStart: ({ query }) => {
+            capturedActions.push({ kind: 'web-search', detail: query, done: false })
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', query })))
+          },
+          onSearchResult: ({ results, error }) => {
+            finishAction('web-search', { results: error ? [] : results })
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', done: true, results, error })))
+          },
+          onWidgetCodeDelta: (code) => {
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'widget-delta', code })))
+          },
           onUsage: (u) => { usage = addUsage(usage, u) }
         })
+        const text = await loopPromise
+        // cancel() already claimed this generation's outcome (a detach is in flight,
+        // or a non-detach cancel already settled it) — nothing left to do here.
+        if (!claimSettle()) return
+
         // Settle the real usage BEFORE closing the stream so the Worker stays alive
         // through the ledger write (post-close async work can be dropped on Workers).
         await gate.finish({ usage, outChars, label })
@@ -294,6 +381,7 @@ export default defineEventHandler(async (event) => {
         // finished turn from a connection that died before the model said anything.
         closeAiTextStream(controller)
       } catch (err) {
+        if (!claimSettle()) return
         // On a client-disconnect cancel the stream is already torn down (cancel()
         // settles); only settle + surface here for a timeout / upstream failure.
         if (!cancelled) {
@@ -324,23 +412,95 @@ export default defineEventHandler(async (event) => {
     },
     cancel() {
       cancelled = true
-      clearTimeout(timeout)
-      ac.abort()
+      // start()'s tail already resolved this generation (a natural close raced a late
+      // or spurious cancel) — nothing left to abort, settle or requeue.
+      if (!claimSettle()) return
+
       // The consumer went away. This handler is shared by THREE different events — the
-      // user pressing Stop, the tab closing, and the network dying — and the stream cannot
-      // tell them apart. Requeueing unconditionally meant a Stop re-ran the turn detached,
-      // re-charged the gate, and resurrected a turn the client had already retracted from
-      // the thread. So: settle whatever was spent (finish is idempotent and never throws),
-      // then requeue ONLY if the user did not cancel on purpose.
+      // user pressing Stop, the tab closing, and the network dying — and the stream
+      // cannot tell them apart.
       //
-      // requeueJob also filters on cancelled_at, so a Stop landing between this read and
-      // the update still wins; the read just avoids the pointless round trip.
-      // waitUntil keeps the Worker alive for the writes.
-      const p = gate.finish({ usage, outChars, label }).then(async () => {
-        if (!jobDb || !jobId) return
-        if (await jobWasCancelled(jobDb, jobId)) return
-        await requeueJob(jobDb, jobId)
-      })
+      // DETACH-ON-DISCONNECT: when the generation is already close to done (within
+      // DETACH_MAX_REMAINING_MS of its own timeout budget) and there is a durable job
+      // to persist into, don't abort — let the SAME in-flight call (loopPromise) finish
+      // and persist here, inside waitUntil's ~30s extension, instead of throwing the
+      // work away and waiting up to a minute for the widgets:build sweep to redo it
+      // from scratch. Any earlier disconnect still falls back to the unchanged
+      // abort+requeue path below — checkpointing an early disconnect's partial
+      // progress would need a materially bigger change than this one.
+      const remainingMs = CODEGEN_TIMEOUT_MS - (Date.now() - requestStartedAt)
+      const detachEligible =
+        !!(jobDb && jobId && widgetId && loopPromise) &&
+        remainingMs <= DETACH_MAX_REMAINING_MS &&
+        readBoolEnvDefault(event, 'NEXOW_DETACH_WIDGET_BUILD', true)
+
+      if (!detachEligible) {
+        clearTimeout(timeout)
+        ac.abort()
+        // Requeueing unconditionally meant a Stop re-ran the turn detached, re-charged
+        // the gate, and resurrected a turn the client had already retracted from the
+        // thread. So: settle whatever was spent (finish is idempotent and never
+        // throws), then requeue ONLY if the user did not cancel on purpose.
+        //
+        // requeueJob also filters on cancelled_at, so a Stop landing between this read
+        // and the update still wins; the read just avoids the pointless round trip.
+        // waitUntil keeps the Worker alive for the writes.
+        const p = gate.finish({ usage, outChars, label }).then(async () => {
+          if (!jobDb || !jobId) return
+          if (await jobWasCancelled(jobDb, jobId)) return
+          await requeueJob(jobDb, jobId)
+        })
+        event.waitUntil?.(p)
+        return
+      }
+
+      const p = (async () => {
+        if (await jobWasCancelled(jobDb!, jobId!)) {
+          // A deliberate Stop: the client already told the server to cancel this turn
+          // before this disconnect fired. Honor it — don't keep spending on a turn the
+          // user retracted, detach-eligible or not.
+          clearTimeout(timeout)
+          ac.abort()
+          await gate.finish({ usage, outChars, label })
+          return
+        }
+        // Deliberately leave `ac`/`timeout` armed exactly as they are: the loop is
+        // guaranteed to settle — success, or a forced-abort rejection once the
+        // ORIGINAL timeout fires — within `remainingMs`, which by construction is at
+        // most DETACH_MAX_REMAINING_MS, comfortably inside waitUntil's extension.
+        try {
+          const text = await loopPromise!
+          await finishGenerationResult(
+            jobDb!,
+            gate,
+            { id: jobId!, user_id: gate.userId, widget_id: widgetId!, turn_id: turnId },
+            {
+              label,
+              userText: (body.userText ?? '').trim(),
+              model,
+              turnId,
+              text,
+              code: capturedCode,
+              thinking: capturedThinking,
+              actions: capturedActions,
+              usage,
+              outChars,
+              durationMs: Date.now() - requestStartedAt
+            }
+          )
+        } catch (err) {
+          // finishGenerationResult already settles the gate on ITS OWN failure path
+          // (an empty result, or a persist/markDone failure) — this branch is for a
+          // rejection from the loop itself (the fallback timeout firing, an upstream
+          // error) reaching here instead, which never got a chance to settle.
+          await gate.finish({ usage, outChars, label })
+          if (ac.signal.aborted) await requeueTimeoutOnce(jobDb!, jobId!)
+          else await requeueJob(jobDb!, jobId!)
+          console.error('[widget-build] detached finish failed — handed to the sweep', jobId, err)
+        } finally {
+          clearTimeout(timeout)
+        }
+      })()
       event.waitUntil?.(p)
     }
   })
