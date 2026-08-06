@@ -14,7 +14,7 @@ vi.mock('~/widgets/db', () => ({
   restoreWidgetFromRecycle: vi.fn(async () => {})
 }))
 
-import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, type PersistedState } from '~/composables/widgets/useDashboards'
+import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, loadWindowView, type PersistedState } from '~/composables/widgets/useDashboards'
 import { createWidgetRecord } from '~/widgets/db'
 import { useLayoutChoreography } from '~/composables/widgets/useLayoutChoreography'
 
@@ -1296,5 +1296,39 @@ describe('useDashboards — board elements', () => {
     toggleLock(d.id)
     expect(addBoardElement({ kind: 'line' }, d.id)).toBeNull()
     expect(d.boardElements ?? []).toEqual([])
+  })
+})
+
+// A reload of the SAME tab already worked via sessionStorage (WINDOW_VIEW_KEY); the gap
+// was a brand-new tab/window or a PWA relaunch, which starts with an empty sessionStorage
+// and used to always land on the first workspace/screen. loadWindowView is a pure
+// function, so these test it directly rather than fighting the module-singleton `view`
+// useState (already initialized by earlier tests in this file).
+describe('loadWindowView — device-durable last-active fallback', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    localStorage.clear()
+  })
+
+  it('falls back to the last-active workspace/screen from localStorage when this window has no session view', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    localStorage.setItem('nexow-active-screen', JSON.stringify({ 'ws-2': 'screen-5' }))
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: 'ws-2', activeScreen: { 'ws-2': 'screen-5' } })
+  })
+
+  it('prefers this window\'s own sessionStorage view over the durable fallback', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    sessionStorage.setItem('nexow-window-view', JSON.stringify({ activeWorkspaceId: 'ws-1', activeScreen: {} }))
+    expect(loadWindowView().activeWorkspaceId).toBe('ws-1')
+  })
+
+  it('defaults to a fresh view when neither session nor durable storage has anything', () => {
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: null, activeScreen: {} })
+  })
+
+  it('ignores a corrupt durable screen map instead of throwing', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    localStorage.setItem('nexow-active-screen', '{not json')
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: null, activeScreen: {} })
   })
 })
