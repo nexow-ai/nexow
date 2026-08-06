@@ -336,6 +336,7 @@
       "all": "Todos {count}",
       "errors": "Errores {count}",
       "warnings": "Avisos {count}",
+      "copy": "Copiar registros",
       "clear": "Borrar registros",
       "empty": "Aún no hay registros."
     },

@@ -336,6 +336,7 @@
       "all": "All {count}",
       "errors": "Errors {count}",
       "warnings": "Warnings {count}",
+      "copy": "Copy logs",
       "clear": "Clear logs",
       "empty": "No logs yet."
     },
