@@ -2,21 +2,41 @@
 // A user-set span wins; unsized tiles keep the woven-in default rhythm below.
 // Purely a viewer preference — never synced.
 
-import { isValidSpanMap, type TileAxis, type TileSpan } from '~/utils/community/tileSpan'
+import { isValidSpanMap, type TileSpan } from '~/utils/community/tileSpan'
 
 const KEY = 'nexow-explore-tile-spans'
 // Bound the map so an endless feed can't grow localStorage forever: oldest
 // entries (insertion order) are dropped past the cap.
 const MAX_ENTRIES = 500
 
-/** Repeating rhythm of square tile sizes (1×1 small, 2×2 middle, 3×3 big),
- *  woven so no two big tiles land close together and the grid never opens on
- *  one. Small stays the majority so big/middle read as accents, not noise. */
-const SPAN_PATTERN: TileAxis[] = [1, 1, 1, 2, 1, 1, 1, 1, 2, 1, 1, 3, 1, 1, 2, 1, 1, 1, 2, 1]
+/** Repeating rhythm of mixed tile sizes (squares + rectangles). Small 1×1 stays
+ *  the majority so larger / wider / taller tiles read as accents; dense packing
+ *  fills gaps between the non-square spans. */
+const SPAN_PATTERN: TileSpan[] = [
+  { x: 1, y: 1 },
+  { x: 1, y: 1 },
+  { x: 2, y: 1 },
+  { x: 1, y: 2 },
+  { x: 1, y: 1 },
+  { x: 2, y: 2 },
+  { x: 1, y: 1 },
+  { x: 1, y: 3 },
+  { x: 2, y: 1 },
+  { x: 1, y: 1 },
+  { x: 3, y: 2 },
+  { x: 1, y: 1 },
+  { x: 2, y: 3 },
+  { x: 1, y: 1 },
+  { x: 1, y: 2 },
+  { x: 3, y: 3 },
+  { x: 1, y: 1 },
+  { x: 2, y: 2 },
+  { x: 1, y: 1 },
+  { x: 2, y: 1 }
+]
 
 function defaultSpan(index: number): TileSpan {
-  const size = SPAN_PATTERN[index % SPAN_PATTERN.length]!
-  return { x: size, y: size }
+  return SPAN_PATTERN[index % SPAN_PATTERN.length]!
 }
 
 export function useExploreTileSpans() {

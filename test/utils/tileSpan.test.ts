@@ -64,9 +64,10 @@ describe('per-axis caps', () => {
     expect(nextTileSize({ x: 1, y: 3 }, 1, 3)).toEqual({ x: 1, y: 1 })
   })
 
-  it('still cycles square when both axes share a cap', () => {
-    expect(nextTileSize({ x: 1, y: 1 }, 3)).toEqual({ x: 2, y: 2 })
-    expect(nextTileSize({ x: 2, y: 2 }, 3)).toEqual({ x: 3, y: 3 })
+  it('cycles the mixed Explore ladder when both axes share a cap', () => {
+    expect(nextTileSize({ x: 1, y: 1 }, 3)).toEqual({ x: 1, y: 2 })
+    expect(nextTileSize({ x: 1, y: 2 }, 3)).toEqual({ x: 2, y: 1 })
+    expect(nextTileSize({ x: 2, y: 1 }, 3)).toEqual({ x: 2, y: 2 })
     expect(nextTileSize({ x: 3, y: 3 }, 3)).toEqual({ x: 1, y: 1 })
   })
 
