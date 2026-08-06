@@ -246,9 +246,6 @@ async function test() {
       </div>
     </section>
 
-    <!-- Install PWA moved to the "This device" tab, where it sits next to the
-         capabilities installing actually unlocks (push and badging on iOS). -->
-
     <!-- AI provider -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.ai.title') }}</div>
@@ -387,5 +384,9 @@ async function test() {
 
     <!-- Report a bug + version / Beta -->
     <SettingsAbout />
+
+    <!-- Install app: also surfaced here (in addition to "This device") since
+         this is where users expect it and where the "Install Nexow" tip points. -->
+    <SettingsInstall />
   </div>
 </template>
