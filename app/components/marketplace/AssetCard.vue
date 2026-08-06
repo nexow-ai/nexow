@@ -1,19 +1,13 @@
 <script setup lang="ts">
-// ONE LISTING, AS A RESIZABLE CARD.
+// ONE LISTING, AS A FIXED-SIZE CARD ON A UNIFORM GRID.
 //
 // The catalogue used to be a single-column list where every listing got the same
 // strip of room — a four-colour theme swatch and a live trading widget you are about
-// to pay 20 USDC for were given identical space. On the grid they are not: the card
-// renders at whatever span the reader has given it, and decides what it can honestly
-// show at that size.
-//
-// The size ladder, and what earns its place at each step:
-//
-//   1×1   identity only — what it is, who made it, what it costs, one action
-//   2×1   + the preview, laid beside the text rather than above it
-//   ≥2×2  + description, tags, and the full signal row (installs, forks, views,
-//         likes, comments) — the same facts the listing page opens with
-//   3×2+  the showcase: the widget runs large enough to actually judge
+// to pay 20 USDC for were given identical space. This card fixes that with content,
+// not with size: every card is the same shape, and it always leads with a picture —
+// the author's cover shot, the widget's preview, a layout wireframe, a theme's
+// swatch — followed by the same facts the listing page opens with (description,
+// tags, the full signal row).
 //
 // PRICED cards are a different card, not a disabled one. What arrives from the server
 // for an unpaid viewer is the locked preview — the pitch, never the product — so the
@@ -36,17 +30,13 @@ import { botNeedsSetup } from '~/marketplace/botAssets'
 import { agentNeedsSetup } from '~/marketplace/agentAssets'
 import { PROCESSOR_ICON, sourceSummary } from '~/bots/builder'
 import type { ProcessorKind } from '~/bots/contract'
-import type { TileSpan } from '~/utils/community/tileSpan'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
 
 const props = defineProps<{
   row: CatalogueAsset
-  span: TileSpan
   /** The catalogue's single busy key (`canvas:<id>` / `library:<id>`). */
   busy: string | null
-  /** Mid-drag: the card drops its hover affordances so the grip owns the pointer. */
-  resizing?: boolean
   /** Parsed previews come from the catalogue's cache — the widget branch mounts a
    *  real runtime, and rebuilding it per render would restart the widget. */
   widgetPreview: WidgetArtifact | null
@@ -59,7 +49,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: []
-  expand: []
   history: []
   buy: []
   install: [target: 'canvas' | 'library']
@@ -68,15 +57,7 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 const directory = useAuthorDirectory()
 
-// ---- Density -----------------------------------------------------------------
-
-const wide = computed(() => props.span.x >= 2)
-const tall = computed(() => props.span.y >= 2)
-/** Two tracks or more on either axis: there is room for more than a label. */
-const roomy = computed(() => wide.value || tall.value)
-const compact = computed(() => !roomy.value)
-/** The showcase size, where a widget is worth actually running. */
-const showcase = computed(() => wide.value && tall.value)
+// ---- Content -------------------------------------------------------------------
 
 /** True when this card is showing the paywalled preview rather than the asset. */
 const locked = computed(() => props.row.priceUsdc > 0 && !props.row.owned)
@@ -86,16 +67,14 @@ const singleTarget = computed(() =>
 )
 const cover = computed(() => (props.row.cover?.type === 'image' ? props.row.cover : null))
 
-/** The live widget sandbox is the most expensive thing a card can hold; it earns its
- *  place only when the card is big enough for the widget to be legible. */
-const runsWidget = computed(() => !!props.widgetPreview && tall.value)
+/** The widget, running non-interactively — the click target opens the listing page,
+ *  not an in-place overlay, so the sandbox never has to handle pointer input here. */
+const runsWidget = computed(() => !!props.widgetPreview)
 
-/** Does this card draw a media band at all? A 1×1 never does — a 40px-tall wireframe
- *  is decoration, not information. */
+/** Does this card draw a media band at all? Bots and agents have no picture — their
+ *  spec line stands in for one — so their card skips straight to the icon glyph. */
 const hasMedia = computed(
-  () =>
-    !compact.value
-    && !!(cover.value || runsWidget.value || props.screenPreview || props.workspacePreview || props.themePreview)
+  () => !!(cover.value || runsWidget.value || props.screenPreview || props.workspacePreview || props.themePreview)
 )
 
 const kindIcon = computed(() => ASSET_ICONS[props.row.kind as AssetKind] ?? 'i-lucide-box')
@@ -110,7 +89,7 @@ const authorName = computed(
 
 const tags = computed(() =>
   Array.isArray(props.row.tags)
-    ? (props.row.tags as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, wide.value ? 4 : 2)
+    ? (props.row.tags as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 4)
     : []
 )
 
@@ -191,11 +170,7 @@ const needsSetup = computed(() => {
 // Zeroes are dropped (see cardStats): "0 installs · 0 forks" makes a new listing look
 // rejected rather than new. How many fit depends on how wide the card is.
 const stats = computed(() =>
-  cardStats(
-    props.row,
-    (id, value) => t(`marketplace.stats.${id}`, { n: compactCount(value) }, value),
-    wide.value ? 5 : 2
-  )
+  cardStats(props.row, (id, value) => t(`marketplace.stats.${id}`, { n: compactCount(value) }, value), 5)
 )
 
 const installBusy = computed(
@@ -218,12 +193,6 @@ function openAuthor() {
   directory.openProfile(props.row.authorId ?? undefined, props.row.authorUsername)
 }
 
-/** The media band leads somewhere bigger: the interactive widget overlay when there
- *  is one to run, the listing page otherwise. */
-function onMediaClick() {
-  if (props.widgetPreview) emit('expand')
-  else emit('open')
-}
 </script>
 
 <template>
@@ -237,14 +206,13 @@ function onMediaClick() {
          sells the thing without shipping it — and never the asset itself. -->
     <div
       v-if="hasMedia"
-      class="relative min-h-0 shrink-0 overflow-hidden border-b border-default"
-      :class="showcase ? 'flex-1' : 'h-20'"
+      class="relative min-h-0 flex-1 shrink-0 overflow-hidden border-b border-default"
     >
       <button
         type="button"
-        class="block h-full w-full cursor-zoom-in text-left"
-        :aria-label="widgetPreview ? t('marketplace.expandPreview') : t('marketplace.openListing')"
-        @click="onMediaClick"
+        class="block h-full w-full cursor-pointer text-left"
+        :aria-label="t('marketplace.openListing')"
+        @click="emit('open')"
       >
         <!-- Author's own screenshot: on a locked card it is the whole pitch. -->
         <img
@@ -254,8 +222,7 @@ function onMediaClick() {
           class="h-full w-full object-cover transition-transform duration-300 group-hover/card:scale-[1.02]"
           loading="lazy"
         >
-        <!-- The widget, running. Non-interactive here; the overlay is where you
-             actually poke at it. -->
+        <!-- The widget, running non-interactively — a picture of it, not a control. -->
         <CommunityWidgetPreview
           v-else-if="runsWidget"
           :post-id="row.assetId"
@@ -269,17 +236,17 @@ function onMediaClick() {
         </div>
         <div v-else-if="workspacePreview" class="flex h-full w-full gap-1 p-1.5">
           <MarketplaceLayoutPreview
-            v-for="(screen, i) in workspacePreview.screens.slice(0, wide ? 4 : 2)"
+            v-for="(screen, i) in workspacePreview.screens.slice(0, 4)"
             :key="i"
             :boxes="screen.boxes"
             dense
             class="min-w-0 flex-1"
           />
           <div
-            v-if="workspacePreview.screens.length > (wide ? 4 : 2)"
+            v-if="workspacePreview.screens.length > 4"
             class="flex w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-[10px] font-medium text-dimmed"
           >
-            +{{ workspacePreview.screens.length - (wide ? 4 : 2) }}
+            +{{ workspacePreview.screens.length - 4 }}
           </div>
         </div>
         <!-- A theme's swatch stays visible even locked: four colours identify it
@@ -305,20 +272,13 @@ function onMediaClick() {
           <span class="text-[11px] font-semibold tabular-nums text-primary">{{ formatUsdc(row.priceUsdc) }}</span>
         </span>
       </div>
-
-      <span
-        v-else-if="widgetPreview"
-        class="pointer-events-none absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full border border-default bg-default/90 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/card:opacity-100"
-      >
-        <UIcon name="i-lucide-maximize-2" class="size-3 text-muted" />
-      </span>
     </div>
 
     <!-- ---- Body ------------------------------------------------------------- -->
-    <div class="flex min-h-0 flex-1 flex-col gap-1 p-2" :class="showcase ? 'shrink-0' : ''">
+    <div class="flex min-h-0 flex-1 shrink-0 flex-col gap-1 p-2">
       <div class="flex min-w-0 items-start gap-1.5">
-        <!-- No media band: the kind's glyph stands in, so a compact card still says
-             at a glance what sort of thing it is. -->
+        <!-- No media band: the kind's glyph stands in, so a picture-less card still
+             says at a glance what sort of thing it is. -->
         <span
           v-if="!hasMedia"
           class="mt-px flex size-6 shrink-0 items-center justify-center rounded-md"
@@ -333,8 +293,7 @@ function onMediaClick() {
                anywhere different. -->
           <button
             type="button"
-            class="block max-w-full truncate text-left font-semibold text-highlighted transition-colors hover:text-primary"
-            :class="showcase ? 'text-[13px]' : 'text-xs'"
+            class="block max-w-full truncate text-left text-[13px] font-semibold text-highlighted transition-colors hover:text-primary"
             @click="emit('open')"
           >{{ title }}</button>
           <p class="truncate text-[10px] leading-4 text-dimmed">{{ contents }}</p>
@@ -348,20 +307,19 @@ function onMediaClick() {
           :class="row.owned ? 'bg-elevated text-muted' : 'bg-primary/10 text-primary'"
         >{{ row.owned ? t('marketplace.owned') : formatUsdc(row.priceUsdc) }}</span>
         <span
-          v-else-if="roomy"
+          v-else
           class="shrink-0 rounded-full bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-dimmed"
         >{{ t('marketplace.free') }}</span>
       </div>
 
-      <!-- The author's own words. Only where there is height for two lines that
-           aren't stealing them from something load-bearing. -->
-      <p v-if="tall && row.description" class="line-clamp-2 text-[11px] leading-4 text-muted">
+      <!-- The author's own words. -->
+      <p v-if="row.description" class="line-clamp-2 text-[11px] leading-4 text-muted">
         {{ row.description }}
       </p>
 
       <!-- Bots and agents have no picture; their spec IS the preview. -->
       <div
-        v-if="roomy && specLine"
+        v-if="specLine"
         class="flex min-w-0 items-center gap-1.5 rounded-md bg-elevated/50 px-1.5 py-1"
       >
         <UIcon
@@ -375,12 +333,12 @@ function onMediaClick() {
           class="shrink-0 text-[10px] tabular-nums text-dimmed"
         >{{ botPreview ? botPreview.schedule : agentPreview!.cadence }}</span>
       </div>
-      <p v-if="roomy && needsSetup" class="truncate text-[10px] text-warning">
+      <p v-if="needsSetup" class="truncate text-[10px] text-warning">
         {{ botPreview ? t('marketplace.botNeedsSetup') : t('marketplace.agentNeedsSetup') }}
       </p>
 
       <!-- Category, subcategory and tags: the author's own shelving. -->
-      <div v-if="showcase" class="flex min-w-0 flex-wrap items-center gap-1">
+      <div v-if="row.category || row.subcategory || tags.length" class="flex min-w-0 flex-wrap items-center gap-1">
         <span
           v-if="row.category"
           class="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium capitalize text-primary"
@@ -415,7 +373,7 @@ function onMediaClick() {
               {{ authorName }}
             </span>
             <span
-              v-if="roomy && row.authorUsername && row.authorDisplayName"
+              v-if="row.authorUsername && row.authorDisplayName"
               class="block truncate text-[10px] leading-3.5 text-dimmed"
             >@{{ row.authorUsername }}</span>
           </span>
@@ -434,7 +392,7 @@ function onMediaClick() {
         </button>
       </div>
 
-      <p v-if="roomy && row.isRemake" class="truncate text-[10px] text-dimmed">
+      <p v-if="row.isRemake" class="truncate text-[10px] text-dimmed">
         {{ t('marketplace.remakeOf', { name: row.originAuthorUsername }) }}
       </p>
 
