@@ -9,8 +9,10 @@
 import { describe, it, expect } from 'vitest'
 import {
   detectDirectNetworkCalls,
+  detectHardcodedMapAssetUrl,
   detectRawExternalImageSrc,
   detectRawExternalVideoSrc,
+  detectVectorMapLibraryUsage,
   detectsUsageRecording,
   scanWidgetCode
 } from '~/connections/scanWidgetCode'
@@ -102,6 +104,42 @@ describe('detectRawExternalVideoSrc', () => {
 
   it('is false for empty code', () => {
     expect(detectRawExternalVideoSrc('')).toBe(false)
+  })
+})
+
+describe('detectHardcodedMapAssetUrl', () => {
+  it('flags a hard-coded tile host handed to L.tileLayer', () => {
+    expect(detectHardcodedMapAssetUrl("L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map)")).toBe(true)
+    expect(detectHardcodedMapAssetUrl('const t = L.tileLayer("https://api.mapbox.com/styles/v1/{z}/{x}/{y}", opts)')).toBe(true)
+  })
+
+  it('flags a GeoJSON URL string handed to registerMap instead of a parsed object', () => {
+    expect(detectHardcodedMapAssetUrl("echarts.registerMap('world', 'https://cdn.example.com/world.geo.json')")).toBe(true)
+  })
+
+  it('does not flag the blessed ctx.map.tileUrl() pattern', () => {
+    expect(detectHardcodedMapAssetUrl('L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution }).addTo(map)')).toBe(false)
+  })
+
+  it('does not flag registerMap with an already-parsed GeoJSON object', () => {
+    expect(detectHardcodedMapAssetUrl("echarts.registerMap('world', geoJson)")).toBe(false)
+  })
+
+  it('is false for empty or unrelated code', () => {
+    expect(detectHardcodedMapAssetUrl('')).toBe(false)
+    expect(detectHardcodedMapAssetUrl('ctx.data.history({ provider: "binance" })')).toBe(false)
+  })
+})
+
+describe('detectVectorMapLibraryUsage', () => {
+  it('flags a Mapbox GL / MapLibre GL map, whatever URL it is given', () => {
+    expect(detectVectorMapLibraryUsage("new mapboxgl.Map({ container: el, style: ctx.map.tileUrl() })")).toBe(true)
+    expect(detectVectorMapLibraryUsage("new maplibregl.Map({ container: el })")).toBe(true)
+  })
+
+  it('does not flag Leaflet or unrelated code', () => {
+    expect(detectVectorMapLibraryUsage('L.map(mapDiv).setView([lat, lng], zoom)')).toBe(false)
+    expect(detectVectorMapLibraryUsage('')).toBe(false)
   })
 })
 

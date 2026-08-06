@@ -5,7 +5,13 @@
 
 import type { ProviderSpec } from '../connections/contract'
 // Pure, DOM-free helper (this module must stay importable by the Nitro route).
-import { detectDirectNetworkCalls, detectRawExternalImageSrc, detectRawExternalVideoSrc } from '../connections/scanWidgetCode'
+import {
+  detectDirectNetworkCalls,
+  detectHardcodedMapAssetUrl,
+  detectRawExternalImageSrc,
+  detectRawExternalVideoSrc,
+  detectVectorMapLibraryUsage
+} from '../connections/scanWidgetCode'
 
 // ---------------------------------------------------------------------------
 // The instructions the model must follow. Kept as a plain string so the server
@@ -119,6 +125,9 @@ MAPS (your own map, with your own drawing layers)
     const map = L.map(mapDiv).setView([lat, lng], zoom);
     const tiles = L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution }).addTo(map);
   \`ctx.map.tileUrl(style)\` returns a URL TEMPLATE (literal \`{z}/{x}/{y}\` tokens) that L.tileLayer substitutes itself — do not try to resolve those tokens yourself, and do not \`fetch()\`/\`XMLHttpRequest\` it either. The SAME rule as charting libraries applies here: the library renders, ctx fetches, never the reverse (see CHART LIBRARIES above) — \`L.tileLayer\` loads each tile as a plain \`<img>\`, which is allowed; a direct \`fetch()\` on the same URL is not (this sandbox has no network of its own) and fails with a blocked-request error, leaving the map blank. \`style\` is optional (omit it for the deployment default); when you do pass one, only use an id the user's instructions list as allowed — an unknown style is rejected server-side. ALWAYS pass \`ctx.map.attribution\` to the tile layer's \`attribution\` option — it is a licensing requirement, not decoration.
+- NEVER write \`L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png')\` or any other hard-coded OSM/Mapbox/Google tile host — this is the single most common way a map widget breaks: it looks correct, Leaflet mounts and pans/zooms fine, but every tile is silently CSP-blocked (img-src has no allowance for third-party tile hosts) and the map is a permanent blank/grey rectangle with nothing in the console to explain why. \`ctx.map.tileUrl()\` is not a suggestion, it is the ONLY tile host that will render.
+- Do NOT use Mapbox GL JS or MapLibre GL JS (\`mapboxgl.Map\`/\`maplibregl.Map\`) — they render VECTOR tiles by fetching the style JSON and every tile themselves via XHR/fetch, which this sandbox blocks unconditionally regardless of which URL they're given. Leaflet's raster \`<img>\` tiles are the only map rendering approach that works here.
+- For a world/country CHOROPLETH (ECharts \`registerMap(name, geoJson)\` or similar), never pass a GeoJSON URL string for the library to fetch itself — fetch it yourself with \`ctx.data.http({ url })\` first and pass the already-parsed object in. Same rule, same failure mode as CHART LIBRARIES above.
 - Tiles are ALREADY light/dark themed — \`ctx.map.tileUrl()\` bakes in the app's current mode automatically, so the map matches on first render with no extra code. That first call is not reactive by itself though: if the user flips light/dark while the map is already mounted, repaint it with \`ctx.onThemeChange(() => tiles.setUrl(ctx.map.tileUrl()))\` (same \`style\` argument you used originally, if any) — one line, right after you create the tile layer.
 - The map is interactive out of the box — pan, zoom, and drag all work with zero extra code (that's the whole reason to reach for ctx.map over ctx.embed.web() when the user wants to explore it). Don't disable \`dragging\`/\`scrollWheelZoom\`/\`touchZoom\` unless the user explicitly asks for a static, locked view.
 - Leaflet's default marker icon auto-detects its image path from the loading \`<script>\` tag, which does not work when the module loads via a data: URL import (your code always does). ALWAYS set icon URLs explicitly before placing any marker: \`L.Icon.Default.mergeOptions({ iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png', iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png', shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png' });\` — skipping this renders a marker with no icon.
@@ -652,6 +661,34 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
       'The code assigns an external video URL directly to a `<video>`/`<source>` `src` (or a `videoEl.src = \'https://...\'` assignment), '
       + 'which cannot work: the sandbox\'s media-src CSP only allows a short list of module-CDN hosts. '
       + 'Wrap the URL with ctx.video(url) instead, e.g. `<video src="${ctx.video(theUrl)}">` or `videoEl.src = ctx.video(theUrl)`.'
+    )
+  }
+  // The map-specific case of the "library fetches on your behalf" trap: a raw
+  // http(s) literal handed to L.tileLayer() or registerMap(name, url) instead of
+  // ctx.map.tileUrl() / a pre-fetched GeoJSON. This shipped a real blank-map bug —
+  // Leaflet mounts and pans fine, but the tile <img> requests are silently
+  // CSP-blocked, with nothing in the console pointing at why.
+  if (detectHardcodedMapAssetUrl(code)) {
+    issues.push(
+      'The code hands a hard-coded http(s) URL straight to L.tileLayer(...) or registerMap(name, url), which cannot work: the '
+      + "sandbox's img-src CSP has no allowance for third-party tile/asset hosts, so every tile or GeoJSON request is silently "
+      + 'blocked and the map renders blank/grey. For tiles, pass ctx.map.tileUrl() instead: '
+      + '`L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution })`. For a registerMap() GeoJSON asset, fetch it '
+      + "yourself first with ctx.data.http({ url }) and pass the already-parsed object as registerMap's second argument, never a URL string."
+    )
+  }
+  // Mapbox GL JS / MapLibre GL JS cannot work AT ALL in this sandbox, regardless of
+  // which tile URL they're given — they fetch their style JSON and every vector
+  // tile internally via XHR/fetch, which connect-src 'none' blocks unconditionally.
+  // Unlike the tileLayer case above, swapping the URL does not fix this; only
+  // Leaflet's raster <img> tiles work here.
+  if (detectVectorMapLibraryUsage(code)) {
+    issues.push(
+      'The code constructs a Mapbox GL JS / MapLibre GL JS map (`new mapboxgl.Map(...)` / `new maplibregl.Map(...)`), which cannot '
+      + "work in this sandbox no matter what style/tile URL it's given: those libraries fetch their style JSON and every vector tile "
+      + "internally via XHR/fetch, and the sandbox's connect-src 'none' blocks that unconditionally. Rebuild the map with Leaflet "
+      + "instead (`await import('https://esm.sh/leaflet@1.9.4')`) and ctx.map.tileUrl() — Leaflet loads raster tiles as plain <img> "
+      + 'requests, which the CSP allows; there is no vector-tile library that works here.'
     )
   }
   if (providers?.length) {

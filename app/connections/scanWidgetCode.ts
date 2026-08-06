@@ -63,6 +63,27 @@ const RAW_IMAGE_SRC_RE = /(?:\bsrc\s*=\s*|\.src\s*=\s*)["'`](https?:\/\/([\w.-]+
 // `player`-named variable convention for the property-assignment form.
 const RAW_VIDEO_SRC_RE = /(?:<(?:video|source)\b[^>]*\bsrc\s*=\s*|\b\w*(?:video|player)\w*\s*\.\s*src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/gi
 
+// Leaflet's L.tileLayer(url, opts) takes its FIRST argument as a URL template —
+// this is the single most common way a map widget breaks: the model reaches for
+// familiar OSM/Mapbox boilerplate instead of ctx.map.tileUrl(), Leaflet mounts and
+// pans/zooms fine, but every tile <img> request is silently CSP-blocked (img-src
+// has no allowance for third-party tile hosts) and the map renders blank/grey
+// forever with nothing in the console pointing at why.
+const RAW_TILE_LAYER_RE = /\.\s*tileLayer\s*\(\s*["'`](https?:\/\/[^"'`]+)["'`]/g
+
+// ECharts' registerMap(name, geoJson) also accepts a URL STRING in place of an
+// already-fetched GeoJSON object — a convenience that fetches it internally and
+// fails the exact same silent way under connect-src 'none' as any other library
+// "helpfully" fetching on your behalf (see the CHART LIBRARIES prompt section).
+const RAW_REGISTER_MAP_URL_RE = /\bregisterMap\s*\(\s*["'`][^"'`]*["'`]\s*,\s*["'`](https?:\/\/[^"'`]+)["'`]/g
+
+// Mapbox GL JS / MapLibre GL JS render VECTOR tiles: even pointed at a same-origin
+// style URL, the library itself fetches the style JSON and every vector tile via
+// XHR/fetch internally (Leaflet's raster <img> tiles are the exception, not the
+// rule) — connect-src 'none' blocks that unconditionally, so these libraries
+// cannot ever render inside the sandbox, no matter what URL they're given.
+const VECTOR_MAP_LIBRARY_RE = /\b(?:mapboxgl|maplibregl)\s*\.\s*Map\s*\(/
+
 /** Each direct network primitive the code uses, named for a diagnostic.
  *
  *  These CANNOT work: the sandbox sets `connect-src 'none'`. The regex above already
@@ -110,6 +131,32 @@ export function detectRawExternalVideoSrc(code: string): boolean {
     if (!ASSET_ALLOWED_HOSTS.has(host)) return true
   }
   return false
+}
+
+/** True when the code hands a raw http(s) URL literal straight to Leaflet's
+ *  `L.tileLayer(...)` or ECharts' `registerMap(name, url)` instead of
+ *  `ctx.map.tileUrl()` / a pre-fetched GeoJSON object — this CANNOT work: the
+ *  sandbox's img-src CSP has no allowance for third-party tile/asset hosts, so
+ *  every tile or GeoJSON request is silently blocked and the map renders blank.
+ *  Feeds lintWidgetCode, which points the fix at ctx.map.tileUrl() (tiles) or
+ *  ctx.data.http() (a GeoJSON asset) — see app/codegen/widgetPrompt.ts MAPS. */
+export function detectHardcodedMapAssetUrl(code: string): boolean {
+  if (!code) return false
+  RAW_TILE_LAYER_RE.lastIndex = 0
+  if (RAW_TILE_LAYER_RE.test(code)) return true
+  RAW_REGISTER_MAP_URL_RE.lastIndex = 0
+  return RAW_REGISTER_MAP_URL_RE.test(code)
+}
+
+/** True when the code constructs a Mapbox GL JS / MapLibre GL JS map — these
+ *  render vector tiles by fetching the style JSON and every tile themselves via
+ *  XHR/fetch, which `connect-src 'none'` blocks unconditionally; unlike Leaflet's
+ *  raster `<img>` tiles, there is no ctx.map-based fix, only a different library.
+ *  Feeds lintWidgetCode, which points at Leaflet instead. */
+export function detectVectorMapLibraryUsage(code: string): boolean {
+  if (!code) return false
+  VECTOR_MAP_LIBRARY_RE.lastIndex = 0
+  return VECTOR_MAP_LIBRARY_RE.test(code)
 }
 
 /** True when the code calls ctx.usage.record — the one channel that makes a

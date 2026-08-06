@@ -323,6 +323,21 @@ describe('lintWidgetCode', () => {
     expect(issue).toContain('ctx.map.tileUrl()')
     expect(issue).toContain('L.tileLayer()')
   })
+
+  it('flags a hard-coded tile host and points the fix at ctx.map.tileUrl()', () => {
+    const issues = lintWidgetCode(r("L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map)"), providers)
+    expect(issues.some((i) => i.includes('ctx.map.tileUrl()'))).toBe(true)
+  })
+
+  it('does not flag the blessed ctx.map.tileUrl() tile layer', () => {
+    const issues = lintWidgetCode(r('L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution }).addTo(map)'), providers)
+    expect(issues.some((i) => i.includes('L.tileLayer(...) or registerMap') || i.includes('img-src CSP has no allowance'))).toBe(false)
+  })
+
+  it('flags a Mapbox GL / MapLibre GL map as structurally unsupported', () => {
+    const issues = lintWidgetCode(r('new mapboxgl.Map({ container: el, style: ctx.map.tileUrl() })'), providers)
+    expect(issues.some((i) => i.includes('Mapbox GL') && i.includes('Leaflet'))).toBe(true)
+  })
 })
 
 describe('buildRepairPrompt', () => {
