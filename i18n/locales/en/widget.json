@@ -112,6 +112,8 @@
     "imageDropUploadError": "Couldn't add one or more images",
     "lockDashboard": "Lock dashboard",
     "unlockDashboard": "Unlock dashboard",
+    "publishScreen": "Publish screen",
+    "publishWorkspace": "Publish workspace",
     "cleanDashboard": "Clean dashboard",
     "cleanDashboardConfirm": "Clean dashboard?",
     "cleanDashboardDescription": "This removes all {count} widget(s) from “{name}”. This can't be undone.",

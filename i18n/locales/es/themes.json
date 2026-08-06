@@ -307,8 +307,8 @@
       "couldNotReadFile": "No se pudo leer el archivo",
       "invalidSettingsReset": "Se restableció {count} ajuste no válido al valor predeterminado. | Se restablecieron {count} ajustes no válidos al valor predeterminado."
     },
-    "shareUpdate": "Compartir actualización",
-    "shareSummary": "Comparte los colores, tipografías y espaciado de este tema",
+    "shareUpdate": "Publicar actualización",
+    "shareSummary": "Publica los colores, tipografías y espaciado de este tema",
     "discoverMovedTitle": "Los temas de la comunidad están en el Marketplace",
     "discoverMovedBody": "Los temas ahora están en el mismo catálogo que los widgets, pantallas, bots y agentes — con historial de versiones, crédito a su creador y la opción de ser gratuitos o tener precio en USDC.",
     "browseMarketplace": "Explorar temas",

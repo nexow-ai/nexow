@@ -283,8 +283,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         onSelect: () => { close(); void copyCanvasLink(ws.name) }
       },
       {
-        // Share every screen in this workspace, from the square it lives on.
-        label: t('common.share'),
+        // Publish every screen in this workspace, from the square it lives on.
+        label: t('common.publish'),
         icon: 'i-lucide-share-2',
         disabled: !ws.dashboards.some((d) => d.widgets.length),
         onSelect: () => { close(); void shareHost.shareLiveWorkspace(ws) }

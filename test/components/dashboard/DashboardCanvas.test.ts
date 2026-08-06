@@ -181,6 +181,23 @@ describe('DashboardCanvas', () => {
     expect(toastAdd).not.toHaveBeenCalled()
   })
 
+  it('offers Publish screen and Publish workspace on the canvas context menu', async () => {
+    const { addDashboard } = useDashboards()
+    const dashboard = addDashboard()
+    dashboard.widgets.push({ id: 'w1', fx: 0, fy: 0, fw: 0.5, fh: 0.5, title: 'Prices' })
+
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+
+    const menuItems = (wrapper.vm as unknown as { menuItems: Array<Array<{ label: string; disabled?: boolean }>> }).menuItems
+    const labels = menuItems.flat().map((i) => i.label)
+    expect(labels).toContain('Publish screen')
+    expect(labels).toContain('Publish workspace')
+    expect(menuItems.flat().find((i) => i.label === 'Publish screen')?.disabled).toBe(false)
+  })
+
   it('asks for confirmation before removing the dashboard, and only removes it on confirm', async () => {
     const { addDashboard, dashboards } = useDashboards()
     // Seed a second screen so removeDashboard is allowed (last screen is protected).

@@ -127,7 +127,7 @@ async function removeActive() {
   selectedHarness.value = null
 }
 
-// ── Share to the marketplace ──
+// ── Publish to the marketplace ──
 // An agent ships as its DESCRIPTIVE harness (agentAssetPayload): model,
 // instructions, skills, which tool families it uses, cadence and the author's
 // notes. The author's cloud connections, their accumulated memory and their
@@ -487,7 +487,7 @@ const demoAgent = (() => {
               color="neutral"
               variant="ghost"
               size="xs"
-              :label="$t('common.share')"
+              :label="$t('common.publish')"
               :disabled="!canShare"
               @click="openShare"
             />
@@ -580,7 +580,7 @@ const demoAgent = (() => {
           </template>
         </UiModal>
 
-        <!-- Share this agent: the one dialog, with the harness summary as its
+        <!-- Publish this agent: the one dialog, with the harness summary as its
              subtitle. Agents have no feed card, so it lists in the marketplace. -->
         <MarketplaceShareAssetModal
           v-model:open="shareOpen"

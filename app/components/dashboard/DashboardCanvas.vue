@@ -26,6 +26,7 @@ const { t } = useI18n({ useScope: 'global' })
 
 const {
   dashboards,
+  activeWorkspace,
   updateWidget,
   removeWidget,
   removeDashboard,
@@ -54,6 +55,8 @@ const {
   endGesture,
   undo
 } = useDashboards()
+
+const shareHost = useShareHost()
 
 const toast = useToast()
 
@@ -746,6 +749,21 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       checked: trayVisible.value,
       kbds: kbdsFor('toggle-toolbar'),
       onSelect: () => toggleTray()
+    }
+  ],
+  [
+    {
+      // Same ShareAssetModal the screen-tab / workspace-rail menus open.
+      label: t('widget.publishScreen'),
+      icon: 'i-lucide-share-2',
+      disabled: !props.dashboard.widgets.length,
+      onSelect: () => { void shareHost.shareLiveScreen(props.dashboard) }
+    },
+    {
+      label: t('widget.publishWorkspace'),
+      icon: 'i-lucide-share-2',
+      disabled: !activeWorkspace.value.dashboards.some((d) => d.widgets.length),
+      onSelect: () => { void shareHost.shareLiveWorkspace(activeWorkspace.value) }
     }
   ],
   [

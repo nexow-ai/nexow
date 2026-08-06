@@ -112,6 +112,8 @@
     "imageDropUploadError": "No se pudieron añadir una o más imágenes",
     "lockDashboard": "Bloquear panel",
     "unlockDashboard": "Desbloquear panel",
+    "publishScreen": "Publicar pantalla",
+    "publishWorkspace": "Publicar espacio",
     "cleanDashboard": "Limpiar panel",
     "cleanDashboardConfirm": "¿Limpiar panel?",
     "cleanDashboardDescription": "Esto elimina los {count} widget(s) de «{name}». Esta acción no se puede deshacer.",

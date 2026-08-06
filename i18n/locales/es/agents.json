@@ -176,7 +176,7 @@
     "share": {
       "tooltip": "Publica este agente en el marketplace — gratis o con precio en USDC",
       "summary": "{harnesses} de {total} arneses · {tools} familias de herramientas",
-      "nothing": "Dale instrucciones a este agente o activa un arnés antes de compartirlo"
+      "nothing": "Dale instrucciones a este agente o activa un arnés antes de publicarlo"
     }
   }
 }
