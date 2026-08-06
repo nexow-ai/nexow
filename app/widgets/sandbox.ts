@@ -88,6 +88,18 @@ export interface RenderCtx {
    *  renders broken — always wrap an external image URL through this before using
    *  it as a src. Synchronous: it just builds a URL, no network round trip here. */
   image: (url: string) => string
+  /** Build a safe, CSP-allowed URL for an external VIDEO file, so a widget can mount
+   *  its OWN `<video>` (custom player, frame-synced overlay, canvas frame analysis)
+   *  instead of the host-rendered `ctx.embed.media()` overlay. A raw
+   *  `<video src="https://some-external-host/...">` is BLOCKED by the sandbox CSP
+   *  (there is no media-src allowance for arbitrary hosts) and never plays — always
+   *  wrap an external video URL through this first. Synchronous: it just builds a
+   *  URL: `<video>` does the actual fetching/buffering/range-requests itself once
+   *  given the src, same as any normal video load. Supports Range requests, so
+   *  scrubbing works. The response is CORS-open, so `ctx2d.drawImage(videoEl, ...)`
+   *  + `getImageData()` work without a tainted-canvas error — set
+   *  `video.crossOrigin = 'anonymous'` before setting `src` to read pixels. */
+  video: (url: string) => string
   /** The person currently viewing/running THIS widget — not necessarily its
    *  author. For a published widget someone else installed, this is that
    *  installer's identity. null when nobody is signed in (a public preview on a
@@ -143,7 +155,14 @@ export function hash(s: string): string {
 // v4: CSP resource directives narrowed from wildcard https to ASSET_ORIGINS.
 // v5: added ctx.image()/ctx.user, and the app's own origin to img-src for the
 // image proxy behind ctx.image().
-export const SANDBOX_VERSION = 'sandbox-v5'
+// v6: added ctx.video() and a media-src directive (previously absent entirely, so
+// <video> always fell back to default-src 'none') allowing the same origins as
+// img-src, for the video proxy behind ctx.video().
+// v7: forward 'securitypolicyviolation' events to the Logs tab — a blocked resource
+// (raw external img/video src, disallowed import(), a direct fetch()) previously
+// failed with nothing to see there, since it isn't a thrown 'error' or
+// 'unhandledrejection'.
+export const SANDBOX_VERSION = 'sandbox-v7'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -205,8 +224,10 @@ const ASSET_ORIGINS = [
   'https://fonts.gstatic.com'
 ].join(' ')
 
-/** The CSP, with optional extra img-src origins (leading-space separated). */
-function sandboxCsp(extraImgOrigins = ''): string {
+/** The CSP, with optional extra origins (leading-space separated) applied to BOTH
+ *  img-src and media-src — see sandboxSrcdoc, which is the only real caller and
+ *  supplies the app's own origin(s) so ctx.image()/ctx.video() actually load. */
+function sandboxCsp(extraOrigins = ''): string {
   return [
     "default-src 'none'",
     // 'unsafe-inline'/'unsafe-eval' stay: the widget module IS injected inline, and charting
@@ -219,7 +240,11 @@ function sandboxCsp(extraImgOrigins = ''): string {
     // The one exception is the app's OWN storage origin (see sandboxSrcdoc): dropped-image
     // widgets render the file the user just uploaded there, and an image request to our own
     // infrastructure is not an exfiltration channel — nothing an attacker controls can read it.
-    `img-src data: blob: ${ASSET_ORIGINS}${extraImgOrigins}`,
+    `img-src data: blob: ${ASSET_ORIGINS}${extraOrigins}`,
+    // Same reasoning as img-src, for <video>/<audio> src loads. Absent entirely before this,
+    // which is why ctx.video() couldn't exist yet: a <video src> fell back to default-src
+    // 'none' and never played, no matter the host.
+    `media-src data: blob: ${ASSET_ORIGINS}${extraOrigins}`,
     `font-src data: ${ASSET_ORIGINS}`,
     // Still 'none': widget code has no network of its own. Data comes through ctx (postMessage,
     // which CSP does not govern), and arbitrary endpoints through ctx.data.http() on the host.
@@ -255,6 +280,24 @@ function sendLog(level, args){ try { parent.postMessage({ __nexow:true, type:'lo
 });
 window.addEventListener('error', (e) => { sendLog('error', [e.message + (e.filename ? ' (' + e.filename + ':' + e.lineno + ')' : '')]); });
 window.addEventListener('unhandledrejection', (e) => { sendLog('error', ['Unhandled rejection: ' + fmt(e.reason)]); });
+// A blocked resource (a raw external <img>/<video> src, a disallowed import() host, a
+// direct fetch()) is a BROWSER-level CSP violation, not a thrown error — 'error' and
+// 'unhandledrejection' above never see it, so it used to be completely invisible: the
+// widget just rendered broken with nothing in the Logs tab to explain why. This
+// forwards every violation as a log entry, with a one-line hint at the ctx capability
+// that actually works for that directive.
+var CSP_HINTS = {
+  'img-src': ' — wrap an external image URL with ctx.image(url)',
+  'media-src': ' — wrap an external video/audio URL with ctx.video(url)',
+  'connect-src': ' — widgets have no network of their own; use ctx.data.http({ url }) or a connected venue',
+  'script-src': ' — only import() from an allowed CDN is supported (esm.sh, cdn.jsdelivr.net, unpkg.com, cdn.skypack.dev, ga.jspm.io, esm.run)',
+  'font-src': ' — only data: URLs or fonts.gstatic.com are allowed'
+};
+window.addEventListener('securitypolicyviolation', (e) => {
+  var directive = e.effectiveDirective || e.violatedDirective || '';
+  var hint = CSP_HINTS[directive] || '';
+  sendLog('error', ['Blocked by the sandbox security policy (' + directive + '): ' + (e.blockedURI || 'inline') + hint]);
+});
 function request(method, params){
   return new Promise((resolve, reject) => {
     const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
@@ -404,6 +447,7 @@ function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (
 // boot() rather than being re-threaded through it every time.
 let appOrigin = '';
 function ctxImage(url){ return appOrigin + '/api/connections/image?u=' + encodeURIComponent(url == null ? '' : String(url)); }
+function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeURIComponent(url == null ? '' : String(url)); }
 function hasWidgetExport(body){ return /export\\s+(?:async\\s+)?function\\s+render\\b|export\\s+(?:const|let|var)\\s+render\\b|export\\s*\\{[^}]*\\brender\\b[^}]*\\}/.test(body); }
 function hasLinkExport(body){ return /export\\s+(?:async\\s+)?function\\s+connect\\b|export\\s+(?:const|let|var)\\s+connect\\b|export\\s*\\{[^}]*\\bconnect\\b[^}]*\\}/.test(body); }
 function hasRunnableExport(body, mode){ return mode === 'link' ? hasLinkExport(body) : hasWidgetExport(body); }
@@ -455,7 +499,7 @@ async function boot(code, theme, mode, state, user){
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
       const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, user: (user && typeof user === 'object') ? user : null, usage };
+      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, user: (user && typeof user === 'object') ? user : null, usage };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
@@ -498,12 +542,14 @@ parent.postMessage({ __nexow:true, type:'ready' }, '*');
 let _appSrcdoc: string | null = null
 
 /**
- * The sandbox document with the app's own origin(s) allowed in img-src:
+ * The sandbox document with the app's own origin(s) allowed in BOTH img-src and
+ * media-src:
  * - the Supabase storage origin, so a dropped-image widget (imageWidgetCode) can
  *   display the file it just uploaded there;
- * - the app's own origin, so ctx.image(url) — which routes an external image
- *   through /api/connections/image on THIS origin — actually loads. window is
- *   guarded because this module is also imported by unit tests with no DOM.
+ * - the app's own origin, so ctx.image(url)/ctx.video(url) — which route through
+ *   /api/connections/image and /api/connections/video on THIS origin — actually
+ *   load. window is guarded because this module is also imported by unit tests
+ *   with no DOM.
  * Falls back to the static SANDBOX_SRCDOC when neither is reachable.
  */
 export function sandboxSrcdoc(): string {

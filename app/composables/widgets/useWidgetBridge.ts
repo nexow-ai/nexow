@@ -478,8 +478,8 @@ export function useWidgetBridge(opts: {
           state,
           user: currentWidgetUser(),
           // Absolute origin the iframe (opaque origin, no allow-same-origin) needs
-          // to build a same-origin proxy URL for ctx.image() — a relative path
-          // cannot resolve inside the sandboxed srcdoc document.
+          // to build a same-origin proxy URL for ctx.image()/ctx.video() — a
+          // relative path cannot resolve inside the sandboxed srcdoc document.
           appOrigin: import.meta.client ? window.location.origin : ''
         }))
     },

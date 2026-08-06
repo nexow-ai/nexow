@@ -5,7 +5,7 @@
 
 import type { ProviderSpec } from '../connections/contract'
 // Pure, DOM-free helper (this module must stay importable by the Nitro route).
-import { detectDirectNetworkCalls, detectRawExternalImageSrc } from '../connections/scanWidgetCode'
+import { detectDirectNetworkCalls, detectRawExternalImageSrc, detectRawExternalVideoSrc } from '../connections/scanWidgetCode'
 
 // ---------------------------------------------------------------------------
 // The instructions the model must follow. Kept as a plain string so the server
@@ -34,7 +34,16 @@ EXECUTION ENVIRONMENT
     * a connected venue -> ctx.data.history / subscribe / account / positions / query / feed / search / optionsChain / economy / venueGet
     * any other public HTTP API -> ctx.data.http({ url }) (see below). This is the ONLY way to reach an arbitrary endpoint.
     * an external IMAGE you want to display -> ctx.image(url) (see below). A raw \`<img src="https://...">\` pointing at an external host is ALSO CSP-blocked (img-src has its own short allowlist) and renders broken — ctx.image(url) is the ONLY way to show one.
+    * an external VIDEO you want to mount your own <video> for (custom player, frame reads) -> ctx.video(url) (see VIDEO below). A raw \`<video src="https://...">\` pointing at an external host is CSP-blocked the same way and never plays.
   (CDN \`import()\` still works — module loading is governed by script-src, not connect-src.)
+
+CHART LIBRARIES
+- Any charting library can be pulled in via CDN import (see EXECUTION ENVIRONMENT above) — pick by what you're actually showing, not habit:
+    * OHLC / candlestick / financial time series -> lightweight-charts, e.g. \`await import('https://esm.sh/lightweight-charts@4')\` — the default for price data.
+    * Simple line / bar / pie / doughnut / radar -> Chart.js, e.g. \`await import('https://esm.sh/chart.js@4/auto')\`.
+    * Dense or complex dashboards (heatmaps, treemaps, sankey, gauges, many series at once) -> ECharts, e.g. \`await import('https://esm.sh/echarts@5')\`.
+    * Fully custom / bespoke visualizations -> D3, e.g. \`await import('https://esm.sh/d3@7')\`.
+- ONE rule covers every library: the library renders; ctx fetches — never the reverse. Build the chart from data you already have from ctx.data.*/ctx.data.http() and pass it in directly (e.g. \`chart.setOption({ series: [{ data: rows }] })\`). NEVER let a charting library make its own network request for you — ECharts' \`registerMap()\`/built-in GeoJSON loading, Plotly's convenience CDN fetches, and similar "fetch this asset for me" library features all fail SILENTLY under this sandbox's \`connect-src 'none'\`, exactly like a raw \`fetch()\` would (see EXECUTION ENVIRONMENT). If a chart needs a reference asset (e.g. a country-boundary GeoJSON for a choropleth), fetch it yourself with ctx.data.http() and hand the already-parsed result to the library's config.
 
 THE ctx OBJECT (the only capabilities you have)
 - ctx.mount: an HTMLElement to render into. It has a definite size; build your UI inside it. Make charts fill it and stay responsive.
@@ -72,6 +81,7 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.on(topic, handler) -> unsubscribe: react to an event delivered from a linked widget. Register in render(), unsubscribe in ctx.onCleanup.
 - ctx.onCleanup(fn): register teardown (remove listeners, dispose charts, clear timers). It runs before re-render and on unmount. ALWAYS clean up subscriptions, charts, and intervals.
 - ctx.image(url) -> string: turns an external image URL into a safe, CSP-allowed src you can drop straight into \`<img src="...">\`, a CSS \`background-image\`, or \`new Image().src\`. Synchronous — it just builds a URL, no await needed. Whenever the user asks for a photo, avatar, illustration, or any image from outside the app, ALWAYS wrap the URL with this before using it as a src; a raw external URL renders broken (see EXECUTION ENVIRONMENT above).
+- ctx.video(url) -> string: turns an external VIDEO file URL into a safe, CSP-allowed src for a \`<video>\` element YOU mount and control. Synchronous, same as ctx.image — the \`<video>\` element itself does the actual fetching/buffering/scrubbing once given the src. Use this ONLY when you need a custom player, a frame-synced overlay, or canvas-based frame analysis; for "just play/show this video" use ctx.embed.media() instead (see EMBEDDED MEDIA below), which is simpler and needs no DOM of your own. If you read pixels from the video (\`ctx2d.drawImage(videoEl, ...)\` + \`getImageData()\`), set \`videoEl.crossOrigin = 'anonymous'\` BEFORE setting \`src\`, or the read will throw a tainted-canvas error. Supports MP4/WebM/Ogg; do not use it for HLS/DASH (\`.m3u8\`) playlists — those are not supported.
 - ctx.user: \`{ id, username, name, avatarUrl } | null\` — the person currently viewing/running THIS widget right now. For a published widget someone else installed from the marketplace, this is THAT installer's identity, not the widget's original author. It is \`null\` whenever nobody is signed in (this same runtime also renders public, signed-out-reachable previews, e.g. on a community feed or profile page) — ALWAYS guard for null, e.g. \`ctx.user?.name ?? 'there'\`. Use it to personalize a greeting ("Hi, \${ctx.user?.name ?? 'there'}!") or to attribute a player's own entry when building a leaderboard (see ctx.usage below).
 - ctx.usage.record(data) -> Promise<boolean>  // Persist a small, JSON-safe object (e.g. \`{ score, level }\`) describing what THIS viewer just did in this widget, attributed to their account. ONLY reach for this when the request is genuinely about tracking scores/progress/rankings ACROSS players — a quiz, a game, a leaderboard. Most widgets should never call it. It resolves \`false\` (never rejects) when it did not apply — nobody signed in, or this widget has never been published to the marketplace — treat that as a normal "no leaderboard yet" state, not an error. This is DIFFERENT from ctx.store: ctx.store is private to the current viewer and never shared; ctx.usage.record is the one channel that makes a viewer's data visible to OTHER players of the same published widget.
 - ctx.usage.list({ limit }) -> Promise<{ userId, username, name, avatarUrl, data, updatedAt }[]>  // Every entry every player has recorded for this published widget — what you sort/rank client-side to render a leaderboard. Resolves \`[]\` for a private/unpublished widget. Link a row's name to their profile with an href of \`/\${username}\` (skip the link when username is null).
@@ -91,6 +101,13 @@ EMBEDDED MEDIA
 - Do NOT build your own external \`<iframe>\`, \`<video>\`, placeholder, screenshot, summary, or link-only replica for a requested website embed. The host owns trusted embeds, validates the URL, and avoids punching holes in the sandbox CSP.
 - For Forex Factory Calendar or any external calendar/dashboard website, use \`ctx.embed.web\`. Never render a black placeholder that says "Embedded ... calendar" with only an "Open original" link.
 - Keep your own DOM minimal for embed widgets: render a small loading/error label in \`ctx.mount\`, call the right \`ctx.embed.*\` method, and catch rejection to display the host error message as-is. You may include a simple "Open original" link for the original URL, but do not hard-code or explain a fixed platform whitelist in the widget UI. Call \`ctx.embed.clear()\` only when the user explicitly removes/switches away from the embed.
+
+VIDEO (your own <video> element)
+- Reach for ctx.video(url) ONLY when the request genuinely needs code-level access to the video — a custom player skin, playback synced to other UI, or reading frames onto a canvas (video analysis, a color-sampling effect, a custom thumbnail). For a plain "show/play/embed this video" request, use ctx.embed.media() instead (see EMBEDDED MEDIA above) — it is simpler and the host owns the player.
+- Build it like any other element: \`const v = document.createElement('video'); v.crossOrigin = 'anonymous'; v.controls = true; v.src = ctx.video(theUrl); ctx.mount.appendChild(v);\`. Set \`crossOrigin\` BEFORE \`src\`, always — even if you are not reading pixels today, it costs nothing and means a later canvas read will not silently break.
+- To read frames: \`const c = document.createElement('canvas'); const g = c.getContext('2d'); g.drawImage(v, 0, 0, c.width, c.height); const frame = g.getImageData(0, 0, c.width, c.height);\` — this only works because ctx.video()'s response is CORS-open AND \`crossOrigin\` was set; skipping either throws a tainted-canvas SecurityError.
+- Supports MP4/WebM/Ogg with Range requests (so scrubbing/seeking works normally). Does NOT support HLS/DASH (\`.m3u8\`/\`.mpd\`) adaptive streams — if the user's URL is one of those, tell them in the UI rather than silently failing.
+- Clean up in ctx.onCleanup: pause the video and clear its src (\`v.pause(); v.removeAttribute('src'); v.load();\`) so it stops buffering after the widget unmounts.
 
 DATABASE VENUES (SQL)
 - A card whose \`can\` line lists \`query (SQL)\` (e.g. clickhouse) is a DATABASE, not a market feed. It has no symbols, intervals, history() or subscribe() — read from it ONLY with ctx.data.query({ sql, provider: '<id>' }), passing the venue id explicitly.
@@ -589,6 +606,16 @@ export function lintWidgetCode(code: string, providers?: GenProvider[]): string[
       'The code assigns an external image URL directly to a `src` (e.g. `<img src="https://...">` or `el.src = \'https://...\'`), '
       + 'which cannot work: the sandbox\'s img-src CSP only allows a short list of module-CDN hosts. '
       + 'Wrap the URL with ctx.image(url) instead, e.g. `<img src="${ctx.image(theUrl)}">` or `el.src = ctx.image(theUrl)`.'
+    )
+  }
+  // Same class of silent failure, for video: the model reaches for a plain
+  // <video src="https://..."> (nothing told it not to), the sandbox's media-src
+  // allowlist blocks it, and the video never plays with no console error to notice.
+  if (detectRawExternalVideoSrc(code)) {
+    issues.push(
+      'The code assigns an external video URL directly to a `<video>`/`<source>` `src` (or a `videoEl.src = \'https://...\'` assignment), '
+      + 'which cannot work: the sandbox\'s media-src CSP only allows a short list of module-CDN hosts. '
+      + 'Wrap the URL with ctx.video(url) instead, e.g. `<video src="${ctx.video(theUrl)}">` or `videoEl.src = ctx.video(theUrl)`.'
     )
   }
   if (providers?.length) {

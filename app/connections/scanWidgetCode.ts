@@ -32,12 +32,14 @@ const MODULE_CDN_HOSTS = new Set([
 // is deliberately excluded — that's a module load, covered by MODULE_CDN_HOSTS.
 const NETWORK_PRIMITIVE = /\b(?:fetch|WebSocket|EventSource|XMLHttpRequest)\s*\(/
 
-// Hosts already allowed in the sandbox's img-src (see ASSET_ORIGINS in
-// app/widgets/sandbox.ts) — an <img> pointing straight at one of these actually
-// loads, so flagging it would be a false positive. Not imported from sandbox.ts
-// (that module is DOM-adjacent, this one stays pure): keep in sync by hand if the
-// CSP allowlist changes.
-const IMG_ALLOWED_HOSTS = new Set([
+// Hosts already allowed in the sandbox's img-src AND media-src (see ASSET_ORIGINS
+// in app/widgets/sandbox.ts — both directives share the same CDN allowlist) — an
+// <img> or <video> pointing straight at one of these actually loads, so flagging it
+// would be a false positive. Not imported from sandbox.ts (that module is
+// DOM-adjacent, this one stays pure): keep in sync by hand if the CSP allowlist
+// changes. Used by both the image and video raw-src detectors below, so the two
+// can't drift apart the way two independently-authored lists eventually would.
+const ASSET_ALLOWED_HOSTS = new Set([
   'esm.sh',
   'cdn.jsdelivr.net',
   'unpkg.com',
@@ -50,9 +52,16 @@ const IMG_ALLOWED_HOSTS = new Set([
 
 // A literal external URL assigned straight to a `src` — `<img src="https://...">`
 // or `el.src = 'https://...'`. Deliberately misses a DYNAMIC source (a template
-// expression, a variable, a ctx.image(...) call): those are either already safe
-// or unknowable statically, so only the guaranteed-broken literal case is flagged.
+// expression, a variable, a ctx.image(...)/ctx.video(...) call): those are either
+// already safe or unknowable statically, so only the guaranteed-broken literal
+// case is flagged.
 const RAW_IMAGE_SRC_RE = /(?:\bsrc\s*=\s*|\.src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/g
+
+// Same shape as RAW_IMAGE_SRC_RE, scoped to a <video>/<source> tag's src attribute
+// or a videoEl.src assignment — `.src =` alone can't tell an <img> from a <video>
+// apart, so this only catches the tag-attribute form plus the common `video`/
+// `player`-named variable convention for the property-assignment form.
+const RAW_VIDEO_SRC_RE = /(?:<(?:video|source)\b[^>]*\bsrc\s*=\s*|\b\w*(?:video|player)\w*\s*\.\s*src\s*=\s*)["'`](https?:\/\/([\w.-]+)[^"'`]*)["'`]/gi
 
 /** Each direct network primitive the code uses, named for a diagnostic.
  *
@@ -82,7 +91,23 @@ export function detectRawExternalImageSrc(code: string): boolean {
   let m: RegExpExecArray | null
   while ((m = RAW_IMAGE_SRC_RE.exec(code))) {
     const host = m[2]!.toLowerCase()
-    if (!IMG_ALLOWED_HOSTS.has(host)) return true
+    if (!ASSET_ALLOWED_HOSTS.has(host)) return true
+  }
+  return false
+}
+
+/** True when the code assigns a literal external video URL straight to a `<video>`/
+ *  `<source>` src — this CANNOT work: the sandbox's media-src allowlist is the same
+ *  short CDN list as img-src, so the load is silently CSP-blocked and the video
+ *  never plays. Feeds lintWidgetCode, which points the fix at ctx.video(url) (see
+ *  app/widgets/sandbox.ts). */
+export function detectRawExternalVideoSrc(code: string): boolean {
+  if (!code) return false
+  RAW_VIDEO_SRC_RE.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = RAW_VIDEO_SRC_RE.exec(code))) {
+    const host = m[2]!.toLowerCase()
+    if (!ASSET_ALLOWED_HOSTS.has(host)) return true
   }
   return false
 }

@@ -37,6 +37,22 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.usage.list')
   })
 
+  it('documents ctx.video, when to prefer it over ctx.embed.media, and the crossOrigin requirement', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.video(url)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain("crossOrigin = 'anonymous'")
+    expect(WIDGET_CONTRACT_PROMPT).toContain('tainted-canvas')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('HLS/DASH')
+  })
+
+  it('recommends a charting library per chart type and forbids library-owned network calls', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('lightweight-charts')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/chart.js')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/echarts')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/d3')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('the library renders; ctx fetches')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('registerMap()')
+  })
+
   it('builds deterministic host-side web embeds for explicit web page requests', () => {
     const req = simpleWebEmbedRequest('create a Forex Factory Calendar widget')
     expect(req).toEqual({
@@ -249,6 +265,16 @@ describe('lintWidgetCode', () => {
   it('does not flag an image src already routed through ctx.image()', () => {
     const issues = lintWidgetCode(r('img.src = ctx.image(url)'), providers)
     expect(issues.some((i) => i.includes('ctx.image'))).toBe(false)
+  })
+
+  it('flags a raw external video src and points the fix at ctx.video()', () => {
+    const issues = lintWidgetCode(r('videoEl.src = "https://cdn.example.com/clip.mp4"'), providers)
+    expect(issues.some((i) => i.includes('ctx.video'))).toBe(true)
+  })
+
+  it('does not flag a video src already routed through ctx.video()', () => {
+    const issues = lintWidgetCode(r('videoEl.src = ctx.video(url)'), providers)
+    expect(issues.some((i) => i.includes('ctx.video'))).toBe(false)
   })
 })
 

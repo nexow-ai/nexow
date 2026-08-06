@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest'
 import {
   detectDirectNetworkCalls,
   detectRawExternalImageSrc,
+  detectRawExternalVideoSrc,
   detectsUsageRecording,
   scanWidgetCode
 } from '~/connections/scanWidgetCode'
@@ -71,6 +72,36 @@ describe('detectRawExternalImageSrc', () => {
 
   it('is false for empty code', () => {
     expect(detectRawExternalImageSrc('')).toBe(false)
+  })
+})
+
+describe('detectRawExternalVideoSrc', () => {
+  it('flags a literal external URL in a <video>/<source> src attribute', () => {
+    expect(detectRawExternalVideoSrc('el.innerHTML = \'<video src="https://cdn.example.com/clip.mp4">\'')).toBe(true)
+    expect(detectRawExternalVideoSrc('el.innerHTML = \'<source src="https://cdn.example.com/clip.webm">\'')).toBe(true)
+  })
+
+  it('flags a literal external URL assigned to a video/player-named .src', () => {
+    expect(detectRawExternalVideoSrc("videoEl.src = 'https://cdn.example.com/clip.mp4'")).toBe(true)
+    expect(detectRawExternalVideoSrc("player.src = 'https://cdn.example.com/clip.mp4'")).toBe(true)
+  })
+
+  it('does not flag ctx.video(url) usage', () => {
+    expect(detectRawExternalVideoSrc('videoEl.src = ctx.video(url)')).toBe(false)
+    expect(detectRawExternalVideoSrc('el.innerHTML = `<video src="${ctx.video(url)}">`')).toBe(false)
+  })
+
+  it('does not flag an unrelated .src assignment (e.g. an <img>)', () => {
+    expect(detectRawExternalVideoSrc("img.src = 'https://photos.example.com/cat.jpg'")).toBe(false)
+  })
+
+  it('does not flag data:/blob: URLs or a host already allowed in media-src', () => {
+    expect(detectRawExternalVideoSrc('videoEl.src = "data:video/mp4;base64,AAAA"')).toBe(false)
+    expect(detectRawExternalVideoSrc('el.innerHTML = \'<video src="https://esm.sh/x.mp4">\'')).toBe(false)
+  })
+
+  it('is false for empty code', () => {
+    expect(detectRawExternalVideoSrc('')).toBe(false)
   })
 })
 

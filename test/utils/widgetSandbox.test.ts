@@ -83,6 +83,19 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('image: ctxImage')
   })
 
+  it('wires ctx.video() to the same-origin video proxy, seeded from the init appOrigin', () => {
+    expect(SANDBOX_SRCDOC).toContain("function ctxVideo(url){ return appOrigin + '/api/connections/video?u='")
+    expect(SANDBOX_SRCDOC).toContain('video: ctxVideo')
+  })
+
+  it('allows media-src in the sandbox CSP, using the same origins as img-src', () => {
+    const cspMatch = SANDBOX_SRCDOC.match(/content="([^"]*)"/)
+    expect(cspMatch).not.toBeNull()
+    const csp = cspMatch![1]!
+    expect(csp).toContain('media-src')
+    expect(csp).toContain('esm.sh')
+  })
+
   it('wires ctx.user from the init message, defaulting to null', () => {
     expect(SANDBOX_SRCDOC).toContain("user: (user && typeof user === 'object') ? user : null")
   })
@@ -92,6 +105,14 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("record: (data) => usageRequest('record', data)")
     expect(SANDBOX_SRCDOC).toContain("list: (opts) => usageRequest('list', opts || {})")
     expect(SANDBOX_SRCDOC).toContain("m.type === 'usage:response'")
+  })
+
+  it('forwards CSP violations (a blocked resource load) to the Logs tab with a ctx hint', () => {
+    expect(SANDBOX_SRCDOC).toContain("addEventListener('securitypolicyviolation'")
+    expect(SANDBOX_SRCDOC).toContain('CSP_HINTS')
+    expect(SANDBOX_SRCDOC).toContain('ctx.image(url)')
+    expect(SANDBOX_SRCDOC).toContain('ctx.video(url)')
+    expect(SANDBOX_SRCDOC).toContain('Blocked by the sandbox security policy')
   })
 
   it('cleans accidental prose or fenced output before importing widget code', () => {
