@@ -1,5 +1,5 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Account / Community / Marketplace / Copilot | Widgets / Bots / Agents | Connectors /
+// (Widgets / Bots / Agents / Copilot | Account / Community / Marketplace | Connectors /
 // Themes / Settings). Each button can be hidden/shown from the panel strip's right-click menu; open/close state lives in
 // the individual panel composables, while this owns only the button catalogue +
 // per-button visibility.
@@ -21,14 +21,6 @@ export interface PanelActionDef {
 // Order here is the order the buttons appear in the strip, the show/hide menu, and
 // the side-panel stack (left → right when several are open).
 export const PANEL_ACTIONS: PanelActionDef[] = [
-  { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
-  { id: 'community', labelKey: 'community', icon: COMMUNITY_ICON },
-  // Marketplace: the browsable catalogue of community-published widgets (used to
-  // be a tab of the widgets panel). Sits next to Community — one panel for the
-  // social feed, one for the things people share.
-  { id: 'marketplace', labelKey: 'marketplace', icon: 'i-lucide-store' },
-  // Copilot: the AI chat assistant (currently a "Coming soon" mock).
-  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
   // Bots sits right after Library. Signed-out users see the sign-in pitch inside
   // the panel (same as Account → Profile).
@@ -36,6 +28,14 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   // Agents: richer AI entities carrying a harness (memory/skills/model/…), shown as
   // a radial. Local-first config for now; the Cloudflare Worker runtime is deferred.
   { id: 'agents', labelKey: 'agents', icon: AGENTS_ICON },
+  // Copilot: the AI chat assistant (currently a "Coming soon" mock).
+  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
+  { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user' },
+  { id: 'community', labelKey: 'community', icon: COMMUNITY_ICON },
+  // Marketplace: the browsable catalogue of community-published widgets (used to
+  // be a tab of the widgets panel). Sits next to Community — one panel for the
+  // social feed, one for the things people share.
+  { id: 'marketplace', labelKey: 'marketplace', icon: 'i-lucide-store' },
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
   // Themes: user-created appearance themes (colors, fonts, radius, density, etc.)
   // that can be published to and installed from the community marketplace.
@@ -45,8 +45,8 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
 
 /** Panel ids in each header group, in strip order. */
 export const PANEL_GROUPS: string[][] = [
-  ['account', 'community', 'marketplace', 'copilot'],
-  ['library', 'bots', 'agents'],
+  ['library', 'bots', 'agents', 'copilot'],
+  ['account', 'community', 'marketplace'],
   ['connectors', 'themes', 'settings']
 ]
 
