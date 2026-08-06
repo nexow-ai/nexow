@@ -2,10 +2,12 @@
 //
 // useChatRooms: Community Chat's "my rooms" list singleton behind the Chat
 // tab and its header unread badge. Modeled on useDmGroups.test.ts, with the
-// two pieces that have no DM-group analog: the Main room (always present,
-// pinned first, never unread — it has no membership row/read cursor at all)
-// and a directory-adjacent join/leave/delete surface dm_groups never needed
-// since a DM group is closed at creation.
+// pieces that have no DM-group analog: the Main room (always present, pinned
+// first, never unread — it has no membership row/read cursor at all), a
+// directory-adjacent join/leave/delete surface dm_groups never needed since a
+// DM group is closed at creation, and the batched online-count lookup
+// (roomPresence.ts) that keeps a card list from opening one presence channel
+// per card.
 //
 // Node environment: no DOM, no mount — mockNuxtImport still swaps the Nuxt
 // auto-imports without paying for a Nuxt boot.
@@ -21,12 +23,18 @@ interface RoomRow {
   description: string | null
   creator_id: string | null
   member_count: number
+  cover_url: string | null
+  cover_kind: string | null
+  message_count: number
+  asset_count: number
+  created_at: string
   last_message_at: string
   last_message_preview: string | null
   last_message_sender_id: string | null
 }
 
 interface MemberRow { room_id: string, last_read_at: string | null }
+interface PresenceRow { room_id: string, last_active_at: string }
 
 type Handler = (payload: { new?: unknown }) => void
 
@@ -37,6 +45,7 @@ const { authMock } = vi.hoisted(() => ({
 const state = {
   roomRows: [] as RoomRow[],
   memberRows: [] as MemberRow[],
+  presenceRows: [] as PresenceRow[],
   selects: [] as string[],
   orFilters: [] as string[],
   updates: [] as Array<{ table: string, values: Record<string, unknown>, filters: Record<string, unknown> }>,
@@ -49,7 +58,7 @@ const state = {
   handlers: [] as Handler[]
 }
 
-function selectChain(table: string) {
+function roomOrMemberChain(table: string) {
   state.selects.push(table)
   const result = () => Promise.resolve({
     data: table === 'chat_room_members' ? state.memberRows : state.roomRows,
@@ -61,6 +70,17 @@ function selectChain(table: string) {
     order: () => links,
     limit: () => links,
     then: (...args: Parameters<Promise<unknown>['then']>) => result().then(...args)
+  }
+  return links
+}
+
+function presenceChain() {
+  const links: Record<string, unknown> = {
+    in: () => links,
+    gt: (_column: string, cutoff: string) => Promise.resolve({
+      data: state.presenceRows.filter((r) => r.last_active_at > cutoff),
+      error: null
+    })
   }
   return links
 }
@@ -96,7 +116,7 @@ const channelMock = {
 
 const client = {
   from: vi.fn((table: string) => ({
-    select: () => selectChain(table),
+    select: () => (table === 'chat_room_presence' ? presenceChain() : roomOrMemberChain(table)),
     update: (values: Record<string, unknown>) => updateChain(table, values),
     delete: () => deleteChain(table)
   })),
@@ -122,6 +142,11 @@ function room(over: Partial<RoomRow> = {}): RoomRow {
     description: null,
     creator_id: 'peer-a',
     member_count: 2,
+    cover_url: null,
+    cover_kind: null,
+    message_count: 0,
+    asset_count: 0,
+    created_at: '2026-07-01T00:00:00.000Z',
     last_message_at: '2026-07-30T12:00:00.000Z',
     last_message_preview: 'hello',
     last_message_sender_id: 'peer-a',
@@ -138,6 +163,7 @@ describe('useChatRooms', () => {
   beforeEach(async () => {
     state.roomRows = []
     state.memberRows = []
+    state.presenceRows = []
     authMock.userId.value = 'viewer-1'
     const store = useChatRooms()
     store.stopRealtime()
@@ -179,6 +205,24 @@ describe('useChatRooms', () => {
     expect(store.rooms.value.map((r) => r.id)).toEqual(['main-1', 'r-new', 'r-old'])
   })
 
+  it('carries cover/stat columns through, and counts online members from recent presence rows only', async () => {
+    state.roomRows = [room({ id: 'r1', cover_url: 'https://x.test/c.jpg', cover_kind: 'image', message_count: 12, asset_count: 3 })]
+    state.presenceRows = [
+      { room_id: 'r1', last_active_at: new Date().toISOString() }, // fresh
+      { room_id: 'r1', last_active_at: '2020-01-01T00:00:00.000Z' } // long stale, filtered by the gt() cutoff
+    ]
+
+    const store = useChatRooms()
+    await store.load()
+
+    const r1 = store.rooms.value.find((r) => r.id === 'r1')!
+    expect(r1.coverUrl).toBe('https://x.test/c.jpg')
+    expect(r1.coverKind).toBe('image')
+    expect(r1.messageCount).toBe(12)
+    expect(r1.assetCount).toBe(3)
+    expect(r1.onlineCount).toBe(1)
+  })
+
   it('unread: never for Main or your own last message, only for a peer message past your cursor', async () => {
     state.roomRows = [
       room({ id: 'main-1', kind: 'main', title: 'Main', creator_id: null, last_message_sender_id: 'peer-a' }),
@@ -218,6 +262,7 @@ describe('useChatRooms', () => {
     const cases: Array<[string, string]> = [
       ['not_a_friend', 'notAFriend'],
       ['too_many_members', 'tooManyMembers'],
+      ['invalid_cover', 'invalidCover'],
       ['invalid_kind', 'invalidKind'],
       ['rate_limited', 'rateLimited'],
       ['could not connect', 'failed']
@@ -232,7 +277,7 @@ describe('useChatRooms', () => {
     expect(await store.createRoom('public', 'Desk', '')).toEqual({ error: 'failed' })
   })
 
-  it('createRoom sends kind/title/description/members, then reloads so the new room shows', async () => {
+  it('createRoom sends kind/title/description/members/null-cover, then reloads so the new room shows', async () => {
     state.roomRows = [room({ id: 'room-new' })]
     const store = useChatRooms()
 
@@ -241,9 +286,28 @@ describe('useChatRooms', () => {
     expect(result).toEqual({ roomId: 'room-new' })
     expect(state.rpcCalls).toEqual([{
       fn: 'create_chat_room',
-      args: { p_kind: 'private', p_title: '  Desk  ', p_description: 'about', p_member_ids: ['peer-a'] }
+      args: {
+        p_kind: 'private',
+        p_title: '  Desk  ',
+        p_description: 'about',
+        p_member_ids: ['peer-a'],
+        p_cover_url: null,
+        p_cover_kind: null
+      }
     }])
     expect(store.rooms.value.map((r) => r.id)).toEqual(['room-new'])
+  })
+
+  it('createRoom forwards an already-uploaded cover to the RPC', async () => {
+    state.roomRows = [room({ id: 'room-cover' })]
+    const store = useChatRooms()
+
+    await store.createRoom('public', 'Desk', '', [], { url: 'https://x.test/cover.jpg', kind: 'image' })
+
+    expect(state.rpcCalls[0]!.args).toMatchObject({
+      p_cover_url: 'https://x.test/cover.jpg',
+      p_cover_kind: 'image'
+    })
   })
 
   it('joinRoom translates each raised rule and reloads on success', async () => {

@@ -411,4 +411,53 @@ describe('useChatRoomChat', () => {
     wrapper.unmount()
     expect(client.removeChannel).toHaveBeenCalledTimes(1)
   })
+
+  it('startHeartbeat pings touch_room_presence immediately, then every interval, until stopped', () => {
+    vi.useFakeTimers()
+    try {
+      mountChat('r-42')
+      api.startHeartbeat()
+      expect(state.rpcCalls).toEqual([{ fn: 'touch_room_presence', args: { p_room: 'r-42' } }])
+
+      vi.advanceTimersByTime(30_000)
+      expect(state.rpcCalls).toHaveLength(2)
+      vi.advanceTimersByTime(30_000)
+      expect(state.rpcCalls).toHaveLength(3)
+
+      api.stopHeartbeat()
+      vi.advanceTimersByTime(60_000)
+      expect(state.rpcCalls).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('startHeartbeat is idempotent — calling it twice does not double the interval', () => {
+    vi.useFakeTimers()
+    try {
+      mountChat('r-42')
+      api.startHeartbeat()
+      api.startHeartbeat()
+      expect(state.rpcCalls).toHaveLength(1)
+
+      vi.advanceTimersByTime(30_000)
+      expect(state.rpcCalls).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('unmounting stops the heartbeat alongside realtime', () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mountChat('r-42')
+      api.startHeartbeat()
+      wrapper.unmount()
+
+      vi.advanceTimersByTime(60_000)
+      expect(state.rpcCalls).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

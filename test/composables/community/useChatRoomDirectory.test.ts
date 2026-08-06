@@ -5,9 +5,11 @@
 // all, since it's closed at creation — so unlike the other Chat composable
 // tests this isn't modeled on a DM precedent. The load-bearing behaviors are
 // the pagination contract (a page one longer than PAGE_SIZE signals "more",
-// and that extra row must never leak into the rendered list) and the
-// membership cross-reference (a room the viewer already belongs to must read
-// isMember:true without a second round trip per row).
+// and that extra row must never leak into the rendered list), the membership
+// cross-reference (a room the viewer already belongs to must read
+// isMember:true without a second round trip per row), and the batched
+// online-count lookup (roomPresence.ts) that keeps a card list from opening
+// one presence channel per card.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
@@ -18,8 +20,15 @@ interface RoomRow {
   title: string
   description: string | null
   member_count: number
+  cover_url: string | null
+  cover_kind: string | null
+  message_count: number
+  asset_count: number
+  created_at: string
   last_message_at: string
 }
+
+interface PresenceRow { room_id: string, last_active_at: string }
 
 const { authMock } = vi.hoisted(() => ({
   authMock: { userId: { value: 'viewer-1' as string | null } }
@@ -28,7 +37,9 @@ const { authMock } = vi.hoisted(() => ({
 const state = {
   rooms: [] as RoomRow[],
   memberRoomIds: new Set<string>(),
-  membershipQueries: [] as string[][]
+  presenceRows: [] as PresenceRow[],
+  membershipQueries: [] as string[][],
+  presenceQueries: [] as string[][]
 }
 
 function roomChain() {
@@ -46,18 +57,42 @@ function roomChain() {
     ilike: (_column: string, pattern: string) => { q.titleLike = pattern; return links },
     order: () => links,
     range: (from: number, to: number) => { q.from = from; q.to = to; return links },
-    in: (_column: string, ids: string[]) => {
-      state.membershipQueries.push(ids)
-      const data = ids.filter((id) => state.memberRoomIds.has(id)).map((id) => ({ room_id: id }))
-      return Promise.resolve({ data, error: null })
-    },
     then: (...args: Parameters<Promise<unknown>['then']>) => result().then(...args)
   }
   return links
 }
 
+function membershipChain() {
+  const links: Record<string, unknown> = {
+    eq: () => links,
+    in: (_column: string, ids: string[]) => {
+      state.membershipQueries.push(ids)
+      const data = ids.filter((id) => state.memberRoomIds.has(id)).map((id) => ({ room_id: id }))
+      return Promise.resolve({ data, error: null })
+    }
+  }
+  return links
+}
+
+function presenceChain() {
+  const links: Record<string, unknown> = {
+    in: (_column: string, ids: string[]) => { state.presenceQueries.push(ids); return links },
+    gt: (_column: string, cutoff: string) => Promise.resolve({
+      data: state.presenceRows.filter((r) => r.last_active_at > cutoff),
+      error: null
+    })
+  }
+  return links
+}
+
 const client = {
-  from: vi.fn(() => ({ select: () => roomChain() }))
+  from: vi.fn((table: string) => ({
+    select: () => {
+      if (table === 'chat_room_members') return membershipChain()
+      if (table === 'chat_room_presence') return presenceChain()
+      return roomChain()
+    }
+  }))
 }
 
 mockNuxtImport('useSupabaseClient', () => () => client)
@@ -69,6 +104,11 @@ function room(over: Partial<RoomRow> = {}): RoomRow {
     title: 'Desk',
     description: null,
     member_count: 3,
+    cover_url: null,
+    cover_kind: null,
+    message_count: 0,
+    asset_count: 0,
+    created_at: '2026-07-01T00:00:00.000Z',
     last_message_at: '2026-07-30T12:00:00.000Z',
     ...over
   }
@@ -87,7 +127,9 @@ describe('useChatRoomDirectory', () => {
   beforeEach(() => {
     state.rooms = []
     state.memberRoomIds = new Set()
+    state.presenceRows = []
     state.membershipQueries = []
+    state.presenceQueries = []
     authMock.userId.value = 'viewer-1'
     vi.clearAllMocks()
   })
@@ -179,5 +221,26 @@ describe('useChatRoomDirectory', () => {
 
     expect(dir.rooms.value.map((r) => r.id)).toEqual(['only-match'])
     expect(dir.hasMore.value).toBe(false)
+  })
+
+  it('carries cover/stat columns straight through, and counts online members from recent presence rows only', async () => {
+    state.rooms = [
+      room({ id: 'r-active', cover_url: 'https://x.test/c.jpg', cover_kind: 'image', message_count: 12, asset_count: 3 })
+    ]
+    state.presenceRows = [
+      { room_id: 'r-active', last_active_at: new Date().toISOString() }, // fresh
+      { room_id: 'r-active', last_active_at: '2020-01-01T00:00:00.000Z' } // long stale, filtered by the gt() cutoff
+    ]
+    const dir = useChatRoomDirectory()
+
+    await dir.search('')
+
+    const entry = dir.rooms.value[0]!
+    expect(entry.coverUrl).toBe('https://x.test/c.jpg')
+    expect(entry.coverKind).toBe('image')
+    expect(entry.messageCount).toBe(12)
+    expect(entry.assetCount).toBe(3)
+    expect(entry.onlineCount).toBe(1)
+    expect(state.presenceQueries).toHaveLength(1)
   })
 })
