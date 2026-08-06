@@ -547,7 +547,7 @@ html.dark .shiki span,
    curves rather than mitres at the tighter radius settings. */
 :root {
   /* Header height and workspace rail width — kept equal so the chrome corner reads square. */
-  --nexow-chrome-bar-size: 1.75rem;
+  --nexow-chrome-bar-size: 1.5rem;
   /* Shared inset: rail list left padding = header tab row top gap (items-end). */
   --nexow-chrome-inset: 1px;
   --nexow-chrome-radius: calc(var(--ui-radius) * 2);

@@ -59,8 +59,8 @@ describe('useToolbarPosition rail inset', () => {
 
   it('hugs the docked rail on the left edge', async () => {
     const api = await mountPos()
-    // barSize falls back to 28 until measured from root font-size.
-    expect(api.style.value.left).toBe('28px')
+    // barSize falls back to 24 until measured from root font-size.
+    expect(api.style.value.left).toBe('24px')
   })
 
   it('drops the left inset when the workspace rail is auto-hidden', async () => {
