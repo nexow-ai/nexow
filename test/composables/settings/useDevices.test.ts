@@ -10,10 +10,17 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useDevices } from '~/composables/settings/useDevices'
 import type { DeviceLoginRecord, DeviceRecord, DevicesResponse } from '~/devices/deviceContract'
 
-const { deviceKey } = vi.hoisted(() => ({ deviceKey: vi.fn<() => string | null>(() => 'this-device') }))
+const { deviceKey, onWake } = vi.hoisted(() => ({
+  deviceKey: vi.fn<() => string | null>(() => 'this-device'),
+  onWake: vi.fn<(cb: () => void) => () => void>(() => vi.fn())
+}))
 vi.mock('~/devices/deviceIdentity', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/devices/deviceIdentity')>()),
   deviceKey
+}))
+vi.mock('~/sync/wake', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/sync/wake')>()),
+  onWake
 }))
 
 type Handler = (payload: Record<string, unknown>) => void
@@ -74,7 +81,7 @@ const inertChannel = { on: () => inertChannel, subscribe: () => inertChannel }
 
 const client = {
   channel: vi.fn((topic: string, config?: unknown) => {
-    if (!topic.startsWith('devices:')) return inertChannel
+    if (!topic.startsWith('devices-rows:') && !topic.startsWith('devices-presence:')) return inertChannel
     const ch = makeChannel(topic, config)
     state.channels.push(ch)
     return ch
@@ -110,7 +117,9 @@ mockNuxtImport('useAuth', () => () => auth)
 const fetchMock = vi.fn(async (_url: string, _opts?: unknown): Promise<unknown> => ({}))
 vi.stubGlobal('$fetch', fetchMock)
 
-const live = () => state.channels.at(-1)!
+/** Row patches ride a unique-per-join topic; presence is the stable shared one. */
+const rows = () => state.channels.find((c) => c.topic.startsWith('devices-rows:'))!
+const presence = () => state.channels.find((c) => c.topic.startsWith('devices-presence:'))!
 
 function device(over: Partial<DeviceRecord> = {}): DeviceRecord {
   return {
@@ -441,23 +450,25 @@ describe('useDevices', () => {
   })
 
   describe('live', () => {
-    it('subscribes to both tables and announces this device', () => {
+    it('opens a row feed and a shared presence topic, and announces this device', () => {
       useDevices().startLive('u1')
 
-      expect(live().topic).toMatch(/^devices:u1:\d+$/)
-      expect(Object.keys(live().tables).sort()).toEqual(['user_devices', 'user_ip_blocks'])
+      // Unique-per-join row topic (gap recovery) + stable presence topic (cross-device).
+      expect(rows().topic).toMatch(/^devices-rows:u1:\d+$/)
+      expect(presence().topic).toBe('devices-presence:u1')
+      expect(Object.keys(rows().tables).sort()).toEqual(['user_devices', 'user_ip_blocks'])
       // Presence is keyed by DEVICE, so several tabs on one machine are one dot.
-      expect(live().config).toMatchObject({ config: { presence: { key: 'this-device' } } })
+      expect(presence().config).toMatchObject({ config: { presence: { key: 'this-device' } } })
 
-      live().statusCb!('SUBSCRIBED')
-      expect(live().tracked).toEqual([{ deviceKey: 'this-device' }])
+      presence().statusCb!('SUBSCRIBED')
+      expect(presence().tracked).toEqual([{ deviceKey: 'this-device' }])
     })
 
     // A failed join must not announce this device as present.
-    it('announces nothing until the channel actually joins', () => {
+    it('announces nothing until the presence channel actually joins', () => {
       useDevices().startLive('u1')
-      live().statusCb!('CHANNEL_ERROR')
-      expect(live().tracked).toEqual([])
+      presence().statusCb!('CHANNEL_ERROR')
+      expect(presence().tracked).toEqual([])
     })
 
     // A browser with no stable device key has nothing to announce; presence falls
@@ -466,21 +477,38 @@ describe('useDevices', () => {
       deviceKey.mockReturnValue(null)
       useDevices().startLive('u1')
 
-      expect(live().config).toMatchObject({ config: { presence: { key: expect.stringMatching(/^anon-\d+$/) } } })
-      live().statusCb!('SUBSCRIBED')
-      expect(live().tracked).toEqual([])
+      expect(presence().config).toMatchObject({ config: { presence: { key: expect.stringMatching(/^anon-\d+$/) } } })
+      presence().statusCb!('SUBSCRIBED')
+      expect(presence().tracked).toEqual([])
     })
 
     it('is idempotent for the same account and rebinds on a switch', () => {
       const d = useDevices()
       d.startLive('u1')
       d.startLive('u1')
-      expect(state.channels).toHaveLength(1)
-
-      const first = live().topic
-      d.startLive('u2')
+      // One row feed + one presence channel.
       expect(state.channels).toHaveLength(2)
-      expect(state.removed).toEqual([first])
+
+      const firstRows = rows().topic
+      const firstPresence = presence().topic
+      d.startLive('u2')
+      expect(state.channels).toHaveLength(4)
+      expect(state.removed).toEqual(expect.arrayContaining([firstRows, firstPresence]))
+    })
+
+    // Gap recovery: Realtime never replays what a dead socket missed, so every
+    // (re)SUBSCRIBE has to ask.
+    it('re-reads the ledger when the row channel (re)subscribes', async () => {
+      const d = useDevices()
+      d.startLive('u1')
+      fetchMock.mockClear()
+      fetchMock.mockResolvedValue(response({ devices: [device({ id: 'fresh' })] }))
+
+      rows().statusCb!('SUBSCRIBED')
+      await vi.waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith('/api/devices')
+        expect(d.devices.value.map((x) => x.id)).toEqual(['fresh'])
+      })
     })
 
     // This is the revoke channel: the device being signed out receives its own
@@ -491,7 +519,7 @@ describe('useDevices', () => {
       await d.load()
       d.startLive('u1')
 
-      live().tables.user_devices!({ eventType: 'UPDATE', new: deviceRow({ revoked_at: '2026-08-02T00:00:00.000Z', revoked_reason: 'user' }) })
+      rows().tables.user_devices!({ eventType: 'UPDATE', new: deviceRow({ revoked_at: '2026-08-02T00:00:00.000Z', revoked_reason: 'user' }) })
 
       expect(d.devices.value).toHaveLength(1)
       expect(d.devices.value[0]!.revokedAt).toBe('2026-08-02T00:00:00.000Z')
@@ -502,7 +530,7 @@ describe('useDevices', () => {
       const d = useDevices()
       d.startLive('u1')
 
-      live().tables.user_devices!({ eventType: 'INSERT', new: deviceRow() })
+      rows().tables.user_devices!({ eventType: 'INSERT', new: deviceRow() })
 
       expect(d.devices.value.map(x => x.id)).toEqual(['d9'])
       expect(d.devices.value[0]).toMatchObject({ deviceKey: 'realtime-device', platform: 'linux', browser: 'Firefox' })
@@ -512,7 +540,7 @@ describe('useDevices', () => {
       const d = useDevices()
       d.startLive('u1')
 
-      live().tables.user_devices!({ eventType: 'INSERT', new: deviceRow({ platform: null, device_type: null }) })
+      rows().tables.user_devices!({ eventType: 'INSERT', new: deviceRow({ platform: null, device_type: null }) })
 
       expect(d.devices.value[0]).toMatchObject({ platform: 'unknown', deviceType: 'unknown' })
     })
@@ -526,7 +554,7 @@ describe('useDevices', () => {
       await d.load()
       d.startLive('u1')
 
-      live().tables.user_devices!({ eventType: 'DELETE', old: { id: 'd1' } })
+      rows().tables.user_devices!({ eventType: 'DELETE', old: { id: 'd1' } })
 
       expect(d.devices.value).toEqual([])
       expect(d.logins.value).toEqual([])
@@ -536,38 +564,38 @@ describe('useDevices', () => {
       const d = useDevices()
       d.startLive('u1')
 
-      live().tables.user_ip_blocks!({
+      rows().tables.user_ip_blocks!({
         eventType: 'INSERT',
         new: { id: 'b1', ip: '3.3.3.3', note: 'bad', created_at: '2026-08-01T00:00:00.000Z' }
       })
       expect(d.blocks.value.map(b => b.id)).toEqual(['b1'])
 
-      live().tables.user_ip_blocks!({ eventType: 'DELETE', old: { id: 'b1' } })
+      rows().tables.user_ip_blocks!({ eventType: 'DELETE', old: { id: 'b1' } })
       expect(d.blocks.value).toEqual([])
     })
 
     it('collapses every tab of one device into a single online key', () => {
       const d = useDevices()
       d.startLive('u1')
-      live().presenceRows = {
+      presence().presenceRows = {
         'this-device': [{ deviceKey: 'this-device' }, { deviceKey: 'this-device' }],
         'other': [{ deviceKey: 'other-device' }],
         'anon': [{}]
       }
 
-      live().presence[0]!({})
+      presence().presence[0]!({})
 
       expect([...d.onlineKeys.value].sort()).toEqual(['other-device', 'this-device'])
     })
 
-    it('stopLive drops the channel and everyone’s green dot', () => {
+    it('stopLive drops both channels and everyone’s green dot', () => {
       const d = useDevices()
       d.startLive('u1')
       d.onlineKeys.value = new Set(['this-device'])
 
       d.stopLive()
 
-      expect(state.removed).toHaveLength(1)
+      expect(state.removed).toHaveLength(2)
       expect(d.onlineKeys.value.size).toBe(0)
     })
 
@@ -584,7 +612,7 @@ describe('useDevices', () => {
       expect(d.blocks.value).toEqual([])
       expect(d.loaded.value).toBe(false)
       expect(d.error.value).toBeNull()
-      expect(state.removed).toHaveLength(1)
+      expect(state.removed).toHaveLength(2)
     })
   })
 

@@ -15,6 +15,12 @@
 //   3. A presence channel — who is connected RIGHT NOW. Presence is ephemeral and
 //      per-tab, which is exactly the semantics of a green dot; last_seen_at is the
 //      durable fallback for everything not currently present.
+//
+// Presence and row patches ride SEPARATE channels on purpose. Row feeds use a
+// unique topic per (re)subscribe (the startLiveChannel idiom — removeChannel is
+// fire-and-forget and colliding under one name tears the replacement down). Presence
+// MUST share one stable topic across every device of the account, or "Connected now"
+// only ever lights up for this browser.
 
 import { computed, ref } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -26,6 +32,8 @@ import {
   type IpBlockRecord
 } from '~/devices/deviceContract'
 import { deviceKey } from '~/devices/deviceIdentity'
+import { startLiveChannel, type LiveChannel } from '~/sync/liveChannel'
+import { onWake } from '~/sync/wake'
 
 type DeviceRow = Database['public']['Tables']['user_devices']['Row']
 type BlockRow = Database['public']['Tables']['user_ip_blocks']['Row']
@@ -39,9 +47,13 @@ const error = ref<string | null>(null)
 /** True once a load has completed — lets the UI tell "empty" from "not loaded". */
 const loaded = ref(false)
 
-let channel: RealtimeChannel | null = null
+let rowsLive: LiveChannel | null = null
+let presenceChannel: RealtimeChannel | null = null
 let liveUid: string | null = null
-let channelSeq = 0
+/** Generation guard for the presence channel (topic itself stays stable). */
+let presenceGen = 0
+let unwakePresence: (() => void) | null = null
+let presenceResubTimer: ReturnType<typeof setTimeout> | null = null
 
 /** Row → record, mirroring server/utils/deviceRows.ts for realtime payloads. */
 function rowToDevice(row: DeviceRow): DeviceRecord {
@@ -229,13 +241,88 @@ export function useDevices() {
   // ── live ───────────────────────────────────────────────────────────────────
 
   function rebuildPresence(): void {
-    if (!channel) return
-    const state = channel.presenceState<{ deviceKey?: string }>()
+    if (!presenceChannel) return
+    const state = presenceChannel.presenceState<{ deviceKey?: string }>()
     const keys = new Set<string>()
     for (const entries of Object.values(state)) {
       for (const meta of entries ?? []) if (meta.deviceKey) keys.add(meta.deviceKey)
     }
     onlineKeys.value = keys
+  }
+
+  function clearPresenceResub(): void {
+    if (presenceResubTimer) {
+      clearTimeout(presenceResubTimer)
+      presenceResubTimer = null
+    }
+  }
+
+  function stopPresence(): void {
+    clearPresenceResub()
+    unwakePresence?.()
+    unwakePresence = null
+    // Bump the generation so any in-flight CLOSED from the channel we are about
+    // to remove cannot schedule a resubscribe after stopLive/reset.
+    presenceGen++
+    if (presenceChannel) {
+      void supabase.removeChannel(presenceChannel)
+      presenceChannel = null
+    }
+    onlineKeys.value = new Set()
+  }
+
+  /**
+   * Join the account-wide presence topic. The topic is stable (`devices-presence:<uid>`)
+   * so every browser of the account sees every other one; the generation counter is
+   * what stops a removed channel's final CLOSED from tearing down its replacement.
+   */
+  function joinPresence(uid: string): void {
+    const mine = myKey.value
+    const gen = ++presenceGen
+    const ch = supabase
+      .channel(`devices-presence:${uid}`, {
+        // Presence key is the DEVICE, not the account: several tabs on one machine
+        // collapse into one green dot, which is what "this device is connected"
+        // means to the person reading it.
+        config: { presence: { key: mine ?? `anon-${gen}` } }
+      })
+      .on('presence', { event: 'sync' }, rebuildPresence)
+      .on('presence', { event: 'join' }, rebuildPresence)
+      .on('presence', { event: 'leave' }, rebuildPresence)
+    presenceChannel = ch
+    ch.subscribe((status) => {
+      if (gen !== presenceGen || presenceChannel !== ch) return
+      if (status === 'SUBSCRIBED') {
+        if (mine) void ch.track({ deviceKey: mine })
+        return
+      }
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        schedulePresenceResub(uid)
+      }
+    })
+  }
+
+  function schedulePresenceResub(uid: string): void {
+    if (presenceResubTimer || liveUid !== uid) return
+    presenceResubTimer = setTimeout(() => {
+      presenceResubTimer = null
+      if (liveUid !== uid) return
+      const old = presenceChannel
+      presenceChannel = null
+      if (old) void supabase.removeChannel(old)
+      joinPresence(uid)
+    }, 2_000)
+  }
+
+  function ensurePresenceAlive(uid: string): void {
+    if (liveUid !== uid) return
+    const state = (presenceChannel as unknown as { state?: string } | null)?.state
+    if (state === 'joined' || state === 'joining') return
+    clearPresenceResub()
+    const old = presenceChannel
+    presenceChannel = null
+    if (old) void supabase.removeChannel(old)
+    joinPresence(uid)
   }
 
   /**
@@ -245,62 +332,64 @@ export function useDevices() {
    */
   function startLive(uid: string): void {
     if (!import.meta.client) return
-    if (channel && liveUid === uid) return
+    if (rowsLive && liveUid === uid) return
     stopLive()
     liveUid = uid
 
-    const mine = myKey.value
-    channel = supabase
-      .channel(`devices:${uid}:${++channelSeq}`, {
-        // Presence key is the DEVICE, not the account: several tabs on one machine
-        // collapse into one green dot, which is what "this device is connected"
-        // means to the person reading it.
-        config: { presence: { key: mine ?? `anon-${channelSeq}` } }
-      })
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'user_devices', filter: `user_id=eq.${uid}` },
-        (payload) => {
-          if (payload.eventType === 'DELETE') {
-            const gone = payload.old as Partial<DeviceRow>
-            if (gone?.id) {
-              devices.value = devices.value.filter((d) => d.id !== gone.id)
-              logins.value = logins.value.filter((l) => l.deviceId !== gone.id)
+    // Row patches + gap recovery. Unique topic per join (startLiveChannel); Realtime
+    // never replays what a dead socket missed, so every (re)SUBSCRIBE and wake re-reads.
+    rowsLive = startLiveChannel({
+      name: `devices-rows:${uid}`,
+      client: supabase as unknown as Parameters<typeof startLiveChannel>[0]['client'],
+      bind: (ch) =>
+        ch
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'user_devices', filter: `user_id=eq.${uid}` },
+            (payload) => {
+              if (payload.eventType === 'DELETE') {
+                const gone = payload.old as Partial<DeviceRow>
+                if (gone?.id) {
+                  devices.value = devices.value.filter((d) => d.id !== gone.id)
+                  logins.value = logins.value.filter((l) => l.deviceId !== gone.id)
+                }
+                return
+              }
+              upsertDevice(rowToDevice(payload.new as DeviceRow))
             }
-            return
-          }
-          upsertDevice(rowToDevice(payload.new as DeviceRow))
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'user_ip_blocks', filter: `user_id=eq.${uid}` },
-        (payload) => {
-          if (payload.eventType === 'DELETE') {
-            const gone = payload.old as Partial<BlockRow>
-            if (gone?.id) blocks.value = blocks.value.filter((b) => b.id !== gone.id)
-            return
-          }
-          const row = rowToBlock(payload.new as BlockRow)
-          blocks.value = [row, ...blocks.value.filter((b) => b.id !== row.id)]
-        }
-      )
-      .on('presence', { event: 'sync' }, rebuildPresence)
-      .on('presence', { event: 'join' }, rebuildPresence)
-      .on('presence', { event: 'leave' }, rebuildPresence)
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED' && mine) void channel?.track({ deviceKey: mine })
-      })
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'user_ip_blocks', filter: `user_id=eq.${uid}` },
+            (payload) => {
+              if (payload.eventType === 'DELETE') {
+                const gone = payload.old as Partial<BlockRow>
+                if (gone?.id) blocks.value = blocks.value.filter((b) => b.id !== gone.id)
+                return
+              }
+              const row = rowToBlock(payload.new as BlockRow)
+              blocks.value = [row, ...blocks.value.filter((b) => b.id !== row.id)]
+            }
+          ),
+      onResync: () => {
+        if (liveUid === uid) void load()
+      }
+    })
+
+    joinPresence(uid)
+    unwakePresence = onWake(() => {
+      if (liveUid === uid) ensurePresenceAlive(uid)
+    })
   }
 
   /** Drop the channel and every cached row (sign-out, account switch). */
   function stopLive(): void {
-    if (channel) {
-      void supabase.removeChannel(channel)
-      channel = null
+    if (rowsLive) {
+      rowsLive.stop()
+      rowsLive = null
     }
+    stopPresence()
     liveUid = null
-    onlineKeys.value = new Set()
   }
 
   function reset(): void {
