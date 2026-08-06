@@ -144,7 +144,7 @@ watch([thinking, reasoningOpen], async () => {
     <CodeStreamView :code="streamedCode" :busy="busy" @lines="lineCount = $event">
       <template #empty>
         <p class="code-stream-idle">
-          <span class="code-stream-dots"><i /><i /><i /></span>
+          <CodeStreamWaitingCube :size="14" />
           {{ $t('widget.stream.waiting') }}
         </p>
       </template>
@@ -360,48 +360,12 @@ watch([thinking, reasoningOpen], async () => {
 .code-stream-idle {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   color: var(--ui-text-dimmed);
 }
 
-.code-stream-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.code-stream-dots i {
-  display: block;
-  height: 3px;
-  width: 3px;
-  border-radius: 9999px;
-  background: var(--ui-primary);
-  animation: cs-dots 1.1s ease-in-out infinite;
-}
-
-.code-stream-dots i:nth-child(2) {
-  animation-delay: 150ms;
-}
-
-.code-stream-dots i:nth-child(3) {
-  animation-delay: 300ms;
-}
-
-@keyframes cs-dots {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: translateY(0);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .code-stream,
-  .code-stream-dots i {
+  .code-stream {
     animation: none;
   }
 
