@@ -24,6 +24,7 @@
     },
     "tabs": {
       "discover": "Descubrir",
+      "chat": "Chat",
       "you": "Tú",
       "dao": "DAO",
       "following": "Siguiendo",
@@ -490,6 +491,82 @@
       },
       "loadFailed": "No se pudo cargar esta conversación.",
       "retry": "Reintentar"
+    },
+    "chat": {
+      "switcher": {
+        "noMessages": "Aún no hay mensajes."
+      },
+      "directory": {
+        "title": "Explorar salas",
+        "browse": "Explorar salas públicas",
+        "searchPlaceholder": "Buscar salas…",
+        "empty": "Aún no hay salas públicas. ¡Crea una!",
+        "memberCount": "{n} miembros",
+        "join": "Unirse",
+        "open": "Abrir"
+      },
+      "create": {
+        "title": "Nueva sala",
+        "publicLabel": "Pública",
+        "publicHint": "Cualquiera en la comunidad puede encontrarla y unirse.",
+        "privateLabel": "Privada",
+        "privateHint": "Solo por invitación: añades personas de tus amigos.",
+        "titlePlaceholder": "Nombre de la sala",
+        "descriptionPlaceholder": "¿De qué trata esta sala? (opcional)",
+        "pickFriends": "Añadir amigos",
+        "noFriends": "Necesitas al menos un amigo para añadir a una sala privada.",
+        "cancel": "Cancelar",
+        "confirm": "Crear sala"
+      },
+      "thread": {
+        "back": "Volver a las salas",
+        "roomMenu": "Opciones de la sala",
+        "memberCount": "{n} miembros",
+        "placeholder": "Escribe un mensaje…",
+        "attach": "Adjuntar una foto o vídeo",
+        "empty": "Aún no hay mensajes. ¡Saluda!",
+        "loadFailed": "No se pudo cargar esta sala.",
+        "retry": "Reintentar",
+        "deleted": "Mensaje eliminado",
+        "deleteMessage": "Eliminar mensaje",
+        "leave": "Salir de la sala",
+        "deleteRoom": "Eliminar sala",
+        "deleteRoomConfirm": "Esto elimina la sala y sus mensajes para siempre y para todos. No se puede deshacer."
+      },
+      "members": {
+        "title": "Miembros",
+        "owner": "Propietario",
+        "add": "Añadir un amigo",
+        "remove": "Quitar miembro",
+        "leave": "Salir de la sala"
+      },
+      "gif": {
+        "open": "Añadir un GIF",
+        "searchPlaceholder": "Buscar GIFs…",
+        "empty": "Sin resultados.",
+        "error": "No se pudieron cargar los GIFs.",
+        "attribution": "GIFs vía Tenor"
+      },
+      "media": {
+        "tooLarge": "Ese archivo es demasiado grande.",
+        "unsupportedType": "Ese tipo de archivo no es compatible.",
+        "videoTooLong": "Los vídeos pueden durar hasta 60 segundos.",
+        "failed": "No se pudo subir ese archivo."
+      },
+      "errors": {
+        "notSignedIn": "Inicia sesión para usar el Chat.",
+        "notAFriend": "Solo puedes añadir amigos a una sala privada.",
+        "tooManyMembers": "Esta sala alcanzó su límite de miembros.",
+        "invalidKind": "Ese tipo de sala no está disponible.",
+        "notAPublicRoom": "Esta sala no está abierta para unirse.",
+        "notAPrivateRoom": "Esta sala no es privada.",
+        "notAMember": "Únete a esta sala para hacer eso.",
+        "roomNotFound": "Esa sala ya no existe.",
+        "emptyBody": "Escribe algo para enviar.",
+        "missingMedia": "Ese archivo adjunto no se subió correctamente.",
+        "rateLimited": "Estás haciendo eso demasiado — inténtalo de nuevo en un momento.",
+        "failed": "Algo salió mal."
+      }
     },
     "postPage": {
       "title": "Publicación de {name} en Nexow",

@@ -76,7 +76,7 @@ async function onLeave() {
               icon="i-lucide-x"
               color="neutral"
               variant="ghost"
-              size="2xs"
+              size="3xs"
               square
               :aria-label="t('community.chat.members.remove')"
               @click="removeMember(member.profileId)"

@@ -18,7 +18,10 @@ export interface ChatRoomMessage {
   kind: ChatMessageKind
   body: string | null
   mediaUrl: string | null
-  mediaMeta: Json | null
+  // `unknown`, not Json: this sits inside a Vue ref (see the Row comment on
+  // chat_room_messages in database.types.ts) — the recursive Json type
+  // explodes TS ref/spread instantiation (TS2589).
+  mediaMeta: unknown
   createdAt: string
   deletedAt: string | null
   sender: CommentAuthor | null
@@ -156,7 +159,7 @@ export function useChatRoomChat(roomId: string) {
    *  an i18n error code on failure. */
   async function send(
     kind: ChatMessageKind,
-    options: { body?: string, mediaUrl?: string, mediaMeta?: Json } = {}
+    options: { body?: string, mediaUrl?: string, mediaMeta?: unknown } = {}
   ): Promise<{ error?: string }> {
     const uid = auth.userId.value
     if (!uid) return { error: 'notSignedIn' }
@@ -167,7 +170,7 @@ export function useChatRoomChat(roomId: string) {
         p_kind: kind,
         p_body: options.body ?? null,
         p_media_url: options.mediaUrl ?? null,
-        p_media_meta: options.mediaMeta ?? null
+        p_media_meta: (options.mediaMeta ?? null) as Json | null
       })
       if (err || !data) {
         const message = err?.message ?? ''

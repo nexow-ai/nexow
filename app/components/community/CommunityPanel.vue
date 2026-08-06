@@ -2,6 +2,10 @@
 // The Community side panel: a tabbed social surface.
 //  - Discover:  global latest feed (public, browsable signed-out); a scope pill
 //               narrows it to followed authors for signed-in viewers
+//  - Chat:      community rooms — a single global Main room everyone can post
+//               in, plus public rooms anyone can browse/join and invite-only
+//               private rooms. Distinct from 1:1/group DMs, which stay in the
+//               floating dock (useMessagesPopup) and are untouched by this tab.
 //  - DAO:       Nexow DAO placeholder
 // The viewer's own profile lives in Account → Profile (legacy ?community=you
 // deep links still land there). People/post search lives in a popover off the
@@ -16,7 +20,7 @@ import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useC
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
 
-type CommunityTab = 'discover' | 'dao'
+type CommunityTab = 'discover' | 'chat' | 'dao'
 
 const { communityOpen, communityActiveTab, communityUrlTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
 // DMs and notifications live in the floating dock popups now — old
@@ -29,7 +33,25 @@ const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
+const chatRooms = useChatRooms()
 const { t } = useI18n({ useScope: 'global' })
+
+// Loaded/kept live here (not by ChatTab itself) so the Chat tab's unread chip
+// stays fresh even while another tab is open — same reason useCommunityFriends
+// is owned by AccountPanel rather than the Messages tab it feeds.
+watch(
+  () => [communityOpen.value, auth.isAuthenticated.value] as const,
+  ([open, authed]) => {
+    if (!import.meta.client) return
+    if (open && authed) {
+      void chatRooms.load()
+      chatRooms.startRealtime()
+    } else {
+      chatRooms.stopRealtime()
+    }
+  },
+  { immediate: true }
+)
 
 // Likes/reactions/comments run through the shared interactions store the post
 // cards inject — writes are auth-gated there (signed-out taps open the modal).
@@ -110,7 +132,7 @@ const exploreFocus = ref<string | null>(null)
 // The pre-bare-key form (/?panel=community&tab=…) is still read.
 const route = useRoute()
 const router = useRouter()
-const URL_TABS: readonly CommunityTab[] = ['discover', 'dao']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
 // Legacy exclusive-filter deep links land on the mosaic with that kind selected.
 const LEGACY_VIEW_KINDS: Record<string, ContentKindFilter> = {
@@ -247,6 +269,12 @@ function onClearTag() {
 
 const tabItems = computed(() => [
   { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
+  {
+    value: 'chat' as const,
+    label: t('community.tabs.chat'),
+    icon: 'i-lucide-message-circle',
+    chip: { show: chatRooms.unreadRoomCount.value > 0 }
+  },
   { value: 'dao' as const, label: t('community.tabs.dao'), icon: 'i-lucide-landmark' }
 ])
 
@@ -553,6 +581,7 @@ watch(
           </div>
         </div>
 
+        <CommunityChatTab v-else-if="tab === 'chat'" />
         <CommunityDaoTab v-else />
         </div>
         </Transition>

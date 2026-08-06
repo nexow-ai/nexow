@@ -24,6 +24,7 @@
     },
     "tabs": {
       "discover": "Discover",
+      "chat": "Chat",
       "you": "You",
       "dao": "DAO",
       "following": "Following",
@@ -490,6 +491,82 @@
       },
       "loadFailed": "Could not load this conversation.",
       "retry": "Try again"
+    },
+    "chat": {
+      "switcher": {
+        "noMessages": "No messages yet."
+      },
+      "directory": {
+        "title": "Browse rooms",
+        "browse": "Browse public rooms",
+        "searchPlaceholder": "Search rooms…",
+        "empty": "No public rooms yet. Start one!",
+        "memberCount": "{n} members",
+        "join": "Join",
+        "open": "Open"
+      },
+      "create": {
+        "title": "New room",
+        "publicLabel": "Public",
+        "publicHint": "Anyone in the community can find and join it.",
+        "privateLabel": "Private",
+        "privateHint": "Invite-only — you add people from your friends.",
+        "titlePlaceholder": "Room name",
+        "descriptionPlaceholder": "What's this room about? (optional)",
+        "pickFriends": "Add friends",
+        "noFriends": "You need at least one friend to add to a private room.",
+        "cancel": "Cancel",
+        "confirm": "Create room"
+      },
+      "thread": {
+        "back": "Back to rooms",
+        "roomMenu": "Room options",
+        "memberCount": "{n} members",
+        "placeholder": "Write a message…",
+        "attach": "Attach a photo or video",
+        "empty": "No messages yet. Say hello!",
+        "loadFailed": "Could not load this room.",
+        "retry": "Try again",
+        "deleted": "Message deleted",
+        "deleteMessage": "Delete message",
+        "leave": "Leave room",
+        "deleteRoom": "Delete room",
+        "deleteRoomConfirm": "This permanently deletes the room and its messages for everyone. This can't be undone."
+      },
+      "members": {
+        "title": "Members",
+        "owner": "Owner",
+        "add": "Add a friend",
+        "remove": "Remove member",
+        "leave": "Leave room"
+      },
+      "gif": {
+        "open": "Add a GIF",
+        "searchPlaceholder": "Search GIFs…",
+        "empty": "No results.",
+        "error": "Could not load GIFs.",
+        "attribution": "GIFs via Tenor"
+      },
+      "media": {
+        "tooLarge": "That file is too large.",
+        "unsupportedType": "That file type isn't supported.",
+        "videoTooLong": "Videos can be at most 60 seconds.",
+        "failed": "Could not upload that file."
+      },
+      "errors": {
+        "notSignedIn": "Sign in to use Chat.",
+        "notAFriend": "You can only add friends to a private room.",
+        "tooManyMembers": "This room is at its member limit.",
+        "invalidKind": "That room type isn't available.",
+        "notAPublicRoom": "This room isn't open to join.",
+        "notAPrivateRoom": "This room isn't private.",
+        "notAMember": "Join this room to do that.",
+        "roomNotFound": "That room no longer exists.",
+        "emptyBody": "Write something to send.",
+        "missingMedia": "That attachment didn't upload correctly.",
+        "rateLimited": "You're doing that too much — try again in a bit.",
+        "failed": "Something went wrong."
+      }
     },
     "postPage": {
       "title": "Post by {name} on Nexow",

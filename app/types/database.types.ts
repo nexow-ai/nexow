@@ -1606,7 +1606,11 @@ export interface Database {
           kind: string
           body: string | null
           media_url: string | null
-          media_meta: Json | null
+          // `unknown`, not Json, on the read side: the recursive Json type
+          // makes ref/spread instantiation over message rows explode
+          // (TS2589) once held in a Vue ref — see profiles.profile_theme for
+          // the same workaround. Insert/Update keep Json.
+          media_meta: unknown
           created_at: string
           deleted_at: string | null
         }
@@ -2795,7 +2799,7 @@ export interface Database {
           kind: string
           body: string | null
           media_url: string | null
-          media_meta: Json | null
+          media_meta: unknown
           created_at: string
           deleted_at: string | null
         }
