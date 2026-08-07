@@ -21,6 +21,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import MediaEmbed from '~/components/widgets/MediaEmbed.vue'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
+import { resolveMediaEmbed } from '~/widgets/embedMedia'
 import { setPremiumTier } from '~/billing/entitlements'
 
 const authMock = vi.hoisted(() => ({
@@ -236,5 +237,85 @@ describe('WidgetsMediaEmbed — direct video', () => {
     expect(first.destroy).toHaveBeenCalledTimes(1)
     expect(hlsInstances.length).toBe(2)
     expect(hlsInstances[1]!.loadSource).toHaveBeenCalledWith(otherUrl)
+  })
+})
+
+// A cross-origin frame is opaque, so the ONLY way the host learns that YouTube
+// is showing its "Video unavailable" card instead of a player is the IFrame
+// API's postMessage channel. These tests drive that channel directly.
+describe('WidgetsMediaEmbed — YouTube playability', () => {
+  const VIDEO_ID = 'M7lc1UVf-VE'
+
+  function youtubeMedia(source = `https://www.youtube.com/watch?v=${VIDEO_ID}`): EmbeddedMedia {
+    return resolveMediaEmbed(source, { title: 'Stream' })
+  }
+
+  /** A player event as YouTube itself sends it: JSON string, from the frame's
+   *  own window, tagged with a youtube.com origin. */
+  function playerSays(
+    frame: HTMLIFrameElement,
+    payload: Record<string, unknown>,
+    origin = 'https://www.youtube-nocookie.com'
+  ): void {
+    const event = new MessageEvent('message', { data: JSON.stringify(payload) })
+    Object.defineProperty(event, 'source', { value: frame.contentWindow })
+    Object.defineProperty(event, 'origin', { value: origin })
+    window.dispatchEvent(event)
+  }
+
+  it('asks YouTube to talk back, without changing the canonical embed URL', async () => {
+    const media = youtubeMedia()
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media } })
+    await flush()
+    const src = new URL(wrapper.find('iframe').attributes('src')!)
+    expect(src.pathname).toBe(`/embed/${VIDEO_ID}`)
+    expect(src.searchParams.get('enablejsapi')).toBe('1')
+    expect(src.searchParams.get('origin')).toBe(window.location.origin)
+    expect(media.url).not.toContain('enablejsapi')
+  })
+
+  it('replaces a refused video with a reason and a link to YouTube', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: youtubeMedia() } })
+    await flush()
+    // 150 is what an ended live stream reports — the state every stale
+    // "NASA live" video id is in.
+    playerSays(wrapper.find('iframe').element as HTMLIFrameElement, { event: 'onError', info: 150 })
+    await flush()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.text()).toContain('live stream that has ended')
+    const link = wrapper.find('a[target="_blank"]')
+    expect(link.attributes('href')).toBe(`https://www.youtube.com/watch?v=${VIDEO_ID}`)
+  })
+
+  it('sends a channel live stream back to the channel, not to a video id', async () => {
+    const channel = 'UCLA_DiR1FfKNvjuUpBHmylQ'
+    const wrapper = await mountSuspended(MediaEmbed, {
+      props: { media: youtubeMedia(`https://www.youtube.com/channel/${channel}/live`) }
+    })
+    await flush()
+    playerSays(wrapper.find('iframe').element as HTMLIFrameElement, { event: 'onError', info: 100 })
+    await flush()
+    expect(wrapper.find('a[target="_blank"]').attributes('href'))
+      .toBe(`https://www.youtube.com/channel/${channel}/live`)
+  })
+
+  it('ignores messages that did not come from the YouTube frame', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: youtubeMedia() } })
+    await flush()
+    const frame = wrapper.find('iframe').element as HTMLIFrameElement
+    playerSays(frame, { event: 'onError', info: 150 }, 'https://evil.example.com')
+    await flush()
+    expect(wrapper.find('iframe').exists()).toBe(true)
+  })
+
+  it('retry puts the player back', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: youtubeMedia() } })
+    await flush()
+    playerSays(wrapper.find('iframe').element as HTMLIFrameElement, { event: 'onError', info: 150 })
+    await flush()
+    const retry = wrapper.findAll('button').find((b) => b.find('[name="i-lucide-refresh-cw"]').exists())!
+    await retry.trigger('click')
+    await flush()
+    expect(wrapper.find('iframe').exists()).toBe(true)
   })
 })
