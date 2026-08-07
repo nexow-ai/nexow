@@ -39,7 +39,10 @@ import {
 } from '../../utils/requestGuards'
 import { readEventEnv, readBoolEnvDefault } from '../../utils/runtimeEnv'
 import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
-import { openCreditGate, estimateTokens, type CreditGate } from '../../utils/billing/credits'
+import { openCreditGate, openCreditGateForUser, estimateTokens, type CreditGate } from '../../utils/billing/credits'
+import { noteCollabSpend, resolveCollabPayer } from '../../utils/collabBilling'
+import { creditsFor } from '~/codegen/credits'
+import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { authUserId } from '../../utils/authUserId'
 import { serverSupabaseUser } from '#supabase/server'
@@ -69,6 +72,10 @@ interface GenerateBody {
   messages?: ChatTurn[]
   /** Short human label for the credit-ledger event (the raw user message). */
   label?: string
+  /** Set when this turn is being sent on someone else's LIVE SHARED SCREEN.
+   *  Advisory from the client; the server re-derives who actually pays, whether
+   *  the sender may write at all, and whether the host's budget is spent. */
+  collabSessionId?: string
   /** Fast-response toggle: skip extended thinking for a quicker/cheaper reply. */
   fast?: boolean
   /** Deep-think toggle: raise the output effort so the model reasons harder. */
@@ -192,6 +199,21 @@ export default defineEventHandler(async (event) => {
   let jobId: string | null = null
   // Opened inside start() after headers flush — cancel() / success paths null-check it.
   let gate: CreditGate | null = null
+  let collabPayer: Awaited<ReturnType<typeof resolveCollabPayer>> = null
+
+  /**
+   * Settle the credit hold, and — for a collaborator's turn — add what it cost to
+   * the host's session budget.
+   *
+   * One helper rather than three call sites, because a terminal path that settled
+   * the gate but forgot the budget would let a guest prompt forever against a cap
+   * that never moves.
+   */
+  async function settleGate(u: TokenUsage, chars: number): Promise<void> {
+    if (!gate) return
+    await gate.finish({ usage: u, outChars: chars, label })
+    if (collabPayer) await noteCollabSpend(collabPayer.sessionId, creditsFor(u, model))
+  }
 
   // The chat's write_widget tool streams its module source back to the browser as a
   // `widget` activity record (see codegen/activity.ts); wired once the stream opens.
@@ -311,6 +333,13 @@ export default defineEventHandler(async (event) => {
           controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: 'thinking' })))
         }
 
+        // A collaborator's turn on someone else's live screen bills THE OWNER,
+        // within the budget that owner set. Resolved server-side (the client's
+        // claim about which session it is in decides nothing) and BEFORE the job
+        // row, so the rescue path is stamped with the same payer the live run
+        // uses — and so a view-only sender is refused before anything is created.
+        collabPayer = await resolveCollabPayer(event, userId, body.collabSessionId)
+
         // Job row BEFORE the credit reserve: a disconnect during reserve still leaves
         // something for the sweep to rescue. Best-effort (null on insert failure).
         if (jobDb && widgetId) {
@@ -318,6 +347,8 @@ export default defineEventHandler(async (event) => {
             userId,
             widgetId,
             turnId,
+            payerId: collabPayer?.payerId ?? null,
+            collabSessionId: collabPayer?.sessionId ?? null,
             payload: {
               messages: body.messages ?? [],
               docIndex: body.docIndex,
@@ -341,11 +372,13 @@ export default defineEventHandler(async (event) => {
         // Reserve credits before spending the operator's key. The tool loop can take
         // up to maxRounds turns, so size the input reserve from the payload and count
         // that many rounds. Caps the output budget to what the user can afford.
-        gate = await openCreditGate(event, creditGateOpts)
+        gate = collabPayer
+          ? await openCreditGateForUser(collabPayer.payerId, creditGateOpts)
+          : await openCreditGate(event, creditGateOpts)
         if (cancelled) {
           // Hold opened as the client left — settle it; cancel() already claimed the
           // job outcome (and could not finish a gate it had not seen).
-          await gate.finish({ usage, outChars, label })
+          await settleGate(usage, outChars)
           return
         }
 
@@ -452,7 +485,7 @@ export default defineEventHandler(async (event) => {
         // On a client-disconnect cancel the stream is already torn down (cancel()
         // settles); only settle + surface here for a timeout / upstream / credit failure.
         if (!cancelled) {
-          if (gate) await gate.finish({ usage, outChars, label })
+          await settleGate(usage, outChars)
           if (jobDb && jobId) {
             // OUR OWN TIMEOUT is not the same failure as a dead connection, and treating it as
             // one was expensive: the sweep re-ran the entire turn up to MAX_ATTEMPTS times,
@@ -517,7 +550,7 @@ export default defineEventHandler(async (event) => {
         // waitUntil keeps the Worker alive for the writes.
         // gate may still be null if the client left during createBuildJob / reserve —
         // start() finishes a late-arriving hold itself when it sees cancelled.
-        const p = Promise.resolve(gate?.finish({ usage, outChars, label })).then(async () => {
+        const p = Promise.resolve(settleGate(usage, outChars)).then(async () => {
           if (!jobDb || !jobId) return
           if (await jobWasCancelled(jobDb, jobId)) return
           await requeueJob(jobDb, jobId)

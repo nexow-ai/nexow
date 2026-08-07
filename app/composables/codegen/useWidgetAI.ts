@@ -95,6 +95,7 @@ async function executeProbe(input: Record<string, unknown>): Promise<string> {
 // can strip model artifacts identically; re-exported here for existing importers.
 export { sanitizeCode } from '~/codegen/sanitize'
 import { sanitizeCode } from '~/codegen/sanitize'
+import { widgetCollabId } from '~/sync/collabRouting'
 
 /**
  * Announce a browser-run (BYOK) build so the account's OTHER devices can see it.
@@ -371,6 +372,11 @@ export function useWidgetAI(widgetId: string) {
           // a disconnect requeues it for the server-side sweep instead of losing it.
           widgetId,
           turnId: input.turnId,
+          // A turn sent on someone else's LIVE SHARED SCREEN bills the session
+          // owner, within the budget they set. Advisory only: the route re-derives
+          // who pays, whether this sender may write at all, and whether the budget
+          // is spent — a client that lied here would simply be refused.
+          collabSessionId: widgetCollabId(widgetId) ?? undefined,
           label: input.userText?.slice(0, 200),
           userText: input.userText?.slice(0, 8000)
         },

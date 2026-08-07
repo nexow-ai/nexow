@@ -75,7 +75,18 @@ export const BUILD_LEASE_MS = CODEGEN_TIMEOUT_MS + 60_000
 /** Insert the job row for a starting chat build turn ('running', route-held lease). */
 export async function createBuildJob(
   db: Db,
-  input: { userId: string; widgetId: string; payload: WidgetBuildPayload; turnId?: string | null }
+  input: {
+    userId: string
+    widgetId: string
+    payload: WidgetBuildPayload
+    turnId?: string | null
+    /** Set when the turn was sent on someone else's live shared screen: the job
+     *  belongs to the sender (their widget, their thread) but is billed to the
+     *  session owner. Without it a rescued build would bill the guest — who may
+     *  have no credits at all — and die at the gate instead of finishing. */
+    payerId?: string | null
+    collabSessionId?: string | null
+  }
 ): Promise<string | null> {
   const { data, error } = await db
     .from('widget_build_jobs')
@@ -87,6 +98,8 @@ export async function createBuildJob(
       // The turn's idempotency key: lets the client cancel BY TURN (it does not know the
       // job id) and lets the persist path recognize a turn it already recorded.
       turn_id: input.turnId ?? null,
+      payer_id: input.payerId ?? null,
+      collab_session_id: input.collabSessionId ?? null,
       lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
     })
     .select('id')
@@ -452,7 +465,7 @@ export async function persistBuildResult(
 export async function finishGenerationResult(
   db: Db,
   gate: CreditGate,
-  job: { id: string; user_id: string; widget_id: string; turn_id?: string | null },
+  job: { id: string; user_id: string; widget_id: string; turn_id?: string | null; payer_id?: string | null },
   args: {
     label: string
     userText: string
@@ -560,7 +573,9 @@ async function runBuildJob(
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
 
-  const gate = await openCreditGateForUser(job.user_id, {
+  // Bill whoever paid for the live turn, not whoever owns the job row — see
+  // createBuildJob's `payerId`.
+  const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
     model,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
