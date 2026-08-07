@@ -10,6 +10,8 @@ import { useChatRooms, type ChatRoomSummary } from '~/composables/community/useC
 import { useChatRoomChat, type ChatRoomMessage } from '~/composables/community/useChatRoomChat'
 import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 import { useChatScroll } from '~/composables/community/useChatScroll'
+import { useCommunityCompose } from '~/composables/community/useCommunityCompose'
+import type { ShareMenuItem } from '~/composables/community/useShareMenu'
 import { buildChatRoomRows, dayKey } from '~/utils/community/chatRoomRows'
 import { publicRoomUrl } from '~/utils/community/roomUrl'
 
@@ -21,6 +23,7 @@ const auth = useAuth()
 const { markRead, leaveRoom, deleteRoom } = useChatRooms()
 const chat = useChatRoomChat(props.room.id)
 const media = useChatMediaUpload()
+const compose = useCommunityCompose()
 const { el: listEl, atBottom, onScroll, scrollToBottom, follow, prepend } = useChatScroll()
 
 const draft = ref('')
@@ -72,6 +75,27 @@ function icon(): string {
 // server/api/public-room/[id].get.ts), so sharing its link would be a dead
 // end at best and a confusing 404 at worst.
 const shareUrl = computed(() => (props.room.kind !== 'private' ? publicRoomUrl(props.room.id) : ''))
+
+// The Share menu's own "Post to Community" row: stages the room's cover,
+// title and description as a ready-to-review draft (useCommunityCompose)
+// instead of just handing out the link — same gate as shareUrl, since a
+// private room's link/content has nowhere public to point.
+const shareMenuExtraItems = computed<ShareMenuItem[]>(() => {
+  if (!shareUrl.value) return []
+  return [{
+    label: t('community.chat.thread.postToCommunity'),
+    icon: 'i-lucide-megaphone',
+    onSelect: () => {
+      void compose.shareRoomAnnouncement({
+        title: props.room.title,
+        description: props.room.description,
+        coverUrl: props.room.coverUrl,
+        coverKind: props.room.coverKind,
+        url: shareUrl.value
+      })
+    }
+  }]
+})
 
 function senderName(message: ChatRoomMessage): string {
   return message.sender?.display_name || message.sender?.username || t('community.post.unnamed')
@@ -238,6 +262,7 @@ watch(() => chat.messages.value.length, () => {
         :url="shareUrl"
         :title="room.title"
         :copied-title="t('community.share.linkCopied')"
+        :extra-items="shareMenuExtraItems"
         color="neutral"
         variant="ghost"
         size="xs"
@@ -376,7 +401,7 @@ watch(() => chat.messages.value.length, () => {
       />
       <CommunityChatGifPicker side="top" align="start" @select="onPickGif">
         <UButton
-          icon="i-lucide-sticker"
+          icon="i-lucide-image-play"
           color="neutral"
           variant="ghost"
           size="sm"
