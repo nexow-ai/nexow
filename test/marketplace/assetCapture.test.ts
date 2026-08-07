@@ -151,13 +151,17 @@ describe('captureScreenPayload — board elements', () => {
       widgets: [box(a)],
       boardElements: [
         { id: 'be1', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.2, content: 'Zone', color: '#ef4444', above: true, locked: true },
-        { id: 'be2', kind: 'arrow', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.1, dir: 'du', thickness: 4 }
+        { id: 'be2', kind: 'arrow', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.1, dir: 'du', thickness: 4 },
+        { id: 'be3', kind: 'image', fx: 0.2, fy: 0.2, fw: 0.25, fh: 0.2, src: 'https://cdn.example/pic.png' },
+        { id: 'be4', kind: 'video', fx: 0.6, fy: 0.3, fw: 0.3, fh: 0.2, src: 'https://cdn.example/clip.mp4' }
       ]
     })
     const payload = await captureScreenPayload(screen, [])
     expect(payload!.boardElements).toEqual([
       { id: 'be1', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.2, content: 'Zone', color: '#ef4444', above: true },
-      { id: 'be2', kind: 'arrow', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.1, dir: 'du', thickness: 4 }
+      { id: 'be2', kind: 'arrow', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.1, dir: 'du', thickness: 4 },
+      { id: 'be3', kind: 'image', fx: 0.2, fy: 0.2, fw: 0.25, fh: 0.2, src: 'https://cdn.example/pic.png' },
+      { id: 'be4', kind: 'video', fx: 0.6, fy: 0.3, fw: 0.3, fh: 0.2, src: 'https://cdn.example/clip.mp4' }
     ])
   })
 

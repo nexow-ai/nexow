@@ -1297,7 +1297,21 @@ describe('useDashboards — board elements', () => {
     expect(addBoardElement({ kind: 'line' }, d.id)).toBeNull()
     expect(d.boardElements ?? []).toEqual([])
   })
+
+  it('addBoardElement stores a media src for image/video kinds', () => {
+    const { addDashboard, addBoardElement, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const id = addBoardElement({ kind: 'image', src: 'https://cdn.example/pic.png' }, d.id)
+    expect(id).toBeTruthy()
+    expect(d.boardElements![0]).toMatchObject({
+      id,
+      kind: 'image',
+      src: 'https://cdn.example/pic.png'
+    })
+  })
 })
+
 
 // A reload of the SAME tab already worked via sessionStorage (WINDOW_VIEW_KEY); the gap
 // was a brand-new tab/window or a PWA relaunch, which starts with an empty sessionStorage

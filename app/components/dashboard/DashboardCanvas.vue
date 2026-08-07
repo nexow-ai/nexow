@@ -5,8 +5,16 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import type { BoardElementKind } from '~/utils/dashboard/boardElement'
-import { claimDashboardImagePasteEvent, clipboardImageFiles, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
+import { isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import {
+  claimDashboardImagePasteEvent,
+  clipboardImageFiles,
+  DASHBOARD_IMAGE_ACCEPT,
+  DASHBOARD_VIDEO_ACCEPT,
+  isDashboardImageFile,
+  isDashboardVideoFile,
+  isEditablePasteTarget
+} from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 
@@ -707,12 +715,55 @@ watch(focusedWidgetId, (v) => {
 })
 const menuClientPoint = ref<{ x: number; y: number } | null>(null)
 
-function insertBoardElement(kind: BoardElementKind) {
+function insertBoardElement(kind: BoardElementKind, src?: string) {
   const p = menuClientPoint.value
   const at = p ? canvasPoint(p.x, p.y) ?? undefined : undefined
-  const id = addBoardElement({ kind, at }, props.dashboard.id)
+  const id = addBoardElement({ kind, at, src }, props.dashboard.id)
+  if (!id) return
   selectedBoardId.value = id
-  autoEditBoardId.value = id
+  // Media has no text to type into — skip the auto-edit handoff.
+  autoEditBoardId.value = isBoardMediaKind(kind) ? null : id
+}
+
+function pickBoardMediaFile(kind: 'image' | 'video'): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = kind === 'image' ? DASHBOARD_IMAGE_ACCEPT : DASHBOARD_VIDEO_ACCEPT
+    input.onchange = () => resolve(input.files?.[0] ?? null)
+    // Cancel leaves the dialog with no change event in some browsers — clear
+    // after the next tick so a dismissed picker doesn't hang forever.
+    input.addEventListener('cancel', () => resolve(null), { once: true })
+    input.click()
+  })
+}
+
+async function insertBoardMedia(kind: 'image' | 'video') {
+  const userId = auth.userId.value
+  if (!userId) {
+    if (!auth.isAuthenticated.value) {
+      openAuth('email')
+      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    }
+    return
+  }
+  const file = await pickBoardMediaFile(kind)
+  if (!file) return
+  const ok = kind === 'image' ? isDashboardImageFile(file) : isDashboardVideoFile(file)
+  if (!ok) {
+    notify({ level: 'warn', title: t('widget.board.mediaUnsupported'), force: true })
+    return
+  }
+  if (imageDropUploading.value) return
+  imageDropUploading.value = true
+  try {
+    const src = await uploadDashboardImage(file, userId)
+    insertBoardElement(kind, src)
+  } catch {
+    notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  } finally {
+    imageDropUploading.value = false
+  }
 }
 
 const BOARD_MENU: { kind: BoardElementKind; icon: string }[] = [
@@ -721,7 +772,9 @@ const BOARD_MENU: { kind: BoardElementKind; icon: string }[] = [
   { kind: 'rect', icon: 'i-lucide-square' },
   { kind: 'ellipse', icon: 'i-lucide-circle' },
   { kind: 'line', icon: 'i-lucide-minus' },
-  { kind: 'arrow', icon: 'i-lucide-move-up-right' }
+  { kind: 'arrow', icon: 'i-lucide-move-up-right' },
+  { kind: 'image', icon: 'i-lucide-image' },
+  { kind: 'video', icon: 'i-lucide-video' }
 ]
 
 // Right-click context menu for the canvas.
@@ -741,7 +794,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       children: BOARD_MENU.map(({ kind, icon }) => ({
         label: t(`widget.board.${kind}`),
         icon,
-        onSelect: () => insertBoardElement(kind)
+        onSelect: () => {
+          if (isBoardMediaKind(kind)) void insertBoardMedia(kind)
+          else insertBoardElement(kind)
+        }
       }))
     },
     {
@@ -915,7 +971,7 @@ function showWidgetClosedToast(widget: Widget) {
         icon: 'i-lucide-undo-2',
         color: 'neutral',
         variant: 'outline',
-        onClick: () => undo()
+        onClick: () => { void undo() }
       }
     ]
   })

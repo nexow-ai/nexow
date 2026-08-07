@@ -596,6 +596,7 @@ function parseBoardElements(value: unknown): BoardElement[] {
       fh: num(raw.fh, 0.15),
       ...(raw.above === true ? { above: true } : {}),
       ...(typeof raw.content === 'string' && raw.content ? { content: raw.content } : {}),
+      ...(typeof raw.src === 'string' && raw.src ? { src: raw.src } : {}),
       ...(typeof raw.color === 'string' && raw.color ? { color: raw.color } : {}),
       ...(typeof raw.fontSize === 'number' && Number.isFinite(raw.fontSize) ? { fontSize: raw.fontSize } : {}),
       ...(typeof raw.thickness === 'number' && Number.isFinite(raw.thickness) ? { thickness: raw.thickness } : {}),

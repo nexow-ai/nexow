@@ -181,6 +181,24 @@ describe('SharedBoardElement', () => {
     })
   })
 
+  describe('media', () => {
+    it('renders an uploaded image without a shape SVG', async () => {
+      const wrapper = await mount({ kind: 'image', src: 'https://cdn.example/pic.png' })
+
+      expect(wrapper.find('img').attributes('src')).toBe('https://cdn.example/pic.png')
+      expect(wrapper.find('svg').exists()).toBe(false)
+    })
+
+    it('renders an uploaded video with controls', async () => {
+      const wrapper = await mount({ kind: 'video', src: 'https://cdn.example/clip.mp4' })
+
+      const video = wrapper.find('video')
+      expect(video.attributes('src')).toBe('https://cdn.example/clip.mp4')
+      expect(video.attributes('controls')).toBeDefined()
+      expect(wrapper.find('svg').exists()).toBe(false)
+    })
+  })
+
   // It is a drawing, not content; the SVG would otherwise be announced as an
   // unlabelled graphic on every element of the board.
   it('keeps the drawing out of the accessibility tree', async () => {
@@ -189,3 +207,4 @@ describe('SharedBoardElement', () => {
     expect(wrapper.find('svg').attributes('aria-hidden')).toBe('true')
   })
 })
+

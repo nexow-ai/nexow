@@ -1369,7 +1369,7 @@ export function useDashboards() {
    * on `at` when given, else on the canvas centre. Returns the new id.
    */
   function addBoardElement(
-    input: { kind: BoardElementKind; at?: { x: number; y: number } },
+    input: { kind: BoardElementKind; at?: { x: number; y: number }; src?: string },
     dashboardId?: string
   ): string | null {
     const d = getDashboard(dashboardId)
@@ -1381,7 +1381,8 @@ export function useDashboards() {
     const el: BoardElement = {
       id: uid(),
       ...boardElementDefaults(input.kind),
-      ...dropGeometry(at, b, size)
+      ...dropGeometry(at, b, size),
+      ...(input.src ? { src: input.src } : {})
     }
     ;(d.boardElements ??= []).push(el)
     return el.id

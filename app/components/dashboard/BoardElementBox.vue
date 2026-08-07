@@ -11,8 +11,16 @@ import {
   BOARD_FONT_SIZES,
   BOARD_NOTE_COLORS,
   BOARD_PALETTE,
-  BOARD_THICKNESS
+  BOARD_THICKNESS,
+  isBoardMediaKind
 } from '~/utils/dashboard/boardElement'
+import {
+  DASHBOARD_IMAGE_ACCEPT,
+  DASHBOARD_VIDEO_ACCEPT,
+  isDashboardImageFile,
+  isDashboardVideoFile
+} from '~/utils/dashboard/mediaInput'
+import { notify } from '~/utils/notify'
 
 const props = defineProps<{
   element: BoardElement
@@ -29,12 +37,18 @@ const emit = defineEmits<{ select: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 const canvas = useCanvasContext()
 const { updateBoardElement, removeBoardElement, beginGesture, endGesture } = useDashboards()
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+const { uploadDashboardImage } = useDashboardImageUpload()
 
 const isText = computed(() => props.element.kind === 'text' || props.element.kind === 'note')
+const isMedia = computed(() => isBoardMediaKind(props.element.kind))
 const isShape = computed(() => props.element.kind === 'rect' || props.element.kind === 'ellipse')
 const isLinear = computed(() => props.element.kind === 'line' || props.element.kind === 'arrow')
+const hasSrc = computed(() => !!(props.element.src ?? '').trim())
 /** Nothing on this element may move/resize/edit (screen or element lock). */
 const frozen = computed(() => !!props.locked || !!props.element.locked)
+const mediaUploading = ref(false)
 
 const box = computed(() => {
   const s = canvas.size.value
@@ -142,7 +156,7 @@ function onRootPointerDown(e: PointerEvent) {
 }
 
 function onRootClick() {
-  if (frozen.value || editing.value || dragMoved || !downWasSelected) return
+  if (frozen.value || editing.value || dragMoved || !downWasSelected || isMedia.value) return
   startEdit()
 }
 
@@ -201,7 +215,7 @@ const editing = ref(false)
 const textEl = ref<HTMLElement | null>(null)
 
 function startEdit() {
-  if (frozen.value || editing.value) return
+  if (frozen.value || editing.value || isMedia.value) return
   // One undo point before the typing burst (content writes skip snapshots).
   patch({}, true)
   editing.value = true
@@ -215,6 +229,42 @@ function startEdit() {
       sel.collapseToEnd()
     }
   })
+}
+
+async function replaceMedia() {
+  if (frozen.value || !isMedia.value || mediaUploading.value) return
+  const userId = auth.userId.value
+  if (!userId) {
+    if (!auth.isAuthenticated.value) {
+      openAuth('email')
+      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    }
+    return
+  }
+  const kind = props.element.kind as 'image' | 'video'
+  const file = await new Promise<File | null>((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = kind === 'image' ? DASHBOARD_IMAGE_ACCEPT : DASHBOARD_VIDEO_ACCEPT
+    input.onchange = () => resolve(input.files?.[0] ?? null)
+    input.addEventListener('cancel', () => resolve(null), { once: true })
+    input.click()
+  })
+  if (!file) return
+  const ok = kind === 'image' ? isDashboardImageFile(file) : isDashboardVideoFile(file)
+  if (!ok) {
+    notify({ level: 'warn', title: t('widget.board.mediaUnsupported'), force: true })
+    return
+  }
+  mediaUploading.value = true
+  try {
+    const src = await uploadDashboardImage(file, userId)
+    patch({ src })
+  } catch {
+    notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  } finally {
+    mediaUploading.value = false
+  }
 }
 
 function onTextInput() {
@@ -242,9 +292,10 @@ function syncTextNode() {
 watch(() => props.element.content, syncTextNode)
 watch(textEl, syncTextNode)
 
-// A freshly inserted element goes straight into typing — no double-click hunt.
+// A freshly inserted text/shape element goes straight into typing — no
+// double-click hunt. Media skips this (nothing to type).
 onMounted(() => {
-  if (props.autoEdit && !frozen.value) startEdit()
+  if (props.autoEdit && !frozen.value && !isMedia.value) startEdit()
 })
 
 // ---- Style controls ---------------------------------------------------------
@@ -307,8 +358,38 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       :style="{ background: element.color || '#fef08a' }"
     />
 
+    <!-- Uploaded image / video -->
+    <div
+      v-if="isMedia"
+      class="absolute inset-0 overflow-hidden rounded-lg bg-muted/40"
+    >
+      <img
+        v-if="element.kind === 'image' && hasSrc"
+        :src="element.src"
+        alt=""
+        class="pointer-events-none h-full w-full object-contain"
+        draggable="false"
+      >
+      <video
+        v-else-if="element.kind === 'video' && hasSrc"
+        :src="element.src"
+        class="h-full w-full object-contain"
+        controls
+        playsinline
+        preload="metadata"
+        @pointerdown.stop
+        @click.stop
+      />
+      <div
+        v-else
+        class="flex h-full w-full items-center justify-center text-muted"
+      >
+        <UIcon :name="element.kind === 'video' ? 'i-lucide-video' : 'i-lucide-image'" class="size-8 opacity-50" />
+      </div>
+    </div>
+
     <!-- Shape / line drawing -->
-    <svg v-if="!isText" class="absolute inset-0 h-full w-full" aria-hidden="true">
+    <svg v-else-if="!isText" class="absolute inset-0 h-full w-full" aria-hidden="true">
       <rect
         v-if="element.kind === 'rect'"
         :x="shapePad"
@@ -368,7 +449,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       >{{ t('widget.board.placeholder') }}</span>
     </div>
     <div
-      v-else
+      v-else-if="!isMedia"
       class="pointer-events-none absolute inset-0 flex items-center justify-center"
     >
       <div
@@ -422,37 +503,51 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
         </UTooltip>
       </template>
       <template v-else>
-        <UTooltip :text="t('widget.board.smaller')">
-          <UButton icon="i-lucide-a-arrow-down" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.smaller')" @click="stepFontSize(-1)" />
-        </UTooltip>
-        <UTooltip :text="t('widget.board.bigger')">
-          <UButton icon="i-lucide-a-arrow-up" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.bigger')" @click="stepFontSize(1)" />
-        </UTooltip>
-        <UTooltip v-if="isShape" :text="t('widget.board.fill')">
-          <UButton icon="i-lucide-paint-bucket" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.fill')" @click="patch({ filled: !element.filled })" />
-        </UTooltip>
-        <UTooltip v-if="isLinear" :text="t('widget.board.rotate')">
-          <UButton icon="i-lucide-rotate-cw" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.rotate')" @click="rotateDir()" />
-        </UTooltip>
-        <template v-if="!isText">
-          <UTooltip :text="t('widget.board.thinner')">
-            <UButton icon="i-lucide-minus" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.thinner')" @click="stepThickness(-1)" />
+        <template v-if="!isMedia">
+          <UTooltip :text="t('widget.board.smaller')">
+            <UButton icon="i-lucide-a-arrow-down" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.smaller')" @click="stepFontSize(-1)" />
           </UTooltip>
-          <UTooltip :text="t('widget.board.thicker')">
-            <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.thicker')" @click="stepThickness(1)" />
+          <UTooltip :text="t('widget.board.bigger')">
+            <UButton icon="i-lucide-a-arrow-up" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.bigger')" @click="stepFontSize(1)" />
           </UTooltip>
+          <UTooltip v-if="isShape" :text="t('widget.board.fill')">
+            <UButton icon="i-lucide-paint-bucket" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.fill')" @click="patch({ filled: !element.filled })" />
+          </UTooltip>
+          <UTooltip v-if="isLinear" :text="t('widget.board.rotate')">
+            <UButton icon="i-lucide-rotate-cw" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.rotate')" @click="rotateDir()" />
+          </UTooltip>
+          <template v-if="!isText">
+            <UTooltip :text="t('widget.board.thinner')">
+              <UButton icon="i-lucide-minus" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.thinner')" @click="stepThickness(-1)" />
+            </UTooltip>
+            <UTooltip :text="t('widget.board.thicker')">
+              <UButton icon="i-lucide-plus" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.thicker')" @click="stepThickness(1)" />
+            </UTooltip>
+          </template>
+          <span class="mx-0.5 h-4 w-px bg-default" />
+          <button
+            v-for="c in swatches"
+            :key="c || 'theme'"
+            type="button"
+            class="size-3.5 shrink-0 rounded-full border border-default"
+            :style="{ background: c || 'var(--ui-text, #334155)' }"
+            :aria-label="t('widget.board.color')"
+            @click="patch({ color: c })"
+          />
+          <span class="mx-0.5 h-4 w-px bg-default" />
         </template>
-        <span class="mx-0.5 h-4 w-px bg-default" />
-        <button
-          v-for="c in swatches"
-          :key="c || 'theme'"
-          type="button"
-          class="size-3.5 shrink-0 rounded-full border border-default"
-          :style="{ background: c || 'var(--ui-text, #334155)' }"
-          :aria-label="t('widget.board.color')"
-          @click="patch({ color: c })"
-        />
-        <span class="mx-0.5 h-4 w-px bg-default" />
+        <UTooltip v-if="isMedia" :text="t('widget.board.replaceMedia')">
+          <UButton
+            icon="i-lucide-replace"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :loading="mediaUploading"
+            :aria-label="t('widget.board.replaceMedia')"
+            @click="replaceMedia()"
+          />
+        </UTooltip>
         <UTooltip :text="element.above ? t('widget.board.sendBelow') : t('widget.board.bringAbove')">
           <UButton
             :icon="element.above ? 'i-lucide-send-to-back' : 'i-lucide-bring-to-front'"
