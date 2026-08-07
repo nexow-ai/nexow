@@ -24,6 +24,13 @@ proxy only accepts `/v3/` paths (GET/POST/PUT/DELETE).
 so widgets can only reach the endpoints below. **Multi-account:** one credential
 reaches several accounts; target one with the optional `account` field.
 
+> ⚠️ **Trading gotchas.** (1) **`order()` cannot open an equity SHORT** — negative
+> `units` always send `TradeAction: 'SELL'` (sell held shares), never `SELLSHORT`, so
+> the broker rejects a short-open. `closePosition()` *does* use `BUYTOCOVER`
+> correctly. (2) **`takeProfit`/`stopLoss` are silently ignored** — bracket
+> (OSO/OCO) legs are not wired, so the order goes out naked. (3) An accepted order
+> always reports `pending` with the *requested* units; fills are never polled.
+
 ## Auth (OAuth2)
 
 A TradeStation connection collects three secrets at connect:

@@ -14,6 +14,8 @@ Authentication uses a **persistent access token** generated from [Trading Statio
 
 **Capabilities:** `ctx.data.history(...)`, `subscribe(...)`, `account(...)`, `positions(...)`, `order(...)`, `closePosition(...)`. There is no raw-REST surface. Live candles **poll** the candles endpoint (3s for `m1`/`m5`, 8s for other minute periods, 15s otherwise). One token may reach several accounts (`multiAccount`); target one with the optional `account` field.
 
+> ⚠️ **Trading gotchas.** (1) `closePosition` ignores `side` — `close_all_for_symbol` flattens *every* open trade on the symbol, both longs and shorts. (2) A market order's status is reported as `filled` unconditionally (FXCM returns no fill detail), and its `units` is the *requested* size, not a confirmed fill — re-read `positions()` for the truth. (3) Sizes round to whole 1K lots (`max(1, round(|units|/1000))`), so any `units` under 1500 becomes one 1,000-unit lot. (4) `takeProfit`/`stopLoss` ride as absolute `limit`/`stop` rates, not pips (`is_in_pips: 'false'`).
+
 ## Symbols
 
 - **FX** — `BASE/QUOTE`, e.g. `EUR/USD`, `GBP/JPY`, `XAU/USD` (a `/` separates the pair; `EURUSD`/`EUR_USD` are also accepted).

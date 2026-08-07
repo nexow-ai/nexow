@@ -20,8 +20,13 @@ offline use.
   (`4h`, `8h`, `1w`, …) silently falls back to `60` (1h)**, as does an omitted
   interval.
 - **Market data is keyless** — `ctx.data.history({ provider:'deribit', symbol:'BTC-PERPETUAL' })`
-  and `subscribe(...)` work with no connection (live public data).
+  and `subscribe(...)` work with no connection, and always read **live** public data
+  even on a testnet connection. The `chart.trades` **WebSocket is browser-direct**,
+  but **candle history is NOT**: `public/get_tradingview_chart_data` serves no
+  `Access-Control-Allow-Origin`, so it rides a keyless passthrough on the Nitro
+  proxy (no credentials involved). See "Routing & CORS".
 - **Account data + trading need an API key** (client id + secret).
+- **`takeProfit`/`stopLoss` are ignored** by `order()` — no bracket legs are sent.
 - Use `ctx.data.account({ provider:'deribit' })`, `positions(...)`, `order(...)` and
   `closePosition(...)` exactly as for any broker. There is **no raw-REST surface** —
   the method table below is reference; a widget can only reach those six calls, and
