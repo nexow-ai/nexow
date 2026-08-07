@@ -23,7 +23,7 @@
 //   * ROWS SHOW THE LIVE NAME. The stored label is a snapshot for the day the target is
 //     deleted; while it still exists, the inventory's current name wins.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
