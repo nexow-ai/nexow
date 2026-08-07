@@ -12,19 +12,29 @@
     "enableLink": "Activar enlace",
     "deleteLink": "Eliminar enlace",
     "backToLinks": "Volver a los enlaces",
-    "tabs": {
-      "widgets": "Widgets",
-      "sources": "Fuentes"
+    "nl": {
+      "title": "Describe la conexión",
+      "placeholder": "p. ej. «cuando elija un símbolo aquí, cárgalo en el gráfico»",
+      "submit": "Conectar",
+      "hint": "Lee tus widgets, conexiones, bots y agentes para deducir a qué te refieres.",
+      "nothingToWire": "Aún no hay nada que conectar: añade otro widget, una conexión, un bot o un agente.",
+      "failed": "No se pudo deducir qué conectar. Inténtalo de nuevo o elige de la lista de abajo.",
+      "examples": [
+        "Sincroniza el símbolo con el gráfico en ambos sentidos",
+        "Cuando haga clic en una fila aquí, filtra el otro widget",
+        "Muestra las señales de mi bot de alertas en este widget"
+      ]
     },
-    "explainWidgets": "Conecta dos widgets entre sí: cambia algo en uno y el otro reacciona. Elige un widget abajo; primero se muestran los de esta pantalla, luego los del resto del espacio de trabajo y después los demás.",
-    "explainSources": "Adjunta una Conexión de datos, un Bot o un Agente — elige uno o varios abajo y luego pulsa Reconstruir para que el código de este widget aprenda a usarlo. Es distinto de un Enlace entre widgets: aquí no hay código de conexión que escribir, solo una reconstrucción.",
-    "searchWidgets": "Buscar widgets…",
-    "searchSources": "Buscar conexiones, bots, agentes…",
+    "explainAll": "Todo lo que puedes conectar a este widget: otros widgets con los que enlazarlo, y las conexiones, bots y agentes que su propio código puede aprender a usar.",
+    "searchEverything": "Buscar widgets, conexiones, bots, agentes…",
+    "noMatches": "No hay nada que coincida.",
+    "nothingToWire": "Aún no hay nada que conectar. Añade otro widget, conecta una fuente de datos o crea un bot o un agente.",
     "noWidgetsToLink": "Aún no hay otros widgets. Añade uno a esta pantalla, a otra pantalla o a otro espacio de trabajo para enlazarlo.",
     "scopeScreen": "Esta pantalla",
     "scopeWorkspace": "Este espacio de trabajo",
     "scopeOther": "Otros espacios de trabajo",
     "filterAll": "Todo",
+    "filterWidgets": "Widgets",
     "filterConnections": "Conexiones",
     "filterBots": "Bots",
     "filterAgents": "Agentes",

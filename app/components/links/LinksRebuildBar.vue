@@ -19,7 +19,13 @@ import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import type { AttachmentKind, StagedAttachment } from '~/widgets/db/attachmentDb'
 
-const props = defineProps<{ widgetId: string, staged: StagedAttachment[] }>()
+const props = defineProps<{
+  widgetId: string
+  staged: StagedAttachment[]
+  /** Pre-written instruction from a natural-language plan (see LinksNlComposer).
+   *  Beats the generic default below, and is still editable before Rebuild. */
+  instruction?: string
+}>()
 const emit = defineEmits<{ remove: [index: number], rebuilt: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -41,9 +47,9 @@ function buildDefaultInstruction(items: StagedAttachment[]): string {
 const instruction = ref('')
 const touched = ref(false)
 watch(
-  () => props.staged,
-  (items) => {
-    if (!touched.value) instruction.value = buildDefaultInstruction(items)
+  [() => props.staged, () => props.instruction],
+  ([items, planned]) => {
+    if (!touched.value) instruction.value = planned?.trim() || buildDefaultInstruction(items)
   },
   { immediate: true, deep: true }
 )

@@ -177,7 +177,12 @@ export const FIELD_CAPS = {
   reportResponse: 20_000, // debug.response — the assistant's visible reply text
   reportThinking: 20_000, // debug.thinking — persisted reasoning summary
   reportLogs: 200, // debug.logs — recent runtime log lines
-  reportLogMessage: 2_000 // one log line's message
+  reportLogMessage: 2_000, // one log line's message
+  // Link planner (/api/links/plan). The inventory is account-wide, so it is bounded
+  // by item count rather than by bytes alone; the client already caps the widget
+  // shortlist (useLinkInventory.describeWidgets) well below these numbers.
+  planCandidates: 400, // widgets / sources in one planning request
+  planLabel: 400 // one candidate's title or summary
 } as const
 
 /** Map a request path to the scope it falls under, or null if it isn't guarded.
@@ -368,6 +373,28 @@ export function validateLinkGenerateBody(body: unknown): Violation | null {
     capArray('source.history', src.history, FIELD_CAPS.historyItems),
     capArray('target.history', tgt.history, FIELD_CAPS.historyItems)
   ]
+  return checks.find((c): c is Violation => c !== null) ?? null
+}
+
+/** Validate a POST /api/links/plan body (the natural-language wiring request plus
+ *  the id/title inventory it is resolved against — no widget code, unlike
+ *  /api/links/generate, so the caps are about item COUNT rather than payload size. */
+export function validateLinkPlanBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const checks: (Violation | null)[] = [
+    capString('request', b.request, FIELD_CAPS.prompt),
+    capString('self.title', asRecord(b.self).title, FIELD_CAPS.planLabel),
+    capString('self.summary', asRecord(b.self).summary, FIELD_CAPS.planLabel),
+    capArray('widgets', b.widgets, FIELD_CAPS.planCandidates),
+    capArray('sources', b.sources, FIELD_CAPS.planCandidates)
+  ]
+  for (const w of Array.isArray(b.widgets) ? b.widgets : []) {
+    checks.push(capString('widgets.title', asRecord(w).title, FIELD_CAPS.planLabel))
+    checks.push(capString('widgets.summary', asRecord(w).summary, FIELD_CAPS.planLabel))
+  }
+  for (const s of Array.isArray(b.sources) ? b.sources : []) {
+    checks.push(capString('sources.title', asRecord(s).title, FIELD_CAPS.planLabel))
+  }
   return checks.find((c): c is Violation => c !== null) ?? null
 }
 

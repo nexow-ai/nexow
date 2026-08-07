@@ -1,9 +1,11 @@
-// The Links tab hub: mode switching (Widgets vs Sources), delegating picks to the
-// right store action, and the merged "My wiring" list (Links + Attachments). The
-// child pickers (LinksWidgetPicker/LinksSourcePicker/LinksRebuildBar/LinksRadialArt)
-// are stubbed — their own behavior is covered by their dedicated test files; this
-// file is about LinksTabList's OWN orchestration:
+// The Links tab hub: one unified inventory (widgets AND connections/bots/agents in
+// the same list), delegating picks to the right store action, applying a
+// natural-language plan, and the merged "My wiring" list (Links + Attachments). The
+// child pickers/composer are stubbed — their own behavior is covered by their
+// dedicated test files; this file is about LinksTabList's OWN orchestration:
 //
+//   * EVERYTHING IS VISIBLE AT ONCE. The old Widgets/Sources sub-tabs hid half the
+//     inventory behind a toggle; "All" must show both, and one query must filter both.
 //   * DIRECTION IS RELATIVE. The same stored link renders "→" on the source
 //     widget and "←" on the target. A glyph derived from the row instead of from
 //     `widgetId` would tell one of the two widgets the data flows the wrong way.
@@ -11,12 +13,17 @@
 //     between two OTHER widgets on this widget's tab would invite deleting it.
 //   * WIDGETS AND SOURCES ARE TWO MECHANISMS. Picking a widget creates a Link
 //     immediately; picking a source only STAGES it until Rebuild fires.
+//   * A PLAN IS APPLIED, NOT SHOWN. A 'link' plan creates the link with the
+//     planner's direction/title and asks the host to generate straight away; an
+//     'attach' plan only stages, because a rebuild costs a paid turn.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import LinksTabList from '~/components/links/LinksTabList.vue'
+import type { LinkSourceCard } from '~/composables/links/useLinkInventory'
+import type { LinkableWidgetEntry } from '~/composables/links/useLinkableWidgets'
 import type { Link } from '~/widgets/db/linkDb'
 import type { WidgetAttachment } from '~/widgets/db/attachmentDb'
 
@@ -38,11 +45,24 @@ vi.mock('~/composables/links/useWidgetAttachments', () => ({
     setEnabled: setAttachmentEnabled
   })
 }))
-vi.mock('~/composables/links/useLinkableWidgets', () => ({
-  useLinkableWidgets: () => ({
-    titleFor: (id: string) => ({ w2: 'Ticker', w3: 'News' } as Record<string, string>)[id]
+
+const widgetEntries = ref<LinkableWidgetEntry[]>([])
+const sourceCards = ref<LinkSourceCard[]>([])
+const loadInventory = vi.fn(async () => {})
+vi.mock('~/composables/links/useLinkInventory', () => ({
+  useLinkInventory: () => ({
+    widgets: widgetEntries,
+    sources: sourceCards,
+    load: loadInventory,
+    titleFor: (id: string) => ({ w2: 'Ticker', w3: 'News' } as Record<string, string>)[id],
+    sourceFor: (kind: string, id: string) =>
+      sourceCards.value.find((c) => c.kind === kind && c.id === id)
   })
 }))
+
+function widget(over: Partial<LinkableWidgetEntry> = {}): LinkableWidgetEntry {
+  return { id: 'w2', title: 'Ticker', scope: 'screen', dashboardId: 'd1', workspaceId: 'ws1', ...over }
+}
 
 function link(over: Partial<Link> = {}): Link {
   return {
@@ -75,6 +95,7 @@ function attachment(over: Partial<WidgetAttachment> = {}): WidgetAttachment {
 const STUBS = {
   LinksRadialArt: true,
   LinksEmptyArt: true,
+  LinksNlComposer: true,
   LinksWidgetPicker: true,
   LinksSourcePicker: true,
   LinksRebuildBar: true
@@ -82,37 +103,71 @@ const STUBS = {
 
 function mount(props: Record<string, unknown> = {}) {
   return mountSuspended(LinksTabList, {
-    props: { widgetId: 'w1', ...props },
+    props: { widgetId: 'w1', widgetTitle: 'This widget', ...props },
     global: { stubs: STUBS }
   })
 }
 
-async function switchToSources(wrapper: Awaited<ReturnType<typeof mount>>) {
-  const tabs = wrapper.findAll('button.mode-tab')
-  await tabs[1]!.trigger('click')
-}
+const chip = (wrapper: Awaited<ReturnType<typeof mount>>, label: string) =>
+  wrapper.findAll('button.filter-chip').find((b) => b.text() === label)!
 
 beforeEach(() => {
   linksArr.value = []
   attachmentsArr.value = []
+  widgetEntries.value = [widget(), widget({ id: 'w3', title: 'News', scope: 'workspace' })]
+  sourceCards.value = [
+    { kind: 'connection', id: 'binance', label: 'Binance', status: 'keyless', icon: 'i-lucide-plug' },
+    { kind: 'bot', id: 'bot-1', label: 'Price Alert', status: 'ready', icon: 'i-lucide-bot' },
+    { kind: 'agent', id: 'agent-1', label: 'Research', status: 'ready', icon: 'i-lucide-brain-circuit' }
+  ]
   vi.clearAllMocks()
 })
 
 describe('LinksTabList', () => {
-  describe('mode switching', () => {
-    it('defaults to the Widgets picker', async () => {
+  describe('unified inventory', () => {
+    it('shows widgets and sources together by default', async () => {
       const wrapper = await mount()
 
       expect(wrapper.findComponent({ name: 'LinksWidgetPicker' }).exists()).toBe(true)
-      expect(wrapper.findComponent({ name: 'LinksSourcePicker' }).exists()).toBe(false)
+      expect(wrapper.findComponent({ name: 'LinksSourcePicker' }).exists()).toBe(true)
     })
 
-    it('switches to the Sources picker', async () => {
+    it('narrows to one kind via the filter chips', async () => {
       const wrapper = await mount()
-      await switchToSources(wrapper)
+      await chip(wrapper, 'Bots').trigger('click')
 
-      expect(wrapper.findComponent({ name: 'LinksSourcePicker' }).exists()).toBe(true)
       expect(wrapper.findComponent({ name: 'LinksWidgetPicker' }).exists()).toBe(false)
+      const cards = wrapper.findComponent({ name: 'LinksSourcePicker' }).props('cards') as LinkSourceCard[]
+      expect(cards.map((c) => c.id)).toEqual(['bot-1'])
+    })
+
+    it('filters widgets and sources with the same query', async () => {
+      const wrapper = await mount()
+      await wrapper.find('input').setValue('r')
+      await flushPromises()
+
+      const entries = wrapper.findComponent({ name: 'LinksWidgetPicker' }).props('entries') as LinkableWidgetEntry[]
+      const cards = wrapper.findComponent({ name: 'LinksSourcePicker' }).props('cards') as LinkSourceCard[]
+      expect(entries.map((e) => e.id)).toEqual(['w2'])
+      expect(cards.map((c) => c.id)).toEqual(['agent-1'])
+    })
+
+    it('says so when the query matches nothing', async () => {
+      const wrapper = await mount()
+      await wrapper.find('input').setValue('zzzz')
+      await flushPromises()
+
+      expect(wrapper.findComponent({ name: 'LinksWidgetPicker' }).exists()).toBe(false)
+      expect(wrapper.findComponent({ name: 'LinksSourcePicker' }).exists()).toBe(false)
+      expect(wrapper.text()).toContain('Nothing matches that.')
+    })
+
+    it('explains an account with only one widget instead of blaming the search', async () => {
+      widgetEntries.value = []
+      const wrapper = await mount()
+      await chip(wrapper, 'Widgets').trigger('click')
+
+      expect(wrapper.text()).toContain('No other widgets yet')
     })
   })
 
@@ -130,7 +185,6 @@ describe('LinksTabList', () => {
   describe('source picks (staged attachments)', () => {
     it('stages a source pick and shows the rebuild bar', async () => {
       const wrapper = await mount()
-      await switchToSources(wrapper)
       wrapper.findComponent({ name: 'LinksSourcePicker' }).vm.$emit('toggle', {
         kind: 'bot',
         targetId: 'bot-1',
@@ -145,7 +199,6 @@ describe('LinksTabList', () => {
 
     it('unstages on a second toggle of the same source', async () => {
       const wrapper = await mount()
-      await switchToSources(wrapper)
       const picker = wrapper.findComponent({ name: 'LinksSourcePicker' })
       const payload = { kind: 'bot', targetId: 'bot-1', label: 'Price Alert' }
       picker.vm.$emit('toggle', payload)
@@ -158,7 +211,6 @@ describe('LinksTabList', () => {
 
     it('removes a staged item via the rebuild bar', async () => {
       const wrapper = await mount()
-      await switchToSources(wrapper)
       wrapper.findComponent({ name: 'LinksSourcePicker' }).vm.$emit('toggle', {
         kind: 'connection',
         targetId: 'binance',
@@ -173,7 +225,6 @@ describe('LinksTabList', () => {
 
     it('clears staged once the rebuild bar reports a completed rebuild', async () => {
       const wrapper = await mount()
-      await switchToSources(wrapper)
       wrapper.findComponent({ name: 'LinksSourcePicker' }).vm.$emit('toggle', {
         kind: 'agent',
         targetId: 'agent-1',
@@ -182,6 +233,55 @@ describe('LinksTabList', () => {
       await wrapper.vm.$nextTick()
       wrapper.findComponent({ name: 'LinksRebuildBar' }).vm.$emit('rebuilt')
       await wrapper.vm.$nextTick()
+
+      expect(wrapper.findComponent({ name: 'LinksRebuildBar' }).exists()).toBe(false)
+    })
+  })
+
+  describe('natural-language plans', () => {
+    it('creates the planned link with its direction and title, then asks the host to generate', async () => {
+      const wrapper = await mount()
+      wrapper.findComponent({ name: 'LinksNlComposer' }).vm.$emit('link', {
+        action: 'link',
+        targetWidgetId: 'w3',
+        bidirectional: true,
+        title: 'Sync symbol',
+        instruction: 'Forward the selected symbol both ways.'
+      })
+      await flushPromises()
+
+      expect(createLink).toHaveBeenCalledWith({
+        sourceWidgetId: 'w1',
+        targetWidgetId: 'w3',
+        bidirectional: true,
+        title: 'Sync symbol'
+      })
+      expect(wrapper.emitted('autoGenerate')).toEqual([['L-new', 'Forward the selected symbol both ways.']])
+      expect(wrapper.emitted('edit')).toBeUndefined()
+    })
+
+    it('stages a planned attach with its instruction rather than rebuilding outright', async () => {
+      const wrapper = await mount()
+      wrapper.findComponent({ name: 'LinksNlComposer' }).vm.$emit('attach', {
+        action: 'attach',
+        sources: [{ kind: 'bot', id: 'bot-1' }],
+        instruction: 'React to the price alert signal.'
+      })
+      await flushPromises()
+
+      const bar = wrapper.findComponent({ name: 'LinksRebuildBar' })
+      expect(bar.props('staged')).toEqual([{ kind: 'bot', targetId: 'bot-1', label: 'Price Alert' }])
+      expect(bar.props('instruction')).toBe('React to the price alert signal.')
+    })
+
+    it('ignores a planned attach whose sources have since vanished', async () => {
+      const wrapper = await mount()
+      wrapper.findComponent({ name: 'LinksNlComposer' }).vm.$emit('attach', {
+        action: 'attach',
+        sources: [{ kind: 'bot', id: 'gone' }],
+        instruction: 'React to something that is not there.'
+      })
+      await flushPromises()
 
       expect(wrapper.findComponent({ name: 'LinksRebuildBar' }).exists()).toBe(false)
     })

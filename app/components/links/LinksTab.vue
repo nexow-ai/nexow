@@ -26,9 +26,19 @@ const { byId: linkableById } = useLinkableWidgets(() => props.widgetId)
 
 const view = ref<'list' | 'edit'>('list')
 const editingId = ref<string | null>(null)
+// A prompt the list already resolved from a sentence (LinksNlComposer): the editor
+// runs it on open, so "describe it → wired" is one step rather than two.
+const autoPrompt = ref('')
 
 function openEdit(id: string) {
   editingId.value = id
+  autoPrompt.value = ''
+  view.value = 'edit'
+}
+
+function openGenerated(id: string, prompt: string) {
+  editingId.value = id
+  autoPrompt.value = prompt
   view.value = 'edit'
 }
 
@@ -73,6 +83,7 @@ async function backToList() {
   const id = editingId.value
   view.value = 'list'
   editingId.value = null
+  autoPrompt.value = ''
   await discardEmpty(id)
 }
 
@@ -87,12 +98,15 @@ onBeforeUnmount(() => {
   <LinksTabList
     v-if="view === 'list'"
     :widget-id="widgetId"
+    :widget-title="widgetTitle"
     @edit="openEdit"
+    @auto-generate="openGenerated"
   />
   <LinksTabEditor
     v-else-if="editingId"
     :link-id="editingId"
     :widget-id="widgetId"
+    :auto-prompt="autoPrompt"
     @back="backToList"
     @generated="emit('generated')"
   />

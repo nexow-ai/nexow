@@ -1,31 +1,26 @@
 // The square-card widget picker: reaching another widget beyond the current screen
 // is the whole point of the redesign, so the screen-first grouping order is the
-// thing most worth guarding here, alongside search and the pick emit.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+// thing most worth guarding here, alongside the pick emit. Search now lives in the
+// parent (one query covers widgets, connections, bots and agents), so entries
+// arrive already filtered.
+import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LinksWidgetPicker from '~/components/links/LinksWidgetPicker.vue'
+import type { LinkableWidgetEntry } from '~/composables/links/useLinkableWidgets'
 
-const ENTRIES = [
+const ENTRIES: LinkableWidgetEntry[] = [
   { id: 'w2', title: 'Ticker', scope: 'screen', dashboardId: 'd1', workspaceId: 'ws1' },
   { id: 'w3', title: 'News', scope: 'workspace', dashboardId: 'd2', workspaceId: 'ws1' },
   { id: 'w4', title: 'Chart', scope: 'other', dashboardId: 'd3', workspaceId: 'ws2' }
 ]
-const entriesRef = ref([...ENTRIES])
-vi.mock('~/composables/links/useLinkableWidgets', () => ({
-  useLinkableWidgets: () => ({ entries: entriesRef })
-}))
+
 vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
   useWidgetThumbnails: () => ({ thumbnailFor: () => undefined, loadThumbnails: vi.fn(async () => {}) })
 }))
 
-function mount() {
-  return mountSuspended(LinksWidgetPicker, { props: { widgetId: 'w1' } })
+function mount(entries: LinkableWidgetEntry[] = ENTRIES) {
+  return mountSuspended(LinksWidgetPicker, { props: { entries } })
 }
-
-beforeEach(() => {
-  entriesRef.value = [...ENTRIES]
-})
 
 describe('LinksWidgetPicker', () => {
   it('groups candidates screen-first, then workspace, then other workspaces', async () => {
@@ -39,13 +34,13 @@ describe('LinksWidgetPicker', () => {
     expect(text).toContain('Chart')
   })
 
-  it('filters candidates by search text', async () => {
-    const wrapper = await mount()
-    await wrapper.find('input').setValue('tick')
+  it('renders only the scopes it was given entries for', async () => {
+    const wrapper = await mount([ENTRIES[0]!])
+    const text = wrapper.text()
 
-    expect(wrapper.text()).toContain('Ticker')
-    expect(wrapper.text()).not.toContain('News')
-    expect(wrapper.text()).not.toContain('Chart')
+    expect(text).toContain('This screen')
+    expect(text).not.toContain('This workspace')
+    expect(text).not.toContain('Other workspaces')
   })
 
   it('emits pick with the widget id when a card is clicked', async () => {
@@ -57,11 +52,9 @@ describe('LinksWidgetPicker', () => {
     expect(wrapper.emitted('pick')).toEqual([['w2']])
   })
 
-  it('shows an explanatory empty state with nothing to link to', async () => {
-    entriesRef.value = []
-    const wrapper = await mount()
+  it('renders nothing at all with no entries', async () => {
+    const wrapper = await mount([])
 
-    expect(wrapper.text()).toContain('No other widgets yet')
     expect(wrapper.find('button.picker-tile').exists()).toBe(false)
   })
 })
