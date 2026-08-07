@@ -38,7 +38,19 @@ async function onPublish(meta: ShareMeta) {
     priceUsdc: meta.priceUsdc,
     sellerWallet: meta.sellerWallet,
     media: meta.media,
-    royaltyBps: meta.royaltyBps
+    royaltyBps: meta.royaltyBps,
+    // Only when the author ticked it AND the widget has a lineage to key it on:
+    // a feed keyed on nothing could never be resolved by an installed copy.
+    ...(meta.dataFeed && current.dataFeedLineageId
+      ? {
+          dataFeed: {
+            lineageId: current.dataFeedLineageId,
+            audience: meta.dataFeed.audience,
+            ttlSeconds: meta.dataFeed.ttlSeconds,
+            endpoints: meta.dataFeed.endpoints
+          }
+        }
+      : {})
   })
 
   if (error || !result) {
@@ -84,6 +96,7 @@ async function onPublish(meta: ShareMeta) {
     :publishing="publishing"
     :version-count="request.versionCount ?? 0"
     :chat-count="request.chatCount ?? 0"
+    :data-feed-endpoints="request.dataFeedEndpoints ?? []"
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
   />
