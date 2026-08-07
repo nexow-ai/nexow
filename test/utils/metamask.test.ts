@@ -216,6 +216,26 @@ describe('shared wallet helpers', () => {
     })
   })
 
+  it('walletAccountSummary: balance SUMS every native row (all-chains merge), not just the largest', () => {
+    // An `all` chains read merges into several native rows — only same-symbol
+    // rows merge, so ETH + POL + xDAI all survive. This used to be a .find(),
+    // which reported 4000 and disagreed with the bots' snapshot path.
+    const multiChain: WalletHolding[] = [
+      { symbol: 'ETH', units: 2, price: 2000, usd: 4000, native: true },
+      { symbol: 'POL', units: 500, price: 0.4, usd: 200, native: true },
+      { symbol: 'xDAI', units: 50, price: 1, usd: 50, native: true },
+      { symbol: 'USDC', units: 1000, price: 1, usd: 1000 }
+    ]
+    const s = walletAccountSummary('metamask', '0xabc', multiChain)
+    expect(s.balance).toBe(4250)
+    expect(s.nav).toBe(5250)
+  })
+
+  it('walletAccountSummary: balance is 0 when no native row is present', () => {
+    const noNative: WalletHolding[] = [{ symbol: 'USDC', units: 10, price: 1, usd: 10 }]
+    expect(walletAccountSummary('metamask', '0xabc', noNative).balance).toBe(0)
+  })
+
   it('walletPosition: long-only, current price as averagePrice, USD value as capital at work', () => {
     expect(walletPosition('metamask', holdings[1]!)).toEqual({
       provider: 'metamask',
