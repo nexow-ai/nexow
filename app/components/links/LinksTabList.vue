@@ -307,8 +307,14 @@ function needsSetup(link: Link): boolean {
        any panel height. -->
   <div class="flex min-h-0 flex-1 flex-col">
     <div class="min-h-0 flex-1 overflow-y-auto pr-0.5">
-      <LinksRadialArt :nodes="radialNodes" />
-      <p class="mt-1 text-center text-[11px] font-medium text-muted">
+      <!-- Only once there IS something to draw. With nothing wired the radial fell back
+           to three faint placeholder nodes — a ~180px picture of wiring that does not
+           exist, sitting directly above an empty-state card that explains the same idea
+           in words and art. In a normally-sized widget box that cost the whole fold:
+           opening Links showed a diagram and a text box, and the wiring list and the
+           picker both started below the visible area. -->
+      <LinksRadialArt v-if="hasWiring" :nodes="radialNodes" class="mb-1" />
+      <p class="text-center text-[11px] font-medium text-muted">
         {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
         <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>
       </p>
