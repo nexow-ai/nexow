@@ -24,13 +24,16 @@ export default defineAppConfig({
         { size: '3xs', square: true, class: 'p-0.5' }
       ]
     },
-    // Popover-layer components must top the MODAL layer: UiModal pins its
-    // overlay/content at z-[120]/z-[130], while Nuxt UI's default popover z
-    // is far lower — so a menu/popover/tooltip opened from inside a modal
-    // rendered BENEATH it: invisible, and the dismiss layer ate its clicks
-    // (found by the headless verify run on the Explore post modal's overflow
-    // menu). Menus close on outside interaction anyway, so a global raise is
-    // safe.
+    // Stacking above UiModal (overlay z-[120] / content z-[130]):
+    //   popover/menu/tooltip/select → z-[140]
+    //   toaster                     → z-[150]
+    // Nuxt UI's defaults sit far below the modal layer, so a menu opened from
+    // inside a modal rendered BENEATH it (invisible; dismiss layer ate clicks —
+    // found by the headless verify run on the Explore post modal's overflow
+    // menu), and toasts from modal actions were covered by the modal itself.
+    // The same trap hit USelect in ShareAssetModal (category "Monitoring" never
+    // appeared to open). Menus close on outside interaction anyway, so a global
+    // raise is safe.
     dropdownMenu: {
       slots: {
         content: 'z-[140]'
@@ -46,7 +49,21 @@ export default defineAppConfig({
         content: 'z-[140]'
       }
     },
+    select: {
+      slots: {
+        content: 'z-[140]'
+      }
+    },
+    selectMenu: {
+      slots: {
+        content: 'z-[140]'
+      }
+    },
     toaster: {
+      slots: {
+        // Above modal content (130) and the popover layer (140).
+        viewport: 'z-[150]'
+      },
       variants: {
         position: {
           'bottom-left': {
@@ -102,7 +119,7 @@ export default defineAppConfig({
         },
         overlay: {
           true: {
-            overlay: 'bg-black/80 sm:bg-black/25 backdrop-blur-[2px]'
+            overlay: 'bg-black/80 sm:bg-black/50 backdrop-blur-md'
           }
         },
         scrollable: {

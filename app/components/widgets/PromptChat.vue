@@ -7,7 +7,6 @@ import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
-import { BACKGROUND_BUILD_MSG_ID } from '~/composables/widgets/useWidgetThread'
 import {
   ATTACHMENT_ACCEPT,
   useWidgetChatAttachments,
@@ -16,6 +15,7 @@ import {
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { getVenue } from '~/connections/connectionCatalog'
+import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
 // The conversational widget creator: a turn-based, connection-aware chat scoped to
@@ -42,7 +42,7 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, backgroundBuilding, error, history } = chat
-const { prefs, toggle, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
+const { prefs, toggle, toggleReasoning, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
 const attachments = useWidgetChatAttachments(() => props.widgetId)
 /** Files staged for the next turn (top-level so the template unwraps it). */
 const staged = attachments.staged
@@ -63,15 +63,83 @@ const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
 const naming = ref(false)
 // A background (detached, server-side) build counts as busy: one turn at a time.
-const busy = computed(() => sending.value || naming.value || backgroundBuilding.value)
+//
+// `naming` deliberately does NOT. Auto-titling is cosmetic and runs beside the turn, but
+// it used to gate the composer — and it is cleared only by its own promise settling, so a
+// title request that never came back disabled the input for the rest of the session with
+// no Stop to press (the Stop button used to render on `sending` alone). Two independent
+// fixes: the request is deadlined now (see generateTitle), and a name being decided is no
+// longer a reason the user cannot type.
+const busy = computed(() => sending.value || backgroundBuilding.value)
 const activeVersionId = computed(() => chat.record.value?.activeVersionId ?? null)
-const showVersions = ref(false)
+// What this widget inherited: the commits made before this copy existed, and the
+// identity it carries since inception (see ~/widgets/lineage). An installed or
+// community-added widget has a past that no local version can represent — without
+// these the rail would show it as though it had been born here.
+const ancestry = computed(() => chat.record.value?.ancestry ?? [])
+const lineage = computed(() => chat.record.value?.lineage)
 // Per-message "reasoning" disclosures the user has expanded.
 const openThinking = ref<Set<string>>(new Set())
 
-// Anthropic's web_search server tool during a build.
+// ── the rail's jump-to-its-message affordance ──
+//
+// Whether this conversation is the viewer's own. Attribution is stamped at commit
+// time (WidgetVersionProvenance), so an installed widget arrives carrying SOMEONE
+// ELSE's versions — and never their chat, because the transcript is local to the
+// account that held it. A version with no recorded author is yours by construction:
+// privacy mode and signed-out both commit without an id, and both are local-only.
+const { userId } = useAuth()
+const ownsChat = computed(() => {
+  const me = userId.value
+  return history.value.every((v) => {
+    const author = v.provenance?.authorId
+    return !author || author === me
+  })
+})
+
+/** versionId → the id of the build message that produced it, for versions whose turn
+ *  is still in this thread. Pruning drops old versions but a message keeps its
+ *  versionId forever, so this is built from the MESSAGES and is the authority on
+ *  what can actually be scrolled to. */
+const buildMessageByVersion = computed(() => {
+  const byVersion = new Map<string, string>()
+  for (const m of messages.value) {
+    if (m.versionId && !byVersion.has(m.versionId)) byVersion.set(m.versionId, m.id)
+  }
+  return byVersion
+})
+
+/** The rail only advertises a jump it can honour: the viewer owns the thread AND the
+ *  originating turn is still in it. */
+const jumpableVersionIds = computed(() => (
+  ownsChat.value ? [...buildMessageByVersion.value.keys()] : []
+))
+
+/** Briefly ringed after a jump, so the eye lands on the right bubble. */
+const flashMessageId = ref<string | null>(null)
+let flashTimer: ReturnType<typeof setTimeout> | null = null
+
+// Web: Anthropic's web_search server tool during a build. Reasoning: whether the
+// turn asks the model to think out loud at all — on shows it live in the pending
+// bubble and, once the turn settles, persists it onto the message (see
+// toggleReasoning in useWidgetChatPrefs for why that's the same switch).
 const toggleButtons = computed(() => [
-  { key: 'webSearch' as const, icon: 'i-lucide-globe', on: prefs.value.webSearch, label: t('widget.chat.toggles.web'), hint: t('widget.chat.toggles.webHint') }
+  {
+    key: 'webSearch' as const,
+    icon: 'i-lucide-globe',
+    on: prefs.value.webSearch,
+    label: t('widget.chat.toggles.web'),
+    hint: t('widget.chat.toggles.webHint'),
+    onClick: () => toggle('webSearch')
+  },
+  {
+    key: 'reasoning' as const,
+    icon: 'i-lucide-brain',
+    on: prefs.value.reasoningLevel !== 'fast',
+    label: t('widget.chat.toggles.reasoning'),
+    hint: t('widget.chat.toggles.reasoningHint'),
+    onClick: () => toggleReasoning()
+  }
 ])
 
 // ── the "+" menu: what this turn carries besides the text ──
@@ -85,16 +153,36 @@ watch(plusOpen, (open) => { if (!open) plusView.value = 'menu' })
 const attachItems = computed(() => [
   { kind: 'image' as const, icon: 'i-lucide-image', label: t('widget.chat.attach.image') },
   { kind: 'pdf' as const, icon: 'i-lucide-file-text', label: t('widget.chat.attach.pdf') },
-  { kind: 'text' as const, icon: 'i-lucide-file-code-2', label: t('widget.chat.attach.text') }
+  { kind: 'text' as const, icon: 'i-lucide-file-code-2', label: t('widget.chat.attach.text') },
+  { kind: 'sheet' as const, icon: 'i-lucide-file-spreadsheet', label: t('widget.chat.attach.sheet') }
 ])
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const fileAccept = ref<string>(ATTACHMENT_ACCEPT.image)
+const fileCapture = ref<'environment' | undefined>(undefined)
+const { handheld: canCapturePhoto } = useCamera()
 
 /** Open the OS picker filtered to one kind — the menu item IS the filter, so the
  *  user never lands in a file dialog showing files the model can't read. */
 async function pickFiles(kind: AttachmentPicker) {
   fileAccept.value = ATTACHMENT_ACCEPT[kind]
+  fileCapture.value = undefined
+  plusOpen.value = false
+  await nextTick()
+  fileInput.value?.click()
+}
+
+/** Shoot a photo straight into the turn.
+ *
+ *  Deliberately the `capture` attribute rather than getUserMedia + a custom
+ *  preview: this hands the whole interaction to the OS camera app, which means
+ *  it works identically on iOS and Android, needs no permission choreography of
+ *  ours, and gives the user the shutter, flash and focus controls they already
+ *  know. useCamera exists for the case where the app must stay in the loop
+ *  (scanning); attaching a photo is not that case. */
+async function capturePhoto() {
+  fileAccept.value = ATTACHMENT_ACCEPT.image
+  fileCapture.value = 'environment'
   plusOpen.value = false
   await nextTick()
   fileInput.value?.click()
@@ -122,10 +210,48 @@ function attachmentIcon(kind: 'image' | 'pdf' | 'text'): string {
 
 // The connections pinned to this conversation, resolved to their catalog identity
 // for the chips (a venue that left the catalog still shows, by id).
+//
+// A pin can also be one entry of the keyless Public APIs directory
+// (`public_apis:<slug>`), which has no catalog record — it would otherwise sit in the
+// composer as a raw slug. The directory is a 150KB lazy import, so it is only read
+// when such a pin exists, and until it lands the slug is shown de-hyphenated rather
+// than the chip flickering in late.
+const pinnedApiNames = ref<Record<string, string>>({})
+watch(
+  () => prefs.value.venueIds.filter(isPublicApiPin).join('|'),
+  async (joined) => {
+    if (!joined) return
+    try {
+      const { apis } = await loadPublicApiDirectory()
+      const named: Record<string, string> = {}
+      for (const id of joined.split('|')) {
+        const api = findPublicApiByPin(apis, id)
+        if (api) named[id] = api.name
+      }
+      pinnedApiNames.value = named
+    } catch {
+      /* the slug fallback below stands */
+    }
+  },
+  { immediate: true }
+)
+
+function pinLabel(id: string): string {
+  if (!isPublicApiPin(id)) return getVenue(id)?.name ?? id
+  // Fallback while the directory loads (or once an entry has left it): the slug half
+  // of `public_apis:<slug>@<docs-host>`, read back as words.
+  return pinnedApiNames.value[id] ?? id.slice(id.indexOf(':') + 1).split('@')[0]!.replace(/-/g, ' ')
+}
+
 const pinnedVenues = computed(() =>
   prefs.value.venueIds.map((id) => {
     const venue = getVenue(id)
-    return { id, name: venue?.name ?? id, logoUrl: venue?.logoUrl ?? null, logoFit: venue?.logoFit ?? 'contain' }
+    return {
+      id,
+      name: pinLabel(id),
+      logoUrl: venue?.logoUrl ?? null,
+      logoFit: venue?.logoFit ?? 'contain'
+    }
   })
 )
 
@@ -136,30 +262,54 @@ const hasContext = computed(() => pinnedVenues.value.length > 0 || staged.value.
 // Hydrate the persisted thread on mount — hydrate() also RECONCILES a stale
 // in-memory copy (a background build or another device may have settled turns
 // while no panel was mounted).
-onMounted(() => { void chat.hydrate() })
+//
+// The VERSION record is read on mount too. useWidgetVersions keeps a per-instance
+// `record` ref that starts empty and is only filled by refresh(), and this panel's
+// instance is not the one PromptPanel refreshes — so until this line, `history` was
+// empty on every fresh mount and only filled once a build (or a store ping) came
+// through. The version rail simply never appeared when you opened the builder on a
+// widget you had already built.
+onMounted(() => {
+  void chat.hydrate()
+  void chat.refresh()
+})
 
 // Background-build lifecycle: a job appearing needs the "building…" bubble; a job
 // settling needs the thread re-read (the built record lands via replication a beat
-// after the job row flips, hence the delayed second pass).
+// after the job row flips, hence the delayed second pass). The settle also re-reads
+// the VERSION history — the build's whole output is a new version.
 watch(
   () => buildState.value[props.widgetId]?.status,
   (now, prev) => {
     if (now) void chat.hydrate()
-    else if (prev) setTimeout(() => { void chat.hydrate() }, 1200)
+    else if (prev) {
+      setTimeout(() => {
+        void chat.hydrate()
+        void chat.refresh()
+      }, 1200)
+    }
   }
 )
 
 // The widget record changed remotely (cloud replication / another tab) — adopt the
-// settled thread if it's newer than what this panel shows.
+// settled thread if it's newer than what this panel shows, and re-read the version
+// history too: a remote/background build lands as a new VERSION doc, and without
+// this the message bubbles updated while the version chips and restore list stayed
+// frozen until the next local send.
 let unbindWidgetPing: (() => void) | null = null
 onMounted(() => {
   unbindWidgetPing = onStoreChange('widgets', (id) => {
-    if (id === props.widgetId) void chat.hydrate()
+    if (id === props.widgetId) {
+      void chat.hydrate()
+      void chat.refresh()
+    }
   })
 })
 onBeforeUnmount(() => {
   unbindWidgetPing?.()
   unbindWidgetPing = null
+  if (flashTimer) clearTimeout(flashTimer)
+  flashTimer = null
 })
 
 // Auto-scroll the thread as messages arrive / stream.
@@ -184,6 +334,7 @@ async function onSend(text?: string) {
   // Send FIRST: it appends the user turn to the thread synchronously, so the
   // conversation is visible (and survives a click-away) from the very first beat.
   const firstMessage = messages.value.length === 0
+  const threadLength = messages.value.length
   const sent = chat.send(msg)
 
   // Auto-title on the widget's very first message, mirroring one-shot generation:
@@ -202,8 +353,29 @@ async function onSend(text?: string) {
     }
   }
 
-  await sent
+  const result = await sent
+  // GIVE THE TEXT BACK when the turn was refused before it ever reached the thread.
+  // send() has guards that return null without appending anything (a read-only compiled
+  // copy, a job already running), and the draft was cleared up front — so the user's
+  // message simply vanished and the panel looked frozen. A turn that DID start owns its
+  // own bubbles, so this cannot fight the error and cancel paths: those either leave the
+  // thread longer than it was, or retract the turn deliberately, which is itself a reason
+  // to hand the text back.
+  if (!result && messages.value.length <= threadLength) setDraft(msg)
   await scrollToEnd()
+}
+
+/**
+ * Stop means STOP — including the states with no in-flight fetch to abort.
+ *
+ * chat.stop() cancels the turn (naming it to the server so the build is not requeued and
+ * re-run) and releases the mirrored background-build lock. `naming` is cleared here as a
+ * belt-and-braces: it no longer gates the composer, but it does drive the auto-title
+ * spinner, and Stop should never leave a spinner running.
+ */
+function onStop() {
+  chat.stop()
+  naming.value = false
 }
 
 async function onRetry() {
@@ -228,6 +400,68 @@ async function onShowVersion(versionId?: string) {
   view.set(props.widgetId, 'ui')
 }
 
+/**
+ * Walk the transcript back to the turn that produced a version.
+ *
+ * Queried out of the DOM by data attribute rather than tracked in a ref array: the
+ * thread renders through a `<template v-for>` with two different bubble roots, so
+ * there is no single element list to keep in sync, and a stale index here would
+ * scroll to the wrong message. Returns whether it found anything.
+ */
+async function scrollToVersionMessage(versionId: string): Promise<boolean> {
+  const messageId = buildMessageByVersion.value.get(versionId)
+  const thread = threadEl.value
+  if (!messageId || !thread) return false
+  await nextTick()
+  // Scanned rather than matched with a `[data-message-id="…"]` selector: that needs
+  // CSS.escape to be safe against an arbitrary id, and CSS is a browser global the
+  // test DOM does not reliably provide.
+  const el = Array.from(thread.querySelectorAll('[data-message-id]'))
+    .find((node) => node.getAttribute('data-message-id') === messageId) as HTMLElement | undefined
+  if (!el) return false
+  // Scroll the THREAD, not the page: this panel lives inside a widget box on a
+  // canvas, and scrollIntoView would drag the whole canvas to reach a bubble.
+  if (typeof el.getBoundingClientRect === 'function' && typeof thread.scrollTo === 'function') {
+    const offset = el.getBoundingClientRect().top - thread.getBoundingClientRect().top
+    thread.scrollTo({ top: thread.scrollTop + offset - thread.clientHeight / 3, behavior: 'smooth' })
+  }
+  // Re-arm rather than stack: clicking several nodes quickly should leave exactly
+  // one bubble ringed, not race a stale timer into clearing the newest one.
+  if (flashTimer) clearTimeout(flashTimer)
+  flashMessageId.value = messageId
+  flashTimer = setTimeout(() => { flashMessageId.value = null }, 1600)
+  return true
+}
+
+/**
+ * Rail click on a version THIS thread built: walk the transcript back to the turn
+ * that produced it.
+ *
+ * Deliberately does not also load the code. "Show me this version" has two honest
+ * answers and they belong to different controls: the rail answers it in the
+ * conversation, and the "Built …" chip on the message it lands you at answers it in
+ * the widget. Doing both would silently swap the running widget out from under a
+ * user who only wanted to reread what they asked for.
+ *
+ * Falls back to loading when the message turns out to be gone — the rail only
+ * offers the jump when it can be honoured, but the thread can change under it.
+ */
+async function onJumpToVersion(versionId: string) {
+  if (!(await scrollToVersionMessage(versionId))) await onLoadVersion(versionId)
+}
+
+/** Timeline rail click on any other version — installed from the marketplace,
+ *  committed by someone else, or one whose turn has left the thread: load that
+ *  version's code (make it the widget's active version) WITHOUT leaving the
+ *  conversation. The inline "Widget updated" chip remains the affordance that jumps
+ *  to the RENDERED widget. */
+async function onLoadVersion(versionId: string) {
+  if (versionId === activeVersionId.value) return
+  // Local history is pruned, so a rail node can outlive the version it points at.
+  const restored = await chat.restore(versionId)
+  if (!restored) notify({ level: 'warn', title: t('widget.chat.versionGone') })
+}
+
 // ── git-style version chip helpers ──
 /** A short commit-like id from the version UUID (dashes stripped, first 7 chars). */
 function shortId(versionId?: string): string {
@@ -243,6 +477,7 @@ function actionIcon(a: WidgetChatAction): string {
   switch (a.kind) {
     case 'connector': return 'i-lucide-plug'
     case 'web-search': return 'i-lucide-globe'
+    case 'probe': return 'i-lucide-radio-tower'
     case 'writing': return 'i-lucide-code'
     default: return 'i-lucide-sparkles'
   }
@@ -253,6 +488,8 @@ function actionLabel(a: WidgetChatAction): string {
       return a.detail ? t('widget.chat.action.connector', { venue: a.detail }) : t('widget.chat.action.connectorGeneric')
     case 'web-search':
       return a.detail ? t('widget.chat.action.webSearchQuery', { query: a.detail }) : t('widget.chat.action.webSearch')
+    case 'probe':
+      return a.detail ? t('widget.chat.action.probe', { host: a.detail }) : t('widget.chat.action.probeGeneric')
     case 'writing':
       return t('widget.chat.action.writing')
     default:
@@ -260,21 +497,28 @@ function actionLabel(a: WidgetChatAction): string {
   }
 }
 
-// The retryable error card comes in three flavors: an interrupted build (the
-// page/device closed mid-run — synthesized on hydrate), the AI service being
-// unavailable, and a plain transport failure (body = the raw message).
+// The retryable error card comes in four flavors: an interrupted build (the
+// page/device closed mid-run — synthesized on hydrate), a turn that came back
+// completely empty (the stream died before the model said anything), the AI service
+// being unavailable, and a plain transport failure (body = the raw message).
 function errorCardIcon(m: WidgetChatMessage): string {
   if (m.interrupted) return 'i-lucide-unplug'
+  if (m.emptyReply) return 'i-lucide-message-square-off'
   return m.aiUnavailable ? 'i-lucide-server-off' : 'i-lucide-wifi-off'
 }
 function errorCardTitle(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedTitle')
+  if (m.emptyReply) return t('widget.chat.emptyReplyTitle')
   return m.aiUnavailable ? t('widget.chat.aiUnavailableTitle') : t('widget.chat.errorTitle')
 }
 function errorCardBody(m: WidgetChatMessage): string {
   if (m.interrupted) return t('widget.chat.interruptedBody')
+  if (m.emptyReply) return t('widget.chat.emptyReplyBody')
   if (m.aiUnavailable) return t('widget.chat.aiUnavailableBody')
-  return m.content
+  // send()'s catch no longer stamps the raw exception text here (e.g. "Failed to
+  // fetch") — but a message stored before that fix still might, so this stays a
+  // fallback rather than always showing the friendly copy.
+  return m.content || t('widget.chat.errorBody')
 }
 
 function toggleThinking(id: string) {
@@ -309,7 +553,10 @@ const widgetChatPlaceholders = computed(() => [
   t('widget.chat.placeholders.flights')
 ])
 
-// Composer height — drag the top edge up/down to give the prompt more room.
+// Composer height — drag the top edge up/down to give the prompt more room. The
+// SAME handle resizes the build stage while a turn runs (see stageHeight below), so
+// the code being written can be given the whole panel or pushed back down to a
+// glance without waiting for the build to finish.
 const COMPOSER_MIN = 120
 const COMPOSER_MAX = 360
 const composerHeight = ref(160)
@@ -317,11 +564,112 @@ const composerResizing = ref(false)
 let resizeStartY = 0
 let resizeStartHeight = 0
 
+// While the model is thinking / responding / creating, the composer does the
+// OPPOSITE of folding away: it grows to take over the panel and becomes the live
+// build stage, with the widget's source streaming into it (see WidgetsCodeStream).
+// It springs back to its resized height once the run finishes.
+//
+// It used to collapse to the bare Stop row — which hid the one thing worth
+// watching. A build is the app writing code; this shows it doing that.
+const toolbarEl = ref<HTMLElement | null>(null)
+const toolbarHeight = ref(48)
+function measureToolbar() {
+  if (toolbarEl.value) toolbarHeight.value = toolbarEl.value.offsetHeight
+}
+/** Room the textarea still needs below the toolbar to be worth showing at all —
+ *  a wrapped row of context chips must never squeeze the input to nothing. */
+const COMPOSER_TEXT_MIN = 44
+/** Share of the panel the build stage takes. It used to be "everything but 92px",
+ *  which on any normal box meant ~80% of the panel — a huge, mostly empty pane
+ *  (nothing is written for the first seconds of a run) sitting on two surviving lines
+ *  of conversation. Half is enough to watch the code land and still read what was
+ *  asked for. */
+const STAGE_SHARE = 0.5
+/** …and never more than this, however tall the widget is: past it the pane is
+ *  scrolling code nobody is reading, in place of the thread. */
+const STAGE_MAX = 420
+/** Share of the panel the RESTING composer may take, for the same reason: a fixed
+ *  160px prompt box is a third of a small widget. */
+const COMPOSER_SHARE = 0.45
+/** Floor for the stage on a very short widget — below this it shows nothing. */
+const STAGE_MIN = 150
+/** Thread kept visible above a dragged-up stage: the conversation never resizes
+ *  to nothing, however far the handle is pulled. */
+const THREAD_MIN = 48
+
+// The panel's own height drives the expansion, so the stage fills a maximized
+// widget and still fits a small one.
+const rootHeight = ref(0)
+function measureRoot() {
+  if (rootEl.value) rootHeight.value = rootEl.value.clientHeight
+}
+
+/** Too short for decoration: the empty state drops its icon so the headline and the
+ *  composer both stay on screen. Zero means "not measured yet" (SSR, or the test
+ *  DOM), which must not read as short. */
+const shortPanel = computed(() => rootHeight.value > 0 && rootHeight.value < 220)
+
+const expandedHeight = computed(() => {
+  const room = rootHeight.value
+  if (!room) return 260
+  return Math.min(Math.max(STAGE_MIN, Math.round(room * STAGE_SHARE)), STAGE_MAX, room)
+})
+
+/** The resting composer's ceiling. A widget box is resizable down to a few rows, and
+ *  the composer's height is a durable preference — so a 160px prompt in a 190px panel
+ *  used to leave the conversation with nothing on screen: the thread the composer
+ *  exists to continue was pushed out by the composer itself. Whatever height was
+ *  dragged (or restored) is therefore capped to what the panel can actually spare,
+ *  and grows straight back when the box is made taller again. */
+const composerCeiling = computed(() => {
+  const room = rootHeight.value
+  if (!room) return COMPOSER_MAX
+  // The floor is itself capped by the room: in a box a few rows tall the toolbar
+  // alone (which wraps as it narrows) can be taller than the panel, and a floor
+  // computed from it would push the composer straight out through the bottom of the
+  // widget — controls half off the box, which is what "not responsive" looks like.
+  const floor = Math.min(toolbarHeight.value + COMPOSER_TEXT_MIN, Math.max(64, room - THREAD_MIN))
+  // Proportional, not just "panel minus a floor": on a short box the latter still let
+  // the prompt take nearly all of it. The floor wins when the two disagree — a
+  // composer smaller than its own toolbar plus a line of text is not a composer.
+  const share = Math.min(room - THREAD_MIN, Math.round(room * COMPOSER_SHARE))
+  return Math.max(floor, Math.min(COMPOSER_MAX, share))
+})
+
+/** Height the user dragged the STAGE to (null = the auto-expanded default). Kept
+ *  apart from composerHeight so growing the stage mid-build doesn't also grow the
+ *  prompt box the run settles back into — and so a stage the user sized once keeps
+ *  that size on the next build. */
+const stageHeight = ref<number | null>(null)
+/** The stage's own floor — itself capped by the panel, or a short box would be handed
+ *  a minimum taller than it is and the stage would overflow the widget. */
+const stageMin = computed(() => {
+  const ideal = toolbarHeight.value + 88
+  const room = rootHeight.value
+  if (!room) return ideal
+  return Math.min(ideal, Math.max(toolbarHeight.value + 24, room - THREAD_MIN))
+})
+const stageMax = computed(() =>
+  Math.max(stageMin.value, (rootHeight.value || expandedHeight.value) - THREAD_MIN)
+)
+
+function clampStage(px: number): number {
+  return Math.min(stageMax.value, Math.max(stageMin.value, px))
+}
+
+const effectiveComposerHeight = computed(() => {
+  if (busy.value) return clampStage(stageHeight.value ?? expandedHeight.value)
+  const wanted = Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
+  const capped = Math.min(composerCeiling.value, wanted)
+  // Last word: never taller than the panel itself, whatever the toolbar measured.
+  return rootHeight.value ? Math.min(capped, rootHeight.value) : capped
+})
+
 function onComposerResizeMove(e: PointerEvent) {
-  composerHeight.value = Math.min(
-    COMPOSER_MAX,
-    Math.max(COMPOSER_MIN, resizeStartHeight + (resizeStartY - e.clientY))
-  )
+  const next = resizeStartHeight + (resizeStartY - e.clientY)
+  // Mid-build the handle owns the stage; at rest it owns the prompt box.
+  if (busy.value) stageHeight.value = clampStage(next)
+  else composerHeight.value = Math.min(composerCeiling.value, Math.max(COMPOSER_MIN, next))
 }
 
 function stopComposerResize() {
@@ -335,7 +683,9 @@ function stopComposerResize() {
 function onComposerResizeStart(e: PointerEvent) {
   e.preventDefault()
   resizeStartY = e.clientY
-  resizeStartHeight = composerHeight.value
+  // Start from what's on screen, so grabbing the edge mid-build doesn't jump the
+  // stage to the resting prompt height first.
+  resizeStartHeight = effectiveComposerHeight.value
   composerResizing.value = true
   window.addEventListener('pointermove', onComposerResizeMove)
   window.addEventListener('pointerup', stopComposerResize)
@@ -344,31 +694,25 @@ function onComposerResizeStart(e: PointerEvent) {
 
 onBeforeUnmount(stopComposerResize)
 
-// While the model is thinking / responding / creating, the prompt input folds
-// away (top → bottom) so only what the turn carries — its connections and attached
-// files — and the Stop button remain; it springs back to its resized height once
-// the run finishes.
-const toolbarEl = ref<HTMLElement | null>(null)
-const toolbarHeight = ref(48)
-function measureToolbar() {
-  if (toolbarEl.value) toolbarHeight.value = toolbarEl.value.offsetHeight
-}
-/** Room the textarea still needs below the toolbar to be worth showing at all —
- *  a wrapped row of context chips must never squeeze the input to nothing. */
-const COMPOSER_TEXT_MIN = 44
-const effectiveComposerHeight = computed(() =>
-  busy.value ? toolbarHeight.value : Math.max(composerHeight.value, toolbarHeight.value + COMPOSER_TEXT_MIN)
-)
-
 let toolbarObserver: ResizeObserver | null = null
+let rootObserver: ResizeObserver | null = null
 onMounted(() => {
   measureToolbar()
-  if (typeof ResizeObserver !== 'undefined' && toolbarEl.value) {
+  measureRoot()
+  if (typeof ResizeObserver === 'undefined') return
+  if (toolbarEl.value) {
     toolbarObserver = new ResizeObserver(measureToolbar)
     toolbarObserver.observe(toolbarEl.value)
   }
+  if (rootEl.value) {
+    rootObserver = new ResizeObserver(measureRoot)
+    rootObserver.observe(rootEl.value)
+  }
 })
-onBeforeUnmount(() => toolbarObserver?.disconnect())
+onBeforeUnmount(() => {
+  toolbarObserver?.disconnect()
+  rootObserver?.disconnect()
+})
 
 // Re-measure across the fold: the toolbar swaps its controls for the bare Stop
 // button when a turn starts, so the collapsed box has to be sized from what is
@@ -376,6 +720,28 @@ onBeforeUnmount(() => toolbarObserver?.disconnect())
 watch(busy, async () => {
   await nextTick()
   measureToolbar()
+})
+
+/**
+ * Does this thread have more than one voice in it?
+ *
+ * True once a widget has been published, installed and iterated on by someone else: the
+ * remix carries the original conversation and adds to it. That is exactly when a byline
+ * starts earning its place — and exactly when its absence starts crediting the original
+ * creators' words to whoever forked the widget last.
+ *
+ * Kept as a whole-thread question rather than a per-message one so a single-author
+ * conversation stays clean: stamping your own avatar on every line you typed is noise,
+ * and noise is how people learn to stop reading a byline.
+ */
+const multiAuthor = computed(() => {
+  const seen = new Set<string>()
+  for (const m of messages.value) {
+    const who = m.author?.id || m.author?.username
+    if (who) seen.add(who)
+    if (seen.size > 1) return true
+  }
+  return false
 })
 
 // ── message bubble context menu ──
@@ -457,6 +823,14 @@ async function copyMessageContent(text: string) {
   }
 }
 
+/** Append one dictated phrase to the draft, spacing it off whatever is already
+ *  there. Appending (not replacing) is what lets a user dictate, look at it,
+ *  then dictate the correction. */
+function appendDictated(phrase: string) {
+  const current = draft.value
+  setDraft(current && !/\s$/.test(current) ? `${current} ${phrase}` : `${current}${phrase}`)
+}
+
 async function onEditLastPrompt() {
   const text = chat.editLastPrompt()
   if (!text) return
@@ -501,435 +875,589 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
   return [actions]
 })
+
+// "Report this build" modal target. The version (for its prompt + code) is
+// resolved from `history` by the message's versionId — the same lookup
+// resolveAssistantUsage already does — rather than carried on the message
+// itself, since code lives on the version, not the chat turn.
+const reportModalOpen = ref(false)
+const reportTarget = ref<WidgetChatMessage | null>(null)
+
+const reportTargetVersion = computed(() => {
+  const id = reportTarget.value?.versionId
+  return id ? history.value.find((v) => v.id === id) ?? null : null
+})
+
+function openReportModal(m: WidgetChatMessage) {
+  reportTarget.value = m
+  reportModalOpen.value = true
+}
+
+// "Went well" — the positive counterpart to Report, for a turn that actually built
+// a version. One click, no modal: POSTs straight to /api/widgets/like and stores
+// the id here so the button can flip to its checked state. Session-only, like the
+// report flow's own lack of persisted state — a reload shows the button unchecked
+// again even though the server already has the row (its unique constraint keeps a
+// repeat click from writing a duplicate).
+const likedMessageIds = ref<Set<string>>(new Set())
+const likingMessageIds = ref<Set<string>>(new Set())
+
+async function likeBuild(m: WidgetChatMessage) {
+  if (!m.versionId || likedMessageIds.value.has(m.id) || likingMessageIds.value.has(m.id)) return
+  likingMessageIds.value = new Set(likingMessageIds.value).add(m.id)
+  try {
+    await $fetch('/api/widgets/like', {
+      method: 'POST',
+      body: { widgetId: props.widgetId, messageId: m.id, turnId: m.turnId, versionId: m.versionId }
+    })
+    likedMessageIds.value = new Set(likedMessageIds.value).add(m.id)
+  } catch (err) {
+    notify({
+      level: 'error',
+      title: t('widget.chat.like.failed'),
+      description: err instanceof Error ? err.message : String(err)
+    })
+  } finally {
+    const next = new Set(likingMessageIds.value)
+    next.delete(m.id)
+    likingMessageIds.value = next
+  }
+}
 </script>
 
 <template>
-  <div ref="rootEl" class="flex h-full min-h-0 flex-col gap-2">
-    <!-- Thread -->
-    <div ref="threadEl" class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-      <!-- Empty state -->
-      <div
-        v-if="!messages.length"
-        class="flex h-full min-h-32 flex-col items-center justify-center gap-1.5 px-4 text-center"
-      >
-        <UIcon name="i-lucide-sparkles" class="size-6 text-primary/70" />
-        <p class="text-[13px] font-medium text-highlighted">{{ $t('widget.chat.emptyTitle') }}</p>
-        <p class="max-w-[16rem] text-[11px] leading-relaxed text-muted">{{ $t('widget.chat.emptyBody') }}</p>
-      </div>
-
-      <template v-for="m in messages" :key="m.id">
-        <!-- User bubble -->
-        <div v-if="m.role === 'user'" class="flex flex-col items-end gap-1">
+  <div ref="rootEl" class="flex h-full min-h-0 flex-col gap-2" :class="{ 'chat--short': shortPanel }">
+    <!-- Named container so the version rail can shrink itself when the conversation
+         beside it runs out of room (a widget box is resizable down to very little). -->
+    <div class="chat-row flex min-h-0 flex-1 gap-1.5">
+      <!-- Conversation + composer -->
+      <div class="chat-col flex min-w-0 flex-1 flex-col gap-2">
+        <!-- Thread -->
+        <div ref="threadEl" class="chat-thread min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          <!-- Empty state. No min-height: in a box dragged down to a few rows it was
+               taller than the thread it sits in, so the pitch scrolled and the icon
+               was the only part on screen. -->
           <div
-            class="max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
-            @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
+            v-if="!messages.length"
+            class="chat-empty flex h-full flex-col items-center justify-center gap-1.5 px-4 text-center"
           >
-            {{ m.content }}
+            <UIcon name="i-lucide-sparkles" class="chat-empty-icon size-6 shrink-0 text-primary/70" />
+            <p class="text-[13px] font-medium text-highlighted">{{ $t('widget.chat.emptyTitle') }}</p>
+            <p class="chat-empty-body max-w-[16rem] text-[11px] leading-relaxed text-muted">{{ $t('widget.chat.emptyBody') }}</p>
           </div>
-          <!-- Files this turn was sent with. Metadata only — the bytes are never
-               stored on the widget record (see WidgetChatAttachment). -->
-          <div v-if="m.attachments?.length" class="flex max-w-[85%] flex-wrap justify-end gap-1">
-            <span v-for="a in m.attachments" :key="a.id" class="context-chip" :title="a.name">
-              <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
-              <span class="max-w-32 truncate">{{ a.name }}</span>
-            </span>
-          </div>
-        </div>
 
-        <!-- Assistant bubble -->
-        <div v-else class="flex flex-col items-start gap-1.5">
-          <!-- Auth gate: platform mode without a session -->
-          <WidgetsAiGateBanner v-if="m.authRequired" class="w-full" />
-
-          <!-- Friendly error card with a Retry affordance (transient failures) -->
-          <div
-            v-else-if="m.error && m.retryable"
-            class="w-full rounded-xl rounded-bl-sm border border-error/40 bg-error/10 px-3 py-2 text-[12.5px] leading-relaxed"
-            @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
-          >
-            <p class="flex items-center gap-1.5 font-medium text-error">
-              <UIcon :name="errorCardIcon(m)" class="size-3.5" />
-              {{ errorCardTitle(m) }}
-            </p>
-            <p v-if="errorCardBody(m)" class="mt-0.5 break-words text-[11px] text-muted">{{ errorCardBody(m) }}</p>
-            <UButton
-              size="xs"
-              color="error"
-              variant="soft"
-              class="mt-2 gap-1"
-              icon="i-lucide-rotate-cw"
-              :disabled="sending || naming || disabled"
-              :aria-label="$t('widget.chat.retry')"
-              @click="onRetry"
+          <template v-for="m in messages" :key="m.id">
+            <!-- User bubble -->
+            <div
+              v-if="m.role === 'user'"
+              :data-message-id="m.id"
+              class="flex flex-col items-end gap-1"
+              :class="{ 'message-flash': flashMessageId === m.id }"
             >
-              {{ $t('widget.chat.retry') }}
-            </UButton>
-          </div>
-
-          <!-- Live activity while this reply is still streaming with no text yet -->
-          <div
-            v-else-if="m.pending && !m.content"
-            class="w-full rounded-xl rounded-bl-sm border border-default bg-default/40 p-2.5"
-            @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
-          >
-            <!-- Detached build: the turn is running server-side (this device may have
-                 reconnected mid-build, or another device started it). Safe to close. -->
-            <div v-if="m.id === BACKGROUND_BUILD_MSG_ID" class="flex items-start gap-2">
-              <UIcon name="i-lucide-loader-circle" class="mt-0.5 size-3.5 shrink-0 animate-spin text-primary/80" />
-              <div class="min-w-0">
-                <p class="text-[12.5px] font-medium text-highlighted">{{ t('widget.chat.backgroundBuildingTitle') }}</p>
-                <p class="mt-0.5 text-[11px] leading-relaxed text-muted">{{ t('widget.chat.backgroundBuildingBody') }}</p>
+              <WidgetsChatAuthorBadge v-if="multiAuthor && m.author" :author="m.author" align="end" />
+              <!-- An APP-SENT turn (runtime auto-repair): a muted system chip, not a
+                   user bubble — the transcript must not present it as typed input. -->
+              <div
+                v-if="m.auto"
+                class="chat-bubble chat-bubble--user max-w-full rounded-xl rounded-br-sm border border-default bg-default/40 px-3 py-1.5 text-[11px] leading-relaxed text-muted"
+                @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
+              >
+                <p class="mb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+                  <UIcon name="i-lucide-wrench" class="size-3" />
+                  {{ t('widget.chat.autoFix') }}
+                </p>
+                <p class="whitespace-pre-wrap break-words">{{ m.content }}</p>
+              </div>
+              <div
+                v-else
+                class="chat-bubble chat-bubble--user whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
+                @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
+              >
+                {{ m.content }}
+              </div>
+              <!-- Files this turn was sent with. Metadata only — the bytes are never
+                   stored on the widget record (see WidgetChatAttachment). -->
+              <div v-if="m.attachments?.length" class="chat-bubble chat-bubble--user flex flex-wrap justify-end gap-1">
+                <UTooltip v-for="a in m.attachments" :key="a.id" :text="a.name">
+                  <span class="context-chip">
+                    <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+                    <span class="max-w-32 truncate">{{ a.name }}</span>
+                  </span>
+                </UTooltip>
               </div>
             </div>
-            <WidgetsGenerationActivity v-else :widget-id="widgetId" hide-code />
-          </div>
 
-          <!-- The reply text (streams in) -->
-          <div
-            v-else
-            class="max-w-[92%] rounded-xl rounded-bl-sm border px-3 py-1.5 text-[12.5px] leading-relaxed"
-            :class="m.error
-              ? 'border-error/40 bg-error/10 text-error'
-              : 'border-default bg-default/50 text-highlighted'"
-            @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
-          >
-            <CodeMarkdownBody
-              :source="m.content"
-              :active="m.pending"
-              class="break-words"
-            />
-
-            <!-- Recorded actions this turn (persisted; survives reloads + sync) -->
-            <div v-if="m.actions?.length" class="mt-1.5 flex flex-col gap-0.5">
-              <span
-                v-for="(a, i) in m.actions"
-                :key="i"
-                class="inline-flex items-center gap-1 text-[10.5px] text-muted"
-              >
-                <UIcon :name="actionIcon(a)" class="size-3 shrink-0 text-primary/70" />
-                <span class="truncate">{{ actionLabel(a) }}</span>
-                <span
-                  v-if="a.kind === 'web-search' && a.results?.length"
-                  class="shrink-0 text-dimmed"
-                >· {{ $t('widget.chat.action.results', { count: a.results.length }) }}</span>
-              </span>
-            </div>
-
-            <!-- Reasoning (thinking history), collapsed by default -->
-            <div v-if="m.thinking" class="mt-1.5">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1 text-[10.5px] font-medium text-dimmed transition-colors hover:text-muted"
-                @click="toggleThinking(m.id)"
-              >
-                <UIcon :name="openThinking.has(m.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3" />
-                <UIcon name="i-lucide-brain" class="size-3" />
-                {{ openThinking.has(m.id) ? $t('widget.chat.hideReasoning') : $t('widget.chat.showReasoning') }}
-              </button>
-              <p
-                v-if="openThinking.has(m.id)"
-                class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-default bg-default/40 p-2 text-[11px] leading-relaxed text-muted"
-              >{{ m.thinking }}</p>
-            </div>
-
-            <!-- Built-a-version button: renders that version + shows short id/time -->
-            <button
-              v-if="m.builtVersion"
-              type="button"
-              class="version-chip mt-1.5"
-              :title="$t('widget.chat.viewVersion')"
-              @click="onShowVersion(m.versionId)"
-            >
-              <UIcon name="i-lucide-check-circle" class="size-3" />
-              <span>{{ $t('widget.chat.built') }}</span>
-              <span v-if="m.versionId" class="version-chip-id">{{ shortId(m.versionId) }}</span>
-              <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
-            </button>
-
-            <!-- What is actually wrong with the code this turn produced. These findings were
-                 computed and then discarded: the bubble turned red and said nothing, so a
-                 widget with no render() export, a syntax error or a blocked fetch() shipped
-                 under a cheerful "I built your chart!" with the diagnosis nowhere. The next
-                 turn is now told too (see useWidgetChat.recentIssues). -->
-            <ul
-              v-if="m.issues?.length"
-              class="mt-1.5 flex flex-col gap-1 rounded-lg border border-error/30 bg-error/5 p-2"
-            >
-              <li
-                v-for="(issue, i) in m.issues"
-                :key="i"
-                class="flex items-start gap-1.5 text-[11px] leading-relaxed text-error"
-              >
-                <UIcon name="i-lucide-alert-triangle" class="mt-0.5 size-3 shrink-0" />
-                <span class="min-w-0">{{ issue }}</span>
-              </li>
-            </ul>
-          </div>
-
-          <!-- What this reply cost: wall-clock + tokens -->
-          <p
-            v-if="turnMetaById[m.id]"
-            class="inline-flex items-center gap-1 pl-1 text-[10px] tabular-nums text-dimmed"
-          >
-            <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
-            {{ turnMetaById[m.id] }}
-          </p>
-
-          <!-- Quick-reply options -->
-          <div v-if="m.options?.length && !m.pending" class="flex flex-wrap gap-1.5">
-            <button
-              v-for="(opt, i) in m.options"
-              :key="i"
-              type="button"
-              :disabled="busy || disabled"
-              class="chat-option"
-              @click="onSend(opt)"
-            >
-              {{ opt }}
-            </button>
-          </div>
-        </div>
-      </template>
-    </div>
-
-    <p v-if="error && !messages.some((m) => m.error)" class="shrink-0 text-xs text-error">{{ error }}</p>
-
-    <!-- Compact version history (git-style) -->
-    <div v-if="history.length" class="shrink-0">
-      <button
-        type="button"
-        class="flex items-center gap-1 text-[11px] font-medium text-muted transition-colors hover:text-highlighted"
-        @click="showVersions = !showVersions"
-      >
-        <UIcon :name="showVersions ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3.5" />
-        {{ $t('widget.chat.versions', { count: history.length }) }}
-      </button>
-      <WidgetsVersionHistory
-        v-if="showVersions"
-        class="mt-1.5"
-        :history="history"
-        :active-version-id="activeVersionId"
-        @restore="onShowVersion"
-      />
-    </div>
-
-    <!-- Composer — drag the top edge to resize vertically -->
-    <div class="group/composer relative shrink-0 pt-1.5">
-      <div
-        v-if="!busy"
-        class="absolute inset-x-0 top-0 z-10 flex h-3 cursor-row-resize touch-none items-center justify-center"
-        role="separator"
-        aria-orientation="horizontal"
-        :aria-label="$t('widget.chat.resizeComposer')"
-        @pointerdown="onComposerResizeStart"
-      >
-        <UIcon
-          name="i-lucide-ellipsis"
-          class="size-3.5 text-dimmed opacity-0 transition group-hover/composer:opacity-100"
-          :class="composerResizing ? 'opacity-100 text-muted' : ''"
-        />
-      </div>
-      <div
-        class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default bg-default/40 focus-within:border-primary/60"
-        :class="{ 'composer-box--anim': !composerResizing }"
-        :style="{ height: `${effectiveComposerHeight}px`, '--composer-toolbar-h': `${toolbarHeight}px` }"
-      >
-        <CommonPlaceholdersAndVanishInput
-          ref="composer"
-          :model-value="draft"
-          class="composer-input"
-          @update:model-value="setDraft"
-          :class="{ 'composer-input--folded': busy }"
-          :placeholders="busy ? [] : widgetChatPlaceholders"
-          :disabled="disabled || busy"
-          multiline
-          @vanish="(text: string) => onSend(text)"
-        />
-        <div
-          ref="toolbarEl"
-          class="composer-toolbar absolute inset-x-0 bottom-0 flex flex-col gap-1.5"
-          :class="busy ? 'pt-1.5' : 'pt-6'"
-        >
-          <!-- What this turn carries: pinned connections + staged files. Stays put
-               while the input folds away mid-build. -->
-          <div v-if="hasContext" class="flex flex-wrap items-center gap-1">
-            <span
-              v-for="v in pinnedVenues"
-              :key="v.id"
-              class="context-chip"
-              :title="$t('widget.chat.connections.pinnedHint', { name: v.name })"
-            >
-              <span
-                class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
-                :class="v.logoUrl ? (v.logoFit === 'contain' ? 'bg-white' : 'bg-default') : 'bg-elevated'"
-              >
-                <img
-                  v-if="v.logoUrl"
-                  :src="v.logoUrl"
-                  :alt="v.name"
-                  class="size-full"
-                  :class="v.logoFit === 'cover' ? 'object-cover' : 'object-contain'"
-                >
-                <span v-else class="text-[8px] font-semibold text-muted">{{ v.name.charAt(0) }}</span>
-              </span>
-              <span class="max-w-24 truncate">{{ v.name }}</span>
-              <button
-                v-if="!busy"
-                type="button"
-                class="context-chip-x"
-                :aria-label="$t('widget.chat.connections.remove', { name: v.name })"
-                @click="toggleVenue(v.id)"
-              >
-                <UIcon name="i-lucide-x" class="size-2.5" />
-              </button>
-            </span>
-
-            <span
-              v-for="a in staged"
-              :key="a.id"
-              class="context-chip"
-              :title="a.name"
-            >
-              <img
-                v-if="a.kind === 'image' && a.url"
-                :src="a.url"
-                :alt="a.name"
-                class="size-3.5 shrink-0 rounded-[3px] object-cover"
-              >
-              <UIcon v-else :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
-              <span class="max-w-24 truncate">{{ a.name }}</span>
-              <button
-                v-if="!busy"
-                type="button"
-                class="context-chip-x"
-                :aria-label="$t('widget.chat.attach.remove', { name: a.name })"
-                @click="attachments.remove(a.id)"
-              >
-                <UIcon name="i-lucide-x" class="size-2.5" />
-              </button>
-            </span>
-          </div>
-
-          <div class="flex items-center justify-between gap-2">
-            <!-- Controls fold away with the input: a running turn shows only what it
-                 carries and the way to stop it. -->
-            <div v-if="!busy" class="composer-toggles flex flex-wrap items-center gap-1">
-              <UPopover v-model:open="plusOpen" :content="{ side: 'top', align: 'start', sideOffset: 6 }" :ui="{ content: 'w-72 p-1.5' }">
-                <button
-                  type="button"
-                  class="composer-plus"
-                  :class="{ 'composer-toggle-on': plusOpen }"
-                  :disabled="disabled"
-                  :aria-label="$t('widget.chat.attach.add')"
-                  :title="$t('widget.chat.attach.add')"
-                >
-                  <UIcon name="i-lucide-plus" class="size-3.5" />
-                </button>
-
-                <template #content>
-                  <!-- Step 1: what to add. -->
-                  <div v-if="plusView === 'menu'" class="flex flex-col">
-                    <button
-                      v-for="item in attachItems"
-                      :key="item.kind"
-                      type="button"
-                      class="plus-row"
-                      @click="pickFiles(item.kind)"
-                    >
-                      <UIcon :name="item.icon" class="size-3.5 shrink-0 text-muted" />
-                      <span class="flex-1 text-left">{{ item.label }}</span>
-                    </button>
-                    <span class="plus-sep" aria-hidden="true" />
-                    <button type="button" class="plus-row" @click="plusView = 'connections'">
-                      <UIcon name="i-lucide-plug" class="size-3.5 shrink-0 text-muted" />
-                      <span class="flex-1 text-left">{{ $t('widget.chat.connections.title') }}</span>
-                      <span v-if="prefs.venueIds.length" class="plus-count">{{ prefs.venueIds.length }}</span>
-                      <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 text-dimmed" />
-                    </button>
-                  </div>
-
-                  <!-- Step 2: which connections this conversation should know about. -->
-                  <div v-else class="flex flex-col gap-1">
-                    <button type="button" class="plus-back" @click="plusView = 'menu'">
-                      <UIcon name="i-lucide-chevron-left" class="size-3.5" />
-                      {{ $t('widget.chat.connections.title') }}
-                    </button>
-                    <WidgetsChatConnectionsPicker
-                      :selected="prefs.venueIds"
-                      @toggle="toggleVenue"
-                      @connect="plusOpen = false"
-                    />
-                  </div>
-                </template>
-              </UPopover>
-
-              <button
-                v-for="b in toggleButtons"
-                :key="b.key"
-                type="button"
-                class="composer-toggle"
-                :class="{ 'composer-toggle-on': b.on }"
-                :aria-pressed="b.on"
-                :aria-label="b.label"
-                :title="`${b.label} — ${b.hint}`"
-                @click="toggle(b.key)"
-              >
-                <UIcon :name="b.icon" class="size-3.5" />
-                <span class="composer-toggle-label">{{ b.label }}</span>
-              </button>
-            </div>
+            <!-- Assistant bubble -->
             <div
               v-else
-              class="composer-generating flex min-w-0 items-center gap-2"
-              aria-live="polite"
-              :aria-label="$t('widget.chat.crafting')"
+              :data-message-id="m.id"
+              class="flex flex-col items-start gap-1.5"
+              :class="{ 'message-flash': flashMessageId === m.id }"
             >
-              <!-- Own mark — not the bubble's spinner + "Thinking…". -->
-              <span class="composer-eq" aria-hidden="true">
-                <i /><i /><i /><i />
-              </span>
-              <span class="truncate text-[11px] font-medium tracking-wide text-primary/80">{{ $t('widget.chat.crafting') }}</span>
-            </div>
+              <!-- Whose session produced this build. On a remixed thread that is the
+                   difference between "the agent said" and "the agent said, for them". -->
+              <WidgetsChatAuthorBadge v-if="multiAuthor && m.author" :author="m.author" />
 
-            <UButton
-              v-if="!sending"
-              size="xs"
-              color="primary"
-              class="shrink-0 gap-1"
-              :loading="naming"
-              :disabled="!draft.trim() || disabled"
-              :aria-label="$t('widget.chat.send')"
-              @click="composer?.vanishAndSubmit()"
-            >
-              <UIcon name="i-lucide-arrow-up" class="size-3.5" />
-              <span class="flex items-center gap-0.5">
-                <UKbd value="meta" size="sm" />
-                <UKbd value="enter" size="sm" />
-              </span>
-            </UButton>
-            <UButton
-              v-else
-              size="xs"
-              color="neutral"
-              variant="subtle"
-              icon="i-lucide-square"
-              class="shrink-0"
-              :aria-label="$t('widget.stop')"
-              @click="chat.stop()"
+              <!-- Auth gate: platform mode without a session -->
+              <WidgetsAiGateBanner v-if="m.authRequired" class="w-full" @resolved="onRetry" />
+
+              <!-- Friendly error card with a Retry affordance (transient failures) -->
+              <div
+                v-else-if="m.error && m.retryable"
+                class="w-full rounded-xl rounded-bl-sm border border-error/40 bg-error/10 px-3 py-2 text-[12.5px] leading-relaxed"
+                @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
+              >
+                <p class="flex items-center gap-1.5 font-medium text-error">
+                  <UIcon :name="errorCardIcon(m)" class="size-3.5" />
+                  {{ errorCardTitle(m) }}
+                </p>
+                <p v-if="errorCardBody(m)" class="mt-0.5 break-words text-[11px] text-muted">{{ errorCardBody(m) }}</p>
+                <UButton
+                  size="xs"
+                  color="error"
+                  variant="soft"
+                  class="mt-2 gap-1"
+                  icon="i-lucide-rotate-cw"
+                  :disabled="sending || naming || disabled"
+                  :aria-label="$t('widget.chat.retry')"
+                  @click="onRetry"
+                >
+                  {{ $t('widget.chat.retry') }}
+                </UButton>
+              </div>
+
+              <!-- Live activity while this reply is still streaming with no text yet.
+                   ONE path regardless of where the work is actually happening: a detached
+                   build (this device reconnected mid-build, or another device started it)
+                   looks exactly like a build streaming in this tab — same compact dots,
+                   same phase-aware label (useGenerationStatus falls back to the mirrored
+                   remote phase once nothing is streaming locally). No separate "running on
+                   our servers" card: the user shouldn't need to know or care where. -->
+              <div
+                v-else-if="m.pending && !m.content"
+                class="w-full rounded-xl rounded-bl-sm border border-default bg-default/40 p-2.5"
+                @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
+              >
+                <!-- One line only: the composer below has grown into the build stage,
+                     which carries the reasoning, the reference chips and the code. Two
+                     readouts of one run, clipped differently, read as two runs. -->
+                <WidgetsGenerationActivity :widget-id="widgetId" hide-code compact />
+              </div>
+
+              <!-- The reply text (streams in) -->
+              <div
+                v-else
+                class="chat-bubble chat-bubble--assistant rounded-xl rounded-bl-sm border px-3 py-1.5 text-[12.5px] leading-relaxed"
+                :class="m.error
+                  ? 'border-error/40 bg-error/10 text-error'
+                  : 'border-default bg-default/50 text-highlighted'"
+                @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
+              >
+                <CodeMarkdownBody
+                  :source="m.content"
+                  :active="m.pending"
+                  class="break-words"
+                />
+
+                <!-- Recorded actions this turn (persisted; survives reloads + sync) -->
+                <div v-if="m.actions?.length" class="mt-1.5 flex flex-col gap-0.5">
+                  <span
+                    v-for="(a, i) in m.actions"
+                    :key="i"
+                    class="inline-flex items-center gap-1 text-[10.5px] text-muted"
+                  >
+                    <UIcon :name="actionIcon(a)" class="size-3 shrink-0 text-primary/70" />
+                    <span class="truncate">{{ actionLabel(a) }}</span>
+                    <span
+                      v-if="a.kind === 'web-search' && a.results?.length"
+                      class="shrink-0 text-dimmed"
+                    >· {{ $t('widget.chat.action.results', { count: a.results.length }) }}</span>
+                  </span>
+                </div>
+
+                <!-- Reasoning (thinking history), collapsed by default -->
+                <div v-if="m.thinking" class="mt-1.5">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 text-[10.5px] font-medium text-dimmed transition-colors hover:text-muted"
+                    @click="toggleThinking(m.id)"
+                  >
+                    <UIcon :name="openThinking.has(m.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3" />
+                    <UIcon name="i-lucide-brain" class="size-3" />
+                    {{ openThinking.has(m.id) ? $t('widget.chat.hideReasoning') : $t('widget.chat.showReasoning') }}
+                  </button>
+                  <p
+                    v-if="openThinking.has(m.id)"
+                    class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-default bg-default/40 p-2 text-[11px] leading-relaxed text-muted"
+                  >{{ m.thinking }}</p>
+                </div>
+
+                <!-- Built-a-version button: renders that version + shows short id/time -->
+                <UTooltip v-if="m.builtVersion" :text="$t('widget.chat.viewVersion')">
+                  <button
+                    type="button"
+                    class="version-chip mt-1.5"
+                    @click="onShowVersion(m.versionId)"
+                  >
+                    <UIcon name="i-lucide-check-circle" class="size-3" />
+                    <span>{{ $t('widget.chat.built') }}</span>
+                    <span v-if="m.versionId" class="version-chip-id">{{ shortId(m.versionId) }}</span>
+                    <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
+                  </button>
+                </UTooltip>
+
+                <!-- What is actually wrong with the code this turn produced. These findings were
+                     computed and then discarded: the bubble turned red and said nothing, so a
+                     widget with no render() export, a syntax error or a blocked fetch() shipped
+                     under a cheerful "I built your chart!" with the diagnosis nowhere. The next
+                     turn is now told too (see useWidgetChat.recentIssues). -->
+                <ul
+                  v-if="m.issues?.length"
+                  class="mt-1.5 flex flex-col gap-1 rounded-lg border border-error/30 bg-error/5 p-2"
+                >
+                  <li
+                    v-for="(issue, i) in m.issues"
+                    :key="i"
+                    class="flex items-start gap-1.5 text-[11px] leading-relaxed text-error"
+                  >
+                    <UIcon name="i-lucide-alert-triangle" class="mt-0.5 size-3 shrink-0" />
+                    <span class="min-w-0">{{ issue }}</span>
+                  </li>
+                </ul>
+              </div>
+
+              <!-- Stopped mid-sentence, on purpose. The reply above is kept (that is
+                   what the user was reading when they pressed Stop); this says why it
+                   ends where it does, and offers the way to pick it back up. -->
+              <div v-if="m.stopped" class="flex items-center gap-1.5 pl-1">
+                <p class="inline-flex items-center gap-1 text-[10px] text-dimmed">
+                  <UIcon name="i-lucide-square" class="size-2.5 shrink-0" />
+                  {{ $t('widget.chat.stoppedNote') }}
+                </p>
+                <button
+                  type="button"
+                  class="stopped-retry"
+                  :disabled="busy || disabled"
+                  @click="onRetry"
+                >
+                  <UIcon name="i-lucide-rotate-cw" class="size-2.5" />
+                  {{ $t('widget.chat.retry') }}
+                </button>
+              </div>
+
+              <!-- What this reply cost (wall-clock + tokens), plus a way to say the
+                   build went well (only once it actually built a version) or flag
+                   it as broken. Shown once the turn has settled — never while a
+                   reply is still streaming, and never on the sign-in gate (there's
+                   no build yet to report). -->
+              <div v-if="!m.pending && !m.authRequired" class="flex items-center gap-2 pl-1">
+                <p
+                  v-if="turnMetaById[m.id]"
+                  class="inline-flex items-center gap-1 text-[10px] tabular-nums text-dimmed"
+                >
+                  <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
+                  {{ turnMetaById[m.id] }}
+                </p>
+                <button
+                  v-if="m.builtVersion && m.versionId"
+                  type="button"
+                  class="like-build-btn"
+                  :class="{ 'is-liked': likedMessageIds.has(m.id) }"
+                  :disabled="likedMessageIds.has(m.id) || likingMessageIds.has(m.id)"
+                  @click="likeBuild(m)"
+                >
+                  <UIcon :name="likedMessageIds.has(m.id) ? 'i-lucide-check' : 'i-lucide-thumbs-up'" class="size-3" />
+                  {{ likedMessageIds.has(m.id) ? t('widget.chat.like.sentButton') : t('widget.chat.like.button') }}
+                </button>
+                <button
+                  type="button"
+                  class="report-build-btn"
+                  @click="openReportModal(m)"
+                >
+                  <UIcon name="i-lucide-flag" class="size-3" />
+                  {{ t('widget.chat.report.button') }}
+                </button>
+              </div>
+
+              <!-- Quick-reply options: the answers to the question just asked.
+                   selectedOption is persisted so the pick stays checked in history. -->
+              <CommonChoiceOptions
+                v-if="m.options?.length && !m.pending"
+                :options="m.options"
+                :selected="m.selectedOption"
+                :label="m.selectedOption ? $t('widget.chat.chose') : $t('widget.chat.replyWith')"
+                :disabled="busy || disabled"
+                @select="onSend"
+              />
+            </div>
+          </template>
+        </div>
+
+        <p v-if="error && !messages.some((m) => m.error)" class="shrink-0 text-xs text-error">{{ error }}</p>
+
+        <!-- Composer — drag the top edge to resize vertically (mid-build it resizes the
+             live code stage instead) -->
+        <div class="group/composer relative shrink-0 pt-1.5">
+          <div
+            class="absolute inset-x-0 top-0 z-10 flex h-3 cursor-row-resize touch-none items-center justify-center"
+            role="separator"
+            aria-orientation="horizontal"
+            :aria-label="busy ? $t('widget.chat.resizeStage') : $t('widget.chat.resizeComposer')"
+            @pointerdown="onComposerResizeStart"
+          >
+            <UIcon
+              name="i-lucide-ellipsis"
+              class="size-3.5 text-dimmed opacity-0 transition group-hover/composer:opacity-100"
+              :class="composerResizing ? 'opacity-100 text-muted' : ''"
             />
           </div>
+          <div
+            class="composer-box relative h-full min-h-0 overflow-hidden rounded-xl border border-default focus-within:border-primary/60"
+            :class="{ 'composer-box--anim': !composerResizing, 'composer-box--building': busy }"
+            :style="{ height: `${effectiveComposerHeight}px`, '--composer-toolbar-h': `${toolbarHeight}px` }"
+          >
+            <!-- Fill on a clipped child: bg on the bordered node paints square
+                 ears past the radius under the widget shell's backdrop-blur. -->
+            <div class="pointer-events-none absolute inset-0 bg-default/40" aria-hidden="true" />
+            <CommonPlaceholdersAndVanishInput
+              ref="composer"
+              :model-value="draft"
+              class="composer-input relative"
+              @update:model-value="setDraft"
+              :class="{ 'composer-input--folded': busy }"
+              :placeholders="busy ? [] : widgetChatPlaceholders"
+              :disabled="disabled || busy"
+              multiline
+              @vanish="(text: string) => onSend(text)"
+            />
+            <!-- The build stage: the grown composer's contents while a turn runs. The
+                 input stays mounted underneath (hidden) so the draft, the send ref and
+                 the vanish canvas survive the swap untouched. -->
+            <WidgetsCodeStream v-if="busy" :widget-id="widgetId" class="composer-stage" />
+            <div
+              ref="toolbarEl"
+              class="composer-toolbar absolute inset-x-0 bottom-0 flex flex-col gap-1.5"
+              :class="busy ? 'pt-1.5' : 'pt-6'"
+            >
+              <!-- What this turn carries: pinned connections + staged files. Stays put
+                   while the input folds away mid-build. -->
+              <div v-if="hasContext" class="flex flex-wrap items-center gap-1">
+                <UTooltip
+                  v-for="v in pinnedVenues"
+                  :key="v.id"
+                  :text="$t('widget.chat.connections.pinnedHint', { name: v.name })"
+                >
+                  <span class="context-chip">
+                    <span
+                      class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
+                      :class="v.logoUrl ? (v.logoFit === 'contain' ? 'bg-white' : 'bg-default') : 'bg-elevated'"
+                    >
+                      <img
+                        v-if="v.logoUrl"
+                        :src="v.logoUrl"
+                        :alt="v.name"
+                        class="size-full"
+                        :class="v.logoFit === 'cover' ? 'object-cover' : 'object-contain'"
+                      >
+                      <span v-else class="text-[8px] font-semibold text-muted">{{ v.name.charAt(0) }}</span>
+                    </span>
+                    <span class="max-w-24 truncate">{{ v.name }}</span>
+                    <button
+                      v-if="!busy"
+                      type="button"
+                      class="context-chip-x"
+                      :aria-label="$t('widget.chat.connections.remove', { name: v.name })"
+                      @click="toggleVenue(v.id)"
+                    >
+                      <UIcon name="i-lucide-x" class="size-2.5" />
+                    </button>
+                  </span>
+                </UTooltip>
+
+                <UTooltip
+                  v-for="a in staged"
+                  :key="a.id"
+                  :text="a.name"
+                >
+                  <span class="context-chip">
+                    <img
+                      v-if="a.kind === 'image' && a.url"
+                      :src="a.url"
+                      :alt="a.name"
+                      class="size-3.5 shrink-0 rounded-[3px] object-cover"
+                    >
+                    <UIcon v-else :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+                    <span class="max-w-24 truncate">{{ a.name }}</span>
+                    <button
+                      v-if="!busy"
+                      type="button"
+                      class="context-chip-x"
+                      :aria-label="$t('widget.chat.attach.remove', { name: a.name })"
+                      @click="attachments.remove(a.id)"
+                    >
+                      <UIcon name="i-lucide-x" class="size-2.5" />
+                    </button>
+                  </span>
+                </UTooltip>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <!-- Controls fold away with the input: a running turn shows only what it
+                     carries and the way to stop it. -->
+                <div v-if="!busy" class="composer-toggles flex flex-wrap items-center gap-1">
+                  <UPopover v-model:open="plusOpen" :content="{ side: 'top', align: 'start', sideOffset: 6 }" :ui="{ content: 'w-72 p-1.5' }">
+                    <UTooltip :text="$t('widget.chat.attach.add')">
+                      <button
+                        type="button"
+                        class="composer-plus"
+                        :class="{ 'composer-toggle-on': plusOpen }"
+                        :disabled="disabled"
+                        :aria-label="$t('widget.chat.attach.add')"
+                      >
+                        <UIcon name="i-lucide-plus" class="size-3.5" />
+                      </button>
+                    </UTooltip>
+
+                    <template #content>
+                      <!-- Step 1: what to add. -->
+                      <div v-if="plusView === 'menu'" class="flex flex-col">
+                        <button
+                          v-for="item in attachItems"
+                          :key="item.kind"
+                          type="button"
+                          class="plus-row"
+                          @click="pickFiles(item.kind)"
+                        >
+                          <UIcon :name="item.icon" class="size-3.5 shrink-0 text-muted" />
+                          <span class="flex-1 text-left">{{ item.label }}</span>
+                        </button>
+                        <!-- Phones and tablets only: on a desktop "take a photo"
+                             opens a webcam nobody wants pointed at their face. -->
+                        <button v-if="canCapturePhoto" type="button" class="plus-row" @click="capturePhoto">
+                          <UIcon name="i-lucide-camera" class="size-3.5 shrink-0 text-muted" />
+                          <span class="flex-1 text-left">{{ $t('widget.chat.attach.camera') }}</span>
+                        </button>
+                        <span class="plus-sep" aria-hidden="true" />
+                        <button type="button" class="plus-row" @click="plusView = 'connections'">
+                          <UIcon name="i-lucide-plug" class="size-3.5 shrink-0 text-muted" />
+                          <span class="flex-1 text-left">{{ $t('widget.chat.connections.title') }}</span>
+                          <span v-if="prefs.venueIds.length" class="plus-count">{{ prefs.venueIds.length }}</span>
+                          <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 text-dimmed" />
+                        </button>
+                      </div>
+
+                      <!-- Step 2: which connections this conversation should know about. -->
+                      <div v-else class="flex flex-col gap-1">
+                        <button type="button" class="plus-back" @click="plusView = 'menu'">
+                          <UIcon name="i-lucide-chevron-left" class="size-3.5" />
+                          {{ $t('widget.chat.connections.title') }}
+                        </button>
+                        <WidgetsChatConnectionsPicker
+                          :selected="prefs.venueIds"
+                          @toggle="toggleVenue"
+                          @connect="plusOpen = false"
+                        />
+                      </div>
+                    </template>
+                  </UPopover>
+
+                  <UTooltip
+                    v-for="b in toggleButtons"
+                    :key="b.key"
+                    :text="`${b.label} — ${b.hint}`"
+                  >
+                    <button
+                      type="button"
+                      class="composer-toggle"
+                      :class="{ 'composer-toggle-on': b.on }"
+                      :aria-pressed="b.on"
+                      :aria-label="b.label"
+                      @click="b.onClick()"
+                    >
+                      <UIcon :name="b.icon" class="size-3.5" />
+                      <span class="composer-toggle-label">{{ b.label }}</span>
+                    </button>
+                  </UTooltip>
+
+                  <!-- Dictation. Renders only where the browser has speech
+                       recognition; describing a widget out loud beats typing it on a
+                       phone by a wide margin. First control dropped when the box is
+                       too narrow to hold the row on one line — see .composer-voice. -->
+                  <span class="composer-voice inline-flex">
+                    <NativeVoiceButton :disabled="disabled || busy" @text="appendDictated" />
+                  </span>
+                </div>
+                <!-- No busy mark here on purpose: the stage above already carries the
+                     live status line, the spinner and the line count, and a second
+                     "Crafting…" in the corner only competed with it. -->
+
+                <!-- Send and Stop swap on `busy`, NOT on `sending`. They used to swap on
+                     `sending` while the INPUT was disabled by the wider `busy`, so every
+                     state that is busy-without-streaming — a mirrored background build,
+                     and formerly a stuck auto-title — rendered a disabled Send over a
+                     dead input: nothing to type into and nothing to press. Whatever
+                     closes the composer must also offer the way out of it. -->
+                <UButton
+                  v-if="!busy"
+                  size="xs"
+                  color="primary"
+                  class="ml-auto shrink-0 gap-1"
+                  :disabled="!draft.trim() || disabled"
+                  :aria-label="$t('widget.chat.send')"
+                  @click="composer?.vanishAndSubmit()"
+                >
+                  <UIcon name="i-lucide-arrow-up" class="size-3.5" />
+                  <!-- The shortcut hint is the first thing to go when the box is
+                       narrow: the arrow is the button, the kbds are a reminder. -->
+                  <span class="send-kbd flex items-center gap-0.5">
+                    <UKbd value="meta" size="sm" />
+                    <UKbd value="enter" size="sm" />
+                  </span>
+                </UButton>
+                <UButton
+                  v-else
+                  size="xs"
+                  color="neutral"
+                  variant="subtle"
+                  icon="i-lucide-square"
+                  class="ml-auto shrink-0"
+                  :aria-label="$t('widget.stop')"
+                  @click="onStop"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- One input for every picker; `accept` is set by the menu item that opened it.
+               `capture` is set only by the camera item — present at all (even empty)
+               it makes some Android builds skip the gallery, which is wrong for the
+               plain image picker. -->
+          <input
+            ref="fileInput"
+            type="file"
+            multiple
+            class="hidden"
+            :accept="fileAccept"
+            :capture="fileCapture"
+            @change="onFilesPicked"
+          >
         </div>
       </div>
 
-      <!-- One input for every picker; `accept` is set by the menu item that opened it. -->
-      <input
-        ref="fileInput"
-        type="file"
-        multiple
-        class="hidden"
-        :accept="fileAccept"
-        @change="onFilesPicked"
-      >
+      <!-- Version timeline: every build as a node on a rail, newest at the top, each
+           stamped with when it landed and who committed it. Clicking one scrolls back
+           to the message that built it when this thread is the one that did, and
+           otherwise loads that version's code without leaving the chat. -->
+      <WidgetsVersionRail
+        v-if="history.length || ancestry.length"
+        :history="history"
+        :ancestry="ancestry"
+        :lineage="lineage"
+        :active-version-id="activeVersionId"
+        :jumpable-ids="jumpableVersionIds"
+        @select="onLoadVersion"
+        @jump="onJumpToVersion"
+      />
     </div>
 
     <Teleport to="body">
@@ -953,6 +1481,18 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
         </div>
       </template>
     </UiContextMenu>
+
+    <WidgetsReportBuildModal
+      v-model:open="reportModalOpen"
+      :widget-id="widgetId"
+      :message-id="reportTarget?.id ?? null"
+      :turn-id="reportTarget?.turnId ?? null"
+      :version-id="reportTarget?.versionId ?? null"
+      :prompt="reportTargetVersion?.prompt ?? null"
+      :code="reportTargetVersion?.code ?? null"
+      :response="reportTarget?.content ?? null"
+      :thinking="reportTarget?.thinking ?? null"
+    />
   </div>
 </template>
 
@@ -969,21 +1509,221 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   }
 }
 
-.chat-option {
-  border-radius: 9999px;
-  border: 1px solid color-mix(in oklch, var(--ui-primary) 40%, transparent);
-  background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
-  padding: 0.2rem 0.7rem;
-  font-size: 11px;
-  font-weight: 550;
-  color: var(--ui-text-highlighted);
-  cursor: pointer;
-  transition: background 0.15s, transform 0.15s;
+/* Inline-size only: the row's width is handed down by the panel, but its HEIGHT is
+   still negotiated with the composer below it, which block containment would break. */
+.chat-row {
+  container: widget-chat / inline-size;
 }
 
-.chat-option:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--ui-primary) 20%, transparent);
-  transform: translateY(-1px);
+/* ── how the conversation answers its own width ──
+   A widget box is resized by hand, from a couple of hundred pixels to a maximized
+   screen, and the panel inside it has to hold at both ends. Everything below is
+   keyed to the CHAT ROW's width rather than the viewport's: what matters is the room
+   this conversation has, which on a canvas of many boxes the viewport cannot say. */
+
+/* Default (roughly 22–46rem): bubbles leave a margin that shows who is speaking. */
+.chat-bubble--user {
+  max-width: 85%;
+}
+
+.chat-bubble--assistant {
+  max-width: 92%;
+}
+
+/* Narrow box: the speaking-side margin costs more than it says. Bubbles take the
+   width and keep their rounded corner as the only side marker. */
+@container widget-chat (max-width: 22rem) {
+  .chat-bubble--user,
+  .chat-bubble--assistant {
+    max-width: 100%;
+  }
+
+  /* Words off the controls; the icons and their hit targets stay. */
+  .composer-toggle-label,
+  .send-kbd {
+    display: none;
+  }
+
+  .composer-toggle {
+    padding-inline: 0.35rem;
+  }
+
+  .chat-empty-body {
+    display: none;
+  }
+}
+
+/* Narrower than the control row is wide. The row must NOT wrap here: the toolbar is
+   anchored to the foot of the composer, so every line it gains is a line the composer
+   has to grow by — and in a short box that is how the send button ends up hanging
+   below the widget. Dictation goes first (it is a convenience, and the keyboard is
+   right there); web search keeps its place because it changes what the build can do. */
+@container widget-chat (max-width: 15rem) {
+  .composer-toggles {
+    flex-wrap: nowrap;
+  }
+
+  .composer-voice {
+    display: none;
+  }
+}
+
+/* Very short box (a widget dragged down to a few rows): the empty pitch keeps its
+   headline and drops the ornament rather than scrolling. Driven by the measured
+   panel height, not a container query — the row is an INLINE-size container (its
+   height is still being negotiated with the composer), so it cannot be asked how
+   tall it is. */
+.chat--short .chat-empty-icon {
+  display: none;
+}
+
+.chat--short .chat-empty {
+  gap: 0.25rem;
+}
+
+/* Every gap and inset the conversation can give back, it gives back — a box this
+   short has room for one thing at a time, and that thing is the text. */
+.chat--short .chat-col {
+  gap: 0.25rem;
+}
+
+/* The resting insets are sized for a composer with room to breathe; in a short box
+   they are most of it. Tighten them to the toolbar's measured height so a line of
+   what is being typed is still on screen. */
+.chat--short .composer-input :deep(textarea),
+.chat--short .composer-input :deep(.absolute.inset-0) {
+  padding-top: 0.35rem;
+  padding-bottom: calc(var(--composer-toolbar-h, 2.5rem) + 0.25rem);
+}
+
+/* The toolbar's top inset only exists so its gradient has something to fade over.
+   In a short box that fade is most of the writing area — take it back. */
+.chat--short .composer-toolbar {
+  padding-top: 0.375rem;
+}
+
+/* Wide box — a maximized widget, or a full-screen workspace. Prose set across 1000px
+   is unreadable however pretty the bubble is, so the thread stops growing with the
+   box and centres itself instead, and the type comes up to match the extra room. */
+@container widget-chat (min-width: 46rem) {
+  .chat-thread {
+    --chat-measure: 52rem;
+  }
+
+  .chat-thread > * {
+    max-width: var(--chat-measure);
+    margin-inline: auto;
+  }
+
+  .chat-bubble {
+    font-size: 13.5px;
+  }
+
+  .chat-bubble--user {
+    max-width: 75%;
+  }
+
+  .chat-bubble--assistant {
+    max-width: 82%;
+  }
+}
+
+/* Where a rail jump landed. A ring rather than a background wash: it has to read on
+   both the user bubble (primary tint) and the assistant bubble (neutral) without
+   recolouring either. Fades itself out, so nothing has to clean up the styling. */
+.message-flash {
+  border-radius: 0.85rem;
+  animation: message-flash 1.6s ease-out;
+}
+
+@keyframes message-flash {
+  0%,
+  55% {
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+/* Respect a user who has asked the OS for less motion: keep the cue, drop the pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .message-flash {
+    animation-duration: 0.01s;
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 40%, transparent);
+  }
+}
+
+/* "Pick it back up" next to a stopped turn — quieter than the error card's Retry,
+   because a stopped turn is not a failure. */
+.stopped-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border);
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.stopped-retry:hover:not(:disabled) {
+  color: var(--ui-text-muted);
+  border-color: color-mix(in oklch, var(--ui-primary) 40%, var(--ui-border));
+}
+
+.stopped-retry:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* "Report this build" — quiet by default; only reads as a warning affordance on
+   hover, since it's the one action here that flags something as broken. */
+.report-build-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.report-build-btn:hover {
+  color: var(--ui-error);
+}
+
+/* "Went well" — the positive counterpart, same quiet-by-default treatment but
+   reading as a confirmation (primary) on hover/liked instead of a warning. */
+.like-build-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.like-build-btn:hover:not(:disabled) {
+  color: var(--ui-primary);
+}
+
+.like-build-btn.is-liked {
+  color: var(--ui-primary);
+}
+
+.like-build-btn:disabled {
+  cursor: default;
 }
 
 /* Git-style "Widget updated" chip button */
@@ -1015,10 +1755,33 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   font-weight: 450;
 }
 
-/* Fold the input away (top → bottom) while busy, unfold it back when done.
-   Skipped mid-drag so manual resizing stays instant. */
+/* Grow the composer into the build stage while busy, settle it back to the user's
+   resized height when done. Skipped mid-drag so manual resizing stays instant. */
 .composer-box--anim {
-  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+/* Mid-build the box is the subject of the panel, so it carries the accent. */
+.composer-box--building {
+  border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 12%, transparent),
+    0 14px 44px -22px color-mix(in oklch, var(--ui-primary) 70%, transparent);
+}
+
+/* The stage sits over the (hidden) input and stops above the toolbar, which keeps
+   the context chips + Stop button reachable at the foot of the grown box. */
+.composer-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--composer-toolbar-h, 3.25rem) + 0.25rem);
+  z-index: 10;
+  margin: 0.35rem;
 }
 
 /* Composer — input fills the box; toolbar sits inside at the bottom */
@@ -1038,7 +1801,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
 
 /* The box corners scale with the theme radius (rounded-xl = --ui-radius * 3)
    — insets must scale with them or the text, toggles and send button sink
-   into the curves. Current values are the floor. */
+   into the curves. Current values are the floor. The shell clips; keep the
+   textarea square so a second radius can't fight the overflow mask. */
 /* The bottom inset tracks the toolbar's measured height (--composer-toolbar-h),
    because a wrapped row of context chips makes it taller than the button row
    alone — a fixed inset would let the text slide under the chips. */
@@ -1046,7 +1810,7 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   height: 100%;
   min-height: 100%;
   border: none;
-  border-radius: var(--radius-xl);
+  border-radius: 0;
   background: transparent;
   padding: 0.75rem max(0.75rem, calc(var(--ui-radius) * 1.2))
     max(3.25rem, calc(var(--composer-toolbar-h, 3.25rem) + 0.5rem));
@@ -1066,8 +1830,8 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   pointer-events: none;
   padding-inline: max(0.625rem, calc(var(--ui-radius) * 1.05));
   padding-bottom: max(0.5rem, calc(var(--ui-radius) * 0.75));
-  border-bottom-left-radius: var(--radius-xl);
-  border-bottom-right-radius: var(--radius-xl);
+  /* Parent overflow clips the fill; no bottom radius here — a second curve
+     on an opaque foot was reading as square ears outside the green border. */
   background: linear-gradient(
     to top,
     color-mix(in oklch, var(--ui-bg) 92%, transparent) 55%,
@@ -1211,34 +1975,6 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   cursor: default;
 }
 
-/* Composer busy mark — equalizer bars, distinct from the bubble's spin + "Thinking…". */
-.composer-eq {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 12px;
-}
-
-.composer-eq i {
-  display: block;
-  width: 2.5px;
-  height: 100%;
-  border-radius: 9999px;
-  background: var(--ui-primary);
-  transform-origin: bottom center;
-  animation: composer-eq 0.9s ease-in-out infinite;
-}
-
-.composer-eq i:nth-child(1) { animation-delay: 0ms; height: 55%; }
-.composer-eq i:nth-child(2) { animation-delay: 120ms; height: 100%; }
-.composer-eq i:nth-child(3) { animation-delay: 240ms; height: 70%; }
-.composer-eq i:nth-child(4) { animation-delay: 360ms; height: 40%; }
-
-@keyframes composer-eq {
-  0%, 100% { transform: scaleY(0.45); opacity: 0.55; }
-  50% { transform: scaleY(1); opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .chat-caret {
     animation: none;
@@ -1248,10 +1984,6 @@ const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   }
   .composer-box--anim {
     transition: none;
-  }
-  .composer-eq i {
-    animation: none;
-    opacity: 0.8;
   }
 }
 </style>

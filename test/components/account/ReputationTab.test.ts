@@ -6,6 +6,7 @@ import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ReputationTab from '~/components/account/ReputationTab.vue'
+import { ACHIEVEMENTS } from '~/utils/reputation'
 
 enableAutoUnmount(afterEach)
 
@@ -61,7 +62,7 @@ describe('AccountReputationTab', () => {
     }))
     state.dataByTable.marketplace_assets = [{ install_count: 20 }]
     state.countByTable.profile_follows = 6
-    state.countByTable.profile_contacts = 4
+    state.countByTable.profile_friends = 4
     state.countByTable.profile_post_comments = 15
     state.countByTable.profile_boards = 2
     state.countByTable.bots = 0
@@ -84,7 +85,9 @@ describe('AccountReputationTab', () => {
     expect(text).toContain('0/1')
     // Pioneer (40-day-old account) is earned at silver.
     expect(text).toContain('Pioneer')
-    // 18 achievements total, some earned.
-    expect(text).toMatch(/\d+\/18 earned/)
+    // Every achievement in the registry is accounted for, some earned. Derived
+    // from ACHIEVEMENTS rather than hardcoded, so adding one (friend-tag badges,
+    // say) doesn't mean hand-editing a number here.
+    expect(text).toMatch(new RegExp(`\\d+/${ACHIEVEMENTS.length} earned`))
   })
 })

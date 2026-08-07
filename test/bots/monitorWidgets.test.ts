@@ -19,12 +19,22 @@ function inputFor(processor: ProcessorKind, extra: Partial<BotSpec> = {}): BotMo
     change: { processor: 'change', source: { provider: 'binance', symbol: 'BTCUSDT', interval: '5m' }, params: { lookback: 12, pct: 5, direction: 'down' }, signal: { topic: 'btc-drop' } },
     crossover: { processor: 'crossover', source: { provider: 'binance', symbol: 'BTCUSDT', interval: '1h' }, params: { fast: 9, slow: 21 }, signal: { topic: 'btc-cross' } },
     digest: { processor: 'digest', source: { provider: 'binance', symbol: 'BTCUSDT', interval: '15m', limit: 24 }, params: {}, signal: { topic: 'btc-digest' } },
-    'new-trade': { processor: 'new-trade', source: { provider: 'oanda', connectionId: 'conn-1' }, params: {}, signal: { topic: 'new-trade' } }
+    'new-trade': { processor: 'new-trade', source: { provider: 'oanda', connectionId: 'conn-1' }, params: {}, signal: { topic: 'new-trade' } },
+    rsi: { processor: 'rsi', source: { provider: 'binance', symbol: 'BTCUSDT', interval: '1h' }, params: { period: 14, level: 30, direction: 'below' }, signal: { topic: 'btc-rsi' } },
+    'volume-spike': { processor: 'volume-spike', source: { provider: 'binance', symbol: 'BTCUSDT', interval: '5m' }, params: { lookback: 24, factor: 3 }, signal: { topic: 'btc-volume' } },
+    'wallet-activity': { processor: 'wallet-activity', source: { provider: 'metamask' }, params: {}, signal: { topic: 'wallet-tx' } },
+    'wallet-balance': { processor: 'wallet-balance', source: { provider: 'metamask' }, params: { pct: 5 }, signal: { topic: 'wallet-nav' } }
   }
   return { id: 'bot-123', title: 'My Bot', schedule: '15m', spec: { ...base[processor], ...extra } }
 }
 
-const KINDS: ProcessorKind[] = ['threshold', 'change', 'crossover', 'digest', 'new-trade']
+// Every processor kind, so a newly-added one cannot ship without a monitor: the
+// `Record<ProcessorKind, BotSpec>` above stops compiling until it has a fixture,
+// and this list then puts it through the same runnable-module assertions.
+const KINDS: ProcessorKind[] = [
+  'threshold', 'change', 'crossover', 'rsi', 'volume-spike',
+  'digest', 'new-trade', 'wallet-activity', 'wallet-balance'
+]
 
 describe('buildBotMonitor', () => {
   it('returns a status card + a signal feed, both runnable widget modules', () => {

@@ -14,6 +14,7 @@
 // panel costs nothing. It never STOPS the Realtime channel — that's session-scoped and
 // torn down by Mission Control on sign-out; start() is idempotent so both can share it.
 import { deriveFleetStats } from '~/bots/fleetStats'
+import { formatCountdown } from '~/utils/relativeTime'
 import BotRunSparkline from './BotRunSparkline.vue'
 
 const props = defineProps<{ active: boolean }>()
@@ -51,18 +52,8 @@ const errorRateLabel = computed(() => {
 const hasErrors = computed(() => stats.value.errorRatePct > 0)
 
 /** Human countdown to the next heartbeat: '—' when nothing is scheduled, 'due' once
- *  overdue, else a coarse h/m/s (matches BotsStatBar.fmtCountdown). */
-function fmtCountdown(ms: number | null): string {
-  if (ms === null) return '—'
-  if (ms <= 0) return t('bots.mc.due')
-  const s = Math.round(ms / 1000)
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  if (h > 0) return `${h}h ${m}m`
-  if (m > 0) return `${m}m ${String(sec).padStart(2, '0')}s`
-  return `${sec}s`
-}
+ *  overdue, else a coarse h/m/s (the same helper the cockpit's stat bar uses). */
+const fmtCountdown = (ms: number | null) => formatCountdown(ms, t('bots.mc.due'))
 
 /** Load the run history + ensure the live bridge is running (idempotent). */
 function hydrate() {
@@ -144,6 +135,22 @@ onBeforeUnmount(stopTicker)
           <span class="kpi-label">{{ t('bots.monitor.errors') }}</span>
         </div>
       </div>
+
+      <!-- The one number here that is a call to action: bots auto-paused, backing
+           off, or overdue. This monitor is docked above the fleet list, so it is
+           the first thing a user sees on opening the panel — and a bot that has
+           quietly stopped watching their market is the thing they most need told.
+           Clicking goes where the per-bot reason and the Resume button live. -->
+      <button
+        v-if="stats.needsAttention > 0"
+        type="button"
+        class="flex items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/5 px-2 py-1 text-left text-[11px] text-warning transition-colors hover:bg-warning/10"
+        @click="mcOpen = true"
+      >
+        <UIcon name="i-lucide-heart-pulse" class="size-3.5 shrink-0" />
+        <span class="min-w-0 flex-1 truncate">{{ t('bots.monitor.attention', { n: stats.needsAttention }) }}</span>
+        <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 opacity-70" />
+      </button>
 
       <!-- Fleet-wide run history; a tick click pops the full cockpit open. -->
       <BotRunSparkline v-if="runs.length" :runs="runs" :max="40" @select="mcOpen = true" />

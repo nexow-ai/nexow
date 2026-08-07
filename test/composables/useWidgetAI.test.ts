@@ -39,7 +39,7 @@ describe('useWidgetAI.generate', () => {
   })
 
   it('uses a deterministic host embed for Forex Factory Calendar requests', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<(...args: any[]) => any>()
     vi.stubGlobal('fetch', fetchMock)
     const { generate, streamedCode, generating, error } = useWidgetAI('w-ai')
 
@@ -87,7 +87,7 @@ describe('useWidgetAI.generate', () => {
   it('throws and records the error on a non-ok response', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
+      vi.fn(async (..._args: any[]) => ({
         ok: false,
         status: 500,
         body: null,
@@ -103,7 +103,7 @@ describe('useWidgetAI.generate', () => {
 
   it('repairs once when the code targets a provider with no adapter', async () => {
     let call = 0
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (..._args: any[]) => {
       call += 1
       return call === 1
         ? streamingResponse(["ctx.data.history({ provider: 'coinbase' })"]) // hallucinated venue
@@ -130,7 +130,7 @@ describe('useWidgetAI.generate', () => {
     let call = 0
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => {
+      vi.fn(async (..._args: any[]) => {
         call += 1
         return streamingResponse(["export async function render(ctx){ ctx.data.history({ provider: 'binance' }) }"])
       })
@@ -150,7 +150,7 @@ describe('useWidgetAI.generate', () => {
     let call = 0
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => {
+      vi.fn(async (..._args: any[]) => {
         call += 1
         // Both passes return the same broken code → repair is not an improvement.
         return streamingResponse(["ctx.data.history({ provider: 'coinbase' })"])
@@ -171,7 +171,7 @@ describe('useWidgetAI.generate', () => {
     // First call fails and sets error.
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({ ok: false, status: 500, body: null, json: async () => ({ message: 'first fail' }) }))
+      vi.fn(async (..._args: any[]) => ({ ok: false, status: 500, body: null, json: async () => ({ message: 'first fail' }) }))
     )
     const ai = useWidgetAI('w-ai')
     await expect(ai.generate({ prompt: 'x' })).rejects.toThrow('first fail')
@@ -191,7 +191,7 @@ describe('useWidgetAI.generateTitle', () => {
   })
 
   it('posts the prompt and returns the trimmed title from the JSON response', async () => {
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn(async (..._args: any[]) => ({
       ok: true,
       json: async () => ({ title: '  BTC Candles  ' })
     }))
@@ -210,7 +210,7 @@ describe('useWidgetAI.generateTitle', () => {
   })
 
   it('returns an empty string without fetching when the prompt is blank', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<(...args: any[]) => any>()
     vi.stubGlobal('fetch', fetchMock)
     const { generateTitle } = useWidgetAI('w-ai')
 
@@ -219,7 +219,7 @@ describe('useWidgetAI.generateTitle', () => {
   })
 
   it('returns an empty string on a non-ok response', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })))
+    vi.stubGlobal('fetch', vi.fn(async (..._args: any[]) => ({ ok: false, status: 500, json: async () => ({}) })))
     const { generateTitle } = useWidgetAI('w-ai')
     expect(await generateTitle('x')).toBe('')
   })
@@ -227,7 +227,7 @@ describe('useWidgetAI.generateTitle', () => {
   it('returns an empty string when the request throws', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => {
+      vi.fn(async (..._args: any[]) => {
         throw new Error('network down')
       })
     )

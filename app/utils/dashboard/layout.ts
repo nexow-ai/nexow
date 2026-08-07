@@ -287,9 +287,9 @@ export function fillGaps(rects: FracGeom[]): FracGeom[] {
 }
 
 /** Fractional geometry for a copy dropped at canvas pixel point `at`. */
-export function dropGeometry(at: { x: number; y: number }, b: Bounds): FracGeom {
-  const w = DEFAULT_PX.w
-  const h = DEFAULT_PX.h
+export function dropGeometry(at: { x: number; y: number }, b: Bounds, size?: { w: number; h: number }): FracGeom {
+  const w = size?.w ?? DEFAULT_PX.w
+  const h = size?.h ?? DEFAULT_PX.h
   const x = Math.max(0, Math.min(at.x - w / 2, b.w - w))
   const y = Math.max(0, Math.min(at.y - h / 2, b.h - h))
   return { fx: x / b.w, fy: y / b.h, fw: w / b.w, fh: h / b.h }
@@ -517,6 +517,179 @@ export function cascadeResizeEdge(
 }
 
 // ---------------------------------------------------------------------------
+// Drop resolution (free-canvas arrange)
+//
+// The canvas drag places a box wherever the pointer lets go — neighbours are not
+// walls, so a drop routinely lands on top of something. These two settle that,
+// in order of preference:
+//
+//  - makeRoom: the dropped box KEEPS the spot the user chose and everything it
+//    covers is shoved out along the shallower axis of the overlap, the push
+//    cascading outward to whatever those boxes now touch. This is what makes
+//    "drop it here and the screen rearranges itself" work.
+//  - nearestFreeRect: the fallback for a canvas too packed to shove (or one whose
+//    only escape route is through a locked box) — only the dropped box moves,
+//    to the closest free spot around where it was released.
+//
+// Both are pure geometry, like the cascade resize above.
+// ---------------------------------------------------------------------------
+
+// Relaxation passes for {@link makeRoom}. Each pass separates every overlapping
+// pair once; a push that creates a new overlap is resolved by the next pass, so
+// this bounds how far a shove may cascade before we call the canvas too full.
+const SHOVE_PASSES = 24
+
+// How much longer a `prefer`-axis exit may be and still win. Two same-height
+// row-mates overlapping edge-to-edge have near-identical horizontal and vertical
+// escapes, and the shorter one is essentially a coin flip — this is what makes
+// that coin land on "the row slides over", the direction the drop was already
+// travelling, instead of dropping a box out of its row to save a few pixels.
+const PREFER_SLACK = 1.6
+
+/**
+ * Shove every box out of `id`'s way after a free-canvas drop.
+ *
+ * `id` (and anything in `immovable` — individually locked boxes) never moves;
+ * everything else takes its shortest way out, which is also the one that keeps a
+ * row a row and a column a column. `prefer` biases that choice toward the axis the
+ * drop was travelling along, so a widget pushed sideways pushes its neighbours
+ * sideways too. Pairs settle to exactly the `merge` seam, so shoved neighbours end
+ * up magnetised the same way a hand-dragged one does. Returns null when the layout
+ * can't be separated — a packed canvas, or two pinned boxes on top of each other —
+ * so the caller can fall back to {@link nearestFreeRect}.
+ */
+export function makeRoom(
+  rects: PxRect[],
+  id: string,
+  screen: Bounds,
+  opts: { merge?: number; immovable?: readonly string[]; prefer?: 'x' | 'y' | null } = {}
+): Map<string, PxRect> | null {
+  const merge = opts.merge ?? BORDER_MERGE_PX
+  const work = new Map<string, PxRect>(rects.map((r) => [r.id, { ...r }]))
+  if (!work.has(id)) return null
+  const pinned = new Set<string>([id, ...(opts.immovable ?? [])])
+  const arr = [...work.values()]
+
+  const clamp = (r: PxRect) => {
+    r.x = Math.max(0, Math.min(r.x, Math.max(0, screen.w - r.w)))
+    r.y = Math.max(0, Math.min(r.y, Math.max(0, screen.h - r.h)))
+  }
+
+  for (let pass = 0; pass < SHOVE_PASSES; pass++) {
+    let touched = false
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        const a = arr[i]!
+        const b = arr[j]!
+        // The four ways out, each the distance the PAIR must separate for `b` to
+        // clear `a` on that side (leaving the intentional border seam). Any one of
+        // them at zero means they are already apart on that side.
+        const exits = [
+          { axis: 'x' as const, dist: a.x + a.w - merge - b.x, sign: 1 },
+          { axis: 'x' as const, dist: b.x + b.w - merge - a.x, sign: -1 },
+          { axis: 'y' as const, dist: a.y + a.h - merge - b.y, sign: 1 },
+          { axis: 'y' as const, dist: b.y + b.h - merge - a.y, sign: -1 }
+        ]
+        if (exits.some((e) => e.dist <= 0.01)) continue
+        const aFixed = pinned.has(a.id)
+        const bFixed = pinned.has(b.id)
+        // Two boxes that both refuse to move can't be separated at all.
+        if (aFixed && bFixed) return null
+        touched = true
+
+        // A pinned partner absorbs none of the push, so the mover takes all of it;
+        // two movable boxes split it and meet in the middle.
+        const shareOf = (dist: number, fixed: boolean, otherFixed: boolean) =>
+          fixed ? 0 : otherFixed ? dist : dist / 2
+        const fits = (r: PxRect, axis: 'x' | 'y', d: number) =>
+          axis === 'x'
+            ? r.x + d >= -0.01 && r.x + d + r.w <= screen.w + 0.01
+            : r.y + d >= -0.01 && r.y + d + r.h <= screen.h + 0.01
+        const feasible = (e: (typeof exits)[number]) =>
+          (aFixed || fits(a, e.axis, -e.sign * shareOf(e.dist, aFixed, bFixed)))
+          && (bFixed || fits(b, e.axis, e.sign * shareOf(e.dist, bFixed, aFixed)))
+
+        // Shortest way out first — least disruptive, and it keeps a row a row and
+        // a column a column. Skip an exit that would shove a box off the canvas:
+        // clamping there just re-creates the overlap on the next pass. If every
+        // exit is blocked, take the shortest anyway and let the pass budget decide
+        // whether the canvas is simply too full.
+        const ranked = [...exits].sort((p, q) => p.dist - q.dist)
+        let exit = ranked.find(feasible) ?? ranked[0]!
+        // Near-tie on the drop's own axis? Follow the drop instead of saving a
+        // handful of pixels by breaking the row.
+        if (opts.prefer && exit.axis !== opts.prefer) {
+          const along = ranked.find((e) => e.axis === opts.prefer && feasible(e))
+          if (along && along.dist <= exit.dist * PREFER_SLACK) exit = along
+        }
+        const shareA = shareOf(exit.dist, aFixed, bFixed)
+        const shareB = shareOf(exit.dist, bFixed, aFixed)
+        if (exit.axis === 'x') {
+          a.x -= exit.sign * shareA
+          b.x += exit.sign * shareB
+        } else {
+          a.y -= exit.sign * shareA
+          b.y += exit.sign * shareB
+        }
+        if (!aFixed) clamp(a)
+        if (!bFixed) clamp(b)
+      }
+    }
+    if (!touched) return work
+  }
+
+  // Ran out of passes: accept it only if the last one happened to land clean.
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = i + 1; j < arr.length; j++) {
+      if (overlapEps(arr[i]!, arr[j]!, merge + 0.5)) return null
+    }
+  }
+  return work
+}
+
+// Search resolution / reach for {@link nearestFreeRect}: rings of `step` pixels,
+// bounded so a scrollable axis (SCROLL_AXIS_MAX) can't turn the scan into a hang.
+const FREE_SCAN_STEP = 12
+const FREE_SCAN_RINGS = 160
+
+/**
+ * The closest overlap-free position for ONE box, searched in growing rings around
+ * where it currently sits. Used when {@link makeRoom} gives up: the drop still
+ * lands near where the user aimed, but the rest of the screen stays put.
+ * Returns null when even that fails (nowhere on the canvas fits the box).
+ */
+export function nearestFreeRect(
+  rects: PxRect[],
+  id: string,
+  screen: Bounds,
+  opts: { merge?: number; step?: number } = {}
+): PxRect | null {
+  const merge = opts.merge ?? BORDER_MERGE_PX
+  const step = opts.step ?? FREE_SCAN_STEP
+  const self = rects.find((r) => r.id === id)
+  if (!self) return null
+  const others = rects.filter((r) => r.id !== id)
+  const maxX = Math.max(0, screen.w - self.w)
+  const maxY = Math.max(0, screen.h - self.h)
+  const free = (x: number, y: number) =>
+    !others.some((o) => overlapEps({ ...self, x, y }, o, merge + 0.5))
+
+  if (free(self.x, self.y)) return { ...self }
+  for (let ring = 1; ring <= FREE_SCAN_RINGS; ring++) {
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        // Perimeter of this ring only — the interior was covered by earlier ones.
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue
+        const x = Math.min(Math.max(0, self.x + dx * step), maxX)
+        const y = Math.min(Math.max(0, self.y + dy * step), maxY)
+        if (free(x, y)) return { ...self, x, y }
+      }
+    }
+  }
+  return null
+}
+
+// ---------------------------------------------------------------------------
 // Flex-wrap reflow (small-screen layout)
 //
 // When the canvas is too narrow to keep every widget above the user's minimum
@@ -529,11 +702,24 @@ export function cascadeResizeEdge(
 // tallest box (like `align-items: stretch`). This is a pure function so it stays
 // unit-testable and DOM-free, mirroring cascadeResize; DashboardCanvas feeds it
 // the live canvas size + the setting and hands each box its computed rect.
+//
+// The flow is also where a phone's OWN layout lives. Rearranging or resizing a
+// box on a phone must not rewrite the canvas geometry a desktop renders from, so
+// both phone-side edits land in dedicated overrides only this engine reads: the
+// stack order (`opts.order`, from Dashboard.mobileOrder) and the per-box height
+// (`FlowItem.mobileFh`). Everything else — widths, wrapping, row stretch — is
+// still derived from the desktop fractions, which is what keeps a screen built on
+// a big screen recognisable on a small one.
 // ---------------------------------------------------------------------------
 
 /** An item to reflow: fractional canvas geometry tagged with its box id. */
 export interface FlowItem extends FracGeom {
   id: string
+  /** Phone-layout height override, a fraction of {@link flowRefHeight}. When set
+   *  it replaces `fh` for the flow layout ONLY — the canvas fraction the desktop
+   *  renders from is left untouched, so resizing a box on a phone never rewrites
+   *  the layout its author designed on a big screen. */
+  mobileFh?: number
 }
 
 /** Result of {@link computeFlowLayout}: pixel rects by id + total content height. */
@@ -544,17 +730,84 @@ export interface FlowLayout {
 
 /** Height reference for turning a box's fractional height into reflow pixels:
  *  the live viewport height, floored so boxes never collapse on a short
- *  viewport. Shared by the flow layout and the reflow height-resize gesture so
- *  a committed `fh` round-trips to the exact height the user dragged to. */
+ *  viewport (a phone in landscape is barely 350px tall). Shared by the flow
+ *  layout and the reflow height-resize gesture so a committed height
+ *  round-trips to the exact size the user dragged to. */
 export function flowRefHeight(canvasH: number): number {
-  return Math.max(canvasH, 320)
+  return Math.max(canvasH, 420)
+}
+
+/**
+ * Should this canvas render as a wrapping stack instead of the free layout?
+ *
+ * Two independent reasons, and the device one is not overridable:
+ *  - a PHONE, always. Screens are overwhelmingly authored on a desktop, and
+ *    projecting one onto a handset as a free canvas gives a grid of slivers with
+ *    nowhere to scroll. `minWidth` is a preference about comfortable sizing; on a
+ *    phone there is no arrangement of the free canvas that works, so turning the
+ *    preference off disables the width rule below, not this one.
+ *  - a canvas too narrow to keep every box at `minWidth`. Bounded to genuinely
+ *    narrow viewports (under two minimum columns): on a wide canvas a deliberate
+ *    shrink — minimize, a manual resize — has to stay put, or the flow stretches
+ *    the lone small box back across its row and minimize looks broken.
+ */
+export function shouldReflow(opts: {
+  canvasW: number
+  minWidth: number
+  isPhone: boolean
+  items: readonly FracGeom[]
+}): boolean {
+  if (opts.canvasW <= 0) return false
+  if (opts.isPhone) return true
+  if (opts.minWidth <= 0) return false
+  if (opts.canvasW >= opts.minWidth * 2) return false
+  return opts.items.some((it) => it.fw * opts.canvasW < opts.minWidth)
+}
+
+/** The height a box occupies in the flow: its phone override when it has one,
+ *  else the canvas fraction, as a fraction of {@link flowRefHeight}. */
+export function flowItemFh(it: FlowItem): number {
+  return typeof it.mobileFh === 'number' && it.mobileFh > 0 ? it.mobileFh : it.fh
+}
+
+/** Reading order for the flow: band rows by fy (10% of canvas height) so boxes on
+ *  roughly the same row read left→right, then break ties by fx. */
+function readingOrder<T extends FracGeom>(a: T, b: T): number {
+  const band = 0.1
+  const ra = Math.round(a.fy / band)
+  const rb = Math.round(b.fy / band)
+  return ra !== rb ? ra - rb : a.fx - b.fx
+}
+
+/**
+ * Stack order for the flow layout. Without a saved phone arrangement this is
+ * plain reading order (so a screen built on a desktop reads top-to-bottom the
+ * way it looks there). With one, the ids the user actually arranged on a phone
+ * keep their saved slots and anything they haven't seen yet — a box added later,
+ * or on another device — follows in reading order rather than jumping to the top.
+ */
+export function orderFlowItems<T extends FracGeom & { id: string }>(
+  items: T[],
+  order?: readonly string[] | null
+): T[] {
+  const reading = [...items].sort(readingOrder)
+  if (!order?.length) return reading
+  const rank = new Map<string, number>()
+  order.forEach((id, i) => {
+    if (!rank.has(id)) rank.set(id, i)
+  })
+  const pinned = reading
+    .filter((it) => rank.has(it.id))
+    .sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
+  const rest = reading.filter((it) => !rank.has(it.id))
+  return [...pinned, ...rest]
 }
 
 export function computeFlowLayout(
   items: FlowItem[],
   canvasW: number,
   minW: number,
-  opts: { canvasH?: number; gap?: number } = {}
+  opts: { canvasH?: number; gap?: number; order?: readonly string[] | null } = {}
 ): FlowLayout {
   const gap = opts.gap ?? 12
   // Per-box heights are additionally floored to MIN_PX.h (see flowRefHeight).
@@ -562,14 +815,7 @@ export function computeFlowLayout(
   const rects = new Map<string, Rect>()
   if (!items.length || canvasW <= 0 || minW <= 0) return { rects, height: 0 }
 
-  // Reading order: band rows by fy (10% of canvas height) so boxes on roughly the
-  // same row read left→right, then break ties by fx.
-  const band = 0.1
-  const ordered = [...items].sort((a, b) => {
-    const ra = Math.round(a.fy / band)
-    const rb = Math.round(b.fy / band)
-    return ra !== rb ? ra - rb : a.fx - b.fx
-  })
+  const ordered = orderFlowItems(items, opts.order)
 
   // flex-basis: a box's natural width, floored to the minimum and capped to the
   // canvas (a lone box wider than the canvas fills it).
@@ -602,7 +848,7 @@ export function computeFlowLayout(
     const totalBase = bases.reduce((s, v) => s + v, 0) + gap * (r.length - 1)
     const extra = Math.max(0, canvasW - totalBase)
     const weightSum = r.reduce((s, it) => s + it.fw, 0) || r.length
-    const rowH = Math.max(...r.map((it) => Math.max(it.fh * refH, MIN_PX.h)))
+    const rowH = Math.max(...r.map((it) => Math.max(flowItemFh(it) * refH, MIN_PX.h)))
     let x = 0
     r.forEach((it, i) => {
       const weight = it.fw || 1 / r.length

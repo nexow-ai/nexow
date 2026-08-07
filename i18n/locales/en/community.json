@@ -4,12 +4,19 @@
     "close": "Close community",
     "expand": "Expand community",
     "collapse": "Collapse to sidebar",
+    "link": {
+      "playOn": "Play this {provider} post",
+      "close": "Close player",
+      "playsInPost": "plays in the post",
+      "open": "Open original"
+    },
     "live": "Live",
     "navigation": {
       "openingProfile": "Opening profile...",
       "openingPost": "Opening post...",
       "openingCommunity": "Opening Community...",
-      "openFullCommunity": "Open full community"
+      "openFullCommunity": "Open full community",
+      "openFeedDiscover": "Open feed view"
     },
     "profilePeek": {
       "back": "Back",
@@ -17,10 +24,11 @@
     },
     "tabs": {
       "discover": "Discover",
+      "rooms": "Rooms",
       "you": "You",
       "dao": "DAO",
       "following": "Following",
-      "contacts": "Contacts",
+      "friends": "Friends",
       "marketplace": "Marketplace",
       "messages": "Messages"
     },
@@ -30,6 +38,7 @@
       "signIn": "Sign in",
       "feedTab": "Feed",
       "inboxTab": "Inbox",
+      "badgesTab": "Badges",
       "feedEmpty": "Your posts and interactions will show up here.",
       "feedEmptyFiltered": "No activity of this kind yet.",
       "activityFilter": {
@@ -43,7 +52,8 @@
         "deleted": "This comment is no longer available.",
         "replied": "Answered",
         "openPost": "Open post",
-        "markRead": "Mark as read"
+        "markRead": "Mark as read",
+        "remove": "Delete notification"
       },
       "editProfile": "Edit profile",
       "viewPublic": "View public profile"
@@ -61,6 +71,11 @@
       "publicHint": "Public — anyone can see this board on your profile.",
       "privateHint": "Private — only you can see this board.",
       "visibilityFailed": "Could not update board visibility.",
+      "feature": "Feature on profile",
+      "unfeature": "Remove from profile feature",
+      "featureHint": "Feature this board — visitors open it first on your public profile.",
+      "featuredHint": "Featured on your public profile — tap to remove.",
+      "featureFailed": "Could not update the featured board.",
       "menu": "Board options",
       "delete": "Delete board",
       "deleteConfirmTitle": "Delete this board?",
@@ -70,6 +85,14 @@
       "addWidgetFailed": "Could not add the widget.",
       "widgetLimit": "This board is at its live-widget limit.",
       "uploadMedia": "Upload",
+      "addLink": "Add link",
+      "addLinkTitle": "Add a link to this board",
+      "addLinkSubmit": "Save",
+      "openOnCanvas": "Open on dashboard",
+      "openOnCanvasEmpty": "This board has no saved links yet.",
+      "openOnCanvasDone": "\"{name}\" is on your dashboard.",
+      "openOnCanvasCapped": "Added the first {n} of {total} links — each player is a live embed.",
+      "openOnCanvasFailed": "Could not open this board on the dashboard.",
       "unsupportedFile": "Only image and video files are supported.",
       "fileTooLarge": "That file is too large.",
       "uploadFailed": "Could not upload the file.",
@@ -79,11 +102,44 @@
       "emptyOwner": "Nothing here yet. Add a widget, upload media, or save posts from the feed.",
       "emptyViewer": "This board is empty.",
       "pinGone": "This post was removed.",
+      "viewerLayoutHint": "Your arrangement on this visit — it won’t change the board for anyone else.",
+      "resetLayout": "Reset layout",
       "pickerTitle": "Save to board",
       "pickerEmpty": "No boards yet — create your first one below.",
+      "emptyList": "No boards yet — create one to collect widgets, media and links.",
       "saved": "Saved to {board}.",
       "alreadySaved": "Already on {board}.",
       "saveFailed": "Could not save the post."
+    },
+    "saveLink": {
+      "title": "Save to a board",
+      "close": "Close",
+      "chooseBoard": "Choose a board",
+      "saveTo": "Save to {board}",
+      "saved": "Saved to {board}",
+      "savedPublic": "This board is public — it shows on your profile.",
+      "savedPrivate": "This board is private — only you can see it.",
+      "saveElsewhere": "Save to another board",
+      "undo": "Undo",
+      "undone": "Removed from the board.",
+      "undoFailed": "Could not undo that.",
+      "savedTab": "Saved",
+      "savedEmpty": "Nothing saved from other apps yet.",
+      "savedEmptyHint": "Share a TikTok, a Reel or a video into Nexow and it lands here, ready to watch.",
+      "stopPlaying": "Close player",
+      "openOriginal": "Open original",
+      "done": "Done",
+      "saveFailed": "Could not save this link.",
+      "alreadySaved": "Already on {board}.",
+      "signIn": "Sign in",
+      "signInHint": "Sign in to save this link — it will be waiting for you.",
+      "loadingBoards": "Loading your boards…",
+      "pasteTitle": "Paste a link",
+      "pasteHint": "Anything with a URL: a TikTok, a Reel, a video, an article.",
+      "pastePlaceholder": "https://…",
+      "pasteSubmit": "Continue",
+      "pasteInvalid": "That does not look like a link.",
+      "footerHint": "Install Nexow on your phone to save posts straight from the share sheet."
     },
     "dao": {
       "eyebrow": "Governance",
@@ -135,7 +191,7 @@
       "scopeLabel": "Feed scope",
       "emptyDiscover": "No posts yet. Be the first to share something.",
       "emptyFollowing": "Posts from people you follow will show up here.",
-      "emptyContacts": "Posts from your contacts will show up here. When you and someone follow each other, they become a contact.",
+      "emptyFriends": "Posts from your friends will show up here. When you and someone follow each other, they become a friend.",
       "emptyImages": "No image posts yet.",
       "emptyVideos": "No video posts yet.",
       "emptyWidgets": "No widget posts yet.",
@@ -159,14 +215,26 @@
     },
     "filters": {
       "discover": "Discover",
+      "mosaic": "Mosaic",
       "all": "All",
       "explore": "Explore",
       "images": "Images",
       "videos": "Videos",
-      "widgets": "Widgets"
+      "widgets": "Widgets",
+      "bots": "Bots",
+      "agents": "Agents",
+      "reels": "Reels",
+      "views": "Discover views",
+      "contentKinds": "Content filters",
+      "emptyKinds": "Nothing matches these filters."
     },
     "explore": {
-      "resizeTile": "Resize tile"
+      "resizeTile": "Resize tile",
+      "resizeTileHint": "Drag to resize. Tap or use arrow keys when against the edge.",
+      "backToGrid": "Back to mosaic",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "reelsEmpty": "Nothing to play yet — images, videos and widgets show up here."
     },
     "time": {
       "now": "now"
@@ -188,6 +256,8 @@
       "likes": "Likes",
       "comments": "Comments",
       "moreActions": "More actions",
+      "deleted": "Post deleted.",
+      "deleteFailed": "Could not delete the post.",
       "saveToBoard": "Save to board",
       "copyLink": "Copy link",
       "linkCopied": "Post link copied.",
@@ -216,11 +286,13 @@
       "dropMedia": "Drop media to attach",
       "attachWidget": "Attach a widget",
       "removeWidget": "Remove widget",
+      "removeLinkPreview": "Remove link preview",
       "noWidgets": "No saved widgets yet.",
       "post": "Post",
       "mentionConfirmed": "{'@'}{name} will be notified",
       "stagedImage": "Added a screenshot of {name} to your post",
       "stagedData": "Added data from {name} to your post",
+      "stagedRoom": "Added {name} to your post",
       "sendError": "Couldn't send to post",
       "widget": "widget",
       "errors": {
@@ -234,22 +306,35 @@
       "metaCategory": "Category",
       "metaTags": "tags, comma, separated"
     },
+    "mediaViewer": {
+      "label": "Media viewer",
+      "open": "View full size",
+      "prev": "Previous media",
+      "next": "Next media"
+    },
     "artifact": {
       "widget": "Widget",
       "versions": "{n} versions",
       "installs": "{n} installs",
-      "add": "Add",
-      "addedShort": "Added",
-      "added": "Widget saved to your library.",
-      "addFailed": "Could not add the widget.",
-      "addToCanvas": "Add to canvas",
-      "deployed": "Widget added to your canvas.",
-      "deployFailed": "Could not add the widget to your canvas.",
+      "requiresLive": "Requires {names} to run live",
+      "add": "Save",
+      "addedShort": "Saved",
+      "added": "Saved to your library.",
+      "addFailed": "Could not save the widget.",
+      "addToCanvas": "Fork",
+      "deployed": "Forked into your workspace — edit freely as your own version.",
+      "deployFailed": "Could not fork the widget into your workspace.",
       "previewUnavailable": "This widget preview is unavailable.",
+      "openBigger": "Open bigger",
       "openDashboard": "Open dashboard",
       "connect": "Connect",
       "connectorMissing": "{name} isn't connected — the widget still works, but without live data. Click to connect.",
-      "missingConnections": "Uses {names} — connect to power it with live data."
+      "missingConnectionsTitle": "Installed — but not connected yet",
+      "missingConnections": "Uses {names} — connect to power it with live data.",
+      "viewProfile": "View {'@'}{name}'s profile",
+      "messageAuthor": "Message {'@'}{name}",
+      "connectAuthor": "Ask to connect with {'@'}{name}",
+      "connectPending": "Connection request pending with {'@'}{name}"
     },
     "actions": {
       "like": "Like",
@@ -267,6 +352,7 @@
       "replyingTo": "Replying to {name}",
       "cancelReply": "Cancel reply",
       "syntaxHint": "Use {'@'}username to mention friends and #hashtags to tag ideas.",
+      "sendHint": "Enter to send · Shift+Enter for a new line",
       "add": "Add comment",
       "delete": "Delete comment",
       "edit": "Edit comment",
@@ -282,31 +368,105 @@
     "people": {
       "searchPlaceholder": "Search people by name or {'@'}handle",
       "hint": "Search for people to follow.",
+      "suggested": "Suggested",
       "empty": "No people found.",
       "followFailed": "Could not update follow."
     },
-    "contacts": {
+    "friends": {
       "tabs": {
-        "contacts": "Contacts",
+        "friends": "Friends",
         "followers": "Followers",
         "following": "Following"
       },
-      "emptyContacts": "No contacts yet. When you and someone follow each other, they become a contact you can chat with.",
+      "emptyFriends": "No friends yet. When you and someone follow each other, they become a friend you can chat with.",
       "emptyFollowers": "No followers yet.",
       "emptyFollowing": "You're not following anyone yet.",
       "emptyBlocked": "You haven't blocked anyone.",
-      "remove": "Remove contact",
+      "remove": "Remove friend",
       "block": "Block",
       "unblock": "Unblock",
       "blocked": "Blocked",
       "moreActions": "More actions for {name}",
       "actionFailed": "Something went wrong. Please try again."
     },
+    "friendTags": {
+      "names": {
+        "close": "Friend",
+        "family": "Family",
+        "partner": "Partner",
+        "love": "Love",
+        "work": "Work",
+        "team": "Team",
+        "school": "School",
+        "mentor": "Mentor",
+        "favorite": "Favourite"
+      },
+      "menuTitle": "Who are they to you?",
+      "addTag": "Add tag",
+      "editTags": "Edit tags",
+      "tagPerson": "Tag {name}",
+      "chipsLabel": "Your tags: {tags}",
+      "friendsOnly": "You can tag people once you're connected — you both follow each other.",
+      "notFriend": "You're no longer connected, so this tag can't be saved.",
+      "saveFailed": "Couldn't save that tag. Please try again.",
+      "filterLabel": "Filter friends by tag",
+      "allFriends": "All",
+      "emptyFeed": "Nothing from your {tag} friends yet."
+    },
+    "connect": {
+      "title": "Send a connection request",
+      "action": "Connect",
+      "actionHint": "Ask to connect — if they accept, you'll follow each other and can start chatting.",
+      "requested": "Requested",
+      "withdrawHint": "You've asked to connect. Click to withdraw the request.",
+      "acceptHint": "They asked to connect with you. Accept to follow each other and start chatting.",
+      "explainer": "If they accept, you'll follow each other and can start a conversation. Nothing is shared until they do.",
+      "optional": "Optional",
+      "noteLabel": "Add a note",
+      "notePlaceholder": "Say why you'd like to connect…",
+      "remaining": "{count} characters left",
+      "emailLabel": "Share my email",
+      "emailHint": "Only this person sees it, and only on this request.",
+      "emailPlaceholder": "you{'@'}example.com",
+      "cancel": "Cancel",
+      "send": "Send request",
+      "sent": "Connection request sent to {name}.",
+      "accepted": "You and {name} are connected.",
+      "requests": {
+        "tab": "Requests",
+        "incomingTitle": "Waiting for your answer",
+        "outgoingTitle": "Sent",
+        "wantsToConnect": "wants to connect",
+        "awaitingReply": "hasn't answered yet",
+        "nowConnected": "is now a friend — say hello.",
+        "accept": "Accept",
+        "decline": "Decline",
+        "withdraw": "Withdraw",
+        "empty": "No connection requests.",
+        "emptyHint": "When someone asks to connect, their request lands here with whatever note they wrote."
+      },
+      "errors": {
+        "notSignedIn": "Sign in to send a connection request.",
+        "invalidRecipient": "That profile can't receive connection requests.",
+        "invalidEmail": "That doesn't look like an email address.",
+        "noteTooLong": "That note is too long.",
+        "blocked": "You can't connect with this person.",
+        "alreadyConnected": "You're already connected.",
+        "alreadyPending": "You've already asked — they haven't answered yet.",
+        "incomingPending": "They already asked to connect with you. Answer their request instead.",
+        "declinedRecently": "They declined recently. You can ask again in a few days.",
+        "notFound": "That request no longer exists.",
+        "notRecipient": "Only the person who was asked can answer this.",
+        "notRequester": "Only the person who sent this can withdraw it.",
+        "alreadyAnswered": "That request has already been answered.",
+        "failed": "Something went wrong. Please try again."
+      }
+    },
     "messages": {
       "placeholder": "Write a message…",
       "send": "Send",
       "open": "Open chat",
-      "back": "Back to contacts",
+      "back": "Back to friends",
       "empty": "No messages yet. Say hello!",
       "sendFailed": "Could not send your message.",
       "unavailable": "Direct messages unavailable",
@@ -320,9 +480,9 @@
       "createConfirm": "Create group",
       "cancel": "Cancel",
       "titlePlaceholder": "Group name",
-      "pickContacts": "Add contacts",
-      "noContacts": "You need mutual contacts to start a group.",
-      "empty": "No groups yet. Start one with your contacts.",
+      "pickFriends": "Add friends",
+      "noFriends": "You need at least one friend to start a group.",
+      "empty": "No groups yet. Start one with your friends.",
       "noMessages": "No messages yet.",
       "emptyThread": "No messages yet. Say hello!",
       "messagePlaceholder": "Write a message…",
@@ -330,11 +490,110 @@
       "back": "Back to messages",
       "errors": {
         "notSignedIn": "Sign in to create a group.",
-        "notAContact": "Groups can only include mutual contacts.",
-        "membersRequired": "Pick at least one contact.",
+        "notAFriend": "Groups can only include friends.",
+        "membersRequired": "Pick at least one friend.",
         "tooManyMembers": "Groups are limited to 12 members.",
         "failed": "Could not create the group."
+      },
+      "loadFailed": "Could not load this conversation.",
+      "retry": "Try again"
+    },
+    "chat": {
+      "switcher": {
+        "noMessages": "No messages yet."
+      },
+      "directory": {
+        "title": "Browse rooms",
+        "browse": "Browse public rooms",
+        "searchPlaceholder": "Search rooms…",
+        "empty": "No public rooms yet. Start one!",
+        "memberCount": "{n} members",
+        "join": "Join",
+        "open": "Open"
+      },
+      "create": {
+        "title": "New room",
+        "publicLabel": "Public",
+        "publicHint": "Anyone in the community can find and join it.",
+        "privateLabel": "Private",
+        "privateHint": "Invite-only — you add people from your friends.",
+        "titlePlaceholder": "Room name",
+        "descriptionPlaceholder": "What's this room about? (optional)",
+        "pickFriends": "Add friends",
+        "noFriends": "You need at least one friend to add to a private room.",
+        "addCover": "Add a cover",
+        "removeCover": "Remove cover",
+        "cancel": "Cancel",
+        "confirm": "Create room"
+      },
+      "stats": {
+        "online": "{n} online",
+        "assets": "{n} shared",
+        "messages": "{n} messages",
+        "createdAgo": "Created {time}"
+      },
+      "thread": {
+        "back": "Back to rooms",
+        "roomMenu": "Room options",
+        "postToCommunity": "Post to Community",
+        "memberCount": "{n} members",
+        "placeholder": "Write a message…",
+        "attach": "Attach a photo or video",
+        "empty": "No messages yet. Say hello!",
+        "loadFailed": "Could not load this room.",
+        "retry": "Try again",
+        "deleted": "Message deleted",
+        "deleteMessage": "Delete message",
+        "leave": "Leave room",
+        "deleteRoom": "Delete room",
+        "deleteRoomConfirm": "This permanently deletes the room and its messages for everyone. This can't be undone."
+      },
+      "members": {
+        "title": "Members",
+        "owner": "Owner",
+        "add": "Add a friend",
+        "remove": "Remove member",
+        "leave": "Leave room"
+      },
+      "gif": {
+        "open": "Add a GIF",
+        "searchPlaceholder": "Search GIFs…",
+        "empty": "No results.",
+        "error": "Could not load GIFs.",
+        "attribution": "GIFs via Tenor"
+      },
+      "media": {
+        "tooLarge": "That file is too large.",
+        "unsupportedType": "That file type isn't supported.",
+        "videoTooLong": "Videos can be at most 60 seconds.",
+        "failed": "Could not upload that file."
+      },
+      "errors": {
+        "notSignedIn": "Sign in to use Rooms.",
+        "notAFriend": "You can only add friends to a private room.",
+        "tooManyMembers": "This room is at its member limit.",
+        "invalidCover": "That cover file isn't supported.",
+        "invalidKind": "That room type isn't available.",
+        "notAPublicRoom": "This room isn't open to join.",
+        "notAPrivateRoom": "This room isn't private.",
+        "notAMember": "Join this room to do that.",
+        "roomNotFound": "That room no longer exists.",
+        "emptyBody": "Write something to send.",
+        "missingMedia": "That attachment didn't upload correctly.",
+        "rateLimited": "You're doing that too much — try again in a bit.",
+        "failed": "Something went wrong."
       }
+    },
+    "roomPage": {
+      "title": "{title} on Nexow",
+      "notFoundTitle": "Room not found",
+      "notFound": "This room doesn't exist or is private.",
+      "fallbackDescription": "A community room on Nexow.",
+      "createdBy": "Created by {name}",
+      "signInToJoin": "Sign in to join",
+      "open": "Open in Nexow",
+      "join": "Join room",
+      "openApp": "Open Nexow"
     },
     "postPage": {
       "title": "Post by {name} on Nexow",
@@ -342,7 +601,8 @@
       "notFound": "This post doesn't exist or was deleted.",
       "fallbackDescription": "A post by {name} on the Nexow community.",
       "viewProfile": "View {name}'s profile",
-      "openApp": "Open Nexow"
+      "openApp": "Open Nexow",
+      "back": "Back"
     },
     "notifications": {
       "title": "Notifications",
@@ -360,7 +620,11 @@
         "follow": "followed you",
         "mention": "mentioned you",
         "reply": "replied to your comment",
-        "install": "installed your asset"
+        "comment_like": "liked your comment",
+        "install": "installed your asset",
+        "connection_request": "wants to connect",
+        "connection_accepted": "accepted your connection request",
+        "collab_invite": "invited you to a live screen"
       },
       "clearAll": "Clear all",
       "clearAllConfirm": "Sure?",
@@ -372,6 +636,29 @@
       "dashboard": "Dashboard",
       "title": "Community",
       "description": "Discover what the Nexow community is building and sharing."
+    },
+    "feedDiscover": {
+      "title": "Feed Discover",
+      "description": "Browse the full community feed and open posts alongside the timeline.",
+      "back": "Community"
+    },
+    "postFocus": {
+      "title": "Post",
+      "close": "Close",
+      "openPermalink": "Open permalink"
+    },
+    "visibility": {
+      "public": "Public",
+      "followers": "Followers",
+      "friends": "Friends",
+      "private": "Only me",
+      "pickerLabel": "Who can see this post",
+      "menuLabel": "Visibility",
+      "changed": "Post visibility set to {tier}",
+      "changeFailed": "Could not change the post visibility"
+    },
+    "reactions": {
+      "who": "Reacted with {emoji}"
     }
   }
 }

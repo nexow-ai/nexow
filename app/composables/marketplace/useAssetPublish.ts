@@ -10,12 +10,14 @@
 // publish is one round trip and can't half-succeed into an orphan post.
 
 import type { Database, Json } from '~/types/database.types'
-import type { AssetKind, AssetOrigin, AssetPayload } from '~/marketplace/assetTypes'
+import type { AssetKind, AssetMedia, AssetOrigin, AssetPayload } from '~/marketplace/assetTypes'
 import type { ScreenPayload } from '~/marketplace/assetTypes'
 import { payloadConnectors } from '~/marketplace/capture'
 import { scanWidgetCode } from '~/connections/scanWidgetCode'
 import { getVenue } from '~/connections/connectionCatalog'
 import { PROVIDERS } from '~/connections'
+import { MAX_ROYALTY_BPS } from '~/marketplace/usdc'
+import type { FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 
 export interface PublishInput {
   kind: AssetKind
@@ -26,9 +28,53 @@ export interface PublishInput {
   connectors?: string[]
   /** The installed version this is a remake/update of (from the local origin stamp). */
   parentAssetId?: string | null
+  /** The community post this copy was imported from, when it came from the feed and
+   *  no marketplace asset exists (see AssetOrigin.sourcePostId). The server verifies
+   *  the post and credits its author as origin; ignored when parentAssetId is set. */
+  sourcePostId?: string | null
   /** Post body, when also sharing to the community feed. */
   body?: string
+  /** List on the Marketplace shelf. Defaults to true; false creates an unlisted asset. */
+  listInMarketplace?: boolean
   shareToFeed?: boolean
+  /** Audience for the feed announcement post. Defaults to public. */
+  feedVisibility?: 'public' | 'followers' | 'friends' | 'private'
+  /** 0 (the default) lists it free; anything above needs a payout wallet. */
+  priceUsdc?: number
+  /** The Solana address buyers pay. Snapshotted onto the listing, and remembered on
+   *  the author's profile so the next share dialog prefills it. */
+  sellerWallet?: string | null
+  /** Screenshots / demo clips for the listing page. URLs only — the server refuses
+   *  anything that isn't https. */
+  media?: AssetMedia[]
+  /** Free text under the category: what this IS, in the author's words. */
+  subcategory?: string
+  /**
+   * Basis points (0-3000, i.e. up to 30%) this author collects on sales of listings
+   * DESCENDED from this one — someone else's remake, not their own sales.
+   *
+   * Frozen at publication: an author who could raise it after somebody forked them
+   * would be rewriting a deal already struck. Clamped server-side too, so a client bug
+   * cannot list a 45% claim.
+   */
+  royaltyBps?: number
+  /**
+   * Publish the widget's keyed reads as audience-scoped GET endpoints under the
+   * author's profile (migration 0132), so viewers without their own connection can
+   * still run it. Omitted = no feed, which is the default and what every publish
+   * before this feature meant.
+   *
+   * Sent as a SECOND rpc rather than an 18th parameter on publish_marketplace_asset:
+   * adding a parameter there means dropping and re-creating the function to avoid a
+   * PostgREST overload (see the 0124 header), and this is orthogonal to the listing.
+   */
+  dataFeed?: {
+    lineageId: string
+    audience: 'everyone' | 'followers' | 'friends' | 'friend_tag'
+    audienceTag?: string | null
+    ttlSeconds: number
+    endpoints: FeedEndpointDraft[]
+  }
 }
 
 export interface PublishResult {
@@ -69,12 +115,47 @@ export function useAssetPublish() {
         p_tags: (input.tags ?? []) as unknown as Json,
         p_connectors: (input.connectors ?? []) as unknown as Json,
         p_parent_id: input.parentAssetId ?? null,
+        p_source_post_id: input.sourcePostId ?? null,
         p_body: input.body?.trim() ? input.body.trim() : null,
-        p_share_to_feed: input.shareToFeed !== false
+        p_share_to_feed: input.shareToFeed !== false,
+        p_list_in_marketplace: input.listInMarketplace !== false,
+        p_visibility: input.feedVisibility ?? 'public',
+        p_price_usdc: Math.max(0, Number(input.priceUsdc ?? 0)),
+        p_seller_wallet: input.sellerWallet?.trim() || null,
+        p_media: (input.media ?? []) as unknown as Json,
+        p_subcategory: (input.subcategory ?? '').trim(),
+        p_royalty_bps: Math.max(0, Math.min(MAX_ROYALTY_BPS, Math.round(input.royaltyBps ?? 0)))
       })
-      if (error) return { error: 'failed' }
+      if (error) {
+        // The one rejection worth naming: a price with nowhere to send the money.
+        return { error: /payout wallet/i.test(error.message ?? '') ? 'noWallet' : 'failed' }
+      }
       const row = Array.isArray(data) ? data[0] : null
       if (!row) return { error: 'failed' }
+
+      // The listing is published and must stand even if the feed does not: a failed
+      // data feed is a widget that asks viewers to connect their own venue — the
+      // status quo — not a failed publish. Report it, don't unwind.
+      if (input.dataFeed?.endpoints.length) {
+        const feed = input.dataFeed
+        const { error: feedError } = await supabase.rpc('publish_widget_data_feed' as never, {
+          p_lineage: feed.lineageId,
+          p_asset_id: row.asset_id,
+          p_audience: feed.audience,
+          p_tag: feed.audienceTag ?? null,
+          p_ttl_seconds: feed.ttlSeconds,
+          p_endpoints: feed.endpoints.map((e) => ({
+            slug: e.slug,
+            method: e.method,
+            venueId: e.venueId,
+            connectionId: e.connectionId,
+            paramEnum: e.paramEnum,
+            opaque: e.opaque
+          })) as unknown as Json
+        } as never)
+        if (feedError) console.warn('[nexow] widget published, data feed did not', feedError)
+      }
+
       return {
         result: {
           assetId: row.asset_id,

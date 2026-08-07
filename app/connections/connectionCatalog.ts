@@ -36,12 +36,19 @@ export interface VenueAuth {
  *  crypto wallet tracked watch-only by its public address. */
 export type VenueKind = 'market' | 'db' | 'social' | 'service' | 'wallet'
 
-/** Top-level connections panel tabs. */
-export type ConnectionsTab = 'finance' | 'wallets' | 'services' | 'socials' | 'data'
+/** Top-level connections panel tabs. `apis` is not a venue kind — it browses the
+ *  keyless Public APIs directory (see public_apis_directory.json), whose entries
+ *  are individual APIs rather than connectable venues. */
+export const CONNECTIONS_TABS = ['finance', 'wallets', 'services', 'socials', 'data', 'apis'] as const
+export type ConnectionsTab = (typeof CONNECTIONS_TABS)[number]
 
 export function isConnectionsTab(s: string): s is ConnectionsTab {
-  return s === 'finance' || s === 'wallets' || s === 'services' || s === 'socials' || s === 'data'
+  return (CONNECTIONS_TABS as readonly string[]).includes(s)
 }
+
+/** The venue that stands in for the whole keyless public-API directory. Its detail
+ *  view (docs) is reachable from the APIs tab, so it belongs to that tab too. */
+export const PUBLIC_APIS_VENUE_ID = 'public_apis'
 /** Catalog capability facets — a market venue may carry several (market data + trading, etc.). */
 export type Capability =
   | 'market_data'
@@ -57,6 +64,8 @@ export type Capability =
   | 'web_scraping'
   | 'web_search'
   | 'open_data'
+  | 'observability'
+  | 'payments'
   | 'wallet_tracking'
 
 export type DbType = 'sql' | 'nosql' | 'vector'
@@ -114,6 +123,17 @@ export interface RawVenue {
   links?: VenueLinks
   /** SQL / NoSQL / vector bucket for db connectors (defaults from connectivity when omitted). */
   dbType?: DbType
+  /** Blockchains this venue reaches (wallet connectors today — see the `chain`
+   *  vocabulary). Every wallet is `kind: wallet`, `venue_type: wallet`, `global`
+   *  and `rest`, so before this the Wallets tab had literally nothing to filter
+   *  on; the chain set is what actually separates them (Solana vs the EVM set). */
+  chains?: string[]
+  /** How the wallet is reached: browser extension, mobile app, hardware device. */
+  walletTypes?: string[]
+  /** Extra lowercase needles for venueMatchesQuery, so a prompt that never names
+   *  the venue can still pull its codegen brief (e.g. "holidays" → the Public
+   *  APIs directory). Single words match whole-word; phrases match substring. */
+  keywords?: string[]
   auth: VenueAuth
 }
 
@@ -143,6 +163,7 @@ export const CAPABILITIES: Capability[] = [
   'market_data',
   'economic_data',
   'news',
+  'payments',
   'db_sql',
   'db_nosql',
   'db_vector',
@@ -152,6 +173,7 @@ export const CAPABILITIES: Capability[] = [
   'web_scraping',
   'web_search',
   'open_data',
+  'observability',
   'wallet_tracking'
 ]
 
@@ -166,7 +188,8 @@ export const SERVICE_CAPABILITIES_SET = new Set<Capability>([
   'web_browser',
   'web_scraping',
   'web_search',
-  'open_data'
+  'open_data',
+  'observability'
 ])
 
 /** Capabilities exclusive to wallet venues (watch-only address tracking). */
@@ -181,7 +204,15 @@ export function isSocialCapability(cap: Capability): boolean {
 }
 
 /** Catalog filter groups — shared dot + icon tints for facet titles and venue list traits. */
-export type CatalogFacetGroup = 'asset_class' | 'instrument_type' | 'venue_type' | 'capability'
+export type CatalogFacetGroup =
+  | 'asset_class'
+  | 'instrument_type'
+  | 'venue_type'
+  | 'capability'
+  | 'connectivity'
+  | 'region'
+  | 'chain'
+  | 'wallet_type'
 
 export const CATALOG_FACET_COLORS: Record<CatalogFacetGroup, { dot: string; icon: string; chip: string }> = {
   asset_class: {
@@ -203,6 +234,26 @@ export const CATALOG_FACET_COLORS: Record<CatalogFacetGroup, { dot: string; icon
     dot: 'bg-violet-500',
     icon: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
     chip: 'border-violet-500/50 text-muted'
+  },
+  connectivity: {
+    dot: 'bg-rose-500',
+    icon: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+    chip: 'border-rose-500/50 text-muted'
+  },
+  region: {
+    dot: 'bg-teal-500',
+    icon: 'bg-teal-500/15 text-teal-600 dark:text-teal-400',
+    chip: 'border-teal-500/50 text-muted'
+  },
+  chain: {
+    dot: 'bg-indigo-500',
+    icon: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
+    chip: 'border-indigo-500/50 text-muted'
+  },
+  wallet_type: {
+    dot: 'bg-orange-500',
+    icon: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
+    chip: 'border-orange-500/50 text-muted'
   }
 }
 
@@ -221,6 +272,11 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
   web_scraping: { labelKey: 'connections.catalog.capabilities.web_scraping', class: 'bg-primary/15 text-primary' },
   web_search: { labelKey: 'connections.catalog.capabilities.web_search', class: 'bg-primary/15 text-primary' },
   open_data: { labelKey: 'connections.catalog.capabilities.open_data', class: 'bg-primary/15 text-primary' },
+  observability: {
+    labelKey: 'connections.catalog.capabilities.observability',
+    class: 'bg-primary/15 text-primary'
+  },
+  payments: { labelKey: 'connections.catalog.capabilities.payments', class: 'bg-success/15 text-success' },
   wallet_tracking: { labelKey: 'connections.catalog.capabilities.wallet_tracking', class: 'bg-success/15 text-success' }
 }
 
@@ -247,6 +303,38 @@ export function venueTypeDescriptionKey(id: string): string {
 
 export function venueTypeLabelKey(id: string): string {
   return `connections.catalog.venueTypes.${id}`
+}
+
+export function connectivityLabelKey(id: string): string {
+  return `connections.catalog.connectivityTypes.${id}`
+}
+
+export function connectivityDescriptionKey(id: string): string {
+  return `connections.catalog.descriptions.connectivity.${id}`
+}
+
+export function regionLabelKey(id: string): string {
+  return `connections.catalog.regions.${id}`
+}
+
+export function regionDescriptionKey(id: string): string {
+  return `connections.catalog.descriptions.regions.${id}`
+}
+
+export function chainLabelKey(id: string): string {
+  return `connections.catalog.chains.${id}`
+}
+
+export function chainDescriptionKey(id: string): string {
+  return `connections.catalog.descriptions.chains.${id}`
+}
+
+export function walletTypeLabelKey(id: string): string {
+  return `connections.catalog.walletTypes.${id}`
+}
+
+export function walletTypeDescriptionKey(id: string): string {
+  return `connections.catalog.descriptions.walletTypes.${id}`
 }
 
 /** Infer db bucket from explicit dbType or connectivity hints. */
@@ -279,9 +367,18 @@ function deriveCapabilities(v: RawVenue): Capability[] {
     if (v.venue_type === 'open_data') return ['open_data']
     if (v.venue_type === 'knowledge_service') return ['open_data']
     if (v.venue_type === 'news_service') return ['news']
+    if (v.venue_type === 'observability') return ['observability']
+    // Reuses 'open_data': from the catalog's point of view, a user-configured
+    // bring-your-own API is another arbitrary/open data source, same badge as the
+    // keyless open-data services above — even though (unlike those) it's keyed
+    // and per-connection.
+    if (v.venue_type === 'custom_api_service') return ['open_data']
     return []
   }
   if (v.kind === 'wallet') return ['wallet_tracking']
+  // Payments venues live on the Finance tab but carry no market feed — money
+  // movement, not prices — so they get their own facet instead of `market_data`.
+  if (v.venue_type === 'payments') return ['payments']
   const caps: Capability[] = []
   if (v.trading) caps.push('trading')
   caps.push('market_data')
@@ -324,6 +421,8 @@ export const CAPABILITY_ICONS: Record<Capability, string> = {
   web_scraping: 'i-lucide-radar',
   web_search: 'i-lucide-scan-search',
   open_data: 'i-lucide-database-zap',
+  observability: 'i-lucide-activity',
+  payments: 'i-lucide-credit-card',
   wallet_tracking: 'i-lucide-wallet'
 }
 
@@ -338,6 +437,51 @@ export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
   event_contract: 'i-lucide-dice-5'
 }
 
+export const CONNECTIVITY_ICONS: Record<string, string> = {
+  rest: 'i-lucide-arrow-right-left',
+  websocket: 'i-lucide-radio',
+  fix: 'i-lucide-git-commit-horizontal',
+  grpc: 'i-lucide-binary',
+  socket: 'i-lucide-cable',
+  sql: 'i-lucide-table',
+  mongodb: 'i-lucide-files',
+  driver: 'i-lucide-cpu',
+  sdk: 'i-lucide-package',
+  graphql: 'i-lucide-share-2',
+  oauth: 'i-lucide-key-round',
+  on_chain: 'i-lucide-link-2'
+}
+
+export const CHAIN_ICONS: Record<string, string> = {
+  bitcoin: 'i-lucide-bitcoin',
+  ethereum: 'i-lucide-diamond',
+  base: 'i-lucide-circle',
+  arbitrum: 'i-lucide-triangle',
+  optimism: 'i-lucide-circle-dot',
+  polygon: 'i-lucide-pentagon',
+  gnosis: 'i-lucide-hexagon',
+  zksync: 'i-lucide-shield-check',
+  starknet: 'i-lucide-star',
+  bnb: 'i-lucide-square',
+  solana: 'i-lucide-waves',
+  cosmos: 'i-lucide-atom'
+}
+
+export const WALLET_TYPE_ICONS: Record<string, string> = {
+  extension: 'i-lucide-puzzle',
+  mobile: 'i-lucide-smartphone',
+  hardware: 'i-lucide-usb'
+}
+
+export const REGION_ICONS: Record<string, string> = {
+  global: 'i-lucide-globe',
+  US: 'i-lucide-flag',
+  EU: 'i-lucide-euro',
+  UK: 'i-lucide-pound-sterling',
+  global_ex_us: 'i-lucide-globe-lock',
+  on_chain: 'i-lucide-link-2'
+}
+
 export const VENUE_TYPE_ICONS: Record<string, string> = {
   broker: 'i-lucide-building-2',
   prop_trading_firm: 'i-lucide-briefcase',
@@ -347,10 +491,13 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   data_provider: 'i-lucide-line-chart',
   aggregator: 'i-lucide-network',
   database: 'i-lucide-database',
+  analytics: 'i-lucide-bar-chart-3',
+  payments: 'i-lucide-credit-card',
   messaging: 'i-lucide-send',
   social_network: 'i-lucide-at-sign',
   video_platform: 'i-lucide-play',
   music_platform: 'i-lucide-music',
+  fitness_platform: 'i-lucide-activity',
   community: 'i-lucide-users',
   browser_service: 'i-lucide-globe-2',
   scraping_service: 'i-lucide-radar',
@@ -360,6 +507,7 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   open_data: 'i-lucide-database-zap',
   knowledge_service: 'i-lucide-book-open',
   news_service: 'i-lucide-newspaper',
+  observability: 'i-lucide-activity',
   wallet: 'i-lucide-wallet'
 }
 
@@ -372,12 +520,15 @@ const VENUE_TYPE_ORDER = [
   'data_provider',
   'aggregator',
   'prop_trading_firm',
+  'payments',
   'wallet',
   'database',
+  'analytics',
   'messaging',
   'social_network',
   'video_platform',
   'music_platform',
+  'fitness_platform',
   'community',
   'browser_service',
   'scraping_service',
@@ -386,7 +537,8 @@ const VENUE_TYPE_ORDER = [
   'geo_service',
   'open_data',
   'knowledge_service',
-  'news_service'
+  'news_service',
+  'observability'
 ] as const
 
 export interface InstrumentType {
@@ -505,6 +657,8 @@ export function venueMatchesQuery(venueId: string, query: string): boolean {
   // Non-market venues (databases, vector stores, social) have no asset classes, so without
   // this they could only match their own id/name — see VENUE_KIND_SYNONYMS.
   for (const w of VENUE_KIND_SYNONYMS[venue.kind ?? ''] ?? []) needles.push(w)
+  // Authored per-venue needles (service venues mostly) — see RawVenue.keywords.
+  for (const w of venue.keywords ?? []) needles.push(w.toLowerCase())
   const words = new Set(q.split(/[^a-z0-9/_]+/).filter(Boolean))
   return needles.some((n) => (n.includes(' ') ? q.includes(n) : words.has(n)))
 }
@@ -555,6 +709,138 @@ export const VENUE_TYPE_BY_ID = Object.fromEntries(VENUE_TYPES.map((vt) => [vt.i
   VenueType
 >
 
+// The two SECONDARY facets the schema's filter_model has always declared but the
+// UI never built (connections_meta.meta.filter_model.secondary_facets). They cut
+// across every venue kind — a transport and a jurisdiction exist for a broker, a
+// database and a wallet alike — so unlike the market facets they are offered on
+// every tab, and the UI hides whichever one does not discriminate within a tab.
+
+const connectivityVocab = (
+  metaData as { meta: { vocabularies: { connectivity: Record<string, string> } } }
+).meta.vocabularies.connectivity
+
+const regionVocab = (
+  metaData as { meta: { vocabularies: { region: Record<string, string> } } }
+).meta.vocabularies.region
+
+/** One transport a venue speaks (rest, websocket, fix, …). */
+export interface ConnectivityType {
+  id: string
+  label: string
+  description: string
+}
+
+/** One market/jurisdiction a venue serves (global, US, on_chain, …). */
+export interface Region {
+  id: string
+  label: string
+  description: string
+}
+
+/** Labels the acronym-ish transports and region codes read the way people write
+ *  them; prettyLabel would render 'rest' as "Rest" and 'US' as "US" by accident. */
+const CONNECTIVITY_LABELS: Record<string, string> = {
+  rest: 'REST',
+  websocket: 'WebSocket',
+  fix: 'FIX',
+  grpc: 'gRPC',
+  sql: 'SQL',
+  mongodb: 'MongoDB',
+  sdk: 'SDK',
+  graphql: 'GraphQL',
+  oauth: 'OAuth',
+  on_chain: 'On-chain'
+}
+
+const REGION_LABELS: Record<string, string> = {
+  global: 'Global',
+  US: 'US',
+  EU: 'EU',
+  UK: 'UK',
+  global_ex_us: 'Global ex-US',
+  on_chain: 'On-chain'
+}
+
+export const CONNECTIVITY_TYPES: ConnectivityType[] = Object.entries(connectivityVocab).map(
+  ([id, description]) => ({ id, label: CONNECTIVITY_LABELS[id] ?? prettyLabel(id), description })
+)
+
+export const CONNECTIVITY_TYPE_BY_ID = Object.fromEntries(
+  CONNECTIVITY_TYPES.map((c) => [c.id, c])
+) as Record<string, ConnectivityType>
+
+export const REGIONS: Region[] = Object.entries(regionVocab).map(([id, description]) => ({
+  id,
+  label: REGION_LABELS[id] ?? prettyLabel(id),
+  description
+}))
+
+export const REGION_BY_ID = Object.fromEntries(REGIONS.map((r) => [r.id, r])) as Record<string, Region>
+
+// Wallet facets. Every wallet connector is identical on every facet above —
+// kind=wallet, venue_type=wallet, region=global, connectivity=rest, and a single
+// `wallet_tracking` capability — so the Wallets tab had no way to narrow itself.
+// These two are what actually differ: the chains a wallet reaches, and how it is
+// reached (extension / mobile app / hardware device).
+
+const chainVocab = (
+  metaData as { meta: { vocabularies: { chain: Record<string, string> } } }
+).meta.vocabularies.chain
+
+const walletTypeVocab = (
+  metaData as { meta: { vocabularies: { wallet_type: Record<string, string> } } }
+).meta.vocabularies.wallet_type
+
+/** One blockchain a venue can read (wallet connectors today). */
+export interface Chain {
+  id: string
+  label: string
+  description: string
+}
+
+/** How a wallet connector is reached (extension / mobile / hardware). */
+export interface WalletType {
+  id: string
+  label: string
+  description: string
+}
+
+/** Chain names are brands, not snake_case ids — prettyLabel would render
+ *  'zksync' as "Zksync" and 'optimism' as the chain's old name. */
+const CHAIN_LABELS: Record<string, string> = {
+  bitcoin: 'Bitcoin',
+  ethereum: 'Ethereum',
+  base: 'Base',
+  arbitrum: 'Arbitrum',
+  optimism: 'OP Mainnet',
+  polygon: 'Polygon',
+  gnosis: 'Gnosis',
+  zksync: 'zkSync Era',
+  starknet: 'Starknet',
+  bnb: 'BNB Smart Chain',
+  solana: 'Solana',
+  cosmos: 'Cosmos'
+}
+
+export const CHAINS: Chain[] = Object.entries(chainVocab).map(([id, description]) => ({
+  id,
+  label: CHAIN_LABELS[id] ?? prettyLabel(id),
+  description
+}))
+
+export const CHAIN_BY_ID = Object.fromEntries(CHAINS.map((c) => [c.id, c])) as Record<string, Chain>
+
+export const WALLET_TYPES: WalletType[] = Object.entries(walletTypeVocab).map(([id, description]) => ({
+  id,
+  label: prettyLabel(id),
+  description
+}))
+
+export const WALLET_TYPE_BY_ID = Object.fromEntries(WALLET_TYPES.map((w) => [w.id, w])) as Record<
+  string,
+  WalletType
+>
+
 /** Whether a venue belongs on the given panel tab. */
 export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
   switch (tab) {
@@ -568,11 +854,84 @@ export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
       return v.kind === 'social'
     case 'services':
       return v.kind === 'service'
+    // The APIs tab browses directory ENTRIES, not venues. Only the venue that owns
+    // the directory belongs there, so opening its docs from that tab survives (the
+    // panel closes a venue detail the active tab does not contain).
+    case 'apis':
+      return v.id === PUBLIC_APIS_VENUE_ID
   }
 }
 
+/** The tab a venue lives on. The inverse of venueMatchesTab, for the paths that
+ *  have a venue and need the shelf it sits on — chiefly `/?connectors=binance`,
+ *  which has to select the venue AND switch to the tab that contains it (the
+ *  panel closes a detail its active tab does not include). */
+export function tabForVenue(v: CatalogVenue): ConnectionsTab {
+  if (v.id === PUBLIC_APIS_VENUE_ID) return 'apis'
+  switch (v.kind) {
+    case 'wallet':
+      return 'wallets'
+    case 'db':
+      return 'data'
+    case 'social':
+      return 'socials'
+    case 'service':
+      return 'services'
+    default:
+      return 'finance'
+  }
+}
+
+/** The connectivity/region options that actually occur among a tab's venues. A
+ *  facet with fewer than two distinct values cannot narrow anything (every
+ *  database is `global`), so the UI drops the group entirely rather than showing
+ *  a lone chip that filters nothing. */
+export function tabSecondaryFacets(tab: ConnectionsTab): {
+  connectivity: ConnectivityType[]
+  regions: Region[]
+} {
+  const venues = catalog.filter((v) => venueMatchesTab(v, tab))
+  return {
+    connectivity: discriminating(CONNECTIVITY_TYPES, venues, (v) => v.connectivity),
+    regions: discriminating(REGIONS, venues, (v) => v.region)
+  }
+}
+
+/**
+ * The wallet facets present on a tab, same "must be able to split it" rule.
+ * Kept separate from tabSecondaryFacets because connectivity/region are the two
+ * the schema calls secondary_facets; these are wallet-specific but the lookup is
+ * data-driven, so tagging any other venue with `chains` surfaces them there too.
+ */
+export function tabWalletFacets(tab: ConnectionsTab): { chains: Chain[]; walletTypes: WalletType[] } {
+  const venues = catalog.filter((v) => venueMatchesTab(v, tab))
+  return {
+    chains: discriminating(CHAINS, venues, (v) => v.chains ?? []),
+    walletTypes: discriminating(WALLET_TYPES, venues, (v) => v.walletTypes ?? [])
+  }
+}
+
+/** Options that occur among `venues`, or [] when fewer than two do — one chip
+ *  every venue carries is a dead control, so the UI drops the whole group. */
+function discriminating<T extends { id: string }>(
+  options: T[],
+  venues: CatalogVenue[],
+  values: (v: CatalogVenue) => string[]
+): T[] {
+  const present = new Set(venues.flatMap(values))
+  const hits = options.filter((o) => present.has(o.id))
+  return hits.length > 1 ? hits : []
+}
+
 /** Provider types that belong to the Socials tab. */
-const SOCIAL_VENUE_TYPE_IDS = new Set(['messaging', 'social_network', 'video_platform', 'music_platform', 'community'])
+const SOCIAL_VENUE_TYPE_IDS = new Set([
+  'messaging',
+  'social_network',
+  'video_platform',
+  'music_platform',
+  'fitness_platform',
+  'community'
+])
 
 /** Provider types that belong to the Services tab. */
 const SERVICE_VENUE_TYPE_IDS = new Set([
@@ -583,13 +942,18 @@ const SERVICE_VENUE_TYPE_IDS = new Set([
   'geo_service',
   'open_data',
   'knowledge_service',
-  'news_service'
+  'news_service',
+  'observability'
 ])
+
+/** Provider types that belong to the Data tab — user-owned stores plus the BI /
+ *  product-analytics platforms queried the same way. */
+const DATA_VENUE_TYPE_IDS = new Set(['database', 'analytics'])
 
 /** Market venue types shown on the Finance tab (database → Data, socials → Socials, wallet → Wallets). */
 export const FINANCE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter(
   (vt) =>
-    vt.id !== 'database' &&
+    !DATA_VENUE_TYPE_IDS.has(vt.id) &&
     vt.id !== 'wallet' &&
     !SOCIAL_VENUE_TYPE_IDS.has(vt.id) &&
     !SERVICE_VENUE_TYPE_IDS.has(vt.id)
@@ -637,23 +1001,35 @@ export function validInstrumentTypesFor(assetClassIds: string[]): Set<string> {
   return valid
 }
 
+/** The secondary (cross-cutting) selections, threaded through the valid*For
+ *  helpers so a chosen transport or region can also grey out the primary chips it
+ *  makes impossible. Optional everywhere for backwards compatibility. */
+export interface SecondarySelection {
+  connectivity?: string[]
+  regions?: string[]
+  chains?: string[]
+  walletTypes?: string[]
+}
+
 /** Provider types that would match at least one venue given the other facets. */
 export function validVenueTypesFor(
   assetClassIds: string[],
   instrumentTypeIds: string[],
   capabilities: Capability[] = [],
-  tab?: ConnectionsTab
+  tab?: ConnectionsTab,
+  secondary: SecondarySelection = {}
 ): Set<string> {
   const valid = new Set<string>()
   const venueTypes =
     tab === 'finance' ? FINANCE_VENUE_TYPES
     : tab === 'socials' ? SOCIAL_VENUE_TYPES
     : tab === 'services' ? SERVICE_VENUE_TYPES
-    : tab === 'data' || tab === 'wallets' ? []
+    : tab === 'data' || tab === 'wallets' || tab === 'apis' ? []
     : VENUE_TYPES
   for (const vt of venueTypes) {
     if (
       filterCatalog({
+        ...secondary,
         assetClasses: assetClassIds,
         instrumentTypes: instrumentTypeIds,
         capabilities,
@@ -673,7 +1049,8 @@ export function validCapabilitiesFor(
   assetClassIds: string[],
   instrumentTypeIds: string[],
   venueTypeIds: string[] = [],
-  tab?: ConnectionsTab
+  tab?: ConnectionsTab,
+  secondary: SecondarySelection = {}
 ): Set<Capability> {
   const valid = new Set<Capability>()
   const capabilities =
@@ -682,10 +1059,12 @@ export function validCapabilitiesFor(
     : tab === 'services' ? SERVICE_CAPABILITIES
     : tab === 'data' ? DATA_CAPABILITIES
     : tab === 'wallets' ? WALLET_CAPABILITIES
+    : tab === 'apis' ? []
     : CAPABILITIES
   for (const cap of capabilities) {
     if (
       filterCatalog({
+        ...secondary,
         assetClasses: assetClassIds,
         instrumentTypes: instrumentTypeIds,
         venueTypes: venueTypeIds,
@@ -699,23 +1078,75 @@ export function validCapabilitiesFor(
   return valid
 }
 
-/**
- * Filter the catalog by primary facets. A venue matches when it covers ALL
- * selected asset classes AND ALL selected instrument types (set-membership, per
- * connections_meta.filter_model.principles). Capability and venue type match
- * ANY selected value (union).
- */
-export function filterCatalog(opts: {
+/** Transports that would still match a venue given every other selection. */
+export function validConnectivityFor(opts: CatalogFilter = {}): Set<string> {
+  const valid = new Set<string>()
+  for (const c of tabSecondaryFacets(opts.tab ?? 'finance').connectivity) {
+    if (filterCatalog({ ...opts, connectivity: [c.id] }).length > 0) valid.add(c.id)
+  }
+  return valid
+}
+
+/** Regions that would still match a venue given every other selection. */
+export function validRegionsFor(opts: CatalogFilter = {}): Set<string> {
+  const valid = new Set<string>()
+  for (const r of tabSecondaryFacets(opts.tab ?? 'finance').regions) {
+    if (filterCatalog({ ...opts, regions: [r.id] }).length > 0) valid.add(r.id)
+  }
+  return valid
+}
+
+/** Chains that would still match a venue given every other selection. */
+export function validChainsFor(opts: CatalogFilter = {}): Set<string> {
+  const valid = new Set<string>()
+  for (const c of tabWalletFacets(opts.tab ?? 'wallets').chains) {
+    if (filterCatalog({ ...opts, chains: [c.id] }).length > 0) valid.add(c.id)
+  }
+  return valid
+}
+
+/** Wallet types that would still match a venue given every other selection. */
+export function validWalletTypesFor(opts: CatalogFilter = {}): Set<string> {
+  const valid = new Set<string>()
+  for (const w of tabWalletFacets(opts.tab ?? 'wallets').walletTypes) {
+    if (filterCatalog({ ...opts, walletTypes: [w.id] }).length > 0) valid.add(w.id)
+  }
+  return valid
+}
+
+export interface CatalogFilter {
   assetClasses?: string[]
   instrumentTypes?: string[]
   venueTypes?: string[]
   capabilities?: Capability[]
+  /** Transports the venue speaks — ANY match (rest, websocket, fix, …). */
+  connectivity?: string[]
+  /** Markets/jurisdictions the venue serves — ANY match (global, US, on_chain, …). */
+  regions?: string[]
+  /** Blockchains the venue reaches — ANY match (ethereum, solana, …). */
+  chains?: string[]
+  /** How a wallet is reached — ANY match (extension, mobile, hardware). */
+  walletTypes?: string[]
   tab?: ConnectionsTab
-}): CatalogVenue[] {
+}
+
+/**
+ * Filter the catalog by primary facets. A venue matches when it covers ALL
+ * selected asset classes AND ALL selected instrument types (set-membership, per
+ * connections_meta.filter_model.principles). Capability, venue type, connectivity
+ * and region match ANY selected value (union) — a venue speaking REST *or*
+ * WebSocket satisfies a selection of both, which is how someone browsing
+ * transports actually reads it.
+ */
+export function filterCatalog(opts: CatalogFilter): CatalogVenue[] {
   const acs = opts.assetClasses ?? []
   const its = opts.instrumentTypes ?? []
   const vts = opts.venueTypes ?? []
   const caps = opts.capabilities ?? []
+  const conn = opts.connectivity ?? []
+  const regs = opts.regions ?? []
+  const chains = opts.chains ?? []
+  const wtypes = opts.walletTypes ?? []
   return catalog.filter((v) => {
     if (opts.tab && !venueMatchesTab(v, opts.tab)) return false
     const okAc = acs.every((a) => v.asset_classes.includes(a))
@@ -725,6 +1156,33 @@ export function filterCatalog(opts: {
     const okVt =
       vts.length === 0 || vts.some((t) => t === v.venue_type || (v.extraVenueTypes ?? []).includes(t))
     const okCap = caps.length === 0 || caps.some((c) => v.capabilities.includes(c))
-    return okAc && okIt && okVt && okCap
+    const okConn = conn.length === 0 || conn.some((c) => v.connectivity.includes(c))
+    const okReg = regs.length === 0 || regs.some((r) => v.region.includes(r))
+    const okChain = chains.length === 0 || chains.some((c) => (v.chains ?? []).includes(c))
+    const okWtype = wtypes.length === 0 || wtypes.some((w) => (v.walletTypes ?? []).includes(w))
+    return okAc && okIt && okVt && okCap && okConn && okReg && okChain && okWtype
   })
+}
+
+export interface CrossTabMatches {
+  tab: ConnectionsTab
+  venues: CatalogVenue[]
+}
+
+/** Venues on tabs OTHER than `tab` whose name or id matches `query`, grouped in
+ *  panel tab order. Powers the panel-wide search: facets are tab-scoped, so only
+ *  the query narrows these groups. Empty query → no groups. */
+export function searchOtherTabs(tab: ConnectionsTab, query: string): CrossTabMatches[] {
+  const q = query.trim().toLocaleLowerCase()
+  if (!q) return []
+  const byTab = new Map<ConnectionsTab, CatalogVenue[]>()
+  for (const v of catalog) {
+    if (venueMatchesTab(v, tab)) continue
+    if (!v.name.toLocaleLowerCase().includes(q) && !v.id.toLocaleLowerCase().includes(q)) continue
+    const owner = tabForVenue(v)
+    const bucket = byTab.get(owner)
+    if (bucket) bucket.push(v)
+    else byTab.set(owner, [v])
+  }
+  return CONNECTIONS_TABS.filter((t) => byTab.has(t)).map((t) => ({ tab: t, venues: byTab.get(t)! }))
 }

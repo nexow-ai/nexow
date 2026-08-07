@@ -80,6 +80,35 @@ describe('parseOpenHttpUrl — the SSRF boundary', () => {
     expect(() => parseOpenHttpUrl('https://11.0.0.1/x')).not.toThrow()
   })
 
+  it('rejects an IPv4-mapped IPv6 literal wrapping a blocked address — a live SSRF bypass', () => {
+    // new URL('https://[::ffff:127.0.0.1]/').hostname normalizes to the
+    // compressed HEX form '[::ffff:7f00:1]' (never the dotted form) — a real
+    // fetch() for that host still connects to plain IPv4 127.0.0.1 on the wire.
+    // Confirmed live: a raw TCP listener on 127.0.0.1 answered a fetch() for
+    // this exact host before the isBlockedIpLiteral fix.
+    for (const host of [
+      '[::ffff:127.0.0.1]', // hex form the URL parser actually produces
+      '[::ffff:7f00:1]', // the same address, already hex-normalized
+      '[::ffff:169.254.169.254]', // AWS/GCP metadata, dotted input
+      '[::ffff:a9fe:a9fe]', // same metadata address, hex-normalized
+      '[::ffff:192.168.1.1]',
+      '[::ffff:10.0.0.5]'
+    ]) {
+      expect(() => parseOpenHttpUrl(`https://${host}/x`), host).toThrow(OpenHttpError)
+    }
+  })
+
+  it('still allows a public IPv4-mapped IPv6 literal', () => {
+    expect(() => parseOpenHttpUrl('https://[::ffff:8.8.8.8]/x')).not.toThrow()
+  })
+
+  it('does not false-positive on an ordinary compressed IPv6 host lacking the ffff: marker', () => {
+    // A bare `::xxxx:yyyy` is ambiguous with the deprecated "IPv4-compatible"
+    // form — deliberately NOT treated as IPv4 (see decodeIpv4MappedIpv6's
+    // comment), so a ordinary public IPv6 address must not be blocked.
+    expect(() => parseOpenHttpUrl('https://[::abcd:1234]/x')).not.toThrow()
+  })
+
   it('refuses credentials in the URL rather than silently stripping them', () => {
     // Stripping would hand back an unauthenticated response the author didn't expect;
     // forwarding would leak a credential through a keyless capability.
@@ -181,11 +210,34 @@ describe('openHttpFetch', () => {
     await expect(openHttpFetch({ url: 'https://api.example.com/big' })).rejects.toThrow(/too large/i)
   })
 
-  it('caps a body that lies about its size (chunked responses omit content-length)', async () => {
+  it('refuses a body that lies about its size (chunked responses omit content-length)', async () => {
     const huge = 'y'.repeat(600 * 1024)
     mockFetch(() => new Response(huge, { status: 200 }))
-    const res = await openHttpFetch({ url: 'https://api.example.com/chunked', cacheSeconds: 0 })
-    expect(res.text.length).toBe(512 * 1024)
+    await expect(
+      openHttpFetch({ url: 'https://api.example.com/chunked', cacheSeconds: 0 })
+    ).rejects.toThrow(/too large/i)
+  })
+
+  it('an oversized JSON body is an error, not a silent empty result', async () => {
+    // This is why the cap must refuse rather than truncate: a sliced JSON body
+    // fails to parse and used to come back as `data: null` with the upstream's
+    // 200 status — indistinguishable from "the API returned nothing". USGS's
+    // monthly earthquake feed is megabytes and sends no content-length, so a
+    // widget rendered "no earthquakes" instead of an error.
+    const huge = JSON.stringify({ features: Array.from({ length: 60_000 }, (_, i) => ({ id: i })) })
+    expect(huge.length).toBeGreaterThan(512 * 1024)
+    mockFetch(() => new Response(huge, { status: 200 }))
+    await expect(
+      openHttpFetch({ url: 'https://api.example.com/quakes', cacheSeconds: 0 })
+    ).rejects.toThrow(/too large/i)
+  })
+
+  it('a body just under the cap still parses normally', async () => {
+    const padded = JSON.stringify({ pad: 'z'.repeat(500 * 1024) })
+    expect(padded.length).toBeLessThan(512 * 1024)
+    mockFetch(() => new Response(padded, { status: 200 }))
+    const res = await openHttpFetch({ url: 'https://api.example.com/justfits', cacheSeconds: 0 })
+    expect((res.data as { pad: string }).pad.length).toBe(500 * 1024)
   })
 
   it('surfaces a blocked URL as a refusal before any request is made', async () => {

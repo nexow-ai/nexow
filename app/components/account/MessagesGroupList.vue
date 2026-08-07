@@ -1,16 +1,18 @@
 <script setup lang="ts">
 // Group DM section shown above the 1:1 inbox: the viewer's groups (newest
 // activity first, unread accent) plus the create-group flow — a modal with a
-// title and a mutual-contact picker (the create_dm_group RPC enforces the
-// contacts rule server-side too).
+// title and a mutual-friend picker (the create_dm_group RPC enforces the
+// friends rule server-side too).
 import { notify } from '~/utils/notify'
 import type { DmGroup } from '~/composables/community/useDmGroups'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const emit = defineEmits<{ open: [group: DmGroup] }>()
 
 const { t, locale } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
 const { groups, loading, createGroup } = useDmGroups()
-const contacts = useCommunityContacts()
+const friends = useCommunityFriends()
 
 const createOpen = ref(false)
 const title = ref('')
@@ -26,7 +28,7 @@ function toggleMember(id: string) {
   selected.value = next
 }
 
-function contactName(person: { display_name: string | null, username: string | null }): string {
+function friendName(person: { display_name: string | null, username: string | null }): string {
   return person.display_name || person.username || t('community.post.unnamed')
 }
 
@@ -55,19 +57,6 @@ function preview(group: DmGroup): string {
   return group.lastMessageMine ? t('account.messages.youPrefix', { text: body }) : body
 }
 
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('account.messages.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString(locale.value)
-}
 </script>
 
 <template>
@@ -130,21 +119,21 @@ function relativeTime(value: string): string {
             :maxlength="80"
           />
           <div>
-            <p class="mb-1.5 text-xs font-medium text-muted">{{ t('community.groups.pickContacts') }}</p>
-            <p v-if="!contacts.contacts.value.length" class="text-xs text-dimmed">
-              {{ t('community.groups.noContacts') }}
+            <p class="mb-1.5 text-xs font-medium text-muted">{{ t('community.groups.pickFriends') }}</p>
+            <p v-if="!friends.friends.value.length" class="text-xs text-dimmed">
+              {{ t('community.groups.noFriends') }}
             </p>
             <div v-else class="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
               <button
-                v-for="person in contacts.contacts.value"
+                v-for="person in friends.friends.value"
                 :key="person.id"
                 type="button"
                 class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-elevated"
                 :class="selected.has(person.id) ? 'bg-primary/10' : ''"
                 @click="toggleMember(person.id)"
               >
-                <UAvatar :src="person.avatar_url ?? undefined" :alt="contactName(person)" size="2xs" />
-                <span class="min-w-0 flex-1 truncate text-sm text-default">{{ contactName(person) }}</span>
+                <UAvatar :src="person.avatar_url ?? undefined" :alt="friendName(person)" size="2xs" />
+                <span class="min-w-0 flex-1 truncate text-sm text-default">{{ friendName(person) }}</span>
                 <UIcon
                   :name="selected.has(person.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
                   class="size-4 shrink-0"

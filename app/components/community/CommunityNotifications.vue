@@ -2,19 +2,25 @@
 // The notifications inbox (auth-only). Reads the shared singleton store; the panel
 // owns loading + realtime. Rows are actionable: like/comment/mention/reply open
 // the post (marking the row read on the way), follow opens the actor's profile
-// (in-panel peek on the dashboard). Each row deletes on hover; the header can
-// mark-all-read or clear the whole inbox (two-step confirm, no modal).
+// (in-panel peek on the dashboard), and a connection request opens Account →
+// Inbox → Requests, where the note and the Accept/Decline buttons live. Each
+// row deletes on hover; the header can mark-all-read or clear the whole inbox
+// (two-step confirm, no modal).
 import type { CommunityNotification } from '~/types/profileFeed'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 /** `closable` adds an ✕ to the header (popup shell mode) emitting `close`. */
 defineProps<{ closable?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
 const { openCommunityProfile } = useCommunity()
+const { openInboxSection } = useAccount()
+const modalPostId = ref<string | null>(null)
 
 function actorName(n: CommunityNotification): string {
   return n.actor?.display_name || n.actor?.username || t('community.post.unnamed')
@@ -25,19 +31,37 @@ function actionText(n: CommunityNotification): string {
 }
 
 function iconFor(type: CommunityNotification['type']): string {
-  if (type === 'like') return 'i-lucide-heart'
+  if (type === 'like' || type === 'comment_like') return 'i-lucide-heart'
   if (type === 'comment') return 'i-lucide-message-circle'
   if (type === 'reply') return 'i-lucide-reply'
   if (type === 'mention') return 'i-lucide-at-sign'
   if (type === 'install') return 'i-lucide-package-plus'
+  if (type === 'connection_request') return 'i-lucide-user-round-plus'
+  if (type === 'connection_accepted') return 'i-lucide-handshake'
+  if (type === 'collab_invite') return 'i-lucide-users'
   return 'i-lucide-user-plus'
 }
 
-// Post-scoped notifications open the post; follows open the actor's profile.
+// Post-scoped notifications open the post; a pending connection request opens
+// the Requests tab (the only place it can be answered); everything else opens
+// the actor's profile.
 function onRowClick(n: CommunityNotification) {
   void markOneRead(n)
+  if (n.type === 'connection_request') {
+    openInboxSection('requests')
+    emit('close')
+    return
+  }
+  // A live-screen invite opens the screen itself. There is nothing to "answer" —
+  // access was granted when the invite was written; the notification is how you
+  // find it.
+  if (n.type === 'collab_invite' && n.collab_session_id) {
+    void useCollabWorkspace().open(n.collab_session_id)
+    emit('close')
+    return
+  }
   if (n.post_id) {
-    void navigateTo(publicPostPath(n.post_id))
+    modalPostId.value = n.post_id
     return
   }
   openCommunityProfile(n.actor?.username)
@@ -75,19 +99,6 @@ onBeforeUnmount(() => {
   if (confirmTimer) clearTimeout(confirmTimer)
 })
 
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString()
-}
 </script>
 
 <template>
@@ -212,5 +223,7 @@ function relativeTime(value: string): string {
         </li>
       </ul>
     </div>
+
+    <CommunityPostModal v-model:post-id="modalPostId" />
   </div>
 </template>

@@ -104,9 +104,38 @@ export default defineVitestConfig({
       include: ['app/**', 'server/**'],
       exclude: [
         '**/*.d.ts',
+        '**/*.md',
+        '**/*.html',
         '.nuxt/**',
         '.output/**'
-      ]
+      ],
+      // Write the report even when a test fails. Without this a single red test
+      // discards the whole run's numbers, which is exactly when you want them.
+      reportOnFailure: true,
+      /**
+       * A RATCHET, not a target.
+       *
+       * Measured 2026-08-02: 67.55 / 58.53 / 62.35 / 69.78, up from 53.95 / 44.99 /
+       * 48.32 / 56.31 two days before — test/** joined the typecheck, the billing
+       * surface, the cron sweeps, the sealed-credential routes, the public
+       * snapshots, push and the widget queue routes went from 0% to 95–100%, and
+       * every composable plus a third of the component tree gained a suite.
+       *
+       * The margin below that measurement is
+       * deliberate: v8 drifts slightly run to run, and newly added SOURCE dilutes the
+       * ratio until its tests land, so a floor set flush against the last reading
+       * turns red for reasons that are not a regression.
+       *
+       * Raise it after a clean `bun run test:coverage`: take the reported totals,
+       * round DOWN a couple of points, and commit that. Never lower it to make a red
+       * build pass — that is the one move that turns a ratchet back into a suggestion.
+       */
+      thresholds: {
+        statements: 65,
+        branches: 56,
+        functions: 60,
+        lines: 67
+      }
     }
   }
 })

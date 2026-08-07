@@ -23,12 +23,22 @@ onMounted(() => { void credits.load() })
 // Which plan's checkout is redirecting right now (disables that card's CTA).
 const busy = ref<PlanKey | null>(null)
 
-// Sub-view: the plan cards vs the billing/invoice history.
-const view = ref<'plans' | 'billing'>('plans')
+// Sub-view: plan cards, credit packs, or billing/invoice history.
+type PlansView = 'plans' | 'packs' | 'billing'
+const view = ref<PlansView>('plans')
 const viewItems = computed(() => [
   { value: 'plans', label: t('account.plans.tabPlans'), icon: 'i-lucide-sparkles' },
+  { value: 'packs', label: t('account.plans.tabPacks'), icon: 'i-lucide-package' },
   { value: 'billing', label: t('account.plans.tabBilling'), icon: 'i-lucide-receipt' }
 ])
+
+// Deep links (`/?account=tokenPacks`) and other surfaces can land on a subtab.
+const { plansSectionRequest, clearPlansSectionRequest } = useAccount()
+watch(plansSectionRequest, (request) => {
+  if (!request) return
+  view.value = request.section
+  clearPlansSectionRequest()
+}, { immediate: true })
 
 const billing = ref<'monthly' | 'yearly'>('yearly')
 const billingItems = computed(() => [
@@ -115,9 +125,9 @@ async function onCta(p: PlanMeta): Promise<void> {
       ?? (err as { response?: { status?: number } })?.response?.status
     if (status === 503) {
       // Billing backend isn't configured on this deploy — keep the friendly nudge.
-      notify({ level: 'info', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+      notify({ level: 'info', kind: 'promo', source: 'plans', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
     } else {
-      notify({ level: 'error', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
+      notify({ level: 'error', source: 'plans', title: t('account.plans.soonTitle'), description: t('account.plans.soonBody') })
     }
   } finally {
     busy.value = null
@@ -126,29 +136,32 @@ async function onCta(p: PlanMeta): Promise<void> {
 </script>
 
 <template>
-  <div class="plans-tab flex flex-col gap-3 p-2.5">
+  <div class="flex flex-col gap-3">
     <UiSegmentedControl
       :model-value="view"
       :items="viewItems"
       size="sm"
       class="mx-auto"
-      @update:model-value="view = ($event as typeof view)"
+      @update:model-value="view = ($event as PlansView)"
     />
 
-    <template v-if="view === 'plans'">
+    <AccountTokenPacksTab v-if="view === 'packs'" />
+    <AccountBillingHistory v-else-if="view === 'billing'" />
+    <div v-else class="plans-tab flex flex-col gap-3 p-2.5">
     <!-- Hero + billing toggle -->
     <div class="plans-hero relative overflow-hidden rounded-2xl border px-3 py-3 pt-6">
       <span class="hero-glow hero-glow--cyan" />
       <span class="hero-glow hero-glow--violet" />
-      <span
-        class="current-plan-chip"
-        :style="{ '--a': currentPlanMeta.accent }"
-        :title="t('account.plans.currentPlan')"
-        :aria-label="t('account.plans.currentPlan')"
-      >
-        <UIcon :name="currentPlanMeta.icon" class="size-3" />
-        {{ t(`account.plans.items.${currentPlanMeta.key}.name`) }}
-      </span>
+      <UTooltip :text="t('account.plans.currentPlan')">
+        <span
+          class="current-plan-chip"
+          :style="{ '--a': currentPlanMeta.accent }"
+          :aria-label="t('account.plans.currentPlan')"
+        >
+          <ThemesTierMark :tier="currentPlanMeta.key" :size="12" />
+          {{ t(`account.plans.items.${currentPlanMeta.key}.name`) }}
+        </span>
+      </UTooltip>
       <div class="relative flex flex-col items-center gap-2 text-center">
         <h3 class="plans-heading text-xl font-bold tracking-tight">{{ t('account.plans.heading') }}</h3>
         <div class="tier-icons flex items-center justify-center gap-1.5">
@@ -162,7 +175,7 @@ async function onCta(p: PlanMeta): Promise<void> {
               :style="{ '--a': p.accent }"
               :aria-label="t(`account.plans.items.${p.key}.name`)"
             >
-              <UIcon :name="p.icon" class="size-3" />
+              <ThemesTierMark :tier="p.key" :size="13" />
             </span>
           </UTooltip>
         </div>
@@ -214,7 +227,7 @@ async function onCta(p: PlanMeta): Promise<void> {
         <!-- Header -->
         <div class="flex items-center gap-2.5">
           <span class="plan-ico flex size-9 shrink-0 items-center justify-center rounded-xl">
-            <UIcon :name="c.meta.icon" class="size-4" />
+            <ThemesTierMark :tier="c.meta.key" :size="19" />
           </span>
           <div class="min-w-0 flex-1">
             <h4 class="text-sm font-semibold text-highlighted">{{ t(`account.plans.items.${c.meta.key}.name`) }}</h4>
@@ -279,9 +292,7 @@ async function onCta(p: PlanMeta): Promise<void> {
         </div>
       </div>
     </div>
-    </template>
-
-    <AccountBillingHistory v-else />
+    </div>
   </div>
 </template>
 

@@ -31,7 +31,9 @@ import { notify } from '~/utils/notify'
 import { exportBundle, importBundle, emptyBundle } from '~/backup'
 import { storageMode, setStorageMode, type StorageMode } from '~/sync/mode'
 import { flushOutbox, freezeOutbox, unfreezeOutbox } from '~/sync/outbox'
+import { flushLayoutPush, startLayoutSync } from '~/sync/layoutSync'
 import {
+  adoptWorkspacesBlob,
   hydrateFromCloud,
   startDocFeed,
   stopDocFeed,
@@ -42,8 +44,8 @@ import { installLocalMirrorReplication } from '~/sync/localMirror'
 import { setBootState } from '~/composables/account/useAppBoot'
 import { signOutAndClean } from '~/accounts/logout'
 import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
-import { cancelWorkspacesPersist } from '~/composables/widgets/useDashboards'
-import { sealSecret, openSecret } from '~/utils/security/deviceVault'
+import { cancelWorkspacesPersist, createDefaultState } from '~/composables/widgets/useDashboards'
+import { sealSecret, openSecret, VaultLockedError } from '~/utils/security/deviceVault'
 import type { SessionTokens } from '~/composables/account/useAuth'
 import {
   listAccounts,
@@ -58,6 +60,25 @@ import {
   type StoredAccount
 } from '~/accounts/db'
 import { fetchAccountCardStats } from '~/accounts/cardStats'
+import { normalizePlanKey } from '~/billing/plans'
+
+/**
+ * Restart the authoritative workspace_layouts reconcile + Realtime subscribe for the
+ * account that just became live — the reload-free counterpart of the boot plugin's
+ * startLayoutSync call.
+ *
+ * Every reload-free cloud switch tears layout sync down with the rest of replication
+ * (teardownCloudReplication → stopLayoutSync) and then rebuilds the canvas from the
+ * localStorage mirror that hydrateFromCloud regenerates — but that mirror is built
+ * from the LEGACY `workspaces`/`screen` docs, not the authoritative row. Without this
+ * restart, a widget added just before switching away "vanished" until a hard reload
+ * (only the boot path refetched workspace_layouts), and queueLayoutPush stayed a
+ * silent no-op (`_uid` null), so post-switch layout edits never reached the cloud and
+ * were clobbered by the next boot's remote-wins fetch.
+ */
+async function restartLayoutSync(uid: string): Promise<void> {
+  await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState)
+}
 
 /** A minimal view of the Supabase user (JWT claims) the registry needs. */
 interface AuthClaims {
@@ -238,6 +259,10 @@ async function sealSession(userId: string, tokens: SessionTokens): Promise<void>
   try {
     await setSealedSession(userId, await sealSecret(JSON.stringify(tokens)))
   } catch (e) {
+    // Expected while App Lock holds the vault — writers fail fast by design
+    // (see deviceVault). The live Supabase session is fine; rehydrateAfterUnlock
+    // re-seals via syncActiveSession once the PIN lands.
+    if (e instanceof VaultLockedError) return
     console.warn('[nexow] could not persist session for account switching', e)
   }
 }
@@ -252,9 +277,18 @@ async function openSession(userId: string): Promise<SessionTokens | null> {
   }
 }
 
+/** The auth surface, or null when the client is absent OR incomplete. Guarding `.auth`
+ *  and not just the client matters because most callers here are reached from
+ *  fire-and-forget watchers: a TypeError inside one of those escapes as an unhandled
+ *  rejection rather than surfacing at a call site anyone is awaiting. */
+function authOf(): SupabaseClient['auth'] | null {
+  return _client?.auth ?? null
+}
+
 async function currentTokens(): Promise<SessionTokens | null> {
-  if (!_client) return null
-  const { data } = await _client.auth.getSession()
+  const auth = authOf()
+  if (!auth) return null
+  const { data } = await auth.getSession()
   const s = data.session
   if (!s?.access_token || !s?.refresh_token) return null
   return { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at }
@@ -325,8 +359,8 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   const existing = _accounts.value.find((a) => a.userId === id)
-  // Contacts are only readable for the live session — cache them here so parked
-  // accounts still show a contacts count on the switcher card.
+  // Friends / plan are only readable for the live session — cache them here so
+  // parked accounts still show a friends count and tier mark on the switcher.
   let stats = existing?.stats
   if (_client) {
     try {
@@ -336,6 +370,11 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
       console.warn('[nexow] could not refresh account card stats', e)
     }
   }
+  const credits = useCredits()
+  if (!credits.loaded.value) await credits.load()
+  const planKey = credits.loaded.value
+    ? normalizePlanKey(credits.plan.value)
+    : (existing?.planKey ?? 'free')
   await putAccount({
     userId: id,
     email: user?.email ?? null,
@@ -343,7 +382,8 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
     displayName: profile?.display_name ?? null,
     avatarUrl: profile?.avatar_url ?? null,
     lastActiveAt: Date.now(),
-    stats
+    stats,
+    planKey
   })
   await setActiveUserId(id)
   await refresh()
@@ -405,7 +445,9 @@ async function snapshotCurrent(userId: string): Promise<void> {
  * means the sealed copy is correct even if the event is missed.)
  */
 async function activateSession(userId: string, tokens: SessionTokens): Promise<void> {
-  const { data, error } = await _client!.auth.setSession({
+  const auth = authOf()
+  if (!auth) throw new Error('Session could not be restored')
+  const { data, error } = await auth.setSession({
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token
   })
@@ -440,9 +482,11 @@ async function switchTo(userId: string): Promise<void> {
   const target = _accounts.value.find((a) => a.userId === userId) ?? null
   const tokens = await openSession(userId)
   if (!tokens) {
-    // No usable session sealed on this device — re-authenticate instead of a silent switch.
+    // No usable session sealed on this device — re-authenticate instead of a
+    // silent switch, with the target's stored email prefilled so the user only
+    // has to confirm credentials, not remember which address the account uses.
     notify({ level: 'info', title: labelFor(target), description: 'Please sign in again to switch to this account.' })
-    useAuthModal().openAuth('email')
+    useAuthModal().openAuth('email', target?.email ?? '')
     return
   }
 
@@ -463,7 +507,7 @@ async function switchTo(userId: string): Promise<void> {
     // Only an AUTH failure warrants the sign-in modal. A storage failure (a full quota while
     // banking the outgoing workspace) is not something the user can fix by logging in, and
     // throwing a login form at them just obscures the real problem.
-    if (opts?.reauth) useAuthModal().openAuth('email')
+    if (opts?.reauth) useAuthModal().openAuth('email', target?.email ?? '')
   }
 
   try {
@@ -484,6 +528,13 @@ async function switchTo(userId: string): Promise<void> {
         abort(new Error('Your latest changes could not reach the cloud (offline?). Nothing was switched — try again once you are back online.'))
         return
       }
+      // The layout rides its own workspace_layouts row, NOT the outbox — deliver
+      // any pending push while the session is still the outgoing account's.
+      // Without this, a widget add/removal in the last debounce window never
+      // reached the cloud (post-swap the stale uid fails RLS): deleted widgets
+      // resurrected on the next switch back — as empty describe-to-create boxes,
+      // since their widget docs' tombstones DID flush just above.
+      await flushLayoutPush()
       stopDocFeed()
       // Fresh switcher metadata + re-sealed tokens for the account we are leaving,
       // so switching back stays silent (same re-seal semantics as before).
@@ -559,6 +610,12 @@ async function switchTo(userId: string): Promise<void> {
           })
         }
         if (hydrated) {
+          // Layout FIRST: refetch the authoritative workspace_layouts row (and
+          // re-arm pushes — teardownCloudReplication stopped layout sync above)
+          // BEFORE rehydrateWorkspace repaints. The fetch refreshes the local
+          // warm cache, so the remount below paints the final layout ONCE instead
+          // of flashing the stale legacy mirror and jumping when the row lands.
+          await restartLayoutSync(userId)
           await rehydrateWorkspace()
           startDocFeed(userId)
         }
@@ -630,6 +687,8 @@ async function beginAddAccount(): Promise<void> {
         })
         return
       }
+      // Same as switchTo: the layout's own row is outside the outbox.
+      await flushLayoutPush()
     } else {
       await snapshotCurrent(active)
     }
@@ -653,6 +712,8 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   const existing = _accounts.value.find((a) => a.userId === id)
+  const credits = useCredits()
+  if (!credits.loaded.value) await credits.load()
   await putAccount({
     userId: id,
     email: user?.email ?? null,
@@ -660,7 +721,10 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
     displayName: existing?.displayName ?? null,
     avatarUrl: existing?.avatarUrl ?? null,
     lastActiveAt: Date.now(),
-    stats: existing?.stats
+    stats: existing?.stats,
+    planKey: credits.loaded.value
+      ? normalizePlanKey(credits.plan.value)
+      : (existing?.planKey ?? 'free')
   })
   await setActiveUserId(id)
   const label = labelFor(user ? { username: null, displayName: null, email: user.email ?? null } : null)
@@ -684,6 +748,10 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
       try {
         teardownCloudReplication()
         await hydrateFromCloud() // clean-replaces the localStorage mirrors too
+        // Layout BEFORE the repaint: refresh the warm cache from the authoritative
+        // workspace_layouts row (and re-arm pushes) so rehydrateWorkspace paints
+        // the final layout once — see restartLayoutSync.
+        await restartLayoutSync(id)
         await rehydrateWorkspace()
       } finally {
         unfreezeOutbox()
@@ -871,6 +939,11 @@ async function adoptSiblingSwap(announcedUserId: string | null): Promise<void> {
     setStorageMode('cloud')
     installLocalMirrorReplication()
     await hydrateFromCloud()
+    // Layout BEFORE the repaint: refresh the warm cache from the authoritative
+    // workspace_layouts row (and re-arm pushes — the swap tore layout sync down
+    // with the rest of replication) so rehydrateWorkspace paints the final
+    // layout once — see restartLayoutSync.
+    await restartLayoutSync(live)
     await rehydrateWorkspace()
     startDocFeed(live)
     setBootState('ready')

@@ -19,7 +19,10 @@ const PANEL_TOGGLES = new Set([
 const CHROME_TOGGLES = new Set([
   'toggle-header-autohide',
   'toggle-workspace-autohide',
-  'toggle-toolbar'
+  'toggle-toolbar',
+  // Locking is a security action — it must work with a panel open, which is
+  // exactly when someone would reach for it (keys on screen in Connections).
+  'lock-app'
 ])
 
 // Widget shortcuts that can be forwarded from a sandboxed iframe (focus lives
@@ -105,6 +108,7 @@ export function useAppShortcuts() {
   const { toggleAutoHide: toggleWorkspaceAutoHide } = useWorkspaceRail()
   const { toggleTray } = useToolbar()
   const { getCombo, recording, setCombo } = useShortcutConfig()
+  const { lockNow } = useAppLock()
 
   watch(activeId, () => {
     focusedWidgetId.value = null
@@ -118,6 +122,9 @@ export function useAppShortcuts() {
     'toggle-header-autohide': () => toggleHeaderAutoHide(),
     'toggle-workspace-autohide': () => toggleWorkspaceAutoHide(),
     'toggle-toolbar': () => toggleTray(),
+    // No-op unless App Lock is on, so this can't strand a user behind a PIN
+    // they never set.
+    'lock-app': () => { void lockNow() },
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
     'toggle-widget-lock': () => dispatchAction('toggle-lock'),

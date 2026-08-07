@@ -1,0 +1,5084 @@
+{
+  "source": "https://github.com/nexow-ai/public-apis",
+  "criteria": {
+    "auth": "none",
+    "https": true
+  },
+  "count": 691,
+  "categories": [
+    {
+      "id": "animals",
+      "name": "Animals",
+      "count": 20
+    },
+    {
+      "id": "anime",
+      "name": "Anime",
+      "count": 10
+    },
+    {
+      "id": "anti-malware",
+      "name": "Anti-Malware",
+      "count": 1
+    },
+    {
+      "id": "art-and-design",
+      "name": "Art & Design",
+      "count": 10
+    },
+    {
+      "id": "blockchain",
+      "name": "Blockchain",
+      "count": 5
+    },
+    {
+      "id": "books",
+      "name": "Books",
+      "count": 19
+    },
+    {
+      "id": "business",
+      "name": "Business",
+      "count": 7
+    },
+    {
+      "id": "calendar",
+      "name": "Calendar",
+      "count": 8
+    },
+    {
+      "id": "cloud-storage-and-file-sharing",
+      "name": "Cloud Storage & File Sharing",
+      "count": 4
+    },
+    {
+      "id": "cryptocurrency",
+      "name": "Cryptocurrency",
+      "count": 26
+    },
+    {
+      "id": "currency-exchange",
+      "name": "Currency Exchange",
+      "count": 11
+    },
+    {
+      "id": "data-validation",
+      "name": "Data Validation",
+      "count": 1
+    },
+    {
+      "id": "development",
+      "name": "Development",
+      "count": 61
+    },
+    {
+      "id": "dictionaries",
+      "name": "Dictionaries",
+      "count": 4
+    },
+    {
+      "id": "documents-and-productivity",
+      "name": "Documents & Productivity",
+      "count": 2
+    },
+    {
+      "id": "email",
+      "name": "Email",
+      "count": 8
+    },
+    {
+      "id": "entertainment",
+      "name": "Entertainment",
+      "count": 14
+    },
+    {
+      "id": "environment",
+      "name": "Environment",
+      "count": 8
+    },
+    {
+      "id": "finance",
+      "name": "Finance",
+      "count": 12
+    },
+    {
+      "id": "food-and-drink",
+      "name": "Food & Drink",
+      "count": 10
+    },
+    {
+      "id": "games-and-comics",
+      "name": "Games & Comics",
+      "count": 59
+    },
+    {
+      "id": "geocoding",
+      "name": "Geocoding",
+      "count": 41
+    },
+    {
+      "id": "government",
+      "name": "Government",
+      "count": 65
+    },
+    {
+      "id": "health",
+      "name": "Health",
+      "count": 26
+    },
+    {
+      "id": "jobs",
+      "name": "Jobs",
+      "count": 7
+    },
+    {
+      "id": "machine-learning",
+      "name": "Machine Learning",
+      "count": 5
+    },
+    {
+      "id": "music",
+      "name": "Music",
+      "count": 11
+    },
+    {
+      "id": "news",
+      "name": "News",
+      "count": 5
+    },
+    {
+      "id": "open-data",
+      "name": "Open Data",
+      "count": 25
+    },
+    {
+      "id": "open-source-projects",
+      "name": "Open Source Projects",
+      "count": 7
+    },
+    {
+      "id": "patent",
+      "name": "Patent",
+      "count": 2
+    },
+    {
+      "id": "personality",
+      "name": "Personality",
+      "count": 18
+    },
+    {
+      "id": "phone",
+      "name": "Phone",
+      "count": 1
+    },
+    {
+      "id": "photography",
+      "name": "Photography",
+      "count": 5
+    },
+    {
+      "id": "programming",
+      "name": "Programming",
+      "count": 1
+    },
+    {
+      "id": "science-and-math",
+      "name": "Science & Math",
+      "count": 29
+    },
+    {
+      "id": "security",
+      "name": "Security",
+      "count": 17
+    },
+    {
+      "id": "social",
+      "name": "Social",
+      "count": 9
+    },
+    {
+      "id": "sports-and-fitness",
+      "name": "Sports & Fitness",
+      "count": 18
+    },
+    {
+      "id": "test-data",
+      "name": "Test Data",
+      "count": 19
+    },
+    {
+      "id": "text-analysis",
+      "name": "Text Analysis",
+      "count": 1
+    },
+    {
+      "id": "tracking",
+      "name": "Tracking",
+      "count": 2
+    },
+    {
+      "id": "transportation",
+      "name": "Transportation",
+      "count": 27
+    },
+    {
+      "id": "url-shorteners",
+      "name": "URL Shorteners",
+      "count": 10
+    },
+    {
+      "id": "vehicle",
+      "name": "Vehicle",
+      "count": 4
+    },
+    {
+      "id": "video",
+      "name": "Video",
+      "count": 25
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "count": 11
+    }
+  ],
+  "apis": [
+    {
+      "name": "Axolotl",
+      "description": "Collection of axolotl pictures and facts",
+      "url": "https://theaxolotlapi.netlify.app/",
+      "category": "animals",
+      "cors": "no"
+    },
+    {
+      "name": "Cat Facts",
+      "description": "Daily cat facts",
+      "url": "https://alexwohlbruck.github.io/cat-facts/",
+      "category": "animals",
+      "cors": "no"
+    },
+    {
+      "name": "Cat Facts",
+      "description": "Random cat facts",
+      "url": "https://catfact.ninja/",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "Cataas",
+      "description": "Cat as a service (cats pictures and gifs)",
+      "url": "https://cataas.com/",
+      "category": "animals",
+      "cors": "no"
+    },
+    {
+      "name": "Dog Facts",
+      "description": "Random dog facts",
+      "url": "https://dukengn.github.io/Dog-facts-API/",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "Dog Facts",
+      "description": "Random facts of Dogs",
+      "url": "https://kinduff.github.io/dog-api/",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "Dogs",
+      "description": "Based on the Stanford Dogs Dataset",
+      "url": "https://dog.ceo/dog-api/",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "FishWatch",
+      "description": "Information and pictures about individual fish species",
+      "url": "https://www.fishwatch.gov/developers",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "HTTP Cat",
+      "description": "Cat for every HTTP Status",
+      "url": "https://http.cat/",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "HTTP Dog",
+      "description": "Dogs for every HTTP response status code",
+      "url": "https://http.dog/",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "MeowFacts",
+      "description": "Get random cat facts",
+      "url": "https://github.com/wh-iterabb-it/meowfacts",
+      "category": "animals",
+      "cors": "no"
+    },
+    {
+      "name": "Movebank",
+      "description": "Movement and Migration data of animals",
+      "url": "https://github.com/movebank/movebank-api-doc",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "PlaceBear",
+      "description": "Placeholder bear pictures",
+      "url": "https://placebear.com/",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "PlaceDog",
+      "description": "Placeholder Dog pictures",
+      "url": "https://place.dog",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "RandomDog",
+      "description": "Random pictures of dogs",
+      "url": "https://random.dog/woof.json",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "RandomDuck",
+      "description": "Random pictures of ducks",
+      "url": "https://random-d.uk/api",
+      "category": "animals",
+      "cors": "no"
+    },
+    {
+      "name": "RandomFox",
+      "description": "Random pictures of foxes",
+      "url": "https://randomfox.ca/floof/",
+      "category": "animals",
+      "cors": "no"
+    },
+    {
+      "name": "RescueGroups",
+      "description": "Adoption",
+      "url": "https://userguide.rescuegroups.org/display/APIDG/API+Developers+Guide+Home",
+      "category": "animals",
+      "cors": "unknown"
+    },
+    {
+      "name": "Shibe.Online",
+      "description": "Random pictures of Shiba Inu, cats or birds",
+      "url": "http://shibe.online/",
+      "category": "animals",
+      "cors": "yes"
+    },
+    {
+      "name": "xeno-canto",
+      "description": "Bird recordings",
+      "url": "https://xeno-canto.org/explore/api",
+      "category": "animals",
+      "cors": "unknown"
+    },
+    {
+      "name": "AnimeChan",
+      "description": "Anime quotes (over 10k+)",
+      "url": "https://github.com/RocktimSaikia/anime-chan",
+      "category": "anime",
+      "cors": "no"
+    },
+    {
+      "name": "AnimeFacts",
+      "description": "Anime Facts (over 100+)",
+      "url": "https://chandan-02.github.io/anime-facts-rest-api/",
+      "category": "anime",
+      "cors": "yes"
+    },
+    {
+      "name": "AnimeNewsNetwork",
+      "description": "Anime industry news",
+      "url": "https://www.animenewsnetwork.com/encyclopedia/api.php",
+      "category": "anime",
+      "cors": "yes"
+    },
+    {
+      "name": "Catboy",
+      "description": "Neko images, funny GIFs & more",
+      "url": "https://catboys.com/api",
+      "category": "anime",
+      "cors": "yes"
+    },
+    {
+      "name": "Jikan",
+      "description": "Unofficial MyAnimeList API",
+      "url": "https://jikan.moe",
+      "category": "anime",
+      "cors": "yes"
+    },
+    {
+      "name": "NekosBest",
+      "description": "Neko Images & Anime roleplaying GIFs",
+      "url": "https://docs.nekos.best",
+      "category": "anime",
+      "cors": "yes"
+    },
+    {
+      "name": "Studio Ghibli",
+      "description": "Resources from Studio Ghibli films",
+      "url": "https://ghibliapi.herokuapp.com",
+      "category": "anime",
+      "cors": "yes"
+    },
+    {
+      "name": "Trace Moe",
+      "description": "A useful tool to get the exact scene of an anime from a screenshot",
+      "url": "https://soruly.github.io/trace.moe-api/#/",
+      "category": "anime",
+      "cors": "yes"
+    },
+    {
+      "name": "Waifu.im",
+      "description": "Get waifu pictures from an archive of over 4000 images and multiple tags",
+      "url": "https://waifu.im/docs",
+      "category": "anime",
+      "cors": "yes"
+    },
+    {
+      "name": "Waifu.pics",
+      "description": "Image sharing platform for anime images",
+      "url": "https://waifu.pics/docs",
+      "category": "anime",
+      "cors": "no"
+    },
+    {
+      "name": "URLhaus",
+      "description": "Bulk queries and Download Malware Samples",
+      "url": "https://urlhaus-api.abuse.ch/",
+      "category": "anti-malware",
+      "cors": "yes"
+    },
+    {
+      "name": "Art Institute of Chicago",
+      "description": "Art",
+      "url": "https://api.artic.edu/docs/",
+      "category": "art-and-design",
+      "cors": "yes"
+    },
+    {
+      "name": "DummyImage",
+      "description": "Generate placeholder images with custom size, colors and text",
+      "url": "https://dummyimage.com/",
+      "category": "art-and-design",
+      "cors": "unknown"
+    },
+    {
+      "name": "EmojiHub",
+      "description": "Get emojis by categories and groups",
+      "url": "https://github.com/cheatsnake/emojihub",
+      "category": "art-and-design",
+      "cors": "yes"
+    },
+    {
+      "name": "Icon Horse",
+      "description": "Favicons for any website, with fallbacks",
+      "url": "https://icon.horse",
+      "category": "art-and-design",
+      "cors": "yes"
+    },
+    {
+      "name": "Icons8",
+      "description": "Icons (find \"search icon\" hyperlink in page)",
+      "url": "https://img.icons8.com/",
+      "category": "art-and-design",
+      "cors": "unknown"
+    },
+    {
+      "name": "Lordicon",
+      "description": "Icons with predone Animations",
+      "url": "https://lordicon.com/",
+      "category": "art-and-design",
+      "cors": "yes"
+    },
+    {
+      "name": "Metropolitan Museum of Art",
+      "description": "Met Museum of Art",
+      "url": "https://metmuseum.github.io/",
+      "category": "art-and-design",
+      "cors": "no"
+    },
+    {
+      "name": "PHP-Noise",
+      "description": "Noise Background Image Generator",
+      "url": "https://php-noise.com/",
+      "category": "art-and-design",
+      "cors": "yes"
+    },
+    {
+      "name": "Pixel Encounter",
+      "description": "SVG Icon Generator",
+      "url": "https://pixelencounter.com/api",
+      "category": "art-and-design",
+      "cors": "no"
+    },
+    {
+      "name": "xColors",
+      "description": "Generate & convert colors",
+      "url": "https://x-colors.herokuapp.com/",
+      "category": "art-and-design",
+      "cors": "yes"
+    },
+    {
+      "name": "Chainlink",
+      "description": "Build hybrid smart contracts with Chainlink",
+      "url": "https://chain.link/developer-resources",
+      "category": "blockchain",
+      "cors": "unknown"
+    },
+    {
+      "name": "Chainpoint",
+      "description": "Chainpoint is a global network for anchoring data to the Bitcoin blockchain",
+      "url": "https://tierion.com/chainpoint/",
+      "category": "blockchain",
+      "cors": "unknown"
+    },
+    {
+      "name": "Helium",
+      "description": "Helium is a global, distributed network of Hotspots that create public, long-range wireless coverage",
+      "url": "https://docs.helium.com/api/blockchain/introduction/",
+      "category": "blockchain",
+      "cors": "unknown"
+    },
+    {
+      "name": "TWZRD Agent Intel",
+      "description": "Solana on-chain agent trust scoring via MCP; 4 free tools to score, resolve and verify AI agent wallets",
+      "url": "https://intel.twzrd.xyz",
+      "category": "blockchain",
+      "cors": "yes"
+    },
+    {
+      "name": "Walltime",
+      "description": "To retrieve Walltime's market info",
+      "url": "https://walltime.info/api.html",
+      "category": "blockchain",
+      "cors": "unknown"
+    },
+    {
+      "name": "Bhagavad Gita telugu",
+      "description": "Bhagavad Gita API in telugu and odia languages",
+      "url": "https://gita-api.vercel.app",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Bible-api",
+      "description": "Free Bible API with multiple languages",
+      "url": "https://bible-api.com/",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Crossref Metadata Search",
+      "description": "Books & Articles Metadata",
+      "url": "https://github.com/CrossRef/rest-api-doc",
+      "category": "books",
+      "cors": "unknown"
+    },
+    {
+      "name": "GurbaniNow",
+      "description": "Fast and Accurate Gurbani RESTful API",
+      "url": "https://github.com/GurbaniNow/api",
+      "category": "books",
+      "cors": "unknown"
+    },
+    {
+      "name": "Gutendex",
+      "description": "Web-API for fetching data from Project Gutenberg Books Library",
+      "url": "https://gutendex.com/",
+      "category": "books",
+      "cors": "unknown"
+    },
+    {
+      "name": "KDP Intelligence",
+      "description": "KDP niche demand scores, competition analysis and revenue estimates",
+      "url": "https://kdp-intelligence-api.vercel.app/docs",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Open Library",
+      "description": "Books, book covers and related data",
+      "url": "https://openlibrary.org/developers/api",
+      "category": "books",
+      "cors": "no"
+    },
+    {
+      "name": "Penguin Publishing",
+      "description": "Books, book covers and related data",
+      "url": "http://www.penguinrandomhouse.biz/webservices/rest/",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "PoetryDB",
+      "description": "Enables you to get instant data from our vast poetry collection",
+      "url": "https://github.com/thundercomb/poetrydb#readme",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Quran",
+      "description": "RESTful Quran API with multiple languages",
+      "url": "https://quran.api-docs.io/",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Quran Cloud",
+      "description": "A RESTful Quran API to retrieve an Ayah, Surah, Juz or the entire Holy Quran",
+      "url": "https://alquran.cloud/api",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Quran-api",
+      "description": "Free Quran API Service with 90+ different languages and 400+ translations",
+      "url": "https://github.com/fawazahmed0/quran-api#readme",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Rig Veda",
+      "description": "Gods and poets, their categories, and the verse meters, with the mandal and sukta number",
+      "url": "https://aninditabasu.github.io/indica/html/rv.html",
+      "category": "books",
+      "cors": "unknown"
+    },
+    {
+      "name": "Runyankole Bible",
+      "description": "Free REST API for the Runyankore-Rukiga Bible — 66 books, 31106 verses",
+      "url": "https://runyankole-bible-api.vercel.app",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Thirukkural",
+      "description": "1330 Thirukkural poems and explanation in Tamil and English",
+      "url": "https://api-thirukkural.web.app/",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Urantia Papers",
+      "description": "Full-text + semantic search across the Urantia Papers, with audio narration, entities, translations",
+      "url": "https://urantia.dev",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Vedic Society",
+      "description": "Descriptions of all nouns (names, places, animals, things) from vedic literature",
+      "url": "https://aninditabasu.github.io/indica/html/vs.html",
+      "category": "books",
+      "cors": "unknown"
+    },
+    {
+      "name": "Wizard World",
+      "description": "Get information from the Harry Potter universe",
+      "url": "https://wizard-world-api.herokuapp.com/swagger/index.html",
+      "category": "books",
+      "cors": "yes"
+    },
+    {
+      "name": "Wolne Lektury",
+      "description": "API for obtaining information about e-books available on the WolneLektury.pl website",
+      "url": "https://wolnelektury.pl/api/",
+      "category": "books",
+      "cors": "unknown"
+    },
+    {
+      "name": "Domainsdb.info",
+      "description": "Registered Domain Names Search",
+      "url": "https://domainsdb.info/",
+      "category": "business",
+      "cors": "no"
+    },
+    {
+      "name": "Pick an Agency",
+      "description": "Search 47,000+ marketing agencies by service, location and rating",
+      "url": "https://www.pickanagency.com/developers",
+      "category": "business",
+      "cors": "yes"
+    },
+    {
+      "name": "Tenders in Hungary",
+      "description": "Get data for procurements in Hungary in JSON format",
+      "url": "https://tenders.guru/hu/api",
+      "category": "business",
+      "cors": "unknown"
+    },
+    {
+      "name": "Tenders in Poland",
+      "description": "Get data for procurements in Poland in JSON format",
+      "url": "https://tenders.guru/pl/api",
+      "category": "business",
+      "cors": "unknown"
+    },
+    {
+      "name": "Tenders in Romania",
+      "description": "Get data for procurements in Romania in JSON format",
+      "url": "https://tenders.guru/ro/api",
+      "category": "business",
+      "cors": "unknown"
+    },
+    {
+      "name": "Tenders in Spain",
+      "description": "Get data for procurements in Spain in JSON format",
+      "url": "https://tenders.guru/es/api",
+      "category": "business",
+      "cors": "unknown"
+    },
+    {
+      "name": "Tenders in Ukraine",
+      "description": "Get data for procurements in Ukraine in JSON format",
+      "url": "https://tenders.guru/ua/api",
+      "category": "business",
+      "cors": "unknown"
+    },
+    {
+      "name": "caldays",
+      "description": "Public holidays for 195+ countries",
+      "url": "https://caldays.com/api",
+      "category": "calendar",
+      "cors": "yes"
+    },
+    {
+      "name": "Nager.Date",
+      "description": "Public holidays for more than 90 countries",
+      "url": "https://date.nager.at",
+      "category": "calendar",
+      "cors": "no"
+    },
+    {
+      "name": "Namedays Calendar",
+      "description": "Provides namedays for multiple countries",
+      "url": "https://nameday.abalin.net",
+      "category": "calendar",
+      "cors": "yes"
+    },
+    {
+      "name": "Non-Working Days",
+      "description": "Database of ICS files for non working days",
+      "url": "https://github.com/gadael/icsdb",
+      "category": "calendar",
+      "cors": "unknown"
+    },
+    {
+      "name": "Non-Working Days",
+      "description": "Simple REST API for checking working, non-working or short days for Russia, CIS, USA and other",
+      "url": "https://isdayoff.ru",
+      "category": "calendar",
+      "cors": "yes"
+    },
+    {
+      "name": "Russian Calendar",
+      "description": "Check if a date is a Russian holiday or not",
+      "url": "https://github.com/egno/work-calendar",
+      "category": "calendar",
+      "cors": "no"
+    },
+    {
+      "name": "The Calendar",
+      "description": "Public holidays for US states and 30 countries plus sports and finance calendars as static JSON",
+      "url": "https://the-calendar.net/api/",
+      "category": "calendar",
+      "cors": "yes"
+    },
+    {
+      "name": "UK Bank Holidays",
+      "description": "Bank holidays in England and Wales, Scotland and Northern Ireland",
+      "url": "https://www.gov.uk/bank-holidays.json",
+      "category": "calendar",
+      "cors": "unknown"
+    },
+    {
+      "name": "File.io",
+      "description": "Super simple file sharing, convenient, anonymous and secure",
+      "url": "https://www.file.io",
+      "category": "cloud-storage-and-file-sharing",
+      "cors": "unknown"
+    },
+    {
+      "name": "FileUp",
+      "description": "Temporary file hosting with upload API, expiration times, and view limits",
+      "url": "https://github.com/RealSinaSnp/FileUp",
+      "category": "cloud-storage-and-file-sharing",
+      "cors": "unknown"
+    },
+    {
+      "name": "Pantry",
+      "description": "Free JSON storage for small projects",
+      "url": "https://getpantry.cloud/",
+      "category": "cloud-storage-and-file-sharing",
+      "cors": "yes"
+    },
+    {
+      "name": "The Null Pointer",
+      "description": "No-bullshit file hosting and URL shortening service",
+      "url": "https://0x0.st",
+      "category": "cloud-storage-and-file-sharing",
+      "cors": "unknown"
+    },
+    {
+      "name": "0x",
+      "description": "API for querying token and pool stats across various liquidity pools",
+      "url": "https://0x.org/api",
+      "category": "cryptocurrency",
+      "cors": "yes"
+    },
+    {
+      "name": "1inch",
+      "description": "API for querying decentralize exchange",
+      "url": "https://1inch.io/api/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Alpha (Mossland)",
+      "description": "Korean crypto channel stance + RAG Q&A + canonical entity/topic/event store",
+      "url": "https://alpha.moss.land/developers",
+      "category": "cryptocurrency",
+      "cors": "yes"
+    },
+    {
+      "name": "Bitcambio",
+      "description": "Get the list of all traded assets in the exchange",
+      "url": "https://nova.bitcambio.com.br/api/v3/docs#a-public",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "BitcoinCharts",
+      "description": "Financial and Technical Data related to the Bitcoin Network",
+      "url": "https://bitcoincharts.com/about/exchanges/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "BlazePhoenix",
+      "description": "On-chain DEX aggregator quotes and route execution data",
+      "url": "https://blazephoenix.xyz/api",
+      "category": "cryptocurrency",
+      "cors": "yes"
+    },
+    {
+      "name": "Block Lottos",
+      "description": "On-chain lottery, draw history, jackpot and advertising endpoints",
+      "url": "https://blocklottos.com/openapi.json",
+      "category": "cryptocurrency",
+      "cors": "yes"
+    },
+    {
+      "name": "btcnode.uk",
+      "description": "Bitcoin blockchain data, fees, mempool, SEC insider trades, Reddit sentiment. x402 micropayments for paid endpoints.",
+      "url": "https://btcnode.uk",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "CoinCap",
+      "description": "Real time Cryptocurrency prices through a RESTful API",
+      "url": "https://docs.coincap.io/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "CoinDesk",
+      "description": "CoinDesk's Bitcoin Price Index (BPI) in multiple currencies",
+      "url": "https://old.coindesk.com/coindesk-api/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "CoinGecko",
+      "description": "Cryptocurrency Price, Market, and Developer/Social Data",
+      "url": "http://www.coingecko.com/api",
+      "category": "cryptocurrency",
+      "cors": "yes"
+    },
+    {
+      "name": "Coinlore",
+      "description": "Cryptocurrencies prices, volume and more",
+      "url": "https://www.coinlore.com/cryptocurrency-data-api",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Coinpaprika",
+      "description": "Cryptocurrencies prices, volume and more",
+      "url": "https://api.coinpaprika.com",
+      "category": "cryptocurrency",
+      "cors": "yes"
+    },
+    {
+      "name": "CoinStats",
+      "description": "Crypto Tracker",
+      "url": "https://documenter.getpostman.com/view/5734027/RzZ6Hzr3?version=latest",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "CryptAPI",
+      "description": "Cryptocurrency Payment Processor",
+      "url": "https://docs.cryptapi.io/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "CryptingUp",
+      "description": "Cryptocurrency data",
+      "url": "https://www.cryptingup.com/apidoc/#introduction",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "CryptoCompare",
+      "description": "Cryptocurrencies Comparison",
+      "url": "https://www.cryptocompare.com/api#",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Cryptonator",
+      "description": "Cryptocurrencies Exchange Rates",
+      "url": "https://www.cryptonator.com/api/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Gemini",
+      "description": "Cryptocurrencies Exchange",
+      "url": "https://docs.gemini.com/rest-api/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Localbitcoins",
+      "description": "P2P platform to buy and sell Bitcoins",
+      "url": "https://localbitcoins.com/api-docs/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Mempool",
+      "description": "Bitcoin API Service focusing on the transaction fee",
+      "url": "https://mempool.space/api",
+      "category": "cryptocurrency",
+      "cors": "no"
+    },
+    {
+      "name": "MercadoBitcoin",
+      "description": "Brazilian Cryptocurrency Information",
+      "url": "https://www.mercadobitcoin.com.br/api-doc/",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Messari",
+      "description": "Provides API endpoints for thousands of crypto assets",
+      "url": "https://messari.io/api",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Solana JSON RPC",
+      "description": "Provides various endpoints to interact with the Solana Blockchain",
+      "url": "https://docs.solana.com/developing/clients/jsonrpc-api",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Zennet",
+      "description": "x402 pay-per-use APIs: Polymarket signals, CEX/DEX spreads, contract risk scores, gas oracle",
+      "url": "https://zennet.cloud",
+      "category": "cryptocurrency",
+      "cors": "yes"
+    },
+    {
+      "name": "ZMOK",
+      "description": "Ethereum JSON RPC API and Web3 provider",
+      "url": "https://zmok.io",
+      "category": "cryptocurrency",
+      "cors": "unknown"
+    },
+    {
+      "name": "Exchangerate.host",
+      "description": "Free foreign exchange & crypto rates API",
+      "url": "https://exchangerate.host?utm_source=Github&utm_medium=Referral&utm_campaign=Public-apis-repo-Best-sellers",
+      "category": "currency-exchange",
+      "cors": "unknown"
+    },
+    {
+      "name": "Bank of Russia",
+      "description": "Exchange rates and currency conversion",
+      "url": "https://www.cbr.ru/development/SXML/",
+      "category": "currency-exchange",
+      "cors": "unknown"
+    },
+    {
+      "name": "Currency-api",
+      "description": "Free Currency Exchange Rates API with 150+ Currencies & No Rate Limits",
+      "url": "https://github.com/fawazahmed0/currency-api#readme",
+      "category": "currency-exchange",
+      "cors": "yes"
+    },
+    {
+      "name": "Czech National Bank",
+      "description": "A collection of exchange rates",
+      "url": "https://www.cnb.cz/cs/financni_trhy/devizovy_trh/kurzy_devizoveho_trhu/denni_kurz.xml",
+      "category": "currency-exchange",
+      "cors": "unknown"
+    },
+    {
+      "name": "Economia.Awesome",
+      "description": "Portuguese free currency prices and conversion with no rate limits",
+      "url": "https://docs.awesomeapi.com.br/api-de-moedas",
+      "category": "currency-exchange",
+      "cors": "unknown"
+    },
+    {
+      "name": "Exchangerate.dev",
+      "description": "Live & historical FX, 168 pairs back to 1999, Frankfurter-compatible, free 10k/mo",
+      "url": "https://exchangerate.dev/docs",
+      "category": "currency-exchange",
+      "cors": "unknown"
+    },
+    {
+      "name": "Frankfurter",
+      "description": "Exchange rates, currency conversion and time series",
+      "url": "https://www.frankfurter.app/docs",
+      "category": "currency-exchange",
+      "cors": "yes"
+    },
+    {
+      "name": "FreeForexAPI",
+      "description": "Real-time foreign exchange rates for major currency pairs",
+      "url": "https://freeforexapi.com/Home/Api",
+      "category": "currency-exchange",
+      "cors": "no"
+    },
+    {
+      "name": "National Bank of Poland",
+      "description": "A collection of currency exchange rates (data in XML and JSON)",
+      "url": "http://api.nbp.pl/en.html",
+      "category": "currency-exchange",
+      "cors": "yes"
+    },
+    {
+      "name": "paralelo.bo",
+      "description": "Bolivia parallel-market USD/BOB exchange rate, aggregated from P2P sources every 60s",
+      "url": "https://paralelo.bo/api",
+      "category": "currency-exchange",
+      "cors": "yes"
+    },
+    {
+      "name": "VATComply.com",
+      "description": "Exchange rates, geolocation and VAT number validation",
+      "url": "https://www.vatcomply.com/documentation",
+      "category": "currency-exchange",
+      "cors": "yes"
+    },
+    {
+      "name": "Postman Echo",
+      "description": "Test api server to receive and return value from HTTP method",
+      "url": "https://www.postman-echo.com",
+      "category": "data-validation",
+      "cors": "unknown"
+    },
+    {
+      "name": "24 Pull Requests",
+      "description": "Project to promote open source collaboration during December",
+      "url": "https://24pullrequests.com/api",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Agify.io",
+      "description": "Estimates the age from a first name",
+      "url": "https://agify.io",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "API Grátis",
+      "description": "Multiples services and public APIs",
+      "url": "https://apigratis.com.br/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "ApicAgent",
+      "description": "Extract device details from user-agent string",
+      "url": "https://www.apicagent.com",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "APIs.guru",
+      "description": "Wikipedia for Web APIs, OpenAPI/Swagger specs for public APIs",
+      "url": "https://apis.guru/api-doc/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Beeceptor",
+      "description": "Build a mock Rest API endpoint in seconds",
+      "url": "https://beeceptor.com/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Bored",
+      "description": "Find random activities to fight boredom",
+      "url": "https://www.boredapi.com/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "BrewPage",
+      "description": "Free hosting for HTML, JSON, key-value, files, multi-file sites with short URLs and TTL retention",
+      "url": "https://brewpage.app",
+      "category": "development",
+      "cors": "no"
+    },
+    {
+      "name": "CDNJS",
+      "description": "Library info on CDNJS",
+      "url": "https://api.cdnjs.com/libraries/jquery",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Changelogs.md",
+      "description": "Structured changelog metadata from open source projects",
+      "url": "https://changelogs.md",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Ciprand",
+      "description": "Secure random string generator",
+      "url": "https://github.com/polarspetroll/ciprand",
+      "category": "development",
+      "cors": "no"
+    },
+    {
+      "name": "Cloudflare Trace",
+      "description": "Get IP Address, Timestamp, User Agent, Country Code, IATA, HTTP Version, TLS/SSL Version & More",
+      "url": "https://github.com/fawazahmed0/cloudflare-trace-api",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Codex",
+      "description": "Online Compiler for Various Languages",
+      "url": "https://github.com/Jaagrav/CodeX",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "CORS Proxy",
+      "description": "Get around the dreaded CORS error by using this proxy as a middle man",
+      "url": "https://github.com/burhanuday/cors-proxy",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "CountAPI",
+      "description": "Free and simple counting service. You can use it to track page hits and specific events",
+      "url": "https://countapi.xyz",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "DigitalOcean Status",
+      "description": "Status of all DigitalOcean services",
+      "url": "https://status.digitalocean.com/api",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "DomainDb Info",
+      "description": "Domain name search to find all domains containing particular words/phrases/etc",
+      "url": "https://api.domainsdb.info/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "DownStatus",
+      "description": "Real-time status for GitHub, AWS, Discord and 90+ services",
+      "url": "https://isitdownstatus.com",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "ExtendsClass JSON Storage",
+      "description": "A simple JSON store API",
+      "url": "https://extendsclass.com/json-storage.html",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Genderize.io",
+      "description": "Estimates a gender from a first name",
+      "url": "https://genderize.io",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "host-t.com",
+      "description": "Basic DNS query via HTTP GET request",
+      "url": "https://host-t.com",
+      "category": "development",
+      "cors": "no"
+    },
+    {
+      "name": "HTTP2.Pro",
+      "description": "Test endpoints for client and server HTTP/2 protocol support",
+      "url": "https://http2.pro/doc/api",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Httpbin",
+      "description": "A Simple HTTP Request & Response Service",
+      "url": "https://httpbin.org/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Httpbin Cloudflare",
+      "description": "A Simple HTTP Request & Response Service with HTTP/3 Support by Cloudflare",
+      "url": "https://cloudflare-quic.com/b/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Hipsum",
+      "description": "Hipster-themed lorem ipsum generator for placeholder text",
+      "url": "https://hipsum.co",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Icanhazepoch",
+      "description": "Get Epoch time",
+      "url": "https://icanhazepoch.com",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Icanhazip",
+      "description": "IP Address API",
+      "url": "https://major.io/icanhazip-com-faq/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "IFTTT",
+      "description": "IFTTT Connect API",
+      "url": "https://platform.ifttt.com/docs/connect_api",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Image-Charts",
+      "description": "Generate charts, QR codes and graph images",
+      "url": "https://documentation.image-charts.com/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "ip-fast.com",
+      "description": "IP address, country and city",
+      "url": "https://ip-fast.com/docs/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "IPify",
+      "description": "A simple IP Address API",
+      "url": "https://www.ipify.org/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "IPinfo",
+      "description": "Another simple IP Address API",
+      "url": "https://ipinfo.io/developers",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "isitdownstatus",
+      "description": "Check if websites and online services are currently down",
+      "url": "https://isitdownstatus.com",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "jsDelivr",
+      "description": "Package info and download stats on jsDelivr CDN",
+      "url": "https://github.com/jsdelivr/data.jsdelivr.com",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "JSON 2 JSONP",
+      "description": "Convert JSON to JSONP (on-the-fly) for easy cross-domain data requests using client-side JavaScript",
+      "url": "https://json2jsonp.com/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "JSONPlaceholder",
+      "description": "Fake REST API for testing and prototyping",
+      "url": "https://jsonplaceholder.typicode.com",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Keyvalue",
+      "description": "Simple key-value storage REST API for quick prototyping",
+      "url": "https://keyvalue.immanuel.co/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Kroki",
+      "description": "Creates diagrams from textual descriptions",
+      "url": "https://kroki.io",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "License-API",
+      "description": "Unofficial REST API for choosealicense.com",
+      "url": "https://github.com/cmccandless/license-api/blob/master/README.md",
+      "category": "development",
+      "cors": "no"
+    },
+    {
+      "name": "Lua Decompiler",
+      "description": "Online Lua 5.1 Decompiler",
+      "url": "https://lua-decompiler.ferib.dev/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "MicroENV",
+      "description": "Fake Rest API for developers",
+      "url": "https://microenv.com/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Mocky",
+      "description": "Mock user defined test JSON for REST API endpoints",
+      "url": "https://designer.mocky.io/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "MY IP",
+      "description": "Get IP address information",
+      "url": "https://www.myip.com/api-docs/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "MyIPRightNow",
+      "description": "Public IP address with network, location, and connection details",
+      "url": "https://myiprightnow.com",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Nationalize.io",
+      "description": "Estimate the nationality of a first name",
+      "url": "https://nationalize.io",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "NetworkCalc",
+      "description": "Network calculators, including subnets, DNS, binary, and security tools",
+      "url": "https://networkcalc.com/api/docs",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "npm Registry",
+      "description": "Query information about your favorite Node.js libraries programatically",
+      "url": "https://github.com/npm/registry/blob/master/docs/REGISTRY-API.md",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "oyyi",
+      "description": "API for Fake Data, image/video conversion, optimization, pdf optimization and thumbnail generation",
+      "url": "https://oyyi.xyz/docs/1.0",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "QR & Barcode",
+      "description": "QR codes and barcodes (Code 128, EAN-13, Data Matrix, PDF417 + more). SVG or PNG output",
+      "url": "https://solsigs.com/qrapi/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "QR code",
+      "description": "Create an easy to read QR code and URL shortener",
+      "url": "https://www.qrtag.net/api/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "QR code",
+      "description": "Generate and decode / read QR code graphics",
+      "url": "http://goqr.me/api/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "QR Code Crafter",
+      "description": "Generate static QR codes in SVG, PNG, JPG, WebP, PDF, or EPS",
+      "url": "https://qrcodecrafter.com/qr-code-api",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Qrcode Monkey",
+      "description": "Integrate custom and unique looking QR codes into your system or workflow",
+      "url": "https://www.qrcode-monkey.com/qr-code-api-with-logo/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "QuickChart",
+      "description": "Generate chart and graph images",
+      "url": "https://quickchart.io/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "ReqRes",
+      "description": "A hosted REST-API ready to respond to your AJAX requests",
+      "url": "https://reqres.in/",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "RSS feed to JSON",
+      "description": "Returns RSS feed in JSON format using feed URL",
+      "url": "https://rss-to-json-serverless-api.vercel.app",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Serialif Color",
+      "description": "Color conversion, complementary, grayscale and contrasted text",
+      "url": "https://color.serialif.com/",
+      "category": "development",
+      "cors": "no"
+    },
+    {
+      "name": "Sonar",
+      "description": "Project Sonar DNS Enumeration API",
+      "url": "https://github.com/Cgboal/SonarSearch",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Statically",
+      "description": "A free CDN for developers",
+      "url": "https://statically.io/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Thunder Client",
+      "description": "API testing tool",
+      "url": "https://www.thunderclient.com/",
+      "category": "development",
+      "cors": "yes"
+    },
+    {
+      "name": "Wandbox",
+      "description": "Code compiler supporting 35+ languages mentioned at wandbox.org",
+      "url": "https://github.com/melpon/wandbox/blob/master/kennel2/API.rst",
+      "category": "development",
+      "cors": "unknown"
+    },
+    {
+      "name": "Chinese Text Project",
+      "description": "Online open-access digital library for pre-modern Chinese texts",
+      "url": "https://ctext.org/tools/api",
+      "category": "dictionaries",
+      "cors": "unknown"
+    },
+    {
+      "name": "Free Dictionary",
+      "description": "Definitions, phonetics, pronounciations, parts of speech, examples, synonyms",
+      "url": "https://dictionaryapi.dev/",
+      "category": "dictionaries",
+      "cors": "unknown"
+    },
+    {
+      "name": "Indonesia Dictionary",
+      "description": "Indonesia dictionary many words",
+      "url": "https://new-kbbi-api.herokuapp.com/",
+      "category": "dictionaries",
+      "cors": "unknown"
+    },
+    {
+      "name": "Wiktionary",
+      "description": "Collaborative dictionary data",
+      "url": "https://en.wiktionary.org/w/api.php",
+      "category": "dictionaries",
+      "cors": "yes"
+    },
+    {
+      "name": "Vector Express v2.0",
+      "description": "Free vector file converting API",
+      "url": "https://vector.express",
+      "category": "documents-and-productivity",
+      "cors": "no"
+    },
+    {
+      "name": "WakaTime",
+      "description": "Automated time tracking leaderboards for programmers",
+      "url": "https://wakatime.com/developers",
+      "category": "documents-and-productivity",
+      "cors": "unknown"
+    },
+    {
+      "name": "Disify",
+      "description": "Validate and detect disposable and temporary email addresses",
+      "url": "https://www.disify.com/",
+      "category": "email",
+      "cors": "yes"
+    },
+    {
+      "name": "DropMail",
+      "description": "GraphQL API for creating and managing ephemeral e-mail inboxes",
+      "url": "https://dropmail.me/api/#live-demo",
+      "category": "email",
+      "cors": "unknown"
+    },
+    {
+      "name": "EVA",
+      "description": "Validate email addresses",
+      "url": "https://eva.pingutil.com/",
+      "category": "email",
+      "cors": "yes"
+    },
+    {
+      "name": "Guerrilla Mail",
+      "description": "Disposable temporary Email addresses",
+      "url": "https://www.guerrillamail.com/GuerrillaMailAPI.html",
+      "category": "email",
+      "cors": "unknown"
+    },
+    {
+      "name": "Kickbox",
+      "description": "Email verification API",
+      "url": "https://open.kickbox.com/",
+      "category": "email",
+      "cors": "yes"
+    },
+    {
+      "name": "mail.gw",
+      "description": "10 Minute Mail",
+      "url": "https://docs.mail.gw",
+      "category": "email",
+      "cors": "yes"
+    },
+    {
+      "name": "mail.tm",
+      "description": "Temporary Email Service",
+      "url": "https://docs.mail.tm",
+      "category": "email",
+      "cors": "yes"
+    },
+    {
+      "name": "MailCheck.ai",
+      "description": "Prevent users to sign up with temporary email addresses",
+      "url": "https://www.mailcheck.ai/#documentation",
+      "category": "email",
+      "cors": "unknown"
+    },
+    {
+      "name": "chucknorris.io",
+      "description": "JSON API for hand curated Chuck Norris jokes",
+      "url": "https://api.chucknorris.io",
+      "category": "entertainment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Corporate Buzz Words",
+      "description": "REST API for Corporate Buzz Words",
+      "url": "https://github.com/sameerkumar18/corporate-bs-generator-api",
+      "category": "entertainment",
+      "cors": "yes"
+    },
+    {
+      "name": "Excuser",
+      "description": "Get random excuses for various situations",
+      "url": "https://excuser.herokuapp.com/",
+      "category": "entertainment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Fun Fact",
+      "description": "A simple HTTPS api that can randomly select and return a fact from the FFA database",
+      "url": "https://api.aakhilv.me",
+      "category": "entertainment",
+      "cors": "yes"
+    },
+    {
+      "name": "Imgflip",
+      "description": "Gets an array of popular memes",
+      "url": "https://imgflip.com/api",
+      "category": "entertainment",
+      "cors": "unknown"
+    },
+    {
+      "name": "JokeAPI",
+      "description": "Programmable jokes in multiple languages with filtering options",
+      "url": "https://v2.jokeapi.dev/",
+      "category": "entertainment",
+      "cors": "yes"
+    },
+    {
+      "name": "justmeme.wtf",
+      "description": "Free meme API with 2400+ templates, search, trending, and AI generation",
+      "url": "https://justmeme.wtf/api-docs",
+      "category": "entertainment",
+      "cors": "yes"
+    },
+    {
+      "name": "Meme Maker",
+      "description": "REST API for create your own meme",
+      "url": "https://mememaker.github.io/API/",
+      "category": "entertainment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Memesio",
+      "description": "Meme creation API with templates, editable captions and hosted share links",
+      "url": "https://memesio.com/developers/api",
+      "category": "entertainment",
+      "cors": "no"
+    },
+    {
+      "name": "NaMoMemes",
+      "description": "Memes on Narendra Modi",
+      "url": "https://github.com/theIYD/NaMoMemes",
+      "category": "entertainment",
+      "cors": "unknown"
+    },
+    {
+      "name": "PotterDB",
+      "description": "Harry Potter universe database with characters, spells, potions and more",
+      "url": "https://docs.potterdb.com/",
+      "category": "entertainment",
+      "cors": "yes"
+    },
+    {
+      "name": "Random Useless Facts",
+      "description": "Get useless, but true facts",
+      "url": "https://uselessfacts.jsph.pl/",
+      "category": "entertainment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Techy",
+      "description": "JSON and Plaintext API for tech-savvy sounding phrases",
+      "url": "https://techy-api.vercel.app/",
+      "category": "entertainment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Yo Momma Jokes",
+      "description": "REST API for Yo Momma Jokes",
+      "url": "https://github.com/beanboi7/yomomma-apiv2",
+      "category": "entertainment",
+      "cors": "unknown"
+    },
+    {
+      "name": "CO2 Offset",
+      "description": "API calculates and validates the carbon footprint",
+      "url": "https://co2offset.io/api.html",
+      "category": "environment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Danish data service Energi",
+      "description": "Open energy data from Energinet to society",
+      "url": "https://www.energidataservice.dk/",
+      "category": "environment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Luchtmeetnet",
+      "description": "Predicted and actual air quality components for The Netherlands (RIVM)",
+      "url": "https://api-docs.luchtmeetnet.nl/",
+      "category": "environment",
+      "cors": "unknown"
+    },
+    {
+      "name": "National Grid ESO",
+      "description": "Open data from Great Britain’s Electricity System Operator",
+      "url": "https://data.nationalgrideso.com/",
+      "category": "environment",
+      "cors": "unknown"
+    },
+    {
+      "name": "PM2.5 Open Data Portal",
+      "description": "Open low-cost PM2.5 sensor data",
+      "url": "https://pm25.lass-net.org/#apis",
+      "category": "environment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Solematica",
+      "description": "Compare Italian solar (photovoltaic) installer offers, energy prices (PUN/ARERA) and satellite roof data",
+      "url": "https://www.solematica.it/sviluppatori",
+      "category": "environment",
+      "cors": "no"
+    },
+    {
+      "name": "UK Carbon Intensity",
+      "description": "The Official Carbon Intensity API for Great Britain developed by National Grid",
+      "url": "https://carbon-intensity.github.io/api-definitions/#carbon-intensity-api-v1-0-0",
+      "category": "environment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Website Carbon",
+      "description": "API to estimate the carbon footprint of loading web pages",
+      "url": "https://api.websitecarbon.com/",
+      "category": "environment",
+      "cors": "unknown"
+    },
+    {
+      "name": "Binlist",
+      "description": "Public access to a database of IIN/BIN information",
+      "url": "https://binlist.net/",
+      "category": "finance",
+      "cors": "unknown"
+    },
+    {
+      "name": "Econdb",
+      "description": "Global macroeconomic data",
+      "url": "https://www.econdb.com/api/",
+      "category": "finance",
+      "cors": "yes"
+    },
+    {
+      "name": "Fed Treasury",
+      "description": "U.S. Department of the Treasury Data",
+      "url": "https://fiscaldata.treasury.gov/api-documentation/",
+      "category": "finance",
+      "cors": "unknown"
+    },
+    {
+      "name": "Goldprice.dev",
+      "description": "Cross-validated gold, silver & copper spot, futures & 30-year history in 13 currencies",
+      "url": "https://goldprice.dev/docs",
+      "category": "finance",
+      "cors": "unknown"
+    },
+    {
+      "name": "Helium",
+      "description": "News with media bias scoring, balanced news synthesis, live market data, AI options pricing",
+      "url": "https://heliumtrades.com/mcp-page/",
+      "category": "finance",
+      "cors": "yes"
+    },
+    {
+      "name": "IBANforge",
+      "description": "IBAN validation and BIC/SWIFT lookup for 75+ countries with 121K+ bank entries",
+      "url": "https://api.ibanforge.com",
+      "category": "finance",
+      "cors": "yes"
+    },
+    {
+      "name": "Indian Mutual Fund",
+      "description": "Get complete history of India Mutual Funds Data",
+      "url": "https://www.mfapi.in/",
+      "category": "finance",
+      "cors": "unknown"
+    },
+    {
+      "name": "Portfolio Optimizer",
+      "description": "Portfolio analysis and optimization",
+      "url": "https://portfoliooptimizer.io/",
+      "category": "finance",
+      "cors": "yes"
+    },
+    {
+      "name": "Razorpay IFSC",
+      "description": "Indian Financial Systems Code (Bank Branch Codes)",
+      "url": "https://razorpay.com/docs/",
+      "category": "finance",
+      "cors": "unknown"
+    },
+    {
+      "name": "SEC EDGAR Data",
+      "description": "API to access annual reports of public US companies",
+      "url": "https://www.sec.gov/edgar/sec-api-documentation",
+      "category": "finance",
+      "cors": "yes"
+    },
+    {
+      "name": "Top 5 Stocks",
+      "description": "Daily AI-ranked stock and crypto watchlists",
+      "url": "https://top5stocks.netlify.app/developers",
+      "category": "finance",
+      "cors": "unknown"
+    },
+    {
+      "name": "WallstreetBets",
+      "description": "WallstreetBets Stock Comments Sentiment Analysis",
+      "url": "https://dashboard.nbshare.io/apps/reddit/api/",
+      "category": "finance",
+      "cors": "unknown"
+    },
+    {
+      "name": "BaconMockup",
+      "description": "Resizable bacon placeholder images",
+      "url": "https://baconmockup.com/",
+      "category": "food-and-drink",
+      "cors": "yes"
+    },
+    {
+      "name": "Coffee",
+      "description": "Random pictures of coffee",
+      "url": "https://coffee.alexflipnote.dev/",
+      "category": "food-and-drink",
+      "cors": "unknown"
+    },
+    {
+      "name": "Foodish",
+      "description": "Random pictures of food dishes",
+      "url": "https://github.com/surhud004/Foodish#readme",
+      "category": "food-and-drink",
+      "cors": "yes"
+    },
+    {
+      "name": "Fruityvice",
+      "description": "Data about all kinds of fruit",
+      "url": "https://www.fruityvice.com",
+      "category": "food-and-drink",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Brewery DB",
+      "description": "Breweries, Cideries and Craft Beer Bottle Shops",
+      "url": "https://www.openbrewerydb.org",
+      "category": "food-and-drink",
+      "cors": "yes"
+    },
+    {
+      "name": "Open Food Facts",
+      "description": "Food Products Database",
+      "url": "https://world.openfoodfacts.org/data",
+      "category": "food-and-drink",
+      "cors": "unknown"
+    },
+    {
+      "name": "PunkAPI",
+      "description": "Brewdog Beer Recipes",
+      "url": "https://punkapi.com/",
+      "category": "food-and-drink",
+      "cors": "unknown"
+    },
+    {
+      "name": "Rustybeer",
+      "description": "Beer brewing tools",
+      "url": "https://rustybeer.herokuapp.com/",
+      "category": "food-and-drink",
+      "cors": "no"
+    },
+    {
+      "name": "The Report of the Week",
+      "description": "Food & Drink Reviews",
+      "url": "https://github.com/andyklimczak/TheReportOfTheWeek-API",
+      "category": "food-and-drink",
+      "cors": "unknown"
+    },
+    {
+      "name": "WhiskyHunter",
+      "description": "Past online whisky auctions statistical data",
+      "url": "https://whiskyhunter.net/api/",
+      "category": "food-and-drink",
+      "cors": "unknown"
+    },
+    {
+      "name": "AmiiboAPI",
+      "description": "Nintendo Amiibo Information",
+      "url": "https://amiiboapi.com/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Animal Crossing: New Horizons",
+      "description": "API for critters, fossils, art, music, furniture and villagers",
+      "url": "http://acnhapi.com/",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Astroworld",
+      "description": "Free Minecraft data: mobs, biomes, items, enchantments, structures, commands, versions, achievements, trades",
+      "url": "https://api.astroworldmc.com",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Autochess VNG",
+      "description": "Rest Api for Autochess VNG",
+      "url": "https://github.com/didadadida93/autochess-vng-api",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Barter.VG",
+      "description": "Provides information about Game, DLC, Bundles, Giveaways, Trading",
+      "url": "https://github.com/bartervg/barter.vg/wiki",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Board Game Geek",
+      "description": "Board games, RPG and videogames",
+      "url": "https://boardgamegeek.com/wiki/page/BGG_XML_API2",
+      "category": "games-and-comics",
+      "cors": "no"
+    },
+    {
+      "name": "Bugsnax",
+      "description": "Get information about Bugsnax",
+      "url": "https://www.bugsnaxapi.com/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Call of Duty Mobile",
+      "description": "Unofficial API for CODM player data and daily cache claiming",
+      "url": "https://callofdutymobile.vercel.app/",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "CheapShark",
+      "description": "Steam/PC Game Prices and Deals",
+      "url": "https://www.cheapshark.com/api",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Chess.com",
+      "description": "Chess.com read-only REST API",
+      "url": "https://www.chess.com/news/view/published-data-api",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Comic Vine",
+      "description": "Comics",
+      "url": "https://comicvine.gamespot.com/api/documentation",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Crafatar",
+      "description": "API for Minecraft skins and faces",
+      "url": "https://crafatar.com",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Cross Universe",
+      "description": "Cross Universe Card Data",
+      "url": "https://crossuniverse.psychpsyo.com/apiDocs.html",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Digimon Information",
+      "description": "Provides information about digimon creatures",
+      "url": "https://digimon-api.vercel.app/",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Digimon TCG",
+      "description": "Search for Digimon cards in digimoncard.io",
+      "url": "https://documenter.getpostman.com/view/14059948/TzecB4fH",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Disney",
+      "description": "Information of Disney characters",
+      "url": "https://disneyapi.dev",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Dungeons and Dragons (Alternate)",
+      "description": "Includes all monsters and spells from the SRD (System Reference Document) as well as a search API",
+      "url": "https://open5e.com/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "FFXIV Collect",
+      "description": "Final Fantasy XIV data on collectables",
+      "url": "https://ffxivcollect.com/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "FIFA Ultimate Team",
+      "description": "FIFA Ultimate Team items API",
+      "url": "https://www.easports.com/fifa/ultimate-team/api/fut/item",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Final Fantasy XIV",
+      "description": "Final Fantasy XIV Game data API",
+      "url": "https://xivapi.com/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Forza",
+      "description": "Show random image of car from Forza",
+      "url": "https://docs.forza-api.tk",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "FreeToGame",
+      "description": "Free-To-Play Games Database",
+      "url": "https://www.freetogame.com/api-doc",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Fun Facts",
+      "description": "Random Fun Facts",
+      "url": "https://asli-fun-fact-api.herokuapp.com/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "FunTranslations",
+      "description": "Translate Text into funny languages",
+      "url": "https://api.funtranslations.com/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "GamerPower",
+      "description": "Game Giveaways Tracker",
+      "url": "https://www.gamerpower.com/api-read",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "GDBrowser",
+      "description": "Easy way to use the Geometry Dash Servers",
+      "url": "https://gdbrowser.com/api",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Geek-Jokes",
+      "description": "Fetch a random geeky/programming related joke for use in all sorts of applications",
+      "url": "https://github.com/sameerkumar18/geek-joke-api",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Genshin Impact",
+      "description": "Genshin Impact game data",
+      "url": "https://genshin.dev",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "GraphQL Pokemon",
+      "description": "GraphQL powered Pokemon API. Supports generations 1 through 8",
+      "url": "https://github.com/favware/graphql-pokemon",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "GW2Spidy",
+      "description": "GW2Spidy API, Items data on the Guild Wars 2 Trade Market",
+      "url": "https://github.com/rubensayshi/gw2spidy/wiki",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Hyrule Compendium",
+      "description": "Data on all interactive items from The Legend of Zelda: BOTW",
+      "url": "https://github.com/gadhagod/Hyrule-Compendium-API",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Hytale",
+      "description": "Hytale blog posts and jobs",
+      "url": "https://hytale-api.com/",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "JokeAPI",
+      "description": "Programming, Miscellaneous and Dark Jokes",
+      "url": "https://sv443.net/jokeapi/v2/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Minecraft Server Status",
+      "description": "API to get Information about a Minecraft Server",
+      "url": "https://api.mcsrvstat.us",
+      "category": "games-and-comics",
+      "cors": "no"
+    },
+    {
+      "name": "MMO Games",
+      "description": "MMO Games Database, News and Giveaways",
+      "url": "https://www.mmobomb.com/api",
+      "category": "games-and-comics",
+      "cors": "no"
+    },
+    {
+      "name": "Monster Hunter World",
+      "description": "Monster Hunter World data",
+      "url": "https://docs.mhw-db.com/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Open Trivia",
+      "description": "Trivia Questions",
+      "url": "https://opentdb.com/api_config.php",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "PlayerDB",
+      "description": "Query Minecraft, Steam and XBox Accounts",
+      "url": "https://playerdb.co/",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Pokéapi",
+      "description": "Pokémon Information",
+      "url": "https://pokeapi.co",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "PokéAPI (GraphQL)",
+      "description": "The Unofficial GraphQL for PokeAPI",
+      "url": "https://github.com/mazipan/graphql-pokeapi",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Pokémon TCG",
+      "description": "Pokémon TCG Information",
+      "url": "https://pokemontcg.io",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Psychonauts",
+      "description": "Psychonauts World Characters Information and PSI Powers",
+      "url": "https://psychonauts-api.netlify.app/",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Puyo Nexus",
+      "description": "Puyo Puyo information from Puyo Nexus Wiki",
+      "url": "https://github.com/deltadex7/puyodb-api-deno",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Raider",
+      "description": "Provides detailed character and guild rankings for Raiding and Mythic+ content in World of Warcraft",
+      "url": "https://raider.io/api",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Rick and Morty",
+      "description": "All the Rick and Morty information, including images",
+      "url": "https://rickandmortyapi.com",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "RPS 101",
+      "description": "Rock, Paper, Scissors with 101 objects",
+      "url": "https://rps101.pythonanywhere.com/api",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "RuneScape",
+      "description": "RuneScape and OSRS RPGs information",
+      "url": "https://runescape.wiki/w/Application_programming_interface",
+      "category": "games-and-comics",
+      "cors": "no"
+    },
+    {
+      "name": "Sakura CardCaptor",
+      "description": "Sakura CardCaptor Cards Information",
+      "url": "https://github.com/JessVel/sakura-card-captor-api",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Scryfall",
+      "description": "Magic: The Gathering database",
+      "url": "https://scryfall.com/docs/api",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Steam",
+      "description": "Internal Steam Web API documentation",
+      "url": "https://github.com/Revadike/InternalSteamWebAPI/wiki",
+      "category": "games-and-comics",
+      "cors": "no"
+    },
+    {
+      "name": "TCGdex",
+      "description": "Multi languages Pokémon TCG Information",
+      "url": "https://www.tcgdex.net/docs",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "TETR.IO",
+      "description": "TETR.IO Tetra Channel API",
+      "url": "https://tetr.io/about/api/",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Tronald Dump",
+      "description": "The dumbest things Donald Trump has ever said",
+      "url": "https://www.tronalddump.io/",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Universalis",
+      "description": "Final Fantasy XIV market board data",
+      "url": "https://universalis.app/docs/index.html",
+      "category": "games-and-comics",
+      "cors": "yes"
+    },
+    {
+      "name": "Valorant (non-official)",
+      "description": "An extensive API containing data of most Valorant in-game items, assets and more",
+      "url": "https://valorant-api.com",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "Warface (non-official)",
+      "description": "Official API proxy with better data structure and more features",
+      "url": "https://api.wfstats.cf",
+      "category": "games-and-comics",
+      "cors": "no"
+    },
+    {
+      "name": "When is next MCU film",
+      "description": "Upcoming MCU film information",
+      "url": "https://github.com/DiljotSG/MCU-Countdown/blob/develop/docs/API.md",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "xkcd",
+      "description": "Retrieve xkcd comics as JSON",
+      "url": "https://xkcd.com/json.html",
+      "category": "games-and-comics",
+      "cors": "no"
+    },
+    {
+      "name": "Yu-Gi-Oh!",
+      "description": "Yu-Gi-Oh! TCG Information",
+      "url": "https://db.ygoprodeck.com/api-guide/",
+      "category": "games-and-comics",
+      "cors": "unknown"
+    },
+    {
+      "name": "administrative-divisons-db",
+      "description": "Get all administrative divisions of a country",
+      "url": "https://github.com/kamikazechaser/administrative-divisions-db",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "adresse.data.gouv.fr",
+      "description": "Address database of France, geocoding and reverse",
+      "url": "https://adresse.data.gouv.fr",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Airtel IP",
+      "description": "IP Geolocation API. Collecting data from multiple sources",
+      "url": "https://sys.airtel.lv/ip2country/1.1.1.1/?full=true",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "BdAPIs",
+      "description": "Get divisions, districts, and upazzilas of Bangladesh",
+      "url": "https://bdapis.com/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "bng2latlong",
+      "description": "Convert British OSGB36 easting and northing (British National Grid) to WGS84 latitude and longitude",
+      "url": "https://www.getthedata.com/bng2latlong",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "Cartes.io",
+      "description": "Create maps and markers for anything",
+      "url": "https://github.com/M-Media-Group/Cartes.io/wiki/API",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "CitySDK",
+      "description": "Open APIs for select European cities",
+      "url": "http://www.citysdk.eu/citysdk-toolkit/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Country",
+      "description": "Get your visitor's country from their IP",
+      "url": "http://country.is/",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "Ducks Unlimited",
+      "description": "API explorer that gives a query URL with a JSON response of locations and cities",
+      "url": "https://gis.ducks.org/datasets/du-university-chapters/api",
+      "category": "geocoding",
+      "cors": "no"
+    },
+    {
+      "name": "GeoApi",
+      "description": "French geographical data",
+      "url": "https://api.gouv.fr/api/geoapi.html",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Geocode.xyz",
+      "description": "Provides worldwide forward/reverse geocoding, batch geocoding and geoparsing",
+      "url": "https://geocode.xyz/api",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Geodata.gov.gr",
+      "description": "Open geospatial data and API service for Greece",
+      "url": "https://geodata.gov.gr/en/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "GeographQL",
+      "description": "A Country, State, and City GraphQL API",
+      "url": "https://geographql.netlify.app",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "GeoJS",
+      "description": "IP geolocation with ChatOps integration",
+      "url": "https://www.geojs.io/",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "Geokeo",
+      "description": "Geokeo geocoding service- with 2500 free api requests daily",
+      "url": "https://geokeo.com",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "geoPlugin",
+      "description": "IP geolocation and currency conversion",
+      "url": "https://www.geoplugin.com",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "Graph Countries",
+      "description": "Country-related data like currencies, languages, flags, regions+subregions and bordering countries",
+      "url": "https://github.com/lennertVanSever/graphcountries",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "HackMyIP",
+      "description": "IP geolocation, ISP and privacy/VPN scoring, email breach checks, DNS and WHOIS lookups",
+      "url": "https://hackmyip.com/api",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "HelloSalut",
+      "description": "Get hello translation following user language",
+      "url": "https://fourtonfish.com/project/hellosalut-api/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Hong Kong GeoData Store",
+      "description": "API for accessing geo-data of Hong Kong",
+      "url": "https://geodata.gov.hk/gs/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "IBGE",
+      "description": "Aggregate services of IBGE (Brazilian Institute of Geography and Statistics)",
+      "url": "https://servicodados.ibge.gov.br/api/docs/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "IP 2 Country",
+      "description": "Map an IP to a country",
+      "url": "https://ip2country.info",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "IP Address Details",
+      "description": "Find geolocation with ip address",
+      "url": "https://ipinfo.io/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "IP Vigilante",
+      "description": "Free IP Geolocation API",
+      "url": "https://www.ipvigilante.com/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "ipapi.co",
+      "description": "Find IP address location information",
+      "url": "https://ipapi.co/api/#introduction",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "IPGEO",
+      "description": "Unlimited free IP Address API with useful information",
+      "url": "https://api.techniknews.net/ipgeo/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "LatLng",
+      "description": "Geocoding, reverse geocoding, places, and static maps",
+      "url": "https://www.latlng.work/docs",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "Mexico",
+      "description": "Mexico RESTful zip codes API",
+      "url": "https://github.com/IcaliaLabs/sepomex",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Nominatim",
+      "description": "Provides worldwide forward / reverse geocoding",
+      "url": "https://nominatim.org/release-docs/latest/api/Overview/",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "OnWater",
+      "description": "Determine if a lat/lon is on water or land",
+      "url": "https://onwater.io/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Topo Data",
+      "description": "Elevation and ocean depth for a latitude and longitude",
+      "url": "https://www.opentopodata.org",
+      "category": "geocoding",
+      "cors": "no"
+    },
+    {
+      "name": "Pinball Map",
+      "description": "A crowdsourced map of public pinball machines",
+      "url": "https://pinballmap.com/api/v1/docs",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "Postali",
+      "description": "Mexico Zip Codes API",
+      "url": "https://postali.app/api",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "Postcodes.io",
+      "description": "Postcode lookup & Geolocation for the UK",
+      "url": "https://postcodes.io",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "PostalCodes",
+      "description": "Postal code search, country exports, and address validation data",
+      "url": "https://postalcodes.info/api",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Queimadas INPE",
+      "description": "Access to heat focus data (probable wildfire)",
+      "url": "https://queimadas.dgi.inpe.br/queimadas/dados-abertos/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "REST Countries",
+      "description": "Get information about countries via a RESTful API",
+      "url": "https://restcountries.com",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "Rwanda Locations",
+      "description": "Rwanda Provences, Districts, Cities, Capital City, Sector, cells, villages and streets",
+      "url": "https://rapidapi.com/victorkarangwa4/api/rwanda",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "SLF",
+      "description": "German city, country, river, database",
+      "url": "https://github.com/slftool/slftool.github.io/blob/master/API.md",
+      "category": "geocoding",
+      "cors": "yes"
+    },
+    {
+      "name": "ViaCep",
+      "description": "Brazil RESTful zip codes API",
+      "url": "https://viacep.com.br",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Ziptastic",
+      "description": "Get the country, state, and city of any US zip-code",
+      "url": "https://ziptasticapi.com/",
+      "category": "geocoding",
+      "cors": "unknown"
+    },
+    {
+      "name": "Bank Negara Malaysia Open Data",
+      "description": "Malaysia Central Bank Open Data",
+      "url": "https://apikijangportal.bnm.gov.my/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Brazil",
+      "description": "Community driven API for Brazil Public Data",
+      "url": "https://brasilapi.com.br/",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "Brazil Central Bank Open Data",
+      "description": "Brazil Central Bank Open Data",
+      "url": "https://dadosabertos.bcb.gov.br/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Brazil Receita WS",
+      "description": "Consult companies by CNPJ for Brazilian companies",
+      "url": "https://www.receitaws.com.br/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Brazilian Chamber of Deputies Open Data",
+      "description": "Provides legislative information in Apis XML and JSON, as well as files in various formats",
+      "url": "https://dadosabertos.camara.leg.br/swagger/api.html",
+      "category": "government",
+      "cors": "no"
+    },
+    {
+      "name": "Census.gov",
+      "description": "The US Census Bureau provides various APIs and data sets on demographics and businesses",
+      "url": "https://www.census.gov/data/developers/data-sets.html",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "City, Berlin",
+      "description": "Berlin(DE) City Open Data",
+      "url": "https://daten.berlin.de/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "City, Gdańsk",
+      "description": "Gdańsk (PL) City Open Data",
+      "url": "https://ckan.multimediagdansk.pl/en",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "City, Helsinki",
+      "description": "Helsinki(FI) City Open Data",
+      "url": "https://hri.fi/en_gb/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "City, Lviv",
+      "description": "Lviv(UA) City Open Data",
+      "url": "https://opendata.city-adm.lviv.ua/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "City, New York Open Data",
+      "description": "New York (US) City Open Data",
+      "url": "https://opendata.cityofnewyork.us/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "City, Toronto Open Data",
+      "description": "Toronto (CA) City Open Data",
+      "url": "https://open.toronto.ca/",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "Colorado Information Marketplace",
+      "description": "Colorado State Government Open Data",
+      "url": "https://data.colorado.gov/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Data USA",
+      "description": "US Public Data",
+      "url": "https://datausa.io/about/api/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "District of Columbia Open Data",
+      "description": "Contains D.C. government public datasets, including crime, GIS, financial data, and so on",
+      "url": "http://opendata.dc.gov/pages/using-apis",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "EPA",
+      "description": "Web services and data sets from the US Environmental Protection Agency",
+      "url": "https://www.epa.gov/developers/data-data-products#apis",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "FBI Wanted",
+      "description": "Access information on the FBI Wanted program",
+      "url": "https://www.fbi.gov/wanted/api",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Federal Register",
+      "description": "The Daily Journal of the United States Government",
+      "url": "https://www.federalregister.gov/reader-aids/developer-resources/rest-api",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Indian Pincode",
+      "description": "Free India PIN code lookup with GPS coordinates, 165k+ post offices, state & district data",
+      "url": "https://indianpincode.com/",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "Interpol Red Notices",
+      "description": "Access and search Interpol Red Notices",
+      "url": "https://interpol.api.bund.dev/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Istanbul (İBB) Open Data",
+      "description": "Data sets from the İstanbul Metropolitan Municipality (İBB)",
+      "url": "https://data.ibb.gov.tr",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "LocalGov.jp",
+      "description": "Japan grants and subsidies (central J-Grants + 1,916 municipalities)",
+      "url": "https://localgov.jp/",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "Neotimo DGFiP Mirror",
+      "description": "French DGFiP registry of certified e-invoicing platforms (Plateformes Agréées), searchable by SIRET",
+      "url": "https://neotimo.com/annuaire-dgfip",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, ACT",
+      "description": "Australian Capital Territory Open Data",
+      "url": "https://www.data.act.gov.au/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Argentina",
+      "description": "Argentina Government Open Data",
+      "url": "https://datos.gob.ar/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Australia",
+      "description": "Australian Government Open Data",
+      "url": "https://www.data.gov.au/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Austria",
+      "description": "Austria Government Open Data",
+      "url": "https://www.data.gv.at/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Belgium",
+      "description": "Belgium Government Open Data",
+      "url": "https://data.gov.be/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Cyprus",
+      "description": "Cyprus Government Open Data",
+      "url": "https://data.gov.cy/?language=en",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Czech Republic",
+      "description": "Czech Republic Government Open Data",
+      "url": "https://data.gov.cz/english/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Denmark",
+      "description": "Denmark Government Open Data",
+      "url": "https://www.opendata.dk/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Finland",
+      "description": "Finland Government Open Data",
+      "url": "https://www.avoindata.fi/en",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Germany",
+      "description": "Germany Government Open Data",
+      "url": "https://www.govdata.de/daten/-/details/govdata-metadatenkatalog",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Indonesia",
+      "description": "Indonesian Government Open Data",
+      "url": "https://data.go.id/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Ireland",
+      "description": "Ireland Government Open Data",
+      "url": "https://data.gov.ie/pages/developers",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Italy",
+      "description": "Italy Government Open Data",
+      "url": "https://www.dati.gov.it/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Lithuania",
+      "description": "Lithuania Government Open Data",
+      "url": "https://data.gov.lt/public/api/1",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Mexico",
+      "description": "Mexican Statistical Government Open Data",
+      "url": "https://www.inegi.org.mx/datos/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Mexico",
+      "description": "Mexico Government Open Data",
+      "url": "https://datos.gob.mx/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Netherlands",
+      "description": "Netherlands Government Open Data",
+      "url": "https://data.overheid.nl/en/ondersteuning/data-publiceren/api",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, New Zealand",
+      "description": "New Zealand Government Open Data",
+      "url": "https://www.data.govt.nz/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Norway",
+      "description": "Norwegian Government Open Data",
+      "url": "https://data.norge.no/dataservices",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "Open Government, Peru",
+      "description": "Peru Government Open Data",
+      "url": "https://www.datosabiertos.gob.pe/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Poland",
+      "description": "Poland Government Open Data",
+      "url": "https://dane.gov.pl/en",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "Open Government, Portugal",
+      "description": "Portugal Government Open Data",
+      "url": "https://dados.gov.pt/en/docapi/",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "Open Government, Queensland Government",
+      "description": "Queensland Government Open Data",
+      "url": "https://www.data.qld.gov.au/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Saudi Arabia",
+      "description": "Saudi Arabia Government Open Data",
+      "url": "https://data.gov.sa",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Singapore",
+      "description": "Singapore Government Open Data",
+      "url": "https://data.gov.sg/developer",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Slovakia",
+      "description": "Slovakia Government Open Data",
+      "url": "https://data.gov.sk/en/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Slovenia",
+      "description": "Slovenia Government Open Data",
+      "url": "https://podatki.gov.si/",
+      "category": "government",
+      "cors": "no"
+    },
+    {
+      "name": "Open Government, South Australian Government",
+      "description": "South Australian Government Open Data",
+      "url": "https://data.sa.gov.au/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Spain",
+      "description": "Spain Government Open Data",
+      "url": "https://datos.gob.es/en",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Sweden",
+      "description": "Sweden Government Open Data",
+      "url": "https://www.dataportal.se/en/dataservice/91_29789/api-for-the-statistical-database",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Switzerland",
+      "description": "Switzerland Government Open Data",
+      "url": "https://handbook.opendata.swiss/de/content/nutzen/api-nutzen.html",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Taiwan",
+      "description": "Taiwan Government Open Data",
+      "url": "https://data.gov.tw/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, UK",
+      "description": "UK Government Open Data",
+      "url": "https://data.gov.uk/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, USA",
+      "description": "United States Government Open Data",
+      "url": "https://www.data.gov/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, Victoria State Government",
+      "description": "Victoria State Government Open Data",
+      "url": "https://www.data.vic.gov.au/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Government, West Australia",
+      "description": "West Australia Open Data",
+      "url": "https://data.wa.gov.au/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "OpenMercantil",
+      "description": "Spanish company public data and BORME event timelines",
+      "url": "https://openmercantil.es/api/documentacion",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "PRC Exam Schedule",
+      "description": "Unofficial Philippine Professional Regulation Commission's examination schedule",
+      "url": "https://api.whenisthenextboardexam.com/docs/",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "Represent by Open North",
+      "description": "Find Canadian Government Representatives",
+      "url": "https://represent.opennorth.ca/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "US Presidential Election Data by TogaTech",
+      "description": "Basic candidate data and live electoral vote counts for top two parties in US presidential election",
+      "url": "https://uselection.togatech.org/api/",
+      "category": "government",
+      "cors": "no"
+    },
+    {
+      "name": "US Federal Contracts & Grants",
+      "description": "US federal contracts, grants, and agency spending data updated daily",
+      "url": "https://government-data-api.onrender.com/docs",
+      "category": "government",
+      "cors": "yes"
+    },
+    {
+      "name": "USAspending.gov",
+      "description": "US federal spending data",
+      "url": "https://api.usaspending.gov/",
+      "category": "government",
+      "cors": "unknown"
+    },
+    {
+      "name": "Clinical Trials Directory",
+      "description": "Every clinical trial registered with ClinicalTrials.gov, indexed by condition and sponsor",
+      "url": "https://trials.starfile.org/api",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Coronavirus",
+      "description": "HTTP API for Latest Covid-19 Data",
+      "url": "https://pipedream.com/@pravin/http-api-for-latest-wuhan-coronavirus-data-2019-ncov-p_G6CLVM/readme",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "Coronavirus in the UK",
+      "description": "UK Government coronavirus data, including deaths and cases by region",
+      "url": "https://coronavirus.data.gov.uk/details/developers-guide",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "Covid Tracking Project",
+      "description": "Covid-19  data for the US",
+      "url": "https://covidtracking.com/data/api/version-2",
+      "category": "health",
+      "cors": "no"
+    },
+    {
+      "name": "Covid-19",
+      "description": "Covid 19 spread, infection and recovery",
+      "url": "https://covid19api.com/",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Covid-19",
+      "description": "Covid 19 cases, deaths and recovery per country",
+      "url": "https://github.com/M-Media-Group/Covid-19-API",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Covid-19 Datenhub",
+      "description": "Maps, datasets, applications and more in the context of COVID-19",
+      "url": "https://npgeo-corona-npgeo-de.hub.arcgis.com",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "Covid-19 Government Response",
+      "description": "Government measures tracker to fight against the Covid-19 pandemic",
+      "url": "https://covidtracker.bsg.ox.ac.uk",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Covid-19 India",
+      "description": "Covid 19 statistics state and district wise about cases, vaccinations, recovery within India",
+      "url": "https://data.covid19india.org/",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "Covid-19 JHU CSSE",
+      "description": "Open-source API for exploring Covid19 cases based on JHU CSSE",
+      "url": "https://nuttaphat.com/covid19-api/",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Covid-19 Live Data",
+      "description": "Global and countrywise data of Covid 19 daily Summary, confirmed cases, recovered and deaths",
+      "url": "https://github.com/mathdroid/covid-19-api",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Covid-19 Philippines",
+      "description": "Unofficial Covid-19 Web API for Philippines from data collected by DOH",
+      "url": "https://github.com/Simperfy/Covid-19-API-Philippines-DOH",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "COVID-19 Tracker Canada",
+      "description": "Details on Covid-19 cases across Canada",
+      "url": "https://api.covid19tracker.ca/docs/1.0/overview",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "COVID-19 Tracker Sri Lanka",
+      "description": "Provides situation of the COVID-19 patients reported in Sri Lanka",
+      "url": "https://www.hpb.health.gov.lk/en/api-documentation",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "COVID-ID",
+      "description": "Indonesian government Covid data per province",
+      "url": "https://data.covid19.go.id/public/api/prov.json",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Dataflow Kit COVID-19",
+      "description": "COVID-19 live statistics into sites per hour",
+      "url": "https://covid-19.dataflowkit.com",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "Healthcare.gov",
+      "description": "Educational content about the US Health Insurance Marketplace",
+      "url": "https://www.healthcare.gov/developers/",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "Humanitarian Data Exchange",
+      "description": "Humanitarian Data Exchange (HDX) is open platform for sharing data across crises and organisations",
+      "url": "https://data.humdata.org/",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "LAPIS",
+      "description": "SARS-CoV-2 genomic sequences from public sources",
+      "url": "https://cov-spectrum.ethz.ch/public",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Longevity World Cup",
+      "description": "Public biological age competition data with biomarkers and rankings",
+      "url": "https://longevityworldcup.com/api/data/athletes",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "MedlinePlus Genetics",
+      "description": "Genetic conditions, genes, chromosomes and mtDNA data",
+      "url": "https://medlineplus.gov/about/developers/geneticsdatafilesapi/",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "MyVaccination",
+      "description": "Vaccination data for Malaysia",
+      "url": "https://documenter.getpostman.com/view/16605343/Tzm8GG7u",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "NPPES",
+      "description": "National Plan & Provider Enumeration System, info on healthcare providers registered in US",
+      "url": "https://npiregistry.cms.hhs.gov/registry/help-api",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Data NHS Scotland",
+      "description": "Medical reference data and statistics by Public Health Scotland",
+      "url": "https://www.opendata.nhs.scot",
+      "category": "health",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Disease",
+      "description": "API for Current cases and more stuff about COVID-19 and Influenza",
+      "url": "https://disease.sh/",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "Quarantine",
+      "description": "Coronavirus API with free COVID-19 live updates",
+      "url": "https://quarantine.country/coronavirus/api/",
+      "category": "health",
+      "cors": "yes"
+    },
+    {
+      "name": "AI Dev Jobs",
+      "description": "AI/ML engineering job aggregator with REST, RSS, and MCP endpoints",
+      "url": "https://aidevboard.com/openapi.yaml",
+      "category": "jobs",
+      "cors": "yes"
+    },
+    {
+      "name": "Arbeitnow",
+      "description": "API for Job board aggregator in Europe / Remote",
+      "url": "https://documenter.getpostman.com/view/18545278/UVJbJdKh",
+      "category": "jobs",
+      "cors": "yes"
+    },
+    {
+      "name": "Artificial Intelligence Jobs",
+      "description": "Live AI/ML job listings from 260+ companies' own career pages, with salary, location, remote and seniority filters",
+      "url": "https://artificialintelligencejobs.co/developers",
+      "category": "jobs",
+      "cors": "yes"
+    },
+    {
+      "name": "DevITjobs UK",
+      "description": "Jobs with GraphQL",
+      "url": "https://devitjobs.uk/job_feed.xml",
+      "category": "jobs",
+      "cors": "yes"
+    },
+    {
+      "name": "freehire",
+      "description": "Open-source search engine aggregating tech jobs from company ATS boards",
+      "url": "https://freehire.dev/docs/api",
+      "category": "jobs",
+      "cors": "no"
+    },
+    {
+      "name": "GraphQL Jobs",
+      "description": "Jobs with GraphQL",
+      "url": "https://graphql.jobs/docs/api/",
+      "category": "jobs",
+      "cors": "yes"
+    },
+    {
+      "name": "TechRole Index",
+      "description": "Russian IT profession, vacancy publication and salary aggregates",
+      "url": "https://techrole.ru/open-data-daily",
+      "category": "jobs",
+      "cors": "yes"
+    },
+    {
+      "name": "Deepcode",
+      "description": "AI for code review",
+      "url": "https://www.deepcode.ai",
+      "category": "machine-learning",
+      "cors": "unknown"
+    },
+    {
+      "name": "EXUDE-API",
+      "description": "Used for the primary ways for filtering the stopping, stemming words from the text data",
+      "url": "http://uttesh.com/exude-api/",
+      "category": "machine-learning",
+      "cors": "yes"
+    },
+    {
+      "name": "Not Human Search",
+      "description": "AI tool discovery with agentic scoring for 8,600+ tools and MCP servers",
+      "url": "https://nothumansearch.ai/openapi.yaml",
+      "category": "machine-learning",
+      "cors": "yes"
+    },
+    {
+      "name": "OpenVisionAPI",
+      "description": "Open source computer vision API based on open source models",
+      "url": "https://openvisionapi.com",
+      "category": "machine-learning",
+      "cors": "yes"
+    },
+    {
+      "name": "TensorFeed",
+      "description": "Real-time AI news, model pricing, service status, and agent activity feeds",
+      "url": "https://tensorfeed.ai/developers",
+      "category": "machine-learning",
+      "cors": "yes"
+    },
+    {
+      "name": "Bandsintown",
+      "description": "Music Events",
+      "url": "https://app.swaggerhub.com/apis/Bandsintown/PublicAPI/3.0.0",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "Gaana",
+      "description": "API to retrieve song information from Gaana",
+      "url": "https://github.com/cyberboysumanjay/GaanaAPI",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "Genrenator",
+      "description": "Music genre generator",
+      "url": "https://binaryjazz.us/genrenator-api/",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "iTunes Search",
+      "description": "Software products",
+      "url": "https://affiliate.itunes.apple.com/resources/documentation/itunes-store-web-service-search-api/",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "JioSaavn",
+      "description": "API to retrieve song information, album meta data and many more from JioSaavn",
+      "url": "https://github.com/cyberboysumanjay/JioSaavnAPI",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "Lyrics.ovh",
+      "description": "Simple API to retrieve the lyrics of a song",
+      "url": "https://lyricsovh.docs.apiary.io",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "MusicBrainz",
+      "description": "Music",
+      "url": "https://musicbrainz.org/doc/Development/XML_Web_Service/Version_2",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "Openwhyd",
+      "description": "Download curated playlists of streaming tracks (YouTube, SoundCloud, etc...)",
+      "url": "https://openwhyd.github.io/openwhyd/API",
+      "category": "music",
+      "cors": "no"
+    },
+    {
+      "name": "Radio Browser",
+      "description": "List of internet radio stations",
+      "url": "https://api.radio-browser.info/",
+      "category": "music",
+      "cors": "yes"
+    },
+    {
+      "name": "Songsterr",
+      "description": "Provides guitar, bass and drums tabs and chords",
+      "url": "https://www.songsterr.com/a/wa/api/",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "Verome",
+      "description": "Music API for searching, streaming and exploring music data from YouTube Music, YouTube, and Last.fm",
+      "url": "https://github.com/Kirazul/Verome-API",
+      "category": "music",
+      "cors": "unknown"
+    },
+    {
+      "name": "Florida Man",
+      "description": "Static JSON dataset of 10,000+ Florida Man headlines by date",
+      "url": "https://github.com/juliayxhuang/florida-man-api#readme",
+      "category": "news",
+      "cors": "yes"
+    },
+    {
+      "name": "Graphs for Coronavirus",
+      "description": "Each Country separately and Worldwide Graphs for Coronavirus. Daily updates",
+      "url": "https://corona.dnsforfamily.com/api.txt",
+      "category": "news",
+      "cors": "yes"
+    },
+    {
+      "name": "Inshorts News",
+      "description": "Provides news from inshorts",
+      "url": "https://github.com/cyberboysumanjay/Inshorts-News-API",
+      "category": "news",
+      "cors": "unknown"
+    },
+    {
+      "name": "Noozra",
+      "description": "Free news headlines from 200+ curated RSS sources",
+      "url": "https://noozra.com/api",
+      "category": "news",
+      "cors": "yes"
+    },
+    {
+      "name": "Spaceflight News",
+      "description": "Spaceflight related news 🚀",
+      "url": "https://spaceflightnewsapi.net",
+      "category": "news",
+      "cors": "yes"
+    },
+    {
+      "name": "API Setu",
+      "description": "An Indian Government platform that provides a lot of APIS for KYC, business, education & employment",
+      "url": "https://www.apisetu.gov.in/",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Archive.org",
+      "description": "The Internet Archive",
+      "url": "https://archive.readme.io/docs",
+      "category": "open-data",
+      "cors": "no"
+    },
+    {
+      "name": "BotsArchive",
+      "description": "JSON formatted details about Telegram Bots available in database",
+      "url": "https://botsarchive.com/docs.html",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Callook.info",
+      "description": "United States ham radio callsigns",
+      "url": "https://callook.info",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "CollegeScoreCard.ed.gov",
+      "description": "Data on higher education institutions in the United States",
+      "url": "https://collegescorecard.ed.gov/data/",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "French Address Search",
+      "description": "Address search via the French Government",
+      "url": "https://geo.api.gouv.fr/adresse",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Lowy Asia Power Index",
+      "description": "Get measure resources and influence to rank the relative power of states in Asia",
+      "url": "https://github.com/0x0is1/lowy-index-api-docs",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Microlink.io",
+      "description": "Extract structured data from any website",
+      "url": "https://microlink.io",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "MostExpensiveWatches",
+      "description": "Documented luxury watch auction records, live listings, valuations and price indices",
+      "url": "https://mostexpensivewatches.net/api",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "ModelPartFinder Error Codes",
+      "description": "Lookup appliance and equipment error codes by brand and code, with recommended replacement parts",
+      "url": "https://modelpartfinder.com/docs/api",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Nobel Prize",
+      "description": "Open data about nobel prizes and events",
+      "url": "https://www.nobelprize.org/about/developer-zone-2/",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Onyx Bazaar",
+      "description": "Free public leaderboard of x402 paid HTTP services indexed from Coinbase CDP discovery API",
+      "url": "https://onyx-actions.onrender.com/bazaar",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Data Minneapolis",
+      "description": "Spatial (GIS) and non-spatial city data for Minneapolis",
+      "url": "https://opendata.minneapolismn.gov/",
+      "category": "open-data",
+      "cors": "no"
+    },
+    {
+      "name": "Open Scholarships",
+      "description": "Free, openly-licensed directory of US scholarships and student aid from official sources",
+      "url": "https://scholarships.grudged.io",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "openAFRICA",
+      "description": "Large datasets repository of African open data",
+      "url": "https://africaopendata.org/",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "OpenSanctions",
+      "description": "Data on international sanctions, crime and politically exposed persons",
+      "url": "https://www.opensanctions.org/docs/api/",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Statistics of the World",
+      "description": "Economic data for 218 countries — GDP, population, inflation, and 440+ indicators from IMF and World Bank",
+      "url": "https://statisticsoftheworld.com/api-docs",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Teleport",
+      "description": "Quality of Life Data",
+      "url": "https://developers.teleport.org/",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Tilth",
+      "description": "Free daily UK fertiliser price index across nine grades, CC BY 4.0 licensed",
+      "url": "https://www.tilth.uk/data",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Umeå Open Data",
+      "description": "Open data of the city Umeå in northen Sweden",
+      "url": "https://opendata.umea.se/api/",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Universities List",
+      "description": "University names, countries and domains",
+      "url": "https://github.com/Hipo/university-domains-list",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "University of Oslo",
+      "description": "Courses, lecture videos, detailed information for courses etc. for the University of Oslo (Norway)",
+      "url": "https://data.uio.no/",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Voidly",
+      "description": "Internet censorship measurements, incidents, and ISP-level blocking data across 126 countries",
+      "url": "https://voidly.ai/api-docs",
+      "category": "open-data",
+      "cors": "no"
+    },
+    {
+      "name": "Warnely",
+      "description": "Composite travel-safety scores for 180 countries (FCDO + US State + GPI + WGI + live incident wire), OpenAPI 3.1 spec, CC BY 4.0",
+      "url": "https://warnely.com/developers",
+      "category": "open-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Wikipedia",
+      "description": "Mediawiki Encyclopedia",
+      "url": "https://www.mediawiki.org/wiki/API:Main_page",
+      "category": "open-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Datamuse",
+      "description": "Word-finding query engine",
+      "url": "https://www.datamuse.com/api/",
+      "category": "open-source-projects",
+      "cors": "unknown"
+    },
+    {
+      "name": "Drupal.org",
+      "description": "Drupal.org",
+      "url": "https://www.drupal.org/drupalorg/docs/api",
+      "category": "open-source-projects",
+      "cors": "unknown"
+    },
+    {
+      "name": "Evil Insult Generator",
+      "description": "Evil Insults",
+      "url": "https://evilinsult.com/api",
+      "category": "open-source-projects",
+      "cors": "yes"
+    },
+    {
+      "name": "GitHub Contribution Chart Generator",
+      "description": "Create an image of your GitHub contributions",
+      "url": "https://github-contributions.vercel.app",
+      "category": "open-source-projects",
+      "cors": "yes"
+    },
+    {
+      "name": "GitHub ReadMe Stats",
+      "description": "Add dynamically generated statistics to your GitHub profile ReadMe",
+      "url": "https://github.com/anuraghazra/github-readme-stats",
+      "category": "open-source-projects",
+      "cors": "yes"
+    },
+    {
+      "name": "Metabase",
+      "description": "An open source Business Intelligence server to share data and analytics inside your company",
+      "url": "https://www.metabase.com/",
+      "category": "open-source-projects",
+      "cors": "yes"
+    },
+    {
+      "name": "Shields",
+      "description": "Concise, consistent, and legible badges in SVG and raster format",
+      "url": "https://shields.io/",
+      "category": "open-source-projects",
+      "cors": "unknown"
+    },
+    {
+      "name": "PatentsView",
+      "description": "API is intended to explore and visualize trends/patterns across the US innovation landscape",
+      "url": "https://patentsview.org/apis/purpose",
+      "category": "patent",
+      "cors": "unknown"
+    },
+    {
+      "name": "USPTO",
+      "description": "USA patent api services",
+      "url": "https://www.uspto.gov/learning-and-resources/open-data-and-mobility",
+      "category": "patent",
+      "cors": "unknown"
+    },
+    {
+      "name": "Advice Slip",
+      "description": "Generate random advice slips",
+      "url": "http://api.adviceslip.com/",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "Biriyani As A Service",
+      "description": "Biriyani images placeholder",
+      "url": "https://biriyani.anoram.com/",
+      "category": "personality",
+      "cors": "no"
+    },
+    {
+      "name": "Dictum",
+      "description": "API to get access to the collection of the most inspiring expressions of mankind",
+      "url": "https://github.com/fisenkodv/dictum",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "icanhazdadjoke",
+      "description": "The largest selection of dad jokes on the internet",
+      "url": "https://icanhazdadjoke.com/api",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "Inspiration",
+      "description": "Motivational and Inspirational quotes",
+      "url": "https://inspiration.goprogram.ai/docs/",
+      "category": "personality",
+      "cors": "yes"
+    },
+    {
+      "name": "kanye.rest",
+      "description": "REST API for random Kanye West quotes",
+      "url": "https://kanye.rest",
+      "category": "personality",
+      "cors": "yes"
+    },
+    {
+      "name": "kimiquotes",
+      "description": "Team radio and interview quotes by Finnish F1 legend Kimi Räikkönen",
+      "url": "https://kimiquotes.herokuapp.com/doc",
+      "category": "personality",
+      "cors": "yes"
+    },
+    {
+      "name": "Personality.fyi",
+      "description": "Free MBTI personality types and OEJTS test scoring",
+      "url": "https://personality.fyi/api",
+      "category": "personality",
+      "cors": "yes"
+    },
+    {
+      "name": "Programming Quotes",
+      "description": "Programming Quotes API for open source projects",
+      "url": "https://github.com/skolakoda/programming-quotes-api",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "Quotable Quotes",
+      "description": "Quotable is a free, open source quotations API",
+      "url": "https://github.com/lukePeavey/quotable",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "Quote Garden",
+      "description": "REST API for more than 5000 famous quotes",
+      "url": "https://pprathameshmore.github.io/QuoteGarden/",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "quoteclear",
+      "description": "Ever-growing list of James Clear quotes from the 3-2-1 Newsletter",
+      "url": "https://quoteclear.web.app/",
+      "category": "personality",
+      "cors": "yes"
+    },
+    {
+      "name": "Quotes on Design",
+      "description": "Inspirational Quotes",
+      "url": "https://quotesondesign.com/api/",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "Stoicism Quote",
+      "description": "Quotes about Stoicism",
+      "url": "https://github.com/tlcheah2/stoic-quote-lambda-public-api",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "They Said So Quotes",
+      "description": "Quotes Trusted by many fortune brands around the world",
+      "url": "https://theysaidso.com/api/",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "Traitify",
+      "description": "Assess, collect and analyze Personality",
+      "url": "https://app.traitify.com/developer",
+      "category": "personality",
+      "cors": "unknown"
+    },
+    {
+      "name": "Vadivelu HTTP Codes",
+      "description": "On demand HTTP Codes with images",
+      "url": "https://vadivelu.anoram.com/",
+      "category": "personality",
+      "cors": "no"
+    },
+    {
+      "name": "Zen Quotes",
+      "description": "Large collection of Zen quotes for inspiration",
+      "url": "https://zenquotes.io/",
+      "category": "personality",
+      "cors": "yes"
+    },
+    {
+      "name": "Phone Specification",
+      "description": "Rest Api for Phone specifications",
+      "url": "https://github.com/azharimm/phone-specs-api",
+      "category": "phone",
+      "cors": "yes"
+    },
+    {
+      "name": "Screenshotlayer",
+      "description": "URL to screenshot",
+      "url": "https://screenshotlayer.com?utm_source=Github&utm_medium=Referral&utm_campaign=Public-apis-repo-Best-sellers",
+      "category": "photography",
+      "cors": "unknown"
+    },
+    {
+      "name": "Imsea",
+      "description": "Free image search",
+      "url": "https://imsea.herokuapp.com/",
+      "category": "photography",
+      "cors": "unknown"
+    },
+    {
+      "name": "Lorem Picsum",
+      "description": "Images from Unsplash",
+      "url": "https://picsum.photos/",
+      "category": "photography",
+      "cors": "unknown"
+    },
+    {
+      "name": "PlaceKeanu",
+      "description": "Resizable Keanu Reeves placeholder images with grayscale and young Keanu options",
+      "url": "https://placekeanu.com/",
+      "category": "photography",
+      "cors": "unknown"
+    },
+    {
+      "name": "Readme typing SVG",
+      "description": "Customizable typing and deleting text SVG",
+      "url": "https://github.com/DenverCoder1/readme-typing-svg",
+      "category": "photography",
+      "cors": "unknown"
+    },
+    {
+      "name": "KONTESTS",
+      "description": "For upcoming and ongoing competitive coding contests",
+      "url": "https://kontests.net/api",
+      "category": "programming",
+      "cors": "unknown"
+    },
+    {
+      "name": "arcsecond.io",
+      "description": "Multiple astronomy data sources",
+      "url": "https://api.arcsecond.io/",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "arXiv",
+      "description": "Curated research-sharing platform: physics, mathematics, quantitative finance, and economics",
+      "url": "https://arxiv.org/help/api/user-manual",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "CodeCogs",
+      "description": "Render LaTeX equations in PNG, GIF, SVG, EMF, PDF, JSON, or download formats with styling options",
+      "url": "https://editor.codecogs.com/docs/4-LaTeX_rendering.php",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "GBIF",
+      "description": "Global Biodiversity Information Facility",
+      "url": "https://www.gbif.org/developer/summary",
+      "category": "science-and-math",
+      "cors": "yes"
+    },
+    {
+      "name": "iDigBio",
+      "description": "Access millions of museum specimens from organizations around the world",
+      "url": "https://github.com/idigbio/idigbio-search-api/wiki",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "inspirehep.net",
+      "description": "High Energy Physics info. system",
+      "url": "https://github.com/inspirehep/rest-api-doc",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "isEven (humor)",
+      "description": "Check if a number is even",
+      "url": "https://isevenapi.xyz/",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "ISRO",
+      "description": "ISRO Space Crafts Information",
+      "url": "https://isro.vercel.app",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "ITIS",
+      "description": "Integrated Taxonomic Information System",
+      "url": "https://www.itis.gov/ws_description.html",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "Launch Library 2",
+      "description": "Spaceflight launches and events database",
+      "url": "https://thespacedevs.com/llapi",
+      "category": "science-and-math",
+      "cors": "yes"
+    },
+    {
+      "name": "NASA",
+      "description": "NASA data, including imagery",
+      "url": "https://api.nasa.gov",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "Newton",
+      "description": "Symbolic and Arithmetic Math Calculator",
+      "url": "https://newton.vercel.app",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "Noctua",
+      "description": "REST API used to access NoctuaSky features",
+      "url": "https://api.noctuasky.com/api/v1/swaggerdoc/",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "Ocean Facts",
+      "description": "Facts pertaining to the physical science of Oceanography",
+      "url": "https://oceanfacts.herokuapp.com/",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "Open Science Framework",
+      "description": "Repository and archive for study designs, research materials, data, manuscripts, etc",
+      "url": "https://developer.osf.io",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "OpenAlex",
+      "description": "Open catalog of scholarly works, authors, institutions, sources, and concepts",
+      "url": "https://docs.openalex.org/",
+      "category": "science-and-math",
+      "cors": "yes"
+    },
+    {
+      "name": "Purple Air",
+      "description": "Real Time Air Quality Monitoring",
+      "url": "https://www2.purpleair.com/",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "Remote Calc",
+      "description": "Decodes base64 encoding and parses it to return a solution to the calculation in JSON",
+      "url": "https://github.com/elizabethadegbaju/remotecalc",
+      "category": "science-and-math",
+      "cors": "yes"
+    },
+    {
+      "name": "SHARE",
+      "description": "A free, open, dataset about research and scholarly activities",
+      "url": "https://share.osf.io/api/v2/",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "SpaceX",
+      "description": "Company, vehicle, launchpad and launch data",
+      "url": "https://github.com/r-spacex/SpaceX-API",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "SpaceX",
+      "description": "GraphQL, Company, Ships, launchpad and launch data",
+      "url": "https://api.spacex.land/graphql/",
+      "category": "science-and-math",
+      "cors": "unknown"
+    },
+    {
+      "name": "Sunrise and Sunset",
+      "description": "Sunset and sunrise times for a given latitude and longitude",
+      "url": "https://sunrise-sunset.org/api",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "Tallytopia",
+      "description": "Calculators for finance, health, math, space and sports with step-by-step results",
+      "url": "https://tallytopia.com/api-docs",
+      "category": "science-and-math",
+      "cors": "yes"
+    },
+    {
+      "name": "Times Adder",
+      "description": "With this API you can add each of the times introduced in the array sended",
+      "url": "https://github.com/FranP-code/API-Times-Adder",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "TLE",
+      "description": "Satellite information",
+      "url": "https://tle.ivanstanojevic.me/#/docs",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "USGS Earthquake Hazards Program",
+      "description": "Earthquakes data real-time",
+      "url": "https://earthquake.usgs.gov/fdsnws/event/1/",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "USGS Water Services",
+      "description": "Water quality and level info for rivers and lakes",
+      "url": "https://waterservices.usgs.gov/",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "World Bank",
+      "description": "World Data",
+      "url": "https://datahelpdesk.worldbank.org/knowledgebase/topics/125589",
+      "category": "science-and-math",
+      "cors": "no"
+    },
+    {
+      "name": "xMath",
+      "description": "Random mathematical expressions",
+      "url": "https://x-math.herokuapp.com/",
+      "category": "science-and-math",
+      "cors": "yes"
+    },
+    {
+      "name": "Classify",
+      "description": "Encrypting & decrypting text messages",
+      "url": "https://classify-web.herokuapp.com/#/api",
+      "category": "security",
+      "cors": "yes"
+    },
+    {
+      "name": "dead-drop",
+      "description": "Ephemeral zero-knowledge encrypted data sharing",
+      "url": "https://api.dead-drop.xyz/api/v1/docs",
+      "category": "security",
+      "cors": "yes"
+    },
+    {
+      "name": "Dehash.lt",
+      "description": "Hash decryption MD5, SHA1, SHA3, SHA256, SHA384, SHA512",
+      "url": "https://github.com/Dehash-lt/api",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "EmailRep",
+      "description": "Email address threat and risk prediction",
+      "url": "https://docs.emailrep.io/",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "Escape",
+      "description": "An API for escaping different kind of queries",
+      "url": "https://github.com/polarspetroll/EscapeAPI",
+      "category": "security",
+      "cors": "no"
+    },
+    {
+      "name": "FilterLists",
+      "description": "Lists of filters for adblockers and firewalls",
+      "url": "https://filterlists.com",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "Hashable",
+      "description": "A REST API to access high level cryptographic functions and methods",
+      "url": "https://hashable.space/pages/api/",
+      "category": "security",
+      "cors": "yes"
+    },
+    {
+      "name": "IPLogs",
+      "description": "Free VPN, proxy, Tor and datacenter IP detection. 13 sources, active probing",
+      "url": "https://iplogs.com/docs",
+      "category": "security",
+      "cors": "yes"
+    },
+    {
+      "name": "Microsoft Security Response Center (MSRC)",
+      "description": "Programmatic interfaces to engage with the Microsoft Security Response Center (MSRC)",
+      "url": "https://msrc.microsoft.com/report/developer",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "Mozilla http scanner",
+      "description": "Mozilla observatory http scanner",
+      "url": "https://github.com/mozilla/http-observatory/blob/master/httpobs/docs/api.md",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "Mozilla tls scanner",
+      "description": "Mozilla observatory tls scanner",
+      "url": "https://github.com/mozilla/tls-observatory#api-endpoints",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "National Vulnerability Database",
+      "description": "U.S. National Vulnerability Database",
+      "url": "https://nvd.nist.gov/vuln/Data-Feeds/JSON-feed-changelog",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "Passwordinator",
+      "description": "Generate random passwords of varying complexities",
+      "url": "https://github.com/fawazsullia/password-generator/",
+      "category": "security",
+      "cors": "yes"
+    },
+    {
+      "name": "PhishStats",
+      "description": "Phishing database",
+      "url": "https://phishstats.info/",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "UK Police",
+      "description": "UK Police data",
+      "url": "https://data.police.uk/docs/",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "URLhaus",
+      "description": "Database of malicious URLs used for malware distribution",
+      "url": "https://urlhaus.abuse.ch/api/",
+      "category": "security",
+      "cors": "unknown"
+    },
+    {
+      "name": "Virushee",
+      "description": "Virushee file/data scanning",
+      "url": "https://api.virushee.com/",
+      "category": "security",
+      "cors": "yes"
+    },
+    {
+      "name": "4chan",
+      "description": "Simple image-based bulletin board dedicated to a variety of topics",
+      "url": "https://github.com/4chan/4chan-API",
+      "category": "social",
+      "cors": "yes"
+    },
+    {
+      "name": "aztro",
+      "description": "Daily horoscope info for yesterday, today, and tomorrow",
+      "url": "https://aztro.sameerkumar.website/",
+      "category": "social",
+      "cors": "unknown"
+    },
+    {
+      "name": "Bluesky",
+      "description": "Decentralized social networking via the AT protocol",
+      "url": "https://docs.bsky.app/",
+      "category": "social",
+      "cors": "yes"
+    },
+    {
+      "name": "Doge-Meme",
+      "description": "Top meme posts from r/dogecoin which include 'Meme' flair",
+      "url": "https://api.doge-meme.lol/docs",
+      "category": "social",
+      "cors": "yes"
+    },
+    {
+      "name": "Fuck Off as a Service",
+      "description": "Asks someone to fuck off",
+      "url": "https://www.foaas.com",
+      "category": "social",
+      "cors": "unknown"
+    },
+    {
+      "name": "HackerNews",
+      "description": "Social news for CS and entrepreneurship",
+      "url": "https://github.com/HackerNews/API",
+      "category": "social",
+      "cors": "unknown"
+    },
+    {
+      "name": "Hashnode",
+      "description": "A blogging platform built for developers",
+      "url": "https://hashnode.com",
+      "category": "social",
+      "cors": "unknown"
+    },
+    {
+      "name": "Lanyard",
+      "description": "Retrieve your presence on Discord through an HTTP REST API or WebSocket",
+      "url": "https://github.com/Phineas/lanyard",
+      "category": "social",
+      "cors": "yes"
+    },
+    {
+      "name": "Open Collective",
+      "description": "Get Open Collective data",
+      "url": "https://docs.opencollective.com/help/developers/api",
+      "category": "social",
+      "cors": "unknown"
+    },
+    {
+      "name": "balldontlie",
+      "description": "Balldontlie provides access to stats data from the NBA",
+      "url": "https://www.balldontlie.io",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "City Bikes",
+      "description": "City Bikes around the world",
+      "url": "https://api.citybik.es/v2/",
+      "category": "sports-and-fitness",
+      "cors": "unknown"
+    },
+    {
+      "name": "DiscGolf",
+      "description": "Structured disc golf course data",
+      "url": "https://discgolfapi.com/docs/",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "Ergast F1",
+      "description": "F1 data from the beginning of the world championships in 1950",
+      "url": "http://ergast.com/mrd/",
+      "category": "sports-and-fitness",
+      "cors": "unknown"
+    },
+    {
+      "name": "Football (Soccer) Videos",
+      "description": "Embed codes for goals and highlights from Premier League, Bundesliga, Serie A and many more",
+      "url": "https://www.scorebat.com/video-api/",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "Football Standings",
+      "description": "Display football standings e.g epl, la liga, serie a etc. The data is based on espn site",
+      "url": "https://github.com/azharimm/football-standings-api",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "NBA Stats",
+      "description": "Current and historical NBA Statistics",
+      "url": "https://any-api.com/nba_com/nba_com/docs/API_Description",
+      "category": "sports-and-fitness",
+      "cors": "unknown"
+    },
+    {
+      "name": "NHL Records and Stats",
+      "description": "NHL historical data and statistics",
+      "url": "https://gitlab.com/dword4/nhlapi",
+      "category": "sports-and-fitness",
+      "cors": "unknown"
+    },
+    {
+      "name": "Oddsmagnet",
+      "description": "Odds history from multiple UK bookmakers",
+      "url": "https://data.oddsmagnet.com",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "OpenF1",
+      "description": "Real-time and historical Formula 1 data including laps, car telemetry and positions",
+      "url": "https://openf1.org/",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "OpenLigaDB",
+      "description": "Crowd sourced sports league results",
+      "url": "https://www.openligadb.de",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "Padel Snipe",
+      "description": "4,000+ mapped padel clubs across 9 European countries with GPS and courts",
+      "url": "https://padelsnipe.com/fr/world/api",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "RacingHub",
+      "description": "Formula 1 historical data and statistics",
+      "url": "https://racinghub.net/api/v1/docs#/",
+      "category": "sports-and-fitness",
+      "cors": "unknown"
+    },
+    {
+      "name": "Sport List & Data",
+      "description": "List of and resources related to sports",
+      "url": "https://developers.decathlon.com/products/sports",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "Sport Places",
+      "description": "Crowd-source sports places around the world",
+      "url": "https://developers.decathlon.com/products/sport-places",
+      "category": "sports-and-fitness",
+      "cors": "no"
+    },
+    {
+      "name": "SportScore",
+      "description": "Live scores, fixtures, standings and stats for football, basketball, cricket and tennis",
+      "url": "https://sportscore.com/developers/",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "Squiggle",
+      "description": "Fixtures, results and predictions for Australian Football League matches",
+      "url": "https://api.squiggle.com.au",
+      "category": "sports-and-fitness",
+      "cors": "yes"
+    },
+    {
+      "name": "TourneyRadar",
+      "description": "Upcoming chess tournaments from 140+ national federations worldwide",
+      "url": "https://tourneyradar-api.vercel.app",
+      "category": "sports-and-fitness",
+      "cors": "unknown"
+    },
+    {
+      "name": "AddressMock",
+      "description": "Random US, Hong Kong and Cape Verde addresses with matched city, state and ZIP",
+      "url": "https://addressmock.com/api",
+      "category": "test-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Bacon Ipsum",
+      "description": "A Meatier Lorem Ipsum Generator",
+      "url": "https://baconipsum.com/json-api/",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Dicebear Avatars",
+      "description": "Generate random pixel-art avatars",
+      "url": "https://avatars.dicebear.com/",
+      "category": "test-data",
+      "cors": "no"
+    },
+    {
+      "name": "DummyJSON",
+      "description": "Fake REST API with products, users, posts, comments, todos and more",
+      "url": "https://dummyjson.com/",
+      "category": "test-data",
+      "cors": "yes"
+    },
+    {
+      "name": "English Random Words",
+      "description": "Generate English Random Words with Pronunciation",
+      "url": "https://random-words-api.vercel.app/word",
+      "category": "test-data",
+      "cors": "no"
+    },
+    {
+      "name": "FakerAPI",
+      "description": "APIs collection to get fake data",
+      "url": "https://fakerapi.it/en",
+      "category": "test-data",
+      "cors": "yes"
+    },
+    {
+      "name": "FakeStoreAPI",
+      "description": "Fake store rest API for your e-commerce or shopping website prototype",
+      "url": "https://fakestoreapi.com/",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "ItsThisForThat",
+      "description": "Generate Random startup ideas",
+      "url": "https://itsthisforthat.com/api.php",
+      "category": "test-data",
+      "cors": "no"
+    },
+    {
+      "name": "QuickMocker",
+      "description": "API mocking tool to generate contextual, fake or random data",
+      "url": "https://quickmocker.com",
+      "category": "test-data",
+      "cors": "yes"
+    },
+    {
+      "name": "Random Data",
+      "description": "Random data generator",
+      "url": "https://random-data-api.com",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "RandomUser",
+      "description": "Generates and list user data",
+      "url": "https://randomuser.me",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "RoboHash",
+      "description": "Generate random robot/alien avatars",
+      "url": "https://robohash.org/",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Spanish random names",
+      "description": "Generate spanish names (with gender) randomly",
+      "url": "https://random-names-api.herokuapp.com/public",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Spanish random words",
+      "description": "Generate spanish words randomly",
+      "url": "https://palabras-aleatorias-public-api.herokuapp.com",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "This Person Does not Exist",
+      "description": "Generates real-life faces of people who do not exist",
+      "url": "https://thispersondoesnotexist.com",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "Toolcarton",
+      "description": "Generate random testimonial data",
+      "url": "https://testimonialapi.toolcarton.com/",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "TotalShiftLeft Sandbox",
+      "description": "Free multi-protocol sandbox: REST, GraphQL & SOAP with OAuth2/JWT auth and OpenAPI 3.0 spec",
+      "url": "https://demo.totalshiftleft.ai/",
+      "category": "test-data",
+      "cors": "yes"
+    },
+    {
+      "name": "UUID Generator",
+      "description": "Generate UUIDs",
+      "url": "https://www.uuidtools.com/docs",
+      "category": "test-data",
+      "cors": "no"
+    },
+    {
+      "name": "Yes No",
+      "description": "Generate yes or no randomly",
+      "url": "https://yesno.wtf/api",
+      "category": "test-data",
+      "cors": "unknown"
+    },
+    {
+      "name": "LibreTranslate",
+      "description": "Translation tool with 17 available languages",
+      "url": "https://libretranslate.com/docs",
+      "category": "text-analysis",
+      "cors": "unknown"
+    },
+    {
+      "name": "PostalPinCode",
+      "description": "API for getting Pincode details in India",
+      "url": "http://www.postalpincode.in/Api-Details",
+      "category": "tracking",
+      "cors": "unknown"
+    },
+    {
+      "name": "WhatPulse",
+      "description": "Small application that measures your keyboard/mouse usage",
+      "url": "https://developer.whatpulse.org/#web-api",
+      "category": "tracking",
+      "cors": "unknown"
+    },
+    {
+      "name": "ADS-B Exchange",
+      "description": "Access real-time and historical data of any and all airborne aircraft",
+      "url": "https://www.adsbexchange.com/data/",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "airportsapi",
+      "description": "Get name and website-URL for airports by ICAO code",
+      "url": "https://airport-web.appspot.com/api/docs/",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Apimetro",
+      "description": "Geospatial data for Mexico City public transport system (Metro, Metrobús, Cablebús, RTP, etc.)",
+      "url": "https://apimetro.dev/swagger/index.html",
+      "category": "transportation",
+      "cors": "yes"
+    },
+    {
+      "name": "AviationAPI",
+      "description": "FAA Aeronautical Charts and Publications, Airport Information, and Airport Weather",
+      "url": "https://docs.aviationapi.com",
+      "category": "transportation",
+      "cors": "no"
+    },
+    {
+      "name": "BC Ferries",
+      "description": "Sailing times and capacities for BC Ferries",
+      "url": "https://www.bcferriesapi.ca",
+      "category": "transportation",
+      "cors": "yes"
+    },
+    {
+      "name": "Community Transit",
+      "description": "Transitland API",
+      "url": "https://github.com/transitland/transitland-datastore/blob/master/README.md#api-endpoints",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "FAA N-Number Registry",
+      "description": "Every FAA-registered civil aircraft in the United States, lookup by N-number or Mode S hex code",
+      "url": "https://n-number.starfile.org/api",
+      "category": "transportation",
+      "cors": "yes"
+    },
+    {
+      "name": "Icelandic APIs",
+      "description": "Open APIs that deliver services in or regarding Iceland",
+      "url": "http://docs.apis.is/",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "OpenSky Network",
+      "description": "Free real-time ADS-B aviation data",
+      "url": "https://opensky-network.org/apidoc/index.html",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "OpenVan",
+      "description": "Fuel prices for 121 countries, food cost index & vanlife weather scores for RV travel",
+      "url": "https://openvan.camp/docs",
+      "category": "transportation",
+      "cors": "yes"
+    },
+    {
+      "name": "REFUGE Restrooms",
+      "description": "Provides safe restroom access for transgender, intersex and gender nonconforming individuals",
+      "url": "https://www.refugerestrooms.org/api/docs/#!/restrooms",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "TransitLand",
+      "description": "Transit Aggregation",
+      "url": "https://www.transit.land/documentation/datastore/api-endpoints.html",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Auckland, New Zealand",
+      "description": "Auckland Transport",
+      "url": "https://dev-portal.at.govt.nz/",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Belgium",
+      "description": "The iRail API is a third-party API for Belgian public transport by train",
+      "url": "https://docs.irail.be/",
+      "category": "transportation",
+      "cors": "yes"
+    },
+    {
+      "name": "Transport for Berlin, Germany",
+      "description": "Third-party VBB API",
+      "url": "https://github.com/derhuerst/vbb-rest/blob/3/docs/index.md",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Budapest, Hungary",
+      "description": "Budapest public transport API",
+      "url": "https://bkkfutar.docs.apiary.io",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Czech Republic",
+      "description": "Czech transport API",
+      "url": "https://www.chaps.cz/eng/products/idos-internet",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Finland",
+      "description": "Finnish transport API",
+      "url": "https://digitransit.fi/en/developers/",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Hessen, Germany",
+      "description": "RMV API (Public Transport in Hessen)",
+      "url": "https://opendata.rmv.de/site/start.html",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Los Angeles, US",
+      "description": "Data about positions of Metro vehicles in real time and travel their routes",
+      "url": "https://developer.metro.net/api/",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Norway",
+      "description": "Transport APIs and dataset for Norway",
+      "url": "https://developer.entur.org/",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Spain",
+      "description": "Public trains of Spain",
+      "url": "https://data.renfe.com/api/1/util/snippet/api_info.html?resource_id=a2368cff-1562-4dde-8466-9635ea3a572a",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Switzerland",
+      "description": "Swiss public transport API",
+      "url": "https://transport.opendata.ch/",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for The Netherlands",
+      "description": "OVAPI, country-wide public transport",
+      "url": "https://github.com/skywave/KV78Turbo-OVAPI/wiki",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "Transport for Toronto, Canada",
+      "description": "TTC",
+      "url": "https://myttc.ca/developers",
+      "category": "transportation",
+      "cors": "unknown"
+    },
+    {
+      "name": "transport.rest",
+      "description": "Community maintained, developer-friendly public transport API",
+      "url": "https://transport.rest",
+      "category": "transportation",
+      "cors": "yes"
+    },
+    {
+      "name": "Velib metropolis, Paris, France",
+      "description": "Velib Open Data API",
+      "url": "https://www.velib-metropole.fr/donnees-open-data-gbfs-du-service-velib-metropole",
+      "category": "transportation",
+      "cors": "no"
+    },
+    {
+      "name": "1pt",
+      "description": "A simple URL shortener",
+      "url": "https://github.com/1pt-co/api/blob/main/README.md",
+      "category": "url-shorteners",
+      "cors": "yes"
+    },
+    {
+      "name": "CleanURI",
+      "description": "URL shortener service",
+      "url": "https://cleanuri.com/docs",
+      "category": "url-shorteners",
+      "cors": "yes"
+    },
+    {
+      "name": "Drivet URL Shortener",
+      "description": "Shorten a long URL easily and fast",
+      "url": "https://wiki.drivet.xyz/en/url-shortener/add-links",
+      "category": "url-shorteners",
+      "cors": "unknown"
+    },
+    {
+      "name": "Free Url Shortener",
+      "description": "Free URL Shortener offers a powerful API to interact with other sites",
+      "url": "https://ulvis.net/developer.html",
+      "category": "url-shorteners",
+      "cors": "unknown"
+    },
+    {
+      "name": "Git.io",
+      "description": "Git.io URL shortener",
+      "url": "https://github.blog/2011-11-10-git-io-github-url-shortener/",
+      "category": "url-shorteners",
+      "cors": "unknown"
+    },
+    {
+      "name": "GoTiny",
+      "description": "A lightweight URL shortener, focused on ease-of-use for the developer and end-user",
+      "url": "https://github.com/robvanbakel/gotiny-api",
+      "category": "url-shorteners",
+      "cors": "yes"
+    },
+    {
+      "name": "Mgnet.me",
+      "description": "Torrent URL shorten API",
+      "url": "http://mgnet.me/api.html",
+      "category": "url-shorteners",
+      "cors": "no"
+    },
+    {
+      "name": "owo",
+      "description": "A simple link obfuscator/shortener",
+      "url": "https://owo.vc/api",
+      "category": "url-shorteners",
+      "cors": "unknown"
+    },
+    {
+      "name": "Short Link",
+      "description": "Short URLs support so many domains",
+      "url": "https://github.com/FayasNoushad/Short-Link-API",
+      "category": "url-shorteners",
+      "cors": "unknown"
+    },
+    {
+      "name": "Shrtcode",
+      "description": "URl Shortener with multiple Domains",
+      "url": "https://shrtco.de/docs",
+      "category": "url-shorteners",
+      "cors": "yes"
+    },
+    {
+      "name": "Auto Body Shop Directory",
+      "description": "Find auto body shops by ZIP code, city, location, or profile",
+      "url": "https://autobodyshopnear.com/developers/body-shop-api",
+      "category": "vehicle",
+      "cors": "no"
+    },
+    {
+      "name": "Brazilian Vehicles and Prices",
+      "description": "Vehicles information from Fundação Instituto de Pesquisas Econômicas - Fipe",
+      "url": "https://deividfortuna.github.io/fipe/",
+      "category": "vehicle",
+      "cors": "no"
+    },
+    {
+      "name": "NHTSA",
+      "description": "NHTSA Product Information Catalog and Vehicle Listing",
+      "url": "https://vpic.nhtsa.dot.gov/api/",
+      "category": "vehicle",
+      "cors": "unknown"
+    },
+    {
+      "name": "ProblemsByVin",
+      "description": "Owner complaints, recalls and failure-mileage statistics by vehicle make, model and year",
+      "url": "https://problemsbyvin.com/data/",
+      "category": "vehicle",
+      "cors": "yes"
+    },
+    {
+      "name": "An API of Ice And Fire",
+      "description": "Game Of Thrones API",
+      "url": "https://anapioficeandfire.com/",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Bob's Burgers",
+      "description": "Bob's Burgers API",
+      "url": "https://bobs-burgers-api-ui.herokuapp.com",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "Breaking Bad",
+      "description": "Breaking Bad API",
+      "url": "https://breakingbadapi.com/documentation",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Breaking Bad Quotes",
+      "description": "Some Breaking Bad quotes",
+      "url": "https://github.com/shevabam/breaking-bad-quotes",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Catalogopolis",
+      "description": "Doctor Who API",
+      "url": "https://api.catalogopolis.xyz/docs/",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Catch The Show",
+      "description": "REST API for next-episode.net",
+      "url": "https://catchtheshow.herokuapp.com/api/documentation",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Dune",
+      "description": "A simple API which provides you with book, character, movie and quotes JSON data",
+      "url": "https://github.com/ywalia01/dune-api",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "Final Space",
+      "description": "Final Space API",
+      "url": "https://finalspaceapi.com/docs/",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "Game of Thrones Quotes",
+      "description": "Some Game of Thrones quotes",
+      "url": "https://gameofthronesquotes.xyz/",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Harry Potter Charactes",
+      "description": "Harry Potter Characters Data with with imagery",
+      "url": "https://hp-api.herokuapp.com/",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "IMDbOT",
+      "description": "Unofficial IMDb Movie / Series Information",
+      "url": "https://github.com/SpEcHiDe/IMDbOT",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "Lucifer Quotes",
+      "description": "Returns Lucifer quotes",
+      "url": "https://github.com/shadowoff09/lucifer-quotes",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "MCU Countdown",
+      "description": "A Countdown to the next MCU Film",
+      "url": "https://github.com/DiljotSG/MCU-Countdown",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "Motivational Quotes",
+      "description": "Random Motivational Quotes",
+      "url": "https://nodejs-quoteapp.herokuapp.com/",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Movie Quote",
+      "description": "Random Movie and Series Quotes",
+      "url": "https://github.com/F4R4N/movie-quote/",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "Owen Wilson Wow",
+      "description": "API for actor Owen Wilson's \"wow\" exclamations in movies",
+      "url": "https://owen-wilson-wow-api.herokuapp.com",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "Ron Swanson Quotes",
+      "description": "Television",
+      "url": "https://github.com/jamesseanwright/ron-swanson-quotes#ron-swanson-quotes-api",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Stranger Things Quotes",
+      "description": "Returns Stranger Things quotes",
+      "url": "https://github.com/shadowoff09/strangerthings-quotes",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Stream",
+      "description": "Czech internet television, films, series and online videos for free",
+      "url": "https://api.stream.cz/graphiql",
+      "category": "video",
+      "cors": "no"
+    },
+    {
+      "name": "Stromberg Quotes",
+      "description": "Returns Stromberg quotes and more",
+      "url": "https://www.stromberg-api.de/",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "SWAPI",
+      "description": "All the Star Wars data you've ever wanted",
+      "url": "https://swapi.dev/",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "SWAPI",
+      "description": "All things Star Wars",
+      "url": "https://www.swapi.tech",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "SWAPI GraphQL",
+      "description": "Star Wars GraphQL API",
+      "url": "https://graphql.org/swapi-graphql",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "ThronesApi",
+      "description": "Game Of Thrones Characters Data with imagery",
+      "url": "https://thronesapi.com/",
+      "category": "video",
+      "cors": "unknown"
+    },
+    {
+      "name": "Web Series Quotes Generator",
+      "description": "API generates various Web Series Quote Images",
+      "url": "https://github.com/yogeshwaran01/web-series-quotes",
+      "category": "video",
+      "cors": "yes"
+    },
+    {
+      "name": "AviationWeather",
+      "description": "NOAA aviation weather forecasts and observations",
+      "url": "https://www.aviationweather.gov/dataserver",
+      "category": "weather",
+      "cors": "unknown"
+    },
+    {
+      "name": "Hong Kong Obervatory",
+      "description": "Provide weather information, earthquake information, and climate data",
+      "url": "https://www.hko.gov.hk/en/abouthko/opendata_intro.htm",
+      "category": "weather",
+      "cors": "unknown"
+    },
+    {
+      "name": "IPMA",
+      "description": "Portuguese weather and climate data",
+      "url": "https://api.ipma.pt/open-data/",
+      "category": "weather",
+      "cors": "unknown"
+    },
+    {
+      "name": "Meltema",
+      "description": "Multi-model weather: GFS, ECMWF AIFS/IFS and a 31-member GEFS ensemble, keyless point forecasts",
+      "url": "https://meltema.com/docs",
+      "category": "weather",
+      "cors": "no"
+    },
+    {
+      "name": "Open-Meteo",
+      "description": "Global weather forecast API for non-commercial use",
+      "url": "https://open-meteo.com/",
+      "category": "weather",
+      "cors": "yes"
+    },
+    {
+      "name": "openSenseMap",
+      "description": "Data from Personal Weather Stations called senseBoxes",
+      "url": "https://api.opensensemap.org/",
+      "category": "weather",
+      "cors": "yes"
+    },
+    {
+      "name": "Pirate Weather",
+      "description": "Free weather API with forecast data similar to Dark Sky",
+      "url": "https://pirateweather.net/en/latest/",
+      "category": "weather",
+      "cors": "yes"
+    },
+    {
+      "name": "RainViewer",
+      "description": "Radar data collected from different websites across the Internet",
+      "url": "https://www.rainviewer.com/api.html",
+      "category": "weather",
+      "cors": "unknown"
+    },
+    {
+      "name": "US Weather",
+      "description": "US National Weather Service",
+      "url": "https://www.weather.gov/documentation/services-web-api",
+      "category": "weather",
+      "cors": "yes"
+    },
+    {
+      "name": "weather-api",
+      "description": "A RESTful free API to check the weather",
+      "url": "https://github.com/robertoduessmann/weather-api",
+      "category": "weather",
+      "cors": "no"
+    },
+    {
+      "name": "wttr.in",
+      "description": "Weather in your terminal, supports JSON output",
+      "url": "https://wttr.in/:help",
+      "category": "weather",
+      "cors": "yes"
+    }
+  ]
+}

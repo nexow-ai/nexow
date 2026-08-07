@@ -9,7 +9,6 @@ import type { DataParams } from '~/connections/contract'
 
 export type BridgeMessage =
   | { type: 'contextmenu'; x: unknown; y: unknown }
-  | { type: 'dblclick' }
   | { type: 'focus' }
   | { type: 'keydown'; key: unknown; altKey?: unknown; shiftKey?: unknown; metaKey?: unknown; ctrlKey?: unknown }
   | { type: 'log'; level?: unknown; message?: unknown }
@@ -19,6 +18,21 @@ export type BridgeMessage =
   | { type: 'state:set'; state?: unknown }
   | { type: 'embed:request'; reqId: unknown; method: unknown; params?: unknown }
   | { type: 'data:request'; reqId: unknown; method: unknown; params?: unknown }
+  // ctx.store — durable per-widget key/value items (put/get/list/delete).
+  | { type: 'store:request'; reqId: unknown; method: unknown; key?: unknown; value?: unknown }
+  // ctx.usage — cross-player data for a PUBLISHED widget (record/list).
+  | { type: 'usage:request'; reqId: unknown; method: unknown; params?: unknown }
+  // ctx.room — the audience-scoped shared board of a PUBLIC widget
+  // (info/get/list/put/delete/send/members).
+  | { type: 'room:request'; reqId: unknown; method: unknown; params?: unknown }
+  // Fired once when the widget registers its first room handler
+  // (on/onChange/onMembers) — the host joins the realtime room and starts
+  // pushing 'room:deliver' messages down.
+  | { type: 'room:subscribe' }
+  | { type: 'room:unsubscribe' }
+  // ctx.wallet — viewer wallet address (one-time consent) and transaction
+  // proposals (each one host-approved in a modal the widget cannot render).
+  | { type: 'wallet:request'; reqId: unknown; method: unknown; params?: unknown }
   | { type: 'data:subscribe'; subId: unknown; params: DataParams }
   | { type: 'data:unsubscribe'; subId: unknown }
   // Reply to a host 'capture:request': the widget rasterized its own #root to a PNG
@@ -30,7 +44,6 @@ export type BridgeMessageType = BridgeMessage['type']
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'contextmenu',
-  'dblclick',
   'focus',
   'keydown',
   'log',
@@ -40,6 +53,12 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'state:set',
   'embed:request',
   'data:request',
+  'store:request',
+  'usage:request',
+  'room:request',
+  'room:subscribe',
+  'room:unsubscribe',
+  'wallet:request',
   'data:subscribe',
   'data:unsubscribe',
   'capture:result'

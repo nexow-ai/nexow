@@ -3,9 +3,10 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { Group, Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
-import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
+import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { notify } from '~/utils/notify'
 
@@ -35,6 +36,9 @@ const {
   updateWidget,
   resizeGroup,
   swapBoxes,
+  makeRoomFor,
+  swapMobileOrder,
+  setMobileHeight,
   startResize,
   endResize,
   beginGesture,
@@ -55,7 +59,7 @@ const isLocked = computed(() => props.locked || !!props.group.locked)
 // User pref: resizing a box pushes adjacent widgets/groups (default on).
 const { resizeNeighbors } = useWidgetBehavior()
 
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.group.id,
   item: () => props.group,
   canvasW: () => canvas.size.value.w,
@@ -70,7 +74,15 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   reflowRects: () => canvas.reflowRects.value,
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
-  onSwap: (targetId) => swapBoxes(props.dashboardId, props.group.id, targetId),
+  // Reflowing, an arrange drop only trades slots in the phone stack; the desktop
+  // rects are left alone (see DashboardCanvas.onSwapBoxes).
+  onSwap: (targetId) =>
+    canvas.reflow.value
+      ? swapMobileOrder(props.dashboardId, props.group.id, targetId)
+      : swapBoxes(props.dashboardId, props.group.id, targetId),
+  // Dropped on open canvas: the group stays where it was released and shoves
+  // whatever it landed on out of the way.
+  onArrange: (prefer) => makeRoomFor(props.dashboardId, props.group.id, prefer),
   onUpdate: (patch) => updateGroup(props.group.id, patch, props.dashboardId),
   onResize: (size) =>
     resizeGroup(props.dashboardId, props.group.id, size.w, size.h, size.fromLeft, size.fromTop),
@@ -81,9 +93,14 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   onFocus: () => emit('focus')
 })
 
-// Reflow swap drag: highlight this group while it's the pending drop target.
-const reflowSwap = useReflowSwap()
-const swapTarget = computed(() => reflowSwap.targetId.value === props.group.id)
+// A group is a canvas-level box too, so it glides with the same lit edge when the
+// screen is being re-composed (see useLayoutChoreography / WidgetBox).
+const { arranging } = useLayoutChoreography()
+const isArranging = computed(() => !interacting.value && arranging.value.includes(props.group.id))
+
+// Arrange drag: highlight this group while it's the pending drop target.
+const boxSwap = useBoxSwap()
+const swapTarget = computed(() => boxSwap.targetId.value === props.group.id)
 
 // ---- View-mode fan-out: the group's "edit prompt" flips ALL members at once ----
 const view = useWidgetView()
@@ -93,6 +110,13 @@ const allPrompt = computed(
 function toggleAllPrompt() {
   const target = allPrompt.value ? 'ui' : 'prompt'
   for (const m of props.members) view.set(m.id, target)
+}
+
+// Re-boot every member's sandbox with its current code (header button + menu).
+// Members in prompt view have no iframe, so they simply have nothing to restart.
+const { rerender } = useWidgetRerender()
+function rerenderMembers() {
+  for (const m of props.members) rerender(m.id)
 }
 
 // Member shown in 'tabs' layout (falls back to the first member).
@@ -125,6 +149,15 @@ function onGroupContextMenu(e: MouseEvent) {
 function showGroupMenuAt(p: { x: number; y: number }) {
   emit('focus')
   showMenu(p.x, p.y)
+}
+
+// Touch has no right-click, so a long press on the header opens the same menu —
+// standing the drag that press armed back down first (see useLongPress).
+const longPress = useLongPress((x, y) => showGroupMenuAt({ x, y }), { onTakeOver: cancelGesture })
+
+function onHeaderPointerDown(e: PointerEvent) {
+  longPress.start(e)
+  start(e, 'drag')
 }
 
 const isJoin = computed(() => props.group.layout === 'tabs' || props.group.layout === 'mosaic')
@@ -195,6 +228,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           disabled: !maximized.value && isMinimized.value,
           onSelect: minimize
         }]),
+    // Drop a phone-only height so the box follows the desktop layout again
+    // (see the same item in WidgetBox).
+    ...(!isLocked.value && canvas.reflow.value && props.group.mobileFh != null
+      ? [{
+          label: t('widget.resetMobileHeight'),
+          icon: 'i-lucide-rotate-ccw',
+          onSelect: () => setMobileHeight(props.dashboardId, props.group.id, null)
+        }]
+      : []),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
@@ -214,6 +256,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       label: props.group.headerHidden ? t('widget.showHeader') : t('widget.hideHeader'),
       icon: props.group.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       onSelect: () => toggleGroupHeader(props.group.id, props.dashboardId)
+    },
+    {
+      label: t('widget.rerenderGroup'),
+      icon: 'i-lucide-refresh-cw',
+      disabled: allPrompt.value,
+      onSelect: rerenderMembers
     },
     // Export: the active tab, or the whole Group/Mosaic composited. Disabled while
     // every member is in prompt mode — there's nothing rendered to capture.
@@ -279,7 +327,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         : active
           ? 'border-default shadow-[0_4px_20px_-4px_rgb(0_0_0/0.12),0_2px_8px_-2px_rgb(0_0_0/0.08)]'
           : 'border-default hover:shadow-md',
-      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,transform,box-shadow] duration-300 ease-in-out'
+      interacting ? 'transition-shadow' : 'transition-[left,top,width,height,transform,box-shadow] duration-300 ease-in-out',
+      isArranging ? 'group-box--arranging' : ''
     ]"
     :style="{
       left: `${box.x}px`,
@@ -288,8 +337,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       height: `${box.h}px`,
       // Reflow swap drag: float the box over the stack, following the pointer.
       transform: dragOffset ? `translate(${dragOffset.x}px, ${dragOffset.y}px)` : undefined,
-      opacity: dragOffset ? 0.85 : undefined,
-      zIndex: dragOffset ? 50 : raised ? 40 : active ? 30 : 9
+      // In transit the box goes see-through and rides above whatever it crosses
+      // (the free canvas lets it travel straight over its neighbours).
+      opacity: dragOffset ? 0.85 : dragging ? 0.9 : undefined,
+      zIndex: dragOffset || dragging ? 50 : raised ? 40 : active ? 30 : 9
     }"
     @pointerdown="onGroupPointerDown"
     @contextmenu.prevent.stop="onGroupContextMenu"
@@ -305,7 +356,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :is-join="isJoin"
       :all-prompt="allPrompt"
       :dashboard-locked="locked"
-      @pointerdown="start($event, 'drag')"
+      @pointerdown="onHeaderPointerDown"
       @settled="onSettled"
       @rename-group="updateGroup(group.id, { title: $event }, dashboardId)"
       @rename-member="updateWidget(dashboardId, $event.id, { title: $event.title })"
@@ -314,6 +365,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-all-prompt="toggleAllPrompt"
       @minimize="minimize"
       @toggle-maximize="toggleMaximize"
+      @rerender="rerenderMembers"
       @remove="removeGroup(group.id, dashboardId)"
       @toggle-lock="toggleGroupLock(group.id, dashboardId)"
     />
@@ -327,7 +379,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
             :key="activeMember.id"
             :widget="activeMember"
             :is-locked="memberLocked(activeMember)"
-            :siblings="members"
             @request-maximize="toggleMaximize"
             @contextmenu="showGroupMenuAt($event)"
           />
@@ -354,7 +405,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
             <WidgetsView
               :widget="m"
               :is-locked="memberLocked(m)"
-              :siblings="members"
               @request-maximize="toggleMaximize"
               @contextmenu="showGroupMenuAt($event)"
             />
@@ -450,3 +500,23 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+/* Gliding to a composed slot during an Arrange / Copilot layout pass — the same
+   lit edge and springier easing WidgetBox uses, so a screen mixing groups and
+   free widgets re-composes as one motion. */
+.group-box--arranging {
+  transition-duration: 560ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  border-color: color-mix(in oklch, var(--ui-primary) 55%, var(--ui-border));
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--ui-primary) 30%, transparent),
+    0 10px 34px -18px color-mix(in oklch, var(--ui-primary) 70%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-box--arranging {
+    transition-duration: 0ms !important;
+  }
+}
+</style>

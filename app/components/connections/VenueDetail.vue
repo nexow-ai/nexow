@@ -58,6 +58,10 @@ const fields = props.venue.auth?.fields ?? []
 // A venue that collects an API key shows the connect/manage UI — even when data
 // is keyless (Binance serves public charts without a key but needs one to trade).
 const needsApiKey = fields.some((f) => f.key === 'apiKey')
+// A venue that collects ANY field shows the form: keyless social venues (Reddit,
+// Bluesky, Mastodon, StockTwits) have no apiKey but take optional defaults (a
+// subreddit, a handle, an instance) that only a stored connection can carry.
+const showConnectForm = fields.length > 0
 const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
 const showConnectionLabel = computed(() => props.venue.kind !== 'service')
@@ -175,6 +179,37 @@ onMounted(() => {
 })
 
 onUnmounted(() => stopWalletWatch?.())
+
+// OAuth venues (e.g. Strava) mint their long-lived token through a consent
+// POPUP instead of asking the user to paste one: the provider opens the venue's
+// approval page, our /oauth/<venue> landing page hands the one-time code back,
+// the venue proxy exchanges it, and the resolved fields (e.g. refreshToken)
+// fill the form — then the normal add-connection flow runs, like pairWallet.
+const canOAuth = !!provider?.authorizeOAuth
+const oauthDomain = computed(() => (import.meta.client ? window.location.hostname : ''))
+
+async function onOAuthAuthorize() {
+  if (!provider?.authorizeOAuth) return
+  busy.value = true
+  error.value = ''
+  try {
+    const minted = await provider.authorizeOAuth({ credentials: { ...credentials } })
+    for (const [k, v] of Object.entries(minted)) credentials[k] = v
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+    busy.value = false
+    return
+  }
+  busy.value = false
+  await onAdd()
+  if (!error.value) {
+    toast.add({
+      title: t('connections.detail.oauthToastConnected', { name: props.venue.name }),
+      icon: 'i-lucide-check',
+      color: 'primary'
+    })
+  }
+}
 
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
@@ -384,10 +419,10 @@ async function onAdd() {
         {{ $t('connections.detail.publicNoKey') }}
       </div>
 
-      <!-- Venues that collect credentials show the connect/manage UI. For a
-           keyless venue (Binance) this sits alongside the public-data note above:
-           public charts need no key, trading does. -->
-      <template v-if="needsApiKey">
+      <!-- Venues that collect credentials — or any optional defaults — show the
+           connect/manage UI. For a keyless venue (Binance) this sits alongside the
+           public-data note above: public charts need no key, trading does. -->
+      <template v-if="showConnectForm">
       <!-- Existing accounts -->
       <div class="flex flex-col gap-1.5">
         <span class="px-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
@@ -428,25 +463,29 @@ async function onAdd() {
             </p>
             <!-- Accounts this credential reaches. >1 -> click to set the default. -->
             <div v-if="c.accounts?.length" class="mt-1 flex flex-col gap-0.5">
-              <button
+              <UTooltip
                 v-for="a in c.accounts"
                 :key="a.id"
-                type="button"
-                class="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left"
-                :class="c.accounts.length > 1 ? 'hover:bg-elevated' : 'cursor-default'"
+                :text="$t('connections.detail.setDefaultAccount')"
                 :disabled="c.accounts.length <= 1"
-                :title="c.accounts.length > 1 ? $t('connections.detail.setDefaultAccount') : undefined"
-                @click="setDefaultAccount(c.id, a.id)"
               >
-                <UIcon
-                  :name="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
-                  class="size-3 shrink-0"
-                  :class="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'text-primary' : 'text-dimmed'"
-                />
-                <span class="truncate text-[10px] text-muted">{{ a.label || a.id }}</span>
-                <span v-if="a.label && a.label !== a.id" class="truncate text-[9px] text-dimmed">{{ a.id }}</span>
-                <span v-if="a.currency" class="ml-auto shrink-0 text-[9px] text-dimmed">{{ a.currency }}</span>
-              </button>
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left"
+                  :class="c.accounts.length > 1 ? 'hover:bg-elevated' : 'cursor-default'"
+                  :disabled="c.accounts.length <= 1"
+                  @click="setDefaultAccount(c.id, a.id)"
+                >
+                  <UIcon
+                    :name="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
+                    class="size-3 shrink-0"
+                    :class="a.id === (c.defaultAccountId ?? c.accounts[0]?.id) ? 'text-primary' : 'text-dimmed'"
+                  />
+                  <span class="truncate text-[10px] text-muted">{{ a.label || a.id }}</span>
+                  <span v-if="a.label && a.label !== a.id" class="truncate text-[9px] text-dimmed">{{ a.id }}</span>
+                  <span v-if="a.currency" class="ml-auto shrink-0 text-[9px] text-dimmed">{{ a.currency }}</span>
+                </button>
+              </UTooltip>
             </div>
           </div>
           <UButton
@@ -512,6 +551,22 @@ async function onAdd() {
             size="xs"
             class="w-full"
           />
+        </template>
+
+        <template v-if="canOAuth">
+          <UButton
+            icon="i-lucide-shield-check"
+            color="primary"
+            size="xs"
+            block
+            :loading="busy"
+            @click="onOAuthAuthorize"
+          >
+            {{ t('connections.detail.oauthAuthorize', { name: venue.name }) }}
+          </UButton>
+          <p class="text-[10px] leading-4 text-dimmed">
+            {{ t('connections.detail.oauthHint', { name: venue.name, domain: oauthDomain }) }}
+          </p>
         </template>
 
         <a

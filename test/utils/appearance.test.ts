@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, resolveSplashLoaderColors, resolveBootSplashColors } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, requiredTier, resolveSplashLoaderColors, resolveBootSplashColors, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('sameLook', () => {
@@ -28,7 +28,7 @@ describe('theme domains (canvas / panels / modal / toast / profile)', () => {
     expect(t.panels).toEqual({ bg: null, border: null, header: null })
     expect(t.modal).toEqual({ bg: null, border: null, overlay: null })
     expect(t.toast).toEqual({ bg: null, border: null, text: null })
-    expect(t.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, accent: null })
+    expect(t.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, heading: null, accent: null })
   })
 
   it('sanitizes legacy prefs (no domain groups) into well-formed ones — additive schema', () => {
@@ -43,7 +43,7 @@ describe('theme domains (canvas / panels / modal / toast / profile)', () => {
     }
     const next = sanitizePrefs(legacy)
     expect(next.themes.light.canvas).toEqual({ bg: null, grid: null })
-    expect(next.themes.dark.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, accent: null })
+    expect(next.themes.dark.profile).toEqual({ bg: null, cardBg: null, cardBorder: null, heading: null, accent: null })
     expect(sameLook(next, defaultAppearance())).toBe(true)
   })
 
@@ -231,6 +231,76 @@ describe('resolveSplashLoaderColors', () => {
   })
 })
 
+// The structural knobs added alongside the tier gates. All of them share one
+// contract with the rest of the apply layer: a pref sitting on its SHIPPED value
+// emits nothing at all, and main.css's var() fallback IS that shipped value — so
+// an untouched theme produces byte-identical CSS (asserted right below).
+describe('buildAppearanceCss — structural knobs', () => {
+  it('emits each token only once its pref leaves the shipped default', () => {
+    const cases: [Partial<AppearancePrefs>, string][] = [
+      [{ letterSpacing: 'wide' }, 'letter-spacing:0.018em;'],
+      [{ elevation: 'dramatic' }, '--nexow-elevation:1.75;'],
+      [{ glass: 'heavy' }, '--nexow-glass-blur:84px;--nexow-glass-tint:40%;'],
+      [{ canvasVignette: 'medium' }, '--nexow-vignette:0.36;']
+    ]
+    for (const [patch, token] of cases) {
+      expect(buildAppearanceCss({ ...defaultAppearance(), ...patch }, 'light')).toContain(token)
+    }
+    // …and the shipped values emit nothing (covered globally by the "" case too).
+    const shipped = { ...defaultAppearance(), letterSpacing: 'normal', elevation: 'raised', glass: 'medium', canvasVignette: 'off' } as AppearancePrefs
+    expect(buildAppearanceCss(shipped, 'light')).toBe('')
+  })
+
+  it('turns aurora motion into ready-made percentages and durations', () => {
+    const p = { ...defaultAppearance(), auroraMotion: 'storm' as const }
+    const css = buildAppearanceCss(p, 'light')
+    // strength 2 × the base 42%/34% tints, clamped at 92%.
+    expect(css).toContain('--nexow-aurora-a:84%;--nexow-aurora-b:68%;')
+    // pace 0.4 × the base 44s/58s drift.
+    expect(css).toContain('--nexow-aurora-pace-a:18s;--nexow-aurora-pace-b:23s;')
+    expect(css).toContain('--nexow-aurora-blur:48px;')
+    // The CSS never has to do arithmetic on a bare multiplier.
+    expect(css).not.toContain('calc(')
+  })
+
+  it('clamps an aurora tint that would otherwise exceed 100%', () => {
+    for (const motion of ['calm', 'balanced', 'vivid', 'storm'] as const) {
+      const css = buildAppearanceCss({ ...defaultAppearance(), auroraMotion: motion }, 'light')
+      for (const [, pct] of css.matchAll(/--nexow-aurora-[ab]:(\d+)%/g)) {
+        expect(Number(pct)).toBeLessThanOrEqual(92)
+      }
+    }
+  })
+
+  it('scopes the widget shell and the panel stack with their own selectors', () => {
+    const glass = buildAppearanceCss({ ...defaultAppearance(), widgetSurface: 'glass' }, 'light')
+    expect(glass).toContain('html:root .widget-shell{')
+    expect(glass).toContain('backdrop-filter:blur(18px)')
+
+    const hover = buildAppearanceCss({ ...defaultAppearance(), widgetHover: 'glow' }, 'light')
+    expect(hover).toContain('html:root .widget-shell:hover{')
+
+    const panels = buildAppearanceCss({ ...defaultAppearance(), panelGlass: 'heavy', panelGlow: true }, 'light')
+    expect(panels).toContain('html:root .chrome-panel-stack>aside{')
+    expect(panels).toContain('blur(48px)')
+    expect(panels).toContain('--ui-primary')
+
+    // `default` / `off` are the component's own classes — no rule at all.
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('.widget-shell')
+  })
+
+  it('paints a hand-built gradient exactly like a named one', () => {
+    const p = defaultAppearance()
+    p.themes.light.accent = { type: 'customGradient', from: '#22d3ee', to: '#b072ff', mid: null, angle: 90 }
+    const css = buildAppearanceCss(p, 'light')
+    expect(css).toContain('--nexow-accent-gradient:linear-gradient(90deg')
+    expect(css).toContain('--nexow-accent-from:#22d3ee;')
+    expect(css).toContain('--nexow-accent-secondary:#b072ff;')
+    // The gradient-accent rule block rides along, same as for a named gradient.
+    expect(css).toContain('html.nexow-gradient-accent')
+  })
+})
+
 describe('buildAppearanceCss', () => {
   it('emits NOTHING at the default — named palettes go through appConfig, not CSS', () => {
     // The previous look must be byte-for-byte unchanged: no injected overrides.
@@ -351,6 +421,20 @@ describe('mergePrefs', () => {
   })
 })
 
+/** WCAG relative luminance of a `#rrggbb`. */
+function luminance(hex: string): number {
+  const s = hex.replace('#', '')
+  const ch = [0, 2, 4].map((i) => {
+    const v = parseInt(s.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+}
+function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+  return (hi + 0.05) / (lo + 0.05)
+}
+
 describe('presets', () => {
   it('every preset applies and stamps activePreset', () => {
     for (const preset of PRESETS) {
@@ -373,6 +457,49 @@ describe('presets', () => {
 
   it('the flagship Nexow preset IS the default look', () => {
     expect(sameLook(applyPreset('nexow'), defaultAppearance())).toBe(true)
+  })
+
+  it('every built-in template renders in full on the FREE tier', () => {
+    // The templates are the first thing a new account sees. One that quietly
+    // folds back (a gradient accent flattened, an aurora dropped) previews a
+    // look the account can't have, so the whole set stays inside the free
+    // feature envelope — see the header note in appearancePresets.ts.
+    for (const preset of PRESETS) {
+      expect([preset.id, requiredTier(applyPreset(preset.id))]).toEqual([preset.id, 'free'])
+    }
+  })
+
+  it('ships a wide set of templates with unique ids and labels', () => {
+    expect(PRESETS.length).toBeGreaterThanOrEqual(16)
+    expect(new Set(PRESETS.map(p => p.id)).size).toBe(PRESETS.length)
+    expect(new Set(PRESETS.map(p => p.label)).size).toBe(PRESETS.length)
+  })
+
+  it('keeps every template legible in both modes', () => {
+    // Each template hand-paints its surfaces and its three text rungs, so a
+    // slipped digit shows up as unreadable chrome rather than a type error.
+    // Body and headings must clear WCAG AA (4.5:1); muted text is secondary, so
+    // it only has to clear the large-text bar (3:1).
+    for (const preset of PRESETS) {
+      const prefs = applyPreset(preset.id)
+      for (const mode of ['light', 'dark'] as const) {
+        const t = prefs.themes[mode]
+        if (!t.surfaces.bg) continue
+        for (const [rung, min] of [['heading', 4.5], ['body', 4.5], ['muted', 3]] as const) {
+          const fg = t.text[rung]
+          if (!fg) continue
+          const ratio = contrastRatio(fg, t.surfaces.bg)
+          expect([preset.id, mode, rung, ratio >= min]).toEqual([preset.id, mode, rung, true])
+        }
+      }
+    }
+  })
+
+  it('gives each template a distinct look', () => {
+    // A template that resolves to the same pixels as another is a duplicate row
+    // in the picker, not a choice.
+    const looks = PRESETS.map(p => JSON.stringify(canonicalLook(applyPreset(p.id))))
+    expect(new Set(looks).size).toBe(PRESETS.length)
   })
 
   it('resolves an unknown id to the plain defaults', () => {

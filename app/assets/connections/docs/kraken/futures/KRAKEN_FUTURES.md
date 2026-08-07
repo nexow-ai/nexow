@@ -15,8 +15,19 @@ key-pair. Derived from the official documentation and cleaned for offline use.
 | **Demo** | `demo-futures.kraken.com` | Testnet network with its own keys. |
 
 All REST calls route through the Nexow Nitro proxy (`/api/connections/kraken` with
-`market: "futures"`): Kraken serves no usable CORS headers, so even keyless charts
-are proxied. The live chart streams **browser-direct** over the public WebSocket.
+`market: "futures"`, which accepts GET/POST on `/api/charts/v1/` unsigned and
+`/derivatives/api/v3/` signed): Kraken serves no usable CORS headers, so even keyless
+charts are proxied. The live chart streams **browser-direct** over the public
+WebSocket.
+
+> ⚠️ **`history()`/`subscribe()` route by SYMBOL** (a `PI_`/`PF_`/`FI_`/`FF_` prefix
+> means Futures), but `account()`, `positions()`, `order()` and `closePosition()`
+> route by the **connection's selected account** (`spot` / `futures`) and never look
+> at the symbol. Keep the two in agreement, or an order lands on the wrong platform.
+>
+> ⚠️ **`positions()` returns no P&L**: `unrealizedPL`, `realizedPL` and `marginUsed`
+> are **always 0** here — read them from `account()`. `account().realizedPL` is 0 too.
+> `order()` ignores `tif`, `takeProfit` and `stopLoss`.
 
 ## Auth (Futures API key)
 
@@ -40,11 +51,15 @@ market.
 `GET /api/charts/v1/trade/{symbol}/{resolution}?from={unixSec}&to={unixSec}` →
 `{ candles: [ { time, open, high, low, close, volume } ] }`. `time` is unix
 **milliseconds**; OHLCV are strings. **resolution**: `1m, 5m, 15m, 30m, 1h, 4h, 12h,
-1d, 1w` (Nexow maps `1m→1m … 1d→1d, 1w→1w`).
+1d, 1w` (Nexow maps each to itself). **Anything unmapped (`2h`, `6h`, `1M`, …)
+silently falls back to `1h`**, as does an omitted interval. `from`/`to` span
+`limit × resolutionSeconds` back from now; `limit` is clamped to 1…1000 (default
+300).
 
 Live stream: subscribe to feed `candles_trade_<res>`
 (`{ event: "subscribe", feed: "candles_trade_1m", product_ids: ["PF_XBTUSD"] }`).
-Each frame carries `candle: { time (ms), open, high, low, close, volume }`.
+Each frame carries `candle: { time (ms), open, high, low, close, volume }`. The
+stream always uses the **live** public feed (demo shares the same market data).
 
 ## Trading (`/derivatives/api/v3/`)
 
@@ -53,15 +68,23 @@ Each frame carries `candle: { time (ms), open, high, low, close, volume }`.
   pnl } } }`. Nexow reads the multi-collateral **flex** wallet: `balanceValue` →
   balance, `portfolioValue` → NAV, `totalUnrealized` → unrealized P&L, `initialMargin`
   → margin used, `availableMargin` → margin available.
+  **`realizedPL` is always 0**; `openPositionCount` and `openTradeCount` are both the
+  open-position count.
 - **Positions:** `GET /derivatives/api/v3/openpositions` → `{ openPositions: [ { side,
   symbol, price, size } ] }`. Units are signed by side; `price` is the entry price.
+  Kraken returns no per-position P&L here, so **`unrealizedPL`, `realizedPL` and
+  `marginUsed` are always 0** — read them from `account()` instead.
 - **Place order:** `POST /derivatives/api/v3/sendorder` with
   `{ orderType: 'mkt'|'lmt', symbol, side: 'buy'|'sell', size, limitPrice? }` →
-  `{ sendStatus: { order_id, status, orderEvents } }`. Status maps `placed/
-  untouched/partiallyFilled → pending`, `filled → filled`, `cancelled → cancelled`,
-  otherwise `rejected`; fill price is averaged from EXECUTION events.
+  `{ sendStatus: { order_id, status, orderEvents } }`. `side` comes from the sign of
+  `units` and `size` is `|units|`. Status maps `placed`/`untouched`/
+  `partiallyFilled`/`edited` → `pending`, `filled → filled`, `cancelled → cancelled`,
+  any other non-empty status → `rejected`, empty → `unknown`; fill price is averaged
+  from the order's execution events. **`tif`, `takeProfit` and `stopLoss` are
+  ignored.**
 - **Close position:** Nexow reads the open position's size and sends a `reduceOnly`
-  market order on the opposite side.
+  market order on the opposite side; it throws when nothing is open. `params.side` is
+  ignored.
 
 ## External references
 

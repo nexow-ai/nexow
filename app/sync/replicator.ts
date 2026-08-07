@@ -52,6 +52,7 @@ import { syncClient, liveUid } from '~/sync/session'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
 import { stopLayoutSync } from '~/sync/layoutSync'
+import { onWake } from '~/sync/wake'
 import { emitStoreChangeLocally, type CrossTabStore } from '~/utils/persistence/crossTab'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 
@@ -79,6 +80,8 @@ let _resubscribeAttempt = 0
 let _pullTimer: ReturnType<typeof setTimeout> | null = null
 let _pulling: Promise<void> | null = null
 let _pullAgain = false
+let _pullRetryTimer: ReturnType<typeof setTimeout> | null = null
+let _pullRetryAttempt = 0
 let _exitFlushBound = false
 /**
  * Docs whose remote row we declined to apply because a local write was still queued for
@@ -97,6 +100,7 @@ let _exitFlushBound = false
  */
 const _deferred = new Set<string>()
 let _unbindFlushListener: (() => void) | null = null
+let _unbindWake: (() => void) | null = null
 
 /** Live feed status, for the header indicator (combined with outboxStatus()). */
 export function feedStatus(): Ref<FeedStatus> {
@@ -169,7 +173,17 @@ function writeWorkspacesMirror(): WorkspacesBlob | null {
       // A null blob means "the legacy collections have nothing to say", which is not the
       // same as "this user has no layout" — so it must be a no-op, never a delete. The
       // authoritative home owns this key's lifecycle now (layoutSync.cacheLocally).
-      if (blob) safeLocalSet(WORKSPACES_MIRROR_KEY, JSON.stringify(blob))
+      //
+      // And SEED-ONLY, never overwrite: for an account with pre-cutover rows, the legacy
+      // assembly is frozen at cutover time. Rewriting an EXISTING warm-boot cache with it
+      // (every hydration and every delta pull touching a legacy row used to) hands the
+      // next boot an ancient tree, which the boot then pushes back into the authoritative
+      // row under a fresh rev — long-deleted widgets resurrecting account-wide, current
+      // screens clobbered. An absent key (fresh device, pre-cutover first boot) is the
+      // one case the legacy assembly is FOR: the seed the first layout row cuts over from.
+      if (blob && !localStorage.getItem(WORKSPACES_MIRROR_KEY)) {
+        safeLocalSet(WORKSPACES_MIRROR_KEY, JSON.stringify(blob))
+      }
     } catch {
       /* mirror write best-effort — the cache is authoritative in cloud mode */
     }
@@ -181,6 +195,10 @@ function writeSettingsMirror(): void {
   if (typeof localStorage === 'undefined') return
   const cloudKeys = new Map<string, string>()
   for (const [key, doc] of cacheEntries<{ v?: unknown }>('settings')) {
+    // Only durable inventory keys — leftover cloud rows for keys that left the
+    // inventory (e.g. nexow-toolbar-pos, now device-local) must not clobber the
+    // device's own value. Unknown future keys stay inert until this build knows them.
+    if (!isSettingsDocKey(key)) continue
     if (typeof doc?.v === 'string') cloudKeys.set(key, doc.v)
   }
   withMirrorSuppressed(() => {
@@ -338,6 +356,7 @@ const PING_BY_COLLECTION: Partial<Record<DocCollection, CrossTabStore>> = {
   library: 'library',
   group: 'groups',
   link: 'links',
+  attachment: 'attachments',
   'screen-lib': 'screen-lib',
   'workspace-lib': 'workspace-lib'
 }
@@ -401,7 +420,10 @@ export function applyRemoteRows(rows: DocRow[]): void {
   const settingsKeys = touched.get('settings')
   if (settingsKeys?.length) {
     writeSettingsMirror()
-    _settingsApplier?.(settingsKeys)
+    // Only ping stores for keys still in the inventory — a leftover cloud row for a
+    // now-device-local key (toolbar tray position) must not look like a live apply.
+    const durable = settingsKeys.filter(isSettingsDocKey)
+    if (durable.length) _settingsApplier?.(durable)
   }
 
   // A widget is replicated as a head + per-version + per-message docs, but every consumer
@@ -410,7 +432,7 @@ export function applyRemoteRows(rows: DocRow[]): void {
   // otherwise the collections that actually carry the conversation would fan out to
   // nothing, and cross-device visibility (the thing the split exists to make work) would
   // silently depend on the head happening to change too.
-  for (const child of ['widget-version', 'widget-chat'] as const) {
+  for (const child of ['widget-version', 'widget-chat', 'widget-data'] as const) {
     const childIds = touched.get(child)
     if (!childIds?.length) continue
     const owners = touched.get('widget') ?? []
@@ -441,40 +463,65 @@ function skewedSince(mark: string): string {
   return new Date(t - WATERMARK_SKEW_MS).toISOString()
 }
 
-async function pullOnce(): Promise<void> {
+async function pullOnce(): Promise<boolean> {
   const client = syncClient()
-  if (!client) return
+  if (!client) return true
   const uid = await liveUid()
-  if (!uid || uid !== _channelUserId) return
+  if (!uid || uid !== _channelUserId) return true
   const mark = watermark()
   const rows = await fetchRowsSince(client, uid, mark ? skewedSince(mark) : '')
-  if (!rows) return
+  // A failed fetch is NOT settled: the event that scheduled this pull announced a row
+  // we have not seen, and without a retry that row stays invisible until the next
+  // foreign event happens along (which on a quiet account can be never).
+  if (!rows) return false
   // ONE apply for the whole pull. Applying page-by-page let a tree doc land before
   // the screen docs it references: the adopter then handed useDashboards a blob
   // missing those screens, and its debounced persist DIFFED and UPSERTED the
   // screen-less tree back to the cloud — permanently orphaning the screens on every
   // device. Buffering the pull means the cache is complete before anything fans out.
   applyRemoteRows(rows)
+  return true
 }
 
 /** Pull rows newer than the watermark (minus skew) and apply them. Single-flight;
  *  a request that arrives while a pull's query is already on the wire re-runs the
  *  pull once it settles (trailing edge) — coalescing it into nothing would drop the
- *  row the newest event announced. */
+ *  row the newest event announced. A pull whose fetch FAILED retries on a capped
+ *  backoff — a single dropped request must not strand the rows it was announcing. */
 async function deltaPull(): Promise<void> {
   if (_pulling) {
     _pullAgain = true
     return _pulling
   }
   _pulling = (async () => {
+    let ok = true
     do {
       _pullAgain = false
-      await pullOnce()
+      ok = (await pullOnce()) && ok
     } while (_pullAgain)
+    if (ok) {
+      _pullRetryAttempt = 0
+      if (_pullRetryTimer) {
+        clearTimeout(_pullRetryTimer)
+        _pullRetryTimer = null
+      }
+    } else {
+      schedulePullRetry()
+    }
   })().finally(() => {
     _pulling = null
   })
   return _pulling
+}
+
+function schedulePullRetry(): void {
+  if (_pullRetryTimer || _stopping || !_channelUserId) return
+  const delay = RESUBSCRIBE_DELAYS_MS[Math.min(_pullRetryAttempt, RESUBSCRIBE_DELAYS_MS.length - 1)]!
+  _pullRetryAttempt++
+  _pullRetryTimer = setTimeout(() => {
+    _pullRetryTimer = null
+    void deltaPull()
+  }, delay)
 }
 
 function schedulePull(): void {
@@ -504,6 +551,39 @@ export function startDocFeed(userId: string): void {
   _unbindFlushListener = onOutboxFlushed(() => {
     void rereadDeferred()
   })
+  // Wake recovery (thawed mobile tab / bfcache restore / network back): rejoin a dead
+  // channel NOW instead of waiting out a heartbeat timeout, pull whatever the account
+  // wrote while this device slept, and kick the outbox — its retry backoff timer was
+  // frozen with the tab and may still be tens of seconds away.
+  _unbindWake?.()
+  _unbindWake = onWake(async () => {
+    if (_channelUserId !== userId || _stopping) return
+    // Refresh a stale token FIRST so the rejoin and the pull are both authorized
+    // (GoTrueClient's own visibility handler races us; this await settles it).
+    await liveUid()
+    if (_channelUserId !== userId || _stopping) return
+    ensureFeedAlive()
+    void deltaPull()
+    void flushOutbox()
+  })
+}
+
+/** Resubscribe NOW if the channel is not (re)joining — the wake path's fast lane past
+ *  the capped backoff. */
+function ensureFeedAlive(): void {
+  if (!_channelUserId || _stopping) return
+  const state = (_channel as unknown as { state?: string } | null)?.state
+  if (state === 'joined' || state === 'joining') return
+  if (_resubscribeTimer) {
+    clearTimeout(_resubscribeTimer)
+    _resubscribeTimer = null
+  }
+  _resubscribeAttempt = 0
+  const client = syncClient()
+  const old = _channel
+  _channel = null
+  if (old && client) void client.removeChannel(old)
+  subscribeChannel(_channelUserId)
 }
 
 function subscribeChannel(userId: string): void {
@@ -580,6 +660,11 @@ export function stopDocFeed(): void {
     clearTimeout(_pullTimer)
     _pullTimer = null
   }
+  if (_pullRetryTimer) {
+    clearTimeout(_pullRetryTimer)
+    _pullRetryTimer = null
+  }
+  _pullRetryAttempt = 0
   _pullAgain = false
   const client = syncClient()
   if (_channel && client) void client.removeChannel(_channel)
@@ -589,6 +674,8 @@ export function stopDocFeed(): void {
   _feedStatus.value = 'off'
   _unbindFlushListener?.()
   _unbindFlushListener = null
+  _unbindWake?.()
+  _unbindWake = null
   // Deferrals belong to the account whose feed just stopped.
   _deferred.clear()
 }

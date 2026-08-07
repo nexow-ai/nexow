@@ -1,16 +1,40 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { widgetTheme } from '~/widgets/theme'
-import { SANDBOX_SRCDOC, frameKey as buildFrameKey } from '~/widgets/sandbox'
+import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
+import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
-const props = defineProps<{ code: string; widgetId: string; zoom?: number; paused?: boolean }>()
+const props = defineProps<{
+  code: string
+  widgetId: string
+  zoom?: number
+  paused?: boolean
+  /** Published lineage id, for hosts whose widgetId is synthetic (marketplace /
+   *  community previews) — lets ctx.room find the live room without a record. */
+  lineageId?: string | null
+  /** Display title for the consent/approval modals ctx.room/ctx.wallet raise. */
+  title?: string
+  /**
+   * Feed-preview mode for ctx.embed: the widget's embed calls still resolve
+   * (its code proceeds normally), but the host renders a static placeholder
+   * card instead of the real media/web overlay. A mosaic tile that mounted a
+   * full external page (a live-TV site, a YouTube player) per preview is what
+   * used to saturate the page — third-party scripts, ads and video for a
+   * non-interactive tile.
+   */
+  embedsInert?: boolean
+  /** Published demo snapshot (market candles only) replayed when a history
+   *  request fails — preview surfaces stay alive for readers without the
+   *  author's connectors. */
+  demoData?: import('~/widgets/demoData').WidgetDemoData | null
+}>()
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
 // the host's DOM. The iframe forwards them and we re-emit in viewport
@@ -18,7 +42,6 @@ const props = defineProps<{ code: string; widgetId: string; zoom?: number; pause
 // its console output / runtime errors so the host can show them in a log view.
 const emit = defineEmits<{
   contextmenu: [{ x: number; y: number }]
-  dblclick: []
   focus: []
   shortcutKey: [ForwardedShortcutKey]
   log: [WidgetLogEntry]
@@ -30,31 +53,27 @@ onMounted(ensureLoaded)
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
 
-// Tint the widget palette from the active appearance theme: explicit widget
-// colors win, then per-mode surfaces/text carry through so widgets match the app
-// — bg and body text directly, and the surface border as the grid color (grid
-// lines read as borders) unless the widget sets its own grid. Omitted fields fall
-// back to widgetTheme's built-in light/dark defaults.
+// Tint the widget palette from the active appearance theme. The precedence rules
+// live in widgetColorsFor (~/widgets/theme) so the running widget and the theme
+// editor's preview stage can't drift apart.
 const { activeTheme } = useAppearance()
-const theme = computed(() => {
-  const w = activeTheme.value.widgets
-  const sf = activeTheme.value.surfaces
-  return widgetTheme(dark.value, {
-    up: w.up ?? undefined,
-    down: w.down ?? undefined,
-    grid: w.grid ?? sf.border ?? undefined,
-    accent: w.accent ?? undefined,
-    background: sf.bg ?? undefined,
-    text: activeTheme.value.text.body ?? undefined
-  })
-})
+const theme = computed<WidgetTheme>(() => ({
+  dark: dark.value,
+  colors: widgetColorsFor(activeTheme.value, dark.value)
+}))
 
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 const embeddedMedia = ref<EmbeddedMedia | null>(null)
 
+// Publish it: with an embed up, the sandbox document underneath is hidden and
+// blank, so a thumbnail capture of this widget photographs nothing. The panel and
+// the capture pipeline both read this to show (or skip) the right thing.
+const { setWidgetEmbed } = useWidgetEmbeds()
+
 function setEmbeddedMedia(media: EmbeddedMedia | null) {
   if (sameEmbeddedMedia(embeddedMedia.value, media)) return
   embeddedMedia.value = media
+  setWidgetEmbed(props.widgetId, media)
 }
 
 // Structural rebuild key: a fresh iframe document is created only when the code or
@@ -63,7 +82,11 @@ function setEmbeddedMedia(media: EmbeddedMedia | null) {
 // longer tears down + re-imports + re-subscribes every widget. Light/dark stays
 // structural so a mode toggle re-skins even widgets that don't subscribe to theme
 // changes; the bridge reads the live `theme` on init, so a rebuild carries it.
-const frameKey = computed(() => buildFrameKey(props.code, dark.value))
+//
+// The rerender rev rides along so the header's "rerender" button can force the
+// same rebuild WITHOUT the code changing (a stuck stream / a throwing render).
+const rerender = useWidgetRerender()
+const frameKey = computed(() => `${buildFrameKey(props.code, dark.value)}:${rerender.rev(props.widgetId)}`)
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
 // 1/zoom of the container so it still exactly fills the body after scaling — the
@@ -95,11 +118,14 @@ const bridge = useWidgetBridge({
   code: () => props.code,
   theme: () => theme.value,
   onContextMenu: (p) => emit('contextmenu', p),
-  onDblClick: () => emit('dblclick'),
   onFocus: () => emit('focus'),
   onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),
   onEmbed: setEmbeddedMedia,
+  lineageId: () => props.lineageId ?? null,
+  title: () => props.title ?? '',
+  inertEmbeds: () => !!props.embedsInert,
+  demoData: () => props.demoData ?? null,
 })
 
 // Route this iframe's messages through the shared host dispatcher (one window
@@ -134,6 +160,9 @@ watch(
   (id, old) => {
     capture.unregister(old, captureEntry)
     capture.register(id, captureEntry)
+    // The embed belongs to the widget, not to this component instance.
+    setWidgetEmbed(old, null)
+    setWidgetEmbed(id, embeddedMedia.value)
   }
 )
 
@@ -171,6 +200,7 @@ watch(
 
 onBeforeUnmount(() => {
   if (themeTimer) clearTimeout(themeTimer)
+  setWidgetEmbed(props.widgetId, null)
   capture.unregister(props.widgetId, captureEntry)
   bridge.dispose()
   unregisterMsg?.()
@@ -183,7 +213,7 @@ onBeforeUnmount(() => {
     <iframe
       :key="frameKey"
       ref="iframeEl"
-      :srcdoc="SANDBOX_SRCDOC"
+      :srcdoc="sandboxSrcdoc()"
       sandbox="allow-scripts"
       class="h-full w-full border-0 bg-transparent"
       :class="embeddedMedia ? 'pointer-events-none opacity-0' : ''"
@@ -191,6 +221,18 @@ onBeforeUnmount(() => {
       :title="$t('widget.iframeTitle')"
     />
 
-    <WidgetsMediaEmbed v-if="embeddedMedia" :media="embeddedMedia" />
+    <WidgetsMediaEmbed v-if="embeddedMedia && !embedsInert" :media="embeddedMedia" />
+    <!-- Inert previews: a static card in place of the real embed — nothing
+         third-party loads for a non-interactive feed tile. -->
+    <div
+      v-else-if="embeddedMedia"
+      class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 px-4 text-center text-white"
+    >
+      <UIcon
+        :name="embeddedMedia.kind === 'camera' ? 'i-lucide-camera' : embeddedMedia.kind === 'video' ? 'i-lucide-play-circle' : 'i-lucide-globe'"
+        class="size-6 text-white/80"
+      />
+      <p class="max-w-full truncate text-xs font-medium text-white/80">{{ embeddedMedia.title }}</p>
+    </div>
   </div>
 </template>

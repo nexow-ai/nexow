@@ -23,9 +23,17 @@ export type DocCollection =
   | 'screen-lib'
   | 'workspace-lib'
   | 'link' // Link (inter-widget glue code)
+  | 'attachment' // WidgetAttachment (declared Connection/Bot/Agent wiring, no glue code)
   | 'state' // per-widget ctx.setState payload
+  // Durable per-widget key/value items (ctx.store): one doc per key
+  // (doc_id = widgetId:key), so concurrent devices merge per item instead of
+  // last-write-wins over one blob. Authored content — journalled, fast tier.
+  | 'widget-data'
   | 'thumbnail' // rendered preview (small JPEG data URL)
   | 'usage' // token-usage events (append-only)
+  // Platform notices (append-only): every badge unlock, promo, tip, alert and error the
+  // platform surfaced. Account history, not chrome — see app/account/noticeDb.ts.
+  | 'notice'
   | 'settings' // one doc per durable localStorage settings key ({ v: string })
   | 'agent' // Agent records
   | 'agent-memory' // per-agent persistent memory (doc_id = agent id, { text, updatedAt })
@@ -119,6 +127,11 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   'screen-lib': 1000,
   'workspace-lib': 1000,
   link: 1000,
+  // Same rarity/weight profile as link — a declared wiring change, not per-keystroke churn.
+  attachment: 1000,
+  // ctx.store items are user-authored (a to-do, a note) — unlike ctx.setState
+  // they are NOT re-derivable, so they get an interactive tier.
+  'widget-data': 400,
   settings: 500,
   agent: 1000,
   // Agent-authored but small and bounded (8k chars) — a run's memory_write should be
@@ -129,6 +142,10 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   state: 3000,
   thumbnail: 5000,
   usage: 3000,
+  // Rare (a handful per session) and each row is a fact about the account's history, so
+  // there is nothing to coalesce and little to save by waiting — but it is never
+  // interactive-urgent either: nobody is watching for it to land.
+  notice: 1000,
   'bots-stash': 500,
   meta: 500
 }
@@ -157,12 +174,18 @@ export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCol
   'screen-lib',
   'workspace-lib',
   'link',
+  'attachment',
+  'widget-data',
   'settings',
   'agent',
   'agent-memory',
   'copilot',
   'connection',
   'bots-stash',
+  // Notices look telemetry-shaped but are not: a badge unlock the user was told about
+  // once and never again is unrecoverable if its write dies with the tab, and the
+  // volume (a few rows a session) makes journalling them free.
+  'notice',
   'meta'
 ])
 
@@ -195,11 +218,43 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-shortcut-overrides',
   'nexow-panels-hidden',
   'nexow-panel-button-labels',
+  // Panel BEHAVIOUR (Settings → General: the switcher, overlay mode, resize handles)
+  // and the rail's auto-hide. Per-account preferences that windowScope.ts already
+  // documents as "stay in localStorage and keep syncing" — they were only ever half
+  // of that, because nothing listed them here. Panel WIDTHS stay per-window.
+  'nexow-panels-switcher',
+  'nexow-panels-overlay',
+  'nexow-panels-resizable',
+  'nexow-panels-same-size',
+  'nexow-workspace-rail-autohide',
+  // The dock pill, whose own docstring calls it "a per-account preference": which
+  // shortcuts it hosts, its button size, its position fraction along the edge,
+  // whether it folds when idle and whether it renders at all. The toolbar's
+  // equivalents below have replicated since the rewrite; the dock replaced the
+  // floating action dock after it and was never added.
+  'nexow-dock-items',
+  'nexow-dock-pos',
+  'nexow-dock-size',
+  'nexow-dock-autohide',
+  'nexow-dock-visible',
   'nexow-toolbar-hidden',
   'nexow-toolbar-tray-visible',
+  // The tray's ring POSITION (nexow-toolbar-pos: { edge, pos }) is deliberately
+  // device-local — a phone wants bottom, a desktop the panel border, and syncing
+  // that geometry yanks the smaller screen onto the larger one's layout. LEGACY
+  // '-offset' (pre-ring key) stays listed so old cloud docs still drain/tombstone;
+  // nothing writes it any more, and the inbound mirror ignores unknown settings.
   'nexow-toolbar-offset',
   'nexow-header-autohide',
   'nexow-resize-neighbors',
+  // Settings → General "Address bar": whether the URL mirrors the app's location.
+  // A per-account preference like the panel toggles above — someone who wants a
+  // clean address bar wants it on every device they sign in to.
+  'nexow-url-sync',
+  // Newest device sign-in this account has already been alerted about (Settings →
+  // Devices). Replicated ON PURPOSE and not device-local: it is what stops every
+  // device the account owns from independently announcing the same new phone.
+  'nexow-devices-seen-at',
   'nexow-widget-chat-prefs',
   'nexow-ai-mode',
   'nexow-ai-model',
@@ -207,7 +262,23 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-copilot-prefs',
   'nexow-copilot-crt',
   'nexow-copilot-active',
-  'nexow-copilot-tab'
+  'nexow-copilot-tab',
+  // Last active workspace + per-workspace active screen (useDashboards' `view`,
+  // mirrored to localStorage — see LAST_ACTIVE_WORKSPACE_KEY/LAST_ACTIVE_SCREEN_KEY).
+  // Same "opens where you left off, not live-applied" contract as the copilot pointers
+  // just above: a fresh device/tab boots onto them, but a peer's move never yanks an
+  // already-open window to another screen.
+  'nexow-active-workspace',
+  'nexow-active-screen',
+  // The open thread tabs. Replicated for the same reason as the active pointer (a
+  // fresh device opens where you left off) and, like it, deliberately NOT re-applied
+  // live — see the applier in supabase-auth.client.ts.
+  'nexow-copilot-tabs',
+  // Once-per-account flags (not once-per-device): the post-signup tour, and what
+  // the robot's interview collected (so a replay greets you by name).
+  'nexow-onboarding-seen',
+  'nexow-onboarding-answers',
+  'nexow-tips-enabled'
 ])
 
 /** Per-venue browser-direct flags ('nexow:<key>-direct') and per-theme records

@@ -47,7 +47,7 @@ const LINEAGE = [
 
 /** Mount, then let the history promise resolve and the list render. */
 async function open(props: Record<string, unknown>) {
-  const wrapper = await mountSuspended(AssetHistory, { props: { open: true, kind: 'screen', ...props } })
+  const wrapper = await mountSuspended(AssetHistory, { props: { open: true, kind: 'screen' as const, assetId: null, ...props } })
   await new Promise((r) => setTimeout(r, 0))
   await wrapper.vm.$nextTick()
   return wrapper

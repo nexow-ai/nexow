@@ -82,6 +82,33 @@ describe('mapKalshiCandles', () => {
     expect(mapKalshiCandles([{ end_period_ts: 100, price: null, volume: 0 }])).toEqual([])
     expect(mapKalshiCandles(undefined)).toEqual([])
   })
+
+  // Kalshi's 2026 candlesticks payload dropped the integer-cent OHLC keys for
+  // dollar STRINGS and moved volume to volume_fp. Reading only the old keys made
+  // every row drop, so history came back empty against the live API.
+  it('reads the dollar-string fields and scales them to cents', () => {
+    const [c] = mapKalshiCandles([
+      {
+        end_period_ts: 100,
+        price: { open_dollars: '0.4400', high_dollars: '0.5000', low_dollars: '0.4300', close_dollars: '0.4800' },
+        volume_fp: '14455.58'
+      }
+    ])
+    expect(c).toEqual({ time: 100, open: 44, high: 50, low: 43, close: 48, volume: 14455.58 })
+  })
+
+  it('takes the bid/ask midpoint from dollar strings when no trade priced', () => {
+    const [c] = mapKalshiCandles([
+      {
+        end_period_ts: 100,
+        price: null,
+        yes_bid: { open_dollars: '0.40', high_dollars: '0.42', low_dollars: '0.39', close_dollars: '0.41' },
+        yes_ask: { open_dollars: '0.44', high_dollars: '0.46', low_dollars: '0.43', close_dollars: '0.45' },
+        volume_fp: '0'
+      }
+    ])
+    expect(c).toEqual({ time: 100, open: 42, high: 44, low: 41, close: 43, volume: 0 })
+  })
 })
 
 describe('kalshiOrderSide + kalshiOrderBody', () => {

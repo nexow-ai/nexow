@@ -2,11 +2,11 @@
 // first, with the peer's profile and the denormalized last-message preview from
 // dm_conversations (no join needed — the send RPC keeps those fields fresh).
 //
-// Singleton (module-level refs) like useCommunityContacts / useCommunityNotifications
+// Singleton (module-level refs) like useCommunityFriends / useCommunityNotifications
 // so the Messages tab's inbox and any unread math share one live source. The owning
 // component drives load/start/stop off the Account panel's open + auth state.
 //
-// Unread counts are NOT owned here — they live in useCommunityContacts.unreadByPeer
+// Unread counts are NOT owned here — they live in useCommunityFriends.unreadByPeer
 // (keyed by peer id) so the badge math has a single source of truth. The inbox row
 // simply looks its peer up there.
 

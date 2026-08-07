@@ -3,6 +3,11 @@
 // header (icon · command · arg preview) with a live status (spinner → ✓/✗) and an
 // expandable body showing the raw input and result. Built from theme tokens so it
 // follows the app theme in both the CRT and calm Copilot skins.
+//
+// A BUILD step is the exception: when the step is generating a widget it shows
+// that widget's source arriving line by line (CopilotBuildStream) instead of the
+// tool's input JSON — the JSON was never the interesting part of "build me a
+// chart", and the code is. It opens by itself and stays open while it writes.
 import type { CopilotEvent } from '~/copilot/copilotTypes'
 import { copilotKindIcon } from '~/copilot/copilotTypes'
 import { guessCodeLanguage } from '~/components/code/codeLang'
@@ -12,7 +17,19 @@ type ToolEvent = Extract<CopilotEvent, { type: 'tool' }>
 const props = defineProps<{ event: ToolEvent }>()
 const { t } = useI18n({ useScope: 'global' })
 
+/** A widget build drives the code window instead of the input JSON. */
+const build = computed(() => props.event.build)
+
 const open = ref(false)
+// A build opens itself: the point of the step is watching the module being
+// written, and a card the user has to expand mid-stream shows them nothing.
+watch(
+  build,
+  (b) => {
+    if (b) open.value = true
+  },
+  { immediate: true }
+)
 
 const icon = computed(() => copilotKindIcon(props.event.kind))
 
@@ -78,13 +95,25 @@ const resultLang = computed(() => guessCodeLanguage(props.event.resultText ?? ''
     </button>
 
     <div v-if="open" class="border-t border-default/60">
-      <div v-if="event.input && Object.keys(event.input).length" class="px-2 py-1.5">
+      <!-- Building a widget: the source, live. -->
+      <div v-if="build" class="px-2 py-1.5">
+        <CopilotBuildStream :build="build" :running="event.status === 'running'" />
+      </div>
+
+      <div v-else-if="event.input && Object.keys(event.input).length" class="px-2 py-1.5">
         <p class="mb-0.5 text-[10px] uppercase tracking-wide text-dimmed">{{ t('copilot.stepInput') }}</p>
         <div class="max-h-40 overflow-auto">
           <CodeBlock :code="inputJson" language="json" />
         </div>
       </div>
-      <div v-if="event.resultText" class="border-t border-default/60 px-2 py-1.5">
+
+      <!-- A build's result is a one-line confirmation; the code above is the story,
+           so it reads as a plain caption rather than a second code block. -->
+      <p
+        v-if="event.resultText && build"
+        class="border-t border-default/60 px-2 py-1.5 text-[11px] text-muted"
+      >{{ event.resultText }}</p>
+      <div v-else-if="event.resultText" class="border-t border-default/60 px-2 py-1.5">
         <p class="mb-0.5 text-[10px] uppercase tracking-wide text-dimmed">{{ t('copilot.stepResult') }}</p>
         <div class="max-h-56 overflow-auto">
           <CodeBlock :code="event.resultText" :language="resultLang" />

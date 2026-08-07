@@ -25,7 +25,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { DocCollection } from '~/sync/docTypes'
 import { setStorageMode } from '~/sync/mode'
 import { setSyncSession } from '~/sync/session'
-import { cacheGetAll, __resetDocCache } from '~/sync/cache'
+import { cacheGetAll, cacheSet, __resetDocCache } from '~/sync/cache'
 import { hasPendingWrite, pendingWrites, __resetOutbox } from '~/sync/outbox'
 import { __resetCloudDb } from '~/sync/cloudDb'
 import { MAX_CHAT_MESSAGES } from '~/widgets/db/prune'
@@ -40,6 +40,7 @@ import {
   getThumbnail,
   getWidgetRecord,
   getWidgetState,
+  exportWidgetDb,
   importWidgetDb,
   renameGroupLibraryEntry,
   renameLibraryEntry,
@@ -56,7 +57,15 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import { addLink, getAllLinks, getLinksForWidget } from '~/widgets/db/linkDb'
+import { addAttachment, getAllAttachments } from '~/widgets/db/attachmentDb'
 import { addUsageEvent, clearUsageEvents, getUsageEvents, type UsageEvent } from '~/account/usageDb'
+import {
+  addNoticeEvent,
+  clearNoticeEvents,
+  getNoticeEvents,
+  MAX_NOTICE_EVENTS,
+  type NoticeInput
+} from '~/account/noticeDb'
 
 // ---------------------------------------------------------------------------------
 // Harness: cloud mode + a signed-in claims ref. The client is null on purpose —
@@ -427,6 +436,70 @@ describe('usage events (cloud dispatch)', () => {
 })
 
 // ---------------------------------------------------------------------------------
+// Platform notices
+// ---------------------------------------------------------------------------------
+
+const noticeInput = (over: Partial<NoticeInput> = {}): NoticeInput => ({
+  level: 'info',
+  kind: 'system',
+  source: 'app',
+  title: 'Something happened',
+  ...over
+})
+
+describe('platform notices (cloud dispatch)', () => {
+  it('writes one doc per notice into the notice collection', async () => {
+    const event = await addNoticeEvent(noticeInput({
+      level: 'success',
+      kind: 'achievement',
+      source: 'reputation',
+      title: 'Badge unlocked',
+      meta: { badge: 'architect', tier: 2 }
+    }))
+    expect(hasPendingWrite('notice' as DocCollection, event.id)).toBe(true)
+    expect(cacheGetAll('notice')).toHaveLength(1)
+    expect((await getNoticeEvents())[0]).toMatchObject({
+      kind: 'achievement',
+      source: 'reputation',
+      meta: { badge: 'architect', tier: 2 }
+    })
+  })
+
+  it('reads newest-first with an optional limit', async () => {
+    await addNoticeEvent(noticeInput({ title: 'one' }))
+    tick()
+    await addNoticeEvent(noticeInput({ title: 'two' }))
+    tick()
+    await addNoticeEvent(noticeInput({ title: 'three' }))
+
+    expect((await getNoticeEvents()).map((e) => e.title)).toEqual(['three', 'two', 'one'])
+    expect((await getNoticeEvents(2)).map((e) => e.title)).toEqual(['three', 'two'])
+  })
+
+  it('prunes oldest-first at the cap — unlike usage, notices ARE capped on write', async () => {
+    for (let i = 0; i < MAX_NOTICE_EVENTS + 3; i++) {
+      tick()
+      await addNoticeEvent(noticeInput({ title: `n${i}` }))
+    }
+    // Tombstones removed the overflow from the cache, so the row count is bounded.
+    expect(cacheGetAll('notice')).toHaveLength(MAX_NOTICE_EVENTS)
+    const events = await getNoticeEvents()
+    expect(events[0]!.title).toBe(`n${MAX_NOTICE_EVENTS + 2}`)
+    expect(events.at(-1)!.title).toBe('n3')
+
+    await clearNoticeEvents()
+    expect(await getNoticeEvents()).toEqual([])
+  })
+
+  it('clones reads, so a caller cannot mutate the cache behind the outbox', async () => {
+    await addNoticeEvent(noticeInput({ title: 'original' }))
+    const first = (await getNoticeEvents())[0]!
+    first.title = 'tampered'
+    expect((await getNoticeEvents())[0]!.title).toBe('original')
+  })
+})
+
+// ---------------------------------------------------------------------------------
 // importWidgetDb — replace semantics
 // ---------------------------------------------------------------------------------
 
@@ -441,6 +514,8 @@ describe('importWidgetDb (cloud dispatch)', () => {
     await saveThumbnail('w1', 'data:,t')
     await saveGroupToLibrary({ title: 'G', layout: 'group', members: [] })
     await addUsageEvent(usageInput('old usage'))
+
+    const attachment = await addAttachment({ widgetId: 'w1', kind: 'bot', targetId: 'bot-1', label: 'Price Alert' })
 
     await importWidgetDb({
       widgets: [keep!],
@@ -457,6 +532,10 @@ describe('importWidgetDb (cloud dispatch)', () => {
     expect(hasPendingWrite('widget', 'w1')).toBe(true)
     expect(await getAllLinks()).toEqual([])
     expect(hasPendingWrite('link', link.id)).toBe(true)
+    // Attachments were left out of import entirely, so restoring a backup kept the
+    // account's old widget↔bot/agent wiring alongside the restored widgets.
+    expect(await getAllAttachments()).toEqual([])
+    expect(hasPendingWrite('attachment', attachment.id)).toBe(true)
     expect(await getWidgetState('w1')).toEqual({})
     expect(await getThumbnail('w1')).toBeUndefined()
     expect(await getGroupLibrary()).toEqual([])
@@ -465,6 +544,22 @@ describe('importWidgetDb (cloud dispatch)', () => {
     // Docs the dump carries survive / appear.
     expect((await getWidgetRecord('w2'))!.versions[0]!.code).toBe('c2')
     expect((await getLibrary()).map((e) => e.id)).toEqual(['l-new'])
+  })
+
+  // A widget's Link and its Attachments are what make it REACT to anything. A bundle
+  // that carries the widget but not its wiring restores a widget that has gone inert.
+  it('round-trips attachments through export -> import', async () => {
+    await addVersion('w1', { prompt: 'p1', code: 'c1' })
+    const attachment = await addAttachment({ widgetId: 'w1', kind: 'agent', targetId: 'a-1', label: 'Research' })
+
+    const dump = await exportWidgetDb()
+    expect(dump.attachments).toEqual([attachment])
+
+    await importWidgetDb({ ...dump, attachments: [] })
+    expect(await getAllAttachments()).toEqual([])
+
+    await importWidgetDb(dump)
+    expect(await getAllAttachments()).toEqual([attachment])
   })
 })
 
@@ -534,5 +629,61 @@ describe('reactive-proxy inputs (cloud dispatch)', () => {
       activeVersionId: 'v1'
     })
     expect((await getLibrary()).map((e) => e.id)).toEqual([entry.id])
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// Chat merge vs replace — the cross-device conversation invariants
+// ---------------------------------------------------------------------------------
+
+describe('setWidgetChat merge/replace semantics', () => {
+  const m = (id: string, content: string): WidgetChatMessage => ({ id, role: 'user', content })
+
+  it('an ordinary persist MERGES: a turn another device appended survives a stale local thread', async () => {
+    await setWidgetChat('w-merge', [m('a', 'first'), m('b', 'second')])
+    // A remote turn replicated into the cache while this tab's in-memory copy was
+    // stale (reconcile blocked behind a local mid-generation persist).
+    cacheSet('widget-chat', 'w-merge:remote', {
+      widgetId: 'w-merge',
+      seq: 2,
+      message: m('remote', 'from the phone')
+    })
+
+    // The stale thread never saw 'remote' — persisting it must NOT delete it.
+    await setWidgetChat('w-merge', [m('a', 'first'), m('b', 'second'), m('c', 'third-local')])
+
+    const rec = await getWidgetRecord('w-merge')
+    // 'remote' both survives AND keeps its place. A new turn from a stale tab is
+    // appended past everything on record rather than taking the position its own
+    // (partial) array index suggests: 'remote' was already stored when 'c' was typed,
+    // so 'c' came after it. Deriving a position from a view that has not seen half the
+    // thread is how a turn ends up spliced into the middle of a conversation it
+    // followed — the turn is not lost, but the transcript stops being what happened.
+    expect(rec!.chat!.map((x) => x.id)).toEqual(['a', 'b', 'remote', 'c'])
+  })
+
+  it('replace PRUNES: reset/edit/retry flows still delete what they dropped', async () => {
+    await setWidgetChat('w-merge2', [m('a', 'first'), m('b', 'second')])
+    cacheSet('widget-chat', 'w-merge2:remote', {
+      widgetId: 'w-merge2',
+      seq: 2,
+      message: m('remote', 'from the phone')
+    })
+
+    await setWidgetChat('w-merge2', [m('a', 'first')], { replace: true })
+
+    const rec = await getWidgetRecord('w-merge2')
+    expect(rec!.chat!.map((x) => x.id)).toEqual(['a'])
+  })
+
+  it('seq ties assemble in the same order on every device (doc-id tiebreak)', async () => {
+    // Two devices appended concurrently: both computed seq 1. Insertion order here is
+    // deliberately the REVERSE of the id order the tiebreak must produce.
+    cacheSet('widget-chat', 'w-ties:zz', { widgetId: 'w-ties', seq: 1, message: m('zz', 'device B') })
+    cacheSet('widget-chat', 'w-ties:aa', { widgetId: 'w-ties', seq: 1, message: m('aa', 'device A') })
+    cacheSet('widget-chat', 'w-ties:base', { widgetId: 'w-ties', seq: 0, message: m('base', 'root') })
+
+    const rec = await getWidgetRecord('w-ties')
+    expect(rec!.chat!.map((x) => x.id)).toEqual(['base', 'aa', 'zz'])
   })
 })

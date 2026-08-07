@@ -14,7 +14,8 @@ export function useBoardPicker() {
 
   function requestSaveToBoard(postId: string) {
     if (!auth.userId.value) {
-      openAuth('email')
+      // Claims can lag the live session by a beat — only prompt when truly signed out.
+      if (!auth.isAuthenticated.value) openAuth('email')
       return
     }
     boardPickerRequest.value = { postId, nonce: Date.now() }

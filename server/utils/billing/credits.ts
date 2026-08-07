@@ -27,7 +27,7 @@ import type { Database, Json } from '~/types/database.types'
 import type { TokenUsage } from '~/codegen/usage'
 import { totalTokens } from '~/codegen/usage'
 import { reserveEstimate, minReserve, affordableMaxTokens, creditsFor } from '~/codegen/credits'
-import { readBoolEnv } from '../runtimeEnv'
+import { readBoolEnv, readBoolEnvDefault } from '../runtimeEnv'
 
 // Hold TTL. Must exceed CODEGEN_TIMEOUT_MS (120s) by a wide margin so the reconcile
 // sweep never expires a hold whose generation is still legitimately streaming.
@@ -57,6 +57,15 @@ export interface CreditGateOptions {
   kind: string
   /** Hold.route label / request path. */
   route: string
+  /**
+   * Refuse (402) rather than open a gate whose output budget lands below this. Without
+   * it a barely-affordable hold clamps max_tokens so low that extended thinking eats
+   * the whole budget: the model stops on max_tokens with zero text and the UI shows a
+   * turn that "thinks" then goes silent. Routes that enable thinking pass their
+   * thinking budget + answer floor here so the user gets the honest top-up prompt
+   * instead of a garbage turn billed against their last credits.
+   */
+  minOutputTokens?: number
 }
 
 export interface CreditGate {
@@ -87,10 +96,29 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
   if (!user) {
     throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
   }
+  // Metering off-switch for dev / self-hosted single-user deployments where the
+  // operator is spending their own key on themselves: NEXOW_CREDIT_GATE=0 skips the
+  // reserve/settle lifecycle entirely (full maxTokens, nothing billed). Defaults ON;
+  // never set it on a deployment with real users — it disables the one guarantee this
+  // module exists for. Auth is still required either way.
+  if (!readBoolEnvDefault(event, 'NEXOW_CREDIT_GATE', true)) {
+    return ungatedCreditGate(authUserId(user), opts)
+  }
   return openCreditGateForUser(authUserId(user), {
     ...opts,
     strict: opts.strict ?? readBoolEnv(event, 'NEXOW_STRICT_RESERVE')
   })
+}
+
+/** The NEXOW_CREDIT_GATE=0 gate: full output budget, no hold, settle is a no-op. */
+function ungatedCreditGate(userId: string, opts: CreditGateOptions): CreditGate {
+  return {
+    userId,
+    holdId: 'ungated',
+    granted: 0,
+    cappedMaxTokens: opts.maxTokens,
+    async finish() {}
+  }
 }
 
 /**
@@ -99,6 +127,11 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
  * lifecycle contract; throws 402/503 exactly like the request variant.
  */
 export async function openCreditGateForUser(userId: string, opts: CreditGateOptions): Promise<CreditGate> {
+  // Same off-switch as openCreditGate, read from process.env because this variant has
+  // no event (the widgets:build sweep). On Workers the event variant catches it first.
+  if (['0', 'false', 'no'].includes((process.env.NEXOW_CREDIT_GATE || '').trim().toLowerCase())) {
+    return ungatedCreditGate(userId, opts)
+  }
   const rounds = opts.rounds ?? 1
   const strict =
     opts.strict ?? ['1', 'true', 'yes'].includes((process.env.NEXOW_STRICT_RESERVE || '').trim().toLowerCase())
@@ -139,6 +172,18 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
   )
   const affordable = affordableMaxTokens(opts.model, granted, inputReserve)
   const cappedMaxTokens = Math.max(1, Math.min(opts.maxTokens, affordable))
+
+  // A hold that can't buy a usable turn is refused up front (full refund) — see
+  // CreditGateOptions.minOutputTokens for why letting it through produces silence.
+  if (opts.minOutputTokens && cappedMaxTokens < opts.minOutputTokens) {
+    await db.rpc('release_hold', { p_hold_id: holdId as string })
+    const balance = await currentBalance(db, userId)
+    throw createError({
+      statusCode: 402,
+      statusMessage: 'insufficient_credits',
+      data: { error: 'insufficient_credits', balance }
+    })
+  }
 
   let finalized = false
   async function finish(result: { usage: TokenUsage; outChars?: number; label?: string }): Promise<void> {

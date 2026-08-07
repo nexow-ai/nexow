@@ -1,12 +1,18 @@
 <script setup lang="ts">
 // One moodboard rendered as the span grid (the Explore mosaic grammar): media
 // covers, live sandboxed widgets, and pinned community posts hydrated live so
-// they never go stale. Owner mode adds the add/upload/manage chrome and
-// drag-resize (spans persist to the item rows); viewer mode is read-only and
-// powers the public profile page.
+// they never go stale. Owner mode adds the add/upload/manage chrome; viewer
+// mode is otherwise read-only and powers the public profile page.
+//
+// Tiles resize on BOTH sides, but only the owner's layout is real: an owner's
+// resize persists to the item rows and is what every visitor lands on, while a
+// visitor's resize is a local rearrangement held in memory for this visit only.
+// Nothing a visitor does is written anywhere, so the board always comes back to
+// the profile's own layout — "Reset layout" gets there without a reload.
 import { notify } from '~/utils/notify'
+import { buildBoardScreen, MAX_BOARD_SCREEN_WIDGETS } from '~/community/boardWidgets'
 import { publicPostPath } from '~/utils/community/postUrl'
-import type { TileSpan } from '~/utils/community/tileSpan'
+import { clampAxis, type TileSpan } from '~/utils/community/tileSpan'
 import type { HydratedPinnedPost, ProfileBoard, ProfileBoardItem } from '~/types/boards'
 
 const props = withDefaults(defineProps<{
@@ -51,16 +57,32 @@ function openPinnedPost(post: HydratedPinnedPost) {
   void navigateTo(publicPostPath(post.id))
 }
 
-// --- tile spans (persisted on the item rows) ---------------------------------
+// --- tile spans --------------------------------------------------------------
+// Owner spans live on the item rows; visitor spans live in this ref and die
+// with the component, so the owner's layout is the only durable one.
+
+const viewerSpans = ref<Record<string, TileSpan>>({})
+const hasViewerLayout = computed(() => Object.keys(viewerSpans.value).length > 0)
+
+/** The owner's layout — the default every visitor lands on. */
+function ownerSpan(id: string): TileSpan {
+  const item = props.items.find((it) => it.id === id)
+  return item ? { x: clampAxis(item.span_x), y: clampAxis(item.span_y) } : { x: 1, y: 1 }
+}
 
 function committedSpan(id: string): TileSpan {
-  const item = props.items.find((it) => it.id === id)
-  return item ? { x: item.span_x as 1 | 2, y: item.span_y as 1 | 2 } : { x: 1, y: 1 }
+  if (!props.owner) return viewerSpans.value[id] ?? ownerSpan(id)
+  return ownerSpan(id)
 }
 
 const resize = useTileResize({
   spanOf: committedSpan,
   commit: (id, span) => {
+    if (!props.owner) {
+      // Replace (never mutate) so the grid re-renders; nothing leaves the tab.
+      viewerSpans.value = { ...viewerSpans.value, [id]: span }
+      return
+    }
     const item = props.items.find((it) => it.id === id)
     if (!item) return
     void boardsStore.updateItemSpan(item, span).then(({ error }) => {
@@ -73,13 +95,24 @@ const resize = useTileResize({
 })
 const { resizing, justResized } = resize
 
+function resetViewerLayout() {
+  viewerSpans.value = {}
+}
+
+// A board swap reuses this component when the key doesn't change — never carry
+// one board's local rearrangement onto another's tiles.
+watch(() => props.board.id, resetViewerLayout)
+
 onBeforeUnmount(() => resize.dispose())
+
+const COL_SPAN = { 1: '', 2: 'col-span-2', 3: 'col-span-3' } as const
+const ROW_SPAN = { 1: '', 2: 'row-span-2', 3: 'row-span-3' } as const
 
 function tileClass(item: ProfileBoardItem): string[] {
   const span = resize.spanFor(item.id)
   return [
-    span.x === 2 ? 'col-span-2' : '',
-    span.y === 2 ? 'row-span-2' : '',
+    COL_SPAN[span.x],
+    ROW_SPAN[span.y],
     resizing.value?.id === item.id ? 'tile-resizing' : '',
     justResized.value === item.id ? 'tile-settle' : ''
   ]
@@ -88,6 +121,7 @@ function tileClass(item: ProfileBoardItem): string[] {
 // --- owner chrome ------------------------------------------------------------
 
 const pickerOpen = ref(false)
+const linkOpen = ref(false)
 const renaming = ref(false)
 const renameDraft = ref('')
 const confirmDelete = ref(false)
@@ -95,12 +129,21 @@ const uploading = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const isPrivate = computed(() => props.board.visibility === 'private')
+const isFeatured = computed(() => !!props.board.is_featured)
 
 async function toggleVisibility() {
   const next = isPrivate.value ? 'public' : 'private'
   const { error } = await boardsStore.setVisibility(props.board, next)
   if (error && error !== 'notSignedIn') {
     notify({ level: 'error', title: t('community.boards.visibilityFailed') })
+  }
+}
+
+async function toggleFeatured() {
+  const next = !isFeatured.value
+  const { error } = await boardsStore.setFeatured(props.board, next)
+  if (error && error !== 'notSignedIn') {
+    notify({ level: 'error', title: t('community.boards.featureFailed') })
   }
 }
 
@@ -154,12 +197,65 @@ async function removeItem(item: ProfileBoardItem) {
   }
 }
 
+// --- board → canvas ----------------------------------------------------------
+
+// Saved reels shouldn't be trapped in the Community panel: this builds a screen
+// of players from the board's links (see app/community/boardWidgets.ts) and
+// reveals the canvas, the same move the Bots panel's Monitor button makes.
+const dashboards = useDashboards()
+const { communityOpen } = useCommunity()
+const openingOnCanvas = ref(false)
+
+async function openOnDashboard() {
+  if (openingOnCanvas.value) return
+  const links = props.items.filter((item) => item.kind === 'link')
+  if (!links.length) {
+    notify({ level: 'info', title: t('community.boards.openOnCanvasEmpty') })
+    return
+  }
+  openingOnCanvas.value = true
+  try {
+    const widgets = buildBoardScreen(props.items)
+    const screenId = await dashboards.createScreenWithWidgets(props.board.title, widgets)
+    if (!screenId) return
+    communityOpen.value = false
+    notify({
+      level: 'success',
+      title: t('community.boards.openOnCanvasDone', { name: props.board.title }),
+      // Never let a cap pass silently — a screen missing half the board looks
+      // like a bug from the outside.
+      ...(links.length > MAX_BOARD_SCREEN_WIDGETS
+        ? { description: t('community.boards.openOnCanvasCapped', { n: MAX_BOARD_SCREEN_WIDGETS, total: links.length }) }
+        : {})
+    })
+  } catch (err) {
+    notify({
+      level: 'error',
+      title: t('community.boards.openOnCanvasFailed'),
+      description: err instanceof Error ? err.message : undefined
+    })
+  } finally {
+    openingOnCanvas.value = false
+  }
+}
+
 const boardMenu = computed(() => [[
+  {
+    label: t('community.boards.openOnCanvas'),
+    icon: 'i-lucide-layout-dashboard',
+    onSelect: () => { void openOnDashboard() }
+  }
+], [
   { label: t('community.boards.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
   {
     label: isPrivate.value ? t('community.boards.makePublic') : t('community.boards.makePrivate'),
     icon: isPrivate.value ? 'i-lucide-globe' : 'i-lucide-lock',
     onSelect: () => { void toggleVisibility() }
+  },
+  {
+    label: isFeatured.value ? t('community.boards.unfeature') : t('community.boards.feature'),
+    icon: isFeatured.value ? 'i-lucide-star-off' : 'i-lucide-star',
+    onSelect: () => { void toggleFeatured() }
   }
 ], [
   { label: t('community.boards.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { confirmDelete.value = true } }
@@ -201,6 +297,14 @@ const boardMenu = computed(() => [[
           :label="t('community.boards.uploadMedia')"
           @click="fileInput?.click()"
         />
+        <UButton
+          icon="i-lucide-link"
+          size="xs"
+          color="neutral"
+          variant="soft"
+          :label="t('community.boards.addLink')"
+          @click="linkOpen = true"
+        />
         <input
           ref="fileInput"
           type="file"
@@ -210,6 +314,17 @@ const boardMenu = computed(() => [[
           @change="onFiles"
         >
         <span class="min-w-0 flex-1" />
+        <UTooltip :text="isFeatured ? t('community.boards.featuredHint') : t('community.boards.featureHint')">
+          <UButton
+            :icon="isFeatured ? 'i-lucide-star' : 'i-lucide-star'"
+            size="xs"
+            :color="isFeatured ? 'warning' : 'neutral'"
+            :variant="isFeatured ? 'soft' : 'ghost'"
+            square
+            :aria-label="isFeatured ? t('community.boards.unfeature') : t('community.boards.feature')"
+            @click="toggleFeatured"
+          />
+        </UTooltip>
         <UTooltip :text="isPrivate ? t('community.boards.privateHint') : t('community.boards.publicHint')">
           <UButton
             :icon="isPrivate ? 'i-lucide-lock' : 'i-lucide-globe'"
@@ -232,6 +347,23 @@ const boardMenu = computed(() => [[
           />
         </UDropdownMenu>
       </template>
+    </div>
+
+    <!-- Visitor rearrangement: local to this visit, and one click from the
+         profile's own layout. -->
+    <div
+      v-if="!owner && hasViewerLayout"
+      class="flex shrink-0 items-center gap-2 border-b border-default px-2.5 py-1.5"
+    >
+      <p class="min-w-0 flex-1 truncate text-[11px] text-dimmed">{{ t('community.boards.viewerLayoutHint') }}</p>
+      <UButton
+        icon="i-lucide-undo-2"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        :label="t('community.boards.resetLayout')"
+        @click="resetViewerLayout"
+      />
     </div>
 
     <div class="board-scroller min-h-0 flex-1 overflow-y-auto" @scroll="emit('scroll', $event)">
@@ -279,6 +411,11 @@ const boardMenu = computed(() => [[
             compact
             class="h-full w-full"
           />
+
+          <!-- Saved link (shared in from TikTok/Instagram/YouTube/anywhere).
+               Plays in place where the provider offers an embed; always able to
+               open the original. Never a copy of the media. -->
+          <CommunityLinkTile v-else-if="item.kind === 'link'" :item="item" />
 
           <!-- Pinned post -->
           <template v-else-if="item.kind === 'post'">
@@ -336,18 +473,23 @@ const boardMenu = computed(() => [[
             :aria-label="t('community.boards.removeItem')"
             @click="removeItem(item)"
           />
+          <!-- Sizing grip: drag between 1×1 and 3×3, tap to cycle small →
+               medium → large, arrow keys to nudge one axis. Visitors get it
+               too — their layout just never leaves this tab. -->
           <CommunityTileResizeGrip
-            v-if="owner"
             class="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
             @resize-start="resize.start(item.id, $event)"
             @resize="resize.move($event)"
             @resize-end="resize.end(item.id, $event)"
+            @tap="resize.cycle(item.id)"
+            @step="resize.step(item.id, $event)"
           />
         </div>
       </div>
     </div>
 
     <CommunityBoardWidgetPicker v-if="owner" v-model:open="pickerOpen" :board-id="board.id" />
+    <CommunityBoardLinkModal v-if="owner" v-model:open="linkOpen" :board="board" />
     <UiConfirmModal
       v-if="owner"
       v-model:open="confirmDelete"

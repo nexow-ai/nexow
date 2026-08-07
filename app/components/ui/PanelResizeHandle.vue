@@ -14,12 +14,32 @@ const dragging = ref(false)
 let startX = 0
 let startWidth = 0
 
+// rAF-coalesced like useWidgetDrag.ts: high-rate pointer devices can fire several
+// moves per frame, and each write cascades into the whole app column's layout
+// (AppWorkspace margin, header ResizeObserver) — one write per frame is enough.
+let resizeRaf: number | null = null
+let pendingWidth: number | null = null
+
+function flush() {
+  resizeRaf = null
+  if (pendingWidth == null) return
+  setWidth(props.panelId, pendingWidth)
+  pendingWidth = null
+}
+
 function onMove(e: PointerEvent) {
-  setWidth(props.panelId, startWidth - (e.clientX - startX))
+  pendingWidth = startWidth - (e.clientX - startX)
+  if (resizeRaf == null) resizeRaf = requestAnimationFrame(flush)
 }
 
 function stop() {
   if (!dragging.value) return
+  // Apply the final width synchronously so the gesture ends on the exact release
+  // position, not the last frame's coalesced value.
+  if (resizeRaf != null) {
+    cancelAnimationFrame(resizeRaf)
+    flush()
+  }
   dragging.value = false
   isResizing.value = false
   window.removeEventListener('pointermove', onMove)

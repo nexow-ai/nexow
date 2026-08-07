@@ -23,6 +23,7 @@ import {
   type WalletSnapshot
 } from '~/bots/contract'
 import { KEYLESS_PROVIDERS } from '~/bots/keylessProviders'
+import { withDeadline } from './withDeadline'
 import { fetchEvmWalletSnapshot } from '~/connections/providers/lib/evmWallet'
 import { fetchPhantomWalletSnapshot } from '~/connections/providers/phantom'
 import type { Candle } from '~/connections/contract'
@@ -67,6 +68,18 @@ export type WalletFetcher = (source: BotSource) => Promise<WalletSnapshot>
 const MAX_LOGS = 200
 const MAX_SIGNALS = 50
 
+/**
+ * Hard deadline on the ONE unbounded step of a run: fetching the source data.
+ *
+ * Everything else here is synchronous and pure. The fetch reaches a third-party
+ * venue over the public internet, and a venue that accepts the connection and then
+ * never answers used to hold the whole sweep — every other due bot in the batch
+ * waited behind it until the Worker invocation was cut short, at which point none
+ * of them had run and none of their rows had advanced. The deadline turns that into
+ * one bot's error outcome.
+ */
+export const FETCH_TIMEOUT_MS = 20_000
+
 /** Default keyless history fetch: resolve the allow-listed provider and call its
  *  public fetchHistory (no key, no proxy). Throws for a non-keyless provider. */
 export const fetchKeylessHistory: HistoryFetcher = async (source) => {
@@ -95,7 +108,14 @@ export const fetchKeylessWallet: WalletFetcher = async (source) => {
  *  'error' outcome so the scheduler can record it and move on to the next one. */
 export async function executeBot(
   bot: RunnableBot,
-  opts: { now: number; fetchHistory?: HistoryFetcher; fetchAccount?: AccountFetcher; fetchWallet?: WalletFetcher }
+  opts: {
+    now: number
+    fetchHistory?: HistoryFetcher
+    fetchAccount?: AccountFetcher
+    fetchWallet?: WalletFetcher
+    /** Deadline for the source fetch; see FETCH_TIMEOUT_MS. Injectable for tests. */
+    fetchTimeoutMs?: number
+  }
 ): Promise<RunOutcome> {
   const { now } = opts
   const state = bot.state ?? {}
@@ -112,16 +132,18 @@ export async function executeBot(
   let candles: Candle[] = []
   let trades: OpenTrade[] | undefined
   let wallet: WalletSnapshot | undefined
+  const timeoutMs = opts.fetchTimeoutMs ?? FETCH_TIMEOUT_MS
+  const tooSlow = `data source didn't answer within ${Math.round(timeoutMs / 1000)}s`
   try {
     if (dataKind === 'account') {
       if (!opts.fetchAccount) throw new Error('Account watching needs a connected cloud broker')
-      trades = await opts.fetchAccount(spec)
+      trades = await withDeadline(opts.fetchAccount(spec), timeoutMs, tooSlow)
     } else if (dataKind === 'wallet') {
       const fetchWallet = opts.fetchWallet ?? fetchKeylessWallet
-      wallet = await fetchWallet(spec.source)
+      wallet = await withDeadline(fetchWallet(spec.source), timeoutMs, tooSlow)
     } else {
       const fetchHistory = opts.fetchHistory ?? fetchKeylessHistory
-      candles = await fetchHistory(spec.source)
+      candles = await withDeadline(fetchHistory(spec.source), timeoutMs, tooSlow)
     }
   } catch (e) {
     return errorOutcome(state, e instanceof Error ? e.message : 'data fetch failed', now, nextRunMs)

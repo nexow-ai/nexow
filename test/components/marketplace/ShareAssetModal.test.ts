@@ -1,0 +1,334 @@
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { ref } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import ShareAssetModal from '~/components/marketplace/ShareAssetModal.vue'
+import type { AssetOrigin } from '~/marketplace/assetTypes'
+
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: () => ({
+    profile: ref({ marketplace_terms_version: 1, payout_wallet: null, default_post_visibility: 'public' }),
+    user: ref({ id: 'u1' })
+  })
+}))
+
+// The one share dialog, for everything shareable. Two properties it must never lose:
+//
+//   CREDIT — before anything ships, it states whether this is a new version of your
+//   own asset or a REMAKE of somebody else's, and who the lineage credits.
+//
+//   MONEY — a price is refused server-side without an address to pay, so the dialog
+//   makes the payout wallet part of setting a price rather than a later surprise,
+//   and free stays the default.
+//
+// Identity, timestamp and version are stamped by the server; the dialog collects
+// only discovery metadata, the destination and the price.
+//
+// The modal teleports its body to document.body.
+const origin = (over: Partial<AssetOrigin> = {}): AssetOrigin => ({
+  kind: 'screen',
+  assetId: 'a2',
+  rootId: 'a1',
+  version: 2,
+  authorId: 'u1',
+  authorUsername: 'alice',
+  originAuthorUsername: 'alice',
+  installedAt: 1,
+  ...over
+})
+
+function mount(props: Record<string, unknown> = {}) {
+  return mountSuspended(ShareAssetModal, {
+    props: { open: true, kind: 'screen', title: 'BTC desk', widgetCount: 3, ...props },
+    global: { stubs: { MarketplaceSellerSetupModal: true } }
+  })
+}
+
+const bodyText = () => document.body.textContent ?? ''
+const buttons = () => [...document.body.querySelectorAll('button')]
+const inputs = () => [...document.body.querySelectorAll('input')] as HTMLInputElement[]
+
+function click(label: string) {
+  const button = buttons().find((b) => (b.textContent ?? '').trim() === label)
+    ?? buttons().find((b) => (b.textContent ?? '').includes(label))
+  if (!button) throw new Error(`no button matching ${label}`)
+  button.dispatchEvent(new Event('click'))
+}
+
+/** The dialog is form → review → publish; tests target the final publish step. */
+async function publishFromForm(wrapper: Awaited<ReturnType<typeof mount>>) {
+  click('Review')
+  await wrapper.vm.$nextTick()
+  await wrapper.vm.$nextTick()
+  click('Publish')
+}
+
+function type(input: HTMLInputElement, value: string) {
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('MarketplaceShareAssetModal', () => {
+  it('summarizes a first publication with no lineage banner', async () => {
+    await mount()
+    expect(bodyText()).toContain('BTC desk')
+    expect(bodyText()).toContain('3 widgets')
+    expect(bodyText()).not.toContain('Remake of')
+    expect(bodyText()).not.toContain('Update of your')
+  })
+
+  it('summarizes a workspace by its screens and widgets', async () => {
+    await mount({ kind: 'workspace', title: 'Trading', widgetCount: 7, screenCount: 2 })
+    expect(bodyText()).toContain('2 screens')
+    expect(bodyText()).toContain('7 widgets')
+  })
+
+  it('names the creator the lineage credits when republishing someone else’s work', async () => {
+    await mount({ origin: origin({ authorUsername: 'bob', originAuthorUsername: 'alice' }), originIsMine: false })
+    expect(bodyText()).toContain('Remake of @bob')
+    expect(bodyText()).toContain('v2')
+    expect(bodyText()).toContain('@alice')
+  })
+
+  it('reads as an update — not a remake — when the parent version is your own', async () => {
+    await mount({ origin: origin(), originIsMine: true })
+    expect(bodyText()).toContain('Update of your v2')
+    expect(bodyText()).not.toContain('Remake of')
+  })
+
+  it('says where it goes: marketplace and community feed, both on by default', async () => {
+    await mount()
+    expect(bodyText()).toContain('List in the Marketplace')
+    expect(bodyText()).toContain('Share to community')
+    expect(bodyText()).toContain('Public')
+  })
+
+  it('emits the reviewed metadata free by default, with tags normalized', async () => {
+    const wrapper = await mount({
+      description: 'A three-widget desk',
+      category: 'markets',
+      tags: ['btc', 'desk']
+    })
+
+    type(inputs().find((i) => i.value.includes('btc'))!, ' #BTC, desk ; Desk, eth ')
+    await wrapper.vm.$nextTick()
+
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      description: 'A three-widget desk',
+      category: 'markets',
+      // deduped, lowercased, '#' stripped
+      tags: ['btc', 'desk', 'eth'],
+      // Both destinations are on by default.
+      listInMarketplace: true,
+      shareToFeed: true,
+      feedVisibility: 'public',
+      // Free unless someone actually sets a price.
+      priceUsdc: 0,
+      sellerWallet: ''
+    })
+  })
+
+  it('emits the price and the payout wallet once a price is set', async () => {
+    const wallet = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+    const wrapper = await mount({ savedWallet: wallet })
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+
+    // A preset is the one-tap path most listings take.
+    click('20')
+    await wrapper.vm.$nextTick()
+
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      priceUsdc: 20,
+      sellerWallet: wallet
+    })
+  })
+
+  it('refuses to publish a priced listing with nowhere to send the money', async () => {
+    const wrapper = await mount()
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+    click('20')
+    await wrapper.vm.$nextTick()
+
+    click('Review')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')).toBeFalsy()
+  })
+
+  // Connecting a wallet is one click and cannot be mistyped, so it is the path the
+  // dialog puts in front of you. Typing an address is still possible — a hardware
+  // wallet or a treasury can't be connected from this browser — but it is folded
+  // away, because a hand-typed payout address is the one field here where a typo
+  // silently redirects every future sale.
+  it('asks you to connect rather than to type an address', async () => {
+    // A browser with a wallet in it — which is the situation the one-click path
+    // exists for. Without one the row correctly offers to go and get Phantom.
+    ;(window as unknown as { phantom?: unknown }).phantom = {
+      solana: { isPhantom: true, connect: () => {}, disconnect: () => {}, signAndSendTransaction: () => {} }
+    }
+    useState('nexow-wallet-installed').value = true
+
+    const wrapper = await mount()
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+
+    expect(bodyText()).toContain('Connect Phantom')
+    expect(document.body.querySelector('input[placeholder="Your Solana address"]')).toBeNull()
+
+    click('Enter an address by hand')
+    await wrapper.vm.$nextTick()
+
+    expect(document.body.querySelector('input[placeholder="Your Solana address"]')).not.toBeNull()
+
+    delete (window as unknown as { phantom?: unknown }).phantom
+    useState('nexow-wallet-installed').value = false
+  })
+
+  it('refuses a priced listing whose wallet is not a Solana address', async () => {
+    const wrapper = await mount()
+
+    click('Paid')
+    await wrapper.vm.$nextTick()
+    click('20')
+    await wrapper.vm.$nextTick()
+
+    // The address field lives behind the disclosure now — connecting is the path,
+    // typing is the escape hatch.
+    click('Enter an address by hand')
+    await wrapper.vm.$nextTick()
+
+    // The likeliest wrong paste. (Targeted by placeholder: the tags field sits
+    // after the wallet in the DOM, so "the last input" is the wrong one.)
+    const walletInput = document.body.querySelector<HTMLInputElement>(
+      'input[placeholder="Your Solana address"]'
+    )!
+    type(walletInput, '0x71C7656EC7ab88b098defB751B7401B5f6d8976F')
+    await wrapper.vm.$nextTick()
+
+    click('Review')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')).toBeFalsy()
+    expect(bodyText()).toContain('doesn’t look like a Solana address')
+  })
+
+  it('explains why a paid listing skips the feed instead of silently dropping it', async () => {
+    const wrapper = await mount()
+    click('Paid')
+    await wrapper.vm.$nextTick()
+    expect(bodyText()).toContain('Paid listings aren’t announced on the feed')
+  })
+
+  it('explains why a bot has no feed post at all', async () => {
+    await mount({ kind: 'bot', title: 'Funding alert', widgetCount: 0, summary: 'Every 15m' })
+    expect(bodyText()).toContain('The community feed has no card for this yet')
+  })
+})
+
+// How much of a widget travels is the author's call, and the dialog's job is to make
+// that call visible and narrow by default. Publishing your own words is not something
+// anyone should discover having done.
+describe('MarketplaceShareAssetModal · how much of it travels', () => {
+  const widget = (props: Record<string, unknown> = {}) =>
+    mount({ kind: 'widget', title: 'BTC chart', widgetCount: 1, versionCount: 6, chatCount: 4, ...props })
+
+  const switches = () => [...document.body.querySelectorAll('button[role="switch"]')]
+
+  it('offers all three shapes when the widget has a history and a thread', async () => {
+    await widget()
+    expect(bodyText()).toContain('How much of it travels')
+    expect(bodyText()).toContain('Public')
+    expect(bodyText()).toContain('Source')
+    expect(bodyText()).toContain('Compiled')
+    expect(bodyText()).toContain('All versions')
+  })
+
+  // 'Public' IS "with the conversation". Offering it for a widget that has no
+  // conversation would name a shape the payload cannot take.
+  it('drops the public shape when there is no conversation to publish', async () => {
+    await widget({ chatCount: 0 })
+    expect(bodyText()).toContain('Compiled')
+    expect(bodyText()).not.toContain('The code and the build conversation')
+  })
+
+  it('publishes the head alone, and none of the words, unless asked', async () => {
+    const wrapper = await widget()
+    await publishFromForm(wrapper)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      scope: { versions: 'latest', chat: false }
+    })
+  })
+
+  it('carries the choice through the review screen to the emit', async () => {
+    const wrapper = await widget()
+
+    click('Public')
+    await wrapper.vm.$nextTick()
+    click('All versions')
+    await wrapper.vm.$nextTick()
+
+    // Said out loud on the way past, because neither can be taken back.
+    click('Review')
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(bodyText()).toContain('All 6 versions travel')
+    expect(bodyText()).toContain('build conversation travels with it')
+
+    click('Publish')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      scope: { versions: 'all', chat: true }
+    })
+  })
+
+  // Compiling is a real decision even for a widget with one version and no thread —
+  // it is the difference between handing over source and handing over a program — so
+  // the section stays, with only the options that mean something in it.
+  it('still offers source vs compiled for a one-version widget with no thread', async () => {
+    await widget({ versionCount: 1, chatCount: 0 })
+    expect(bodyText()).toContain('How much of it travels')
+    expect(bodyText()).toContain('Compiled')
+    expect(bodyText()).not.toContain('All versions')
+  })
+
+  it('collapses the other choices when compiled is picked, and says so at review', async () => {
+    const wrapper = await widget()
+
+    click('Compiled')
+    await wrapper.vm.$nextTick()
+    // Nothing left to ask: one version, no words.
+    expect(bodyText()).not.toContain('All versions')
+
+    click('Review')
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(bodyText()).toContain('One compiled version travels')
+
+    click('Publish')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
+      scope: { versions: 'latest', chat: false, compiled: true }
+    })
+  })
+
+  it('never offers it for a kind that has no versions or thread', async () => {
+    await mount()
+    expect(bodyText()).not.toContain('How much of it travels')
+  })
+})

@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { useWidgetBuildJobs } from '~/composables/widgets/useWidgetBuildJobs'
+import { markWidgetTurnSettled, useWidgetBuildJobs } from '~/composables/widgets/useWidgetBuildJobs'
 
 const state = {
   rows: [] as unknown[],
@@ -36,7 +36,7 @@ const client = {
     }
     return chain
   }),
-  channel: vi.fn(() => channelMock),
+  channel: vi.fn((..._args: any[]) => channelMock),
   removeChannel: vi.fn()
 }
 
@@ -45,6 +45,11 @@ mockNuxtImport('useSupabaseClient', () => () => client)
 function flush() {
   return new Promise((r) => setTimeout(r))
 }
+
+/** A job row the server touched just now. Fixtures MUST be fresh: the mirror drops
+ *  rows nothing has touched for STALE_BUILD_MS, because a job stuck 'running' locks
+ *  the widget's composer and would otherwise do so forever. */
+const fresh = () => new Date().toISOString()
 
 describe('useWidgetBuildJobs', () => {
   beforeEach(() => {
@@ -70,20 +75,40 @@ describe('useWidgetBuildJobs', () => {
 
   it('start queries active jobs filtered on the user and mirrors them by widget id', async () => {
     state.rows = [
-      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: '2026-07-01T00:00:00Z' }
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: fresh() }
     ]
     const { start, builds } = useWidgetBuildJobs()
     start('user-1')
     await flush()
     expect(client.from).toHaveBeenCalledWith('widget_build_jobs')
     expect(state.queries[0]?.filters).toMatchObject({ user_id: 'user-1' })
-    expect(client.channel).toHaveBeenCalledWith('widget-builds:user-1')
+    expect(client.channel).toHaveBeenCalledWith(expect.stringMatching(/^widget-builds:user-1:/))
     expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1', status: 'running', phase: 'writing' })
+  })
+
+  it('gives every subscribe its own channel topic', async () => {
+    // removeChannel is fire-and-forget, so re-subscribing under a FIXED topic
+    // collided with the channel still tearing down — which is why this feed could
+    // never recover from a dropped socket. The suffix is what prevents that, so
+    // assert the property (each topic is new) rather than the counter's current
+    // value: that is a module-level sequence no test resets, and pinning it makes
+    // this assertion depend on how many subscribes happened to run before it.
+    const { start, stop } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    stop()
+    start('user-1')
+    await flush()
+
+    const topics = client.channel.mock.calls.map(([topic]) => topic)
+    expect(topics).toHaveLength(2)
+    expect(new Set(topics).size).toBe(2)
+    for (const topic of topics) expect(topic).toMatch(/^widget-builds:user-1:/)
   })
 
   it('stop tears the channel down and clears the mirror', async () => {
     state.rows = [
-      { id: 'job-1', widget_id: 'w-1', status: 'queued', phase: null, updated_at: '2026-07-01T00:00:00Z' }
+      { id: 'job-1', widget_id: 'w-1', status: 'queued', phase: null, updated_at: fresh() }
     ]
     const { start, stop, builds } = useWidgetBuildJobs()
     start('user-1')
@@ -92,5 +117,94 @@ describe('useWidgetBuildJobs', () => {
     stop()
     expect(client.removeChannel).toHaveBeenCalled()
     expect(builds.value).toEqual({})
+  })
+
+  // A mirrored job LOCKS the widget: send() no-ops while one is present. Nothing but a
+  // server-side write ever clears the row, so a sweep that stops claiming (the
+  // PostgREST `.or()`-on-UPDATE incident did exactly that) used to strand the build
+  // 'running' forever — the panel showed "building in the background" and the user
+  // could never type into their own widget again.
+  it('ignores a job nothing has touched in a very long time, so the widget unlocks', async () => {
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: '2026-07-01T00:00:00Z' }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toBeUndefined()
+  })
+
+  it('still trusts a job touched recently — the cutoff must not cancel live builds', async () => {
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: new Date(Date.now() - 60_000).toISOString() },
+      { id: 'job-2', widget_id: 'w-2', status: 'queued', phase: null, updated_at: fresh() }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(Object.keys(builds.value).sort()).toEqual(['w-1', 'w-2'])
+  })
+
+  // …and the cutoff has to be enforced by the CLOCK, not by the next realtime event.
+  // It lived only inside refresh(), which runs on a postgres_changes event, a
+  // (re)subscribe or a device wake — and a job stranded 'running' stops producing events
+  // by definition, so the one guard against a permanent lockout could only fire if the
+  // thing it guards against had not happened.
+  it('releases a stranded job on time, with nothing arriving to prompt it', async () => {
+    vi.useFakeTimers()
+    try {
+      state.rows = [
+        { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', updated_at: new Date().toISOString() }
+      ]
+      const { start, builds } = useWidgetBuildJobs()
+      start('user-1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1' })
+
+      // No event, no resubscribe, no wake — the row is never touched again.
+      await vi.advanceTimersByTimeAsync(15 * 60_000 + 2_000)
+      expect(builds.value['w-1']).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The window every successful build passed through: the route leaves the row 'running'
+  // until the client acks (so 'done' means "someone durably has this"), and "a job is
+  // mirrored while nothing is streaming" is exactly the background-build state that
+  // disables the composer. The client knows which turn it finished, so that turn's row
+  // stops counting — including when it is being re-run, which is idempotent server-side.
+  it('ignores a job whose turn this device already finished', async () => {
+    markWidgetTurnSettled('turn-abc')
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: 'writing', turn_id: 'turn-abc', updated_at: fresh() }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toBeUndefined()
+  })
+
+  it('still mirrors an unrelated turn on the same widget', async () => {
+    markWidgetTurnSettled('turn-abc')
+    state.rows = [
+      { id: 'job-2', widget_id: 'w-1', status: 'running', phase: 'thinking', turn_id: 'turn-xyz', updated_at: fresh() }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toMatchObject({ jobId: 'job-2' })
+  })
+
+  it('keeps a row whose timestamp is unparseable rather than silently dropping the build', async () => {
+    // Erring the other way would cancel the lock on a build that IS running, letting
+    // the user start (and pay for) a second turn beside it.
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'running', phase: null, updated_at: 'not a date' }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1' })
   })
 })

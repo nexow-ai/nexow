@@ -4,10 +4,13 @@
 // invoker over public SELECT policies); every interaction — like, reaction,
 // comment, follow, report — stays auth-gated and opens the signup modal.
 import { notify } from '~/utils/notify'
+import { friendTagLabel } from '~/utils/community/friendTags'
+import { publicPostPath } from '~/utils/community/postUrl'
 import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/composables/account/useProfilePostInteractions'
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
+import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -29,41 +32,67 @@ provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
 
 const searchActive = computed(() => search.active.value)
 
-// Everyone / contacts / following for signed-in visitors (the same pill as the
+// Everyone / friends / following for signed-in visitors (the same pill as the
 // panel); anonymous browsing is Discover-only.
 const scope = ref<FeedScope>('discover')
 
+// Explore / Reels are client-side views over the unfiltered feed. Content-kind
+// chips filter whichever view is active. Reels deep-links via ?view=reels.
+const route = useRoute()
+const view = ref<FeedView>(route.query.view === 'reels' ? 'reels' : 'explore')
+const contentKinds = ref<ContentKindFilter[]>([])
+const filteredItems = computed(() => filterByContentKinds(feed.items.value, contentKinds.value))
+// Post open in the Explore big modal (null = closed).
+const exploreFocus = ref<string | null>(null)
+
 const emptyText = computed(() => {
+  if (view.value === 'reels') return t('community.explore.reelsEmpty')
   if (searchActive.value) return t('community.search.empty')
-  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
+  if (feed.friendTag.value) {
+    return t('community.friendTags.emptyFeed', {
+      tag: friendTagLabel(feed.friendTag.value, t)
+    })
+  }
+  if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
-  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
-  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
+  if (contentKinds.value.length && !filteredItems.value.length && feed.items.value.length) {
+    return t('community.filters.emptyKinds')
+  }
   return t('community.feed.emptyDiscover')
 })
 
-// Explore is a client-side view (mosaic over the unfiltered feed), not a
-// server filter — selecting it resets the RPC filter to 'all'.
-const view = ref<FeedView>('explore')
-// Post open in the Explore big modal (null = closed).
-const exploreFocus = ref<string | null>(null)
+function onFriendTagChange(next: string | null) {
+  exploreFocus.value = null
+  void feed.setFriendTag(next)
+}
 
 function onFilterChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
-  if (next === 'explore') {
-    if (feed.filter.value !== 'all') void feed.setFilter('all')
-    return
-  }
-  void feed.setFilter(next)
+  if (feed.filter.value !== 'all') void feed.setFilter('all')
+}
+
+function onContentKindsChange(next: ContentKindFilter[]) {
+  contentKinds.value = next
+  exploreFocus.value = null
 }
 
 const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
+const reelsActive = computed(() => view.value === 'reels' && !searchActive.value)
+
+/** Reels holds no modal/permalink opinion of its own — comment taps always
+ *  land on the full post permalink. */
+function onReelsOpenPost(post: CommunityFeedItem) {
+  void navigateTo({ path: publicPostPath(post.id), query: { from: 'discover' } })
+}
 
 async function onFollow(post: CommunityFeedItem) {
   const uid = auth.userId.value
-  if (!uid) return openAuth('email')
+  if (!uid) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const next = !post.following_author
   const { error } = await feed.toggleFollow(post.profile_id, uid, post.following_author)
   if (error) {
@@ -77,7 +106,10 @@ async function onFollow(post: CommunityFeedItem) {
 }
 
 async function onFollowPerson(person: CommunityPerson) {
-  if (!auth.userId.value) return openAuth('email')
+  if (!auth.userId.value) {
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const { error } = await search.togglePersonFollow(person)
   if (error && error !== 'notSignedIn') notify({ level: 'error', title: t('community.people.followFailed') })
 }
@@ -96,7 +128,7 @@ watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => 
     scope.value = 'discover'
     return
   }
-  void feed.loadInitial(currentScope, feed.filter.value)
+  void feed.loadInitial(currentScope, 'all')
 })
 
 // Switching scope reloads the feed — close an open Explore post modal so it
@@ -117,6 +149,23 @@ useHead(() => ({
 
 <template>
   <main class="flex h-dvh flex-col bg-default text-default">
+    <!-- Reels is a full-screen takeover, same as the platforms it echoes — no
+         header/column chrome while it's up. Its own back button (top-left)
+         is the way out. -->
+    <CommunityExploreReelsView
+      v-if="reelsActive"
+      class="min-h-0 flex-1"
+      :items="filteredItems"
+      :loading="feed.loading.value"
+      :loading-more="feed.loadingMore.value"
+      :done="feed.done.value"
+      :empty-text="emptyText"
+      @load-more="feed.loadMore()"
+      @follow="onFollow"
+      @open-post="onReelsOpenPost"
+      @close="onFilterChange('explore')"
+    />
+    <template v-else>
     <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
       <div class="flex min-w-0 items-center gap-3">
         <UButton
@@ -147,6 +196,16 @@ useHead(() => ({
       </div>
 
       <div class="ml-auto flex shrink-0 items-center gap-2">
+        <UButton
+          to="/community/feed"
+          icon="i-lucide-layout-list"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="hidden sm:inline-flex"
+        >
+          {{ t('community.navigation.openFeedDiscover') }}
+        </UButton>
         <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
         <UButton
           v-else
@@ -180,16 +239,23 @@ useHead(() => ({
             v-model="scope"
             class="pb-1"
           />
+          <CommunityFriendTagFilter
+            v-if="auth.isAuthenticated.value && !searchActive && scope === 'friends'"
+            :model-value="feed.friendTag.value"
+            @update:model-value="onFriendTagChange"
+          />
           <CommunityFeedFilters
             v-if="!searchActive"
             :model-value="view"
+            :kinds="contentKinds"
             @update:model-value="onFilterChange"
+            @update:kinds="onContentKindsChange"
           />
         </div>
         <CommunityExploreGrid
           v-if="exploreActive"
           v-model:focused="exploreFocus"
-          :items="feed.items.value"
+          :items="filteredItems"
           :loading="feed.loading.value"
           :loading-more="feed.loadingMore.value"
           :done="feed.done.value"
@@ -208,7 +274,7 @@ useHead(() => ({
         />
         <CommunityFeed
           v-else
-          :items="feed.items.value"
+          :items="filteredItems"
           :loading="feed.loading.value"
           :loading-more="feed.loadingMore.value"
           :done="feed.done.value"
@@ -219,6 +285,7 @@ useHead(() => ({
         />
       </div>
     </div>
+    </template>
 
     <!-- "Save to board" flow for the post cards' overflow menus. -->
     <CommunityBoardPickerModal />

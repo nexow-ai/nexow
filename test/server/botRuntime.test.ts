@@ -55,6 +55,32 @@ describe('executeBot', () => {
     expect(out.nextRunMs).toBe(3_600_000)
   })
 
+  it('gives up on a venue that accepts the connection and never answers', async () => {
+    // The failure that used to take the whole sweep down with it: a hung fetch has
+    // no timeout of its own, so every other due bot in the batch waited behind this
+    // one until the Worker invocation was cut short — and then none of them had run.
+    const hang = () => new Promise<Candle[]>(() => {})
+    const out = await executeBot(
+      { spec: thresholdSpec, state: { seen: 1 }, schedule: '15m' },
+      { now: 1, fetchHistory: hang, fetchTimeoutMs: 20 }
+    )
+    expect(out.status).toBe('error')
+    expect(out.error).toContain("didn't answer")
+    // The prior state survives — a timeout is not a reason to forget what the
+    // processor had already seen.
+    expect(out.state).toEqual({ seen: 1 })
+    expect(out.nextRunMs).toBe(900_000)
+  })
+
+  it('does not penalise a fetch that finishes inside the deadline', async () => {
+    const slowish = async () => { await new Promise((r) => setTimeout(r, 5)); return mk([90]) }
+    const out = await executeBot(
+      { spec: thresholdSpec, state: {}, schedule: '15m' },
+      { now: 1, fetchHistory: slowish, fetchTimeoutMs: 500 }
+    )
+    expect(out.status).toBe('ok')
+  })
+
   it('nextRunMs is null for an unparseable schedule', async () => {
     const out = await executeBot(
       { spec: thresholdSpec, state: {}, schedule: 'whenever' },

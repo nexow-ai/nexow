@@ -17,17 +17,18 @@
 
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
-import type { SealedValue } from '~/utils/security/deviceVault'
+import { isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
 import type { BackupBundle } from '~/backup'
+import type { PlanKey } from '~/billing/plans'
 
 /** Social + reputation counts cached on the switcher card.
- *  Contacts and reputation need a live session to refresh; parked accounts
+ *  Friends and reputation need a live session to refresh; parked accounts
  *  keep the last value written while that account was active on this device. */
 export interface StoredAccountStats {
   posts: number
   followers: number
   likes: number
-  contacts: number
+  friends: number
   reputation: number
 }
 
@@ -41,6 +42,12 @@ export interface StoredAccount {
   lastActiveAt: number
   /** Last-known social counts for the card grid. Optional — older rows omit it. */
   stats?: StoredAccountStats
+  /**
+   * Billing plan (`free` / `supporter` / `sponsor` / `partner`) cached while
+   * this account was live. `credit_accounts` is owner-RLS, so parked rows keep
+   * the last value rather than re-fetching under another session.
+   */
+  planKey?: PlanKey
 }
 
 /** A per-account snapshot of this device's local workspace. `bundle` is the same
@@ -104,17 +111,51 @@ function db(): Promise<IDBPDatabase> {
   return dbPromise
 }
 
+/**
+ * Read a stored row, accepting the shape written before mutual follows were
+ * renamed from "contacts" to friends.
+ *
+ * The count only refreshes while an account is LIVE on this device, so a parked
+ * account's card would otherwise read 0 friends until the next time someone
+ * signs into it — which, for an account parked here, may be never. Reading the
+ * legacy key costs one property lookup and the row corrects itself on its next
+ * write.
+ */
+function hydrate(row: StoredAccount): StoredAccount
+function hydrate(row: StoredAccount | undefined): StoredAccount | undefined
+function hydrate(row: StoredAccount | undefined): StoredAccount | undefined {
+  const stats = row?.stats as (StoredAccountStats & { contacts?: number }) | undefined
+  if (!row || !stats) return row
+  const hasLegacy = 'contacts' in stats
+  // Current shape and nothing to strip — return the row as-is.
+  if (typeof stats.friends === 'number' && !hasLegacy) return row
+  const { contacts, ...rest } = stats
+  return {
+    ...row,
+    stats: {
+      ...rest,
+      friends: typeof rest.friends === 'number' ? rest.friends : (contacts ?? 0)
+    }
+  }
+}
+
 export async function listAccounts(): Promise<StoredAccount[]> {
   const rows = (await (await db()).getAll(ACCOUNTS_STORE)) as StoredAccount[]
-  return rows.sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  return rows
+    .map((row) => hydrate(row))
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
 }
 
 export async function getAccount(userId: string): Promise<StoredAccount | undefined> {
-  return (await (await db()).get(ACCOUNTS_STORE, userId)) as StoredAccount | undefined
+  return hydrate((await (await db()).get(ACCOUNTS_STORE, userId)) as StoredAccount | undefined)
 }
 
 export async function putAccount(row: StoredAccount): Promise<void> {
-  await safeIdbWrite((async () => (await db()).put(ACCOUNTS_STORE, row))(), 'your account')
+  // Rows often come straight out of the switcher's reactive state; a nested
+  // Vue Proxy (`stats`) fails IndexedDB's structured clone with DataCloneError.
+  // Flatten here so every caller is safe.
+  const plain: StoredAccount = { ...row, stats: row.stats ? { ...row.stats } : undefined }
+  await safeIdbWrite((async () => (await db()).put(ACCOUNTS_STORE, plain))(), 'your account')
 }
 
 export async function deleteAccount(userId: string): Promise<void> {
@@ -145,6 +186,24 @@ export async function deleteSnapshot(userId: string): Promise<void> {
 
 export async function setSealedSession(userId: string, sealed: SealedValue): Promise<void> {
   await safeIdbWrite((async () => (await db()).put(SESSIONS_STORE, sealed, userId))(), 'your session')
+}
+
+/** App-lock key rotation: re-seal every banked session under the ACTIVE device
+ *  key (see utils/security/appLock). Row-level failures are tolerated — an
+ *  unopenable session just means that account signs in again — but a dead DB
+ *  throws so the rotation keeps the retired key instead of orphaning this store. */
+export async function resealSessionsAtRest(): Promise<void> {
+  const database = await db()
+  for (const userId of await database.getAllKeys(SESSIONS_STORE)) {
+    try {
+      const raw = await database.get(SESSIONS_STORE, userId)
+      if (!isSealed(raw)) continue
+      const next = await resealToActive(raw)
+      if (next && next !== raw) await database.put(SESSIONS_STORE, next, userId)
+    } catch (err) {
+      console.warn('[nexow] could not re-seal banked session', userId, err)
+    }
+  }
 }
 
 export async function getSnapshot(userId: string): Promise<AccountSnapshot | undefined> {

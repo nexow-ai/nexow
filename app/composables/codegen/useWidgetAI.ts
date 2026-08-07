@@ -2,6 +2,7 @@
 // (useAnthropicStream), which talks either to the Nitro proxy (platform mode) or
 // straight to Anthropic with the user's own key (private mode).
 
+import type { Ref } from 'vue'
 import {
   WIDGET_CONTRACT_PROMPT,
   WIDGET_CHAT_SYSTEM,
@@ -12,7 +13,15 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
+import { widgetGenerationTools, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
+import {
+  formatProbeFailure,
+  formatProbeResult,
+  probeHostLabel,
+  unprobedHttpUrls,
+  writeWidgetToolResult,
+  type ProbeHttpResponse
+} from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { venueFromDocPath } from '~/codegen/activity'
 import { addUsage, type TokenUsage } from '~/codegen/usage'
@@ -53,6 +62,7 @@ export interface GenerateResult {
 function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
   const allowed = new Set((docIndex ?? []).flatMap((d) => d.paths))
   return async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (name === 'probe_url') return executeProbe(input)
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) {
@@ -64,10 +74,29 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
   }
 }
 
+/** Client-side executor for probe_url (private/BYOK mode): verify a public endpoint
+ *  through the SAME server proxy the widget's ctx.data.http() will use at runtime.
+ *  The proxy attaches no credentials and enforces its own SSRF rules, so this is
+ *  safe to run for model-chosen URLs; our own refusals (blocked host, timeout)
+ *  arrive as thrown $fetch errors and are reported back as a probe verdict. */
+async function executeProbe(input: Record<string, unknown>): Promise<string> {
+  const url = String(input?.url ?? '')
+  try {
+    const res = await $fetch<ProbeHttpResponse>('/api/connections/http', {
+      method: 'POST',
+      body: { url, as: input?.as === 'text' ? 'text' : 'json' }
+    })
+    return formatProbeResult(res)
+  } catch (err) {
+    return formatProbeFailure(err)
+  }
+}
+
 // sanitizeCode moved to ~/codegen/sanitize (Nuxt-free) so the widgets:build sweep
 // can strip model artifacts identically; re-exported here for existing importers.
 export { sanitizeCode } from '~/codegen/sanitize'
 import { sanitizeCode } from '~/codegen/sanitize'
+import { widgetCollabId } from '~/sync/collabRouting'
 
 /**
  * Announce a browser-run (BYOK) build so the account's OTHER devices can see it.
@@ -104,7 +133,30 @@ export function useWidgetAI(widgetId: string) {
   const { model, mode } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
-  const { generating, streamedCode, error, phase, thinking, docReads, searches } = useWidgetGeneration(widgetId)
+  const { generating, streamedCode, error, phase, thinking, docReads, searches, probes, agents } = useWidgetGeneration(widgetId)
+
+  /** Mark done the entry this onToolEnd matches. Tool calls run CONCURRENTLY inside
+   *  a round (and the verifier probes alongside the model's own), so "the most
+   *  recent unfinished" no longer pairs a start with its end — match by label
+   *  first, then fall back to the oldest unfinished entry. */
+  function markDone<T extends { done: boolean }>(list: Ref<T[]>, matches: (item: T) => boolean): void {
+    const arr = list.value.slice()
+    let i = arr.findIndex((item) => !item.done && matches(item))
+    if (i < 0) i = arr.findIndex((item) => !item.done)
+    if (i < 0) return
+    arr[i] = { ...arr[i]!, done: true }
+    list.value = arr
+  }
+
+  /** Upsert an agent's lane (one row per agent id, latest state wins). */
+  function applyAgent(ev: { id: string; state: 'working' | 'done'; count?: number; issues?: number }): void {
+    const arr = agents.value.slice()
+    const i = arr.findIndex((a) => a.id === ev.id)
+    const lane = { id: ev.id, state: ev.state, count: ev.count, issues: ev.issues }
+    if (i >= 0) arr[i] = lane
+    else arr.push(lane)
+    agents.value = arr
+  }
 
   // One generation turn over the shared transport (same path for the initial pass
   // and the repair pass; works in both platform and private/BYOK mode). The activity
@@ -114,9 +166,10 @@ export function useWidgetAI(widgetId: string) {
     signal: AbortSignal | undefined,
     onUsage: (u: TokenUsage) => void
   ): Promise<string> {
-    // Expose the retrieval tool only when there are docs to retrieve. In private
-    // mode the executor reads them in-browser; in platform mode the server runs the
-    // loop and ignores the executor (it reads docs server-side).
+    // Doc retrieval is exposed only when there are docs to retrieve; probe_url is
+    // ALWAYS exposed so even a no-docs generation can verify its endpoints. In
+    // private mode the executor runs in-browser; in platform mode the server runs
+    // the loop and ignores the executor (it executes tools server-side).
     const hasDocs = !!input.docIndex?.some((d) => d.paths.length)
     return streamCompletion({
       model: model.value,
@@ -126,24 +179,31 @@ export function useWidgetAI(widgetId: string) {
       userContent: buildGenerationPrompt(input),
       endpoint: '/api/widgets/generate',
       body: input,
-      tools: hasDocs ? WIDGET_DOC_TOOLS : undefined,
-      executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
+      tools: widgetGenerationTools(hasDocs),
+      executeTool: makeDocExecutor(input.docIndex),
       signal,
       onText: (full) => { streamedCode.value = full },
       onThinking: (delta) => { thinking.value += delta },
       onPhase: (p) => { phase.value = p },
-      onToolStart: ({ input: toolInput }) => {
+      onToolStart: ({ name, input: toolInput }) => {
         phase.value = 'reading-docs'
-        const path = String((toolInput as { path?: unknown })?.path ?? '')
-        docReads.value = [...docReads.value, { path, done: false }]
-      },
-      onToolEnd: () => {
-        // Mark the most recent unfinished read done (get_venue_doc runs sequentially).
-        const arr = docReads.value.slice()
-        for (let i = arr.length - 1; i >= 0; i--) {
-          if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+        // Platform mode replays tool activity with the label in `path` whatever the
+        // tool was (see useAnthropicStream); BYOK passes the real input through.
+        const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
+        if (name === 'probe_url') {
+          probes.value = [...probes.value, { host: probeHostLabel(label), done: false }]
+        } else {
+          docReads.value = [...docReads.value, { path: label, done: false }]
         }
-        docReads.value = arr
+      },
+      onToolEnd: ({ name, input: toolInput }) => {
+        const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
+        if (name === 'probe_url') {
+          const host = probeHostLabel(label)
+          markDone(probes, (p) => p.host === host)
+          return
+        }
+        markDone(docReads, (d) => d.path === label)
       },
       onUsage
     })
@@ -174,6 +234,8 @@ export function useWidgetAI(widgetId: string) {
     phase.value = 'thinking'
     thinking.value = ''
     docReads.value = []
+    probes.value = []
+    agents.value = []
     let usage: TokenUsage | null = null
     const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
     try {
@@ -228,6 +290,10 @@ export function useWidgetAI(widgetId: string) {
      *  (a content-block list when the user attached images / PDFs / notes). */
     apiMessages: ChatTurn[]
     docIndex?: GenerateInput['docIndex']
+    /** The same capability-card list the turn's context was built from — lets the
+     *  BYOK verifier lint provider ids against real venues. Platform mode ignores
+     *  it (the server lints without a provider list). */
+    providers?: GenProvider[]
     /** The raw user message of this turn — platform mode sends it with the widget id
      *  so the server can record a durable build job (a disconnect mid-build then
      *  finishes in the background instead of losing the turn). */
@@ -251,6 +317,8 @@ export function useWidgetAI(widgetId: string) {
     thinking.value = ''
     docReads.value = []
     searches.value = []
+    probes.value = []
+    agents.value = []
 
     // The durable record of what the agent DID this turn — persisted on the chat
     // message so the transcript survives reloads + cloud sync (not just the live feed).
@@ -268,6 +336,10 @@ export function useWidgetAI(widgetId: string) {
 
     let capturedCode: string | null = null
     const docExec = makeDocExecutor(input.docIndex)
+    // Probe bookkeeping (mirrors the server executors): write_widget flags any
+    // ctx.data.http() endpoint the code ships unverified, once per turn.
+    const probedUrls: string[] = []
+    let probeWarned = false
     // Private-mode executor: reads docs in-browser and captures write_widget's code.
     const executeTool = async (name: string, toolInput: Record<string, unknown>): Promise<string> => {
       if (name === 'write_widget') {
@@ -278,8 +350,12 @@ export function useWidgetAI(widgetId: string) {
           recordWrite()
         }
         phase.value = 'writing'
-        return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+        const unprobed = unprobedHttpUrls(code, probedUrls)
+        const result = writeWidgetToolResult(unprobed, probeWarned)
+        if (unprobed.length) probeWarned = true
+        return result
       }
+      if (name === 'probe_url') probedUrls.push(String((toolInput as { url?: unknown })?.url ?? ''))
       return docExec(name, toolInput)
     }
 
@@ -319,6 +395,11 @@ export function useWidgetAI(widgetId: string) {
           // a disconnect requeues it for the server-side sweep instead of losing it.
           widgetId,
           turnId: input.turnId,
+          // A turn sent on someone else's LIVE SHARED SCREEN bills the session
+          // owner, within the budget they set. Advisory only: the route re-derives
+          // who pays, whether this sender may write at all, and whether the budget
+          // is spent — a client that lied here would simply be refused.
+          collabSessionId: widgetCollabId(widgetId) ?? undefined,
           label: input.userText?.slice(0, 200),
           userText: input.userText?.slice(0, 8000)
         },
@@ -328,27 +409,46 @@ export function useWidgetAI(widgetId: string) {
         onText: (full) => { input.onText?.(full) },
         onThinking: (delta) => { thinking.value += delta },
         onPhase: (p) => { phase.value = p },
-        onToolStart: ({ name, input: toolInput }) => {
+        onToolStart: ({ name, input: toolInput, agent }) => {
           if (name === 'get_venue_doc') {
             phase.value = 'reading-docs'
             const path = String((toolInput as { path?: unknown })?.path ?? '')
             docReads.value = [...docReads.value, { path, done: false }]
             // "Recognized a connector": record which venue reference the agent pulled.
             actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
+          } else if (name === 'probe_url') {
+            // The verifier's probes run CONCURRENTLY with the model's prose round —
+            // don't yank the phase back to reading-docs for them.
+            if (!agent) phase.value = 'reading-docs'
+            // BYOK delivers the real input ({ url }); platform replays the label in `path`.
+            const url = String((toolInput as { url?: unknown; path?: unknown })?.url ?? (toolInput as { path?: unknown })?.path ?? '')
+            const host = probeHostLabel(url)
+            probes.value = [...probes.value, { host, done: false, ...(agent ? { agent } : {}) }]
+            // "Verified a data source": record which endpoint the agent tested.
+            actions.push({ kind: 'probe', detail: host, done: false })
           } else if (name === 'write_widget') {
             phase.value = 'writing'
             streamedCode.value = ''
           }
         },
-        onToolEnd: ({ name }) => {
-          if (name !== 'get_venue_doc') return
-          const arr = docReads.value.slice()
-          for (let i = arr.length - 1; i >= 0; i--) {
-            if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+        onToolEnd: ({ name, input: toolInput }) => {
+          const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
+          if (name === 'probe_url') {
+            const host = probeHostLabel(label)
+            markDone(probes, (p) => p.host === host)
+            finishAction('probe')
+            return
           }
-          docReads.value = arr
+          if (name !== 'get_venue_doc') return
+          markDone(docReads, (d) => d.path === label)
           finishAction('connector')
         },
+        // Concurrent agent lanes (the verifier) for the builder tab.
+        onAgent: applyAgent,
+        // The verifier: lints the written module (provider-aware in BYOK mode) and
+        // probes its unverified endpoints while the model writes its prose, then
+        // spends one automatic in-turn repair round on anything it found.
+        verify: { lint: (code) => lintWidgetCode(code, input.providers) },
         onSearchStart: ({ query }) => {
           phase.value = 'reading-docs'
           searches.value = [...searches.value, { query: query ?? '', done: false }]

@@ -34,7 +34,11 @@ function writeChain(table: string, op: 'insert' | 'delete') {
 }
 
 const client = {
-  rpc: vi.fn(async () => ({ data: state.rpcRows, error: state.rpcError })),
+  // The parameters are declared, though unused, so `rpc.mock.calls` is typed
+  // `[string, Record<string, unknown>][]`. Without them the call tuple is `[]` and
+  // the `calls.at(-1)![1]` reads below — which are how these tests assert the RPC
+  // arguments — cannot be indexed.
+  rpc: vi.fn(async (_fn: string, _args?: Record<string, unknown>) => ({ data: state.rpcRows, error: state.rpcError })),
   from: vi.fn((table: string) => ({
     insert: () => writeChain(table, 'insert'),
     delete: () => writeChain(table, 'delete')
@@ -88,13 +92,13 @@ describe('useCommunityFeed', () => {
     expect(feed.error.value).toBeNull()
   })
 
-  it('contacts mode reaches the RPC as p_mode and round-trips through loadInitial', async () => {
+  it('friends mode reaches the RPC as p_mode and round-trips through loadInitial', async () => {
     state.rpcRows = [row('a')]
     const feed = useCommunityFeed()
-    await feed.loadInitial('contacts')
-    expect(feed.mode.value).toBe('contacts')
+    await feed.loadInitial('friends')
+    expect(feed.mode.value).toBe('friends')
     const lastArgs = client.rpc.mock.calls.at(-1)![1] as Record<string, unknown>
-    expect(lastArgs.p_mode).toBe('contacts')
+    expect(lastArgs.p_mode).toBe('friends')
   })
 
   it('surfaces a load failure through error', async () => {

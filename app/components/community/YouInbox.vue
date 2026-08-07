@@ -7,11 +7,12 @@
 // the dock badge stays in sync. Likes/follows stay in the dock popup.
 import { notify } from '~/utils/notify'
 import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
-import { publicPostPath } from '~/utils/community/postUrl'
 import type { Database } from '~/types/database.types'
 import type { CommunityNotification } from '~/types/profileFeed'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const supabase = useSupabaseClient<Database>()
 const auth = useAuth()
 const store = useCommunityNotifications()
@@ -80,20 +81,6 @@ function iconFor(type: CommunityNotification['type']): string {
   return 'i-lucide-at-sign'
 }
 
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString()
-}
-
 // --- inline reply (one editor open at a time) -------------------------------
 const openId = ref<string | null>(null)
 const draft = ref('')
@@ -147,9 +134,17 @@ async function send() {
   }
 }
 
+// "Open post" pops the full interactive card (media, widget, reactions,
+// comments) in place — the inbox stays where it is.
+const modalPostId = ref<string | null>(null)
+
 function openPost(n: CommunityNotification) {
   void store.markOneRead(n)
-  if (n.post_id) void navigateTo(publicPostPath(n.post_id))
+  if (n.post_id) modalPostId.value = n.post_id
+}
+
+function removeNotification(n: CommunityNotification) {
+  void store.removeOne(n)
 }
 
 function onActorClick(n: CommunityNotification) {
@@ -198,6 +193,16 @@ function onActorClick(n: CommunityNotification) {
             {{ ' ' + t(`community.notifications.actions.${n.type}`) }}
           </p>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(n.created_at) }}</span>
+          <UButton
+            icon="i-lucide-trash-2"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            square
+            class="shrink-0 opacity-50 transition-opacity hover:opacity-100"
+            :aria-label="t('community.you.inbox.remove')"
+            @click="removeNotification(n)"
+          />
           <UTooltip v-if="!n.read" :text="t('community.you.inbox.markRead')">
             <button
               type="button"
@@ -299,5 +304,7 @@ function onActorClick(n: CommunityNotification) {
         />
       </li>
     </ul>
+
+    <CommunityPostModal v-model:post-id="modalPostId" />
   </div>
 </template>

@@ -21,6 +21,7 @@ import { toRuntimeConn, type Connection } from '~/connections/connectionTypes'
 
 const cacheGetAll = vi.fn<() => unknown[]>(() => [])
 const cacheGet = vi.fn<() => unknown>(() => undefined)
+const cacheEntries = vi.fn<() => [string, unknown][]>(() => [])
 const vaultCachePeek = vi.fn<(name: string) => string | undefined>(() => undefined)
 const vaultCacheSet = vi.fn(async () => {})
 const enqueueDoc = vi.fn()
@@ -29,7 +30,8 @@ const isCloudMode = vi.fn(() => true)
 vi.mock('~/sync/mode', () => ({ isCloudMode: () => isCloudMode() }))
 vi.mock('~/sync/cache', () => ({
   cacheGetAll: (...a: unknown[]) => cacheGetAll(...(a as [])),
-  cacheGet: (...a: unknown[]) => cacheGet(...(a as []))
+  cacheGet: (...a: unknown[]) => cacheGet(...(a as [])),
+  cacheEntries: (...a: unknown[]) => cacheEntries(...(a as []))
 }))
 vi.mock('~/sync/outbox', () => ({ enqueueDoc: (...a: unknown[]) => enqueueDoc(...a) }))
 vi.mock('~/sync/vaultCache', () => ({
@@ -70,6 +72,7 @@ beforeEach(() => {
   vaultCachePeek.mockReturnValue(undefined)
   cacheGet.mockReturnValue(undefined)
   cacheGetAll.mockReturnValue([])
+  cacheEntries.mockReturnValue([])
 })
 
 afterEach(() => {

@@ -54,6 +54,7 @@ function board(over: Partial<ProfileBoard> = {}): ProfileBoard {
     visibility: 'public',
     position: 0,
     cover_url: null,
+    is_featured: false,
     created_at: '2026-07-01T00:00:00Z',
     updated_at: '2026-07-01T00:00:00Z',
     ...over
@@ -69,6 +70,7 @@ function item(id: string, over: Partial<ProfileBoardItem> = {}): ProfileBoardIte
     url: 'https://cdn.test/pic.jpg',
     storage_path: 'uid-1/boards/b1/0.jpg',
     artifact: null,
+    meta: null,
     post_id: null,
     position: 0,
     span_x: 1,
@@ -115,14 +117,16 @@ describe('CommunityBoardView', () => {
     expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Remove from board"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Board options"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Feature on profile"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Add widget')
   })
 
-  it('viewer mode is read-only', async () => {
+  it('viewer mode keeps local resize but no owner chrome', async () => {
+    // Visitors may rearrange tiles for this visit only; remove / menu / add stay owner-only.
     const wrapper = await mountSuspended(BoardView, {
       props: { board: board(), items: [item('i1')] }
     })
-    expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Remove from board"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Board options"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Add widget')

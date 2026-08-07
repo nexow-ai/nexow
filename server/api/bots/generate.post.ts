@@ -14,6 +14,7 @@ import { DEFAULT_CODEGEN_MODEL, isCodegenModel, cachedSystem } from '../../../ap
 import { encodeUsageTrailer, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, FIELD_CAPS } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
+import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 
 interface GenerateBody {
@@ -79,11 +80,14 @@ export default defineEventHandler(async (event) => {
         usage = usageFromMessage(message as { usage?: unknown }) ?? usage
         await gate.finish({ usage, outChars, label: prompt })
         if (totalTokens(usage) > 0) controller.enqueue(encoder.encode(encodeUsageTrailer(usage)))
-        controller.close()
+        closeAiTextStream(controller)
       } catch (err) {
         if (!cancelled) {
           await gate.finish({ usage, outChars, label: prompt })
-          controller.error(err)
+          // In band, not controller.error(): the 200 went out when the stream opened,
+          // so erroring it here only truncates the body — which the client cannot tell
+          // apart from a successful empty generation.
+          failAiTextStream(controller, err, '/api/bots/generate')
         }
       } finally {
         clearTimeout(timeout)

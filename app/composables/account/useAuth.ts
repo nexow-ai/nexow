@@ -11,8 +11,11 @@
 // them inline; unexpected failures still throw.
 
 import { ref, computed } from 'vue'
+import { useSupabaseClient, useSupabaseSession, useSupabaseUser } from '#imports'
 import type { OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
-import type { Json } from '~/types/database.types'
+import type { Database, Json } from '~/types/database.types'
+
+type ProfileUpsert = Database['public']['Tables']['profiles']['Insert']
 
 export interface Profile {
   id: string
@@ -25,10 +28,26 @@ export interface Profile {
   accent_color: string | null
   show_country_on_posts: boolean
   show_accent_on_posts: boolean
+  /** Default audience for new posts ('public' | 'followers' | 'friends' | 'private'). */
+  default_post_visibility: string
   profile_theme_preset: string | null
   /** Full appearance snapshot (canonicalLook) — sanitized client-side on read. */
   profile_theme: Json | null
+  /** Ordered badges pinned to the public profile (`{id,tier,kind}[]`).
+   *  `unknown` (not Json): recursive Json blows TS instantiation depth on
+   *  profile rows, matching the DB Row typing in database.types.ts. */
+  showcase_badges: unknown
   storage_mode: string
+  /** Solana address the marketplace pays this author's sales into. Remembered on
+   *  the first paid listing so later share dialogs prefill it. */
+  payout_wallet: string | null
+  /** Seller terms: which version this account signed, with which wallet, and the
+   *  wallet signature proving it. Null until they set up selling — a stale version
+   *  means they have to sign again (see useSellerSetup). */
+  marketplace_terms_version: number | null
+  marketplace_terms_wallet: string | null
+  marketplace_terms_signature: string | null
+  marketplace_terms_signed_at: string | null
   updated_at: string
 }
 
@@ -65,8 +84,14 @@ function msg(error: { message?: string } | null | undefined, fallback = 'Somethi
 export function useAuth() {
   const client = useSupabaseClient()
   const user = useSupabaseUser()
+  const session = useSupabaseSession()
 
-  const isAuthenticated = computed(() => !!user.value)
+  // Session-aware on purpose: useSupabaseUser (claims) populates asynchronously
+  // AFTER the session lands, so right after sign-in / on a fresh page there is a
+  // beat where the session exists but claims don't. UI gates must never aim a
+  // sign-in prompt at a signed-in user during that beat. Actions that need the
+  // uid still null-check userId themselves.
+  const isAuthenticated = computed(() => !!user.value || !!session.value)
   // useSupabaseUser() holds the JWT claims (not a User), so the id is `sub`.
   const userId = computed<string | null>(() => user.value?.sub ?? user.value?.id ?? null)
   const email = computed(() => user.value?.email ?? null)
@@ -128,13 +153,44 @@ export function useAuth() {
     return { needsConfirmation: !data.session }
   }
 
+  /** Re-send the signup confirmation email (the waiting room's "Resend" button).
+   *  Supabase enforces its own per-address cooldown on top of the UI's. */
+  async function resendConfirmation(rawEmail: string): Promise<{ error?: string }> {
+    const { error } = await client.auth.resend({
+      type: 'signup',
+      email: rawEmail.trim().toLowerCase(),
+      options: { emailRedirectTo: `${appOrigin()}/` }
+    })
+    return error ? { error: msg(error, 'Could not resend the email') } : {}
+  }
+
+  /** Whether the address's account is confirmed yet. Server-checked — the browser
+   *  has no session before confirmation — and polled by the waiting room so a link
+   *  clicked on another device still signs this tab in. */
+  async function checkEmailConfirmed(rawEmail: string): Promise<{ confirmed: boolean }> {
+    return await $fetch<{ confirmed: boolean }>('/api/auth/confirmed', {
+      method: 'POST',
+      body: { email: rawEmail.trim().toLowerCase() }
+    })
+  }
+
   async function signInWithOAuth(provider: OAuthProviderId): Promise<{ error?: string }> {
-    const options: { redirectTo: string; scopes?: string } = {
-      redirectTo: `${appOrigin()}/`
+    // Come back to the page the sign-in started from (community post, profile…),
+    // not the dashboard root. Path only — carrying the current query along could
+    // collide with the ?code= the provider appends. Requires the Supabase
+    // redirect-URL allowlist to cover sub-paths (e.g. `https://<domain>/**`);
+    // an unlisted path falls back to the Site URL, i.e. the old behaviour.
+    const path = import.meta.client ? window.location.pathname : '/'
+    const options: { redirectTo: string; scopes?: string; queryParams?: Record<string, string> } = {
+      redirectTo: `${appOrigin()}${path}`
     }
     if (provider === 'google') {
       // Some Google accounts fail without an explicit email scope.
       options.scopes = 'https://www.googleapis.com/auth/userinfo.email'
+      // Always show Google's account chooser. Without it Google silently SSOs
+      // into the last-used account — which turns "add another account" into a
+      // no-op and strands users with several Google identities.
+      options.queryParams = { prompt: 'select_account' }
     }
     const { error } = await client.auth.signInWithOAuth({ provider, options })
     const label = provider.charAt(0).toUpperCase() + provider.slice(1)
@@ -153,7 +209,13 @@ export function useAuth() {
 
   async function updatePassword(password: string): Promise<{ error?: string }> {
     const { error } = await client.auth.updateUser({ password })
-    return error ? { error: msg(error, 'Could not update password') } : {}
+    if (error) return { error: msg(error, 'Could not update password') }
+    // Tell the security log. The change went straight from this browser to GoTrue,
+    // so no route of ours saw it — the endpoint corroborates the claim against
+    // auth.users.updated_at before writing, and a failure here is never worth
+    // failing a password change over.
+    void $fetch('/api/security/event', { method: 'POST', body: { kind: 'password_changed' } }).catch(() => {})
+    return {}
   }
 
   async function signOut(): Promise<void> {
@@ -200,7 +262,9 @@ export function useAuth() {
   async function updateProfile(fields: Partial<Omit<Profile, 'id' | 'updated_at'>>): Promise<{ error?: string }> {
     const id = userId.value
     if (!id) return { error: 'Not signed in' }
-    const patch = { ...fields, id, updated_at: new Date().toISOString() }
+    // Cast: Profile keeps showcase_badges as unknown for read-side TS depth,
+    // while Insert expects Json for jsonb columns.
+    const patch = { ...fields, id, updated_at: new Date().toISOString() } as ProfileUpsert
     const { data, error } = await client
       .from('profiles')
       .upsert(patch, { onConflict: 'id' })
@@ -245,6 +309,8 @@ export function useAuth() {
     // auth
     signInWithPassword,
     signUp,
+    resendConfirmation,
+    checkEmailConfirmed,
     signInWithOAuth,
     resetPassword,
     updatePassword,

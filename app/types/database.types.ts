@@ -29,12 +29,19 @@ export interface Database {
           accent_color: string | null
           show_country_on_posts: boolean
           show_accent_on_posts: boolean
+          default_post_visibility: string
           profile_theme_preset: string | null
           // `unknown`, not Json, on the read side: the recursive Json type
           // makes ref/spread instantiation over profile rows explode (TS2589),
           // and readers sanitize the snapshot anyway. Insert/Update keep Json.
           profile_theme: unknown
+          showcase_badges: unknown
           storage_mode: string
+          payout_wallet: string | null
+          marketplace_terms_version: number | null
+          marketplace_terms_wallet: string | null
+          marketplace_terms_signature: string | null
+          marketplace_terms_signed_at: string | null
           updated_at: string
         }
         Insert: {
@@ -48,9 +55,16 @@ export interface Database {
           accent_color?: string | null
           show_country_on_posts?: boolean
           show_accent_on_posts?: boolean
+          default_post_visibility?: string
           profile_theme_preset?: string | null
           profile_theme?: Json | null
+          showcase_badges?: Json
           storage_mode?: string
+          payout_wallet?: string | null
+          marketplace_terms_version?: number | null
+          marketplace_terms_wallet?: string | null
+          marketplace_terms_signature?: string | null
+          marketplace_terms_signed_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -64,9 +78,16 @@ export interface Database {
           accent_color?: string | null
           show_country_on_posts?: boolean
           show_accent_on_posts?: boolean
+          default_post_visibility?: string
           profile_theme_preset?: string | null
           profile_theme?: Json | null
+          showcase_badges?: Json
           storage_mode?: string
+          payout_wallet?: string | null
+          marketplace_terms_version?: number | null
+          marketplace_terms_wallet?: string | null
+          marketplace_terms_signature?: string | null
+          marketplace_terms_signed_at?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -78,9 +99,14 @@ export interface Database {
           body: string | null
           kind: string
           artifact: Json | null
+          visibility: string
           like_count: number
           comment_count: number
           install_count: number
+          /** False for listing-backing posts that must not be advertised in the
+           *  discover feed (bots/agents/themes, withdrawn listings). They stay
+           *  readable, likeable and commentable on the listing itself. */
+          feed_listed: boolean
           pinned_at: string | null
           created_at: string
           updated_at: string
@@ -91,9 +117,11 @@ export interface Database {
           body?: string | null
           kind?: string
           artifact?: Json | null
+          visibility?: string
           like_count?: number
           comment_count?: number
           install_count?: number
+          feed_listed?: boolean
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
@@ -104,10 +132,48 @@ export interface Database {
           body?: string | null
           kind?: string
           artifact?: Json | null
+          visibility?: string
           like_count?: number
           comment_count?: number
           install_count?: number
+          feed_listed?: boolean
           pinned_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      shared_screens: {
+        Row: {
+          id: string
+          profile_id: string
+          screen_id: string
+          slug: string
+          title: string
+          payload: Json
+          widget_meta: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          screen_id: string
+          slug: string
+          title: string
+          payload: Json
+          widget_meta?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          screen_id?: string
+          slug?: string
+          title?: string
+          payload?: Json
+          widget_meta?: Json
           created_at?: string
           updated_at?: string
         }
@@ -122,6 +188,7 @@ export interface Database {
           visibility: string
           position: number
           cover_url: string | null
+          is_featured: boolean
           created_at: string
           updated_at: string
         }
@@ -133,6 +200,7 @@ export interface Database {
           visibility?: string
           position?: number
           cover_url?: string | null
+          is_featured?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -144,6 +212,7 @@ export interface Database {
           visibility?: string
           position?: number
           cover_url?: string | null
+          is_featured?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -158,6 +227,7 @@ export interface Database {
           url: string | null
           storage_path: string | null
           artifact: Json | null
+          meta: Json | null
           post_id: string | null
           position: number
           span_x: number
@@ -172,6 +242,7 @@ export interface Database {
           url?: string | null
           storage_path?: string | null
           artifact?: Json | null
+          meta?: Json | null
           post_id?: string | null
           position?: number
           span_x?: number
@@ -186,6 +257,7 @@ export interface Database {
           url?: string | null
           storage_path?: string | null
           artifact?: Json | null
+          meta?: Json | null
           post_id?: string | null
           position?: number
           span_x?: number
@@ -230,6 +302,24 @@ export interface Database {
         }
         Relationships: []
       }
+      profile_post_comment_likes: {
+        Row: {
+          comment_id: string
+          profile_id: string
+          created_at: string
+        }
+        Insert: {
+          comment_id: string
+          profile_id: string
+          created_at?: string
+        }
+        Update: {
+          comment_id?: string
+          profile_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       profile_post_reactions: {
         Row: {
           post_id: string
@@ -258,6 +348,7 @@ export interface Database {
           profile_id: string
           parent_id: string | null
           body: string
+          like_count: number
           created_at: string
           updated_at: string
         }
@@ -267,6 +358,7 @@ export interface Database {
           profile_id: string
           parent_id?: string | null
           body: string
+          like_count?: number
           created_at?: string
           updated_at?: string
         }
@@ -276,6 +368,7 @@ export interface Database {
           profile_id?: string
           parent_id?: string | null
           body?: string
+          like_count?: number
           created_at?: string
           updated_at?: string
         }
@@ -349,9 +442,11 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
           post_id: string | null
           comment_id: string | null
+          request_id: string | null
+          collab_session_id: string | null
           read: boolean
           created_at: string
         }
@@ -359,9 +454,11 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
           post_id?: string | null
           comment_id?: string | null
+          request_id?: string | null
+          collab_session_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -369,11 +466,46 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
           post_id?: string | null
           comment_id?: string | null
+          request_id?: string | null
+          collab_session_id?: string | null
           read?: boolean
           created_at?: string
+        }
+        Relationships: []
+      }
+      profile_connection_requests: {
+        Row: {
+          id: string
+          requester_id: string
+          recipient_id: string
+          note: string | null
+          contact_email: string | null
+          status: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at: string
+          responded_at: string | null
+        }
+        Insert: {
+          id?: string
+          requester_id: string
+          recipient_id: string
+          note?: string | null
+          contact_email?: string | null
+          status?: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at?: string
+          responded_at?: string | null
+        }
+        Update: {
+          id?: string
+          requester_id?: string
+          recipient_id?: string
+          note?: string | null
+          contact_email?: string | null
+          status?: 'pending' | 'accepted' | 'declined' | 'cancelled'
+          created_at?: string
+          responded_at?: string | null
         }
         Relationships: []
       }
@@ -541,6 +673,8 @@ export interface Database {
           version_id: string | null
           turn_id: string | null
           byok: boolean
+          payer_id: string | null
+          collab_session_id: string | null
           cancelled_at: string | null
           created_at: string
           updated_at: string
@@ -558,6 +692,8 @@ export interface Database {
           version_id?: string | null
           turn_id?: string | null
           byok?: boolean
+          payer_id?: string | null
+          collab_session_id?: string | null
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
@@ -575,8 +711,359 @@ export interface Database {
           version_id?: string | null
           turn_id?: string | null
           byok?: boolean
+          payer_id?: string | null
+          collab_session_id?: string | null
           cancelled_at?: string | null
           created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      widget_build_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          widget_id: string
+          message_id: string | null
+          turn_id: string | null
+          version_id: string | null
+          message: string
+          include_debug: boolean
+          debug_payload: Json | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          widget_id: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string | null
+          message: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          widget_id?: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string | null
+          message?: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      widget_build_likes: {
+        Row: {
+          id: string
+          liker_id: string
+          widget_id: string
+          message_id: string | null
+          turn_id: string | null
+          version_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          liker_id: string
+          widget_id: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          liker_id?: string
+          widget_id?: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      /** Copilot chat turn reports — "Report a problem" (0130). */
+      copilot_turn_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          conversation_id: string
+          message_id: string
+          message: string
+          include_debug: boolean
+          debug_payload: Json | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          conversation_id: string
+          message_id: string
+          message: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          conversation_id?: string
+          message_id?: string
+          message?: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      /** Copilot chat turn likes — "Went well" (0130). */
+      copilot_turn_likes: {
+        Row: {
+          id: string
+          liker_id: string
+          conversation_id: string
+          message_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          liker_id: string
+          conversation_id: string
+          message_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          liker_id?: string
+          conversation_id?: string
+          message_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      /** Public-widget live rooms: per-lineage shared board config (0127). */
+      widget_rooms: {
+        Row: {
+          lineage_id: string
+          owner_id: string
+          enabled: boolean
+          audience: string
+          audience_tag: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          lineage_id: string
+          owner_id: string
+          enabled?: boolean
+          audience?: string
+          audience_tag?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          lineage_id?: string
+          owner_id?: string
+          enabled?: boolean
+          audience?: string
+          audience_tag?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Shared mutable key/value board behind ctx.room (0127). Removals are
+       *  tombstones (deleted = true), never row deletes — Realtime does not
+       *  apply RLS to DELETE events. */
+      widget_room_items: {
+        Row: {
+          lineage_id: string
+          key: string
+          value: Json
+          author_id: string
+          updated_by: string | null
+          deleted: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          lineage_id: string
+          key: string
+          value: Json
+          author_id: string
+          updated_by?: string | null
+          deleted?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          lineage_id?: string
+          key?: string
+          value?: Json
+          author_id?: string
+          updated_by?: string | null
+          deleted?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** One live screen-collaboration session (0129). Ended sessions are
+       *  tombstones (status = 'ended'), never row deletes — a cascade would fan
+       *  the whole screen's doc-key namespace out to every subscriber. */
+      screen_collab_sessions: {
+        Row: {
+          id: string
+          owner_id: string
+          dashboard_id: string
+          workspace_id: string
+          title: string
+          status: string
+          allow_edit: boolean
+          guest_ai_enabled: boolean
+          ai_budget_credits: number
+          ai_spent_credits: number
+          created_at: string
+          updated_at: string
+          ended_at: string | null
+        }
+        Insert: {
+          id?: string
+          owner_id: string
+          dashboard_id: string
+          workspace_id: string
+          title?: string
+          status?: string
+          allow_edit?: boolean
+          guest_ai_enabled?: boolean
+          ai_budget_credits?: number
+          ai_spent_credits?: number
+          created_at?: string
+          updated_at?: string
+          ended_at?: string | null
+        }
+        Update: {
+          title?: string
+          status?: string
+          allow_edit?: boolean
+          guest_ai_enabled?: boolean
+          ai_budget_credits?: number
+          ai_spent_credits?: number
+          updated_at?: string
+          ended_at?: string | null
+        }
+        Relationships: []
+      }
+      screen_collab_members: {
+        Row: {
+          session_id: string
+          profile_id: string
+          role: string
+          added_by: string | null
+          created_at: string
+        }
+        Insert: {
+          session_id: string
+          profile_id: string
+          role?: string
+          added_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          role?: string
+        }
+        Relationships: []
+      }
+      /** The shared screen's geometry, CAS'd on `rev`. `origin` identifies the
+       *  WRITER (device:tab) so a client recognises its own echo by identity
+       *  rather than by number — the 0062 lesson. */
+      screen_collab_layout: {
+        Row: {
+          session_id: string
+          layout: Json
+          rev: number
+          origin: string | null
+          updated_at: string
+        }
+        Insert: {
+          session_id: string
+          layout: Json
+          rev?: number
+          origin?: string | null
+          updated_at?: string
+        }
+        Update: {
+          layout?: Json
+          rev?: number
+          origin?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Per-entity projection of the shared screen's widgets, mirroring
+       *  user_docs. Removals are tombstones (deleted = true). */
+      screen_collab_docs: {
+        Row: {
+          session_id: string
+          collection: string
+          doc_id: string
+          data: Json | null
+          deleted: boolean
+          origin: string | null
+          author_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          session_id: string
+          collection: string
+          doc_id: string
+          data?: Json | null
+          deleted?: boolean
+          origin?: string | null
+          author_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          data?: Json | null
+          deleted?: boolean
+          origin?: string | null
+          author_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      screen_collab_claims: {
+        Row: {
+          session_id: string
+          claim_key: string
+          holder_id: string
+          expires_at: string
+          updated_at: string
+        }
+        Insert: {
+          session_id: string
+          claim_key: string
+          holder_id: string
+          expires_at: string
+          updated_at?: string
+        }
+        Update: {
+          holder_id?: string
+          expires_at?: string
           updated_at?: string
         }
         Relationships: []
@@ -601,7 +1088,13 @@ export interface Database {
           last_run_at: string | null
           last_status: string | null
           last_error: string | null
+          last_ok_at: string | null
           next_run_at: string
+          lease_until: string | null
+          attempts: number
+          consecutive_failures: number
+          pause_reason: string | null
+          paused_at: string | null
           created_at: string
           updated_at: string
         }
@@ -624,7 +1117,13 @@ export interface Database {
           last_run_at?: string | null
           last_status?: string | null
           last_error?: string | null
+          last_ok_at?: string | null
           next_run_at?: string
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          pause_reason?: string | null
+          paused_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -647,7 +1146,13 @@ export interface Database {
           last_run_at?: string | null
           last_status?: string | null
           last_error?: string | null
+          last_ok_at?: string | null
           next_run_at?: string
+          lease_until?: string | null
+          attempts?: number
+          consecutive_failures?: number
+          pause_reason?: string | null
+          paused_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1169,7 +1674,7 @@ export interface Database {
         }
         Relationships: []
       }
-      profile_contacts: {
+      profile_friends: {
         Row: {
           profile_a: string
           profile_b: string
@@ -1183,6 +1688,27 @@ export interface Database {
         Update: {
           profile_a?: string
           profile_b?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      profile_friend_tags: {
+        Row: {
+          owner_id: string
+          friend_id: string
+          tag: string
+          created_at: string
+        }
+        Insert: {
+          owner_id: string
+          friend_id: string
+          tag: string
+          created_at?: string
+        }
+        Update: {
+          owner_id?: string
+          friend_id?: string
+          tag?: string
           created_at?: string
         }
         Relationships: []
@@ -1364,6 +1890,142 @@ export interface Database {
         }
         Relationships: []
       }
+      chat_rooms: {
+        Row: {
+          id: string
+          kind: string
+          title: string
+          description: string | null
+          creator_id: string | null
+          member_count: number
+          cover_url: string | null
+          cover_kind: string | null
+          message_count: number
+          asset_count: number
+          created_at: string
+          last_message_at: string
+          last_message_preview: string | null
+          last_message_sender_id: string | null
+        }
+        Insert: {
+          id?: string
+          kind: string
+          title: string
+          description?: string | null
+          creator_id?: string | null
+          member_count?: number
+          cover_url?: string | null
+          cover_kind?: string | null
+          message_count?: number
+          asset_count?: number
+          created_at?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          last_message_sender_id?: string | null
+        }
+        Update: {
+          id?: string
+          kind?: string
+          title?: string
+          description?: string | null
+          creator_id?: string | null
+          member_count?: number
+          cover_url?: string | null
+          cover_kind?: string | null
+          message_count?: number
+          asset_count?: number
+          created_at?: string
+          last_message_at?: string
+          last_message_preview?: string | null
+          last_message_sender_id?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_presence: {
+        Row: {
+          room_id: string
+          profile_id: string
+          last_active_at: string
+        }
+        Insert: {
+          room_id: string
+          profile_id: string
+          last_active_at?: string
+        }
+        Update: {
+          room_id?: string
+          profile_id?: string
+          last_active_at?: string
+        }
+        Relationships: []
+      }
+      chat_room_members: {
+        Row: {
+          room_id: string
+          profile_id: string
+          role: string
+          added_by: string | null
+          joined_at: string
+          last_read_at: string | null
+        }
+        Insert: {
+          room_id: string
+          profile_id: string
+          role?: string
+          added_by?: string | null
+          joined_at?: string
+          last_read_at?: string | null
+        }
+        Update: {
+          room_id?: string
+          profile_id?: string
+          role?: string
+          added_by?: string | null
+          joined_at?: string
+          last_read_at?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_messages: {
+        Row: {
+          id: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body: string | null
+          media_url: string | null
+          // `unknown`, not Json, on the read side: the recursive Json type
+          // makes ref/spread instantiation over message rows explode
+          // (TS2589) once held in a Vue ref — see profiles.profile_theme for
+          // the same workaround. Insert/Update keep Json.
+          media_meta: unknown
+          created_at: string
+          deleted_at: string | null
+        }
+        Insert: {
+          id?: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body?: string | null
+          media_url?: string | null
+          media_meta?: Json | null
+          created_at?: string
+          deleted_at?: string | null
+        }
+        Update: {
+          id?: string
+          room_id?: string
+          sender_id?: string
+          kind?: string
+          body?: string | null
+          media_url?: string | null
+          media_meta?: Json | null
+          created_at?: string
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
       shared_themes: {
         Row: {
           id: string
@@ -1421,6 +2083,54 @@ export interface Database {
       // Append-only publication history for shareable assets (widget / screen /
       // workspace). Rows are immutable apart from install_count, unlisted and the
       // announcement-post pointer — hence the narrow Update shape.
+      marketplace_activity: {
+        Row: {
+          id: string
+          /** 'published' | 'installed' | 'forked' */
+          kind: string
+          asset_id: string | null
+          /** Denormalized so an event survives its asset being withdrawn. */
+          lineage_id: string | null
+          actor_id: string | null
+          actor_username: string
+          title: string
+          /** The asset kind the event is about ('widget' | 'screen' | …). */
+          kind_of: string
+          /** For 'forked'/'installed': whose work it was. */
+          origin_username: string
+          /** For 'forked': the lineage that was forked, so an open catalogue can
+           *  bump the source listing's fork counter live. */
+          origin_lineage_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          kind: string
+          asset_id?: string | null
+          lineage_id?: string | null
+          actor_id?: string | null
+          actor_username?: string
+          title?: string
+          kind_of?: string
+          origin_username?: string
+          origin_lineage_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          kind?: string
+          asset_id?: string | null
+          lineage_id?: string | null
+          actor_id?: string | null
+          actor_username?: string
+          title?: string
+          kind_of?: string
+          origin_username?: string
+          origin_lineage_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       marketplace_assets: {
         Row: {
           id: string
@@ -1435,13 +2145,22 @@ export interface Database {
           title: string
           description: string
           category: string
+          subcategory: string
           tags: Json
           connectors: Json
           payload: Json
+          media: Json
           install_count: number
+          view_count: number
           unlisted: boolean
           post_id: string | null
           published_at: string
+          price_usdc: number
+          seller_wallet: string
+          /** The widget lineage this listing publishes (0103) — indexed, so forks are
+           *  a lookup rather than a jsonb scan. Null for kinds with no widget lineage. */
+          lineage_id: string | null
+          forked_from_lineage_id: string | null
         }
         Insert: {
           id?: string
@@ -1456,16 +2175,384 @@ export interface Database {
           title?: string
           description?: string
           category?: string
+          subcategory?: string
           tags?: Json
           connectors?: Json
           payload: Json
+          media?: Json
           install_count?: number
           unlisted?: boolean
           post_id?: string | null
           published_at?: string
+          price_usdc?: number
+          seller_wallet?: string
         }
+        // The freeze trigger rejects everything else. What stays mutable is how a
+        // listing is PRESENTED and priced — never what it is.
         Update: {
           unlisted?: boolean
+          price_usdc?: number
+          seller_wallet?: string
+          media?: Json
+          subcategory?: string
+        }
+        Relationships: []
+      }
+      marketplace_orders: {
+        Row: {
+          id: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title: string
+          seller_id: string | null
+          seller_wallet: string
+          buyer_id: string
+          amount_usdc: number
+          currency: string
+          chain: string
+          status: string
+          tx_signature: string | null
+          failure: string | null
+          created_at: string
+          paid_at: string | null
+          expires_at: string
+        }
+        // Orders are opened by create_marketplace_order and settled by the verify
+        // endpoint (service role) — never inserted from a client.
+        Insert: {
+          id?: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title?: string
+          seller_id?: string | null
+          seller_wallet: string
+          buyer_id: string
+          amount_usdc: number
+          currency?: string
+          chain?: string
+          status?: string
+          tx_signature?: string | null
+          failure?: string | null
+          created_at?: string
+          paid_at?: string | null
+          expires_at?: string
+        }
+        Update: {
+          status?: string
+          tx_signature?: string | null
+          failure?: string | null
+          paid_at?: string | null
+        }
+        Relationships: []
+      }
+      // The legs of one payment (0111): the seller's remainder plus one row per
+      // upstream author owed a royalty. Written by create_marketplace_order and read
+      // back by the verifier — never inserted or amended from a client, because a
+      // buyer who could describe their own split could cancel a royalty by omitting it.
+      marketplace_order_payouts: {
+        Row: {
+          id: string
+          order_id: string
+          kind: string
+          recipient_id: string | null
+          recipient_username: string
+          recipient_wallet: string
+          amount_usdc: number
+          bps: number
+          depth: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          order_id: string
+          kind: string
+          recipient_id?: string | null
+          recipient_username?: string
+          recipient_wallet: string
+          amount_usdc: number
+          bps?: number
+          depth?: number
+          created_at?: string
+        }
+        Update: Record<string, never>
+        Relationships: []
+      }
+      // Settings → Devices (0086). Owner-readable, service-role-written: every
+      // location/IP column is derived from the request, so no client Update shape.
+      user_devices: {
+        Row: {
+          id: string
+          user_id: string
+          device_key: string
+          platform: string | null
+          device_type: string | null
+          os_version: string | null
+          browser: string | null
+          browser_version: string | null
+          user_agent: string | null
+          last_ip: string | null
+          last_city: string | null
+          last_region: string | null
+          last_country: string | null
+          last_country_code: string | null
+          last_latitude: number | null
+          last_longitude: number | null
+          last_timezone: string | null
+          last_org: string | null
+          first_seen_at: string
+          last_seen_at: string
+          last_login_at: string
+          login_count: number
+          revoked_at: string | null
+          revoked_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          device_key: string
+          platform?: string | null
+          device_type?: string | null
+          os_version?: string | null
+          browser?: string | null
+          browser_version?: string | null
+          user_agent?: string | null
+          last_ip?: string | null
+          last_city?: string | null
+          last_region?: string | null
+          last_country?: string | null
+          last_country_code?: string | null
+          last_latitude?: number | null
+          last_longitude?: number | null
+          last_timezone?: string | null
+          last_org?: string | null
+          first_seen_at?: string
+          last_seen_at?: string
+          last_login_at?: string
+          login_count?: number
+          revoked_at?: string | null
+          revoked_reason?: string | null
+        }
+        Update: {
+          platform?: string | null
+          device_type?: string | null
+          os_version?: string | null
+          browser?: string | null
+          browser_version?: string | null
+          user_agent?: string | null
+          last_ip?: string | null
+          last_city?: string | null
+          last_region?: string | null
+          last_country?: string | null
+          last_country_code?: string | null
+          last_latitude?: number | null
+          last_longitude?: number | null
+          last_timezone?: string | null
+          last_org?: string | null
+          last_seen_at?: string
+          last_login_at?: string
+          login_count?: number
+          revoked_at?: string | null
+          revoked_reason?: string | null
+        }
+        Relationships: []
+      }
+      user_device_logins: {
+        Row: {
+          id: string
+          user_id: string
+          device_id: string
+          occurred_at: string
+          kind: string
+          ip: string | null
+          city: string | null
+          region: string | null
+          country: string | null
+          country_code: string | null
+          latitude: number | null
+          longitude: number | null
+          timezone: string | null
+          org: string | null
+          user_agent: string | null
+          session_id: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          device_id: string
+          occurred_at?: string
+          kind?: string
+          ip?: string | null
+          city?: string | null
+          region?: string | null
+          country?: string | null
+          country_code?: string | null
+          latitude?: number | null
+          longitude?: number | null
+          timezone?: string | null
+          org?: string | null
+          user_agent?: string | null
+          session_id?: string | null
+        }
+        // Append-only: the trim trigger is the only thing that ever removes a row.
+        Update: never
+        Relationships: []
+      }
+      // Confirmed PWA installs (0128). Append-only — the count is `count(*)`.
+      user_pwa_installs: {
+        Row: {
+          id: string
+          user_id: string
+          installed_at: string
+          platform: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          installed_at?: string
+          platform?: string | null
+          user_agent?: string | null
+        }
+        Update: never
+        Relationships: []
+      }
+      user_ip_blocks: {
+        Row: {
+          id: string
+          user_id: string
+          ip: string
+          note: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          ip: string
+          note?: string | null
+          created_at?: string
+        }
+        Update: never
+        Relationships: []
+      }
+      // Web Push endpoints per browser (0089). endpoint is globally unique — a
+      // subscription belongs to a service-worker registration, not an account —
+      // so subscribe() re-owns the row rather than inserting a second one.
+      user_push_subscriptions: {
+        Row: {
+          id: string
+          user_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          device_key: string | null
+          user_agent: string | null
+          topics: string[]
+          created_at: string
+          last_used_at: string | null
+          last_failure_at: string | null
+          failure_count: number
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          endpoint: string
+          p256dh: string
+          auth: string
+          device_key?: string | null
+          user_agent?: string | null
+          topics?: string[]
+          created_at?: string
+          last_used_at?: string | null
+          last_failure_at?: string | null
+          failure_count?: number
+        }
+        Update: {
+          topics?: string[]
+          last_used_at?: string | null
+          last_failure_at?: string | null
+          failure_count?: number
+        }
+        Relationships: []
+      }
+      // Settings → Security (0090). Hashed single-use recovery codes; the owner
+      // reads the bookkeeping, only the service role writes.
+      user_mfa_recovery_codes: {
+        Row: {
+          id: string
+          user_id: string
+          code_hash: string
+          batch_id: string
+          created_at: string
+          used_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          code_hash: string
+          batch_id: string
+          created_at?: string
+          used_at?: string | null
+        }
+        Update: {
+          used_at?: string | null
+        }
+        Relationships: []
+      }
+      user_security_events: {
+        Row: {
+          id: string
+          user_id: string
+          occurred_at: string
+          kind: string
+          severity: string
+          ip: string | null
+          city: string | null
+          country: string | null
+          country_code: string | null
+          subject: string | null
+          device_id: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          occurred_at?: string
+          kind: string
+          severity?: string
+          ip?: string | null
+          city?: string | null
+          country?: string | null
+          country_code?: string | null
+          subject?: string | null
+          device_id?: string | null
+        }
+        // Append-only: the trim trigger is the only thing that rewrites rows.
+        Update: never
+        Relationships: []
+      }
+      user_security_policy: {
+        Row: {
+          user_id: string
+          alerts_enabled: boolean
+          allowed_countries: string[]
+          require_mfa_for_vault: boolean
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          alerts_enabled?: boolean
+          allowed_countries?: string[]
+          require_mfa_for_vault?: boolean
+          updated_at?: string
+        }
+        Update: {
+          alerts_enabled?: boolean
+          allowed_countries?: string[]
+          require_mfa_for_vault?: boolean
+          updated_at?: string
         }
         Relationships: []
       }
@@ -1478,6 +2565,10 @@ export interface Database {
         Args: { p_email: string }
         Returns: { exists: boolean; providers: string[] }[]
       }
+      email_confirmed: {
+        Args: { p_email: string }
+        Returns: boolean
+      }
       username_available: {
         Args: { p_username: string }
         Returns: boolean
@@ -1485,6 +2576,10 @@ export interface Database {
       set_post_pinned: {
         Args: { p_post_id: string; p_pinned: boolean }
         Returns: undefined
+      }
+      community_backfill_widget_thumbnail: {
+        Args: { p_post_id: string; p_thumbnail: string }
+        Returns: boolean
       }
       sync_push: {
         Args: {
@@ -1501,6 +2596,87 @@ export interface Database {
         Args: Record<string, never>
         Returns: undefined
       }
+      // --- live screen collaboration (0129) ---
+      // create_collab_session / add_collab_member / set_collab_status /
+      // collab_note_ai_spend are SERVICE-ROLE ONLY (the paid gate lives in
+      // server/utils/collabAccess.ts), so they take the actor explicitly —
+      // there is no auth.uid() on a service-role call.
+      create_collab_session: {
+        Args: {
+          p_owner: string
+          p_dashboard: string
+          p_workspace: string
+          p_title?: string
+          p_allow_edit?: boolean
+        }
+        Returns: string
+      }
+      add_collab_member: {
+        Args: { p_actor: string; p_session: string; p_profile: string }
+        Returns: undefined
+      }
+      set_collab_role: {
+        Args: { p_session: string; p_profile: string; p_role: string }
+        Returns: undefined
+      }
+      set_collab_settings: {
+        Args: {
+          p_session: string
+          p_allow_edit?: boolean | null
+          p_guest_ai?: boolean | null
+          p_ai_budget?: number | null
+        }
+        Returns: undefined
+      }
+      remove_collab_member: {
+        Args: { p_session: string; p_profile: string }
+        Returns: undefined
+      }
+      leave_collab_session: {
+        Args: { p_session: string }
+        Returns: undefined
+      }
+      end_collab_session: {
+        Args: { p_session: string }
+        Returns: undefined
+      }
+      set_collab_status: {
+        Args: { p_session: string; p_status: string }
+        Returns: undefined
+      }
+      collab_session_info: {
+        Args: { p_session: string }
+        Returns: Json
+      }
+      list_collab_sessions: {
+        Args: Record<string, never>
+        Returns: Json
+      }
+      push_collab_layout: {
+        Args: {
+          p_session: string
+          p_layout: Json
+          p_expected_rev: number
+          p_origin?: string | null
+        }
+        Returns: { layout: Json; rev: number; origin: string | null; won: boolean }[]
+      }
+      collab_docs_put: {
+        Args: { p_session: string; p_rows: Json; p_origin?: string | null }
+        Returns: number
+      }
+      collab_claim: {
+        Args: { p_session: string; p_key: string; p_ttl_s?: number }
+        Returns: Json
+      }
+      collab_release: {
+        Args: { p_session: string; p_key: string }
+        Returns: undefined
+      }
+      collab_note_ai_spend: {
+        Args: { p_session: string; p_credits: number }
+        Returns: undefined
+      }
       community_feed: {
         Args: {
           p_mode?: string
@@ -1509,6 +2685,7 @@ export interface Database {
           p_kind?: string | null
           p_media_type?: string | null
           p_tag?: string | null
+          p_friend_tag?: string | null
         }
         Returns: {
           id: string
@@ -1516,6 +2693,7 @@ export interface Database {
           body: string | null
           kind: string
           artifact: Json | null
+          visibility: string
           created_at: string
           updated_at: string
           like_count: number
@@ -1544,6 +2722,7 @@ export interface Database {
           body: string | null
           kind: string
           artifact: Json | null
+          visibility: string
           created_at: string
           updated_at: string
           like_count: number
@@ -1666,8 +2845,20 @@ export interface Database {
           p_tags?: Json
           p_connectors?: Json
           p_parent_id?: string | null
+          p_source_post_id?: string | null
           p_body?: string | null
           p_share_to_feed?: boolean
+          p_price_usdc?: number
+          p_seller_wallet?: string | null
+          p_media?: Json
+          p_subcategory?: string
+          /** Basis points (0-3000) this author collects on sales of listings descended
+           *  from this one. Clamped server-side; frozen once published. */
+          p_royalty_bps?: number
+          /** False creates an unlisted asset (off the Marketplace shelf). */
+          p_list_in_marketplace?: boolean
+          /** Audience for the announcement post. */
+          p_visibility?: string
         }
         Returns: {
           asset_id: string
@@ -1686,6 +2877,7 @@ export interface Database {
           p_sort?: string
           p_limit?: number
           p_offset?: number
+          p_price?: string | null
         }
         Returns: {
           asset_id: string
@@ -1696,9 +2888,14 @@ export interface Database {
           title: string
           description: string
           category: string
+          subcategory: string
           tags: Json
           connectors: Json
           install_count: number
+          view_count: number
+          fork_count: number
+          like_count: number
+          comment_count: number
           published_at: string
           author_id: string | null
           author_username: string | null
@@ -1707,8 +2904,121 @@ export interface Database {
           origin_author_username: string
           is_remake: boolean
           lineage_size: number
+          lineage_id: string | null
           preview: Json
           post_id: string | null
+          price_usdc: number
+          seller_wallet: string
+          owned: boolean
+          cover: Json
+        }[]
+      }
+      marketplace_asset_detail: {
+        Args: { p_asset_id: string }
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          parent_id: string | null
+          version: number
+          title: string
+          description: string
+          category: string
+          subcategory: string
+          tags: Json
+          connectors: Json
+          media: Json
+          install_count: number
+          view_count: number
+          published_at: string
+          unlisted: boolean
+          author_id: string | null
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          author_about: string | null
+          origin_author_username: string
+          is_remake: boolean
+          lineage_size: number
+          lineage_id: string | null
+          forked_from_lineage_id: string | null
+          fork_count: number
+          preview: Json
+          post_id: string | null
+          price_usdc: number
+          seller_wallet: string
+          owned: boolean
+        }[]
+      }
+      create_marketplace_order: {
+        Args: { p_asset_id: string }
+        Returns: Json
+      }
+      accept_marketplace_terms: {
+        Args: { p_version: number; p_wallet: string; p_signature: string }
+        Returns: boolean
+      }
+      marketplace_has_asset_access: {
+        Args: { p_asset_id: string }
+        Returns: boolean
+      }
+      marketplace_my_listings: {
+        Args: Record<string, never>
+        Returns: {
+          asset_id: string
+          kind: string
+          root_id: string
+          version: number
+          title: string
+          category: string
+          price_usdc: number
+          seller_wallet: string
+          install_count: number
+          unlisted: boolean
+          published_at: string
+          sales_count: number
+          /** The seller's OWN take — less than the sale price whenever the sale owed a
+           *  royalty upstream (0111). */
+          earned_usdc: number
+          royalty_bps: number
+        }[]
+      }
+      /** Settled royalty income for the caller: sales of OTHER people's remakes of
+       *  their work. Capped at 200 rows — use marketplace_royalties_total for a sum. */
+      marketplace_royalties_earned: {
+        Args: Record<string, never>
+        Returns: {
+          order_id: string
+          asset_id: string
+          title: string
+          kind: string
+          amount_usdc: number
+          bps: number
+          depth: number
+          buyer_id: string
+          seller_username: string
+          paid_at: string | null
+          tx_signature: string | null
+        }[]
+      }
+      marketplace_royalties_total: {
+        Args: Record<string, never>
+        Returns: number
+      }
+      marketplace_my_purchases: {
+        Args: Record<string, never>
+        Returns: {
+          order_id: string
+          asset_id: string
+          root_id: string
+          kind: string
+          title: string
+          amount_usdc: number
+          status: string
+          tx_signature: string | null
+          seller_name: string
+          created_at: string
+          paid_at: string | null
         }[]
       }
       browse_marketplace_connectors: {
@@ -1740,6 +3050,72 @@ export interface Database {
         Args: { p_asset_id: string }
         Returns: Json
       }
+      /** Idempotent per viewer; returns the resulting total (0103). */
+      record_asset_view: {
+        Args: { p_asset_id: string; p_viewer_key?: string | null }
+        Returns: number
+      }
+      /** ctx.usage.record — upserts the caller's own row; false when the
+       *  lineage isn't published (0118). */
+      record_widget_usage: {
+        Args: { p_lineage_id: string; p_data: Json }
+        Returns: boolean
+      }
+      /** ctx.usage.list — every recorded entry for a published widget lineage,
+       *  joined with the recording player's public profile fields (0118). */
+      widget_usage_list: {
+        Args: { p_lineage_id: string; p_limit?: number }
+        Returns: {
+          user_id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          data: Json
+          updated_at: string
+        }[]
+      }
+      /** ctx.room — room config + the caller's standing, audience_tag withheld
+       *  from non-owners (0127). */
+      widget_room_info: {
+        Args: { p_lineage: string }
+        Returns: Json
+      }
+      /** Enable/retune/disable a public widget's live room; author-only,
+       *  raises exact-string errors mapped to i18n (0127). */
+      widget_room_configure: {
+        Args: { p_lineage: string; p_enabled: boolean; p_audience: string; p_tag?: string | null }
+        Returns: Json
+      }
+      /** ctx.room.put — upsert one shared key; false when it did not apply (0127). */
+      widget_room_put: {
+        Args: { p_lineage: string; p_key: string; p_value: Json }
+        Returns: boolean
+      }
+      /** ctx.room.delete — remove one shared key; false when it did not apply (0127). */
+      widget_room_delete: {
+        Args: { p_lineage: string; p_key: string }
+        Returns: boolean
+      }
+      /** Every published version of a widget lineage, plus everything forked off it. */
+      widget_lineage: {
+        Args: { p_lineage_id: string }
+        Returns: {
+          asset_id: string
+          kind: string
+          title: string
+          version: number
+          author_id: string | null
+          author_username: string
+          lineage_id: string | null
+          forked_from: string | null
+          install_count: number
+          view_count: number
+          price_usdc: number
+          published_at: string
+          /** 'version' (same lineage) | 'fork' (descended from it) */
+          relation: string
+        }[]
+      }
       profile_activity: {
         Args: {
           p_profile_id: string
@@ -1755,6 +3131,9 @@ export interface Database {
           post_id: string
           post_body: string | null
           post_kind: string
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          post_artifact: unknown
+          post_visibility: string
           post_created_at: string
           like_count: number
           comment_count: number
@@ -1773,6 +3152,19 @@ export interface Database {
       search_profiles: {
         Args: {
           p_query: string
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          username: string | null
+          display_name: string | null
+          avatar_url: string | null
+          following: boolean
+          relation: string | null
+        }[]
+      }
+      suggested_profiles: {
+        Args: {
           p_limit?: number
         }
         Returns: {
@@ -1909,6 +3301,65 @@ export interface Database {
       }
       send_dm_group_message: {
         Args: { p_group: string; p_body: string }
+        Returns: string
+      }
+      create_chat_room: {
+        Args: {
+          p_kind: string
+          p_title: string
+          p_description?: string | null
+          p_member_ids?: string[]
+          p_cover_url?: string | null
+          p_cover_kind?: string | null
+        }
+        Returns: string
+      }
+      join_public_room: {
+        Args: { p_room: string }
+        Returns: undefined
+      }
+      add_private_room_member: {
+        Args: { p_room: string; p_profile: string }
+        Returns: undefined
+      }
+      touch_room_presence: {
+        Args: { p_room: string }
+        Returns: undefined
+      }
+      send_chat_message: {
+        Args: {
+          p_room: string
+          p_kind: string
+          p_body?: string | null
+          p_media_url?: string | null
+          p_media_meta?: Json | null
+        }
+        Returns: {
+          id: string
+          room_id: string
+          sender_id: string
+          kind: string
+          body: string | null
+          media_url: string | null
+          media_meta: unknown
+          created_at: string
+          deleted_at: string | null
+        }
+      }
+      delete_chat_message: {
+        Args: { p_message: string }
+        Returns: undefined
+      }
+      send_connection_request: {
+        Args: { p_recipient: string; p_note?: string | null; p_email?: string | null }
+        Returns: string
+      }
+      respond_connection_request: {
+        Args: { p_request: string; p_accept: boolean }
+        Returns: string
+      }
+      cancel_connection_request: {
+        Args: { p_request: string }
         Returns: string
       }
     }

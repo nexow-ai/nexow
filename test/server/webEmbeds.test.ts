@@ -99,6 +99,122 @@ describe('web embed URL guard', () => {
     expect(() => normalizeWebEmbedUrl('https://127.0.0.1')).toThrow('Local or private')
     expect(() => normalizeWebEmbedUrl('https://192.168.1.10')).toThrow('Local or private')
   })
+
+  // REGRESSION. `URL.hostname` keeps the brackets on an IPv6 literal, so the
+  // prefix tests this guard used to run (`startsWith('fd')`, `'fc'`, `'fe80:'`)
+  // could never match — the string they saw was "[fd00::1]". Every address below
+  // passed the guard unchanged and was fetched, and `assertPublicViewerUrl`
+  // shares the helper, so a remote-browser provider could hand back a
+  // loopback-over-IPv6 viewer URL for the client to iframe.
+  describe('IPv6 private ranges', () => {
+    it.each([
+      ['unique local', 'https://[fd00::1]/'],
+      ['unique local, fc half', 'https://[fc00::1]/'],
+      ['link local', 'https://[fe80::1]/'],
+      ['link local, upper half', 'https://[febf::1]/'],
+      ['loopback', 'https://[::1]/'],
+      ['unspecified', 'https://[::]/'],
+      // The URL parser normalises this to [::ffff:7f00:1] — it looks nothing
+      // like 127.0.0.1 and routes straight there.
+      ['IPv4-mapped loopback', 'https://[::ffff:127.0.0.1]/'],
+      ['IPv4-mapped link-local metadata', 'https://[::ffff:169.254.169.254]/'],
+      ['IPv4-mapped RFC1918', 'https://[::ffff:10.0.0.1]/'],
+      ['IPv4-compatible loopback', 'https://[::127.0.0.1]/'],
+      ['site local (deprecated, still private)', 'https://[fec0::1]/']
+    ])('refuses %s', (_label, url) => {
+      expect(() => normalizeWebEmbedUrl(url)).toThrow('Local or private')
+    })
+
+    // The gate must not swing the other way and start refusing real hosts.
+    it.each([
+      'https://[2606:4700:4700::1111]/',
+      'https://[2001:4860:4860::8888]/',
+      'https://[fe00::1]/',
+      'https://[2a00:1450:4001:80f::200e]/'
+    ])('still allows the public address %s', (url) => {
+      expect(() => normalizeWebEmbedUrl(url)).not.toThrow()
+    })
+  })
+})
+
+// REGRESSION. Both embed fetches used `redirect: 'follow'` and nothing re-checked
+// where they landed: the gate only ever saw the first URL. A public HTTPS page
+// that 302s to the cloud metadata endpoint or to an RFC1918 address was followed,
+// and for the server preview that private host's body was handed back as `html`.
+describe('web embed redirects', () => {
+  const originalFetch = globalThis.fetch
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  /** Answer the first URL with a redirect to `to`, then serve HTML. */
+  function redirectOnceTo(to: string) {
+    const calls: string[] = []
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      calls.push(url)
+      if (calls.length === 1) {
+        return new Response('', { status: 302, headers: { location: to } })
+      }
+      return new Response('<html><body>SECRET</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' }
+      })
+    }) as unknown as typeof fetch
+    return calls
+  }
+
+  it.each([
+    ['the cloud metadata endpoint', 'http://169.254.169.254/latest/meta-data/'],
+    ['an RFC1918 address', 'https://10.0.0.5/admin'],
+    ['loopback', 'https://127.0.0.1/'],
+    ['loopback over IPv6', 'https://[::1]/'],
+    ['a unique-local IPv6 host', 'https://[fd00::1]/']
+  ])('refuses to follow a redirect to %s', async (_label, target) => {
+    const calls = redirectOnceTo(target)
+
+    await expect(fetchServerEmbed('https://news.example.test/')).rejects.toThrow(
+      /Local or private|Only HTTPS/
+    )
+    // It stopped AT the redirect: the private host was never contacted, so its
+    // body could not have come back as `html`.
+    expect(calls).toEqual(['https://news.example.test/'])
+  })
+
+  it('follows a redirect that stays public, and reports where it landed', async () => {
+    redirectOnceTo('https://news.example.test/markets')
+
+    const result = await fetchServerEmbed('https://news.example.test/')
+
+    expect(result.finalUrl).toBe('https://news.example.test/markets')
+    expect(result.html).toContain('SECRET')
+  })
+
+  // A relative Location is resolved against the hop it came from, so it cannot be
+  // used to change host — but it still has to be re-checked rather than trusted.
+  it('resolves a relative redirect against the hop that sent it', async () => {
+    const calls = redirectOnceTo('/markets')
+
+    const result = await fetchServerEmbed('https://news.example.test/home')
+
+    expect(calls[1]).toBe('https://news.example.test/markets')
+    expect(result.finalUrl).toBe('https://news.example.test/markets')
+  })
+
+  it('gives up rather than chasing a redirect loop forever', async () => {
+    let n = 0
+    globalThis.fetch = vi.fn(async () => {
+      n++
+      return new Response('', {
+        status: 302,
+        headers: { location: `https://news.example.test/${n}` }
+      })
+    }) as unknown as typeof fetch
+
+    await expect(fetchServerEmbed('https://news.example.test/')).rejects.toThrow('redirected too many times')
+    expect(n).toBeLessThanOrEqual(6)
+  })
 })
 
 describe('server embed HTML preview', () => {
@@ -155,7 +271,7 @@ describe('remote browser embeds', () => {
   })
 
   it('starts a configured remote browser session and returns the viewer URL', async () => {
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn(async (..._args: any[]) => ({
       ok: true,
       json: async () => ({ viewerUrl: 'https://viewer.example.com/session/abc', expiresAt: '2026-07-08T22:00:00Z' })
     } as Response))
@@ -187,7 +303,7 @@ describe('remote browser embeds', () => {
   })
 
   it('starts a Browserbase session, navigates it, and returns the live view URL', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = input.toString()
       if (url === 'https://api.browserbase.com/v1/sessions') {
         return {
@@ -230,7 +346,8 @@ describe('remote browser embeds', () => {
       url: 'https://www.forexfactory.com/',
       viewerUrl: 'https://www.browserbase.com/sessions/bb-session-1/live?navbar=false',
       provider: 'browserbase',
-      expiresAt: '2026-07-08T22:00:00Z'
+      expiresAt: '2026-07-08T22:00:00Z',
+      sessionId: 'bb-session-1'
     })
 
     expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://api.browserbase.com/v1/sessions', expect.objectContaining({
@@ -264,7 +381,7 @@ describe('remote browser embeds', () => {
   })
 
   it('rejects an agent response that only contains a websocket transport', async () => {
-    globalThis.fetch = vi.fn(async () => ({
+    globalThis.fetch = vi.fn(async (..._args: any[]) => ({
       ok: true,
       json: async () => ({ websocketUrl: 'wss://agent.example.com/session/abc' })
     } as Response)) as unknown as typeof fetch

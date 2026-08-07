@@ -5,7 +5,62 @@
     "tabs": {
       "general": "General",
       "shortcuts": "Shortcuts",
-      "security": "Security"
+      "security": "Security",
+      "devices": "Devices",
+      "device": "This device"
+    },
+    "devices": {
+      "intro": "Every browser signed in to your account. Sign one out, or block the address it connects from.",
+      "loading": "Loading your devices…",
+      "retry": "Try again",
+      "justNow": "just now",
+      "thisDevice": "This device",
+      "otherDevices": "Other devices",
+      "noOthers": "No other devices are signed in.",
+      "signedOutDevices": "Signed out",
+      "unknownDevice": "Unknown device",
+      "current": "This one",
+      "online": "Connected now",
+      "noIp": "Address not recorded",
+      "lastSeen": "Seen {time}",
+      "lastLogin": "signed in {time}",
+      "history": "Login history",
+      "signOut": "Sign out",
+      "signOutTitle": "Sign this device out?",
+      "signOutDescription": "{device} will be signed out and its local copy of your workspace cleared. Your cloud data is not affected.",
+      "signOutAll": "Sign out everywhere else",
+      "signOutAllTitle": "Sign out everywhere else?",
+      "signOutAllDescription": "Every device except this one will be signed out. You will stay signed in here.",
+      "remove": "Remove from list",
+      "blockThisIp": "Block this address",
+      "blockedBadge": "Blocked",
+      "signedOutBadge": "Signed out",
+      "loginKind": {
+        "login": "Signed in",
+        "resume": "Reconnected",
+        "blocked": "Blocked attempt"
+      },
+      "blocks": {
+        "title": "Blocked addresses",
+        "hint": "Connections from these addresses are refused and any session on them is ended. Accepts a single IP or a CIDR range.",
+        "add": "Block",
+        "remove": "Unblock",
+        "placeholder": "203.0.113.9 or 203.0.113.0/24",
+        "notePlaceholder": "Note (optional)",
+        "failed": "That address could not be blocked."
+      },
+      "evicted": {
+        "revokedTitle": "This device was signed out",
+        "revokedBody": "Someone signed this device out from your account settings.",
+        "blockedTitle": "This network is blocked for your account",
+        "blockedBody": "Your account blocks connections from this IP address.",
+        "countryTitle": "This country is not on your trusted list",
+        "countryBody": "Your account only allows connections from its trusted countries. Sign in from one of them, or add this one after entering your authenticator code."
+      },
+      "newDevice": {
+        "title": "New sign-in on a device you have not used before",
+        "review": "Review devices"
+      }
     },
     "reset": {
       "shortcuts": "Reset shortcuts",
@@ -26,7 +81,9 @@
         "overlayHint": "Panels float over the dashboard instead of resizing it.",
         "overlayLocked": "Locked on small screens, and while too many panels are open — close some or enable one panel at a time.",
         "resizable": "Resizable panels",
-        "resizableHint": "Drag a panel's edge to change its width."
+        "resizableHint": "Drag a panel's edge to change its width.",
+        "sameSize": "Same size panels",
+        "sameSizeHint": "Resizing one panel applies that width to every panel."
       },
       "canvas": {
         "title": "Canvas",
@@ -64,6 +121,7 @@
         "toggle-header-autohide": "Autohide the header",
         "toggle-workspace-autohide": "Autohide the workspace sidebar",
         "toggle-toolbar": "Show toolbar",
+        "lock-app": "Lock the app",
         "add-widget": "Add widget",
         "toggle-edit": "Toggle prompt editor",
         "toggle-widget-lock": "Lock / unlock widget",
@@ -107,11 +165,17 @@
         "title": "Language",
         "hint": "Changes the app language. More languages coming soon."
       },
-      "install": {
-        "title": "Install app",
-        "hint": "Install Nexow on your device for quick access from the home screen or taskbar.",
-        "button": "Install",
-        "installed": "Nexow is installed on this device."
+      "tips": {
+        "title": "Tips",
+        "enabled": "Show product tips",
+        "hint": "Occasional tips while you work. Each tip has an Understood button, or you can turn them off from the tip itself.",
+        "reactivate": "Tips are off. Turn them back on to see helpful hints again."
+      },
+      "urlSync": {
+        "title": "Address bar",
+        "enabled": "Show my location in the URL",
+        "hint": "The address bar mirrors where you are (?w=…&screen=…, open panels), so it is always ready to copy and share.",
+        "hintOff": "The address bar stays clean. Shared links you open still work — their parameters are just removed afterwards."
       },
       "ai": {
         "title": "AI provider",

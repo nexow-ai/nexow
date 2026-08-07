@@ -21,7 +21,7 @@
 
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 
-export type CrossTabStore = 'links' | 'library' | 'widgets' | 'groups' | 'screen-lib' | 'workspace-lib'
+export type CrossTabStore = 'links' | 'attachments' | 'library' | 'widgets' | 'groups' | 'screen-lib' | 'workspace-lib'
 
 type CrossTabMessage = { store: CrossTabStore; id?: string }
 

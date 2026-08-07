@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// The header's sidebar panel toggles (Account / Community / Marketplace / Copilot / …),
+// The header's sidebar panel toggles (Widgets / Bots / Agents / Copilot / …),
 // moved out of HeaderBar. At the second collapse stage (sidebarCollapsed)
-// the visible buttons merge into a single trigger + popover; the trigger carries an
-// active dot when any panel is open. Each button can be hidden/shown from the strip's
-// right-click menu (all shown by default). Selecting a panel from the popover toggles
-// it and closes the popover (a panel toggle resizes the app column, header included,
-// unless overlay mode floats the panels over the canvas instead).
+// the visible buttons merge into a single trigger + popover; the trigger is an
+// animated hamburger that morphs to an X while the popover is open. Each button
+// can be hidden/shown from the strip's right-click menu (all shown by default).
+// Selecting a panel from the popover toggles it and closes the popover (a panel
+// toggle resizes the app column, header included, unless overlay mode floats the
+// panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
@@ -242,7 +243,7 @@ onBeforeUnmount(() => {
     :class="panelsEmpty ? '' : 'px-1.5'"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
-    <!-- Merged: one trigger (active dot when any panel is open) + popover. -->
+    <!-- Merged: one trigger (hamburger ↔ X with the popover) + panel list. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
       <div
         class="chrome-tab-panel"
@@ -250,18 +251,25 @@ onBeforeUnmount(() => {
         :class="[anyOpen ? 'chrome-tab-panel--active' : '', libraryLanding ? 'panel-toggle-pulse' : '']"
       >
         <UButton
-          icon="i-lucide-panel-right"
           color="neutral"
           variant="ghost"
           size="xs"
           square
           :aria-label="$t('header.panels')"
+          :aria-expanded="popoverOpen"
           :class="popoverOpen && !anyOpen ? 'bg-elevated' : ''"
-        />
-        <span
-          v-if="anyOpen"
-          class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary"
-        />
+        >
+          <svg
+            class="panels-menu-icon size-4"
+            :class="{ 'is-open': popoverOpen }"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+          >
+            <rect class="panels-menu-icon__line panels-menu-icon__top" x="2.5" y="3.5" width="11" height="1.5" rx="0.75" />
+            <rect class="panels-menu-icon__line panels-menu-icon__mid" x="2.5" y="7.25" width="11" height="1.5" rx="0.75" />
+            <rect class="panels-menu-icon__line panels-menu-icon__bot" x="2.5" y="11" width="11" height="1.5" rx="0.75" />
+          </svg>
+        </UButton>
       </div>
 
       <template #content>
@@ -276,14 +284,7 @@ onBeforeUnmount(() => {
               : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <div class="relative shrink-0">
-              <UIcon :name="p.icon" class="size-4" />
-              <span
-                v-if="p.id === 'account'"
-                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
-                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-              />
-            </div>
+            <UIcon :name="p.icon" class="size-4 shrink-0" />
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
@@ -327,29 +328,20 @@ onBeforeUnmount(() => {
                 :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
                 @click="item.panel.toggle()"
               >
-                <!-- Labeled mode: the auth dot anchors to the icon, not the
-                     container corner (which sits far from the icon here). -->
-                <span class="relative shrink-0">
-                  <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
-                  <span class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-success" />
-                </span>
+                <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
                 <span class="panel-button-label">{{ item.panel.label }}</span>
               </button>
-              <template v-else>
-                <UButton
-                  :icon="item.panel.icon"
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  square
-                  :aria-label="item.panel.label"
-                  :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
-                  @click="item.panel.toggle()"
-                />
-                <span
-                  class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-success"
-                />
-              </template>
+              <UButton
+                v-else
+                :icon="item.panel.icon"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :aria-label="item.panel.label"
+                :class="accountSwitchOpen && !item.panel.isOpen() ? 'bg-elevated' : ''"
+                @click="item.panel.toggle()"
+              />
             </div>
             <template #content>
               <div class="w-56 p-2">
@@ -385,22 +377,9 @@ onBeforeUnmount(() => {
                 :aria-label="item.panel.label"
                 @click="item.panel.toggle()"
               >
-                <!-- Labeled mode: auth dot anchored to the icon (see above). -->
-                <span class="relative shrink-0">
-                  <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
-                  <span
-                    v-if="item.panel.id === 'account'"
-                    class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
-                    :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-                  />
-                </span>
+                <UIcon :name="item.panel.icon" class="size-3 shrink-0" />
                 <span class="panel-button-label">{{ item.panel.label }}</span>
               </button>
-              <span
-                v-if="item.panel.id === 'account' && !showPanelLabels"
-                class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full"
-                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-              />
             </div>
           </UTooltip>
         </template>
@@ -433,14 +412,7 @@ onBeforeUnmount(() => {
               : 'border border-transparent text-default hover:bg-elevated'"
             @click="selectPanel(p)"
           >
-            <div class="relative shrink-0">
-              <UIcon :name="p.icon" class="size-4" />
-              <span
-                v-if="p.id === 'account'"
-                class="pointer-events-none absolute -right-0.5 -top-0.5 size-1.5 rounded-full"
-                :class="auth.isAuthenticated.value ? 'bg-success' : 'bg-error'"
-              />
-            </div>
+            <UIcon :name="p.icon" class="size-4 shrink-0" />
             <span class="flex-1 truncate">{{ p.label }}</span>
             <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
               <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
@@ -462,6 +434,30 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* Merged-trigger hamburger → X. Lines share one transform-origin so the X
+   lands on the icon centre; mid fades while top/bot rotate into place. */
+.panels-menu-icon__line {
+  fill: currentColor;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.panels-menu-icon.is-open .panels-menu-icon__top {
+  transform: translateY(3.75px) rotate(45deg);
+}
+
+.panels-menu-icon.is-open .panels-menu-icon__mid {
+  opacity: 0;
+  transform: scaleX(0);
+}
+
+.panels-menu-icon.is-open .panels-menu-icon__bot {
+  transform: translateY(-3.75px) rotate(-45deg);
+}
+
 /* Pulse the Library toggle when a widget's thumbnail lands in it (ghost fly or a
    re-generated preview while the panel is closed), so the update is noticeable.
    The radius comes from the tab it pulses on, so the halo follows its shape. */
@@ -527,6 +523,10 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .panel-toggle-pulse {
     animation: none;
+  }
+
+  .panels-menu-icon__line {
+    transition: none;
   }
 }
 </style>

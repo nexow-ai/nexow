@@ -1,19 +1,31 @@
+// @vitest-environment node
 // Reputation math: tier boundaries are inclusive, progress tracks the current
 // band, points combine weighted activity + tier bonuses, and levels bucket
 // points with progress toward the next.
 
 import { describe, it, expect } from 'vitest'
-import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS, REPUTATION_LEVELS, advanceSeenTiers, computeReputation, diffTierUnlocks, seenTiersFrom, type ReputationStats } from '~/utils/reputation'
+import { ACHIEVEMENTS, LEGENDARY_ACHIEVEMENTS, RARE_ACHIEVEMENTS, REPUTATION_LEVELS, advanceSeenTiers, computeReputation, friendTagBadgeId, friendTagStatKey, diffTierUnlocks, seenTiersFrom, type FriendTagStats, type ReputationStats } from '~/utils/reputation'
+import { FRIEND_TAGS, friendTagStyle } from '~/utils/community/friendTags'
+
+/** Every friend-tag count at zero, built from the registry so adding a tag
+ *  doesn't mean hand-editing this factory. */
+function zeroTagStats(): FriendTagStats {
+  const zeroed = {} as FriendTagStats
+  for (const tag of FRIEND_TAGS) zeroed[friendTagStatKey(tag)] = 0
+  return zeroed
+}
 
 function stats(over: Partial<ReputationStats> = {}): ReputationStats {
   return {
+    ...zeroTagStats(),
+    tagKindsUsed: 0,
     posts: 0,
     likesReceived: 0,
     commentsReceived: 0,
     commentsWritten: 0,
     followers: 0,
     following: 0,
-    contacts: 0,
+    friends: 0,
     widgetsBuilt: 0,
     assetsPublished: 0,
     installsReceived: 0,
@@ -22,6 +34,8 @@ function stats(over: Partial<ReputationStats> = {}): ReputationStats {
     likesGiven: 0,
     reactionsGiven: 0,
     reportsFiled: 0,
+    buildLikesGiven: 0,
+    buildReportsFiled: 0,
     nightPosts: 0,
     dmThreads: 0,
     accountAgeDays: 0,
@@ -115,6 +129,19 @@ describe('computeReputation', () => {
     expect(achievement(bronze, 'bugHunter').tier).toBe(1)
     const gold = computeReputation(stats({ reportsFiled: 25 }))
     expect(achievement(gold, 'bugHunter').tier).toBe(3)
+  })
+
+  it('green light tiers off widget build likes (Went well)', () => {
+    // Separate from Cheerleader — feed likes must not unlock build QA badges.
+    expect(achievement(computeReputation(stats({ likesGiven: 1000 })), 'greenLight').tier).toBe(0)
+    expect(achievement(computeReputation(stats({ buildLikesGiven: 1 })), 'greenLight').tier).toBe(1)
+    expect(achievement(computeReputation(stats({ buildLikesGiven: 50 })), 'greenLight').tier).toBe(3)
+  })
+
+  it('build flagger tiers off widget build reports', () => {
+    expect(achievement(computeReputation(stats({ reportsFiled: 25 })), 'buildFlagger').tier).toBe(0)
+    expect(achievement(computeReputation(stats({ buildReportsFiled: 1 })), 'buildFlagger').tier).toBe(1)
+    expect(achievement(computeReputation(stats({ buildReportsFiled: 25 })), 'buildFlagger').tier).toBe(3)
   })
 
   it('night owl ignores daytime posts', () => {
@@ -244,6 +271,84 @@ describe('tier unlock announcements', () => {
     expect(unlocks[0]).toMatchObject({ id: 'overmind', legendary: true })
     // Persisting the new snapshot silences the medal on the next look.
     expect(seenTiersFrom(after)).toMatchObject({ automator: 3, overmind: 3 })
+    expect(diffTierUnlocks(seenTiersFrom(after), after)).toEqual([])
+  })
+})
+
+// Friend-tag badges: one per tag, earned by filing that many friends under it.
+//
+// The design decision worth pinning is which tags get a LADDER and which get a
+// single medal. "Partner" is one person, so a three-tier badge there would be
+// drawing a ladder this app should not draw — it is a rare medal at one instead.
+// The rest are tiered, and each wears its tag's own icon so a gold Work badge
+// and a Work chip on a friend are visibly the same thing.
+describe('friend tag badges', () => {
+  it('gives every tiered tag a badge that wears the tag\'s own icon', () => {
+    const summary = computeReputation(stats())
+
+    for (const tag of ['close', 'family', 'work', 'team', 'school', 'mentor', 'favorite'] as const) {
+      const badge = achievement(summary, friendTagBadgeId(tag))
+      expect(badge.icon).toBe(friendTagStyle(tag).icon)
+      expect(badge.stat).toBe(friendTagStatKey(tag))
+      // Thresholds strictly increase, as AchievementDef requires.
+      expect(badge.tiers[0]).toBeLessThan(badge.tiers[1])
+      expect(badge.tiers[1]).toBeLessThan(badge.tiers[2])
+    }
+  })
+
+  it('keeps Partner and Love off the ladder and gives each a single medal instead', () => {
+    expect(ACHIEVEMENTS.some((a) => a.id === friendTagBadgeId('partner'))).toBe(false)
+    expect(ACHIEVEMENTS.some((a) => a.id === friendTagBadgeId('love'))).toBe(false)
+
+    expect(rare(computeReputation(stats()), 'tagPartner').earned).toBe(false)
+    expect(rare(computeReputation(stats({ partnerTags: 1 })), 'tagPartner').earned).toBe(true)
+    expect(rare(computeReputation(stats()), 'tagLove').earned).toBe(false)
+    expect(rare(computeReputation(stats({ loveTags: 1 })), 'tagLove').earned).toBe(true)
+  })
+
+  it('tiers a tag badge off its own count and nobody else\'s', () => {
+    const summary = computeReputation(stats({ closeTags: 10, workTags: 1 }))
+
+    expect(achievement(summary, friendTagBadgeId('close')).tier).toBe(2)
+    expect(achievement(summary, friendTagBadgeId('work')).tier).toBe(1)
+    expect(achievement(summary, friendTagBadgeId('family')).tier).toBe(0)
+    expect(achievement(summary, friendTagBadgeId('close')).value).toBe(10)
+  })
+
+  it('awards Rolodex for breadth across the tag set', () => {
+    expect(rare(computeReputation(stats({ tagKindsUsed: 7 })), 'rolodex').earned).toBe(false)
+    expect(rare(computeReputation(stats({ tagKindsUsed: 8 })), 'rolodex').earned).toBe(true)
+  })
+
+  it('never un-earns Rolodex when a ninth tag ships', () => {
+    // The threshold is a literal, not FRIEND_TAGS.length — someone who used
+    // eight tags keeps the medal the day a ninth is added to the registry.
+    const rolodex = RARE_ACHIEVEMENTS.find((m) => m.id === 'rolodex')!
+    expect(rolodex.threshold).toBeLessThanOrEqual(FRIEND_TAGS.length)
+    expect(rare(computeReputation(stats({ tagKindsUsed: 8 })), 'rolodex').earned).toBe(true)
+  })
+
+  it('pays no raw points for tagging — only the tier bonus', () => {
+    // Tags are private labels applied for free. Paying per unit would turn
+    // points into a reward for relabelling your own address book.
+    const base = computeReputation(stats()).points
+    const tagged = computeReputation(stats({ closeTags: 1 })).points
+
+    // Exactly one bronze tier's worth, no per-unit weight on top.
+    expect(tagged - base).toBe(20)
+
+    // Ten more friends is still only the silver crossing, not ten units of pay.
+    const silver = computeReputation(stats({ closeTags: 10 })).points
+    expect(silver - base).toBe(40)
+  })
+
+  it('announces a tag badge once, like any other', () => {
+    const before = computeReputation(stats({ closeTags: 1 }))
+    const seen = seenTiersFrom(before)
+    const after = computeReputation(stats({ closeTags: 10 }))
+
+    const unlocks = diffTierUnlocks(seen, after)
+    expect(unlocks).toEqual([{ id: friendTagBadgeId('close'), icon: friendTagStyle('close').icon, tier: 2 }])
     expect(diffTierUnlocks(seenTiersFrom(after), after)).toEqual([])
   })
 })

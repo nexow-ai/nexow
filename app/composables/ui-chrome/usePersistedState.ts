@@ -10,6 +10,11 @@ import { backingStore } from '~/utils/persistence/windowScope'
 
 const initializedKeys = new Set<string>()
 
+/** Vitest-only: drop init guards so each case can re-bind and re-read storage. */
+export function __resetPersistedStateBindingsForTests(): void {
+  initializedKeys.clear()
+}
+
 function bindPersistence<T>(
   key: string,
   state: Ref<T>,
@@ -137,5 +142,24 @@ export function reloadPersistedNullableStringState(key: string) {
     state.value = saved ? saved : null
   } catch {
     state.value = null
+  }
+}
+
+/** Re-read a JSON pref from its backing store (after importBundle on account switch),
+ *  applying the same validator usePersistedJsonState uses. */
+export function reloadPersistedJsonState<T>(
+  key: string,
+  defaultValue: () => T,
+  valid?: (v: unknown) => v is T
+) {
+  const state = useState<T>(key, defaultValue)
+  if (!import.meta.client) return
+  try {
+    const saved = backingStore(key)?.getItem(key)
+    if (saved == null) { state.value = defaultValue(); return }
+    const parsed = JSON.parse(saved) as unknown
+    state.value = !valid || valid(parsed) ? parsed as T : defaultValue()
+  } catch {
+    state.value = defaultValue()
   }
 }

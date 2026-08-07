@@ -13,7 +13,8 @@ import type { MarketProvider } from './lib/types'
 export const lmaxDigital: MarketProvider = makeLmaxProvider({
   id: 'lmax_digital',
   name: 'LMAX Digital',
-  description: 'Institutional crypto spot market data, plus trading and account state, via the LMAX APIs.',
+  description:
+    'Institutional crypto spot market data, plus trading and account state, via the LMAX APIs. The keyless public feed carries ~35 crypto instruments and quotes 24/7 (unlike LMAX Exchange, whose session-bound FX feed goes silent at weekends). There is no OHLC history endpoint: charts build forward from live ticks.',
   host: LMAX_DIGITAL_HOST,
   defaultSymbol: 'btc-usd',
   spec: {

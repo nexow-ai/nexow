@@ -6,7 +6,7 @@
 //
 // Per-chat instance (not a singleton): the chat view creates one for the peer it
 // renders and disposes it on unmount. The panel-wide unread badge lives in
-// useCommunityContacts instead.
+// useCommunityFriends instead.
 //
 // Three Realtime channels, each with its own lifecycle:
 //   • messages   — postgres_changes INSERT on dm_messages (incoming) + read_at
@@ -45,6 +45,8 @@ let channelSeq = 0
 const TYPING_TTL_MS = 3500
 // Don't broadcast our own typing more often than this.
 const TYPING_PING_MS = 1500
+// History window, both for the initial open and for each "load older" step.
+const PAGE_SIZE = 50
 
 export function useCommunityMessages() {
   const supabase = useSupabaseClient<Database>()
@@ -53,6 +55,8 @@ export function useCommunityMessages() {
   const messages = ref<DirectMessage[]>([])
   const reactions = ref<Record<string, MessageReaction[]>>({})
   const loading = ref(false)
+  const loadingMore = ref(false)
+  const hasMore = ref(false)
   const sending = ref(false)
   const error = ref<string | null>(null)
   const peerId = ref<string | null>(null)
@@ -73,29 +77,64 @@ export function useCommunityMessages() {
     messages.value = sortAsc([...messages.value, row])
   }
 
+  /** Both directions of the pair. RLS already restricts to the viewer's own
+   *  conversations and hides threads with an active block between the two. */
+  function pairQuery(uid: string, peer: string) {
+    return supabase
+      .from('dm_messages')
+      .select('*')
+      .or(`and(sender_id.eq.${uid},recipient_id.eq.${peer}),and(sender_id.eq.${peer},recipient_id.eq.${uid})`)
+  }
+
   async function loadFor(peer: string): Promise<void> {
     const uid = auth.userId.value
     peerId.value = peer
     messages.value = []
     reactions.value = {}
     peerTyping.value = false
+    hasMore.value = false
     if (!uid) return
     loading.value = true
     error.value = null
     try {
-      // Both directions of the pair. RLS already restricts to the viewer's own
-      // conversations and hides threads with an active block between the two.
-      const { data, error: err } = await supabase
-        .from('dm_messages')
-        .select('*')
-        .or(`and(sender_id.eq.${uid},recipient_id.eq.${peer}),and(sender_id.eq.${peer},recipient_id.eq.${uid})`)
-        .order('created_at', { ascending: true })
-        .limit(200)
+      // Newest page first, then flipped — ordering ascending with a LIMIT
+      // handed back the OLDEST N instead, so any thread past the page size
+      // opened on ancient history with no recent messages in sight.
+      const { data, error: err } = await pairQuery(uid, peer)
+        .order('created_at', { ascending: false })
+        .limit(PAGE_SIZE + 1)
       if (err) { error.value = err.message; return }
-      messages.value = sortAsc((data ?? []) as DirectMessage[])
+      const rows = (data ?? []) as DirectMessage[]
+      hasMore.value = rows.length > PAGE_SIZE
+      messages.value = sortAsc(rows.slice(0, PAGE_SIZE))
       await Promise.all([markRead(), loadReactions()])
     } finally {
       loading.value = false
+    }
+  }
+
+  /** Prepend the page of history before the oldest loaded message. */
+  async function loadOlder(): Promise<void> {
+    const uid = auth.userId.value
+    const peer = peerId.value
+    const oldest = messages.value[0]
+    if (!uid || !peer || !oldest || loadingMore.value || !hasMore.value) return
+    loadingMore.value = true
+    try {
+      const { data, error: err } = await pairQuery(uid, peer)
+        .lt('created_at', oldest.created_at)
+        .order('created_at', { ascending: false })
+        .limit(PAGE_SIZE + 1)
+      if (err) { error.value = err.message; return }
+      const rows = (data ?? []) as DirectMessage[]
+      hasMore.value = rows.length > PAGE_SIZE
+      const older = sortAsc(rows.slice(0, PAGE_SIZE))
+      if (!older.length) { hasMore.value = false; return }
+      const seen = new Set(messages.value.map((m) => m.id))
+      messages.value = [...older.filter((m) => !seen.has(m.id)), ...messages.value]
+      await loadReactions()
+    } finally {
+      loadingMore.value = false
     }
   }
 
@@ -278,11 +317,14 @@ export function useCommunityMessages() {
     messages,
     reactions,
     loading,
+    loadingMore,
+    hasMore,
     sending,
     error,
     peerId,
     peerTyping,
     loadFor,
+    loadOlder,
     send,
     markRead,
     toggleReaction,

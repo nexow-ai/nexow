@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, type AnthropicLike } from '~/codegen/widgetToolLoop'
+import {
+  runWidgetToolLoop,
+  widgetGenerationTools,
+  WIDGET_DOC_TOOLS,
+  WIDGET_CHAT_TOOLS,
+  type AnthropicLike
+} from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
 // turns. Each turn = { text: string[], inputJson?: { partial: string; snapshot: unknown }[], content: ContentBlock[] }; text deltas are
@@ -172,8 +178,13 @@ describe('runWidgetToolLoop chat mode', () => {
     ]
     const out = await runWidgetToolLoop({ ...chatBase, client, history, executeTool: async () => '', onDelta: () => {} })
     expect(out).toBe('Sure — which venue?')
-    // The conversation the client sent is the loop's starting messages, verbatim.
-    expect(streamArgs[0]!.messages).toEqual(history)
+    // The conversation the client sent seeds the loop verbatim, except the LAST
+    // message carries a cache breakpoint (see the caching describe block below).
+    const sent = streamArgs[0]!.messages as { role: string; content: unknown }[]
+    expect(sent).toHaveLength(3)
+    expect(sent[0]).toEqual(history[0])
+    expect(sent[1]).toEqual(history[1])
+    expect(sent[2]!.content).toEqual([{ type: 'text', text: 'OANDA', cache_control: { type: 'ephemeral' } }])
   })
 
   it('captures write_widget code via the executor and returns the confirmation turn', async () => {
@@ -244,6 +255,73 @@ function fakeClientWithOpts(turns: { text: string[]; inputJson?: { partial: stri
   return { client, optsSeen }
 }
 
+describe('runWidgetToolLoop conversation caching', () => {
+  // Only the system prompt was cached before this — every round of every turn, and
+  // every retry, re-sent and re-billed the whole growing conversation at full price.
+  const base = { model: 'm', maxTokens: 100, system: 'sys', userContent: 'make a chart', tools: WIDGET_DOC_TOOLS }
+
+  it('marks the LAST block of the LAST message with an ephemeral breakpoint', async () => {
+    const { client, streamArgs } = fakeClient([{ text: ['code'] }])
+    await runWidgetToolLoop({ ...base, client, executeTool: async () => '', onDelta: () => {} })
+    const msgs = streamArgs[0]!.messages as { role: string; content: unknown }[]
+    expect(msgs).toEqual([
+      { role: 'user', content: [{ type: 'text', text: 'make a chart', cache_control: { type: 'ephemeral' } }] }
+    ])
+  })
+
+  it('re-marks the NEW last message each round, without stacking markers on earlier ones', async () => {
+    const { client, streamArgs } = fakeClient([
+      { text: ['…'], content: [{ type: 'tool_use', id: 'tu', name: 'get_venue_doc', input: { path: 'x' } }] },
+      { text: ['code'], content: [] }
+    ])
+    await runWidgetToolLoop({ ...base, client, executeTool: async () => 'doc', onDelta: () => {} })
+
+    // Round 2's request: 3 messages (user prompt, assistant tool_use, user tool_result).
+    // Only the LAST one carries the marker — the earlier two are untouched.
+    const round2 = streamArgs[1]!.messages as { role: string; content: unknown }[]
+    expect(round2).toHaveLength(3)
+    // Round 1's user prompt and the assistant tool_use echo were each the "last
+    // message" only in an EARLIER (or no) request — untouched here, still their raw shape.
+    expect(round2[0]!.content).toEqual('make a chart')
+    expect((round2[1]!.content as { cache_control?: unknown }[]).some((b) => 'cache_control' in b)).toBe(false)
+    const toolResultBlock = (round2[2]!.content as { cache_control?: unknown }[])[0]!
+    expect(toolResultBlock.cache_control).toEqual({ type: 'ephemeral' })
+  })
+
+  it('annotates content-block-array messages (attachments) without disturbing earlier blocks', async () => {
+    const { client, streamArgs } = fakeClient([{ text: ['ok'], content: [] }])
+    const history = [
+      {
+        role: 'user' as const,
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'x' } },
+          { type: 'text', text: 'what is this chart showing?' }
+        ]
+      }
+    ]
+    await runWidgetToolLoop({ ...base, history, client, executeTool: async () => '', onDelta: () => {} })
+    const sent = streamArgs[0]!.messages as { content: unknown[] }[]
+    expect(sent[0]!.content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'x' } })
+    expect(sent[0]!.content[1]).toEqual({
+      type: 'text',
+      text: 'what is this chart showing?',
+      cache_control: { type: 'ephemeral' }
+    })
+  })
+
+  it('never mutates the original messages array used for bookkeeping across rounds', async () => {
+    const { client } = fakeClient([
+      { text: ['…'], content: [{ type: 'tool_use', id: 'tu', name: 'get_venue_doc', input: { path: 'x' } }] },
+      { text: ['code'], content: [] }
+    ])
+    // If withCacheBreakpoint mutated in place, the tool_use echo pushed after round 1
+    // would carry a stray cache_control from round 1's marker instead of the raw
+    // content the model actually returned.
+    const out = await runWidgetToolLoop({ ...base, client, executeTool: async () => 'doc', onDelta: () => {} })
+    expect(out).toBe('code')
+  })
+})
+
 describe('runWidgetToolLoop abort handling', () => {
   const base = { model: 'm', maxTokens: 100, system: 'sys', userContent: 'go', tools: WIDGET_DOC_TOOLS }
 
@@ -278,5 +356,240 @@ describe('runWidgetToolLoop abort handling', () => {
       })
     ).rejects.toThrow('aborted')
     expect(optsSeen).toHaveLength(1) // round 2 never opened
+  })
+})
+
+// A round's tool calls are independent reads (doc fetches, endpoint probes), so
+// the loop dispatches them CONCURRENTLY — a round asking for three probes costs
+// one probe's latency — while the tool_result order still mirrors the tool_use
+// block order the model emitted (the API pairs them by id, but keeping order
+// makes transcripts and tests deterministic).
+describe('runWidgetToolLoop parallel tool execution', () => {
+  const base = { model: 'm', maxTokens: 100, system: 'sys', userContent: 'go', tools: WIDGET_DOC_TOOLS }
+
+  it('overlaps a round\'s tool calls instead of running them one after another', async () => {
+    const { client } = fakeClient([
+      {
+        text: [''],
+        content: [
+          { type: 'tool_use', id: 't1', name: 'probe_url', input: { url: 'https://a.example/x' } },
+          { type: 'tool_use', id: 't2', name: 'probe_url', input: { url: 'https://b.example/y' } },
+          { type: 'tool_use', id: 't3', name: 'get_venue_doc', input: { path: 'oanda/x.md' } }
+        ]
+      },
+      { text: ['code'], content: [] }
+    ])
+    let inFlight = 0
+    let maxInFlight = 0
+    await runWidgetToolLoop({
+      ...base,
+      client,
+      executeTool: async () => {
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        await new Promise((r) => setTimeout(r, 5))
+        inFlight--
+        return 'HTTP 200 (JSON)\n{}'
+      },
+      onDelta: () => {}
+    })
+    expect(maxInFlight).toBe(3)
+  })
+
+  it('keeps tool_result order matching tool_use order even when the first call finishes last', async () => {
+    const { client, streamArgs } = fakeClient([
+      {
+        text: [''],
+        content: [
+          { type: 'tool_use', id: 'slow', name: 'probe_url', input: { url: 'https://slow.example/x' } },
+          { type: 'tool_use', id: 'fast', name: 'probe_url', input: { url: 'https://fast.example/y' } }
+        ]
+      },
+      { text: ['code'], content: [] }
+    ])
+    await runWidgetToolLoop({
+      ...base,
+      client,
+      executeTool: async (_name, input) => {
+        const slow = String((input as { url?: string }).url).includes('slow')
+        await new Promise((r) => setTimeout(r, slow ? 15 : 1))
+        return slow ? 'slow result' : 'fast result'
+      },
+      onDelta: () => {}
+    })
+    const results = (streamArgs[1]!.messages as { content: unknown }[])[2]!.content as { tool_use_id: string; content: string }[]
+    expect(results.map((r) => r.tool_use_id)).toEqual(['slow', 'fast'])
+    expect(results.map((r) => r.content)).toEqual(['slow result', 'fast result'])
+  })
+})
+
+// The verifier: the moment write_widget lands, the loop lints the module and
+// probes its unverified ctx.data.http() endpoints — concurrently with the model's
+// prose round — and real problems buy ONE automatic repair round in the same
+// turn, with the probe output as evidence. writeWidgetToolResult only WARNS the
+// model; this is the half that acts when the model doesn't.
+describe('runWidgetToolLoop verifier', () => {
+  const chatBase = { model: 'm', maxTokens: 100, system: 'sys', userContent: '', tools: WIDGET_CHAT_TOOLS }
+  const badCode = "export async function render(ctx){ await ctx.data.http({ url: 'https://api.broken.example/v1/data' }) }"
+  const goodCode = "export async function render(ctx){ await ctx.data.http({ url: 'https://api.fixed.example/v2/data' }) }"
+
+  it('probes unverified endpoints, feeds failures into one automatic repair round, and re-verifies the rewrite', async () => {
+    const { client, streamArgs } = fakeClient([
+      // Round 1: the model writes a widget against an endpoint it never probed.
+      { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: badCode } }] },
+      // Round 2: it confirms in prose — the verifier probes meanwhile.
+      { text: ['Built it.'], content: [] },
+      // Round 3 (the automatic repair): it rewrites against a working endpoint.
+      { text: [''], content: [{ type: 'tool_use', id: 'w2', name: 'write_widget', input: { code: goodCode } }] }
+    ])
+    const probedUrls: string[] = []
+    let captured = ''
+    const agentEvents: unknown[] = []
+    const verifierTools: string[] = []
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      verify: {},
+      onAgent: (ev) => agentEvents.push(ev),
+      onToolStart: ({ name, input, agent }) => {
+        if (agent === 'verifier' && name === 'probe_url') verifierTools.push(String((input as { url?: string }).url))
+      },
+      executeTool: async (name, input) => {
+        if (name === 'write_widget') { captured = String(input.code); return 'saved' }
+        if (name === 'probe_url') {
+          const url = String((input as { url?: string }).url)
+          probedUrls.push(url)
+          return url.includes('broken') ? 'HTTP 404 (JSON)\n{"error":"gone"}' : 'HTTP 200 (JSON)\n{"rows":[]}'
+        }
+        return 'doc'
+      },
+      onDelta: () => {}
+    })
+
+    // The verifier probed the unverified endpoint itself, attributed to its lane.
+    expect(probedUrls).toContain('https://api.broken.example/v1/data')
+    expect(verifierTools).toContain('https://api.broken.example/v1/data')
+    // The repair round was fed the probe evidence as a user turn.
+    const repairMsgs = streamArgs[2]!.messages as { role: string; content: unknown }[]
+    const last = repairMsgs[repairMsgs.length - 1]!
+    const lastText = JSON.stringify(last.content)
+    expect(last.role).toBe('user')
+    expect(lastText).toContain('Automatic verification')
+    expect(lastText).toContain('HTTP 404')
+    // The rewrite landed and was itself re-verified clean (no fourth round).
+    expect(captured).toBe(goodCode)
+    expect(probedUrls).toContain('https://api.fixed.example/v2/data')
+    expect(streamArgs).toHaveLength(3)
+    // A tools-only repair keeps the settled prose.
+    expect(out).toBe('Built it.')
+    // The lane told the whole story: working → issues found → working → clean.
+    expect(agentEvents).toEqual([
+      { id: 'verifier', state: 'working', count: 1 },
+      { id: 'verifier', state: 'done', issues: 1 },
+      { id: 'verifier', state: 'working', count: 1 },
+      { id: 'verifier', state: 'done', issues: 0 }
+    ])
+  })
+
+  it('spends no repair round when verification comes back clean', async () => {
+    const { client, streamArgs } = fakeClient([
+      { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: goodCode } }] },
+      { text: ['Done.'], content: [] }
+    ])
+    const agentEvents: unknown[] = []
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      verify: {},
+      onAgent: (ev) => agentEvents.push(ev),
+      executeTool: async (name) => (name === 'probe_url' ? 'HTTP 200 (JSON)\n{}' : 'saved'),
+      onDelta: () => {}
+    })
+    expect(out).toBe('Done.')
+    expect(streamArgs).toHaveLength(2) // no extra round
+    expect(agentEvents).toEqual([
+      { id: 'verifier', state: 'working', count: 1 },
+      { id: 'verifier', state: 'done', issues: 0 }
+    ])
+  })
+
+  it('does not re-probe an endpoint the model already probed this turn', async () => {
+    const { client } = fakeClient([
+      // The model probes first, like the contract asks…
+      { text: [''], content: [{ type: 'tool_use', id: 'p1', name: 'probe_url', input: { url: 'https://api.fixed.example/v2/data' } }] },
+      // …then writes against the endpoint it verified.
+      { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: goodCode } }] },
+      { text: ['Done.'], content: [] }
+    ])
+    let probeCalls = 0
+    const agentEvents: { count?: number }[] = []
+    await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      maxRounds: 6,
+      verify: {},
+      onAgent: (ev) => agentEvents.push(ev),
+      executeTool: async (name) => {
+        if (name === 'probe_url') { probeCalls++; return 'HTTP 200 (JSON)\n{}' }
+        return 'saved'
+      },
+      onDelta: () => {}
+    })
+    expect(probeCalls).toBe(1) // the model's own — the verifier added none
+    expect(agentEvents[0]).toEqual({ id: 'verifier', state: 'working', count: 0 })
+  })
+
+  it('feeds lint findings into the repair round and replaces the prose when the repair answers in text', async () => {
+    const { client, streamArgs } = fakeClient([
+      { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: 'const broken = true' } }] },
+      { text: ['Built it.'], content: [] },
+      // The repair answers in text only (e.g. explains instead of rewriting).
+      { text: ['Fixed the export.'], content: [] }
+    ])
+    const boundaries: number[] = []
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      verify: { lint: (code) => (code.includes('render') ? [] : ['The widget has no `render` export.']) },
+      onTurnBoundary: () => boundaries.push(1),
+      executeTool: async () => 'saved',
+      onDelta: () => {}
+    })
+    const repairMsgs = streamArgs[2]!.messages as { role: string; content: unknown }[]
+    expect(JSON.stringify(repairMsgs[repairMsgs.length - 1]!.content)).toContain('render')
+    // New prose REPLACES the settled turn's: a boundary fired before its first delta.
+    expect(boundaries).toHaveLength(2) // one between rounds 1-2, one in the repair
+    expect(out).toBe('Fixed the export.')
+  })
+
+  it('never runs without a write_widget (pure Q&A turns verify nothing)', async () => {
+    const { client, streamArgs } = fakeClient([{ text: ['Which venue?'], content: [] }])
+    const onAgent = vi.fn()
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      verify: {},
+      onAgent,
+      executeTool: async () => 'saved',
+      onDelta: () => {}
+    })
+    expect(out).toBe('Which venue?')
+    expect(onAgent).not.toHaveBeenCalled()
+    expect(streamArgs).toHaveLength(1)
+  })
+})
+
+// The toolsets each mode exposes. probe_url (endpoint verification) must reach the
+// model in EVERY mode — chat, one-shot with docs, and one-shot without docs — or
+// the builder is back to shipping URLs it never checked. The names here are the
+// wire contract between the toolsets and the three executors.
+describe('toolsets', () => {
+  it('chat exposes docs + probe + write, in that order', () => {
+    expect(WIDGET_CHAT_TOOLS.map((t) => t.name)).toEqual(['get_venue_doc', 'probe_url', 'write_widget'])
+  })
+
+  it('one-shot generation always carries the probe, docs only when indexed', () => {
+    expect(widgetGenerationTools(false).map((t) => t.name)).toEqual(['probe_url'])
+    expect(widgetGenerationTools(true).map((t) => t.name)).toEqual(['get_venue_doc', 'probe_url'])
   })
 })

@@ -1,62 +1,72 @@
 <script setup lang="ts">
 // The body of the Marketplace panel: a browsable catalogue of everything the
 // community publishes — WIDGETS, SCREENS (a complete dashboard configuration),
-// WORKSPACES (several screens) and BOTS (cloud automations, installed paused into
-// the viewer's fleet) — with category chips, text search, connector filter and
-// install/recency sort. Two more tabs sit outside the asset lineage: AGENTS is a
-// coming-soon placeholder until agents become publishable, and THEMES browses the
-// community appearance themes (the older shared_themes registry, the same cards
-// as the Themes panel's Discover tab).
+// WORKSPACES (several screens), BOTS (cloud automations, installed paused into the
+// viewer's fleet), AGENTS (a described harness, installed undeployed) and THEMES
+// (an appearance snapshot, installed but never auto-applied) — with category chips,
+// text search, connector filter, a free/paid filter and install/recency sort.
+// Seller/buyer ledgers live in Account → Store.
 //
-// Cards act directly (add to the canvas / save to the library) and every card carries
-// its provenance: the version number, whether it is a remake, and a History button
-// that opens the whole lineage. Data comes from browse_marketplace_assets, which
-// returns ONE card per creator per lineage (their latest version) — so an author's
-// update replaces their card while somebody else's remake stands beside it.
+// It is a UNIFORM GRID, not a list. A single column gave a four-colour theme swatch
+// exactly as much room as a live trading widget somebody is deciding whether to buy,
+// which is the wrong allocation in both directions — so every card is the same fixed
+// size and always leads with a picture (the widget's own preview, an author's cover
+// shot, a layout wireframe, a theme's swatch). Column count follows the panel's own
+// width; see MarketplaceAssetCard for what each card shows.
 //
-// Widget cards run a live sandbox preview (their payload is small and it is the only
-// honest way to show a widget). Screens and workspaces show a layout wireframe: the
-// catalogue never downloads their code — installing does.
+// Data comes from browse_marketplace_assets, which returns ONE card per creator per
+// lineage (their latest version) — so an author's update replaces their card while
+// somebody else's remake stands beside it — and every card carries its provenance:
+// version, remake credit, and a History button onto the whole lineage.
+//
+// The numbers on a card are LIVE (useMarketplaceLive): an install or a fork
+// anywhere in the marketplace moves them while the shelf is open.
+//
+// PRICED cards look different on purpose. Their preview is the one the server sends
+// for someone who hasn't bought: a widget's code, an agent's instructions, a bot's
+// parameters and a theme's look are the product, so the card shows the pitch and a
+// Buy button, and the code arrives only after a settled payment. `owned` is the
+// server's answer, so an author browsing their own listing sees Add, not Buy.
 import { notify } from '~/utils/notify'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import { PROVIDERS } from '~/connections'
 import {
+  ASSET_ICONS,
   ASSET_KINDS,
+  SINGLE_TARGET_KINDS,
   parseAssetPreview,
+  type AgentAssetPreview,
   type AssetKind,
   type BotAssetPreview,
   type ScreenAssetPreview,
+  type ThemeAssetPreview,
   type WorkspaceAssetPreview
 } from '~/marketplace/assetTypes'
-import { PROCESSOR_ICON, sourceSummary } from '~/bots/builder'
-import { botNeedsSetup } from '~/marketplace/botAssets'
-import type { ProcessorKind } from '~/bots/contract'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
 
 const { t } = useI18n({ useScope: 'global' })
 const { browse, connectors: browseConnectors } = useMarketplaceAssets()
-const { installFromMarketplace } = useAssetInstall()
+const { installOrPrice } = useAssetInstall()
+const { userId } = useAuth()
+const entitlements = useEntitlements()
 
-// The Themes tab rides the shared_themes registry (not the asset lineage): same
-// store and install interaction as the Themes panel's Discover tab.
-const themesStore = useThemes()
-const { sharedThemes, sharedLoaded } = themesStore
-const { installing: themeInstalling, install: installTheme, uninstall: uninstallTheme } = useSharedThemeInstall()
+// Bubbles the shelf scroller so the panel can fold the Live strip and give the
+// grid its height back the moment someone starts browsing.
+const emit = defineEmits<{ scroll: [event: Event] }>()
 
 const PAGE = 24
 
-// The tab strip carries two non-asset entries: 'agent' renders a coming-soon
-// state and never queries; 'theme' browses the shared_themes registry through
-// useThemes instead of the asset catalogue.
-type CatalogueTab = AssetKind | 'agent' | 'theme'
-
-const kind = ref<CatalogueTab>('widget')
-const isAssetTab = computed(() => kind.value !== 'agent' && kind.value !== 'theme')
+const kind = ref<AssetKind>('widget')
 const query = ref('')
 const category = ref<string | null>(null)
+// Price + category chips are a lot of chrome for a first open — collapsed
+// behind one row until asked for. Persists like the live strip above: someone
+// who never wants the facets should only have to fold them once.
+const categoriesOpen = usePersistedBooleanState('nexow-marketplace-categories-open', false)
 // 'all' sentinel: Reka UI select items reject an empty-string value.
 const connector = ref<string>('all')
+const priceFilter = ref<'all' | 'free' | 'paid'>('all')
 const sort = ref<'installs' | 'recent'>('installs')
 const rows = ref<CatalogueAsset[]>([])
 const loading = ref(false)
@@ -69,7 +79,6 @@ const busy = ref<string | null>(null)
 let seq = 0
 
 async function fetchPage(reset: boolean) {
-  if (kind.value === 'agent' || kind.value === 'theme') return
   const ticket = ++seq
   loading.value = true
   try {
@@ -78,6 +87,7 @@ async function fetchPage(reset: boolean) {
       query: query.value,
       category: category.value,
       connector: connector.value === 'all' ? null : connector.value,
+      price: priceFilter.value === 'all' ? null : priceFilter.value,
       sort: sort.value,
       limit: PAGE,
       offset: reset ? 0 : rows.value.length
@@ -94,9 +104,121 @@ async function fetchPage(reset: boolean) {
   }
 }
 
+// ---- Filters, read back ------------------------------------------------------
+
+/** True when something the viewer chose is narrowing the shelf. An empty result
+ *  means two completely different things either side of this line: "nothing matches
+ *  what you asked for" and "nobody has published one of these". */
+const hasFilters = computed(
+  () =>
+    !!query.value.trim() ||
+    category.value !== null ||
+    connector.value !== 'all' ||
+    priceFilter.value !== 'all'
+)
+
+/** The active filters as liftable chips — an empty view should show WHY it is
+ *  empty, and let each reason go on its own rather than only all at once. */
+const filterChips = computed(() => {
+  const chips: { id: string; label: string; icon: string }[] = []
+  const text = query.value.trim()
+  if (text) chips.push({ id: 'query', label: `“${text}”`, icon: 'i-lucide-search' })
+  if (category.value) {
+    chips.push({ id: 'category', label: categoryLabel(category.value), icon: categoryIcon(category.value) })
+  }
+  if (connector.value !== 'all') {
+    const found = connectorItems.value.find((c) => c.value === connector.value)
+    chips.push({ id: 'connector', label: found?.label ?? connector.value, icon: 'i-lucide-plug' })
+  }
+  if (priceFilter.value !== 'all') {
+    const free = priceFilter.value === 'free'
+    chips.push({
+      id: 'price',
+      label: free ? t('marketplace.free') : t('marketplace.priceOnlyPaid'),
+      icon: free ? 'i-lucide-gift' : 'i-lucide-coins'
+    })
+  }
+  return chips
+})
+
+function liftFilter(id: string) {
+  if (id === 'query') query.value = ''
+  else if (id === 'category') category.value = null
+  else if (id === 'connector') connector.value = 'all'
+  else if (id === 'price') priceFilter.value = 'all'
+}
+
+function clearFilters() {
+  query.value = ''
+  category.value = null
+  connector.value = 'all'
+  priceFilter.value = 'all'
+}
+
+// ---- What the OTHER shelves hold ---------------------------------------------
+
+// An empty shelf raises exactly one question, and which question depends on the
+// filters: with none, "is the whole marketplace empty or just this corner of it?";
+// with some, "does what I searched for exist on a different shelf?". The SAME probe
+// answers both — run the current filters against every other kind — so searching
+// "binance" on Widgets can say there are two on Screens instead of nothing at all.
+//
+// It only ever runs while the visible shelf is empty, which is the one moment where
+// six capped queries cost nothing, and the answer is cached per filter combination.
+const PROBE_CAP = 9
+const probeCounts = ref<Partial<Record<AssetKind, number>>>({})
+let probeKey: string | null = null
+
+function filterKey(): string {
+  return JSON.stringify([query.value.trim(), category.value, connector.value, priceFilter.value])
+}
+
+async function probeShelves() {
+  const key = filterKey()
+  if (probeKey === key) return
+  probeKey = key
+  const found = await Promise.all(
+    ASSET_KINDS.map(
+      async (k) =>
+        [
+          k,
+          (
+            await browse({
+              kind: k,
+              query: query.value,
+              category: category.value,
+              connector: connector.value === 'all' ? null : connector.value,
+              price: priceFilter.value === 'all' ? null : priceFilter.value,
+              limit: PROBE_CAP,
+              sort: 'recent'
+            })
+          ).length
+        ] as const
+    )
+  )
+  // The filters moved on while this was out — that answer is about a search nobody
+  // is looking at any more.
+  if (probeKey !== key) return
+  probeCounts.value = Object.fromEntries(found.filter(([, n]) => n > 0))
+}
+
+/** Shelves worth suggesting: everything with a hit that isn't the shelf in front
+ *  of you. Counts are capped, so 9 means "9 or more". */
+const suggestedKinds = computed(() =>
+  ASSET_KINDS.filter((k) => k !== kind.value && (probeCounts.value[k] ?? 0) > 0).map((k) => ({
+    kind: k,
+    count: probeCounts.value[k] ?? 0,
+    capped: (probeCounts.value[k] ?? 0) >= PROBE_CAP
+  }))
+)
+
+watch([rows, loading], () => {
+  if (loading.value || rows.value.length) return
+  void probeShelves()
+})
+
 const connectorItems = ref<{ value: string; label: string }[]>([])
 async function loadConnectors() {
-  if (kind.value === 'agent' || kind.value === 'theme') return
   const found = await browseConnectors(kind.value)
   connectorItems.value = [
     { value: 'all', label: t('marketplace.allConnectors') },
@@ -112,45 +234,101 @@ watch(query, () => {
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => fetchPage(true), 300)
 })
-watch([category, sort, connector], () => fetchPage(true))
+watch([category, sort, connector, priceFilter], () => fetchPage(true))
 // Switching kind resets the facets: a connector that exists for widgets may not for
 // workspaces, and a stale filter would show an empty catalogue for no visible reason.
-// The non-asset tabs clear the rows so returning to a real kind starts from a clean
-// fetch: agents is a static placeholder, themes lazily loads its own registry.
 watch(kind, () => {
   connector.value = 'all'
   category.value = null
-  if (kind.value === 'agent' || kind.value === 'theme') {
-    rows.value = []
-    connectorItems.value = []
-    if (kind.value === 'theme' && !themesStore.sharedLoaded.value) void themesStore.loadSharedThemes()
-    return
-  }
+  previewCache.clear()
   void fetchPage(true)
   void loadConnectors()
 })
+// Another surface can send someone straight to a shelf ("browse themes" from the
+// Themes panel). The request is consumed once so it does not re-hijack the tab on
+// every reopen.
+const { marketplaceTab, marketplaceKind, marketplaceQuery, openMarketItem } = useMarketplacePanel()
+watch(
+  marketplaceTab,
+  (requested) => {
+    if (!requested) return
+    if ((ASSET_KINDS as readonly string[]).includes(requested)) {
+      kind.value = requested as AssetKind
+    }
+    marketplaceTab.value = null
+  },
+  { immediate: true }
+)
+
+// Publish the visible shelf so the URL can mirror it (`/?marketplace=theme`).
+watch(kind, (next) => {
+  marketplaceKind.value = next
+}, { immediate: true })
+
+// The search box and the `q` param are the same thing seen from two sides: a link
+// seeds the box, and typing rewrites the link. `immediate` is what lets
+// `/?marketplace=widget&q=binance` arrive with the query already applied.
+watch(marketplaceQuery, (next) => {
+  if (next !== query.value) query.value = next
+}, { immediate: true })
+watch(query, (next) => {
+  marketplaceQuery.value = next
+})
+
+// The shelf, live. One channel for the whole grid — an install or a fork anywhere
+// moves the number on the card it belongs to, and a listing published while you are
+// looking gets announced rather than waiting for the next fetch.
+const freshCount = ref(0)
+const live = useMarketplaceLive(() => rows.value, {
+  onEvent: (event) => {
+    // Only "something NEW exists" needs an invitation to refetch; installs and forks
+    // have already patched the cards they belong to.
+    if (event.kind !== 'published') return
+    if (rows.value.some((row) => row.assetId === event.assetId)) return
+    freshCount.value += 1
+  }
+})
+
+/** Take the "new listings" pill up on its offer. */
+function loadFresh() {
+  freshCount.value = 0
+  void fetchPage(true)
+}
+
+// Counters that ticked while a card was off-screen land when it arrives.
+watch(rows, () => live.reconcile())
+
 onMounted(() => {
   void fetchPage(true)
   void loadConnectors()
+  entitlements.bind()
+  live.start()
+})
+
+// A purchase settled anywhere — another tab, another device, the listing page in
+// front of this one — unlocks its card here without a reload. Entitlement is per
+// LINEAGE, so a bought root unlocks every one of that author's versions on screen.
+watch(entitlements.rev, () => {
+  let touched = false
+  for (const row of rows.value) {
+    if (row.owned || !entitlements.owns(row.rootId)) continue
+    row.owned = true
+    previewCache.delete(row.assetId)
+    touched = true
+  }
+  // The locked cards were showing a stripped preview; only a refetch has the real
+  // one (a widget's code, a theme's look) to put in its place.
+  if (touched) void fetchPage(true)
 })
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
 })
 
-const TAB_ICON: Record<CatalogueTab, string> = {
-  widget: 'i-lucide-box',
-  screen: 'i-lucide-layout-dashboard',
-  workspace: 'i-lucide-layers',
-  bot: 'i-lucide-bot',
-  agent: 'i-lucide-brain-circuit',
-  theme: 'i-lucide-swatch-book'
-}
-
 const kindItems = computed(() =>
-  ([...ASSET_KINDS, 'agent', 'theme'] as CatalogueTab[]).map((k) => ({
+  ASSET_KINDS.map((k) => ({
     value: k,
     label: t(`marketplace.kinds.${k}`),
-    icon: TAB_ICON[k]
+    icon: ASSET_ICONS[k]
   }))
 )
 
@@ -158,6 +336,18 @@ const sortItems = computed(() => [
   { value: 'installs' as const, label: t('marketplace.sortInstalls') },
   { value: 'recent' as const, label: t('marketplace.sortRecent') }
 ])
+
+const priceItems = computed(() => [
+  { value: 'all', label: t('marketplace.priceAll') },
+  { value: 'free', label: t('marketplace.free') },
+  { value: 'paid', label: t('marketplace.priceOnlyPaid') }
+])
+
+const activePriceLabel = computed(() =>
+  priceFilter.value === 'all'
+    ? null
+    : (priceItems.value.find((p) => p.value === priceFilter.value)?.label ?? null)
+)
 
 // Parsed previews, cached per asset so the wireframe/sandbox isn't rebuilt on every
 // render (the widget branch mounts a real runtime).
@@ -168,8 +358,16 @@ function previewOf(row: CatalogueAsset) {
   }
   return previewCache.get(row.assetId) ?? null
 }
+
+/** True when this card is showing the paywalled preview rather than the asset. */
+function isLocked(row: CatalogueAsset): boolean {
+  return row.priceUsdc > 0 && !row.owned
+}
+
+// A locked widget has no code to run, so its live-sandbox branch must not mount.
 function widgetPreview(row: CatalogueAsset): WidgetArtifact | null {
-  return row.kind === 'widget' ? ((previewOf(row) as WidgetArtifact | null) ?? null) : null
+  if (row.kind !== 'widget' || isLocked(row)) return null
+  return (previewOf(row) as WidgetArtifact | null) ?? null
 }
 function screenPreview(row: CatalogueAsset): ScreenAssetPreview | null {
   return row.kind === 'screen' ? ((previewOf(row) as ScreenAssetPreview | null) ?? null) : null
@@ -180,17 +378,11 @@ function workspacePreview(row: CatalogueAsset): WorkspaceAssetPreview | null {
 function botPreview(row: CatalogueAsset): BotAssetPreview | null {
   return row.kind === 'bot' ? ((previewOf(row) as BotAssetPreview | null) ?? null) : null
 }
-
-/** Bot card lines: processor label + icon (falling back for a processor this
- *  build doesn't know) and the keyless source summary. */
-function botProcessorLabel(bot: BotAssetPreview): string {
-  return t(`bots.proc.${bot.processor}`, bot.processor)
+function agentPreview(row: CatalogueAsset): AgentAssetPreview | null {
+  return row.kind === 'agent' ? ((previewOf(row) as AgentAssetPreview | null) ?? null) : null
 }
-function botIcon(bot: BotAssetPreview): string {
-  return PROCESSOR_ICON[bot.processor as ProcessorKind] ?? 'i-lucide-bot'
-}
-function botSourceLine(bot: BotAssetPreview): string {
-  return sourceSummary(bot.source)
+function themePreview(row: CatalogueAsset): ThemeAssetPreview | null {
+  return row.kind === 'theme' ? ((previewOf(row) as ThemeAssetPreview | null) ?? null) : null
 }
 
 function categoryLabel(slug: string): string {
@@ -215,7 +407,7 @@ function categoryIcon(slug: string): string {
   return CATEGORY_ICONS[slug] ?? 'i-lucide-tag'
 }
 
-const categoryChipClass = (active: boolean) =>
+const chipClass = (active: boolean) =>
   active
     ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
     : 'bg-elevated/50 text-muted ring-1 ring-inset ring-default hover:bg-elevated hover:text-highlighted'
@@ -224,32 +416,20 @@ function authorName(row: CatalogueAsset): string {
   return row.authorDisplayName || row.authorUsername || t('community.post.unnamed')
 }
 
-function rowTags(row: CatalogueAsset): string[] {
-  return Array.isArray(row.tags)
-    ? (row.tags as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 4)
-    : []
+/** Bot/agent/theme install into exactly one place, so their card shows one button. */
+function isSingleTarget(row: CatalogueAsset): boolean {
+  return (SINGLE_TARGET_KINDS as readonly string[]).includes(row.kind)
 }
 
-/** What a card says it contains, under its title. */
-function contents(row: CatalogueAsset): string {
-  if (row.kind === 'bot') {
-    const preview = botPreview(row)
-    return preview
-      ? `${t('marketplace.botContents')} · ${t('bots.every')} ${preview.schedule}`
-      : t('marketplace.botContents')
-  }
-  if (row.kind === 'screen') {
-    const preview = screenPreview(row)
-    return t('library.screens.widgetCount', { n: preview?.widgetCount ?? 0 }, preview?.widgetCount ?? 0)
-  }
-  if (row.kind === 'workspace') {
-    const preview = workspacePreview(row)
-    const screens = preview?.screenCount ?? 0
-    const widgets = (preview?.screens ?? []).reduce((n, s) => n + s.widgetCount, 0)
-    return `${t('library.workspaces.screenCount', { n: screens }, screens)} · ${t('library.screens.widgetCount', { n: widgets }, widgets)}`
-  }
-  return t('community.artifact.widget')
-}
+// ---- The grid -------------------------------------------------------------------
+//
+// Columns follow the PANEL, not the viewport: this is a side panel whose width the
+// user drags, so a media query would answer about the wrong element.
+
+const grid = ref<HTMLElement | null>(null)
+// 240px is the narrowest a card can be and still fit its picture, its title, a
+// readable description and its two actions without crowding.
+const { columns } = useGridColumns(grid, { minCardPx: 240, gapPx: 6 })
 
 // ---- Installing --------------------------------------------------------------
 
@@ -257,31 +437,75 @@ async function install(row: CatalogueAsset, target: 'canvas' | 'library') {
   if (busy.value) return
   busy.value = `${target}:${row.assetId}`
   try {
-    const kind = await installFromMarketplace(row.assetId, target)
-    if (!kind) throw new Error('unavailable')
+    const { kind: installed, payment } = await installOrPrice(row.assetId, target)
+    // The server says this one has to be bought — that's not a failure, it's the
+    // checkout. (Reachable when a card's `owned` is stale, e.g. the author repriced
+    // a free asset while the catalogue page was open.)
+    if (payment) {
+      openPurchaseGate(row, target)
+      return
+    }
+    if (!installed) throw new Error('unavailable')
     row.installCount += 1
-    notify({
-      level: 'success',
-      title: kind === 'bot'
-        ? t('marketplace.botAdded')
-        : target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
-    })
+    notify({ level: 'success', title: installedTitle(installed, target) })
   } catch {
-    notify({
-      level: 'error',
-      title: row.kind === 'bot'
-        ? t('marketplace.botAddFailed')
-        : target === 'canvas' ? t('community.artifact.deployFailed') : t('community.artifact.addFailed')
-    })
+    notify({ level: 'error', title: failedTitle(row.kind, target) })
   } finally {
     busy.value = null
   }
 }
 
-const addToCanvas = (row: CatalogueAsset) => install(row, 'canvas')
-const addToLibrary = (row: CatalogueAsset) => install(row, 'library')
+function installedTitle(installed: AssetKind, target: 'canvas' | 'library'): string {
+  if (installed === 'bot') return t('marketplace.botAdded')
+  if (installed === 'agent') return t('marketplace.agentAdded')
+  if (installed === 'theme') return t('marketplace.themeAdded')
+  return target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
+}
 
-// ---- Lineage + expanded preview ----------------------------------------------
+function failedTitle(rowKind: AssetKind, target: 'canvas' | 'library'): string {
+  if (rowKind === 'bot') return t('marketplace.botAddFailed')
+  if (rowKind === 'agent') return t('marketplace.agentAddFailed')
+  if (rowKind === 'theme') return t('marketplace.themeAddFailed')
+  return target === 'canvas' ? t('community.artifact.deployFailed') : t('community.artifact.addFailed')
+}
+
+// ---- Buying ------------------------------------------------------------------
+
+const checkoutRow = ref<CatalogueAsset | null>(null)
+const gateOpen = ref(false)
+const checkoutOpen = ref(false)
+/** Where to land the asset after a purchase settles (Save vs Fork). */
+const pendingTarget = ref<'canvas' | 'library'>('canvas')
+
+/** Warning first — Phantom, USDC, finality — then the checkout machine. */
+function openPurchaseGate(row: CatalogueAsset, target: 'canvas' | 'library' = 'canvas') {
+  if (!userId.value) {
+    notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
+    return
+  }
+  checkoutRow.value = row
+  pendingTarget.value = target
+  gateOpen.value = true
+}
+
+function continueToCheckout() {
+  gateOpen.value = false
+  checkoutOpen.value = true
+}
+
+/** Settled: the card becomes an ordinary owned one, and the thing is installed
+ *  immediately into the place they asked for — nobody pays 20 USDC to then hunt
+ *  for a Save / Fork button. */
+async function onPurchased(assetId: string) {
+  const row = rows.value.find((r) => r.assetId === assetId)
+  if (!row) return
+  row.owned = true
+  previewCache.delete(assetId)
+  const target = pendingTarget.value ?? (isSingleTarget(row) ? 'library' : 'canvas')
+  await install(row, target)
+}
+
+// ---- Lineage -------------------------------------------------------------------
 
 const historyAsset = ref<CatalogueAsset | null>(null)
 const historyOpen = ref(false)
@@ -290,86 +514,30 @@ function openHistory(row: CatalogueAsset) {
   historyOpen.value = true
 }
 
-// Click-to-expand: widget cards only show the top of a widget, so clicking opens the
-// full, INTERACTIVE live preview in an overlay.
-const expanded = ref<CatalogueAsset | null>(null)
-function openPreview(row: CatalogueAsset) {
-  if (widgetPreview(row)) expanded.value = row
-}
-function onOverlayKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && expanded.value) {
-    e.stopPropagation()
-    expanded.value = null
-  }
-}
-watch(expanded, (open) => {
-  if (!import.meta.client) return
-  if (open) window.addEventListener('keydown', onOverlayKey, true)
-  else window.removeEventListener('keydown', onOverlayKey, true)
-})
-onBeforeUnmount(() => {
-  if (import.meta.client) window.removeEventListener('keydown', onOverlayKey, true)
-})
-
-const addLabel = computed(() => ({
-  widget: t('community.artifact.addToCanvas'),
-  screen: t('marketplace.addScreen'),
-  workspace: t('marketplace.addWorkspace'),
-  bot: t('marketplace.addBot')
-}))
+/** How many card ghosts to draw while the first page is out: enough to fill the
+ *  columns that exist, so the shelf keeps its shape instead of collapsing to one. */
+const ghostCount = computed(() => Math.max(4, columns.value * 3))
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col p-2">
-    <!-- What kind of asset to browse. -->
+    <!-- Money that has moved but not landed. Above the tabs, because it outranks
+         browsing: it is the one thing here the viewer has already paid for. -->
+    <MarketplacePendingPayments />
+
+    <!-- What kind of asset to browse. Not a .chrome-panel-subheader (it sits mid-panel,
+         below the pending-payments strip), so the row rule comes from
+         .chrome-tab-rule-glow directly instead. -->
     <UiSegmentedControl
       v-model="kind"
       variant="tabs"
       fill
       :items="kindItems"
-      class="mb-2 shrink-0"
+      class="chrome-tab-rule-glow mb-2 shrink-0"
     />
 
-    <!-- Agents: not publishable yet — this tab only announces they will be. No
-         queries fire while it is selected. -->
-    <div
-      v-if="kind === 'agent'"
-      class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center"
-    >
-      <span class="flex size-14 items-center justify-center rounded-2xl border border-dashed border-accented bg-elevated/50">
-        <UIcon name="i-lucide-brain-circuit" class="size-7 text-muted" />
-      </span>
-      <span class="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-        {{ t('marketplace.agentsSoon.badge') }}
-      </span>
-      <p class="text-sm font-semibold text-highlighted">{{ t('marketplace.agentsSoon.title') }}</p>
-      <p class="max-w-[26rem] text-[12px] leading-snug text-muted">{{ t('marketplace.agentsSoon.body') }}</p>
-    </div>
-
-    <!-- Themes: the community appearance themes, straight from shared_themes —
-         the same cards as the Themes panel's Discover tab. -->
-    <div v-else-if="kind === 'theme'" class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="!sharedLoaded" class="flex justify-center py-8">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
-      </div>
-      <div v-else-if="!sharedThemes.length" class="flex flex-col items-center gap-2 p-8 text-center">
-        <UIcon name="i-lucide-swatch-book" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('themes.discoverEmpty') }}</p>
-      </div>
-      <div v-else class="flex flex-col gap-1.5 pb-2">
-        <ThemesSharedThemeCard
-          v-for="shared in sharedThemes"
-          :key="shared.id"
-          :shared="shared"
-          :installing="themeInstalling === shared.id"
-          @install="installTheme(shared.id)"
-          @uninstall="uninstallTheme(shared.id)"
-        />
-      </div>
-    </div>
-
     <!-- Search + sort -->
-    <div v-if="isAssetTab" class="flex shrink-0 items-center gap-1 pb-1.5">
+    <div class="flex shrink-0 items-center gap-1 pb-1.5">
       <UInput
         v-model="query"
         icon="i-lucide-search"
@@ -396,194 +564,158 @@ const addLabel = computed(() => ({
       />
     </div>
 
-    <!-- Category chips — wrap so every filter stays visible (no horizontal scroll). -->
-    <div v-if="isAssetTab" class="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
-      <button
-        type="button"
-        class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-        :class="categoryChipClass(category === null)"
-        @click="category = null"
-      >
-        <UIcon name="i-lucide-layout-grid" class="size-3 shrink-0" />
-        {{ t('marketplace.allCategories') }}
-      </button>
-      <button
-        v-for="c in WIDGET_CATEGORIES"
-        :key="c"
-        type="button"
-        class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
-        :class="categoryChipClass(category === c)"
-        @click="category = category === c ? null : c"
-      >
-        <UIcon :name="categoryIcon(c)" class="size-3 shrink-0" />
-        {{ categoryLabel(c) }}
-      </button>
-    </div>
-
-    <!-- Catalogue -->
-    <div v-if="isAssetTab" class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="loading && !rows.length" class="flex justify-center py-8">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
-      </div>
-
-      <div v-else-if="!rows.length" class="flex flex-col items-center gap-2 p-8 text-center">
-        <UIcon name="i-lucide-store" class="size-8 text-dimmed" />
-        <p class="text-sm text-muted">{{ t(`marketplace.empty.${kind}`) }}</p>
-      </div>
-
-      <div v-else class="flex flex-col gap-1.5 pb-2">
-        <div
-          v-for="row in rows"
-          :key="row.assetId"
-          class="overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default transition-colors hover:border-accented"
+    <!-- Price + category chips fold behind one summary so the shelf keeps its
+         first screen for browsing rather than for facets. -->
+    <details
+      class="marketplace-category-group mb-2 shrink-0"
+      :open="categoriesOpen"
+      @toggle="categoriesOpen = ($event.currentTarget as HTMLDetailsElement).open"
+    >
+      <summary class="marketplace-category-summary">
+        <span class="flex min-w-0 items-center gap-1.5">
+          <UIcon name="i-lucide-sliders-horizontal" class="size-3 shrink-0" />
+          <span class="truncate">{{ t('marketplace.filtersLabel') }}</span>
+          <span
+            v-if="activePriceLabel"
+            class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary"
+          >{{ activePriceLabel }}</span>
+          <span
+            v-if="category"
+            class="truncate rounded bg-primary/10 px-1.5 py-px text-[10px] font-medium capitalize text-primary"
+          >{{ categoryLabel(category) }}</span>
+        </span>
+        <UIcon name="i-lucide-chevron-down" class="marketplace-category-chevron size-3 shrink-0 text-dimmed" />
+      </summary>
+      <div class="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 pt-0.5">
+        <button
+          v-for="p in priceItems"
+          :key="p.value"
+          type="button"
+          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+          :class="chipClass(priceFilter === p.value)"
+          @click="priceFilter = p.value as 'all' | 'free' | 'paid'"
         >
-          <!-- Widgets: the live sandbox preview. Click for the interactive version. -->
-          <button
-            v-if="widgetPreview(row)"
-            type="button"
-            class="group/preview relative block h-28 w-full cursor-zoom-in border-b border-default"
-            :aria-label="t('marketplace.expandPreview')"
-            @click="openPreview(row)"
-          >
-            <CommunityWidgetPreview
-              :post-id="row.assetId"
-              :artifact="widgetPreview(row)!"
-              compact
-              class="pointer-events-none h-full w-full"
-            />
-            <span
-              class="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full border border-default bg-default/90 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/preview:opacity-100"
-            >
-              <UIcon name="i-lucide-maximize-2" class="size-3 text-muted" />
-            </span>
-          </button>
+          <UIcon
+            :name="p.value === 'paid' ? 'i-lucide-coins' : p.value === 'free' ? 'i-lucide-gift' : 'i-lucide-circle-dollar-sign'"
+            class="size-3 shrink-0"
+          />
+          {{ p.label }}
+        </button>
+        <span class="h-4 w-px shrink-0 bg-default" />
+        <button
+          type="button"
+          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+          :class="chipClass(category === null)"
+          @click="category = null"
+        >
+          <UIcon name="i-lucide-layout-grid" class="size-3 shrink-0" />
+          {{ t('marketplace.allCategories') }}
+        </button>
+        <button
+          v-for="c in WIDGET_CATEGORIES"
+          :key="c"
+          type="button"
+          class="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
+          :class="chipClass(category === c)"
+          @click="category = category === c ? null : c"
+        >
+          <UIcon :name="categoryIcon(c)" class="size-3 shrink-0" />
+          {{ categoryLabel(c) }}
+        </button>
+      </div>
+    </details>
 
-          <!-- Screens: the layout wireframe. -->
-          <div v-else-if="screenPreview(row)" class="border-b border-default p-1.5">
-            <MarketplaceLayoutPreview :boxes="screenPreview(row)!.boxes" />
-          </div>
+    <!-- Catalogue: a uniform grid whose column count follows the panel's own width. -->
+    <div class="relative min-h-0 flex-1 overflow-y-auto" @scroll.passive="emit('scroll', $event)">
+      <!-- Something new was published while you were looking. An offer, not a
+           jump: refetching under a reader mid-scroll is a hostile refresh. -->
+      <Transition name="fresh">
+        <button
+          v-if="freshCount && rows.length"
+          type="button"
+          class="sticky top-1 z-20 mx-auto flex items-center gap-1.5 rounded-full border border-primary/30 bg-default/95 px-3 py-1 text-[11px] font-semibold text-primary shadow-sm backdrop-blur transition-colors hover:bg-primary/10"
+          @click="loadFresh"
+        >
+          <UIcon name="i-lucide-arrow-up" class="size-3" />
+          {{ t('marketplace.freshListings', { n: freshCount }, freshCount) }}
+        </button>
+      </Transition>
 
-          <!-- Workspaces: one wireframe per screen. -->
-          <div v-else-if="workspacePreview(row)" class="flex gap-1 border-b border-default p-1.5">
-            <MarketplaceLayoutPreview
-              v-for="(screen, i) in workspacePreview(row)!.screens.slice(0, 4)"
-              :key="i"
-              :boxes="screen.boxes"
-              dense
-              class="min-w-0 flex-1"
-            />
-            <div
-              v-if="workspacePreview(row)!.screens.length > 4"
-              class="flex w-8 shrink-0 items-center justify-center rounded-md border border-dashed border-default text-[10px] font-medium text-dimmed"
-            >
-              +{{ workspacePreview(row)!.screens.length - 4 }}
-            </div>
-          </div>
-
-          <!-- Bots: the spec read back — processor, keyless source, cadence. -->
-          <div v-else-if="botPreview(row)" class="flex items-center gap-2 border-b border-default p-2">
-            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
-              <UIcon :name="botIcon(botPreview(row)!)" class="size-4 text-primary" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-[11px] font-medium text-highlighted">{{ botProcessorLabel(botPreview(row)!) }}</p>
-              <p class="truncate font-mono text-[10px] text-muted">{{ botSourceLine(botPreview(row)!) }}</p>
-              <!-- Account/wallet bots travel without the author's private source —
-                   the installer plugs in their own connection or address. -->
-              <p v-if="botNeedsSetup(botPreview(row)!)" class="truncate text-[10px] text-warning">
-                {{ t('marketplace.botNeedsSetup') }}
-              </p>
-            </div>
-            <span class="shrink-0 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted">
-              {{ t('bots.every') }} {{ botPreview(row)!.schedule }}
-            </span>
-          </div>
-
-          <div class="p-2">
-            <div class="flex items-start gap-2">
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-xs font-semibold text-highlighted">
-                  {{ row.title || t(`marketplace.kinds.${row.kind}`) }}
-                </p>
-                <p class="truncate text-[10px] text-dimmed">{{ contents(row) }}</p>
-                <p v-if="row.description" class="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted">
-                  {{ row.description }}
-                </p>
-              </div>
-              <span
-                v-if="row.category"
-                class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary"
-              >
-                {{ categoryLabel(row.category) }}
-              </span>
-            </div>
-
-            <div v-if="rowTags(row).length" class="mt-1 flex flex-wrap gap-1">
-              <span
-                v-for="tag in rowTags(row)"
-                :key="tag"
-                class="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-muted"
-              >#{{ tag }}</span>
-            </div>
-
-            <!-- Provenance: version, remake credit, and the way into the full history. -->
-            <div class="mt-1.5 flex items-center gap-1.5">
-              <UAvatar :src="row.authorAvatarUrl ?? undefined" :alt="authorName(row)" size="3xs" />
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-[10px] text-dimmed">
-                  {{ authorName(row) }}
-                  <template v-if="row.isRemake">
-                    · {{ t('marketplace.remakeOf', { name: row.originAuthorUsername }) }}
-                  </template>
-                </p>
-              </div>
-              <button
-                type="button"
-                class="flex shrink-0 items-center gap-0.5 rounded-full bg-elevated px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted transition-colors hover:text-highlighted"
-                :aria-label="t('marketplace.history.open')"
-                @click="openHistory(row)"
-              >
-                <UIcon name="i-lucide-git-branch" class="size-3" />
-                v{{ row.version }}
-                <span v-if="row.lineageSize > 1" class="text-dimmed">/{{ row.lineageSize }}</span>
-              </button>
-              <span v-if="row.installCount" class="shrink-0 text-[10px] tabular-nums text-dimmed">
-                {{ t('community.artifact.installs', { n: row.installCount }) }}
-              </span>
-              <!-- A bot has no canvas/library split — a single Add recreates it
-                   (paused) in the viewer's fleet. -->
-              <UTooltip v-if="row.kind !== 'bot'" :text="t('community.artifact.add')">
-                <UButton
-                  icon="i-lucide-library"
-                  color="neutral"
-                  variant="soft"
-                  size="3xs"
-                  square
-                  :loading="busy === `library:${row.assetId}`"
-                  :disabled="!!busy"
-                  :aria-label="t('community.artifact.add')"
-                  @click="addToLibrary(row)"
-                />
-              </UTooltip>
-              <UTooltip :text="addLabel[row.kind]">
-                <UButton
-                  icon="i-lucide-plus"
-                  color="primary"
-                  variant="soft"
-                  size="3xs"
-                  square
-                  :loading="busy === `canvas:${row.assetId}`"
-                  :disabled="!!busy"
-                  :aria-label="addLabel[row.kind]"
-                  @click="addToCanvas(row)"
-                />
-              </UTooltip>
+      <!-- Loading: card-shaped ghosts rather than a spinner, so the shelf keeps
+           its shape while it fills and nothing jumps when the real cards land. -->
+      <div
+        v-if="loading && !rows.length"
+        ref="grid"
+        class="marketplace-grid grid gap-1.5 pb-2"
+        :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
+        role="status"
+      >
+        <span class="sr-only">{{ t('marketplace.loadingShelf') }}</span>
+        <div
+          v-for="i in ghostCount"
+          :key="i"
+          class="ghost flex h-full flex-col overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
+          :style="{ '--i': i - 1 }"
+          aria-hidden="true"
+        >
+          <div class="aspect-square w-full shrink-0 border-b border-default bg-elevated/40" />
+          <div class="flex shrink-0 flex-col gap-1 p-2">
+            <div class="h-3 w-1/2 rounded bg-elevated" />
+            <div class="h-2 w-3/4 rounded bg-elevated/70" />
+            <div class="h-2 w-full rounded bg-elevated/60" />
+            <div class="flex items-center gap-1.5 pt-0.5">
+              <div class="size-4 shrink-0 rounded-full bg-elevated" />
+              <div class="h-2 w-16 rounded bg-elevated/70" />
             </div>
           </div>
         </div>
+      </div>
 
-        <div v-if="!done" class="flex justify-center py-2">
+      <!-- Empty: the animated shelf art, and whichever way out actually applies —
+           lift a filter, or publish the first one of these. -->
+      <MarketplaceEmptyShelf
+        v-else-if="!rows.length"
+        :key="kind"
+        :kind="kind"
+        :filtered="hasFilters"
+        :chips="filterChips"
+        :suggestions="suggestedKinds"
+        @clear="clearFilters"
+        @lift="liftFilter"
+        @pick="(next: AssetKind) => (kind = next)"
+      />
+
+      <template v-else>
+        <div
+          ref="grid"
+          class="marketplace-grid grid gap-1.5 pb-2"
+          :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
+        >
+          <div
+            v-for="row in rows"
+            :key="row.assetId"
+            class="min-w-0"
+          >
+            <MarketplaceAssetCard
+              :row="row"
+              :busy="busy"
+              :widget-preview="widgetPreview(row)"
+              :screen-preview="screenPreview(row)"
+              :workspace-preview="workspacePreview(row)"
+              :bot-preview="botPreview(row)"
+              :agent-preview="agentPreview(row)"
+              :theme-preview="themePreview(row)"
+              @open="openMarketItem(row.assetId)"
+              @history="openHistory(row)"
+              @buy="(target) => openPurchaseGate(row, target)"
+              @install="(target) => install(row, target)"
+            />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-center py-2">
           <UButton
+            v-if="!done"
             :label="t('marketplace.loadMore')"
             color="neutral"
             variant="ghost"
@@ -592,77 +724,8 @@ const addLabel = computed(() => ({
             @click="fetchPage(false)"
           />
         </div>
-      </div>
+      </template>
     </div>
-
-    <!-- Expanded widget preview: the widget runs full-size and INTERACTIVE here.
-         Fixed corner radius — themed radius must never clip the header. -->
-    <Teleport to="body">
-      <div
-        v-if="expanded"
-        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4"
-        @click.self="expanded = null"
-      >
-        <div class="flex h-[min(80vh,34rem)] w-[min(46rem,100%)] flex-col overflow-hidden rounded-[0.75rem] border border-default bg-default shadow-2xl">
-          <div class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-2">
-            <UIcon name="i-lucide-box" class="size-4 shrink-0 text-muted" />
-            <p class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
-              {{ expanded.title || t('community.artifact.widget') }}
-            </p>
-            <span
-              v-if="expanded.category"
-              class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary"
-            >
-              {{ categoryLabel(expanded.category) }}
-            </span>
-            <UButton
-              icon="i-lucide-x"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              square
-              :aria-label="t('marketplace.closePreview')"
-              @click="expanded = null"
-            />
-          </div>
-
-          <!-- Distinct id suffix: the card strip already runs this asset's preview,
-               and two runtimes must not share a widget id. -->
-          <CommunityWidgetPreview
-            :post-id="`${expanded.assetId}:zoom`"
-            :artifact="widgetPreview(expanded)!"
-            class="min-h-0 flex-1"
-          />
-
-          <div class="flex shrink-0 items-center gap-2 border-t border-default px-3 py-2">
-            <UAvatar :src="expanded.authorAvatarUrl ?? undefined" :alt="authorName(expanded)" size="3xs" />
-            <p class="min-w-0 flex-1 truncate text-[11px] text-muted">
-              <span class="text-dimmed">{{ authorName(expanded) }}</span>
-              <template v-if="expanded.description"> — {{ expanded.description }}</template>
-            </p>
-            <UButton
-              icon="i-lucide-library"
-              color="neutral"
-              variant="soft"
-              size="xs"
-              :label="t('community.artifact.add')"
-              :loading="busy === `library:${expanded.assetId}`"
-              :disabled="!!busy"
-              @click="addToLibrary(expanded)"
-            />
-            <UButton
-              icon="i-lucide-plus"
-              color="primary"
-              size="xs"
-              :label="t('community.artifact.addToCanvas')"
-              :loading="busy === `canvas:${expanded.assetId}`"
-              :disabled="!!busy"
-              @click="addToCanvas(expanded)"
-            />
-          </div>
-        </div>
-      </div>
-    </Teleport>
 
     <MarketplaceAssetHistory
       v-model:open="historyOpen"
@@ -670,5 +733,125 @@ const addLabel = computed(() => ({
       :kind="historyAsset?.kind ?? 'widget'"
       :current-asset-id="historyAsset?.assetId ?? null"
     />
+
+    <!-- Paid listing: explain Phantom / USDC / finality before the wallet opens. -->
+    <MarketplacePurchaseGateModal
+      v-model:open="gateOpen"
+      :kind="checkoutRow?.kind ?? 'widget'"
+      :title="checkoutRow?.title ?? ''"
+      :seller="checkoutRow ? authorName(checkoutRow) : ''"
+      :price-usdc="checkoutRow?.priceUsdc ?? 0"
+      :intent="pendingTarget"
+      @continue="continueToCheckout"
+    />
+
+    <!-- Checkout: quote → pay → verify → install. -->
+    <MarketplaceCheckoutModal
+      v-model:open="checkoutOpen"
+      :asset-id="checkoutRow?.assetId ?? null"
+      :kind="checkoutRow?.kind ?? 'widget'"
+      :title="checkoutRow?.title ?? ''"
+      :seller="checkoutRow ? authorName(checkoutRow) : ''"
+      :price-usdc="checkoutRow?.priceUsdc ?? 0"
+      @purchased="onPurchased"
+    />
   </div>
 </template>
+
+<style scoped>
+/* Same fold language as the connections catalog facets: a quiet summary row that
+   opens into chips, so the category list doesn't own the first screen. */
+.marketplace-category-group {
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background-color: color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 24%, transparent);
+}
+
+.marketplace-category-group[open] {
+  border-color: color-mix(in oklch, var(--ui-border) 76%, transparent);
+  background-color: color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 40%, transparent);
+}
+
+.marketplace-category-summary {
+  display: flex;
+  min-height: 1.75rem;
+  cursor: pointer;
+  list-style: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.marketplace-category-summary::-webkit-details-marker {
+  display: none;
+}
+
+.marketplace-category-summary:hover {
+  color: var(--ui-text);
+}
+
+.marketplace-category-chevron {
+  transition: transform 0.16s ease;
+}
+
+.marketplace-category-group[open] .marketplace-category-chevron {
+  transform: rotate(180deg);
+}
+
+/* Rows size to the card: a square picture (aspect-square on the media band) plus
+   a short text block. Auto tracks keep the description from inheriting a tall
+   empty band when the pitch is only one or two lines. */
+.marketplace-grid {
+  grid-auto-rows: auto;
+  align-items: start;
+}
+
+/* The "new listings" pill drops in from the top of the scroller. */
+.fresh-enter-active,
+.fresh-leave-active {
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.fresh-enter-from,
+.fresh-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+/* Ghost cards breathe out of phase, which reads as loading rather than as three
+   broken cards. */
+.ghost {
+  animation: ghost-pulse 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.14s);
+}
+
+@keyframes ghost-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost {
+    animation: none;
+    opacity: 0.6;
+  }
+
+  .fresh-enter-active,
+  .fresh-leave-active {
+    transition: none;
+  }
+
+  .marketplace-category-chevron {
+    transition: none;
+  }
+}
+</style>

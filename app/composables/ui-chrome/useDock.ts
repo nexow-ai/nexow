@@ -22,7 +22,10 @@
 // drag in flight, an anchored popup or the customize menu.
 //
 // Persistence mirrors useToolbarPosition: useState + module guard +
-// localStorage (per-account preference — travels in the sync bundle).
+// localStorage. These are per-ACCOUNT preferences, not per-device ones: all five
+// keys are listed in SETTINGS_DOC_KEYS, so a write replicates through the
+// localStorage mirror seam and `reloadDockPrefs()` (below) re-reads them when
+// another device changes them.
 
 const POS_KEY = 'nexow-dock-pos'
 const ITEMS_KEY = 'nexow-dock-items'
@@ -77,10 +80,12 @@ const DEFAULT_WIDTH = 160
 // plus a tight 3px ring and the 1px border on each side — deliberately less
 // breathing room than the expanded pill's p-1.5, so the folded dock reads as a
 // logo button rather than a blob with something in it. The component pins the
-// puck at the matching `right-1`, and squares the box off with the same number,
-// so it is a true circle at every size. Known up front rather than measured, so
-// the anchored edge stays put on the very frame the pill folds — a
-// ResizeObserver correction lands a frame late and reads as a jump.
+// puck at the matching `right-[3px]`, and squares the box off with the same
+// number, so it is a true circle at every size. (Must stay 3px — `right-1` is
+// 4px and leaves the mark a pixel left of center inside the border-box.) Known
+// up front rather than measured, so the anchored edge stays put on the very
+// frame the pill folds — a ResizeObserver correction lands a frame late and
+// reads as a jump.
 const COLLAPSED_WIDTHS: Record<DockSize, number> = {
   xs: 36, sm: 44, md: 52, lg: 56, xl: 64
 }
@@ -301,14 +306,24 @@ export function useDock() {
     itemOverrides.value = next
   }
 
-  /** Right inset (px) for a popup anchored to the pill: its right edge tracks
-   *  the dock's, clamped fully on-screen given the popup's CSS width cap. */
+  /** Right inset (px) for a popup anchored to the pill. Prefers aligning the
+   *  popup's right edge with the dock's, then shifts it so the card stays fully
+   *  inside the viewport. Wide side panels can force the dock left — the popup
+   *  then slides right (over the panels; the shells sit above the panel stack)
+   *  rather than clipping past the left screen edge. `popupMaxW` is the CSS px
+   *  cap (not rem — rem≠16px would desync the clamp from the rendered width). */
   function popupRight(popupMaxW: number): number {
     const vw = viewportW.value
-    if (vw <= 0) return 20
-    const w = Math.min(popupMaxW, vw - 40) // mirrors w-[min(Xrem,calc(100vw-2.5rem))]
-    const raw = vw - dockRight.value
-    return Math.round(Math.min(Math.max(raw, EDGE_GAP), Math.max(EDGE_GAP, vw - w - EDGE_GAP)))
+    if (vw <= 0) return EDGE_GAP
+    const w = Math.min(popupMaxW, Math.max(0, vw - EDGE_GAP * 2))
+    if (w <= 0) return EDGE_GAP
+    // Preferred: right edges match. Clamp the resulting left so neither side
+    // leaves the viewport (EDGE_GAP breathing room on both ends).
+    const preferredLeft = dockRight.value - w
+    const minLeft = EDGE_GAP
+    const maxLeft = Math.max(minLeft, vw - w - EDGE_GAP)
+    const left = Math.min(Math.max(preferredLeft, minLeft), maxLeft)
+    return Math.round(vw - left - w)
   }
 
   return {

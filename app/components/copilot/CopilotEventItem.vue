@@ -12,7 +12,14 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { regenerate, isStreaming } = useCopilot()
+const { regenerate, isStreaming, send } = useCopilot()
+
+/** Answering a step's question is just the next user turn — one conversation, so
+ *  the model still has the widget it was building in context. */
+function answer(text: string) {
+  if (isStreaming.value) return
+  void send(text)
+}
 
 const nodeIcon = computed(() => {
   switch (props.event.type) {
@@ -76,8 +83,22 @@ const reasoningOpen = ref(true)
       <!-- Answer text -->
       <CopilotAnswer v-else-if="event.type === 'text'" :text="event.text" :active="active" />
 
-      <!-- Tool / connection / action step -->
-      <CopilotToolCard v-else-if="event.type === 'tool'" :event="event" />
+      <!-- Tool / connection / action step. A step that came back with a QUESTION
+           puts its answers under the card, not inside it: the one moment the
+           Copilot is waiting on the user must not be hidden behind a disclosure
+           triangle. Picking one sends it as the next turn. -->
+      <template v-else-if="event.type === 'tool'">
+        <CopilotToolCard :event="event" />
+        <CommonChoiceOptions
+          v-if="event.ask?.options?.length"
+          class="mt-1.5"
+          :options="event.ask.options"
+          :selected="event.ask.selected"
+          :label="event.ask.selected ? t('copilot.chose') : t('copilot.answer')"
+          :disabled="isStreaming"
+          @select="answer"
+        />
+      </template>
 
       <!-- Web search -->
       <div v-else-if="event.type === 'search'" class="overflow-hidden rounded-md border border-default bg-elevated/40 text-xs">

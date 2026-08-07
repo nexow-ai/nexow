@@ -81,6 +81,12 @@ interface KalshiOhlc {
   high?: number | null
   low?: number | null
   close?: number | null
+  // 2026 payload: the integer-cent fields were replaced by dollar STRINGS
+  // ("0.4400"); the mapper reads either shape and normalizes to cents.
+  open_dollars?: string | null
+  high_dollars?: string | null
+  low_dollars?: string | null
+  close_dollars?: string | null
 }
 interface KalshiCandle {
   end_period_ts?: number
@@ -88,23 +94,35 @@ interface KalshiCandle {
   yes_bid?: KalshiOhlc | null
   yes_ask?: KalshiOhlc | null
   volume?: number | null
+  /** 2026 payload: floating-point contract volume as a string ("14455.58"). */
+  volume_fp?: string | number | null
 }
 
 type OhlcField = 'open' | 'high' | 'low' | 'close'
 
+/** One OHLC value from a Kalshi sub-object in CENTS, whichever era the payload
+ *  is from: the 2026 API serves dollar strings under `*_dollars` (×100 here) and
+ *  no longer sends the legacy integer-cent fields, which older payloads carry. */
+function ohlcCents(o: KalshiOhlc | null | undefined, field: OhlcField): number | undefined {
+  const dollars = num(o?.[`${field}_dollars`])
+  if (dollars !== undefined) return dollars * 100
+  return num(o?.[field])
+}
+
 /** Resolve one OHLC field for a candle: the traded price if present, else the
  *  yes bid/ask midpoint (or whichever side exists). Undefined when nothing quotes. */
 function candleField(c: KalshiCandle, field: OhlcField): number | undefined {
-  const traded = num(c.price?.[field])
+  const traded = ohlcCents(c.price, field)
   if (traded !== undefined) return traded
-  const bid = num(c.yes_bid?.[field])
-  const ask = num(c.yes_ask?.[field])
+  const bid = ohlcCents(c.yes_bid, field)
+  const ask = ohlcCents(c.yes_ask, field)
   if (bid !== undefined && ask !== undefined) return (bid + ask) / 2
   return bid ?? ask
 }
 
 /** Map Kalshi candlesticks (cents) to normalized candles, dropping any period with
- *  no price AND no quote on either side. `end_period_ts` is unix seconds. */
+ *  no price AND no quote on either side. `end_period_ts` is unix seconds. Volume
+ *  prefers the 2026 `volume_fp` string over the legacy integer `volume`. */
 export function mapKalshiCandles(rows: KalshiCandle[] | undefined): Candle[] {
   return (rows ?? [])
     .map((c) =>
@@ -114,7 +132,7 @@ export function mapKalshiCandles(rows: KalshiCandle[] | undefined): Candle[] {
         high: candleField(c, 'high'),
         low: candleField(c, 'low'),
         close: candleField(c, 'close'),
-        volume: c.volume
+        volume: num(c.volume_fp) ?? c.volume
       })
     )
     .filter((c): c is Candle => c !== null)

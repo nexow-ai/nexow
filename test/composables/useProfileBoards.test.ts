@@ -11,7 +11,10 @@ import type { ProfileBoard, ProfileBoardItem } from '~/types/boards'
 import type { LibraryEntry } from '~/widgets/db'
 
 const { authMock, openAuthMock, state } = vi.hoisted(() => ({
-  authMock: { userId: { value: 'uid-1' as string | null } },
+  authMock: {
+    userId: { value: 'uid-1' as string | null },
+    isAuthenticated: { value: true }
+  },
   openAuthMock: vi.fn(),
   state: {
     selectByTable: {} as Record<string, unknown[]>,
@@ -27,6 +30,7 @@ const { authMock, openAuthMock, state } = vi.hoisted(() => ({
 
 function reset() {
   authMock.userId.value = 'uid-1'
+  authMock.isAuthenticated.value = true
   state.selectByTable = {}
   state.selectError = null
   state.writeError = null
@@ -120,6 +124,7 @@ function boardRow(id: string, over: Partial<ProfileBoard> = {}): ProfileBoard {
     visibility: 'public',
     position: 0,
     cover_url: null,
+    is_featured: false,
     created_at: '2026-07-01T00:00:00Z',
     updated_at: '2026-07-01T00:00:00Z',
     ...over
@@ -135,6 +140,7 @@ function widgetItem(id: string, boardId: string): ProfileBoardItem {
     url: null,
     storage_path: null,
     artifact: { kind: 'widget', title: 'w', versions: [], activeVersionId: null },
+    meta: null,
     post_id: null,
     position: 0,
     span_x: 1,
@@ -210,6 +216,49 @@ describe('useProfileBoards', () => {
     expect(state.writes.filter((w) => w.op === 'insert')).toHaveLength(1)
   })
 
+  it('addLinkItem stores the url with its preview snapshot and dedupes per board', async () => {
+    const store = useProfileBoards()
+    const meta = { provider: 'tiktok', title: 'A dance', thumbnailUrl: 'https://cdn.test/t.jpg' }
+    const { item, error } = await store.addLinkItem('b1', ' https://www.tiktok.com/@a/video/1 ', meta)
+    expect(error).toBeUndefined()
+    const insert = state.writes.find((w) => w.table === 'profile_board_items')!
+    expect(insert.values).toMatchObject({
+      kind: 'link',
+      url: 'https://www.tiktok.com/@a/video/1',
+      meta,
+      position: 0
+    })
+    // Parsed back onto the item so the board renders it without a reload.
+    expect(item?.meta?.provider).toBe('tiktok')
+    expect(store.itemsFor('b1')).toHaveLength(1)
+
+    const again = await store.addLinkItem('b1', 'https://www.tiktok.com/@a/video/1', meta)
+    expect(again.error).toBe('alreadySaved')
+    expect(state.writes.filter((w) => w.op === 'insert')).toHaveLength(1)
+  })
+
+  it('addLinkItem refuses anything that is not an https url', async () => {
+    const store = useProfileBoards()
+    expect((await store.addLinkItem('b1', 'javascript:alert(1)')).error).toBe('invalidUrl')
+    expect((await store.addLinkItem('b1', 'http://insecure.test/x')).error).toBe('invalidUrl')
+    expect((await store.addLinkItem('b1', '')).error).toBe('invalidUrl')
+    expect(state.writes).toHaveLength(0)
+  })
+
+  it('addLinkItem loads the target board first so positions do not collide', async () => {
+    // The share route saves into boards it never opened: without the load, every
+    // link would land at position 0 and the dedupe check would see nothing.
+    state.selectByTable.profile_board_items = [
+      { ...widgetItem('i1', 'b9'), artifact: null, kind: 'link', url: 'https://youtu.be/a' }
+    ]
+    const store = useProfileBoards()
+    const { error } = await store.addLinkItem('b9', 'https://youtu.be/b')
+    expect(error).toBeUndefined()
+    expect(state.writes.find((w) => w.table === 'profile_board_items')!.values).toMatchObject({ position: 1 })
+
+    expect((await store.addLinkItem('b9', 'https://youtu.be/a')).error).toBe('alreadySaved')
+  })
+
   it('addMediaItem uploads into the boards folder and records url + path', async () => {
     const store = useProfileBoards()
     const file = new File(['x'], 'pic.png', { type: 'image/png' })
@@ -261,8 +310,26 @@ describe('useProfileBoards', () => {
     expect(store.boards.value).toHaveLength(0)
   })
 
+  it('setFeatured clears siblings then marks the board and forces public', async () => {
+    const store = useProfileBoards()
+    const a = boardRow('a', { is_featured: true })
+    const b = boardRow('b', { visibility: 'private', is_featured: false })
+    store.boards.value = [a, b]
+    const { error } = await store.setFeatured(b, true)
+    expect(error).toBeUndefined()
+    expect(state.writes.filter((w) => w.op === 'update')).toEqual([
+      { table: 'profile_boards', op: 'update', values: { visibility: 'public' } },
+      { table: 'profile_boards', op: 'update', values: { is_featured: false } },
+      { table: 'profile_boards', op: 'update', values: { is_featured: true } }
+    ])
+    expect(b.visibility).toBe('public')
+    expect(a.is_featured).toBe(false)
+    expect(b.is_featured).toBe(true)
+  })
+
   it('gates every write on auth and opens the signup modal', async () => {
     authMock.userId.value = null
+    authMock.isAuthenticated.value = false
     const store = useProfileBoards()
     expect((await store.createBoard('x')).error).toBe('notSignedIn')
     expect((await store.pinPost('b1', 'p1')).error).toBe('notSignedIn')

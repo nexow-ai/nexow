@@ -7,6 +7,13 @@
 import { describe, it, expect } from 'vitest'
 import { mapDiscordMessages } from '~/connections/providers/discord'
 
+/** The first two mapped rows. Destructuring an array yields `T | undefined` under
+ *  noUncheckedIndexedAccess; every fixture below is fixed-size and always produces
+ *  the rows these tests name, so assert once here instead of at each use. */
+function twoOf<T>(rows: T[]): [T, T] {
+  return [rows[0]!, rows[1]!]
+}
+
 const messages = [
   {
     id: '2',
@@ -35,25 +42,25 @@ describe('mapDiscordMessages', () => {
   })
 
   it('prefers global_name as author and uses username as handle', () => {
-    const [first, second] = mapDiscordMessages(messages)
+    const [first, second] = twoOf(mapDiscordMessages(messages))
     expect(first).toMatchObject({ author: 'Ada Lovelace', handle: 'ada' })
     // no global_name → fall back to the username as the author
     expect(second).toMatchObject({ author: 'grace', handle: 'grace' })
   })
 
   it('parses the ISO timestamp to exact unix seconds', () => {
-    const [first] = mapDiscordMessages(messages)
+    const [first] = twoOf(mapDiscordMessages(messages))
     expect(first.createdAt).toBe(1710057600) // 2024-03-10T08:00:00.000Z
   })
 
   it('sums reactions into metrics.likes and omits metrics when there are none', () => {
-    const [first, second] = mapDiscordMessages(messages)
+    const [first, second] = twoOf(mapDiscordMessages(messages))
     expect(first.metrics).toEqual({ likes: 7 })
     expect(second.metrics).toBeUndefined()
   })
 
   it('pulls attachment urls into media and leaves url undefined', () => {
-    const [first, second] = mapDiscordMessages(messages)
+    const [first, second] = twoOf(mapDiscordMessages(messages))
     expect(first.media).toEqual(['https://cdn.discord/a.png', 'https://cdn.discord/b.png'])
     expect(first.url).toBeUndefined()
     // no attachments → media omitted entirely

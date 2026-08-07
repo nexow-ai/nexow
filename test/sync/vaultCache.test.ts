@@ -26,11 +26,15 @@ import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheGet, __resetDocCache } from '~/sync/cache'
 import { __resetOutbox } from '~/sync/outbox'
 const notifySpy = vi.hoisted(() => vi.fn())
-vi.mock('~/utils/notify', () => ({ notify: (...a: unknown[]) => notifySpy(...a) }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: (...a: unknown[]) => notifySpy(...a)
+}))
 
 import {
   hydrateVaultCache,
   refreshVaultCache,
+  syncVaultNow,
   vaultCachePeek,
   vaultCacheSet,
   vaultCacheDelete,
@@ -40,6 +44,12 @@ import {
   resetVaultSecretsCache,
   __resetVaultCache
 } from '~/sync/vaultCache'
+import {
+  createWrappedActiveKey,
+  lockVault,
+  __resetDeviceVaultForTests
+} from '~/utils/security/deviceVault'
+import { attemptUnlock } from '~/utils/security/appLock'
 
 const UID = 'user-1'
 
@@ -96,6 +106,9 @@ beforeEach(() => {
   __resetVaultCache()
   __resetDocCache()
   __resetOutbox()
+  // Also releases the App Lock gate: `lockedNow` is module state, so a test that
+  // locks would otherwise leave every later test in this file refusing to fetch.
+  __resetDeviceVaultForTests(1000)
   setStorageMode('cloud')
   // enqueueDoc needs a uid; syncClient stays inert so nothing ever flushes.
   setSyncSession(null as unknown as SupabaseClient, ref({ id: UID }) as never)
@@ -343,5 +356,85 @@ describe('key-mismatch diagnosis', () => {
     // which is the safer call: a row we can't read and can't attribute is far more
     // often another deployment's than genuine corruption.
     expect(vaultKeyDiagnosis().mismatch).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// App Lock: the cache must stay empty for as long as the glass is up.
+//
+// lockNow() drops this cache, but dropping it is only half a lock — the cache refills
+// itself. syncVaultNow() is wired to two REALTIME appliers (a remote 'connection' doc
+// and the vault-rev marker), so any change on another device used to hand a locked tab
+// its plaintext straight back, and openCloudConnection would serve live credentials
+// from behind the glass. The refusal lives in the vault CLIENT so no caller can miss it.
+// ---------------------------------------------------------------------------------
+
+describe('App Lock and the cloud vault cache', () => {
+  it('a realtime refresh cannot refill the cache a lock just cleared', async () => {
+    serverSecrets = { anthropic: 'sk-ant-secret', 'connection:oanda-1': '{"apiKey":"k1"}' }
+    await hydrateVaultCache()
+    expect(vaultCachePeek('anthropic')).toBe('sk-ant-secret')
+
+    await createWrappedActiveKey('1234')
+    await lockVault()
+    resetVaultSecretsCache()
+    expect(vaultCachePeek('anthropic')).toBeUndefined()
+
+    // What the appliers call. It must not reach the network at all: the session
+    // cookie is still valid, so the server would happily answer.
+    const before = listCalls
+    await syncVaultNow()
+    expect(listCalls).toBe(before)
+    expect(vaultCachePeek('anthropic')).toBeUndefined()
+    expect(vaultCachePeek('connection:oanda-1')).toBeUndefined()
+    expect(vaultCacheHydrated()).toBe(false)
+  })
+
+  it('hydration throws rather than passing off a locked vault as an empty one', async () => {
+    serverSecrets = { anthropic: 'sk-ant-secret' }
+    await createWrappedActiveKey('1234')
+    await lockVault()
+
+    // Callers that hand plaintext out (exports, the privacy-mode move) must abort.
+    // Resolving with nothing would let a backup file be written with no secrets in it.
+    await expect(hydrateVaultCache()).rejects.toThrow(/locked/i)
+    expect(listCalls).toBe(0)
+  })
+
+  it('skips quietly instead of arming the retry backoff', async () => {
+    await createWrappedActiveKey('1234')
+    await lockVault()
+    resetVaultSecretsCache()
+
+    // syncVaultNow swallows failures and schedules a retry — if it treated the
+    // refusal as a failure, a locked tab would poll the vault forever.
+    await syncVaultNow()
+    await syncVaultNow()
+    expect(listCalls).toBe(0)
+  })
+
+  it('fills again once the PIN is entered', async () => {
+    serverSecrets = { anthropic: 'sk-ant-secret' }
+    await createWrappedActiveKey('1234')
+    await lockVault()
+    resetVaultSecretsCache()
+    await syncVaultNow()
+    expect(vaultCachePeek('anthropic')).toBeUndefined()
+
+    expect((await attemptUnlock('1234')).ok).toBe(true)
+    await syncVaultNow()
+    expect(vaultCachePeek('anthropic')).toBe('sk-ant-secret')
+  })
+
+  it('a wrong PIN keeps the vault shut', async () => {
+    serverSecrets = { anthropic: 'sk-ant-secret' }
+    await createWrappedActiveKey('1234')
+    await lockVault()
+    resetVaultSecretsCache()
+
+    expect((await attemptUnlock('9999')).ok).toBe(false)
+    await syncVaultNow()
+    expect(vaultCachePeek('anthropic')).toBeUndefined()
+    expect(listCalls).toBe(0)
   })
 })

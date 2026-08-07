@@ -16,8 +16,9 @@ const STATIC_I18N_CALL_RE =
   /(?:\$t|\bt)\(\s*(['"`])([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+)\1/g
 
 const EXTRA_ROOT_KEYS_BY_NAMESPACE: Record<string, string[]> = {
-  // The screenshot menu is still stored in header.json and loaded with it.
-  header: ['screenshot']
+  // The screenshot menu is still stored in header.json and loaded with it, as is
+  // the capture tool it grew into (the recorder's popover, HUD and review).
+  header: ['screenshot', 'capture']
 }
 
 const GLOBAL_CONTEXT_MENU_I18N_FILES = [
@@ -95,7 +96,7 @@ function staticI18nKeys(): Map<string, string[]> {
     const source = readFileSync(path, 'utf-8')
 
     for (const match of source.matchAll(STATIC_I18N_CALL_RE)) {
-      const key = match[2]
+      const key = match[2]!
       const file = relative(process.cwd(), path)
       refs.set(key, [...(refs.get(key) ?? []), file])
     }
@@ -110,7 +111,7 @@ describe('i18n locale parity', () => {
     codes.map((code) => [code, mergeLocale(code) as Json])
   )
   const keysByCode = Object.fromEntries(
-    codes.map((code) => [code, leafKeys(messagesByCode[code]).sort()])
+    codes.map((code) => [code, leafKeys(messagesByCode[code]!).sort()])
   )
 
   it('keeps every locale file declared in the manifest', () => {
@@ -161,8 +162,7 @@ describe('i18n locale parity', () => {
     const enKeys = keysByCode.en ?? []
 
     for (const code of codes.filter((locale) => locale !== 'en')) {
-      const localeKeys = keysByCode[code]
-
+      const localeKeys = keysByCode[code]!
       expect(
         enKeys.filter((key) => !localeKeys.includes(key)),
         `${code} is missing keys from en`
@@ -179,7 +179,7 @@ describe('i18n locale parity', () => {
     const refsByKey = staticI18nKeys()
 
     for (const code of codes) {
-      const messages = messagesByCode[code]
+      const messages = messagesByCode[code]!
       const missing = [...refsByKey.entries()]
         .filter(([key]) => !hasKey(messages, key))
         .map(([key, refs]) => `${key} <- ${refs[0]}`)

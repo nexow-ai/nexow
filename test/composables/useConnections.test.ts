@@ -20,7 +20,7 @@ vi.mock('~/connections/connectionDocs', () => ({
 }))
 
 import { useConnections } from '~/composables/connections/useConnections'
-import { saveConnection, deleteConnectionById } from '~/connections/connectionDb'
+import { listConnections, saveConnection, deleteConnectionById } from '~/connections/connectionDb'
 
 describe('useConnections', () => {
   beforeEach(() => {
@@ -165,5 +165,62 @@ describe('useConnections', () => {
     // Key-required venues stay disconnected until an account is stored.
     expect(isVenueConnected('oanda')).toBe(false)
     expect(isVenueConnected('postgres')).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------------
+// App Lock: the store is the last place decrypted credentials live once the vault
+// caches are emptied, and reloadFromStorage() cannot clear it in either mode —
+// privacy-mode listings park on the unlock gate, cloud-mode listings take doLoad's
+// `degraded` branch and carry the previous credentials straight back over. So the
+// lock rewrites the store directly, synchronously, with no listing involved.
+// ---------------------------------------------------------------------------------
+
+describe('stripCredentialsForLock', () => {
+  // Sibling describe: the file's other beforeEach belongs to describe('useConnections')
+  // and does not run here, so reset the shared (useState) store explicitly.
+  beforeEach(() => {
+    useConnections().connections.value = {}
+    vi.clearAllMocks()
+    vi.stubGlobal('$fetch', vi.fn(async () => ({})))
+  })
+
+  it('empties credentials and flags them unavailable, keeping connections listed', async () => {
+    const { addConnection, stripCredentialsForLock, connections } = useConnections()
+    const a = await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' }, label: 'A' })
+    const b = await addConnection('binance', { credentials: { apiKey: 'k2', secret: 's2' }, label: 'B' })
+
+    stripCredentialsForLock()
+
+    // Still listed: a locked app should show what you connected, just not use it —
+    // the same state a cloud listing degrades to when the vault is unreachable.
+    expect(Object.keys(connections.value)).toHaveLength(2)
+    for (const id of [a.id, b.id]) {
+      expect(connections.value[id]!.credentials).toEqual({})
+      expect(connections.value[id]!.credentialsUnavailable).toBe(true)
+      expect(connections.value[id]!.label).toBeTruthy()
+    }
+  })
+
+  it('does not read storage — a locked listing would hang or hand the keys back', async () => {
+    const { addConnection, stripCredentialsForLock } = useConnections()
+    await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' } })
+    vi.mocked(listConnections).mockClear()
+
+    stripCredentialsForLock()
+
+    expect(listConnections).not.toHaveBeenCalled()
+  })
+
+  it('leaves nothing for a later degraded reload to carry over', async () => {
+    const { addConnection, stripCredentialsForLock, connections } = useConnections()
+    const c = await addConnection('binance', { credentials: { apiKey: 'k1', secret: 's1' } })
+
+    stripCredentialsForLock()
+
+    // doLoad's anti-flap rule re-adopts `connections.value[id].credentials` when a
+    // listing comes back degraded. Stripping to {} is what makes that a no-op
+    // instead of a way back in.
+    expect(Object.keys(connections.value[c.id]!.credentials)).toHaveLength(0)
   })
 })

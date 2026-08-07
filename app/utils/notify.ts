@@ -19,6 +19,22 @@ export interface AppNotice {
   level: NotifyLevel
   title: string
   description?: string
+  /**
+   * What this notice is ABOUT — 'achievement' | 'promo' | 'tip' | 'alert' | 'error' |
+   * 'system'. Recorded into the account's durable notice history (Account → Notices),
+   * where it is what makes the log chartable. Omit and it is inferred from the level;
+   * set it when the notice is a milestone or an offer rather than plain chrome.
+   * Typed as the string union in ~/account/noticeEvent — kept structural here so this
+   * module stays the dependency-free bottom of the stack.
+   */
+  kind?: 'achievement' | 'promo' | 'tip' | 'alert' | 'error' | 'system'
+  /** Which subsystem is speaking ('credits', 'sync', 'marketplace', …). Defaults to 'app'. */
+  source?: string
+  /** Small structured payload kept with the history row for drill-down. Scalars only. */
+  meta?: Record<string, string | number | boolean>
+  /** Set false for pure UI chatter that isn't account history (a copied-to-clipboard
+   *  confirmation). Everything else is recorded. */
+  record?: boolean
   /** How long to show it, in ms. `0` keeps it up until dismissed. Omit for the toaster's
    *  default. A routine success should be brief; something the user must ACT on should not
    *  vanish before they've read it. */
@@ -40,6 +56,12 @@ const THROTTLE_MS = 8000
 /** Wire the UI toaster (called once from a client plugin). */
 export function registerNotifySink(sink: Sink): void {
   _sink = sink
+}
+
+/** Drop the identical-title throttle. Tests call this so a prior case's notice
+ *  cannot swallow the next case's for 8s; production never needs it. */
+export function clearNotifyThrottle(): void {
+  _lastShown.clear()
 }
 
 /** Surface a notice: always logs; routes to the UI when a sink is registered. */

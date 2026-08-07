@@ -6,7 +6,7 @@
 const props = withDefaults(defineProps<{
   icon: string
   variant?: 'locked' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'rare' | 'legend'
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'xl'
 }>(), {
   variant: 'locked',
   size: 'md'
@@ -15,7 +15,8 @@ const props = withDefaults(defineProps<{
 const SIZE_CLASSES = {
   sm: ['size-7', 'size-3.5'],
   md: ['size-11', 'size-5'],
-  lg: ['size-14', 'size-6']
+  lg: ['size-14', 'size-6'],
+  xl: ['size-20', 'size-9']
 } as const
 
 const boxClass = computed(() => SIZE_CLASSES[props.size][0])
@@ -37,6 +38,19 @@ const iconClass = computed(() => SIZE_CLASSES[props.size][1])
   clip-path: polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
   background: color-mix(in oklch, var(--ui-bg-elevated) 85%, transparent);
   color: var(--ui-text-dimmed);
+  transition: filter 0.2s ease;
+}
+
+@media (hover: hover) {
+  button:hover > .hex,
+  .group:hover .hex {
+    filter: brightness(1.06);
+  }
+
+  button:active > .hex,
+  .group:active .hex {
+    filter: brightness(0.96);
+  }
 }
 
 .hex--bronze {

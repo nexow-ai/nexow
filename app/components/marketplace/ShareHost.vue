@@ -1,0 +1,103 @@
+<script setup lang="ts">
+// The single mounted share dialog for everything that isn't a library panel —
+// a widget on the canvas, a screen tab, a workspace square. Mounted once beside
+// the panels; every one of those surfaces just calls useShareHost().share*().
+//
+// It owns the publish round trip and the provenance stamp so the callers stay
+// one-liners, and so the toast, the error copy and the lineage bookkeeping are
+// identical no matter which surface started the share.
+import { notify } from '~/utils/notify'
+import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+
+const { t } = useI18n({ useScope: 'global' })
+const host = useShareHost()
+const { request, open } = host
+const { publish, publishing, originFromPublish } = useAssetPublish()
+const { savedWallet, username } = useShareDialog()
+const { openAuth } = useAuthModal()
+
+async function onPublish(meta: ShareMeta) {
+  const current = request.value
+  if (!current) return
+  const { payload, connectors } = current.build(meta.scope)
+
+  const { result, error } = await publish({
+    kind: current.kind,
+    payload,
+    description: meta.description,
+    category: meta.category,
+    subcategory: meta.subcategory,
+    tags: meta.tags,
+    connectors,
+    parentAssetId: current.origin?.assetId ?? null,
+    sourcePostId: current.origin?.sourcePostId ?? null,
+    body: meta.body,
+    listInMarketplace: meta.listInMarketplace,
+    shareToFeed: meta.shareToFeed,
+    feedVisibility: meta.feedVisibility,
+    priceUsdc: meta.priceUsdc,
+    sellerWallet: meta.sellerWallet,
+    media: meta.media,
+    royaltyBps: meta.royaltyBps,
+    // Only when the author ticked it AND the widget has a lineage to key it on:
+    // a feed keyed on nothing could never be resolved by an installed copy.
+    ...(meta.dataFeed && current.dataFeedLineageId
+      ? {
+          dataFeed: {
+            lineageId: current.dataFeedLineageId,
+            audience: meta.dataFeed.audience,
+            ttlSeconds: meta.dataFeed.ttlSeconds,
+            endpoints: meta.dataFeed.endpoints
+          }
+        }
+      : {})
+  })
+
+  if (error || !result) {
+    if (error === 'notSignedIn') openAuth('email')
+    else {
+      notify({
+        level: 'error',
+        title: t(`marketplace.publish.error.${error ?? 'failed'}`, t('marketplace.publish.failed'))
+      })
+    }
+    return
+  }
+
+  await current.stamp?.(
+    originFromPublish(current.kind, result, username.value, current.origin ?? undefined),
+    meta
+  )
+
+  notify({
+    level: 'success',
+    title: t('marketplace.publish.published', { version: result.version }),
+    ...(current.createdNote ? { description: current.createdNote } : {})
+  })
+  host.close()
+}
+</script>
+
+<template>
+  <MarketplaceShareAssetModal
+    v-if="request"
+    :open="open"
+    :kind="request.kind"
+    :title="request.title"
+    :widget-count="request.widgetCount"
+    :screen-count="request.screenCount"
+    :summary="request.summary"
+    :description="request.description"
+    :category="request.category"
+    :tags="request.tags"
+    :origin="request.origin ?? null"
+    :origin-is-mine="host.originIsMine(request.origin)"
+    :saved-wallet="savedWallet"
+    :publishing="publishing"
+    :version-count="request.versionCount ?? 0"
+    :chat-count="request.chatCount ?? 0"
+    :data-feed-endpoints="request.dataFeedEndpoints ?? []"
+    @update:open="(v: boolean) => { if (!v) host.close() }"
+    @publish="onPublish"
+  />
+</template>

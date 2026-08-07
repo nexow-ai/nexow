@@ -6,6 +6,8 @@
 //   - Profile pages (/<username>, in-app profile tab): variant="card", absolute
 //     time, owner controls (pin/delete) behind `editable`.
 //   - Post permalink /p/<id>: variant="card", read-only (no `interactive`).
+//   - Explore / inbox asset modal: variant="focus" — chrome stays compact and
+//     the widget/media block fills a square stage (same idea as Explore tiles).
 // Self-edit (1-hour window) follows the signed-in viewer, likes/reactions/
 // comments come from the injected interactions store, and widget artifacts
 // carry library/canvas imports with a jump back to the dashboard.
@@ -20,9 +22,14 @@ import { useWidgetConnectionRows, type VenueRow } from '~/composables/widgets/us
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 import { useConnections } from '~/composables/connections/useConnections'
 import { publicPostPath, publicPostUrl } from '~/utils/community/postUrl'
+import { parsePostLinkArtifact } from '~/utils/community/postLink'
+import { originFromFeedPost, type AssetOrigin } from '~/marketplace/assetTypes'
+import { formatUsdc } from '~/marketplace/usdc'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const props = withDefaults(defineProps<{
   post: PostCardPost
@@ -33,8 +40,13 @@ const props = withDefaults(defineProps<{
   authorAccentColor?: string | null
   /** Author's profile-theme snapshot (untrusted jsonb) — themes this card only. */
   authorProfileTheme?: unknown
-  /** card = standalone rounded card (profile surfaces); row = feed row. */
-  variant?: 'card' | 'row'
+  /**
+   * card = standalone rounded card (profile surfaces);
+   * row = feed row;
+   * focus = asset-first modal layout — chrome stays compact, widget/media fills
+   * a square stage so Explore/inbox popups match the tile (no hollow min-height).
+   */
+  variant?: 'card' | 'row' | 'focus'
   timeFormat?: 'absolute' | 'relative'
   /** Show likes/comments/reactions (needs the injected interactions store). */
   interactive?: boolean
@@ -63,6 +75,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const route = useRoute()
 const auth = useAuth()
 const { openCommunityProfile } = useCommunity()
@@ -71,6 +84,8 @@ const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
 const editing = ref(false)
 const showComments = ref(false)
+/** Focus modal live stage — same expand/collapse as MarketplaceAssetPage. */
+const previewExpanded = ref(true)
 
 const showInteractions = computed(() => props.interactive && !!interactions)
 const draft = ref('')
@@ -80,12 +95,33 @@ const isSelf = computed(() => !!auth.userId.value && auth.userId.value === props
 const isPinned = computed(() => !!props.post.pinned_at)
 const wasEdited = computed(() => !!props.post.updated_at && props.post.updated_at !== props.post.created_at)
 
+// Per-post audience. Older snapshots may lack the column → treated as public.
+const postVisibility = computed(() => asPostVisibility(props.post.visibility))
+
+async function changeVisibility(tier: PostVisibility) {
+  if (tier === postVisibility.value) return
+  const { error } = await supabase
+    .from('profile_posts')
+    .update({ visibility: tier })
+    .eq('id', props.post.id)
+  if (error) {
+    notify({ level: 'error', title: t('community.visibility.changeFailed') })
+    return
+  }
+  // Same in-place mutation pattern as the reaction bar's like_count.
+  props.post.visibility = tier
+  notify({ level: 'success', title: t('community.visibility.changed', { tier: t(`community.visibility.${tier}`) }) })
+}
+
 // Widget posts carry a (sanitized) artifact: live preview + import buttons.
 // Import bumps the install counter and re-resolves the sanitized payload
 // server-side; off-dashboard surfaces get a toast action to jump to the canvas.
 const supabase = useSupabaseClient<Database>()
 const { deployWidgetArtifact } = useDashboards()
 const widgetArtifact = computed(() => props.post.kind === 'widget' ? parseWidgetArtifact(props.post.artifact) : null)
+// Link posts: the artifact is a preview snapshot of a shared URL (unfurled once
+// at compose time). The card opens the original in a new tab — out of the app.
+const linkArtifact = computed(() => props.post.kind === 'link' ? parsePostLinkArtifact(props.post.artifact) : null)
 // Screens and workspaces are the marketplace's larger units; their attachment card
 // owns its own preview + install actions (MarketplaceAssetPostAttachment).
 const assetPostKind = computed<'screen' | 'workspace' | null>(() =>
@@ -178,23 +214,132 @@ async function importArtifact(): Promise<WidgetArtifact | null> {
 // asset version they announce. Installing through it is what stamps the local copy
 // with its provenance, so editing and resharing continues the chain instead of
 // forking a new one. Legacy posts have no asset and keep the original import path.
-const { installFromMarketplace } = useAssetInstall()
+const { installOrPrice } = useAssetInstall()
 const widgetAssetId = computed<string | null>(() => {
   const id = (props.post.artifact as { assetId?: unknown } | null)?.assetId
   return typeof id === 'string' && id ? id : null
 })
+
+// ---- Paid listings in the feed ------------------------------------------------
+//
+// A priced listing gets a post like any other, so it can be liked, commented on and
+// reacted to — that is the whole point of 0103. What it does NOT get is its product:
+// the post carries the server's locked preview (0104), so there is no code here to
+// run and no code here to import. The card advertises, and the paywall is where it
+// has always been, on the install RPC.
+//
+// `locked` is the server's word, echoed. Entitlement can also land LIVE while the
+// card is on screen (another tab settles a purchase), which is what the entitlement
+// stream is for.
+const entitlements = useEntitlements()
+const listingStamps = computed(() => {
+  const artifact = props.post.artifact as
+    | { locked?: unknown; priceUsdc?: unknown; rootId?: unknown }
+    | null
+  return {
+    locked: artifact?.locked === true,
+    priceUsdc: typeof artifact?.priceUsdc === 'number' ? artifact.priceUsdc : 0,
+    rootId: typeof artifact?.rootId === 'string' ? artifact.rootId : null
+  }
+})
+
+/** Bought since this card rendered — the stamps are a snapshot of publish time. */
+const unlockedHere = ref(false)
+watch(entitlements.rev, () => {
+  if (listingStamps.value.rootId && entitlements.owns(listingStamps.value.rootId)) {
+    unlockedHere.value = true
+  }
+})
+
+const priced = computed(() => listingStamps.value.priceUsdc > 0)
+const locked = computed(() => listingStamps.value.locked && !unlockedHere.value)
+
+onMounted(() => entitlements.bind())
+
+const gateOpen = ref(false)
+const checkoutOpen = ref(false)
+const pendingTarget = ref<'canvas' | 'library'>('library')
+
+function openPurchaseGate(target: 'canvas' | 'library' = 'library') {
+  if (!auth.userId.value) {
+    notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
+    return
+  }
+  pendingTarget.value = target
+  gateOpen.value = true
+}
+
+function continueToCheckout() {
+  gateOpen.value = false
+  checkoutOpen.value = true
+}
+
+/** Settled: land it where they asked. The card may still show the locked preview
+ *  until refresh, so the toast says what happened. */
+async function onPurchased(assetId: string) {
+  unlockedHere.value = true
+  if (listingStamps.value.rootId) entitlements.markPaid(listingStamps.value.rootId)
+  const target = pendingTarget.value
+  try {
+    const { kind } = await installOrPrice(assetId, target)
+    if (!kind) throw new Error('unavailable')
+    props.post.install_count = installCount.value + 1
+    if (target === 'library') added.value = true
+    notifyInstalled(
+      target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
+    )
+  } catch {
+    notify({
+      level: 'error',
+      title: target === 'canvas' ? t('community.artifact.deployFailed') : t('community.artifact.addFailed')
+    })
+  }
+}
+
+// Self-delete from surfaces without an owner toolbar (post modal, permalink,
+// community feed). Same row-then-storage order as useProfileFeed.deletePost;
+// realtime DELETE purges the loaded feeds, the emit lets the host surface close.
+const selfDeleteOpen = ref(false)
+async function confirmSelfDelete() {
+  const paths = props.post.media
+    .map((item) => item.storage_path)
+    .filter((path): path is string => !!path)
+  const { error } = await supabase.from('profile_posts').delete().eq('id', props.post.id)
+  if (error) {
+    notify({ level: 'error', title: t('community.post.deleteFailed') })
+    return
+  }
+  if (paths.length) void supabase.storage.from('profile-posts').remove(paths)
+  notify({ level: 'success', title: t('community.post.deleted') })
+  emit('delete')
+}
+
+/** Provenance for a copy imported from THIS post (the no-asset feed path): the post
+ *  author, verified server-side again at publish time via sourcePostId. Importing
+ *  your own post stays unstamped — provenance to yourself is noise. */
+function feedOrigin(): AssetOrigin | undefined {
+  if (auth.userId.value && auth.userId.value === props.post.profile_id) return undefined
+  return originFromFeedPost(props.post, props.authorUsername, Date.now())
+}
 
 async function addToLibrary() {
   if (!widgetArtifact.value || added.value || adding.value) return
   adding.value = true
   try {
     if (widgetAssetId.value) {
-      if (!(await installFromMarketplace(widgetAssetId.value, 'library'))) throw new Error('unavailable')
+      // A price the card didn't know about (the author repriced while this was on
+      // screen) comes back as the checkout, not as a failure.
+      const { kind, payment } = await installOrPrice(widgetAssetId.value, 'library')
+      if (payment) {
+        openPurchaseGate('library')
+        return
+      }
+      if (!kind) throw new Error('unavailable')
       props.post.install_count = installCount.value + 1
     } else {
       const art = await importArtifact()
       if (!art) throw new Error('no artifact')
-      await saveToLibrary(libraryInputFromArtifact(art))
+      await saveToLibrary({ ...libraryInputFromArtifact(art), origin: feedOrigin() })
     }
     added.value = true
     notifyInstalled(t('community.artifact.added'))
@@ -210,12 +355,29 @@ async function addToCanvas() {
   deploying.value = true
   try {
     if (widgetAssetId.value) {
-      if (!(await installFromMarketplace(widgetAssetId.value, 'canvas'))) throw new Error('unavailable')
+      const { kind, payment } = await installOrPrice(widgetAssetId.value, 'canvas')
+      if (payment) {
+        openPurchaseGate('canvas')
+        return
+      }
+      if (!kind) throw new Error('unavailable')
       props.post.install_count = installCount.value + 1
     } else {
       const art = await importArtifact()
       if (!art) throw new Error('no artifact')
-      await deployWidgetArtifact(libraryInputFromArtifact(art))
+      // Stamped with where it came from and who published it, so the copy can say
+      // how it got here without pretending it started here.
+      await deployWidgetArtifact(
+        libraryInputFromArtifact(art),
+        undefined,
+        {
+          source: 'community',
+          at: Date.now(),
+          ...(props.post.profile_id ? { authorId: props.post.profile_id } : {}),
+          ...(props.authorUsername ? { authorUsername: props.authorUsername } : {})
+        },
+        feedOrigin()
+      )
     }
     notifyInstalled(t('community.artifact.deployed'))
   } catch {
@@ -237,9 +399,42 @@ async function openAuthorProfile() {
   await openCommunityProfile(props.authorUsername)
 }
 
+const isFocus = computed(() => props.variant === 'focus')
+
+// ---- Open the widget big ------------------------------------------------------
+//
+// A widget in a card (a profile's Posts/Widgets tab, a feed row) renders at a
+// fixed, smallish height, and there was no way to make it bigger — you could see
+// that a widget was there without being able to actually USE it. The Explore
+// mosaic already had the answer: clicking a tile opens the asset-first modal
+// where the widget fills a square stage. This is that same gesture, on the card.
+//
+// Deliberately NOT routed to the marketplace the way an Explore tile is. A card
+// renders on surfaces the catalogue panel does not exist on — a public profile
+// page above all — where openMarketItem() is a click that does nothing at all
+// (which is what it did when this first shipped). The button's promise is only
+// "show me this bigger", and the asset modal keeps that promise everywhere; the
+// commerce path already has its own controls on the card (Save / Add to canvas,
+// and the purchase gate for a priced listing).
+const expanded = ref(false)
+/** Focus IS the expanded view — offering to expand it again would loop. */
+const canExpand = computed(() => !isFocus.value && !!widgetArtifact.value)
+
+function openExpanded() {
+  expanded.value = true
+}
+
 const rootClass = computed(() => {
   if (props.variant === 'row') {
     return ['border-b border-default px-3 py-3', cardThemeVars.value ? 'bg-default' : '']
+  }
+  if (isFocus.value) {
+    // Marketplace shell already pads the body; keep chrome flush and let the
+    // widget stage size itself (expandable square — see below).
+    return [
+      'flex flex-col gap-3 rounded-none border-0 bg-transparent p-0',
+      isPinned.value ? 'bg-primary/5' : ''
+    ]
   }
   return [
     'rounded-lg border bg-elevated/25 p-3',
@@ -251,29 +446,21 @@ const rootClass = computed(() => {
 // Mid-gray (not canvasText) so it stays a soft gray in both light and dark schemes.
 const rootStyle = computed(() => {
   const style: Record<string, string> = { ...(cardThemeVars.value ?? {}) }
-  if (props.variant !== 'row' && !isPinned.value) {
+  if (props.variant === 'card' && !isPinned.value) {
     style.borderColor = 'color-mix(in oklch, gray 40%, transparent)'
   }
   return style
 })
 
 // Compact relative time ("5m", "2h", "3d"), falling back to a date past a week.
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString()
-}
 
 function formatTime(value: string): string {
-  return props.timeFormat === 'relative' ? relativeTime(value) : new Date(value).toLocaleString()
+  // Short date + short time, never seconds: the full toLocaleString ("20/07/2026,
+  // 14:34:29") is wider than the whole header in a 240px panel, and the second a
+  // post landed on has never been the point.
+  return props.timeFormat === 'relative'
+    ? relativeTime(value)
+    : new Date(value).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
 }
 
 // Overflow menu: copy the public /p/<id> permalink; report (non-owners) goes to
@@ -289,7 +476,11 @@ async function copyPostLink() {
 }
 
 async function reportPost(reason: ReportReason) {
-  if (!auth.userId.value) return openAuth('email')
+  if (!auth.userId.value) {
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
   const { error } = await submitReport({ kind: 'post', postId: props.post.id }, reason)
   if (!error || error === 'duplicate') {
     notify({ level: 'success', title: t('community.report.sent') })
@@ -321,7 +512,32 @@ const overflowMenu = computed(() => {
     { label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink },
     { label: t('community.share.share'), icon: 'i-lucide-share-2', children: shareMenuItems(postSharePayload, { copyLink: false }) }
   ]
-  if (isSelf.value) return [share]
+  if (isSelf.value) {
+    const visibilityChildren = POST_VISIBILITIES.map((tier) => ({
+      label: t(`community.visibility.${tier}`),
+      icon: POST_VISIBILITY_ICONS[tier],
+      type: 'checkbox' as const,
+      checked: postVisibility.value === tier,
+      onSelect: () => { void changeVisibility(tier) }
+    }))
+    return [share, [{
+      label: t('community.visibility.menuLabel'),
+      icon: POST_VISIBILITY_ICONS[postVisibility.value],
+      children: visibilityChildren
+    }], [{
+      // Own post: delete from anywhere the card renders — the modal/permalink
+      // surfaces have no owner toolbar. `editable` parents own their feed store,
+      // so the emit routes through them; elsewhere the card deletes itself
+      // behind its own confirm.
+      label: t('account.profile.feed.delete'),
+      icon: 'i-lucide-trash-2',
+      color: 'error' as const,
+      onSelect: () => {
+        if (props.editable) emit('delete')
+        else selfDeleteOpen.value = true
+      }
+    }]]
+  }
   const report = [{
     label: t('community.report.post'),
     icon: 'i-lucide-flag',
@@ -345,10 +561,12 @@ function cancelEdit() {
 
 async function saveEdit() {
   saving.value = true
-  const { error } = await updatePostBody({
+  const { error, kind, artifact } = await updatePostBody({
     id: props.post.id,
     createdAt: props.post.created_at,
-    body: draft.value
+    body: draft.value,
+    kind: props.post.kind,
+    artifact: props.post.artifact
   })
   saving.value = false
   if (error) {
@@ -357,12 +575,20 @@ async function saveEdit() {
     return
   }
   props.post.body = draft.value.trim() || null
+  // The edit may have re-unfurled a new link card (or dropped it) — same
+  // in-place mutation pattern as like_count/visibility.
+  if (kind !== undefined) props.post.kind = kind
+  if (artifact !== undefined) props.post.artifact = artifact
   editing.value = false
 }
 
 function mediaAlt(item: ProfileFeedMedia, index: number): string {
   return `${props.authorName} media ${index + 1}: ${item.media_type}`
 }
+
+// Fullscreen viewer for the clicked image (null = closed). The carousel shows
+// object-cover crops; the lightbox is where the photo appears whole.
+const lightboxIndex = ref<number | null>(null)
 
 // Route horizontal mouse/trackpad scrolling to the media carousel explicitly —
 // sideways gestures (trackpad swipe, tilt wheel, shift+wheel) must slide the
@@ -445,15 +671,18 @@ function commentsLeave(el: Element) {
 <template>
   <article :class="rootClass" :style="rootStyle">
     <div
-      v-if="isPinned && variant === 'card'"
-      class="mb-2 flex items-center gap-1 text-[11px] font-medium text-primary"
+      v-if="isPinned && variant !== 'row'"
+      class="mb-2 flex shrink-0 items-center gap-1 text-[11px] font-medium text-primary"
     >
       <UIcon name="i-lucide-pin" class="size-3" />
       <span>{{ $t('account.profile.feed.pinned') }}</span>
     </div>
 
-    <div class="mb-2 flex items-start justify-between gap-2">
-      <div class="flex min-w-0 items-center gap-1.5">
+    <div class="mb-2 flex shrink-0 items-start justify-between gap-2">
+      <!-- flex-wrap: name, handle, stamp and the visibility mark can't all sit on
+           one line in a thin panel, and the stamp wrapping under the author beats
+           it running through the avatar. -->
+      <div class="flex min-w-0 flex-wrap items-center gap-x-1.5">
         <button
           v-if="authorPath"
           type="button"
@@ -480,6 +709,9 @@ function commentsLeave(el: Element) {
                 {{ authorName }}
               </span>
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+              <!-- Icons only here: the header is dense, and the colour + shape
+                   are enough to place the author once you know the palette. -->
+              <CommunityFriendTagChips :friend-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -517,6 +749,9 @@ function commentsLeave(el: Element) {
                 {{ authorName }}
               </span>
               <span class="shrink-0 text-xs leading-none">{{ authorCountryEmoji }}</span>
+              <!-- Icons only here: the header is dense, and the colour + shape
+                   are enough to place the author once you know the palette. -->
+              <CommunityFriendTagChips :friend-id="post.profile_id" compact :max="3" />
             </span>
             <span
               v-if="authorUsername"
@@ -536,6 +771,15 @@ function commentsLeave(el: Element) {
           {{ formatTime(post.created_at) }}
         </NuxtLink>
         <span v-if="wasEdited" class="shrink-0 text-[11px] italic text-dimmed">· {{ t('community.post.edited') }}</span>
+        <UTooltip
+          v-if="postVisibility !== 'public'"
+          :text="$t(`community.visibility.${postVisibility}`)"
+        >
+          <UIcon
+            :name="POST_VISIBILITY_ICONS[postVisibility]"
+            class="size-3 shrink-0 text-dimmed"
+          />
+        </UTooltip>
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
         <UButton
@@ -593,39 +837,86 @@ function commentsLeave(el: Element) {
       v-if="editing"
       v-model="draft"
       :saving="saving"
+      class="shrink-0"
       @save="saveEdit"
       @cancel="cancelEdit"
     />
-    <p v-else-if="post.body" class="whitespace-pre-wrap text-sm leading-6 text-default"><CommunityRichText :body="post.body" /></p>
+    <p
+      v-else-if="post.body"
+      class="shrink-0 whitespace-pre-wrap text-sm leading-6 text-default"
+      :class="isFocus ? 'line-clamp-4' : ''"
+    ><CommunityRichText :body="post.body" /></p>
+
+    <!-- Link post: the shared URL's card — its source's logo, and its video
+         playing in place when it has one (CommunityPostLinkCard). -->
+    <CommunityPostLinkCard
+      v-if="linkArtifact"
+      :artifact="linkArtifact"
+      :class="isFocus ? '' : 'mt-3'"
+    />
 
     <div
       v-if="post.media.length"
-      class="mt-3 flex snap-x gap-2 overflow-x-auto pb-1"
-      :class="post.media.length === 1 ? '' : 'scroll-px-1'"
+      class="flex snap-x gap-2 overflow-x-auto"
+      :class="[
+        isFocus ? 'pb-0' : 'mt-3 pb-1',
+        post.media.length === 1 ? '' : 'scroll-px-1'
+      ]"
       @wheel="onMediaWheel"
     >
       <figure
         v-for="(item, index) in post.media"
         :key="item.id"
-        class="min-w-full snap-start overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-default"
-        :class="post.media.length === 1 ? '' : 'sm:min-w-[82%]'"
+        class="min-w-full snap-start overflow-hidden bg-default"
+        :class="[
+          isFocus ? 'rounded-md' : 'rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]',
+          post.media.length === 1 ? '' : 'sm:min-w-[82%]'
+        ]"
       >
-        <img
+        <button
           v-if="item.media_type === 'image'"
-          :src="item.url"
-          :alt="mediaAlt(item, index)"
-          class="max-h-[520px] w-full object-cover"
-          loading="lazy"
+          type="button"
+          class="block w-full cursor-zoom-in"
+          :aria-label="t('community.mediaViewer.open')"
+          @click.stop="lightboxIndex = index"
         >
+          <img
+            :src="item.url"
+            :alt="mediaAlt(item, index)"
+            class="w-full object-cover"
+            :class="isFocus ? 'max-h-[min(28rem,70vw)]' : 'max-h-[520px]'"
+            loading="lazy"
+          >
+        </button>
         <video
           v-else
           :src="item.url"
-          class="max-h-[520px] w-full bg-black"
+          class="w-full bg-black"
+          :class="isFocus ? 'max-h-[min(28rem,70vw)]' : 'max-h-[520px]'"
           controls
           playsinline
         />
       </figure>
     </div>
+
+    <!-- Click-to-zoom: the carousel crops (object-cover); the lightbox shows the
+         photo whole. -->
+    <CommunityMediaLightbox
+      v-if="lightboxIndex !== null"
+      :media="post.media"
+      :model-value="lightboxIndex"
+      @update:model-value="lightboxIndex = $event"
+      @close="lightboxIndex = null"
+    />
+
+    <UiConfirmModal
+      :open="selfDeleteOpen"
+      :title="$t('account.profile.feed.deleteConfirmTitle')"
+      :description="$t('account.profile.feed.deleteConfirmDesc')"
+      :confirm-label="$t('account.profile.feed.delete')"
+      @update:open="(v: boolean) => { if (!v) selfDeleteOpen = false }"
+      @confirm="confirmSelfDelete"
+    />
 
     <!-- Screen / workspace posts: the layout wireframe + install actions. Their
          artifact is a preview (no code), so there is nothing to sandbox here. -->
@@ -634,109 +925,382 @@ function commentsLeave(el: Element) {
       :kind="assetPostKind"
       :artifact="post.artifact"
       :install-count="installCount"
+      :seller="authorName"
     />
 
+    <!-- Focus (marketplace shell): gallery frame + expandable square, same as
+         MarketplaceAssetPage. Feed/profile keep the artifact chrome card. -->
     <div
-      v-if="widgetArtifact"
-      class="mt-3 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
+      v-if="widgetArtifact && isFocus"
+      class="relative overflow-hidden rounded-lg border border-default bg-elevated/40"
     >
-      <div class="flex items-center gap-2 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2">
-        <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
-          <p class="text-[11px] text-dimmed">
-            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template>
-          </p>
-        </div>
-        <div class="flex shrink-0 items-center gap-1">
+      <div
+        v-if="locked"
+        class="flex aspect-square flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
+      >
+        <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
+          <UIcon name="i-lucide-lock" class="size-5 text-primary" />
+        </span>
+        <p class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+          <UiSolanaMark :size="13" />
+          {{ formatUsdc(listingStamps.priceUsdc) }}
+        </p>
+        <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
+        <div class="flex items-center gap-1.5">
           <UButton
-            icon="i-lucide-layout-dashboard"
+            :label="t('community.artifact.add')"
+            icon="i-lucide-bookmark"
+            color="neutral"
+            variant="soft"
+            size="xs"
+            @click="openPurchaseGate('library')"
+          />
+          <UButton
+            :label="t('community.artifact.addToCanvas')"
+            icon="i-lucide-git-fork"
+            color="primary"
+            variant="soft"
+            size="xs"
+            @click="openPurchaseGate('canvas')"
+          />
+        </div>
+      </div>
+      <template v-else>
+        <div
+          class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
+          :class="previewExpanded ? 'max-w-[min(100%,72vh)]' : 'max-w-[min(100%,28vh)]'"
+        >
+          <div class="aspect-square w-full">
+            <CommunityWidgetPreview
+              :post-id="post.id"
+              :artifact="widgetArtifact"
+              compact
+              eager
+              class="size-full"
+            />
+          </div>
+          <UTooltip
+            :text="previewExpanded
+              ? t('marketplace.item.minimizePreview')
+              : t('marketplace.item.expandPreview')"
+          >
+            <UButton
+              :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+              color="neutral"
+              variant="soft"
+              size="xs"
+              square
+              class="absolute right-2 top-2 z-10 shadow-sm"
+              :aria-label="previewExpanded
+                ? t('marketplace.item.minimizePreview')
+                : t('marketplace.item.expandPreview')"
+              @click="previewExpanded = !previewExpanded"
+            />
+          </UTooltip>
+        </div>
+      </template>
+      <div
+        v-if="locked"
+        class="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
+      >
+        <UIcon name="i-lucide-lock" class="size-3" />
+        {{ t('marketplace.item.lockedBadge') }}
+      </div>
+    </div>
+
+    <!-- Focus: Save / Fork + connector chips under the gallery (marketplace
+         puts install beside the title; here they sit with the post chrome). -->
+    <div
+      v-if="widgetArtifact && isFocus"
+      class="flex flex-wrap items-center gap-2"
+    >
+      <div
+        v-if="connectorVenues.length || customSource"
+        class="flex min-w-0 flex-1 flex-wrap items-center gap-1"
+        :aria-label="t('widget.connections.title')"
+      >
+        <UTooltip
+          v-for="row in connectorVenues"
+          :key="row.venueId"
+          :text="isMissingConnection(row)
+            ? t('community.artifact.connectorMissing', { name: row.name })
+            : row.name"
+        >
+          <button
+            type="button"
+            class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
+            :class="isMissingConnection(row)
+              ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
+              : 'border-default bg-elevated/40 text-muted hover:bg-elevated'"
+            @click="openVenueConnector(row.venueId)"
+          >
+            <span
+              class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+              :class="row.venue?.logoUrl
+                ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+                : 'bg-elevated'"
+            >
+              <img
+                v-if="row.venue?.logoUrl"
+                :src="row.venue.logoUrl"
+                :alt="row.name"
+                class="size-full"
+                :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
+              >
+              <span v-else class="text-[8px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
+            </span>
+            <span class="truncate">{{ row.name }}</span>
+            <UIcon
+              v-if="isMissingConnection(row)"
+              name="i-lucide-triangle-alert"
+              class="size-3 shrink-0"
+            />
+          </button>
+        </UTooltip>
+        <UTooltip
+          v-if="customSource"
+          :text="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
+        >
+          <span
+            class="inline-flex max-w-full items-center gap-1 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
+          >
+            <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
+            <span class="truncate">{{ t('widget.connections.custom') }}</span>
+          </span>
+        </UTooltip>
+      </div>
+      <div class="ml-auto flex shrink-0 items-center gap-1">
+        <p class="mr-1 text-[11px] text-dimmed">
+          {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(listingStamps.priceUsdc) : t('marketplace.owned') }}</span></template>
+        </p>
+        <UTooltip :text="t('community.artifact.addToCanvas')">
+          <UButton
+            icon="i-lucide-git-fork"
             color="neutral"
             variant="ghost"
             size="3xs"
             :loading="deploying"
             :aria-label="t('community.artifact.addToCanvas')"
-            :title="t('community.artifact.addToCanvas')"
-            @click="addToCanvas"
+            @click="locked ? openPurchaseGate('canvas') : addToCanvas()"
           />
+        </UTooltip>
+        <UButton
+          :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
+          :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+          :color="added ? 'neutral' : 'primary'"
+          :variant="added ? 'subtle' : locked ? 'solid' : 'soft'"
+          size="3xs"
+          :loading="adding"
+          :disabled="added"
+          @click="locked ? openPurchaseGate('library') : addToLibrary()"
+        />
+      </div>
+    </div>
+
+    <div
+      v-else-if="widgetArtifact"
+      class="mt-3 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
+    >
+      <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2">
+        <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
+          <p class="text-[11px] text-dimmed">
+            {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(listingStamps.priceUsdc) : t('marketplace.owned') }}</span></template>
+          </p>
+        </div>
+        <!-- Save / Fork always. Locked listings open the purchase gate first. -->
+        <div class="flex shrink-0 items-center gap-1">
+          <UTooltip :text="t('community.artifact.addToCanvas')">
+            <UButton
+              icon="i-lucide-git-fork"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              :loading="deploying"
+              :aria-label="t('community.artifact.addToCanvas')"
+              @click="locked ? openPurchaseGate('canvas') : addToCanvas()"
+            />
+          </UTooltip>
           <UButton
-            :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
+            :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
             :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
             :color="added ? 'neutral' : 'primary'"
-            :variant="added ? 'subtle' : 'soft'"
+            :variant="added ? 'subtle' : locked ? 'solid' : 'soft'"
             size="3xs"
             :loading="adding"
             :disabled="added"
-            @click="addToLibrary"
+            @click="locked ? openPurchaseGate('library') : addToLibrary()"
           />
         </div>
       </div>
       <div
         v-if="connectorVenues.length || customSource"
-        class="flex flex-wrap items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20 px-2.5 py-1.5"
+        class="flex shrink-0 flex-wrap items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20 px-2.5 py-1.5"
         :aria-label="t('widget.connections.title')"
       >
-        <button
+        <UTooltip
           v-for="row in connectorVenues"
           :key="row.venueId"
-          type="button"
-          class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
-          :class="isMissingConnection(row)
-            ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
-            : 'border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 text-muted hover:bg-elevated'"
-          :title="isMissingConnection(row)
+          :text="isMissingConnection(row)
             ? t('community.artifact.connectorMissing', { name: row.name })
             : row.name"
-          @click="openVenueConnector(row.venueId)"
+        >
+          <button
+            type="button"
+            class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
+            :class="isMissingConnection(row)
+              ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
+              : 'border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 text-muted hover:bg-elevated'"
+            @click="openVenueConnector(row.venueId)"
+          >
+            <span
+              class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+              :class="row.venue?.logoUrl
+                ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+                : 'bg-elevated'"
+            >
+              <img
+                v-if="row.venue?.logoUrl"
+                :src="row.venue.logoUrl"
+                :alt="row.name"
+                class="size-full"
+                :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
+              >
+              <span v-else class="text-[8px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
+            </span>
+            <span class="truncate">{{ row.name }}</span>
+            <UIcon
+              v-if="isMissingConnection(row)"
+              name="i-lucide-triangle-alert"
+              class="size-3 shrink-0"
+            />
+          </button>
+        </UTooltip>
+        <UTooltip
+          v-if="customSource"
+          :text="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
         >
           <span
-            class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
-            :class="row.venue?.logoUrl
-              ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
-              : 'bg-elevated'"
+            class="inline-flex max-w-full items-center gap-1 rounded-full border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
           >
-            <img
-              v-if="row.venue?.logoUrl"
-              :src="row.venue.logoUrl"
-              :alt="row.name"
-              class="size-full"
-              :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
-            >
-            <span v-else class="text-[8px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
+            <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
+            <span class="truncate">{{ t('widget.connections.custom') }}</span>
           </span>
-          <span class="truncate">{{ row.name }}</span>
-          <UIcon
-            v-if="isMissingConnection(row)"
-            name="i-lucide-triangle-alert"
-            class="size-3 shrink-0"
-          />
-        </button>
-        <span
-          v-if="customSource"
-          class="inline-flex max-w-full items-center gap-1 rounded-full border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
-          :title="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
-        >
-          <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
-          <span class="truncate">{{ t('widget.connections.custom') }}</span>
-        </span>
+        </UTooltip>
       </div>
-      <CommunityWidgetPreview
-        :post-id="post.id"
-        :artifact="widgetArtifact"
-        class="h-[min(360px,52vh)]"
-      />
+      <!-- Locked: the pitch, and nothing that could be reassembled into the widget.
+           There is no sandbox here because there is no code here — the preview the
+           server sent for an unpaid viewer carries none. -->
+      <div
+        v-if="locked"
+        class="flex flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
+      >
+        <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
+          <UIcon name="i-lucide-lock" class="size-5 text-primary" />
+        </span>
+        <p class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+          <UiSolanaMark :size="13" />
+          {{ formatUsdc(listingStamps.priceUsdc) }}
+        </p>
+        <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
+        <div class="flex items-center gap-1.5">
+          <UButton
+            :label="t('community.artifact.add')"
+            icon="i-lucide-bookmark"
+            color="neutral"
+            variant="soft"
+            size="xs"
+            @click="openPurchaseGate('library')"
+          />
+          <UButton
+            :label="t('community.artifact.addToCanvas')"
+            icon="i-lucide-git-fork"
+            color="primary"
+            variant="soft"
+            size="xs"
+            @click="openPurchaseGate('canvas')"
+          />
+        </div>
+      </div>
+      <!-- Aspect-square BOX (like MarketplaceAssetPage / Explore tiles); the
+           preview fills it with size-full. aspect-square on the preview itself
+           collapses against h-full when the parent has no intrinsic size. -->
+      <div v-else class="group/widget relative" :class="isFocus ? 'aspect-square w-full' : ''">
+        <CommunityWidgetPreview
+          :post-id="post.id"
+          :artifact="widgetArtifact"
+          :eager="isFocus"
+          :compact="isFocus"
+          :class="isFocus ? 'size-full' : 'h-[min(360px,52vh)]'"
+        />
+        <!-- Same affordance the Explore tile has: make it big enough to use.
+             Always reachable by keyboard; visually it fades in on hover so it
+             doesn't sit on top of the widget's own UI. -->
+        <UTooltip v-if="canExpand" :text="t('community.artifact.openBigger')">
+          <UButton
+            icon="i-lucide-expand"
+            color="neutral"
+            variant="solid"
+            size="xs"
+            :aria-label="t('community.artifact.openBigger')"
+            class="absolute right-2 top-2 z-10 opacity-0 shadow-lg backdrop-blur transition-opacity group-hover/widget:opacity-100 focus-visible:opacity-100"
+            @click.stop.prevent="openExpanded"
+          />
+        </UTooltip>
+      </div>
     </div>
+
+    <!-- The widget, big enough to use — the same asset-first shell an Explore
+         tile opens. Mounted with the card (and driven by `open`) rather than
+         created on click: a modal that first appears with open already true
+         never runs its open transition, so the click did nothing at all. It
+         costs nothing while shut — a closed UiModal renders no DOM. -->
+    <CommunityPostAssetModal
+      v-if="canExpand"
+      v-model:open="expanded"
+      :post="post"
+      :author-name="authorName"
+      :author-username="authorUsername"
+      :author-avatar="authorAvatar"
+      :author-country-code="authorCountryCode"
+      :author-accent-color="authorAccentColor"
+      :author-profile-theme="authorProfileTheme"
+    />
+
+    <!-- Paid listing: warning gate, then checkout. Mounted only for priced posts. -->
+    <MarketplacePurchaseGateModal
+      v-if="priced && widgetAssetId"
+      v-model:open="gateOpen"
+      kind="widget"
+      :title="widgetArtifact?.title ?? ''"
+      :seller="authorName"
+      :price-usdc="listingStamps.priceUsdc"
+      :intent="pendingTarget"
+      @continue="continueToCheckout"
+    />
+    <MarketplaceCheckoutModal
+      v-if="priced && widgetAssetId"
+      v-model:open="checkoutOpen"
+      :asset-id="widgetAssetId"
+      kind="widget"
+      :title="widgetArtifact?.title ?? ''"
+      :seller="authorName"
+      :price-usdc="listingStamps.priceUsdc"
+      @purchased="onPurchased"
+    />
 
     <CommunityReactionBar
       v-if="showInteractions"
       :post="post"
       :comment-count="post.comment_count"
       :comments-active="showComments"
-      class="mt-2 text-dimmed"
+      class="shrink-0 text-dimmed"
+      :class="isFocus ? '' : 'mt-2'"
       @comments="showComments = !showComments"
     >
       <template #after-like>
-        <CommunityPostLikers :post-id="post.id" :count="post.like_count" />
+        <CommunityLikers kind="post" :id="post.id" :count="post.like_count" />
       </template>
       <template #trailing>
         <!-- Save-to-board as a first-class action: the flagship pin flow
@@ -764,7 +1328,12 @@ function commentsLeave(el: Element) {
       @before-leave="beforeCommentsLeave"
       @leave="commentsLeave"
     >
-      <CommunityComments v-if="showComments" :post-id="post.id" class="comments-panel" />
+      <CommunityComments
+        v-if="showComments"
+        :post-id="post.id"
+        class="comments-panel shrink-0"
+        :class="isFocus ? 'max-h-[min(40vh,320px)] overflow-y-auto' : ''"
+      />
     </Transition>
   </article>
 </template>

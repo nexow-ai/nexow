@@ -22,7 +22,11 @@ const ALPACA_KEY = 'ALPACA-KEY-ID-do-not-leak'
 // call (extra fields are ignored). Returns a fresh mock each time so call logs
 // don't bleed across tests.
 function stubFetch() {
-  const mock = vi.fn(async () => ({
+  // The parameters are DECLARED even though the body ignores them: without a
+  // signature the mock's call tuple is `[]`, and every `calls[0][0]` below becomes
+  // "tuple of length 0 has no element at index 0" — the URL assertions that are the
+  // whole point of this file would not type-check.
+  const mock = vi.fn(async (_url: string, _opts?: Record<string, any>) => ({
     // OANDA reads `.accounts` (list) then `.account` (per-account summary);
     // Alpaca's /v2/account returns the account fields at the TOP level. One object
     // with all keys satisfies both — each venue ignores the fields it doesn't read.
@@ -34,6 +38,15 @@ function stubFetch() {
   }))
   vi.stubGlobal('$fetch', mock)
   return mock
+}
+
+/** PROVIDERS is keyed by venue id, so a read off it is `Provider | undefined`. Both
+ *  venues register at module load; a miss means the registry broke, not that this
+ *  test should quietly skip its leak assertions. */
+function provider(id: 'oanda' | 'alpaca') {
+  const p = PROVIDERS[id]
+  if (!p) throw new Error(`provider ${id} is not registered`)
+  return p
 }
 
 /** Every URL a run touched, as strings — used to assert the leak invariants. */
@@ -56,7 +69,7 @@ describe('provider direct/proxy routing (BYOK key-leak seam, #45)', () => {
   describe('OANDA (Bearer-token venue)', () => {
     it('proxy mode (default): posts to /api/connections/oanda, key in body, never to a third-party host', async () => {
       const fetchMock = stubFetch()
-      await PROVIDERS.oanda.validate!({ apiKey: OANDA_KEY, meta: { environment: 'practice' } })
+      await provider('oanda').validate!({ apiKey: OANDA_KEY, meta: { environment: 'practice' } })
 
       const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, any>]
       expect(url).toBe('/api/connections/oanda')
@@ -73,7 +86,7 @@ describe('provider direct/proxy routing (BYOK key-leak seam, #45)', () => {
     it('direct mode (opt-in): calls the OANDA host with Authorization: Bearer <key>, not our proxy', async () => {
       localStorage.setItem(directFlagStorageKey('oanda'), '1')
       const fetchMock = stubFetch()
-      await PROVIDERS.oanda.validate!({ apiKey: OANDA_KEY, meta: { environment: 'practice' } })
+      await provider('oanda').validate!({ apiKey: OANDA_KEY, meta: { environment: 'practice' } })
 
       const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, any>]
       expect(url).toMatch(/^https:\/\/api-fxpractice\.oanda\.com\/v3\/accounts/)
@@ -86,7 +99,7 @@ describe('provider direct/proxy routing (BYOK key-leak seam, #45)', () => {
   describe('Alpaca (APCA-header venue)', () => {
     it('proxy mode (default): posts to /api/connections/alpaca, key in body, never to a third-party host', async () => {
       const fetchMock = stubFetch()
-      await PROVIDERS.alpaca.validate!({ apiKey: ALPACA_KEY, meta: { environment: 'practice' } })
+      await provider('alpaca').validate!({ apiKey: ALPACA_KEY, meta: { environment: 'practice' } })
 
       const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, any>]
       expect(url).toBe('/api/connections/alpaca')
@@ -101,7 +114,7 @@ describe('provider direct/proxy routing (BYOK key-leak seam, #45)', () => {
     it('direct mode (opt-in): calls the Alpaca host with the APCA-API-KEY-ID header, not our proxy', async () => {
       localStorage.setItem(directFlagStorageKey('alpaca'), '1')
       const fetchMock = stubFetch()
-      await PROVIDERS.alpaca.validate!({ apiKey: ALPACA_KEY, meta: { environment: 'practice' } })
+      await provider('alpaca').validate!({ apiKey: ALPACA_KEY, meta: { environment: 'practice' } })
 
       const [url, opts] = fetchMock.mock.calls[0] as [string, Record<string, any>]
       expect(url).toMatch(/^https:\/\/[^/]*alpaca\.markets\//)
@@ -121,7 +134,8 @@ describe('provider response mapping (#45)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('OANDA fetchHistory maps mid candles to numeric Candles and drops rows without mid', async () => {
-    const fetchMock = vi.fn(async () => ({
+    // Declared parameters, for the same reason as stubFetch above.
+    const fetchMock = vi.fn(async (_url: string, _opts?: Record<string, any>) => ({
       candles: [
         { time: '2024-01-01T00:00:00.000Z', volume: 100, complete: true, mid: { o: '1.1000', h: '1.1050', l: '1.0980', c: '1.1020' } },
         { time: '2024-01-01T01:00:00.000Z', volume: 7, complete: false }, // no `mid` → dropped
@@ -131,7 +145,7 @@ describe('provider response mapping (#45)', () => {
     vi.stubGlobal('$fetch', fetchMock)
 
     const conn = { providerId: 'oanda', apiKey: OANDA_KEY, meta: { accountId: '001-abc', environment: 'practice' } }
-    const candles = await PROVIDERS.oanda.fetchHistory({ symbol: 'EUR_USD', interval: '1h', limit: 300 }, conn as any)
+    const candles = await provider('oanda').fetchHistory({ symbol: 'EUR_USD', interval: '1h', limit: 300 }, conn as any)
 
     // Read went through the proxy (flag off), and only the two mid-bearing rows map.
     expect(String(fetchMock.mock.calls[0]![0])).toBe('/api/connections/oanda')

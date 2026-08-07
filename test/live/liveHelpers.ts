@@ -1,0 +1,150 @@
+// Shared plumbing for the LIVE-DATA verification suite (test/live/*).
+//
+// These tests hit the REAL public internet to prove that every keyless data
+// connector's upstream endpoint (a) is alive, (b) returns data the adapter's
+// mappers parse into sane values, and (c) — where the adapter calls the venue
+// browser-direct — that the venue's CORS actually permits a browser read.
+//
+// The whole suite is gated behind NEXOW_LIVE=1 (see the describe.runIf in each
+// file), so the normal hermetic run collects these files and skips every test.
+// Run for real with:  NEXOW_LIVE=1 bunx vitest run test/live
+
+import { expect } from 'vitest'
+import type { Candle } from '~/connections/contract'
+
+/** Master gate: live tests only run when explicitly asked for. */
+export const LIVE = process.env.NEXOW_LIVE === '1'
+
+/** The origin the app's dev server serves from — the same one used by
+ *  docs/browser-direct-connectors.md's probe recipe. CORS checks send it and
+ *  expect the venue to answer `*` or reflect it. */
+export const ORIGIN = 'http://localhost:3000'
+
+/** Identify ourselves politely (Wikimedia and friends ask for a real UA). */
+export const UA = 'nexow-live-verification/0.1 (connector endpoint check; contact: dev@nexow.ai)'
+
+/** Per-test network posture: generous timeout for slow venues, one retry for
+ *  pure-network flake. Passed as the vitest options object per `it`.
+ *
+ *  The budget is deliberately far above any healthy response time. Several of
+ *  these venues are volunteer-run or free-tier and COLD-START: Frankfurter has
+ *  been measured at ~13s on the first hit and ~70ms warm. At a 15s timeout that
+ *  reads as "the ECB rates connector is broken" when the venue is perfectly
+ *  fine — a false alarm, which is the one failure mode this suite cannot afford
+ *  if we want a red run to mean a connector genuinely stopped working. Retries
+ *  do not rescue it either: the retry can land on another cold worker. */
+export const NET = { timeout: 45_000, retry: 2 } as const
+
+export interface LiveResponse {
+  status: number
+  /** The Access-Control-Allow-Origin header on the ACTUAL response (what a
+   *  browser needs to read a cross-origin body), or null when absent. */
+  acao: string | null
+  /** Parsed JSON body, or the raw text when the body is not JSON. */
+  json: unknown
+}
+
+/** GET a live endpoint the way a browser would: with an Origin header (unless
+ *  disabled) and a real User-Agent. Node's fetch does not enforce the browser's
+ *  forbidden-header list, so setting Origin here is what makes the venue's CORS
+ *  decision observable from a node test. */
+export async function liveGet(
+  url: string,
+  opts: { origin?: boolean; headers?: Record<string, string> } = {}
+): Promise<LiveResponse> {
+  const headers: Record<string, string> = { 'user-agent': UA, ...(opts.headers ?? {}) }
+  if (opts.origin !== false) headers.origin = ORIGIN
+  const res = await fetch(url, { headers, redirect: 'follow' })
+  const acao = res.headers.get('access-control-allow-origin')
+  const text = await res.text()
+  let json: unknown = text
+  try {
+    json = JSON.parse(text)
+  } catch {
+    // non-JSON body (error pages, plain-text 401s) stays as text
+  }
+  return { status: res.status, acao, json }
+}
+
+/** POST a live endpoint the way a browser would. Some keyless venues take their
+ *  read parameters in a JSON body rather than a query string (Hyperliquid's
+ *  `/info` is the whole API), so a GET-only helper cannot reach them at all. */
+export async function livePost(
+  url: string,
+  body: unknown,
+  opts: { origin?: boolean; headers?: Record<string, string> } = {}
+): Promise<LiveResponse> {
+  const headers: Record<string, string> = {
+    'user-agent': UA,
+    'content-type': 'application/json',
+    ...(opts.headers ?? {})
+  }
+  if (opts.origin !== false) headers.origin = ORIGIN
+  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'follow' })
+  const acao = res.headers.get('access-control-allow-origin')
+  const text = await res.text()
+  let json: unknown = text
+  try {
+    json = JSON.parse(text)
+  } catch {
+    // non-JSON body (error pages, plain-text 401s) stays as text
+  }
+  return { status: res.status, acao, json }
+}
+
+/** Would a browser at ORIGIN be allowed to read this response? (`*` or the
+ *  origin reflected — we never send cookies, so wildcard is sufficient.) */
+export function corsAllowed(acao: string | null): boolean {
+  return acao === '*' || acao === ORIGIN
+}
+
+/** Assert a mapped candle series is REAL: non-empty, every OHLC finite and
+ *  internally consistent (high/low bracket open/close), times ascending
+ *  (non-decreasing — some venues emit duplicate boundary stamps), and — when
+ *  `freshWithinSec` is given — the newest candle is recent enough to prove the
+ *  data is live, not an archived stub.
+ *
+ *  `gappyOpen` relaxes the open-containment check for venues whose bucket
+ *  `open` is defined as the PREVIOUS bucket's close (BitMEX /trade/bucketed):
+ *  after a gap, open can legitimately sit outside the bucket's own high/low. */
+export function expectRealCandles(
+  candles: Candle[],
+  opts: { min?: number; freshWithinSec?: number; gappyOpen?: boolean } = {}
+): void {
+  const min = opts.min ?? 1
+  expect(candles.length).toBeGreaterThanOrEqual(min)
+  let prev = -Infinity
+  for (const c of candles) {
+    expect(Number.isFinite(c.time), `non-finite time in ${JSON.stringify(c)}`).toBe(true)
+    for (const k of ['open', 'high', 'low', 'close'] as const) {
+      expect(Number.isFinite(c[k]), `non-finite ${k} in ${JSON.stringify(c)}`).toBe(true)
+    }
+    const hi = opts.gappyOpen ? c.close : Math.max(c.open, c.close)
+    const lo = opts.gappyOpen ? c.close : Math.min(c.open, c.close)
+    expect(c.high).toBeGreaterThanOrEqual(hi)
+    expect(c.low).toBeLessThanOrEqual(lo)
+    expect(c.time, 'candle times must ascend').toBeGreaterThanOrEqual(prev)
+    prev = c.time
+  }
+  if (opts.freshWithinSec) {
+    const last = candles[candles.length - 1]!
+    const age = Math.floor(Date.now() / 1000) - last.time
+    expect(age, `newest candle is ${age}s old`).toBeLessThanOrEqual(opts.freshWithinSec)
+  }
+}
+
+/** Memoize an async discovery step shared by two tests (e.g. resolve a live
+ *  market once, then chart it) WITHOUT letting a transient rejection poison the
+ *  second test: a rejected promise clears the cache so a retry re-fetches. */
+export function lazyShared<T>(fn: () => Promise<T>): () => Promise<T> {
+  let cached: Promise<T> | null = null
+  return () => {
+    if (!cached) {
+      cached = fn().catch((err) => {
+        cached = null
+        throw err
+      })
+    }
+    return cached
+  }
+}

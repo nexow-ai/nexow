@@ -182,7 +182,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
     >
       <div
         ref="panel"
-        class="absolute flex max-h-[calc(100vh-16px)] min-w-44 flex-col overflow-hidden rounded-md bg-default shadow-lg ring ring-default"
+        class="absolute flex max-h-[calc(100dvh-16px)] min-w-44 flex-col overflow-hidden rounded-md bg-default shadow-lg ring ring-default pointer-coarse:min-w-56"
         :style="{ left: `${pos.x}px`, top: `${pos.y}px` }"
         @pointerdown.stop
         @contextmenu.prevent.stop
@@ -211,7 +211,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
               <button
                 v-else
                 type="button"
-                class="group relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75"
+                class="group relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
                 :class="[
                   item.color === 'error'
                     ? 'text-error hover:before:bg-error/10'
@@ -287,7 +287,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onMenuKey))
             <button
               v-else
               type="button"
-              class="group relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75"
+              class="group relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
               :class="
                 sub.color === 'error'
                   ? 'text-error hover:before:bg-error/10'

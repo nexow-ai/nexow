@@ -20,10 +20,12 @@ import { buildDeploySpec, TOOL_GRANT_KEYS } from '~/agents/deployContract'
 import { AgentQuotaError } from '~/composables/agents/useAgentDeployments'
 import { AGENTS_ICON } from '~/composables/ui-chrome/useAgentsPanel'
 import { isCloudMode } from '~/sync/mode'
+import { agentAssetPayload } from '~/marketplace/agentAssets'
+import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
-const { agentsOpen } = useAgentsPanel()
+const { agentsOpen, activeAgentId } = useAgentsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('agents')
 const store = useAgents()
@@ -31,7 +33,8 @@ const { agents, loaded } = store
 const auth = useAuth()
 const deployments = useAgentDeployments()
 
-const activeId = ref<string | null>(null)
+// Shared with useAgentsPanel so `/?agents=<id>` can both drive and read it.
+const activeId = activeAgentId
 const selectedHarness = ref<HarnessKey | null>(null)
 const newName = ref('')
 const creating = ref(false)
@@ -68,6 +71,35 @@ watch(activeAgent, (a) => {
   renameDraft.value = a?.name ?? ''
   instructionsDraft.value = a?.spec.instructions ?? ''
 }, { immediate: true })
+
+// The picker is a one-line scroll rail, so a selection made from outside it
+// (deep link, or a freshly created agent appended past the right edge) has to be
+// pulled back into view or the click reads as a no-op.
+const pillEls = new Map<string, HTMLElement>()
+function setPillRef(id: string, el: unknown) {
+  if (el instanceof HTMLElement) pillEls.set(id, el)
+  else pillEls.delete(id)
+}
+watch(activeId, async (id) => {
+  if (!id) return
+  await nextTick()
+  pillEls.get(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+})
+
+// A chrome-height rail has no room for a scrollbar, and a plain wheel doesn't move
+// a horizontal-only scroller — without this the overflow is unreachable on a mouse.
+// Only claims the event while the rail can still travel, so the panel body keeps
+// scrolling once the picker hits an end.
+function onPickerWheel(e: WheelEvent) {
+  const el = e.currentTarget as HTMLElement
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+  const max = el.scrollWidth - el.clientWidth
+  if (max <= 0 || !delta) return
+  const next = Math.min(max, Math.max(0, el.scrollLeft + delta))
+  if (next === el.scrollLeft) return
+  e.preventDefault()
+  el.scrollLeft = next
+}
 
 async function createAgent() {
   creating.value = true
@@ -122,6 +154,68 @@ async function removeActive() {
   }
   await store.remove(activeId.value)
   selectedHarness.value = null
+}
+
+// ── Publish to the marketplace ──
+// An agent ships as its DESCRIPTIVE harness (agentAssetPayload): model,
+// instructions, skills, which tool families it uses, cadence and the author's
+// notes. The author's cloud connections, their accumulated memory and their
+// unattended-trading consent never travel — installers wire in their own.
+const { publish, publishing } = useAssetPublish()
+const { savedWallet, requireAccount } = useShareDialog()
+const shareOpen = ref(false)
+
+function openShare() {
+  if (!activeAgent.value || !requireAccount()) return
+  shareOpen.value = true
+}
+
+/** One line describing what a published copy would contain. */
+const shareSummary = computed(() => {
+  const a = activeAgent.value
+  if (!a) return ''
+  const payload = agentAssetPayload(a)
+  if (!payload) return t('agents.share.nothing')
+  return t('agents.share.summary', {
+    harnesses: payload.harnesses.length,
+    total: HARNESSES.length,
+    tools: payload.grants.length
+  })
+})
+
+const canShare = computed(() => !!activeAgent.value && !!agentAssetPayload(activeAgent.value))
+
+async function onShare(meta: ShareMeta) {
+  const a = activeAgent.value
+  if (!a) return
+  const payload = agentAssetPayload(a)
+  if (!payload) {
+    notify({ level: 'error', title: t('agents.share.nothing') })
+    return
+  }
+  const { result, error } = await publish({
+    kind: 'agent',
+    payload,
+    description: meta.description,
+    category: meta.category,
+    subcategory: meta.subcategory,
+    tags: meta.tags,
+    listInMarketplace: true,
+    shareToFeed: false,
+    priceUsdc: meta.priceUsdc,
+    sellerWallet: meta.sellerWallet,
+    media: meta.media,
+    royaltyBps: meta.royaltyBps
+  })
+  if (error || !result) {
+    notify({
+      level: 'error',
+      title: t(`marketplace.publish.error.${error ?? 'failed'}`, t('marketplace.publish.failed'))
+    })
+    return
+  }
+  shareOpen.value = false
+  notify({ level: 'success', title: t('marketplace.publish.published', { version: result.version }) })
 }
 
 // ── Deploy (real): validated snapshot → agent_deployments → agents:tick. ──
@@ -279,13 +373,17 @@ const demoAgent = (() => {
       <!-- Agent view. -->
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
-        <UiPanelSubheader class="gap-1.5">
-          <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <UiPanelSubheader class="agents-picker-subheader gap-1.5">
+          <div
+            class="rail-x flex min-w-0 flex-1 snap-x scroll-px-3 items-center gap-1 overflow-x-auto"
+            @wheel="onPickerWheel"
+          >
             <button
               v-for="a in agents"
               :key="a.id"
+              :ref="(el) => setPillRef(a.id, el)"
               type="button"
-              class="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-xs transition"
+              class="flex shrink-0 snap-start items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs leading-4 transition"
               :class="a.id === activeId ? 'font-medium text-highlighted' : 'border-default text-muted hover:text-highlighted'"
               :style="a.id === activeId ? chipStyle(a) : {}"
               @click="activeId = a.id"
@@ -300,6 +398,7 @@ const demoAgent = (() => {
             variant="soft"
             size="xs"
             square
+            class="shrink-0"
             :aria-label="$t('agents.addAgent')"
             :loading="creating"
             @click="createAgent"
@@ -415,6 +514,19 @@ const demoAgent = (() => {
             @click="removeActive"
           />
 
+          <!-- Share: the same dialog every other shareable thing uses. -->
+          <UTooltip :text="canShare ? $t('agents.share.tooltip') : $t('agents.share.nothing')">
+            <UButton
+              icon="i-lucide-share-2"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              :label="$t('common.publish')"
+              :disabled="!canShare"
+              @click="openShare"
+            />
+          </UTooltip>
+
           <!-- Deployed: status pill + management menu. -->
           <template v-if="deployInfo && deployStatus">
             <UBadge
@@ -501,7 +613,31 @@ const demoAgent = (() => {
             </div>
           </template>
         </UiModal>
+
+        <!-- Publish this agent: the one dialog, with the harness summary as its
+             subtitle. Agents have no feed card, so it lists in the marketplace. -->
+        <MarketplaceShareAssetModal
+          v-model:open="shareOpen"
+          kind="agent"
+          :title="activeAgent.name"
+          :widget-count="0"
+          :summary="shareSummary"
+          :description="activeAgent.spec.instructions?.slice(0, 200) ?? ''"
+          category="productivity"
+          :saved-wallet="savedWallet"
+          :publishing="publishing"
+          @publish="onShare"
+        />
       </template>
     </div>
   </aside>
 </template>
+
+<style scoped>
+/* Agent picker is not a tab strip — keep the chrome rule, drop the primary glow.
+   Two lit rules stacked read as a mistake; the Build/Test/Runs row below owns it. */
+:deep(.agents-picker-subheader) {
+  border-bottom-color: var(--ui-border);
+  box-shadow: none;
+}
+</style>

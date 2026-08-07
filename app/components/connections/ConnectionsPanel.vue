@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { getVenue } from '~/connections/connectionCatalog'
 
-const { connectionsOpen, selectedVenueId, connectionsTab } = useConnectionsPanel()
+const { connectionsOpen, selectedVenueId, connectionsTab, connectionsSearch } = useConnectionsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const panelInfo = usePanelInfoMenu('connectors')
 const { t } = useI18n({ useScope: 'global' })
@@ -12,12 +12,19 @@ const tabItems = computed(() => [
   { value: 'wallets', label: t('connections.tabWallets'), icon: 'i-lucide-wallet' },
   { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' },
   { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
-  { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' }
+  { value: 'data', label: t('connections.tabData'), icon: 'i-lucide-database' },
+  { value: 'apis', label: t('connections.tabApis'), icon: 'i-lucide-braces' }
 ])
 
 // Master-detail within the panel: a selected venue swaps the catalog list for
 // its detail (docs + accounts). Resolves to null if the id is unknown.
 const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedVenueId.value) ?? null : null))
+
+// Typing while a detail is open means the user wants the list back — the detail
+// would otherwise cover the results the query just changed.
+watch(connectionsSearch, (q) => {
+  if (q && selectedVenueId.value) selectedVenueId.value = null
+})
 </script>
 
 <template>
@@ -51,6 +58,29 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
         />
       </header>
 
+      <div class="px-2 pb-1 pt-2">
+        <UInput
+          v-model="connectionsSearch"
+          icon="i-lucide-search"
+          size="xs"
+          class="w-full"
+          :placeholder="connectionsTab === 'apis' ? $t('connections.apis.search') : $t('connections.catalog.search')"
+          :ui="{ trailing: 'pe-1' }"
+        >
+          <template v-if="connectionsSearch" #trailing>
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="$t('connections.catalog.clearSearch')"
+              @click="connectionsSearch = ''"
+            />
+          </template>
+        </UInput>
+      </div>
+
       <UiPanelTabs v-model="connectionsTab" :items="tabItems" />
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
@@ -64,6 +94,7 @@ const selectedVenue = computed(() => (selectedVenueId.value ? getVenue(selectedV
               <ConnectionsCatalog v-else-if="connectionsTab === 'wallets'" tab="wallets" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'data'" tab="data" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'services'" tab="services" />
+              <ConnectionsApiDirectory v-else-if="connectionsTab === 'apis'" />
               <ConnectionsCatalog v-else tab="socials" />
             </div>
           </Transition>

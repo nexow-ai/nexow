@@ -1,26 +1,85 @@
 <script setup lang="ts">
-// A group DM thread: header (back + title), the message list (own messages
-// right-aligned, others' prefixed with the sender), and the input row. Sends go
-// through the send_dm_group_message RPC; the read cursor advances on open and
-// as messages arrive while the thread is visible.
+// A group DM thread. Rebuilt on the same primitives as the 1:1 chat — shared
+// row building (day separators + consecutive runs), the shared bubble, the
+// shared scroll behaviour and the same emoji/sticker picker — because the two
+// threads sit one tap apart and used to look like different products: this one
+// had hand-rolled bubbles, a timestamp stamped inside every message, the
+// sender's name repeated on every line, and none of the CRT skin it was
+// nested inside.
+//
+// Group-specific bits that stay here: the member label on the first line of
+// another person's run, and the read cursor (advanced on open and as messages
+// arrive while the thread is visible).
 import { notify } from '~/utils/notify'
 import type { DmGroup } from '~/composables/community/useDmGroups'
+import type { DmGroupMessage } from '~/composables/community/useDmGroupChat'
+import { useChatScroll } from '~/composables/community/useChatScroll'
+import { buildChatRows, dayKey } from '~/utils/community/chatRows'
 
-const props = defineProps<{ group: DmGroup }>()
+const props = defineProps<{ group: DmGroup, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { markRead } = useDmGroups()
 const chat = useDmGroupChat(props.group.id)
+const { el: listEl, atBottom, onScroll, scrollToBottom, follow, prepend } = useChatScroll()
 
 const draft = ref('')
-const scrollEl = ref<HTMLElement | null>(null)
+const openedAt = Date.now()
 
-function scrollToBottom() {
-  requestAnimationFrame(() => {
-    if (scrollEl.value) scrollEl.value.scrollTop = scrollEl.value.scrollHeight
-  })
+const rows = computed(() => buildChatRows<DmGroupMessage>(
+  chat.messages.value,
+  (m) => ({ id: m.id, senderId: m.senderId, createdAt: m.createdAt, body: m.body }),
+  { viewerId: auth.userId.value, openedAt }
+))
+
+function senderName(message: DmGroupMessage): string {
+  return message.sender?.display_name || message.sender?.username || t('community.post.unnamed')
+}
+
+function dayLabel(iso: string): string {
+  const d = new Date(iso)
+  const now = new Date()
+  const key = dayKey(iso)
+  if (key === dayKey(now.toISOString())) return t('account.messages.today')
+  const yst = new Date(now)
+  yst.setDate(now.getDate() - 1)
+  if (key === dayKey(yst.toISOString())) return t('account.messages.yesterday')
+  return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }).format(d)
+}
+
+function clockTime(value: string): string {
+  return new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+}
+
+async function sendBody(body: string): Promise<boolean> {
+  const clean = body.trim()
+  if (!clean || chat.sending.value) return false
+  const { error } = await chat.send(clean)
+  if (error) {
+    if (error !== 'empty') notify({ level: 'error', title: t('community.groups.sendFailed') })
+    return false
+  }
+  scrollToBottom()
+  return true
+}
+
+async function onSend() {
+  const body = draft.value.trim()
+  if (!body || chat.sending.value) return
+  draft.value = ''
+  if (!await sendBody(body)) draft.value = body
+}
+
+/** Emoji land in the draft; a sticker IS the message, so it goes out at once. */
+function onPickCompose(value: string, kind: 'emoji' | 'sticker') {
+  if (kind === 'sticker') void sendBody(value)
+  else draft.value += value
+}
+
+function onLoadOlder() {
+  void prepend(() => chat.loadOlder())
 }
 
 onMounted(async () => {
@@ -32,31 +91,14 @@ onMounted(async () => {
 
 watch(() => chat.messages.value.length, () => {
   void markRead(props.group.id)
-  scrollToBottom()
+  follow()
 })
-
-function senderName(message: { sender: { display_name: string | null, username: string | null } | null }): string {
-  return message.sender?.display_name || message.sender?.username || t('community.post.unnamed')
-}
-
-function timeLabel(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-}
-
-async function onSend() {
-  const { error } = await chat.send(draft.value)
-  if (error) {
-    if (error !== 'empty') notify({ level: 'error', title: t('community.groups.sendFailed') })
-    return
-  }
-  draft.value = ''
-}
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col">
-    <div class="flex shrink-0 items-center gap-2 border-b border-default px-2 py-1.5">
+  <div class="dm-surface flex h-full min-h-0 flex-col" :class="{ 'dm-crt': crt }">
+    <!-- Header -->
+    <div class="flex shrink-0 items-center gap-2.5 border-b border-default px-2.5 py-2">
       <UButton
         icon="i-lucide-arrow-left"
         color="neutral"
@@ -66,66 +108,146 @@ async function onSend() {
         :aria-label="t('community.groups.back')"
         @click="emit('back')"
       />
-      <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-elevated">
-        <UIcon name="i-lucide-users-round" class="size-3.5 text-muted" />
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated">
+        <UIcon name="i-lucide-users-round" class="dm-glow size-4 text-primary" />
       </span>
       <span class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">{{ group.title }}</span>
     </div>
 
-    <div ref="scrollEl" class="min-h-0 flex-1 overflow-y-auto p-3">
-      <div v-if="chat.loading.value && !chat.messages.value.length" class="flex justify-center py-8">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
-      </div>
-      <p
-        v-else-if="!chat.messages.value.length"
-        class="py-8 text-center text-sm text-muted"
+    <!-- Messages -->
+    <div class="relative min-h-0 flex-1">
+      <div
+        ref="listEl"
+        class="dm-scanlines absolute inset-0 overflow-y-auto px-3 pb-2.5 pt-4"
+        @scroll.passive="onScroll"
       >
-        {{ t('community.groups.emptyThread') }}
-      </p>
-      <ul v-else class="flex flex-col gap-2">
-        <li
-          v-for="message in chat.messages.value"
-          :key="message.id"
-          class="flex"
-          :class="message.senderId === auth.userId.value ? 'justify-end' : 'justify-start'"
-        >
-          <div
-            class="max-w-[85%] rounded-xl px-3 py-1.5"
-            :class="message.senderId === auth.userId.value
-              ? 'bg-primary/15 text-default'
-              : 'bg-elevated/70 text-default'"
-          >
-            <p
-              v-if="message.senderId !== auth.userId.value"
-              class="mb-0.5 text-[10px] font-semibold text-primary"
-            >
-              {{ senderName(message) }}
-            </p>
-            <p class="whitespace-pre-wrap break-words text-sm leading-5">{{ message.body }}</p>
-            <p class="mt-0.5 text-right font-mono text-[9px] tabular-nums text-dimmed">
-              {{ timeLabel(message.createdAt) }}
-            </p>
+        <div class="relative z-[2]">
+          <div v-if="chat.loading.value && !chat.messages.value.length" class="flex justify-center py-8">
+            <UIcon name="i-lucide-loader-circle" class="dm-glow size-5 animate-spin text-primary" />
           </div>
-        </li>
-      </ul>
+
+          <!-- A failed history read used to render as "no messages yet" -->
+          <div
+            v-else-if="chat.error.value && !chat.messages.value.length"
+            class="flex flex-col items-center justify-center gap-2 p-8 text-center"
+          >
+            <UIcon name="i-lucide-triangle-alert" class="size-7 text-warning" />
+            <p class="text-sm text-muted">{{ t('community.groups.loadFailed') }}</p>
+            <UButton color="neutral" variant="subtle" size="xs" @click="chat.load()">
+              {{ t('community.groups.retry') }}
+            </UButton>
+          </div>
+
+          <p
+            v-else-if="!chat.messages.value.length"
+            class="py-8 text-center text-sm text-muted"
+          >
+            {{ t('community.groups.emptyThread') }}
+          </p>
+
+          <template v-else>
+            <div v-if="chat.hasMore.value" class="mb-2 flex justify-center">
+              <UButton
+                icon="i-lucide-chevron-up"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                :loading="chat.loadingMore.value"
+                @click="onLoadOlder"
+              >
+                {{ t('account.messages.loadOlder') }}
+              </UButton>
+            </div>
+
+            <ul class="flex flex-col gap-0.5">
+              <template v-for="row in rows" :key="row.id">
+                <li v-if="row.kind === 'date'" class="my-2 flex items-center gap-2">
+                  <span class="h-px flex-1 bg-border" />
+                  <span class="dm-divider shrink-0">{{ dayLabel(row.at) }}</span>
+                  <span class="h-px flex-1 bg-border" />
+                </li>
+
+                <li
+                  v-else
+                  class="flex items-end gap-1.5"
+                  :class="[row.mine ? 'justify-end' : 'justify-start', row.firstOfGroup ? 'mt-1.5' : '']"
+                >
+                  <!-- Member avatar rail (only on the last of a run) -->
+                  <div v-if="!row.mine" class="flex w-6 shrink-0 justify-center self-end">
+                    <UAvatar
+                      v-if="row.lastOfGroup"
+                      :src="row.item.sender?.avatar_url ?? undefined"
+                      :alt="senderName(row.item)"
+                      size="3xs"
+                    />
+                  </div>
+
+                  <div class="flex max-w-[80%] flex-col" :class="row.mine ? 'items-end' : 'items-start'">
+                    <AccountMessagesBubble
+                      :content="row.content"
+                      :mine="row.mine"
+                      :tail="row.lastOfGroup"
+                      :mid="!row.firstOfGroup"
+                      :animate="row.animate"
+                      :author-name="!row.mine && row.firstOfGroup ? senderName(row.item) : null"
+                      @media-load="follow"
+                    />
+                    <span
+                      v-if="row.lastOfGroup"
+                      class="mt-0.5 font-mono text-[9.5px] tabular-nums text-dimmed"
+                    >{{ clockTime(row.entry.createdAt) }}</span>
+                  </div>
+                </li>
+              </template>
+            </ul>
+          </template>
+        </div>
+      </div>
+
+      <UButton
+        v-if="!atBottom && chat.messages.value.length"
+        icon="i-lucide-arrow-down"
+        color="neutral"
+        variant="solid"
+        size="xs"
+        class="absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded-full shadow-lg"
+        @click="scrollToBottom('smooth')"
+      >
+        {{ t('account.messages.jumpToLatest') }}
+      </UButton>
     </div>
 
-    <div class="flex shrink-0 items-center gap-1.5 border-t border-default p-2">
-      <UInput
+    <!-- Composer -->
+    <div class="relative z-[2] flex shrink-0 items-end gap-1.5 border-t border-default p-2">
+      <AccountMessagesEmojiPicker side="top" align="start" @select="onPickCompose">
+        <UButton
+          icon="i-lucide-smile-plus"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="t('account.messages.emoji.open')"
+        />
+      </AccountMessagesEmojiPicker>
+      <UTextarea
         v-model="draft"
+        :rows="1"
+        autoresize
+        :maxrows="4"
         size="sm"
-        class="flex-1"
-        :placeholder="t('community.groups.messagePlaceholder')"
+        class="min-w-0 flex-1"
         :disabled="chat.sending.value"
-        @keydown.enter="onSend"
+        :placeholder="t('community.groups.messagePlaceholder')"
+        @keydown.enter.exact.prevent="onSend"
       />
       <UButton
         icon="i-lucide-send"
         color="primary"
-        variant="ghost"
         size="sm"
         square
+        class="dm-glow"
         :loading="chat.sending.value"
+        :disabled="!draft.trim()"
         :aria-label="t('account.messages.send')"
         @click="onSend"
       />

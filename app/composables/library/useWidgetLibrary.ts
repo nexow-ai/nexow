@@ -11,6 +11,7 @@ import {
   getWidgetRecord,
   saveToLibrary,
   getLibrary,
+  mergeLibraryEntryHistory,
   renameLibraryEntry,
   deleteLibraryEntry,
   type LibraryEntry,
@@ -18,14 +19,28 @@ import {
   type WidgetMeta,
   type WidgetVersion
 } from '~/widgets/db'
+import type { WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
+import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
 // Registers the cross-tab library subscriber only once, however many components
 // use the composable (mirrors useLinks).
 let _libraryCrossTabBound = false
 
-/** Tabs of the widgets side panel (LibraryPanel). */
-export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' | 'links'
+/** Tabs of the widgets side panel (LibraryPanel). There is deliberately no 'links'
+ *  tab: a Link belongs to the two widgets it wires, so it is managed from the widget
+ *  editor's own Links tab (LinksTab.vue) — an account-wide list here could only ever
+ *  show a flat roll-call of rows detached from the widgets they act on. */
+export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces'
+
+const LIBRARY_TABS: readonly LibraryPanelTab[] = [
+  'on-canvas', 'library', 'groups', 'screens', 'workspaces'
+]
+
+export function isLibraryTab(value: string): value is LibraryPanelTab {
+  return (LIBRARY_TABS as readonly string[]).includes(value)
+}
 
 export function useWidgetLibrary() {
   /** Reactive mirror of the persisted widget library (loaded on demand). */
@@ -39,9 +54,13 @@ export function useWidgetLibrary() {
     'nexow-library-tab-request',
     () => null
   )
+  // The visible tab, shared rather than local to LibraryPanel so `/?library=screens`
+  // can drive it AND read it back for the URL mirror.
+  const libraryTab = useState<LibraryPanelTab>('nexow-library-tab', () => 'on-canvas')
 
   function openLibraryTab(tab: LibraryPanelTab) {
     libraryOpen.value = true
+    libraryTab.value = tab
     libraryTabRequest.value = { tab, nonce: Date.now() }
   }
 
@@ -76,7 +95,15 @@ export function useWidgetLibrary() {
     versions: WidgetVersion[],
     activeVersionId: string | null,
     meta?: WidgetMeta,
-    chat?: WidgetChatMessage[]
+    chat?: WidgetChatMessage[],
+    /** The widget's identity and inherited commits. Archiving must carry them or a
+     *  close → redeploy round trip would strip a widget of its whole ancestry — and
+     *  of the id that makes its chat findable again after a reinstall. */
+    lineage?: WidgetLineage,
+    ancestry?: PublicCommit[],
+    /** Provenance carried from the live record (marketplace install / feed import),
+     *  so republishing the archived entry continues the lineage. */
+    origin?: AssetOrigin
   ): Promise<LibraryEntry | null> {
     if (!import.meta.client) return null
     // A conversation with no build yet is still worth archiving (a DRAFT) — it is
@@ -91,17 +118,36 @@ export function useWidgetLibrary() {
     let entry = code === undefined
       ? null
       : current.find((e) => e.versions.length && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
-    if (!entry) entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat })
+    if (!entry) {
+      entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin })
+    } else {
+      // A DEDUPE MUST MERGE, NEVER DISCARD. The matched entry has the same active code —
+      // that is all it has in common. It is routinely the entry written after the last
+      // build, which carries no conversation at all, while `chat` here is the widget's
+      // entire thread and its record is about to be deleted by the caller (archiveWidget).
+      // Returning the match unchanged therefore destroyed the conversation on the ordinary
+      // act of closing a widget. Folding is additive: nothing already on the entry is
+      // overwritten (see applyLibraryHistoryPatch).
+      await mergeLibraryEntryHistory(entry.id, { chat, versions, activeVersionId, meta, origin, lineage, ancestry })
+    }
     library.value = await getLibrary()
     broadcastStoreChange('library')
     return entry
   }
 
-  /** Snapshot a live widget (by id) into the library — called after each edit. */
+  /**
+   * Snapshot a live widget (by id) into the library — called after each edit.
+   *
+   * The CONVERSATION travels with it. It used to be omitted here, which had two costs:
+   * the entry this writes after every build became the one the later archive-on-close
+   * deduped onto, so the thread was silently dropped at exactly the moment its record was
+   * deleted; and `shareCanvasWidget` publishes from this entry, so "publish the build
+   * conversation" was offered against an entry that never had one (chatCount always 0).
+   */
   async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
     const rec = await getWidgetRecord(widgetId)
     if (!rec) return null
-    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta)
+    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin)
   }
 
   /**
@@ -118,7 +164,16 @@ export function useWidgetLibrary() {
   async function archiveWidget(widget: { id: string; title: string }) {
     const rec = await getWidgetRecord(widget.id)
     if (rec && (rec.versions.length || rec.chat?.length)) {
-      const entry = await snapshotToLibrary(widget.title, rec.versions, rec.activeVersionId, rec.meta, rec.chat)
+      const entry = await snapshotToLibrary(
+        widget.title,
+        rec.versions,
+        rec.activeVersionId,
+        rec.meta,
+        rec.chat,
+        rec.lineage,
+        rec.ancestry,
+        rec.origin
+      )
       if (entry) await copyThumbnail(widget.id, entry.id)
     }
     await deleteWidgetRecord(widget.id)
@@ -166,7 +221,7 @@ export function useWidgetLibrary() {
         || firstAsk?.slice(0, 60)
         || rec.versions[0]?.prompt?.slice(0, 60)
         || 'Widget'
-      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat)
+      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin)
       if (!entry) continue
       await copyThumbnail(id, entry.id).catch(() => {})
       await deleteWidgetRecord(id)
@@ -204,6 +259,7 @@ export function useWidgetLibrary() {
   return {
     library,
     libraryOpen,
+    libraryTab,
     libraryTabRequest: readonly(libraryTabRequest),
     openLibraryTab,
     loadLibrary,

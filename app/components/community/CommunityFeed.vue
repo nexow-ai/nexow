@@ -12,11 +12,16 @@ const props = defineProps<{
   done: boolean
   error: string | null
   emptyText: string
+  /** When set, the matching row is highlighted (Feed Discover sidebar). */
+  focusedId?: string | null
+  /** Click a row to open the post in-place instead of navigating away. */
+  selectable?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'load-more'): void
   (e: 'follow', post: CommunityFeedItem): void
+  (e: 'open-post', post: CommunityFeedItem): void
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -45,6 +50,15 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => observer?.disconnect())
+
+function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
+  if (!props.selectable) return
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('a, button, input, textarea, [role="menu"], [data-radix-popper-content-wrapper]')) return
+  event.preventDefault()
+  emit('open-post', post)
+}
 </script>
 
 <template>
@@ -64,23 +78,31 @@ onBeforeUnmount(() => observer?.disconnect())
     </div>
 
     <template v-else>
-      <CommunityPostCard
+      <div
         v-for="post in items"
         :key="post.id"
-        :post="post"
-        :author-name="authorName(post)"
-        :author-username="post.author_username"
-        :author-avatar="post.author_avatar_url"
-        :author-country-code="post.author_country_code"
-        :author-accent-color="post.author_accent_color"
-        :author-profile-theme="post.author_profile_theme"
-        variant="row"
-        time-format="relative"
-        interactive
-        show-follow
-        :following="post.following_author"
-        @follow="emit('follow', post)"
-      />
+        :class="[
+          selectable ? 'cursor-pointer transition-colors hover:bg-elevated/30' : '',
+          focusedId === post.id ? 'bg-primary/5 ring-1 ring-inset ring-primary/25' : ''
+        ]"
+        @click="onRowClick($event, post)"
+      >
+        <CommunityPostCard
+          :post="post"
+          :author-name="authorName(post)"
+          :author-username="post.author_username"
+          :author-avatar="post.author_avatar_url"
+          :author-country-code="post.author_country_code"
+          :author-accent-color="post.author_accent_color"
+          :author-profile-theme="post.author_profile_theme"
+          variant="row"
+          time-format="relative"
+          interactive
+          show-follow
+          :following="post.following_author"
+          @follow="emit('follow', post)"
+        />
+      </div>
       <div ref="sentinel" class="h-px" />
       <div v-if="loadingMore" class="flex justify-center py-4">
         <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />

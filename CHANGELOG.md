@@ -2,6 +2,570 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.4](https://github.com/nexow-ai/nexow/compare/v0.8.3...v0.8.4) (2026-08-07)
+
+
+### Bug Fixes
+
+* **onboarding:** streamline tour flow on mobile ([48fdc90](https://github.com/nexow-ai/nexow/commit/48fdc9088f5f338a2595f4015659d2de23db8284))
+
+
+### Features
+
+* **widgets:** harden shared preview publishing ([f5d316a](https://github.com/nexow-ai/nexow/commit/f5d316a93aa41d6c822645866ebcf13c6555b4ea))
+* **widgets:** support spreadsheet attachments ([1066649](https://github.com/nexow-ai/nexow/commit/10666492f5d1f76908c15ced9f70106852b0f30e))
+
+## [0.8.3](https://github.com/nexow-ai/nexow/compare/v0.8.2...v0.8.3) (2026-08-07)
+
+
+### Bug Fixes
+
+* **account:** give profile banners more vertical room ([7c9f3c5](https://github.com/nexow-ai/nexow/commit/7c9f3c5fea38170d95dc863af5a7b8d98e4df1e2))
+* **account:** stop auto-rewriting showcase picks from live reputation ([5d1072e](https://github.com/nexow-ai/nexow/commit/5d1072ea8159de46ffe3a3a4ae235e012ce25c07))
+* **agents:** keep the active agent pill on screen ([f684c21](https://github.com/nexow-ai/nexow/commit/f684c21c60e9c27bb0c16a381b7d53cad9ff53c1))
+* **agents:** scroll the agent picker with the mouse wheel ([26b1b1b](https://github.com/nexow-ai/nexow/commit/26b1b1b204fd271c10d8477884e3afaa52c77226))
+* **auth:** only finish signup for the address being confirmed ([7715c12](https://github.com/nexow-ai/nexow/commit/7715c12548bb606eee06df19f57a1b88fac5e2bc))
+* **auth:** optional-chain stubbed auth modal and profile watches ([2ad6c53](https://github.com/nexow-ai/nexow/commit/2ad6c53f89c06f784a82a291e1e91ce3df0b4cce))
+* **community:** fall back to a live preview on mosaic widget tiles ([91b52f0](https://github.com/nexow-ai/nexow/commit/91b52f03ea5ef2eda1764e8af7ff58f5a8a50cd5))
+* **community:** rename the Discover view chip to Mosaic ([a0ec104](https://github.com/nexow-ai/nexow/commit/a0ec10409ef089ab1fbdffcf50e8778e1529703a))
+* **dashboard:** await undo from the widget-closed toast ([ca16b9f](https://github.com/nexow-ai/nexow/commit/ca16b9ff357eda79bf9eadbe81440d53df022359))
+* **dashboard:** close widgets with undo toast on desktop ([6ff5d53](https://github.com/nexow-ai/nexow/commit/6ff5d5398912117763a4335b33879b07227a43dd))
+* **dashboards:** resume last workspace across tabs and devices ([027868d](https://github.com/nexow-ai/nexow/commit/027868d31b5239c62e7b03e29f3410b290445e5f))
+* **deploy:** restore production worker name to nexow ([89f7193](https://github.com/nexow-ai/nexow/commit/89f719357aebaaf9d60de6da6816086137e215d3))
+* **devices:** split presence from row feeds and resync on gaps ([6ed160b](https://github.com/nexow-ai/nexow/commit/6ed160b10d520f8c50458a3b3f3c32f7cbc67773))
+* **links:** close the off-screen badge menu on jump ([876077f](https://github.com/nexow-ai/nexow/commit/876077f521ece0623b55e6758c0f4d2d6e345de0))
+* **links:** gate Rebuild on chat.sending and cover badges ([19cda50](https://github.com/nexow-ai/nexow/commit/19cda50bee1cf7e7826eca7fa17fcda99a1ac9bc))
+* **links:** tighten attachment types in picker and tests ([5a1fb21](https://github.com/nexow-ai/nexow/commit/5a1fb21f55c3b124801f235a72e4295ab6424469))
+* **marketplace:** give catalogue cards a taller media band ([d7ce941](https://github.com/nexow-ai/nexow/commit/d7ce94168bd162be69beebeeae9cf12b31bc9d8d))
+* **marketplace:** share one realtime channel per asset listing ([5a6271d](https://github.com/nexow-ai/nexow/commit/5a6271d86b0291ca3368ee040fe1984ee6ccd41b))
+* **onboarding:** reload tour state when switching accounts ([b7464ef](https://github.com/nexow-ai/nexow/commit/b7464efd208088de0544231162f1b2afc9601f18))
+* **security:** close IPv4-mapped SSRF and tighten HLS keys ([bf30c71](https://github.com/nexow-ai/nexow/commit/bf30c719dfce131765453293aaf4d15a7b219bcd))
+* **security:** give Firecrawl scrape its own rate budget ([61635cb](https://github.com/nexow-ai/nexow/commit/61635cb14faf1b18f5190bac625e123803d3962c))
+* **settings:** surface Install app on the General tab ([7d0f0fe](https://github.com/nexow-ai/nexow/commit/7d0f0fee18753f944189957b914aa29369fcfa60))
+* **types:** ease profile badge and waiting-quote typing ([a3f0199](https://github.com/nexow-ai/nexow/commit/a3f019909c2ed88f6ba5bce1a0752fd83087afad))
+* **ui:** give the selected icon-only tab room for its label ([40d9915](https://github.com/nexow-ai/nexow/commit/40d9915bd9ceaf6ae92c1688e6d0047d66f9642e))
+* **ui:** keep the active chrome tab stroke above neighbours ([8a58561](https://github.com/nexow-ai/nexow/commit/8a5856186e3f6acb8e620fab9045b97cf06da34c))
+* **ui:** keep the selected segmented tab label when icon-only ([3f96895](https://github.com/nexow-ai/nexow/commit/3f96895587c65886027e79eb1af773965acb2b6e))
+* **ui:** light the panel subheader rule with the primary accent ([29ec00f](https://github.com/nexow-ai/nexow/commit/29ec00fc3ee00e8589b838013f11b1dc1d75fd7d))
+* **ui:** mount side panels in strip order ([f4da001](https://github.com/nexow-ai/nexow/commit/f4da00176cba9b232259caba7c3087b7e50c713f))
+* **ui:** prefer UTooltip over native title attributes ([157b024](https://github.com/nexow-ai/nexow/commit/157b02418ecd42d9195bc8695d0da0e2a494e6c7))
+* **ui:** put build panels before account panels in the header strip ([92fcf20](https://github.com/nexow-ai/nexow/commit/92fcf201afb13cfeb02403c6fd608b8fb5e30dd8))
+* **ui:** raise select menus above modal content ([cc75bfc](https://github.com/nexow-ai/nexow/commit/cc75bfca791463186ba96835d7459ab2afe188f8))
+* **ui:** reuse the chrome tab rule glow on marketplace kind tabs ([6b4ce07](https://github.com/nexow-ai/nexow/commit/6b4ce076b963d1cd6644d52beaa5b81ef05a1ec6))
+* **widgets:** assert indexed chars in comment stripper ([695c0ff](https://github.com/nexow-ai/nexow/commit/695c0ff8e00786c96d24a0544d408617b681cae8))
+* **widgets:** clarify any-source network path in the contract ([718919b](https://github.com/nexow-ai/nexow/commit/718919bdf77b1d556ded6e4cf4248ae001027080))
+* **widgets:** default chat reasoning to Fast again ([646d85a](https://github.com/nexow-ai/nexow/commit/646d85ac87df157719d4d8346c75818495e60be8))
+* **widgets:** finish late disconnects in waitUntil instead of requeueing ([71e2273](https://github.com/nexow-ai/nexow/commit/71e2273dff81a262cc89e930c407fa6830388238))
+* **widgets:** flush generate headers before the credit gate ([ff6aebd](https://github.com/nexow-ai/nexow/commit/ff6aebd9215ffd49caab993a88bfaccfa4f657da))
+* **widgets:** grace-period hostless order confirms ([b6392c2](https://github.com/nexow-ai/nexow/commit/b6392c2451ffc6d6f8822b9c28e9227c6dfad9c0))
+* **widgets:** harden public rooms with tombstones and grants ([b5bd07d](https://github.com/nexow-ai/nexow/commit/b5bd07d3ca0b1644538a48075e6c4080e337c8e3))
+* **widgets:** honor room tombstones and dispose in the bridge ([168c556](https://github.com/nexow-ai/nexow/commit/168c55614257f8a9023cfd2a2f238605c8e7ff2e))
+* **widgets:** ignore comments in sandbox lint heuristics ([0507def](https://github.com/nexow-ai/nexow/commit/0507defcb7ae701282f6c48e2f4b9d4e1927afd0))
+* **widgets:** keep build reasoning in chat by default ([b8d0948](https://github.com/nexow-ai/nexow/commit/b8d0948b001e83ec5d1584ad359724ad540fe035))
+* **widgets:** keep rescued builds past retryable error stubs ([3ffd56d](https://github.com/nexow-ai/nexow/commit/3ffd56d98b71c17216106ee1215daf8815d6f739))
+* **widgets:** keep version-rail active dots inside the clip ([a62e464](https://github.com/nexow-ai/nexow/commit/a62e4647fee0a04230f8235079dfe0dec7da78d5))
+* **widgets:** lint hardcoded map tiles and ban vector GL maps ([b5c4642](https://github.com/nexow-ai/nexow/commit/b5c4642421024d248ed8e1056eafbbc2808ad16f))
+* **widgets:** load embed versions only on the client ([b42721c](https://github.com/nexow-ai/nexow/commit/b42721c6cf142bf1c20db036407e8a9017b506cd))
+* **widgets:** mount order confirm at the app root ([3107599](https://github.com/nexow-ai/nexow/commit/310759903a101219d30455bffec025bfbd20797d))
+* **widgets:** race-guard PublicBadge room config ([481f852](https://github.com/nexow-ai/nexow/commit/481f8525ec29b299d941b0bb10d76a3ff7966daf))
+* **widgets:** retry chat turn after AI gate is resolved ([0b667a8](https://github.com/nexow-ai/nexow/commit/0b667a88b625600bf36954fbd528ddd0388632af))
+* **widgets:** scope the YouTube handshake postMessage target ([91d0b9b](https://github.com/nexow-ai/nexow/commit/91d0b9b30f51fad29737bc747af9711fba461f19))
+* **widgets:** serialize wallet transfer approval modals ([f4af317](https://github.com/nexow-ai/nexow/commit/f4af3177c39747222cb3cd629d0f6de2f9c6d7d2))
+* **widgets:** show remote build phase in the shared activity UI ([6e0a241](https://github.com/nexow-ai/nexow/commit/6e0a241d1878146c6f01064c734ecdfdadb8b093))
+* **widgets:** start direct video after the embed mounts ([b1efdf1](https://github.com/nexow-ai/nexow/commit/b1efdf12520eeb548227e6586d9eb44e85a91c79))
+* **widgets:** use an ASCII sentinel for room key prefixes ([029820f](https://github.com/nexow-ai/nexow/commit/029820fbad4358b70c4b9269ea09d43a38f50e01))
+
+
+### Features
+
+* **account:** move Community You into Account Profile ([c45f219](https://github.com/nexow-ai/nexow/commit/c45f2190981d7f67067b5c988a9ae1464c702813))
+* **account:** move owner inbox surfaces into a dedicated Inbox tab ([41dd445](https://github.com/nexow-ai/nexow/commit/41dd445acd772b2b2954cf3591c37674631c2262))
+* **account:** pin showcase badges on the public profile hero ([5e07e53](https://github.com/nexow-ai/nexow/commit/5e07e5310da7801bb05f33062404d9e78458a073))
+* **account:** show social counts on switcher rows ([4f76b32](https://github.com/nexow-ai/nexow/commit/4f76b32ec8bed74891efe5f635e80cb8cc25becf))
+* **community:** add chat rooms schema and client foundation ([8a15778](https://github.com/nexow-ai/nexow/commit/8a157784dd5cd298dff37737a2099e41bc12ef76))
+* **community:** add private chat room members panel ([d2a5a18](https://github.com/nexow-ai/nexow/commit/d2a5a182f2e0d79b9e12645c0ef963b506b53474))
+* **community:** add room covers, stats, presence, and public /r links ([e801367](https://github.com/nexow-ai/nexow/commit/e801367daf24f358068a31cc734d802bcec05230))
+* **community:** capture widget thumbnails at share and publish ([cdf52f8](https://github.com/nexow-ai/nexow/commit/cdf52f8308af85076d4c49281db51e8d5c1b0a9c))
+* **community:** filter Discover by multi-select content kinds ([197fc2f](https://github.com/nexow-ai/nexow/commit/197fc2f32fe6873eb943a23805ce280be1d5f0a8))
+* **community:** mix square and rectangle explore tile spans ([a174aa6](https://github.com/nexow-ai/nexow/commit/a174aa6026a24fc8792b9bb2afead0c64d985d4c))
+* **community:** open marketplace listings from explore posts ([cdff81f](https://github.com/nexow-ai/nexow/commit/cdff81f65adf68c1f2faa565a0aab6d03dae3e16))
+* **community:** stage chat rooms into posts from Share ([74c9c6d](https://github.com/nexow-ai/nexow/commit/74c9c6df3b367c3eb8902d8022b6bd693d548c30))
+* **community:** suggest people in the search empty state ([b7b8ee8](https://github.com/nexow-ai/nexow/commit/b7b8ee83ab5d2a7c1de4c9d8df86166553c56104))
+* **community:** wire the Chat tab into the community panel ([74376d6](https://github.com/nexow-ai/nexow/commit/74376d6c3c1cb7b6ad41b8404a0f6039c45faec3))
+* **connections:** add an HLS video relay for CORS-blocked streams ([d183d30](https://github.com/nexow-ai/nexow/commit/d183d30051f0de638533b6e1d5321e761e4994e9))
+* **connections:** add bring-your-own Custom API venue ([3961120](https://github.com/nexow-ai/nexow/commit/39611200f55c85da8847faf6c110fb674d7ef62c))
+* **connections:** advertise Firecrawl scrape to widget builds ([19ad65a](https://github.com/nexow-ai/nexow/commit/19ad65aba51735301fe4aadd1d997b0ff0473bdd))
+* **connections:** expose scrape on the widget data contract ([90525cf](https://github.com/nexow-ai/nexow/commit/90525cfc4dc1d60980b6118e571000a6533ca1d4))
+* **connections:** wire Firecrawl behind ctx.data.scrape ([42b7d98](https://github.com/nexow-ai/nexow/commit/42b7d98c9f4f691d5c902792704692da877b16ed))
+* **dashboard:** add board video chrome without blocking drag ([c957c2a](https://github.com/nexow-ai/nexow/commit/c957c2a310a24ab7b050d795e9bc23026638619e))
+* **dashboard:** add image and video whiteboard elements ([d7657f5](https://github.com/nexow-ai/nexow/commit/d7657f57aec37ceb40ab0fc3fea3ab64e9e0e1af))
+* **dashboard:** confirm before removing a screen ([555f305](https://github.com/nexow-ai/nexow/commit/555f305a8ef70a4fc3da0fe036886e4f23653b5e))
+* **dashboard:** give board media widget-style resize grips ([7c5b97b](https://github.com/nexow-ai/nexow/commit/7c5b97b3d338d6a8e7d1460da6c94a997013433b))
+* **dashboard:** include board elements in Arrange ([3c3eddf](https://github.com/nexow-ai/nexow/commit/3c3eddf5ee5932bb84abf34771f33c0db36ba1f4))
+* **dashboard:** play board videos from the toolbar ([890bfd1](https://github.com/nexow-ai/nexow/commit/890bfd18a36ef14a5d9682b1472ad4f3e3463b34))
+* **links:** badge and jump to off-screen link endpoints ([e04f415](https://github.com/nexow-ai/nexow/commit/e04f4153cbd5a739a2a962bb69a72766db793b61))
+* **links:** explain empty Links state with art ([351b063](https://github.com/nexow-ai/nexow/commit/351b063fc03a928d716daac5b2ce073be1bd816f))
+* **links:** plan wiring from natural language ([911cf6b](https://github.com/nexow-ai/nexow/commit/911cf6b989fca7cc852c9d7709dcbcb6d64960c2))
+* **links:** track attachments and overhaul the Links tab ([5ca6461](https://github.com/nexow-ai/nexow/commit/5ca6461b0f8e6231d026026e74c7a14ca7d96766))
+* **marketplace:** fold category chips behind a collapsible row ([51b158b](https://github.com/nexow-ai/nexow/commit/51b158be28427e511700bdd4cbc7cfdedd39b30f))
+* **marketplace:** let authors choose shelf listing and feed audience ([c360ed2](https://github.com/nexow-ai/nexow/commit/c360ed283b52b4965459a0f8051efa81acaea35a))
+* **marketplace:** move Mine ledger into Account ([b82e831](https://github.com/nexow-ai/nexow/commit/b82e831c176ec345e9dadfb14f1c87486c25004a))
+* **marketplace:** rebuild Account Store with a royalties tab ([9faffa1](https://github.com/nexow-ai/nexow/commit/9faffa1ba987f0d2c5babd0d0778da2c4090094a))
+* **marketplace:** warn before paid Save and Fork ([72187c6](https://github.com/nexow-ai/nexow/commit/72187c6fd109c756d5fd2bc850f323b0ae1ef70d))
+* **pwa:** record confirmed installs on This device ([687e1b3](https://github.com/nexow-ai/nexow/commit/687e1b397da2a288dbe1cef762458115c940eed2))
+* **reputation:** score widget build likes and reports ([4182e1a](https://github.com/nexow-ai/nexow/commit/4182e1a64d3143713d91701fa8f89de4e9ac1002))
+* **settings:** expose URL sync in General settings ([f101da8](https://github.com/nexow-ai/nexow/commit/f101da8a7eefe14d12d2d09ab631516cbefcc2d2))
+* **settings:** keep PWA install visible with manual steps ([f03f92e](https://github.com/nexow-ai/nexow/commit/f03f92ebaef933d167f46ddd13501f672998b5a2))
+* **settings:** let users hide deep links from the URL ([e0a9bfa](https://github.com/nexow-ai/nexow/commit/e0a9bfa5273bdf402c6ffba4fad5129b552cd024))
+* **ui:** add same-size panels preference ([7b9d262](https://github.com/nexow-ai/nexow/commit/7b9d262873686f409e42343f18e1dcc6cf14597a))
+* **ui:** publish screens from the canvas and unify labels ([4d74b6b](https://github.com/nexow-ai/nexow/commit/4d74b6b5bb3e8e590cc71b951a4e4fd80ab84f15))
+* **widgets:** add a composer toggle for build reasoning ([ecf6ac5](https://github.com/nexow-ai/nexow/commit/ecf6ac5cc9547e658d65134330f734c92189cffc))
+* **widgets:** add ctx.image proxy and ctx.user ([eac6922](https://github.com/nexow-ai/nexow/commit/eac6922f38ea003f1f5803832ef46ae92344dd3c))
+* **widgets:** add ctx.map tile proxy for in-widget Leaflet maps ([25f1f2d](https://github.com/nexow-ai/nexow/commit/25f1f2dfc5902927963f073d6d6880d39a8e15dd))
+* **widgets:** add ctx.usage and finish image/user host wiring ([08e6f95](https://github.com/nexow-ai/nexow/commit/08e6f95136d240c7a8623f85f8b959c0a3dc9b63))
+* **widgets:** add ctx.video proxy and surface CSP violations ([cd4cc4d](https://github.com/nexow-ai/nexow/commit/cd4cc4df19352a46109db802487155d8409a2d8a))
+* **widgets:** add public live rooms and wallet approvals ([e1f9a41](https://github.com/nexow-ai/nexow/commit/e1f9a41771017bc62d02063a28524b07b8a80570))
+* **widgets:** add Went well build feedback ([8748381](https://github.com/nexow-ai/nexow/commit/874838164ff2189391ef2898915f0811248dced4))
+* **widgets:** copy filtered log lines from the logs panel ([d6d1e14](https://github.com/nexow-ai/nexow/commit/d6d1e1416214403c9a72d80b25a69555e71007c4))
+* **widgets:** crossfade waiting quotes with a width shell ([19e202c](https://github.com/nexow-ai/nexow/commit/19e202c48bc0513a5dd751d38976d181582a2f67))
+* **widgets:** default web search on for widget chat ([d51db91](https://github.com/nexow-ai/nexow/commit/d51db913c5cbaee05de98546b0ca7a2916bd119a))
+* **widgets:** disclose public room and wallet risk ([bbfcc69](https://github.com/nexow-ai/nexow/commit/bbfcc693241c2b054c51db1c058cddd490843c39))
+* **widgets:** dispatch scrape and resume live rooms ([6c29e33](https://github.com/nexow-ai/nexow/commit/6c29e33a7b2065d25b7f76ba09a00d37bb7508d8))
+* **widgets:** edit website widgets via URL instead of the AI builder ([7aafb46](https://github.com/nexow-ai/nexow/commit/7aafb46da8afb830f58bd633bed5fcfa23e7185d))
+* **widgets:** keep prior code visible and rotate waiting copy ([a0c8205](https://github.com/nexow-ai/nexow/commit/a0c82057b4139f3b2539e0d4aa63a02f35ee6e06))
+* **widgets:** let users report a broken build from chat ([2046e40](https://github.com/nexow-ai/nexow/commit/2046e4042254354466dd9d6aaf6fdee3e9d43416))
+* **widgets:** play HLS media embeds via the host player ([1860201](https://github.com/nexow-ai/nexow/commit/18602014b76104ca5bdb7996499bbbd5b0d1190d))
+* **widgets:** surface YouTube live refusals and channel streams ([5bc867c](https://github.com/nexow-ai/nexow/commit/5bc867c248e1b412dfcbdaa580496d0debd4bdc4))
+* **widgets:** theme map tiles from the sandbox dark flag ([91925fc](https://github.com/nexow-ai/nexow/commit/91925fc4e135eb73a82b4e0382264a0efdf4a31f))
+
+
+### Performance Improvements
+
+* **codegen:** cache the growing conversation in the tool loop ([ad00239](https://github.com/nexow-ai/nexow/commit/ad002393b483bb6dff1bd8c3e6c5b72f4084ad14))
+* **community:** use static cards for explore widget tiles ([d84ec58](https://github.com/nexow-ai/nexow/commit/d84ec58f77bd342f9bec5f1c901925440e1acc3c))
+
+## [0.8.2](https://github.com/nexow-ai/nexow/compare/v0.8.1...v0.8.2) (2026-08-05)
+
+
+### Bug Fixes
+
+* **account:** ignore vault-locked seals until App Lock unlocks ([276d822](https://github.com/nexow-ai/nexow/commit/276d8225e43dad3bb65ab85e10eea1ce07ce0e2e))
+* **account:** import supabase helpers explicitly in useAuth ([b97e6e1](https://github.com/nexow-ai/nexow/commit/b97e6e1d8770c2af0e36f99a408ffe9a5ad6ac01)), closes [#imports](https://github.com/nexow-ai/nexow/issues/imports)
+* **community:** keep the asset modal open while its model is set ([4223357](https://github.com/nexow-ai/nexow/commit/4223357da19971675e3a795dc2b49fabbc9f2fbf))
+* **copilot:** name widgets in parallel with the build stream ([19a77a9](https://github.com/nexow-ai/nexow/commit/19a77a942d8dcce2a468e61c733d3e1b5fd16342))
+* **marketplace:** bind the grid ref during skeleton loading ([7b71695](https://github.com/nexow-ai/nexow/commit/7b7169574337c0fb0dff05535d4c2bab49d91099))
+* **sync:** drop unused toolbar-position reload from auth apply ([f0e5dd8](https://github.com/nexow-ai/nexow/commit/f0e5dd896a90982645b882d65fc95ab356eaaa3e))
+* **sync:** keep toolbar tray position device-local ([6e39025](https://github.com/nexow-ai/nexow/commit/6e39025e9f46f1b322d65b93f85cdf278cd92154))
+* **sync:** skip settings appliers for non-inventory keys ([5cab4e8](https://github.com/nexow-ai/nexow/commit/5cab4e80209f899e7c1aa728627a88a46c2cbb86))
+* **ui:** keep dock popups on-screen over wide side panels ([6e32022](https://github.com/nexow-ai/nexow/commit/6e3202299d28ed7624e895e6f14d5c556de38e74))
+
+
+### Features
+
+* **community:** add a one-post Explore reels viewer ([1576a66](https://github.com/nexow-ai/nexow/commit/1576a66b8d711be2223e2075b2d7341f9da7131c))
+* **community:** deep-link reels and label widget slides ([1f7f1df](https://github.com/nexow-ai/nexow/commit/1f7f1dfe338f0d6b639f2ee1fa94c5f6d8fd5f01))
+* **community:** open explore posts in an asset-first modal ([636fc78](https://github.com/nexow-ai/nexow/commit/636fc785ef7ccc6a465df4f84635adbd1e9a1f64))
+* **community:** promote reels to a first-class feed view ([ff60899](https://github.com/nexow-ai/nexow/commit/ff608994331d9b81f7a968b1709bb9fefe419cbd))
+* **community:** vary Explore mosaic defaults across three sizes ([d0039db](https://github.com/nexow-ai/nexow/commit/d0039db3f943d8a015b26f4bbe4d3193fa4c70b0))
+* **copilot:** auto-name chats and stop blocking builds on titles ([84b9a7a](https://github.com/nexow-ai/nexow/commit/84b9a7a0bcc5c36ba870657fe5571fe0ca98773c))
+* **copilot:** replace the prompts placeholder with a skills tab ([b3db377](https://github.com/nexow-ai/nexow/commit/b3db377cd26de61fdb97a3dc798045db0374481f))
+* **copilot:** show usage stats and a weekly sparkline in history ([b81f23f](https://github.com/nexow-ai/nexow/commit/b81f23f1c4632cd293d14f6b876faa65dd1e9368))
+* **widgets:** harden empty-hero library pick and secondary tiles ([c63d0f5](https://github.com/nexow-ai/nexow/commit/c63d0f567088f72b4e65cd927435c636b1f697b0))
+* **widgets:** insert websites and library picks from the empty hero ([505f76b](https://github.com/nexow-ai/nexow/commit/505f76b9524c2cecedee4dbb001956154ed5b704))
+
+
+### Performance Improvements
+
+* **code:** lazy-load shiki and the widget CodeEditor ([b444aee](https://github.com/nexow-ai/nexow/commit/b444aee6b3137c9542ddd724aa6f190500c9b310))
+* **dashboard:** coalesce board-element pointer moves per frame ([ad7c3fb](https://github.com/nexow-ai/nexow/commit/ad7c3fbcad87fed114cf8963ac7d54346aa365b5))
+* **ui:** coalesce panel resize writes per frame ([f43f586](https://github.com/nexow-ai/nexow/commit/f43f586d990195d28fcabe2ad63e8154ac1a783f)), closes [Hi#rate](https://github.com/Hi/issues/rate)
+
+## [0.8.1](https://github.com/nexow-ai/nexow/compare/v0.8.0...v0.8.1) (2026-08-04)
+
+
+### Features
+
+* **widgets:** add canvas tile mode ([ef0aa37](https://github.com/nexow-ai/nexow/commit/ef0aa37e398253506e0621fc9ce2d6a387ad8ed5))
+
+# [0.8.0](https://github.com/nexow-ai/nexow/compare/v0.7.11...v0.8.0) (2026-08-04)
+
+
+* feat(community)!: rename contacts to friends ([ce10e13](https://github.com/nexow-ai/nexow/commit/ce10e139174210e8ebefe05bdc41bb1f88c7966a))
+
+
+### Bug Fixes
+
+* **reputation:** retry saturated snapshot loads ([f21b001](https://github.com/nexow-ai/nexow/commit/f21b0018164741aa51e8dc8cac1cf3cef614a1d9))
+* **supabase:** grant contact tag table access ([dd1be57](https://github.com/nexow-ai/nexow/commit/dd1be5721ab501e6bee4f087fd36499ded3a3a2d))
+* **ui:** improve narrow panel layouts ([c59a74a](https://github.com/nexow-ai/nexow/commit/c59a74af26d3de88257c179743abe33cc9598c09))
+* **ui:** keep dense panels responsive ([aed24b1](https://github.com/nexow-ai/nexow/commit/aed24b19658648eabe7430fb7f710d51ee852b5e))
+* **widgets:** keep stopped replies visible ([8567969](https://github.com/nexow-ai/nexow/commit/85679699af89b8662e045fb08a82113918a1ae92))
+* **widgets:** prevent stuck AI generation turns ([8e9c337](https://github.com/nexow-ai/nexow/commit/8e9c337ed133d4cfe19687e18c1c54fdb08c7406))
+
+
+### Features
+
+* **community:** add likes to comments ([a83b6de](https://github.com/nexow-ai/nexow/commit/a83b6de0c64f622e1cfad3a7f784e1548d4d1de4))
+* **library:** group saved widget versions ([28aee04](https://github.com/nexow-ai/nexow/commit/28aee047410c885a8e1cd287b69b8a1959310104))
+* **library:** preview embedded widgets in dense rows ([75a2248](https://github.com/nexow-ai/nexow/commit/75a224850f1e0c50b45cee653b6dc72d714067ac))
+* **library:** show saved widgets as dense list ([1d38e40](https://github.com/nexow-ai/nexow/commit/1d38e40572b9aa35375a2f50e8fd32158cc9092c))
+* **widgets:** pin public APIs in builder chat ([c4e01ff](https://github.com/nexow-ai/nexow/commit/c4e01ff213e3d2ec82574399b23af005006f2023))
+
+
+### BREAKING CHANGES
+
+* mutual-follow DB objects now use friends naming.
+
+## [0.7.11](https://github.com/nexow-ai/nexow/compare/v0.7.10...v0.7.11) (2026-08-02)
+
+
+### Bug Fixes
+
+* **account:** size the badge wall to its container, not the viewport ([e86fac9](https://github.com/nexow-ai/nexow/commit/e86fac90ba91ce1f280adbc5dda612634dc98430))
+* **ai:** end a dead stream instead of locking the composer forever ([99e1034](https://github.com/nexow-ai/nexow/commit/99e1034824a1201b08ce6e40110094e7c31caca0))
+* **ai:** report bot and agent stream failures in-band ([e0acaf1](https://github.com/nexow-ai/nexow/commit/e0acaf151bf28b2a005b991609106c1fcb9df797))
+* **ai:** settle a chat turn even when the work before it throws ([f1eca20](https://github.com/nexow-ai/nexow/commit/f1eca20209dfe208b1120e2f98e54d92b1f9dae9))
+* **auth:** guard incomplete supabase clients and contain card refresh failures ([7e0447a](https://github.com/nexow-ai/nexow/commit/7e0447a41cf2a4ff3ec465fbf1d024787b53e9d4))
+* **auth:** name the auth step that failed instead of dropping the rejection ([3b5e8ab](https://github.com/nexow-ai/nexow/commit/3b5e8abbb3aabcffd0579f9961d52bc5d28d6a1c))
+* **codegen:** re-type in-band stream errors and detect truncated empties ([d6eb070](https://github.com/nexow-ai/nexow/commit/d6eb07031b5e2438f7ceb9fe11e6d4f3ab9be599))
+* **codegen:** report stream failures in-band instead of truncating 200 ([5580d8a](https://github.com/nexow-ai/nexow/commit/5580d8a90a057958d40f5274d6f8b2202a6c8c27))
+* **community:** drop local contact tags when a mutual follow ends ([e5dca4e](https://github.com/nexow-ai/nexow/commit/e5dca4e17d6fc02ec0c453770ec68c3338f93fa6))
+* **community:** show price or owned on priced feed artifact headers ([c6e4c77](https://github.com/nexow-ai/nexow/commit/c6e4c77c9f2a64acecab5f42ac1fb19676acaa1c))
+* **connections:** bind the LMAX token cache to the secret, not the key id ([c09ba52](https://github.com/nexow-ai/nexow/commit/c09ba527a59a089184f4d438a5c7566600fe4888))
+* **connections:** keep BYOK keys out of reflected and logged proxy errors ([fe91e80](https://github.com/nexow-ai/nexow/commit/fe91e809428b418f5379afcd7b94770241f5dea5))
+* **copilot:** bind a turn to its thread before the spinner is on screen ([b47ab2f](https://github.com/nexow-ai/nexow/commit/b47ab2f8414c9518ecc81dc83d640349f53849d4))
+* **copilot:** send stream failures as a terminal __error frame ([8f4d1a4](https://github.com/nexow-ai/nexow/commit/8f4d1a45f08f2df6e87637934910445896c4b25f))
+* **copilot:** surface truncated streams as failed turns ([e1b96da](https://github.com/nexow-ai/nexow/commit/e1b96da9442d67f8d05abbff390e6a33a43f7c85))
+* **embeds:** make web-embed i18n safe outside a component instance ([abe27b3](https://github.com/nexow-ai/nexow/commit/abe27b38ab8f4a6415928e45e839a40b0f7a96df))
+* **embeds:** polish blocked-panel copy and defer canvas load on Insert-web ([fa90dbd](https://github.com/nexow-ai/nexow/commit/fa90dbd1d83060379b0f2392d8f02d81c7146b42))
+* **embeds:** show lock state on the paid web-embed toolbar actions ([e7c56ca](https://github.com/nexow-ai/nexow/commit/e7c56ca42980cdf7178a0b6000f57b17b9738b25))
+* **embeds:** treat plan refusals as access errors, not tool failures ([bf2540b](https://github.com/nexow-ai/nexow/commit/bf2540b8251aaa2e300be8c8e18379ded9176a3c))
+* **links:** report link-codegen stream failures in-band ([08f3f3e](https://github.com/nexow-ai/nexow/commit/08f3f3ef5c3e765a69401dd67cd9d096be22501a))
+* **lmax:** advertise only instruments the public host actually carries ([9521762](https://github.com/nexow-ai/nexow/commit/9521762796946c446d577f6552532e7cfe7743bb))
+* **lmax:** treat closed sessions as terminal data errors ([12c92d0](https://github.com/nexow-ai/nexow/commit/12c92d09983bdd595b81d44fba7a661f45cc22bb))
+* **marketplace:** keep listing stamps on every preview kind ([8ad2792](https://github.com/nexow-ai/nexow/commit/8ad27921277a8aadfcea0258468809cff43f35a3))
+* **marketplace:** keep the shelf shape while the first page loads ([edc2830](https://github.com/nexow-ai/nexow/commit/edc28304c99e2cea66a984aa8c541190f599c5ef))
+* **marketplace:** let every asset kind publish and carry a lineage ([33f2b43](https://github.com/nexow-ai/nexow/commit/33f2b43db9063ccbe948375258cc676d4fe67858))
+* **marketplace:** open the shelf on two columns at the default width ([4dc5602](https://github.com/nexow-ai/nexow/commit/4dc5602843f73973475156543ca9db9b25e3f383))
+* **marketplace:** pin mosaic row tracks and polish resize motion ([d0611c8](https://github.com/nexow-ai/nexow/commit/d0611c83c7b87ff97aca7a0a5673d13a723b7ced))
+* **server:** answer /api/health instead of 500ing every probe ([8431fce](https://github.com/nexow-ai/nexow/commit/8431fce15f2463ecc2b10948d3265b6ba8537ea1))
+* **sync:** keep a widget's thread order and active version across devices ([4e86a35](https://github.com/nexow-ai/nexow/commit/4e86a35ca2fb3cd3fb61ffb45cfcae0eece795fe))
+* **ui:** centre the collapsed dock puck inside its border box ([dfb5e33](https://github.com/nexow-ai/nexow/commit/dfb5e33b78c83dd498c6f2f97cd4a568071b12e7))
+* **web-embeds:** close the IPv6 hole in the private-host gate ([c45ac2c](https://github.com/nexow-ai/nexow/commit/c45ac2c2b926051271e60f267d8db40d63f5b1b3))
+* **widgets:** carry commit ordinals through the publish projection ([e2bc053](https://github.com/nexow-ai/nexow/commit/e2bc053a01f4a297f677c3c43d0ef278e39836a1)), closes [#201](https://github.com/nexow-ai/nexow/issues/201)
+* **widgets:** keep durable commit ordinals across history caps ([68a0643](https://github.com/nexow-ai/nexow/commit/68a0643f63042989ab6003a4596fcfbe8d8d0331))
+* **widgets:** mark blank chat turns as retryable empty replies ([723e4b2](https://github.com/nexow-ai/nexow/commit/723e4b2804d87a0bb98f93a5170cf73c3d1e7934))
+* **widgets:** merge library history on archive dedupe ([1a338ff](https://github.com/nexow-ai/nexow/commit/1a338ff1ac79fe4800d405d9f2842b4936039d5d))
+* **widgets:** say why saving an Anthropic key failed ([20babd8](https://github.com/nexow-ai/nexow/commit/20babd827e385c8e96d70dd239a20643e52560fd))
+
+
+### Features
+
+* **account:** earn reputation badges for the contacts you tag ([4f719db](https://github.com/nexow-ai/nexow/commit/4f719db6c2cec1ae85a0c66f513618b6daf56cad))
+* **account:** one badge wall, shared by Reputation and Community ([ee36e03](https://github.com/nexow-ai/nexow/commit/ee36e03873971a61fd56b3c0583d4c072e2985f1))
+* **bots:** give bots seven more keyless data sources ([d394fa8](https://github.com/nexow-ai/nexow/commit/d394fa8bc1e0cd627a16ed1b1eac7137e48a17c4))
+* **bots:** run each bot once, back it off when it fails, and say so ([3894e39](https://github.com/nexow-ai/nexow/commit/3894e3950534b8dce07a2aedce0efda6282d449b))
+* **codegen:** advertise keyless open-data venues to the widget builder ([c9d6290](https://github.com/nexow-ai/nexow/commit/c9d62904633cc5f06dd85a8ab1fce42df9fa94b5))
+* **codegen:** stream done and in-band error activity events ([7e73e2c](https://github.com/nexow-ai/nexow/commit/7e73e2cb1bfe82324abd655f0f36814397e136b2))
+* **community:** add link brand-mark logo and per-provider player frames ([1e78e7b](https://github.com/nexow-ai/nexow/commit/1e78e7b85cad5abde479b9b206a77700b82810ae))
+* **community:** honour the marketplace paywall on feed cards ([0dcf3dc](https://github.com/nexow-ai/nexow/commit/0dcf3dcac07ae7911245f027b6655c07b8c71e10))
+* **community:** play shared links in place with their source logos ([9ef1cd9](https://github.com/nexow-ai/nexow/commit/9ef1cd984be6cf220c654c7b1c197d0f8fd9b7ab))
+* **community:** scrape favicons into link preview snapshots ([a34f6c1](https://github.com/nexow-ai/nexow/commit/a34f6c1410c47b2faa30e680b3c87040b0410f54))
+* **community:** share one link-provider registry across unfurl and cards ([aa0bd61](https://github.com/nexow-ai/nexow/commit/aa0bd615979040696d34b5b736270073feb0886a))
+* **community:** show the locked pitch and checkout on priced feed cards ([8e3c107](https://github.com/nexow-ai/nexow/commit/8e3c1075f5a600325a4df1138e3eaf677a73bbf4))
+* **community:** tag contacts privately and filter the feed by tag ([6cd3464](https://github.com/nexow-ai/nexow/commit/6cd34645b70bc829469adc3bd3e3a300e9941eb4))
+* **db:** add private contact tags and a contacts-feed filter ([0d22380](https://github.com/nexow-ai/nexow/commit/0d223806342a7ee0d7da0165fc7730f7aa5a28d8))
+* **db:** close the marketplace paywall at the post boundary ([c1a5b60](https://github.com/nexow-ai/nexow/commit/c1a5b605275eb960942109230c6fb2e2bfa4af9e))
+* **db:** refuse forgeable marketplace lineage claims on write ([fb6aa89](https://github.com/nexow-ai/nexow/commit/fb6aa89f0d03df5b0e2d78f415596801083d2a41))
+* **db:** validate marketplace payout wallets as base58 ([453976d](https://github.com/nexow-ai/nexow/commit/453976d0ab535244803de2301fa7497343ec9e64))
+* **embeds:** mount the Insert-web dialog and explain the paywall in it ([57718c4](https://github.com/nexow-ai/nexow/commit/57718c470806ad22bb59fd55ceb342ef8caf48d8))
+* **embeds:** open Insert-web from the canvas menu and toolbar registry ([4e2b3ed](https://github.com/nexow-ai/nexow/commit/4e2b3edd2118e06922190d7a70a3b9c1f59d32ae))
+* **embeds:** play LinkedIn posts through the official embed iframe ([5e1a7ce](https://github.com/nexow-ai/nexow/commit/5e1a7ce2e167c2382761896e313a0de85f0aa041))
+* **embeds:** share Insert-web modal state across chrome trees ([94f9d3e](https://github.com/nexow-ai/nexow/commit/94f9d3e3fb868c5025a8538961295b4c3d2b416c))
+* **embeds:** tier-gate the web-embed ladder and release sessions ([7c83798](https://github.com/nexow-ai/nexow/commit/7c837984512a835027b5ff831d4cbd6a7b09c2af))
+* **embeds:** wire the toolbar's Insert-web action to the shared dialog ([fa0cc13](https://github.com/nexow-ai/nexow/commit/fa0cc130f636745f31726cca21e9e4e2b8f928fe))
+* **i18n:** add marketplace mosaic and locked-post copy ([84ea773](https://github.com/nexow-ai/nexow/commit/84ea77374264d044b7ed8f37e106f1d1c545b6e1))
+* **marketplace:** credit the origin author when publishing from a post ([648438b](https://github.com/nexow-ai/nexow/commit/648438bad66289fdb9379acea11f5e3283e9fcfb))
+* **marketplace:** live-update like and comment counts on the shelf ([e5cd1fa](https://github.com/nexow-ai/nexow/commit/e5cd1fa487bd5ba10609b082de96413861a1298a))
+* **marketplace:** make the catalogue a live resizable mosaic ([5b53f26](https://github.com/nexow-ai/nexow/commit/5b53f267f24d7042732d519b92db7e10c034584e))
+* **marketplace:** pay upstream authors a royalty on sales of remakes ([9b2dd88](https://github.com/nexow-ai/nexow/commit/9b2dd88ef30f520af949c2a027b145ca0db913d7))
+* **marketplace:** render the catalogue through AssetCard on a dense grid ([8ee7885](https://github.com/nexow-ai/nexow/commit/8ee7885ca4b770038110d324d1e3cce633c549b6))
+* **marketplace:** show what other people's remakes have paid you ([fd14841](https://github.com/nexow-ai/nexow/commit/fd148413055a4319db935175c469109d7d4e9e6d))
+* **marketplace:** turn Add into Buy on priced screen and workspace posts ([0aeb4c4](https://github.com/nexow-ai/nexow/commit/0aeb4c483f6ba46f430af1aed29c261221eaf15d))
+* **widgets:** persist chat author, timestamp, attachments and commit numbers ([2ff9221](https://github.com/nexow-ai/nexow/commit/2ff92212b66fa28514d7d07a4d4bc8ead28c6a95))
+* **widgets:** publish compiled copies and name who said what in a build chat ([802548f](https://github.com/nexow-ai/nexow/commit/802548f3732a30a1cc6d9556aa5baf2c210e7b2b))
+
+## [0.7.10](https://github.com/nexow-ai/nexow/compare/v0.7.9...v0.7.10) (2026-08-01)
+
+
+### Bug Fixes
+
+* **widgets:** fallback titles from prompts ([21ee59c](https://github.com/nexow-ai/nexow/commit/21ee59c75e55e94fd87bf956880c5760ee838372))
+
+
+### Features
+
+* **profile:** consolidate profile surface ([13f7a2c](https://github.com/nexow-ai/nexow/commit/13f7a2cd7cd367256c8b540718ab13cfec9b69b1))
+* **widgets:** add starter tiles to empty widgets ([d964c1c](https://github.com/nexow-ai/nexow/commit/d964c1ce550730a4a36229f104bc9125aef9817f))
+
+## [0.7.9](https://github.com/nexow-ai/nexow/compare/v0.7.8...v0.7.9) (2026-08-01)
+
+
+### Bug Fixes
+
+* **ai:** reject underfunded thinking turns ([b34a224](https://github.com/nexow-ai/nexow/commit/b34a224edab73453e903958ea2dcbed7927f88ee))
+* **build:** keep browser externals out of ccxt chunk ([945c130](https://github.com/nexow-ai/nexow/commit/945c1309d8203410bc2b23a73e28910b39a90d90))
+* **pwa:** prompt service worker updates ([2c3ec3b](https://github.com/nexow-ai/nexow/commit/2c3ec3bffdf2e2173f83ee959ac0d4ff5b979fbf))
+
+
+### Features
+
+* **boot:** improve cloud hydration splash ([de478fe](https://github.com/nexow-ai/nexow/commit/de478fe77e1f2ca8672f41dfaced39f15fe30442))
+
+## [0.7.8](https://github.com/nexow-ai/nexow/compare/v0.7.7...v0.7.8) (2026-07-31)
+
+
+### Bug Fixes
+
+* **account:** group plan and reputation on switcher rows ([59df9d0](https://github.com/nexow-ai/nexow/commit/59df9d0c9375e85ddbc6c1901796e412b18f26aa))
+* **build:** keep the vite preload helper out of the ccxt chunk ([ffafbb6](https://github.com/nexow-ai/nexow/commit/ffafbb66a1790a8cc55a815e0282563870edef40))
+* **build:** split CJS interop helpers out of the ccxt chunk ([a1759b5](https://github.com/nexow-ai/nexow/commit/a1759b58070911c7a732002fb663853f86eca889))
+* **db:** count published versions from sanitized history ([0df45ba](https://github.com/nexow-ai/nexow/commit/0df45ba76102091fd7303e0532cc0595f1e1279b))
+* **db:** keep versionCount stable across sanitize re-runs ([ec9be6c](https://github.com/nexow-ai/nexow/commit/ec9be6cc2655addec23ebfedf032b0f4a4eedc0d))
+* **i18n:** add publish summaries for version and chat scope ([a9a95ab](https://github.com/nexow-ai/nexow/commit/a9a95ab8013a8acb3924e8b1f1b0f16d613fc374))
+* **library:** keep row actions visible on coarse pointers ([0f7f394](https://github.com/nexow-ai/nexow/commit/0f7f394d50909d6c06ee0025b39cc20c998e48f7))
+* **marketplace:** drop redundant ShareAssetModal header description ([4285cd2](https://github.com/nexow-ai/nexow/commit/4285cd2fc9455a4add6ec51d7ad6ae2e69065904))
+* **marketplace:** summarize publish scope from the live widget choice ([eb36759](https://github.com/nexow-ai/nexow/commit/eb3675929c0a785607421f3be7381b7e5ee319ed))
+* **mfa:** refresh the session after spending a recovery code ([668e424](https://github.com/nexow-ai/nexow/commit/668e4241102e4397e53c26ab93d1eee41a0e01ca))
+* **native:** bind app badge sync once per load ([6ca5bf7](https://github.com/nexow-ai/nexow/commit/6ca5bf798a07ee14ae691cab06d5db4042d02941))
+* **native:** show VoiceButton help in a tooltip ([454aca5](https://github.com/nexow-ai/nexow/commit/454aca572a50b80a610ab1bae26bbee3bc01250b))
+* **pwa:** precache the SPA shell so the service worker installs ([c6dc4db](https://github.com/nexow-ai/nexow/commit/c6dc4db8db3dc373c3667237e8e487d98c73c30c))
+* **ui:** keep emoji picker on catalogue tab and trim profile stat labels ([c434470](https://github.com/nexow-ai/nexow/commit/c43447005929979e04d9c36878a5de648a5f3ed0))
+* **ui:** remove auth status dots from the header ([2201d4e](https://github.com/nexow-ai/nexow/commit/2201d4e27415b157addb1784a906b61432982a58))
+* **widgets:** load version history on builder mount ([5f150cf](https://github.com/nexow-ai/nexow/commit/5f150cfc1e57a072f415424a1293c5d580e95014))
+* **widgets:** stamp lineage on the first build of a chat-only widget ([294bccf](https://github.com/nexow-ai/nexow/commit/294bccf2df2fb735eb776d6961d969e5aea987ae))
+
+
+### Features
+
+* **account:** clarify the profile live bar for guests and reactors ([bd3649a](https://github.com/nexow-ai/nexow/commit/bd3649adab3ebc7856d5936bb10a18aeb03c45df))
+* **account:** show billing plan on account switcher cards ([d6db7ce](https://github.com/nexow-ai/nexow/commit/d6db7ce8034113cb952376a9d2d14fdc7f05b57d))
+* **chat:** keep quick-reply picks checked in history ([0374125](https://github.com/nexow-ai/nexow/commit/03741259eca6a1cda251922e914f95debbd0ae2d))
+* **community:** add featured profile boards and deep links ([46ea586](https://github.com/nexow-ai/nexow/commit/46ea586e05cff581143c757fc6b8852d03403c51))
+* **community:** live-update follow state for the Message button ([f5d9c00](https://github.com/nexow-ai/nexow/commit/f5d9c000a56c0e89f78809914b7ce6cd4b0232bc))
+* **community:** make version authors actionable with AuthorChip ([3297322](https://github.com/nexow-ai/nexow/commit/32973223d69d9f67bcc0abddf74ccfb20fe3e9dd))
+* **community:** open the full emoji catalogue from reaction bars ([0628bae](https://github.com/nexow-ai/nexow/commit/0628baebe81a0043c95e2c7127fb83a4b9e78384))
+* **dashboard:** swap box places by dropping onto another box ([8527a45](https://github.com/nexow-ai/nexow/commit/8527a4569af97bb1bc0939b591a96a203b00c074))
+* **db:** add marketplace lineage, views, and activity stream ([4607482](https://github.com/nexow-ai/nexow/commit/460748236865836a852e4a137c7e30e7685a4551))
+* **db:** sanitize lineage and public history on publish ([eb838b8](https://github.com/nexow-ai/nexow/commit/eb838b8afd35f66bd8377efbfac670c64739919c))
+* **library:** apply responsive layout to Groups and Links tabs ([404dba1](https://github.com/nexow-ai/nexow/commit/404dba1d7d5da0c1140941cbfd0b52a51cf6185f))
+* **library:** apply responsive tiles to Screens and Workspaces ([4f66d1e](https://github.com/nexow-ai/nexow/commit/4f66d1ee09b1066565a488d6dead27b0e688271e))
+* **library:** switch rows to tiles from panel width ([3d7d0bb](https://github.com/nexow-ai/nexow/commit/3d7d0bb34af774df220920c527a1101136d48996))
+* **marketplace:** activity feed, lineage, live rooms, and empty shelves ([32ef515](https://github.com/nexow-ai/nexow/commit/32ef51597fe78d48fe6539cbd9cb4e31d6d635ea))
+* **marketplace:** add Phantom and Solana brand mark components ([f761adf](https://github.com/nexow-ai/nexow/commit/f761adf32e408598fc33a0f9f2813cc0b11a1ce0))
+* **marketplace:** hand mobile checkout off to Phantom browse ([4164479](https://github.com/nexow-ai/nexow/commit/41644790ec369f88ca15de5a1006698c5606d7ef))
+* **marketplace:** pay and sign via Phantom deep links on mobile ([4268bbd](https://github.com/nexow-ai/nexow/commit/4268bbd6bb12ea459e19a70205553d55af720884))
+* **marketplace:** unify wallet connect with mobile Phantom hand-off ([cc2772c](https://github.com/nexow-ai/nexow/commit/cc2772c65c666a2b27dfb34233e9c8f142bf3b75))
+* **security:** abort Copilot and agent runs on App Lock ([6d53336](https://github.com/nexow-ai/nexow/commit/6d5333669a58cf579159bba14feb2e177bac8be5))
+* **security:** enforce MFA at RLS and share recovery rate limits ([ac32367](https://github.com/nexow-ai/nexow/commit/ac323671c60aa933512139e0d9a312f15767bba0))
+* **server:** add marketing contact form and shared CORS helpers ([a545237](https://github.com/nexow-ai/nexow/commit/a5452374a814caefc5c090b493da07f397eb4ea8))
+* **tips:** space tips by escalating minute intervals ([f19f53d](https://github.com/nexow-ai/nexow/commit/f19f53da29dde1d1b34e0f40813cfbe4077edb8c))
+* **widgets:** add cancel for unsaved code edits ([e9ea108](https://github.com/nexow-ai/nexow/commit/e9ea10835d39ce00111776680b9bc9a37b9ed12c))
+* **widgets:** add version timeline rail and resizable build stage ([4b4fabe](https://github.com/nexow-ai/nexow/commit/4b4fabe315ce20e5359b189df1b668ff40d7656f))
+* **widgets:** demote pruned versions into ancestry ([5bbb2c4](https://github.com/nexow-ai/nexow/commit/5bbb2c4dc71a125596f8fc05bd7bb7dd5dcc35f3))
+* **widgets:** let authors publish build history and chat ([37c4197](https://github.com/nexow-ai/nexow/commit/37c4197eb62c51e95d7594f3ab6504eeb13aaed7))
+* **widgets:** maximize from double-click in Builder mode ([95d66d8](https://github.com/nexow-ai/nexow/commit/95d66d8f9ed88165975f357c957713b8646d94e8))
+* **widgets:** preserve lineage and public commit history across copies ([735e381](https://github.com/nexow-ai/nexow/commit/735e381f5370b3f06a41536c0610a6fd836278cc))
+* **widgets:** render ancestry and lineage on the version rail ([1e7208e](https://github.com/nexow-ai/nexow/commit/1e7208e8efbcdfeaf2daab58d5a1aa5c772c30b5))
+* **widgets:** scroll chat to the turn that built a version ([2c5318f](https://github.com/nexow-ai/nexow/commit/2c5318f3c617d43a9e4b57dd6164b2bc2c6105aa))
+* **widgets:** split version-rail jump from load and shrink on narrow panels ([f313785](https://github.com/nexow-ai/nexow/commit/f3137856eb17ed8c4fa4d97accd39a31b84a5d18))
+
+## [0.7.7](https://github.com/nexow-ai/nexow/compare/v0.7.6...v0.7.7) (2026-07-30)
+
+
+### Bug Fixes
+
+* **sync:** prevent stale layout resurrection ([6347594](https://github.com/nexow-ai/nexow/commit/6347594954826904adb4b12bf19607e2f1415ad2))
+* **ui:** unblock first-run splash controls ([159e121](https://github.com/nexow-ai/nexow/commit/159e1214754f80689c877802dbe3bceeab34d8f6))
+
+
+### Features
+
+* **community:** add link cards and media viewer ([ac48c9f](https://github.com/nexow-ai/nexow/commit/ac48c9f992dbd38c85a211c14b30b1dee82e2608))
+* **connections:** search across catalog tabs ([69c7c8a](https://github.com/nexow-ai/nexow/commit/69c7c8a0d619a17b8391cf8b03c97937f64c401b))
+* **dashboard:** add shareable board elements ([565f52a](https://github.com/nexow-ai/nexow/commit/565f52a4d6a67ecd3046c09a045280318c31db62))
+* **share:** add public dashboard sharing ([a59fc41](https://github.com/nexow-ai/nexow/commit/a59fc41b238682aa3a3e2f5d29680ef19b6f00c2))
+* **widgets:** preserve shared widget traceability ([129cb41](https://github.com/nexow-ai/nexow/commit/129cb41146fb80ce24fee38f4dea5ddadd75fa9a))
+
+## [0.7.6](https://github.com/nexow-ai/nexow/compare/v0.7.5...v0.7.6) (2026-07-30)
+
+
+### Bug Fixes
+
+* **auth:** tighten session refresh and add push util tests ([5478c35](https://github.com/nexow-ai/nexow/commit/5478c355e583c079b986d0a51401fdc8bcd1f10e))
+* **build:** name CCXT chunk file for workbox globIgnores ([330c040](https://github.com/nexow-ai/nexow/commit/330c04082212eac41d3e2dddaecff67183188667))
+* **build:** stub mongodb peers and server-side ccxt for Workers ([a58be41](https://github.com/nexow-ai/nexow/commit/a58be41858ef5ea6d39b7b132bd10044a8bece23))
+* **build:** stub optional MongoDB AWS credential provider ([72758d8](https://github.com/nexow-ai/nexow/commit/72758d8f1506d5b1ccd7493e5fe42ef36d3da499))
+* **ci:** add board viewer layout i18n and update BoardView test ([8da0e0f](https://github.com/nexow-ai/nexow/commit/8da0e0f5d055adccaa22f408d86171fc106cbcfc))
+* **ci:** satisfy typecheck and stabilize flaky component tests ([b54897b](https://github.com/nexow-ai/nexow/commit/b54897b989be16972e2876f4420b8a9f9b76b7cf))
+* **community:** clear youSectionRequest after You tab consumes it ([4ac5bb5](https://github.com/nexow-ai/nexow/commit/4ac5bb527ccf02a07bf70f962557acf175fb9811))
+* **community:** expose openCommunityTab in notifications handler ([12a2cf2](https://github.com/nexow-ai/nexow/commit/12a2cf243750c125890054604c703844d4ed229b))
+* **community:** map realtime group DM rows through toMessages ([23ba5bc](https://github.com/nexow-ai/nexow/commit/23ba5bc15066f31e333aabb22b3ab3e7e7647ce1))
+* **community:** refresh follows after connect and stop emoji echo ([940bcb9](https://github.com/nexow-ai/nexow/commit/940bcb917154ec79bfda0be5071a7eae572c5515))
+* **connections:** harden Deribit, Kalshi, and Data.gov adapters ([34e93f7](https://github.com/nexow-ai/nexow/commit/34e93f7c447a24bd6c55d0594791cb3377cb258e))
+* **db:** drop stale marketplace RPC signatures before recreate ([db3c2ee](https://github.com/nexow-ai/nexow/commit/db3c2ee877cde09f6fffe39177f17641b30303aa))
+* **i18n:** add marketplace listing strings and align share modal tests ([7cc005b](https://github.com/nexow-ai/nexow/commit/7cc005bd2d35436ac24a570eba3c386f0462c922))
+* **marketplace:** clarify share modal copy for paid listings ([0552289](https://github.com/nexow-ai/nexow/commit/05522898bc5c12f657317f3805bfdf2d0355f948))
+* **marketplace:** polish screen-tab share menu copy and tests ([e9f54cf](https://github.com/nexow-ai/nexow/commit/e9f54cfd2783e9f2e6b828b1c2fbdb1900be936e))
+* **marketplace:** share screens and workspaces from library copies ([4e96c55](https://github.com/nexow-ai/nexow/commit/4e96c557691c083c83407ca56d78e108e823a792))
+* **onboarding:** align spotlight anchors with updated tour chrome ([e4bdcec](https://github.com/nexow-ai/nexow/commit/e4bdcec1b6508ac4af6d55b92aa7ddcce3e66c1f))
+* **onboarding:** keep tour robot visible near top anchors ([ff6178d](https://github.com/nexow-ai/nexow/commit/ff6178d5aa9a840404ef901c30138fc239ab4758))
+* **onboarding:** smooth terminal scroll and clear panels at tour start ([d4bcd2f](https://github.com/nexow-ai/nexow/commit/d4bcd2fadf3f60021d22f14b14446838dfa847fd))
+* **security:** bind App Lock pin dialog keys on immediate open ([46d3396](https://github.com/nexow-ai/nexow/commit/46d339658ad334068da4ad039ba6b95be110d2a8))
+* **security:** clear connections and data hub when App Lock engages ([cd553a9](https://github.com/nexow-ai/nexow/commit/cd553a9ea13442517a65c4ed57f46df4c970fc85))
+* **security:** clear decrypted consumers when App Lock engages ([fac6969](https://github.com/nexow-ai/nexow/commit/fac6969e05d1866df3b672bee4e77e625ca5179a))
+* **security:** hub-lock venue streams before clearing credential stores ([8315eb6](https://github.com/nexow-ai/nexow/commit/8315eb6debff8dfe92c85c98dca8ffa9a3213d76))
+* **sync:** add ensureLayoutFresh before destructive layout sweeps ([ef2b201](https://github.com/nexow-ai/nexow/commit/ef2b201371a3429098763198227c2b089fa3f22e))
+* **sync:** adopt remote layout after drag and resize gestures ([0f55e33](https://github.com/nexow-ai/nexow/commit/0f55e3376d1df51ed14ef12dde4f5a44a7fc4033))
+* **sync:** chain vault cache refresh after stale in-flight fetch ([90b327c](https://github.com/nexow-ai/nexow/commit/90b327cf26d7e9c39d3613996d1bb9f7653afa13))
+* **sync:** extend cloud docs shredding and widget db paths ([7ab98e9](https://github.com/nexow-ai/nexow/commit/7ab98e9d9c42a2b84a0d39579dad7525337eda88))
+* **sync:** heal empty cloud layouts and seed from local cache ([a0e5c1d](https://github.com/nexow-ai/nexow/commit/a0e5c1dffd28acb0b2c8e32bdd5c5f471c546939))
+* **sync:** retry vault refresh and reload consumers on wake ([16883b0](https://github.com/nexow-ai/nexow/commit/16883b041882ccfe30d47b349b4e99a9426d6692))
+* **themes:** use span overlay for premium badge on swatch tiles ([6b698c0](https://github.com/nexow-ai/nexow/commit/6b698c0ed4ac991982984f6cef76d442e73240ed))
+* **ui:** context menu touch handling and messaging i18n ([7e3311f](https://github.com/nexow-ai/nexow/commit/7e3311f8e983c7a7fd74b658562925b386ead4c2))
+* **ui:** make toast glass less transparent ([90018d1](https://github.com/nexow-ai/nexow/commit/90018d14db9ef67d00006de6dc43fcec86b12102))
+* **ui:** mirror canvas pattern and entitlement on boot splash ([bc38376](https://github.com/nexow-ai/nexow/commit/bc38376cbcc29d50c91b4221b0b4d5de4c1f92ae))
+* **ui:** polish badge modal, CodeStream a11y, and chat parsing ([e084a11](https://github.com/nexow-ai/nexow/commit/e084a111586a8ad739dbd14fb7a9d13c8389e216))
+* **ui:** read premium splash loader from localStorage cache ([d32e00a](https://github.com/nexow-ai/nexow/commit/d32e00a074da8f3c0afbc98d900b94592e4a3d5a))
+* **ui:** stack toasts above modal layer in app config ([0753f9a](https://github.com/nexow-ai/nexow/commit/0753f9adfbe03f313c769791da40be1829580e47))
+* **ui:** touch-action on box headers and social embed tests ([b153e07](https://github.com/nexow-ai/nexow/commit/b153e0739de3b24398e486bd94f1c9fac5fceb39))
+* **widgets:** gate orphan recovery on fresh cloud layout ([94ee774](https://github.com/nexow-ai/nexow/commit/94ee774f8d5ab5683a7ad88c578753da04a5beb0))
+* **widgets:** refine phone reflow, mobile height, and undo gestures ([3482f82](https://github.com/nexow-ai/nexow/commit/3482f82ae8ec019911effc6b9902d2ffe60fd9ee))
+* **widgets:** restore chat on locked widgets and harden build feed ([e86f216](https://github.com/nexow-ai/nexow/commit/e86f216cc2c97112002639c1d0b95b84dc9a715a))
+* **widgets:** restore conversation when unlocking a widget ([d744ee7](https://github.com/nexow-ai/nexow/commit/d744ee722e63950726b2639efbbd4490afe99334))
+
+
+### Features
+
+* **account:** add badge unlock modal queue composable ([451f669](https://github.com/nexow-ai/nexow/commit/451f669a2bbca19855334d2bc809d3370875ed8f))
+* **account:** expand badge burst visuals and reputation chrome ([34b02ee](https://github.com/nexow-ai/nexow/commit/34b02eef251a98a92530a8c4540cdbaad9153f94))
+* **account:** improve MFA enroll dialog and add component tests ([c0efaf5](https://github.com/nexow-ai/nexow/commit/c0efaf577abc67d047f603f3d21a7f956771de5b))
+* **account:** open badge details from reputation strip and tab ([67369f2](https://github.com/nexow-ai/nexow/commit/67369f2bdb555687b962be36ef02b886c03c6318))
+* **account:** rebuild notices inbox with local store and live events ([af662f0](https://github.com/nexow-ai/nexow/commit/af662f075aeca1e81eb6dea41c83cfaae5961728))
+* **account:** show achievement timeline on reputation tab ([50676c6](https://github.com/nexow-ai/nexow/commit/50676c673df729165a846c7253178440740fe62b))
+* **account:** wire BadgeModal into app shell and reputation UI ([5b35361](https://github.com/nexow-ai/nexow/commit/5b35361e94b44c253179b0ce70a44346b6159ba9))
+* **billing:** add usePremiumUi composable for upgrade prompts ([1642bbe](https://github.com/nexow-ai/nexow/commit/1642bbe6b4df71f9d59d00286d131800383acc25))
+* **billing:** derive premium UI entitlement from plan balance ([aa7e417](https://github.com/nexow-ai/nexow/commit/aa7e417761af4125d05e110e21b243c1ddddfab5))
+* **community:** add back navigation from post permalinks to feed or discover ([ffc591d](https://github.com/nexow-ai/nexow/commit/ffc591d343d2ed1a0d8d75fa57726aab05975f1e))
+* **community:** add board link modal for posting shared URLs ([2c70334](https://github.com/nexow-ai/nexow/commit/2c703349f1984ffbcb31ef527dc0f5e443b925a9))
+* **community:** add connect flow to profile peek and shared live store ([ec5f4df](https://github.com/nexow-ai/nexow/commit/ec5f4df17db8ba89575719e1b2988c9c131ea45f))
+* **community:** add connection requests between profiles ([6b5c748](https://github.com/nexow-ai/nexow/commit/6b5c7489aa4cac87b87311a736140f63237253ac))
+* **community:** add feed discover page with post focus panel ([66e81e6](https://github.com/nexow-ai/nexow/commit/66e81e6dd7440d98434847b5a70714d4852bbb30))
+* **community:** add openCommunityTab helper for notification routing ([d18c5c0](https://github.com/nexow-ai/nexow/commit/d18c5c0d4eaa9395d01d2ca75a3d60cbd660ee58))
+* **community:** add openYouSection for notification deep navigation ([f77d51f](https://github.com/nexow-ai/nexow/commit/f77d51f4962b23ea67cf5aab91d5890a36bc619f))
+* **community:** add web share target and board link posts ([9fbcd13](https://github.com/nexow-ai/nexow/commit/9fbcd13c990ef38ccb985935222129719ea90b39))
+* **community:** harden share page and link preview parsing ([2092a3e](https://github.com/nexow-ai/nexow/commit/2092a3e63a89324f8f07e3712b3df6abae18c0ba))
+* **community:** live-update profile boards from realtime events ([b7ad7df](https://github.com/nexow-ai/nexow/commit/b7ad7df7fc4614091c37f4347ab6cccf8643d051))
+* **community:** mount connection request modal on profile page ([9cc4d98](https://github.com/nexow-ai/nexow/commit/9cc4d9848f306713676a1c10ec8039c4bb59c875))
+* **community:** route notifications to You tab requests section ([7a81fc1](https://github.com/nexow-ai/nexow/commit/7a81fc1988d2919993f0d7863953dce8ce0f65af))
+* **community:** show connection requests in notifications panel ([fdee779](https://github.com/nexow-ai/nexow/commit/fdee779fe25312d7cbca808fef8db93f3c74cfb9))
+* **community:** show link tiles, saved links, and chat scroll helpers ([b059021](https://github.com/nexow-ai/nexow/commit/b0590215215a23ecf4dc9f07197461546be36e86))
+* **community:** split message bubbles and board widget helpers ([c818f9d](https://github.com/nexow-ai/nexow/commit/c818f9d29c3c06b4c54edfbe66a9e70e0c391a40))
+* **community:** support three-column tile spans on boards ([37f584f](https://github.com/nexow-ai/nexow/commit/37f584f9a6e03e69257d81223f18e25f12845723))
+* **community:** wire connection requests on public profile page ([2bb0253](https://github.com/nexow-ai/nexow/commit/2bb0253224c27b81e846c584b6d0da47cab7c654))
+* **connections:** add Dev.to and Lemmy, drop Stocktwits ([d330035](https://github.com/nexow-ai/nexow/commit/d3300357ad9f384749d156d6c84e3887d0e5d0f5))
+* **connections:** add social, DeFi, and vector catalog providers ([cc5e94a](https://github.com/nexow-ai/nexow/commit/cc5e94a5edd00fcabf5d0cf291c181bf3cfea7ff))
+* **connections:** expand catalog with public APIs and service connectors ([cb4069d](https://github.com/nexow-ai/nexow/commit/cb4069d92111e95c2d5f6f792cfe52c2b6a97f7f))
+* **connections:** multi-column venue cards when the panel is wide ([f532f5f](https://github.com/nexow-ai/nexow/commit/f532f5f612f7ad13d48761cc0c2752f58323ec05))
+* **copilot:** add build stream UI and shared CodeStreamView ([b3816b1](https://github.com/nexow-ai/nexow/commit/b3816b19156ec48cfedf31c849a6acdc905c423a))
+* **db:** add bots realtime, board delete, and devices migrations ([2865a24](https://github.com/nexow-ai/nexow/commit/2865a24eaf5d7cd5768c424d8d6fb351ae6e4dc2))
+* **deeplink:** deep-link bots mission control and panel sub-routes ([1c45723](https://github.com/nexow-ai/nexow/commit/1c45723251cfc5deec465f26443fc1d1a651c5e3))
+* **deeplink:** open panels and signup from dashboard query params ([81f94d9](https://github.com/nexow-ai/nexow/commit/81f94d9bfca011e668b40dce555da47eb7ac73de))
+* **deeplink:** unify query deep links and extend copilot or theme tooling ([8042ead](https://github.com/nexow-ai/nexow/commit/8042ead9f6f0175ea06690d36944406ab40f485f))
+* **deeplink:** wire canvas links into workspace chrome ([fa942e4](https://github.com/nexow-ai/nexow/commit/fa942e4672893477ddd3be3f0b8013df1de232f7))
+* **devices:** document geo lookup and harden device parsing ([d8e631a](https://github.com/nexow-ai/nexow/commit/d8e631a17b5ee19c8d0857677f8b33ba48e23215))
+* **devices:** register sessions and manage devices in settings ([ea28414](https://github.com/nexow-ai/nexow/commit/ea28414323b7be85cf262d7be3c42211d7f0cc36))
+* **extension:** add Save to Nexow browser extension ([dbf7acb](https://github.com/nexow-ai/nexow/commit/dbf7acbe37f2e9211065035dfd8ffa2dd5fa1925))
+* **marketplace:** add asset pages, seller setup, and entitlements ([48dcd61](https://github.com/nexow-ai/nexow/commit/48dcd61ad88291509769605632030fc660ebcd84))
+* **marketplace:** add paid listings, USDC checkout, and share modal ([1de3052](https://github.com/nexow-ai/nexow/commit/1de3052d76613a1b7f6392ff3476a9838dfa034d))
+* **marketplace:** hoist share dialog into ShareHost ([59e01f8](https://github.com/nexow-ai/nexow/commit/59e01f86e710d5572b40e6ceb7178bdca6aa3058))
+* **marketplace:** mount ShareHost and share from screen tabs ([8eb2708](https://github.com/nexow-ai/nexow/commit/8eb2708e5211d6184b7f6b496fe2f0a064f2b5ae))
+* **marketplace:** share live workspace from workspace rail menu ([651d0de](https://github.com/nexow-ai/nexow/commit/651d0de6b53899b1998dfb1773d2e2f428584d3e))
+* **native:** add device capabilities, pickers, and settings UI ([cc345fb](https://github.com/nexow-ai/nexow/commit/cc345fbc2ed6b16e98c3bf32953962380dddc184))
+* **onboarding:** add replay tour control in settings general ([1c3c705](https://github.com/nexow-ai/nexow/commit/1c3c70508fca1c509113e8ad196c57728865a180))
+* **onboarding:** add terminal interview robot and apply flow ([e2cd05b](https://github.com/nexow-ai/nexow/commit/e2cd05be55802d6826b97f20b194650d61255d77))
+* **onboarding:** expand robot animation and terminal interview flow ([ea6fb7c](https://github.com/nexow-ai/nexow/commit/ea6fb7c85e5a41bdfe24dd662f0833168b1cce04))
+* **onboarding:** seed starter widget and improve tour anchors ([8d53267](https://github.com/nexow-ai/nexow/commit/8d53267ba59a337d2fcd72ffe6b377b78c98be43))
+* **onboarding:** tune robot motion and extend deep link docs or tests ([191cc1a](https://github.com/nexow-ai/nexow/commit/191cc1ab5c85633dd3fee81f8cf2c520c4ccc881))
+* **onboarding:** wire tour spotlight and persist interview answers ([30d43fc](https://github.com/nexow-ai/nexow/commit/30d43fce66a792bf7fac443ff2a7615346c42feb))
+* **push:** add web push subscriptions and native helpers ([d8b69d5](https://github.com/nexow-ai/nexow/commit/d8b69d504f7d21a22658ff4e3c1eb6e9e32d089c))
+* **security:** add App Lock auto-lock and cloud read gating ([314503e](https://github.com/nexow-ai/nexow/commit/314503e17f1e275f9e7cbd20e7a0b8800d4a5306))
+* **security:** add App Lock PIN wrapping to device vault ([4fa0fac](https://github.com/nexow-ai/nexow/commit/4fa0fac5ba68b72a16cc1770f376da8da82edc78))
+* **security:** add App Lock UI and settings integration ([86c8ef9](https://github.com/nexow-ai/nexow/commit/86c8ef9ffad5ddac65805704394342a5187017fc))
+* **security:** add MFA, security center, newsletter signup, and IP blocks ([aa07092](https://github.com/nexow-ai/nexow/commit/aa07092343177a35abb1e15f39d46015c44e3051))
+* **security:** refine location guard, alerts, and IP block middleware ([0bdacad](https://github.com/nexow-ai/nexow/commit/0bdacad45f17f94c4bdc269d3025daff229460b3))
+* **settings:** add device tab and expand backup options ([f773f1f](https://github.com/nexow-ai/nexow/commit/f773f1f47a21ec4359936ca0ce7a3c2132f739fe))
+* **settings:** gate premium canvas patterns and splash loaders ([08febc1](https://github.com/nexow-ai/nexow/commit/08febc1e276be7655aca1c688a0bc48a9d0e9003))
+* **sync:** add liveChannel helper for agent and bot realtime feeds ([ea6d3ce](https://github.com/nexow-ai/nexow/commit/ea6d3ceb8e2d67a18a18f9ee07d0988021342664))
+* **themes:** add tier gates, generator, and premium appearance bundle ([e7724bd](https://github.com/nexow-ai/nexow/commit/e7724bd4047df6827086f9ffd6690d0228bfaf30))
+* **themes:** premium loader and pattern swatches in theme editor ([5053d01](https://github.com/nexow-ai/nexow/commit/5053d0135b3bb931ab8e0fae69d962360bfd639a))
+* **ui:** attach files in copilot and widget chat, export theme bundles ([2a06cd3](https://github.com/nexow-ai/nexow/commit/2a06cd3b71f90e32b25ee8ac758103d23c2535e9))
+* **ui:** mobile safe areas, agents share flow, and Docker dev image ([6093563](https://github.com/nexow-ai/nexow/commit/609356387e81fcba42554910b40a3c36733d971e))
+* **ui:** polish dock, marketplace publish flow, and cloud runners ([a918b0b](https://github.com/nexow-ai/nexow/commit/a918b0bb888702828f0e892995d4013f7dd672fa))
+* **ui:** premium canvas backdrop, account header brand, splash loaders ([c7b2c57](https://github.com/nexow-ai/nexow/commit/c7b2c57559c275fe971d2d1ae28b933f0e825f15))
+* **ui:** tips toasts, choice options, and layout choreography ([d7fbeae](https://github.com/nexow-ai/nexow/commit/d7fbeaeb6892baa8d02fe34b28e781a93301bb15))
+* **widgets:** add layout history, widget teleport, and codegen stream ([afa4d85](https://github.com/nexow-ai/nexow/commit/afa4d85d8381ef62aeee3a061606540cb8e75230))
+* **widgets:** copy widget deep link from canvas context menu ([83b10f3](https://github.com/nexow-ai/nexow/commit/83b10f37e503c76a4cdc8b4739f109e0fcf99b28))
+* **widgets:** enrich embed previews and cancel drag on long press ([f8cc596](https://github.com/nexow-ai/nexow/commit/f8cc5967f3b214a73a1758c6e7d06164715984b8))
+* **widgets:** long-press menus on canvas boxes and group chat bubbles ([d2f30f9](https://github.com/nexow-ai/nexow/commit/d2f30f9d33bd52bd8e98928c8e092b934fe66989))
+
+
+### Performance Improvements
+
+* **pwa:** skip precaching lazy CCXT chunk ([317927c](https://github.com/nexow-ai/nexow/commit/317927c5d106372376f5d106c533ff2204379baa))
+
+## [0.7.5](https://github.com/nexow-ai/nexow/compare/v0.7.4...v0.7.5) (2026-07-29)
+
+
+### Bug Fixes
+
+* **account:** restart layout sync after reload-free account switches ([c3d167e](https://github.com/nexow-ai/nexow/commit/c3d167e91151b184345e44f23eac743c4987b566))
+* **community:** open notification posts in a modal instead of navigating ([79c433d](https://github.com/nexow-ai/nexow/commit/79c433d289e7852b8bd2368a3b6e500d3e4ec755))
+* **widgets:** await the connections load before resolving widget data ([026b509](https://github.com/nexow-ai/nexow/commit/026b5094bce188f14fd2b8c1256017bb7e143a88))
+
+
+### Features
+
+* **connections:** add Strava social connector with OAuth pairing ([c91728b](https://github.com/nexow-ai/nexow/commit/c91728b6d8816015dc6323954b3d790ba7da9bef))
+* **connections:** migrate the Polygon.io connector to Massive ([46b2080](https://github.com/nexow-ai/nexow/commit/46b2080bbeeb551763b8c357cf0c4edc02aa4583))
+* **widgets:** options chain, economy and venue REST data surfaces ([71758e2](https://github.com/nexow-ai/nexow/commit/71758e23472013105cf6ebf382bf31dfd638abd2))
+
+## [0.7.4](https://github.com/nexow-ai/nexow/compare/v0.7.3...v0.7.4) (2026-07-28)
+
+
+### Bug Fixes
+
+* **account:** flush the pending layout push before switching accounts ([c9824c7](https://github.com/nexow-ai/nexow/commit/c9824c7f5ecc9bf7b799917893130c2880a4333e))
+* **account:** reliable account rows + prefilled re-auth in the switcher ([4bb4d68](https://github.com/nexow-ai/nexow/commit/4bb4d684ecbf2ced3631d08026e6101325c3f6b4))
+* **account:** stop the switch-time render crash that corrupted the canvas ([fb6b085](https://github.com/nexow-ai/nexow/commit/fb6b085a3f213070f9c2b3ae601be2e2dfa0f19d))
+* **app:** keep boot-splash styles alive across Vue mount ([877a843](https://github.com/nexow-ai/nexow/commit/877a8432c8b6e63627e93f6bc71356baafa9ae02)), closes [#nexow-splash](https://github.com/nexow-ai/nexow/issues/nexow-splash) [#__nuxt](https://github.com/nexow-ai/nexow/issues/__nuxt)
+* **auth:** avoid prompts during session hydration ([ce92a33](https://github.com/nexow-ai/nexow/commit/ce92a335299d31eff5a0aeb5fa3de861faecd948))
+* **community:** expand profile editor to full panel ([50c44d9](https://github.com/nexow-ai/nexow/commit/50c44d9238c53d00f2a32b98e781edad20c1d2aa))
+* **db:** preserve tagged community feed visibility ([a82be5f](https://github.com/nexow-ai/nexow/commit/a82be5ff6b50429ab41273f4e1c5a844e6c09254))
+* **server:** stub realtime transport so service-role client works on Node < 22 ([ea2264f](https://github.com/nexow-ai/nexow/commit/ea2264f2106f3162237a6a41a7ef393c0c023a37))
+* **sync:** isolate workspace cache per account ([16b0789](https://github.com/nexow-ai/nexow/commit/16b07890fada143f9b8b0707ce12743a3bf3c5f2))
+* **ui:** improve modal contrast ([ae85073](https://github.com/nexow-ai/nexow/commit/ae8507347ea6c031b537f553f96c0613aae48f24))
+* **ui:** make release banner scroll on mobile ([36e59d6](https://github.com/nexow-ai/nexow/commit/36e59d6170c5c66b9120356018b3115d13f30aca))
+
+
+### Features
+
+* **auth:** add confirmation waiting room and onboarding ([445fa86](https://github.com/nexow-ai/nexow/commit/445fa8670aaa7c0cab7975904cb7efb1822bcca7))
+* **community:** inbox delete, post popups, and reaction people ([5eb4e57](https://github.com/nexow-ai/nexow/commit/5eb4e573c405fcc76b7ebaaebd6d92859280c5bc))
+* **community:** per-post privacy tiers with an account-level default ([a7243d8](https://github.com/nexow-ai/nexow/commit/a7243d8c6ae10a99d19b028564c08b0005545a83))
+* **community:** scroll You tab from the chrome and preview widgets in activity tiles ([72aa22a](https://github.com/nexow-ai/nexow/commit/72aa22aced80e380a4151b022b947e98dcdd378a))
+* **widgets:** ctx.store — durable per-widget key/value storage ([e159f90](https://github.com/nexow-ai/nexow/commit/e159f90b7fa0b549ea05ec3f821b68e54b470bca))
+
 ## [0.7.3](https://github.com/nexow-ai/nexow/compare/v0.7.2...v0.7.3) (2026-07-27)
 
 

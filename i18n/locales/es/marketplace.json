@@ -2,22 +2,66 @@
   "marketplace": {
     "title": "Mercado",
     "close": "Cerrar mercado",
-    "searchPlaceholder": "Buscar widgets, etiquetas, creadores…",
+    "searchPlaceholder": "Busca en el marketplace, etiquetas, creadores…",
     "sortLabel": "Ordenar por",
     "connectorLabel": "Conector",
     "allConnectors": "Todos los conectores",
-    "expandPreview": "Ampliar vista previa",
-    "closePreview": "Cerrar vista previa",
     "sortInstalls": "Más instalados",
     "sortRecent": "Recientes",
     "allCategories": "Todos",
+    "categoriesLabel": "Categorías",
+    "filtersLabel": "Filtros",
     "empty": {
-      "widget": "Ningún widget coincide — prueba otra categoría o búsqueda.",
-      "screen": "Ninguna pantalla coincide — prueba otra categoría o búsqueda.",
-      "workspace": "Ningún espacio coincide — prueba otra categoría o búsqueda.",
-      "bot": "Ningún bot coincide — prueba otra categoría o búsqueda."
+      "filteredTitle": "Nada coincide con esos filtros",
+      "filteredBody": "Quita uno y este estante vuelve a llenarse.",
+      "clear": "Quitar filtros",
+      "lift": "Quitar el filtro {name}",
+      "elsewhere": "Estantes que sí tienen algo",
+      "elsewhereMatches": "Coincidencias en otros estantes",
+      "replay": "Reproducir la animación",
+      "widget": {
+        "title": "Aún no hay widgets en este estante",
+        "body": "Crea uno en el lienzo, guárdalo en tu biblioteca y pulsa Publicar — llega aquí con todo su historial de versiones.",
+        "cta": "Publicar un widget"
+      },
+      "screen": {
+        "title": "Aún no hay pantallas publicadas",
+        "body": "Una pantalla viaja entera — cada widget, grupo y enlace de su diseño. Guarda una en tu biblioteca y publícala desde ahí.",
+        "cta": "Publicar una pantalla"
+      },
+      "workspace": {
+        "title": "Aún no hay espacios publicados",
+        "body": "Un espacio son varias pantallas bajo un mismo nombre. Guarda el tuyo en la biblioteca y publica el conjunto de una vez.",
+        "cta": "Publicar un espacio"
+      },
+      "bot": {
+        "title": "Aún no hay bots publicados",
+        "body": "Un bot viaja como su especificación — procesador, fuente pública y cadencia. Tus conexiones y fuentes privadas nunca salen. Publica uno desde el panel de Bots.",
+        "cta": "Publicar un bot"
+      },
+      "agent": {
+        "title": "Aún no hay agentes publicados",
+        "body": "Un agente comparte sus instrucciones, herramientas y cadencia; su memoria y tus conexiones siguen siendo tuyas. Publica uno desde el panel de Agentes.",
+        "cta": "Publicar un agente"
+      },
+      "theme": {
+        "title": "Aún no hay temas publicados",
+        "body": "Un tema viaja como un aspecto — colores, tipografías, radio, densidad — y nunca se aplica solo a quien lo instala. Publica uno desde el panel de Temas.",
+        "cta": "Publicar un tema"
+      },
+      "listings": {
+        "title": "Aún no has publicado nada",
+        "body": "Publica un widget, pantalla, espacio, bot, agente o tema y aparecerá aquí con sus instalaciones y ganancias.",
+        "cta": "Publicar algo"
+      },
+      "purchases": {
+        "title": "Todavía no has comprado nada",
+        "body": "Lo que compres se desbloquea en cuanto se liquida el pago, y su recibo llega aquí con la transacción.",
+        "cta": "Ver los estantes"
+      }
     },
-    "loadMore": "Ver más widgets",
+    "loadMore": "Mostrar más",
+    "loadingShelf": "Cargando el estante…",
     "publish": {
       "title": "Publicar {name}",
       "summaryScreen": "{widgets} widgets en esta pantalla",
@@ -26,21 +70,134 @@
       "updateOf": "Actualización de tu v{version}",
       "updateNote": "Se publica una nueva versión de tu activo. Quienes ya lo instalaron se quedan en su versión hasta que actualicen.",
       "remakeOf": "Remake de la v{version} de {'@'}{name}",
+      "remakeOfShare": "Remake de un widget que {'@'}{name} compartió en el feed",
       "remakeNote": "El crédito vuelve a {'@'}{origin}. Tu remake se lista como un activo propio.",
       "descriptionLabel": "Descripción",
       "descriptionPlaceholder": "¿Para qué sirve este panel?",
       "categoryLabel": "Categoría",
       "tagsLabel": "Etiquetas",
       "tagsPlaceholder": "etiquetas, separadas por comas",
-      "shareToFeed": "También publicar en el feed de la comunidad",
-      "shareToFeedHint": "El activo siempre aparece en el mercado; esto añade un post anunciándolo.",
+      "shareToFeed": "Compartir con la comunidad",
+      "shareToFeedHint": "Anúncialo en el feed para que la comunidad pueda encontrarlo e instalarlo.",
       "bodyPlaceholder": "Nota opcional para el post del feed…",
       "privacyNote": "Los activos publicados son públicos. Nunca se incluyen credenciales ni el historial del chat.",
       "botPrivacyNote": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de wallet y destinos webhook o de base de datos nunca viajan — quien instala conecta los suyos.",
       "publish": "Publicar",
       "publishUpdate": "Publicar actualización",
-      "failed": "No se pudo publicar ese activo",
-      "published": "Publicado como v{version}"
+      "failed": "No se pudo publicar",
+      "published": "Publicado como v{version}",
+      "whereTitle": "Dónde se publica",
+      "priceTitle": "Cuánto cuesta",
+      "detailsTitle": "Cómo lo encuentran",
+      "toMarketplace": "Publicar en el Marketplace",
+      "toMarketplaceHint": "Cualquiera puede encontrarlo, ver quién lo hizo e instalarlo.",
+      "feedUnsupported": "El feed de la comunidad aún no tiene tarjeta para esto — se queda en el Marketplace.",
+      "feedPaid": "Las publicaciones de pago no se anuncian en el feed: allí se instala con un toque, y esa no es la puerta adecuada para algo que se paga.",
+      "free": "Gratis",
+      "paid": "De pago",
+      "freeHint": "Cualquiera puede instalarlo sin coste. Puedes ponerle precio más tarde en Cuenta → Tienda.",
+      "priceLabel": "Precio",
+      "priceHint": "Quien lo compre te paga {price} directamente a tu monedero. Sin custodia ni comisión de la plataforma.",
+      "pricePlaceholderHint": "Indica cuánto cuesta una instalación. La mayoría empieza entre 5 y 50 USDC.",
+      "payoutLabel": "Se paga a",
+      "payoutPlaceholder": "Tu dirección de Solana",
+      "payoutHint": "Conecta Phantom o pega la dirección de Solana que debe recibir tus ventas.",
+      "payoutInvalid": "Eso no parece una dirección de Solana.",
+      "payoutReady": "Las ventas llegan a {address}.",
+      "payoutSummary": "{price} por instalación → {address}",
+      "connectWallet": "Conectar Phantom",
+      "error": {
+        "failed": "No se pudo publicar",
+        "noWallet": "Añade un monedero de cobro antes de poner un precio",
+        "notSignedIn": "Inicia sesión para publicar"
+      },
+      "privacy": {
+        "widget": "Los widgets publicados son públicos. Solo viaja lo que elegiste arriba — tus demás widgets, tus credenciales y tu cuenta nunca lo hacen.",
+        "screen": "Las pantallas publicadas son públicas. Nunca se incluyen credenciales privadas ni historial de chat.",
+        "workspace": "Los espacios publicados son públicos. Nunca se incluyen credenciales privadas ni historial de chat.",
+        "bot": "Los bots publicados son públicos. Tus conexiones de bróker, direcciones de monedero y destinos webhook o de base de datos nunca viajan — quien lo instale pone los suyos.",
+        "agent": "Los agentes publicados son públicos. Tus conexiones en la nube, la memoria del agente y tu consentimiento de operativa desatendida nunca viajan — quien lo instale pone los suyos.",
+        "theme": "Los temas publicados son públicos. Un tema solo lleva colores, tipografías y espaciado — nada de tu cuenta."
+      },
+      "savedCopy": "Se guardó una copia en tu Biblioteca — es lo que conserva el historial de versiones de esta publicación.",
+      "review": "Revisar",
+      "subcategoryLabel": "Subcategoría",
+      "subcategoryPlaceholder": "p. ej. flujo de opciones",
+      "mediaTitle": "Cómo se ve",
+      "mediaHint": "Capturas y un vídeo de demostración, por enlace. Hasta 8: la primera es la portada.",
+      "mediaLabel": "URL de imagen o vídeo",
+      "mediaPlaceholder": "https://…",
+      "mediaAdd": "Añadir",
+      "mediaRemove": "Quitar",
+      "mediaInvalid": "Tiene que ser un enlace https a una imagen o un vídeo.",
+      "confirm": {
+        "listed": "Se publica en el Mercado, donde cualquiera puede encontrarlo e instalarlo.",
+        "free": "Es gratis: cualquiera puede instalarlo sin coste.",
+        "price": "Quien lo compre te paga {price} directamente a tu cartera ({address}).",
+        "permanent": "Las versiones publicadas son permanentes: puedes retirarlas del catálogo, pero nunca editarlas ni borrarlas.",
+        "feed": "Se publica un mensaje anunciándolo en el feed de la comunidad ({audience}).",
+        "credit": "Se acredita como una versión del trabajo de {'@'}{name}.",
+        "noEscrow": "Los pagos se liquidan en Solana, de cartera a cartera. No hay depósito en garantía ni botón de reembolso.",
+        "versionsLatest": "Solo viaja el código de la versión activa.",
+        "versionsAll": "Viajan las {n} versiones — el historial completo queda instalable.",
+        "chat": "La conversación viaja con él: {n} mensajes, públicos y permanentes.",
+        "compiled": "Viaja una única versión compilada — sin historial, sin conversación, y quien la instale no puede modificarla.",
+        "royalty": "Recibirás el {percent}% de cualquier venta de un remake de esto, para siempre.",
+        "dataFeed": "Los datos de {venues} de tu conexión quedan legibles para {audience}, actualizados como máximo: {every}."
+      },
+      "scope": {
+        "title": "Cuánto viaja con él",
+        "latest": "Última versión",
+        "all": "Todas las versiones",
+        "latestHint": "Solo la versión que está en marcha. Quien lo instale parte de un punto limpio.",
+        "allHint": "Las {n} versiones, de la más antigua a la más nueva — quien lo instale recibe todo el historial para leerlo y volver atrás.",
+        "chat": "Publicar la conversación ({n} mensajes)",
+        "chatHint": "Las indicaciones y respuestas que construyeron este widget, para que se vea cómo se hizo — y se pueda continuar desde ahí.",
+        "chatWarn": "Tus palabras pasan a ser públicas y permanentes. Revisa el hilo por si hay algo personal antes de publicar."
+      },
+      "summaryWidgetAll": "Publica las {n} versiones de este widget",
+      "summaryWidgetChat": "Publica la versión activa de este widget y la conversación",
+      "summaryWidgetAllChat": "Publica las {n} versiones y la conversación",
+      "visibility": {
+        "public": "Público",
+        "private": "Código",
+        "compiled": "Compilado",
+        "publicHint": "El código y la conversación de creación ({n} mensajes). Quien lo instale hereda toda la historia — y a todas las personas acreditadas en ella.",
+        "privateHint": "Solo el código. Quien lo instale puede leerlo, modificarlo y volver a publicarlo; nada de lo que escribiste viaja.",
+        "compiledHint": "Una única versión terminada, sin historial ni conversación. Se puede ejecutar, pero la app no ofrecerá editarlo ni versionarlo.",
+        "compiledCaveat": "Es un límite de divulgación, no una protección de copia: el código que se ejecuta en un navegador siempre puede leerlo quien lo ejecuta."
+      },
+      "summaryWidgetCompiled": "Publica este widget como una versión compilada",
+      "compiledCannotRepublish": "Este widget se publicó compilado, así que no se puede volver a publicar.",
+      "royalty": {
+        "title": "Regalía sobre remakes",
+        "preset": "Regalía del {percent} por ciento",
+        "hint": "Cuando alguien instale esto, lo modifique y venda su versión, recibirás el {percent}% de esa venta — pagado a tu cartera en la misma transacción que la suya.",
+        "noneHint": "Sin regalía. Cualquiera puede rehacer esto y venderlo, y quedárselo todo.",
+        "frozen": "Esto queda fijado al publicar. Para cambiarlo, publica una versión nueva — es lo que verá quien la bifurque a partir de entonces."
+      },
+      "dataFeed": {
+        "title": "De dónde vienen sus datos",
+        "toggle": "Publicar un feed de datos de solo lectura",
+        "toggleHint": "Quienes no tengan su propia conexión de {venues} leerán tus datos en lugar de tener que conectarse.",
+        "blockedPrivate": "Un anuncio que solo tú puedes ver no puede respaldar un feed que otros leen.",
+        "endpoint": "{method} de {venue}",
+        "endpointWithParams": "{method} de {venue} — {values}",
+        "ttl": {
+          "30s": "Cada 30 s",
+          "5m": "Cada 5 min",
+          "1h": "Cada hora",
+          "1d": "Cada día"
+        },
+        "ttlHint": "Con qué frecuencia se usa tu conexión para actualizar. Todos comparten una copia en caché, así que esto es lo máximo que puede costarte, sin importar cuánta gente lo abra.",
+        "warn": "{audience} podrá leer estos datos desde tu conexión, hasta que retires el widget.",
+        "neverShared": "Tu clave nunca sale del servidor, y tu saldo, posiciones y órdenes nunca se publican.",
+        "audience": {
+          "everyone": "Cualquiera",
+          "followers": "Tus seguidores",
+          "friends": "Tus amigos"
+        }
+      }
     },
     "history": {
       "title": "Historial del activo",
@@ -65,19 +222,285 @@
       "agent": "Agentes",
       "theme": "Temas"
     },
-    "addScreen": "Añadir pantalla",
-    "addWorkspace": "Añadir espacio",
-    "addBot": "Añadir bot",
+    "addScreen": "Bifurcar pantalla",
+    "addWorkspace": "Bifurcar espacio",
+    "addBot": "Guardar bot",
     "botContents": "Automatización en la nube",
     "botNeedsSetup": "Se instala en pausa — añade tu propia conexión para ejecutarlo",
-    "botAdded": "Bot añadido a tu flota, en pausa — revísalo en el panel de Bots",
-    "botAddFailed": "No se pudo añadir ese bot — inicia sesión e inténtalo de nuevo",
-    "agentsSoon": {
-      "badge": "Muy pronto",
-      "title": "El mercado de agentes está en camino",
-      "body": "Pronto podrás publicar aquí tus agentes autónomos e instalar los que comparta la comunidad — con el mismo linaje y crédito que los widgets y bots."
-    },
+    "botAdded": "Bot guardado en tu flota, en pausa — revísalo en el panel de Bots",
+    "botAddFailed": "No se pudo guardar ese bot — inicia sesión e inténtalo de nuevo",
     "remakeOf": "Remake de {'@'}{name}",
-    "emptyLegacy": "Ningún widget coincide — prueba otra categoría o búsqueda."
+    "emptyLegacy": "Ningún widget coincide — prueba otra categoría o búsqueda.",
+    "free": "Gratis",
+    "priceAll": "Cualquier precio",
+    "priceOnlyPaid": "De pago",
+    "owned": "Adquirido",
+    "buyFor": "Comprar · {price}",
+    "buyShort": "Comprar",
+    "lockedHint": "Paga al creador directamente en USDC para desbloquearlo, y luego Guardar o Bifurcar",
+    "addAgent": "Guardar agente",
+    "addTheme": "Guardar tema",
+    "agentContents": "Agente de IA · {n} de 6 configurados",
+    "agentNeedsSetup": "Se instala sin desplegar — conecta tus propias cuentas para ejecutarlo",
+    "agentAdded": "Agente guardado en tu panel, sin desplegar — ábrelo en Agentes para revisarlo",
+    "agentAddFailed": "No se pudo guardar ese agente — inicia sesión e inténtalo de nuevo",
+    "themeContents": "Tema de apariencia",
+    "themeAdded": "Tema guardado en tu biblioteca — aplícalo desde el panel de Temas",
+    "themeAddFailed": "No se pudo guardar ese tema — puede que hayas llegado al límite",
+    "purchaseGate": {
+      "title": "Esta publicación no es gratis",
+      "subtitle": "Compra {title} antes de poder Guardarlo en tu biblioteca o Bifurcarlo en tu espacio de trabajo.",
+      "by": "de {name}",
+      "stepsTitle": "Cómo funciona la compra",
+      "steps": {
+        "connect": {
+          "title": "Conecta Phantom",
+          "body": "Abre tu cartera Phantom. Nexow solo lee tu dirección pública — nunca tus claves."
+        },
+        "pay": {
+          "title": "Paga {price}",
+          "body": "El precio completo va directo al creador en Solana. Nexow no se queda con nada ni custodia tus fondos."
+        },
+        "sign": {
+          "title": "Firma la transferencia",
+          "body": "Aprueba la transacción en Phantom. Tu cartera envía USDC al autor (y a los royalties) de una sola vez."
+        },
+        "unlock": {
+          "title": "Guardar o Bifurcar",
+          "body": "Cuando se confirme, Guardar deja una copia en tu biblioteca; Bifurcar lo pone en tu espacio de trabajo para que lo rehagas como tuyo."
+        }
+      },
+      "warningTitle": "Los pagos son definitivos",
+      "warningBody": "No hay custodia ni botón de reembolso. Una transferencia USDC confirmada en Solana no se puede revertir.",
+      "cancel": "Ahora no",
+      "continue": "Continuar al pago",
+      "intentSave": "Vas a Guardar esto en tu biblioteca — desbloquéalo primero.",
+      "intentFork": "Vas a Bifurcar esto en tu espacio de trabajo — desbloquéalo primero."
+    },
+    "pending": {
+      "title": "Compra sin finalizar: {title}",
+      "body": "Tu pago está firmado y guardado ({signature}) — finalízalo para desbloquear el activo. No se te cobrará dos veces.",
+      "unnamed": "un activo"
+    },
+    "wallet": {
+      "connect": "Conectar Phantom",
+      "connectHint": "Un clic. Nexow solo lee tu dirección pública.",
+      "change": "Cambiar",
+      "getPhantom": "Instalar Phantom",
+      "installHint": "Phantom es un monedero de Solana gratuito para Chrome, Firefox, Edge y Brave. Se configura en un minuto.",
+      "linkHint": "Abre la app de Phantom para aprobar y te devuelve aquí al momento.",
+      "openInPhantom": "Abrir en el navegador de Phantom",
+      "openInPhantomHint": "Es otro navegador — allí volverás a iniciar sesión en Nexow.",
+      "notConnected": "Sin monedero conectado",
+      "viewOnExplorer": "Ver esta dirección en Solscan",
+      "network": "USDC en Solana",
+      "manual": "Escribir una dirección a mano",
+      "manualHint": "Solo si tus ventas deben cobrarse en un monedero distinto del que puedes conectar aquí.",
+      "errors": {
+        "failed": "No se pudo acceder a tu monedero. Inténtalo de nuevo.",
+        "noWallet": "No se encontró un monedero de Solana en este navegador.",
+        "rejected": "Cerraste el monedero sin conectar."
+      }
+    },
+    "buy": {
+      "title": "Completa tu compra",
+      "by": "de {'@'}{name}",
+      "pay": "Pagar {price}",
+      "finish": "Finalizar compra",
+      "connect": "Conectar",
+      "change": "Cambiar",
+      "payingFrom": "Se paga desde",
+      "notConnected": "Sin monedero conectado",
+      "needPhantom": "Necesitas un monedero de Solana",
+      "needPhantomBody": "Las compras se pagan en USDC desde tu propio monedero. Phantom es gratis y se configura en un minuto.",
+      "getPhantom": "Instalar Phantom",
+      "directPay": "{price} van directos de tu monedero a {address}.",
+      "noFees": "Nexow no se lleva comisión ni custodia tus fondos. Solo pagas la comisión de red de Solana (una fracción de céntimo).",
+      "verifying": "Confirmando en Solana — normalmente tarda un par de segundos.",
+      "paidTitle": "Pago enviado",
+      "paidBody": "Tu dinero está a salvo: la transacción está firmada y registrada aquí. Finaliza la compra para desbloquearlo — no se te cobrará dos veces.",
+      "doneTitle": "Ya es tuyo",
+      "doneBody": "{title} está desbloqueado y se está instalando. Las futuras versiones de este creador van incluidas.",
+      "viewTx": "Ver transacción",
+      "stage": {
+        "connect": "Monedero",
+        "pay": "Pagar",
+        "verify": "Confirmar",
+        "done": "Listo"
+      },
+      "errors": {
+        "failed": "Algo salió mal — no se ha cobrado nada.",
+        "noWallet": "No se encontró un monedero de Solana. Instala Phantom e inténtalo de nuevo.",
+        "rejected": "Cancelaste el pago en tu monedero — no se ha cobrado nada.",
+        "insufficient": "No hay suficiente USDC en ese monedero. Recárgalo e inténtalo de nuevo.",
+        "noTokenAccount": "Ese monedero nunca ha tenido USDC. Añade algo e inténtalo de nuevo.",
+        "network": "No se pudo conectar con Solana. Revisa tu conexión e inténtalo de nuevo.",
+        "notSignedIn": "Inicia sesión para comprar en el marketplace.",
+        "orderFailed": "No se pudo abrir esta compra. Puede que la publicación haya cambiado — vuelve a abrirla.",
+        "verifyFailed": "Aún no se pudo confirmar el pago. Tu transacción está guardada — pulsa Finalizar compra para reintentar.",
+        "stillPending": "Solana aún no lo ha confirmado. Tu transacción está guardada — pulsa Finalizar compra en un momento.",
+        "memoMismatch": "Esa transacción no corresponde a esta compra.",
+        "wrongMint": "Ese pago no fue en USDC.",
+        "wrongRecipient": "Ese pago no llegó al monedero del creador.",
+        "underpaid": "El importe enviado fue menor que el precio.",
+        "signatureUsed": "Esa transacción ya pagó otra compra.",
+        "failedOnChain": "La transacción falló en Solana — no se ha cobrado nada."
+      },
+      "split": {
+        "title": "Cómo se reparte este pago",
+        "seller": "{name} — vendedor",
+        "royalty": "{name} — {percent}% de regalía",
+        "oneTransaction": "Todo se mueve en una sola transacción. Pagas el precio indicado; no se añade nada encima."
+      }
+    },
+    "item": {
+      "title": "Publicación",
+      "missing": "Esta publicación no está disponible",
+      "missingHint": "Puede que se haya retirado o que el enlace esté incompleto.",
+      "unlisted": "El autor ha retirado esta versión del catálogo. Sigue funcionando para quien ya la tenga.",
+      "copyLink": "Copiar enlace",
+      "linkCopied": "Enlace copiado",
+      "livePreview": "En vivo",
+      "expandPreview": "Ampliar vista previa",
+      "minimizePreview": "Minimizar vista previa",
+      "shot": "Captura {n}",
+      "lockedBadge": "Vista previa",
+      "install": "Guardar",
+      "installFailed": "No se pudo guardar",
+      "connects": "Se conecta a",
+      "viewCreator": "Autor",
+      "paysTo": "Tu pago va directamente a {name}",
+      "explorer": "Explorador",
+      "published": "Publicado el {date}",
+      "spec": {
+        "processor": "Estrategia",
+        "schedule": "Se ejecuta",
+        "model": "Modelo",
+        "cadence": "Se ejecuta"
+      },
+      "isFork": "Bifurcado de otro widget",
+      "forkCount": "{n} han construido sobre esto",
+      "activity": "Actividad"
+    },
+    "seller": {
+      "title": "Configurar la venta",
+      "subtitle": "Una firma, una sola vez, y ya puedes poner precio a lo que publiques.",
+      "needed": "Firma primero las condiciones de venta",
+      "neededHint": "Es un momento y solo ocurre una vez.",
+      "setUp": "Configurar",
+      "accepted": "Ya puedes vender — pon precio a lo que publiques.",
+      "sign": "Firmar con Phantom",
+      "showMessage": "Ver qué estás firmando",
+      "walletLabel": "Cartera de cobro",
+      "walletHint": "Cada venta se paga a esta dirección. Puedes apuntar futuras publicaciones a otra.",
+      "version": "Condiciones de venta v{version}",
+      "terms": {
+        "direct": {
+          "title": "Te pagan directamente",
+          "body": "El USDC va de su cartera a la tuya en Solana. Nexow nunca lo custodia."
+        },
+        "noCut": {
+          "title": "Sin comisión ni cuotas",
+          "body": "Te quedas el precio íntegro. La comisión de red la paga quien compra."
+        },
+        "final": {
+          "title": "Los pagos son definitivos",
+          "body": "Una transferencia liquidada no se puede revertir. No hay devolución ni botón de reembolso."
+        },
+        "public": {
+          "title": "Las publicaciones son públicas y permanentes",
+          "body": "Puedes retirar una versión, pero las publicadas permanecen en el historial que te acredita."
+        }
+      },
+      "errors": {
+        "noWallet": "Phantom no está instalado en este navegador.",
+        "rejected": "Has rechazado la firma.",
+        "notSignedIn": "Inicia sesión para vender.",
+        "failed": "No se pudo registrar. Inténtalo de nuevo."
+      }
+    },
+    "activity": {
+      "published": "publicó",
+      "installed": "instaló",
+      "forked": "bifurcó",
+      "from": "de",
+      "empty": "Aquí todavía no ha pasado nada.",
+      "untitled": "Sin título",
+      "live": "En vivo"
+    },
+    "social": {
+      "viewsHint": "Personas que han visto esta publicación",
+      "installsHint": "Veces que se ha instalado",
+      "viewingNow": "{count} viéndolo ahora"
+    },
+    "lineage": {
+      "title": "Linaje de este widget",
+      "blurb": "Cada versión que este widget ha publicado, y todo lo que alguien ha bifurcado a partir de él.",
+      "loading": "Cargando…",
+      "versions": "{n} versiones",
+      "forks": "{n} bifurcaciones",
+      "empty": "Todavía no se ha publicado nada de este linaje."
+    },
+    "room": {
+      "title": "En la sala",
+      "alone": "Eres la única persona aquí",
+      "empty": "Todavía nadie ha dicho nada.",
+      "placeholder": "Di algo…",
+      "signIn": "Inicia sesión para escribir",
+      "send": "Enviar"
+    },
+    "openListing": "Abrir esta publicación",
+    "openAuthor": "Abrir el perfil de {name}",
+    "freshListings": "1 publicación nueva | {n} publicaciones nuevas",
+    "lockedPostHint": "La persona creadora vende este widget. Al comprarlo le pagas directamente en USDC y se desbloquea el código — entonces puedes Guardarlo en tu biblioteca o Bifurcarlo en tu espacio de trabajo.",
+    "stats": {
+      "installs": "{n} instalación | {n} instalaciones",
+      "views": "{n} visita | {n} visitas",
+      "forks": "{n} bifurcación | {n} bifurcaciones",
+      "likes": "{n} me gusta | {n} me gusta",
+      "comments": "{n} comentario | {n} comentarios"
+    },
+    "store": {
+      "heading": "Tu tienda",
+      "subheading": "Lo que vendes, lo que has comprado y las regalías de remakes.",
+      "browse": "Ver el marketplace",
+      "refresh": "Actualizar",
+      "listings": "Publicaciones",
+      "purchases": "Compras",
+      "earned": "Ganado",
+      "lifetimeEarned": "Ganado en total",
+      "sales": "Ventas",
+      "installs": "Instalaciones",
+      "spent": "Gastado",
+      "orders": "Pedidos",
+      "unlisted": "Oculto",
+      "listed": "Publicado",
+      "unlist": "Ocultar",
+      "relist": "Volver a publicar",
+      "editPrice": "Precio",
+      "openListing": "Abrir publicación",
+      "soldN": "{n} vendidas",
+      "pending": "Pendiente",
+      "editTitle": "Precio de {name}",
+      "editBody": "Cambia lo que cuesta esta versión, o hazla gratuita. Quien ya la compró la conserva.",
+      "willCost": "Las nuevas instalaciones pagan {price}.",
+      "willBeFree": "Cualquiera puede instalarlo sin coste.",
+      "editNote": "El precio y la dirección de cobro son lo único que puedes cambiar tras publicar — lo demás queda congelado para que el historial sea honesto.",
+      "saved": "Publicación actualizada",
+      "saveFailed": "No se pudo actualizar la publicación",
+      "loadFailed": "No se pudo cargar tu tienda",
+      "retry": "Reintentar",
+      "searchListings": "Buscar en tus publicaciones…",
+      "searchPurchases": "Buscar compras…",
+      "hiddenHint": "Oculto del marketplace — quien ya lo tenga lo conserva.",
+      "published": "Publicado {time}",
+      "bought": "Comprado {time}",
+      "royalties": "Regalías",
+      "royaltyTerm": "{percent}% en remakes",
+      "royaltiesEmptyTitle": "Aún no hay regalías",
+      "royaltiesEmptyBody": "Cuando alguien venda un remake de tu trabajo, tu parte aparece aquí con el recibo.",
+      "soldBy": "Vendido por {'@'}{name}",
+      "depth": "{n} saltos arriba"
+    }
   }
 }

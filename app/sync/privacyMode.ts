@@ -38,6 +38,7 @@ import {
   setVaultSecrets,
   type VaultSecret
 } from '~/sync/vault'
+import { announceVaultChange } from '~/sync/vaultCache'
 import { installLocalMirrorReplication, withMirrorSuppressedAsync, WORKSPACES_KEY } from '~/sync/localMirror'
 import { liveUid, syncClient } from '~/sync/session'
 import { exportBundle, importBundle, wipeLocalData, type BackupBundle } from '~/backup'
@@ -65,6 +66,7 @@ export type PrivacyProgressStep =
   | 'import'
   | 'verify'
   | 'bots'
+  | 'collab'
   | 'profile'
   | 'wipe-cloud'
   // deactivation (local → cloud)
@@ -76,6 +78,36 @@ export type PrivacyProgressStep =
   | 'hydrate'
 
 export type PrivacyProgress = (step: PrivacyProgressStep) => void
+
+/**
+ * End every session this account hosts and leave every one it joined.
+ *
+ * Ending is a tombstone, not a delete (migration 0129), so the owner keeps
+ * everything — their client has been mirroring the projection into their own
+ * docs throughout. Guests simply lose access, which is the correct outcome: the
+ * account is going local and can no longer participate.
+ *
+ * Throws on failure, so activation aborts rather than half-completing.
+ */
+async function endLiveCollabSessions(
+  client: NonNullable<ReturnType<typeof syncClient>>,
+  userId: string
+): Promise<void> {
+  const { data, error } = await client
+    .from('screen_collab_sessions')
+    .select('id, owner_id')
+    .neq('status', 'ended')
+  if (error) {
+    throw new Error('Could not close your live shared screens — check your connection and try again')
+  }
+  for (const row of data ?? []) {
+    const rpc = row.owner_id === userId
+      ? client.rpc('end_collab_session', { p_session: row.id })
+      : client.rpc('leave_collab_session', { p_session: row.id })
+    const { error: err } = await rpc
+    if (err) throw new Error('Could not close your live shared screens — try again')
+  }
+}
 
 export interface ActivatePrivacySummary {
   /** Vault rows that could not be decrypted server-side (key rotation) — these
@@ -314,6 +346,17 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   const userId = await liveUid()
   if (!userId) throw new Error('Your session expired — sign in again to change storage')
 
+  // 0. LIVE SHARED SCREENS COME DOWN FIRST.
+  //
+  //    A local-only account must not leave its own widget code and build
+  //    conversations sitting in cloud projection rows — that is precisely what
+  //    privacy mode promises not to do. Ending owned sessions and leaving joined
+  //    ones before the data move (rather than after) means a failure here aborts
+  //    the whole activation, instead of switching the account local while its
+  //    work is still readable by other people.
+  onProgress?.('collab')
+  await endLiveCollabSessions(client, userId)
+
   // 1. Everything the user just edited must be IN the cloud rows before we treat
   //    them as the source of truth.
   onProgress?.('flush')
@@ -378,12 +421,19 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
     // 6. Verify the read-back before anything cloud-side is touched.
     onProgress?.('verify')
     const dump = await exportWidgetDb() // mode is 'local' → reads IndexedDB
-    const expected = cacheGetAll('widget').length
-    const got = dump.widgets?.length ?? 0
-    if (got !== expected) {
-      throw new Error(
-        `The device copy is incomplete (${got}/${expected} widgets) — the cloud copy was left untouched`
-      )
+    // Widgets, and the wiring that only makes sense alongside them: a Link or an
+    // Attachment that fails to land is invisible (the widget still renders, it just
+    // stops reacting), so counting widgets alone would call a lossy move a success.
+    for (const [label, got, expected] of [
+      ['widgets', dump.widgets?.length ?? 0, cacheGetAll('widget').length],
+      ['links', dump.links?.length ?? 0, cacheGetAll('link').length],
+      ['attachments', dump.attachments?.length ?? 0, cacheGetAll('attachment').length]
+    ] as const) {
+      if (got !== expected) {
+        throw new Error(
+          `The device copy is incomplete (${got}/${expected} ${label}) — the cloud copy was left untouched`
+        )
+      }
     }
 
     // 7. Bots: stash specs on the device, delete the cloud rows. Broker
@@ -508,15 +558,16 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     { collection: 'meta', docId: META_STORAGE_MODE_DOC_ID, data: { mode: 'cloud' } }
   ]
 
-  // 3. Upload. A failed flush aborts with the local copy untouched.
-  onProgress?.('upload')
-  enqueueDocs(docWrites)
-  if (!(await flushOutbox())) {
-    throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
-  }
-
-  // 4. Credentials into the server-encrypted vault (plaintext only in transit over
-  //    the auth-gated route; never into user_docs).
+  // 3. Credentials into the server-encrypted vault FIRST (plaintext only in transit
+  //    over the auth-gated route; never into user_docs).
+  //
+  //    Order matters across DEVICES, not just here. The connection docs are live the
+  //    instant they flush: another device's replicator applies them, refreshes its
+  //    vault — which at that moment still has no rows — and marks every one of those
+  //    connections `credentialsUnavailable`. That flag is only cleared by a later
+  //    reload, and this flow announced nothing afterwards, so the peer was left with a
+  //    full list of connections that could never authenticate. Writing the secrets
+  //    before the docs means the vault is already correct whenever a peer looks.
   onProgress?.('vault')
   await setVaultSecrets([
     ...connectionCredentials.map((c) => ({
@@ -525,6 +576,19 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     })),
     ...byokSecrets
   ])
+
+  // Tell the account's other devices the vault moved: setVaultSecrets writes rows
+  // directly (not through vaultCacheSet), so nothing has bumped the marker they
+  // listen on. Without it a peer that already listed these connections keeps its
+  // pre-write vault snapshot. Announced here so it rides the same batch as the docs.
+  announceVaultChange()
+
+  // 4. Upload. A failed flush aborts with the local copy untouched.
+  onProgress?.('upload')
+  enqueueDocs(docWrites)
+  if (!(await flushOutbox())) {
+    throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
+  }
 
   // 5. Bots and agent deployments come back paused. Best-effort: a failed insert
   //    must not strand the user in privacy mode — the stashes are kept (and
@@ -603,11 +667,32 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   // scoped version of the same intent — and it goes through the compare-and-set, so a
   // peer editing concurrently is merged against instead of overwritten.
   try {
-    const { queueLayoutPush, flushLayoutPush } = await import('~/sync/layoutSync')
+    const { startLayoutSync, queueLayoutPush, flushLayoutPush } = await import('~/sync/layoutSync')
+    const { adoptWorkspacesBlob } = await import('~/sync/replicator')
+    const { createDefaultState, cancelWorkspacesPersist } = await import('~/composables/widgets/useDashboards')
+    // Capture the carried-out layout BEFORE the reconcile below: startLayoutSync
+    // adopts an existing cloud row remote-wins, which rewrites the mirror this blob
+    // is read from.
     const raw = localStorage.getItem(WORKSPACES_KEY)
+    // This session booted down the privacy branch, so the layout sync was never
+    // started — without starting it here, queueLayoutPush silently no-ops (_uid
+    // unset, _reconciled false) and the carried layout never reaches its
+    // authoritative row: it lived in this device's localStorage only, and the next
+    // reconcile reverted every dashboard to the stale pre-privacy cloud layout.
+    await startLayoutSync(userId, adoptWorkspacesBlob, createDefaultState)
+    // The reconcile may have adopted the STALE pre-privacy cloud row into the live
+    // canvas, arming its debounced persist — which would push that stale tree right
+    // back over the blob we are about to publish. Kill the timer before queueing.
+    cancelWorkspacesPersist()
     if (raw) {
-      queueLayoutPush(JSON.parse(raw) as WorkspacesBlob)
-      await flushLayoutPush()
+      const carried = JSON.parse(raw) as WorkspacesBlob
+      queueLayoutPush(carried)
+      const outcome = await flushLayoutPush()
+      // Land the carried blob in the live canvas too, replacing any stale adoption:
+      // on 'pushed' it IS authoritative; on 'retry' it is still queued and will win
+      // the retry. Only 'adopted' means a peer's concurrent write beat us — the
+      // canvas already holds theirs, leave it.
+      if (outcome !== 'adopted') adoptWorkspacesBlob(carried)
     }
   } catch (err) {
     // Non-fatal: the mirror is correct, so the first canvas mutation pushes it instead.

@@ -1,11 +1,16 @@
 import { useAuth } from '~/composables/account/useAuth'
+import type { ProfileSection } from '~/composables/ui-chrome/useAccount'
 
 export const COMMUNITY_ICON = 'i-lucide-share-2'
-// Real tabs are 'discover' | 'you' | 'dao'. The rest are accepted for backward
-// compat (old deep links / callers) and routed by CommunityPanel: 'following'
-// → Discover in following scope, 'people' → Discover with the search popover
-// open, 'messages'/'inbox' → the floating dock popups.
-export type CommunityOpenTarget = 'discover' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
+// Real tabs are 'discover' | 'chat' | 'dao'. The rest are accepted for
+// backward compat (old deep links / callers) and routed by CommunityPanel /
+// openCommunityTab: 'you' → Account → Profile, 'following' → Discover in
+// following scope, 'people' → Discover with the search popover open,
+// 'messages'/'inbox' → the floating dock popups (1:1/group DMs — distinct
+// from the 'chat' tab's community rooms).
+export type CommunityOpenTarget = 'discover' | 'chat' | 'you' | 'dao' | 'following' | 'people' | 'messages' | 'inbox'
+/** @deprecated Use ProfileSection from useAccount — Profile moved out of Community. */
+export type YouSection = ProfileSection
 
 let profileNavigationTimer: number | null = null
 
@@ -17,6 +22,11 @@ export function useCommunity() {
   // dashboard; CommunityPanel renders the slide-over.
   const profilePeekHandle = useState<string | null>('nexow-community-profile-peek', () => null)
   const communityActiveTab = useState<CommunityOpenTarget>('nexow-community-active-tab', () => 'discover')
+  // What the `community` query key should say — the active tab, except a narrowed
+  // Discover feed, which encodes its SCOPE ('following' / 'friends'). CommunityPanel
+  // owns the value (only it knows the scope); the deep-link engine owns the URL, so
+  // there is exactly one writer per key.
+  const communityUrlTab = useState<string>('nexow-community-url-tab', () => 'discover')
   // Immersive mode: the open panel stretches over the whole app area instead of
   // the sidebar column so the media feed gets room to breathe.
   const communityExpanded = usePersistedBooleanState('nexow-community-expanded')
@@ -38,9 +48,21 @@ export function useCommunity() {
   }
 
   function openCommunityTab(tab: CommunityOpenTarget) {
+    // Legacy: Community → You moved to Account → Profile. Close Community so
+    // the two side panels don't stack.
+    if (tab === 'you') {
+      closeCommunity()
+      useAccount().openAccountTab('profile')
+      return
+    }
     communityOpen.value = true
     communityActiveTab.value = tab
     targetTabRequest.value = { tab, nonce: Date.now() }
+  }
+
+  /** @deprecated Use openProfileSection from useAccount. */
+  function openYouSection(section: YouSection) {
+    useAccount().openProfileSection(section)
   }
 
   function closeCommunity() {
@@ -63,10 +85,9 @@ export function useCommunity() {
   }
 
   /** Route a profile click by context. On the dashboard: your own profile opens
-   *  Community → You (your profile + editor live there now), any other profile
-   *  opens the in-panel peek — the feed stays where it was. Off the dashboard
-   *  (public /community, /p/<id>, profile pages) it navigates to the full
-   *  profile page as before. */
+   *  Account → Profile, any other profile opens the in-panel peek — the feed
+   *  stays where it was. Off the dashboard (public /community, /p/<id>, profile
+   *  pages) it navigates to the full profile page as before. */
   function openCommunityProfile(username: string | null | undefined) {
     const handle = username?.trim().replace(/^@/, '')
     if (!handle) return
@@ -76,7 +97,8 @@ export function useCommunity() {
     if (window.location.pathname === '/') {
       const own = auth.profile.value?.username?.toLowerCase()
       if (own && own === handle.toLowerCase()) {
-        openCommunityTab('you')
+        closeCommunity()
+        useAccount().openAccountTab('profile')
         return
       }
       communityOpen.value = true
@@ -106,6 +128,7 @@ export function useCommunity() {
   return {
     communityOpen,
     communityActiveTab,
+    communityUrlTab,
     communityExpanded,
     composeRequested,
     targetTabRequest: readonly(targetTabRequest),
@@ -113,6 +136,7 @@ export function useCommunity() {
     profilePeekHandle: readonly(profilePeekHandle),
     requestCompose,
     openCommunityTab,
+    openYouSection,
     closeCommunity,
     closeProfilePeek,
     clearProfileNavigation,

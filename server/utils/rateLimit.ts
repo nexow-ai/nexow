@@ -3,9 +3,14 @@
 // Pure on purpose: the caller owns the store Map and supplies `now`, so the
 // policy is deterministic and unit-testable without timers or globals. The Nitro
 // middleware (server/middleware/0.guard.ts) wires it to live requests with a
-// module-level store and Date.now(). For a single-instance deployment an in-memory
-// store is adequate; a multi-instance host should back it with a shared store
-// (Redis / unstorage) using the same shape. See SCALABILITY_FINDINGS.md #1-4.
+// module-level store and Date.now().
+//
+// This is the COARSE limiter: a per-IP flood guard on the hot path, where a round
+// trip per request would cost more than the extra precision buys, and where a
+// budget that multiplies by instance count is merely blunter than intended.
+// Budgets that ARE the security control — guessing at one account — use the
+// cluster-wide counter in ./sharedRateLimit.ts instead, and fall back to this one
+// when the database cannot be reached. See SCALABILITY_FINDINGS.md #1-4.
 
 export interface RateLimitState {
   /** Requests counted in the current window. */

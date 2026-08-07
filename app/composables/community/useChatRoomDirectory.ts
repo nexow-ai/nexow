@@ -1,0 +1,112 @@
+// Global directory of public chat rooms — Community Chat's "browse and join"
+// surface. No precedent elsewhere in this codebase: dm_groups has no
+// directory concept at all, since it's closed at creation. Membership is
+// fetched alongside each page so a row can show "Join" vs "Open" without a
+// second round trip per row.
+//
+// Per-instance (not a singleton) — the directory is a transient browse view,
+// unlike the "my rooms" list in useChatRooms.
+
+import { ref } from 'vue'
+import type { Database } from '~/types/database.types'
+import { fetchOnlineCounts } from '~/utils/community/roomPresence'
+
+export interface ChatRoomDirectoryEntry {
+  id: string
+  title: string
+  description: string | null
+  memberCount: number
+  coverUrl: string | null
+  coverKind: 'image' | 'video' | null
+  messageCount: number
+  assetCount: number
+  onlineCount: number
+  createdAt: string
+  lastMessageAt: string
+  isMember: boolean
+}
+
+const PAGE_SIZE = 20
+
+export function useChatRoomDirectory() {
+  const supabase = useSupabaseClient<Database>()
+  const auth = useAuth()
+
+  const rooms = ref<ChatRoomDirectoryEntry[]>([])
+  const loading = ref(false)
+  const loadingMore = ref(false)
+  const hasMore = ref(false)
+  const error = ref<string | null>(null)
+  const query = ref('')
+
+  async function fetchPage(offset: number): Promise<ChatRoomDirectoryEntry[]> {
+    const uid = auth.userId.value
+    let request = supabase
+      .from('chat_rooms')
+      .select('id, title, description, member_count, cover_url, cover_kind, message_count, asset_count, created_at, last_message_at')
+      .eq('kind', 'public')
+      .order('last_message_at', { ascending: false })
+      .range(offset, offset + PAGE_SIZE)
+    const trimmed = query.value.trim()
+    if (trimmed) request = request.ilike('title', `%${trimmed}%`)
+
+    const { data, error: err } = await request
+    if (err) { error.value = err.message || 'failed'; return [] }
+    const rowsData = data ?? []
+    hasMore.value = rowsData.length > PAGE_SIZE
+    const page = rowsData.slice(0, PAGE_SIZE)
+    const ids = page.map((r) => r.id)
+
+    let memberIds = new Set<string>()
+    if (uid && ids.length) {
+      const { data: memberships } = await supabase
+        .from('chat_room_members')
+        .select('room_id')
+        .eq('profile_id', uid)
+        .in('room_id', ids)
+      memberIds = new Set((memberships ?? []).map((m) => m.room_id))
+    }
+    const onlineCounts = await fetchOnlineCounts(supabase, ids)
+
+    return page.map((r) => ({
+      id: r.id,
+      title: r.title,
+      description: r.description,
+      memberCount: r.member_count,
+      coverUrl: r.cover_url,
+      coverKind: r.cover_kind as 'image' | 'video' | null,
+      messageCount: r.message_count,
+      assetCount: r.asset_count,
+      onlineCount: onlineCounts.get(r.id) ?? 0,
+      createdAt: r.created_at,
+      lastMessageAt: r.last_message_at,
+      isMember: memberIds.has(r.id)
+    }))
+  }
+
+  /** Fresh search (replaces the list). Pass '' to browse the whole directory. */
+  async function search(q: string): Promise<void> {
+    query.value = q
+    loading.value = true
+    error.value = null
+    try {
+      rooms.value = await fetchPage(0)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function loadMore(): Promise<void> {
+    if (loadingMore.value || !hasMore.value) return
+    loadingMore.value = true
+    try {
+      const page = await fetchPage(rooms.value.length)
+      const seen = new Set(rooms.value.map((r) => r.id))
+      rooms.value = [...rooms.value, ...page.filter((r) => !seen.has(r.id))]
+    } finally {
+      loadingMore.value = false
+    }
+  }
+
+  return { rooms, loading, loadingMore, hasMore, error, query, search, loadMore }
+}

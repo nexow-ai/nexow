@@ -89,6 +89,7 @@
       "refused": "This request was declined by the model's safety system. Try rephrasing.",
       "error": "Run failed: {msg}",
       "needAuthInline": "Sign in to run agents on platform credits — or add your own Anthropic key in Settings → General.",
+      "aiUnavailableInline": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or switch to your own Anthropic key in Settings → General.",
       "stepSearch": "web.search",
       "stepResults": "{n} results"
     },
@@ -171,6 +172,11 @@
       "empty": "Nothing stored yet — the agent writes here with memory_write.",
       "clear": "Clear",
       "save": "Save"
+    },
+    "share": {
+      "tooltip": "Publish this agent to the marketplace — free or priced in USDC",
+      "summary": "{harnesses} of {total} harnesses · {tools} tool families",
+      "nothing": "Give this agent instructions or switch on a harness before publishing it"
     }
   }
 }

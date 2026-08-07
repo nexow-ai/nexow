@@ -7,8 +7,13 @@ import {
   contentExtents,
   dropGeometry,
   findFreeSlot,
+  flowRefHeight,
+  makeRoom,
+  nearestFreeRect,
   nextSlotGeometry,
+  orderFlowItems,
   presetSlotGeometry,
+  shouldReflow,
   fillGaps,
   overlapEps,
   rectsOverlap,
@@ -501,5 +506,286 @@ describe('computeFlowLayout', () => {
     expect(a.y).toBe(b.y) // same row
     expect(a.h).toBe(b.h) // stretched to equal row height
     expect(a.h).toBeCloseTo(600) // the taller box (0.6 × 1000) sets it
+  })
+
+  // ---- Phone-only overrides -------------------------------------------------
+  // These are what let a screen be rearranged/resized on a handset without the
+  // desktop layout it was authored on changing at all.
+
+  it('takes a box height from mobileFh when it has one, leaving fh untouched', () => {
+    const stacked = [
+      { ...fi('A', 0, 0, 1, 0.3), mobileFh: 0.8 },
+      fi('B', 0, 0.4, 1, 0.3)
+    ]
+    const { rects } = computeFlowLayout(stacked, 400, 240, { gap: 10, canvasH: 1000 })
+    // A renders at its phone height (0.8), not its canvas fraction (0.3)…
+    expect(rects.get('A')!.h).toBeCloseTo(800)
+    // …and the fraction the desktop reads is the one we passed in, unmodified.
+    expect(stacked[0]!.fh).toBe(0.3)
+    expect(rects.get('B')!.h).toBeCloseTo(300)
+  })
+
+  it('ignores a zero / negative mobileFh and falls back to the canvas fraction', () => {
+    const items = [{ ...fi('A', 0, 0, 1, 0.4), mobileFh: 0 }, { ...fi('B', 0, 0.5, 1, 0.4), mobileFh: -1 }]
+    const { rects } = computeFlowLayout(items, 400, 240, { gap: 0, canvasH: 1000 })
+    expect(rects.get('A')!.h).toBeCloseTo(400)
+    expect(rects.get('B')!.h).toBeCloseTo(400)
+  })
+
+  it('stacks in the saved phone order when the screen has one', () => {
+    // Reading order would be TL, TR, BL; the phone arrangement says otherwise.
+    const items = [fi('TL', 0, 0, 1, 0.3), fi('TR', 0.5, 0, 1, 0.3), fi('BL', 0, 0.6, 1, 0.3)]
+    const { rects } = computeFlowLayout(items, 300, 240, { gap: 10, order: ['BL', 'TL', 'TR'] })
+    const ys = ['BL', 'TL', 'TR'].map((id) => rects.get(id)!.y)
+    expect(ys[0]).toBeLessThan(ys[1]!)
+    expect(ys[1]).toBeLessThan(ys[2]!)
+  })
+
+  it('never collapses a box on a short (landscape phone) viewport', () => {
+    // A phone on its side leaves ~330px of canvas; the reference height floors
+    // above that so half-height boxes stay legible instead of becoming strips.
+    expect(flowRefHeight(330)).toBeGreaterThanOrEqual(420)
+    const { rects } = computeFlowLayout([fi('A', 0, 0, 1, 0.5)], 800, 240, { canvasH: 330 })
+    expect(rects.get('A')!.h).toBeGreaterThanOrEqual(200)
+  })
+})
+
+describe('shouldReflow', () => {
+  const g = (fw: number) => ({ fx: 0, fy: 0, fw, fh: 0.5 })
+  const call = (o: Partial<Parameters<typeof shouldReflow>[0]>) =>
+    shouldReflow({ canvasW: 1440, minWidth: 240, isPhone: false, items: [g(0.5)], ...o })
+
+  it('never reflows an unmeasured canvas', () => {
+    expect(call({ canvasW: 0, isPhone: true })).toBe(false)
+  })
+
+  it('always reflows a phone — including one turned to landscape, and with the pref off', () => {
+    // 844×390: wide enough to pass every width test, far too short to read a
+    // desktop layout in. This is the rotation bug.
+    expect(call({ canvasW: 844, isPhone: true })).toBe(true)
+    expect(call({ canvasW: 844, isPhone: true, minWidth: 0 })).toBe(true)
+    expect(call({ canvasW: 390, isPhone: true, minWidth: 0, items: [] })).toBe(true)
+  })
+
+  it('off (0) still disables the width-driven reflow away from a phone', () => {
+    expect(call({ canvasW: 400, minWidth: 0 })).toBe(false)
+  })
+
+  it('reflows a narrow canvas whose boxes fall under the minimum', () => {
+    // 400px canvas, a half-width box = 200px < 240.
+    expect(call({ canvasW: 400 })).toBe(true)
+    // Same canvas, but the box is already wide enough on its own.
+    expect(call({ canvasW: 400, items: [g(0.9)] })).toBe(false)
+  })
+
+  it('leaves a wide canvas alone so a deliberate shrink stays shrunk', () => {
+    // A minimized box on a full desktop must not be stretched back across a row.
+    expect(call({ canvasW: 1440, items: [g(0.05)] })).toBe(false)
+  })
+})
+
+describe('orderFlowItems', () => {
+  const it_ = (id: string, fx: number, fy: number) => ({ id, fx, fy, fw: 0.4, fh: 0.3 })
+
+  it('falls back to reading order with no saved arrangement', () => {
+    const items = [it_('BL', 0, 0.6), it_('TR', 0.5, 0), it_('TL', 0, 0)]
+    expect(orderFlowItems(items).map((i) => i.id)).toEqual(['TL', 'TR', 'BL'])
+    expect(orderFlowItems(items, []).map((i) => i.id)).toEqual(['TL', 'TR', 'BL'])
+  })
+
+  it('honours the saved arrangement and drops ids that no longer exist', () => {
+    const items = [it_('A', 0, 0), it_('B', 0.5, 0)]
+    expect(orderFlowItems(items, ['gone', 'B', 'A']).map((i) => i.id)).toEqual(['B', 'A'])
+  })
+
+  it('slots boxes the arrangement never saw in behind it, in reading order', () => {
+    // C was added later (on another device, or on the desktop) — it must not
+    // barge to the top of a stack the user deliberately arranged.
+    const items = [it_('A', 0, 0), it_('B', 0.5, 0), it_('C', 0, 0.6), it_('D', 0.5, 0.6)]
+    expect(orderFlowItems(items, ['B', 'A']).map((i) => i.id)).toEqual(['B', 'A', 'C', 'D'])
+  })
+
+  it('leaves the input array untouched', () => {
+    const items = [it_('B', 0.5, 0), it_('A', 0, 0)]
+    orderFlowItems(items, ['A', 'B'])
+    expect(items.map((i) => i.id)).toEqual(['B', 'A'])
+  })
+})
+
+describe('makeRoom', () => {
+  const screen = { w: 1000, h: 800 }
+  // Every pair must end up separated (the intentional 1px border seam aside).
+  const clean = (result: Map<string, PxRect>) => {
+    const arr = [...result.values()]
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        if (overlapEps(arr[i]!, arr[j]!, 1.5)) return false
+      }
+    }
+    return true
+  }
+
+  it('returns null for an id that is not on the canvas', () => {
+    expect(makeRoom([{ id: 'a', x: 0, y: 0, w: 100, h: 100 }], 'ghost', screen)).toBeNull()
+  })
+
+  it('leaves a clean layout exactly as it was', () => {
+    const rects: PxRect[] = [
+      { id: 'a', x: 0, y: 0, w: 300, h: 200 },
+      { id: 'b', x: 400, y: 0, w: 300, h: 200 }
+    ]
+    const out = makeRoom(rects, 'a', screen)!
+    expect(out.get('a')).toEqual({ id: 'a', x: 0, y: 0, w: 300, h: 200 })
+    expect(out.get('b')).toEqual({ id: 'b', x: 400, y: 0, w: 300, h: 200 })
+  })
+
+  it('pins the dropped box and shoves the one it landed on aside', () => {
+    // 'a' was dropped 40px into 'b'; 'b' is the only thing that may move, and
+    // sideways is its shortest way out.
+    const rects: PxRect[] = [
+      { id: 'a', x: 240, y: 0, w: 300, h: 200 },
+      { id: 'b', x: 500, y: 0, w: 300, h: 200 }
+    ]
+    const out = makeRoom(rects, 'a', screen)!
+    expect(out.get('a')!.x).toBe(240)
+    // Pushed right to the seam: a's right edge (540) minus the 1px border merge.
+    expect(out.get('b')!.x).toBeCloseTo(539, 5)
+    expect(out.get('b')!.y).toBe(0)
+    expect(clean(out)).toBe(true)
+  })
+
+  it('escapes along the axis it overlaps least', () => {
+    // Deep horizontal overlap, shallow vertical one → the neighbour goes DOWN.
+    const rects: PxRect[] = [
+      { id: 'a', x: 0, y: 150, w: 300, h: 200 },
+      { id: 'b', x: 10, y: 300, w: 300, h: 200 }
+    ]
+    const out = makeRoom(rects, 'a', screen)!
+    expect(out.get('b')!.x).toBe(10)
+    expect(out.get('b')!.y).toBeCloseTo(349, 5)
+  })
+
+  it('cascades the push outward to the neighbour behind the neighbour', () => {
+    const rects: PxRect[] = [
+      { id: 'a', x: 0, y: 0, w: 300, h: 200 },
+      { id: 'b', x: 250, y: 0, w: 300, h: 200 },
+      { id: 'c', x: 549, y: 0, w: 300, h: 200 }
+    ]
+    const out = makeRoom(rects, 'a', screen)!
+    expect(out.get('a')!.x).toBe(0)
+    expect(out.get('b')!.x).toBeGreaterThan(250)
+    expect(out.get('c')!.x).toBeGreaterThan(549)
+    expect(clean(out)).toBe(true)
+  })
+
+  it('follows the drop direction when the exits are a near tie', () => {
+    // Same-height row-mates overlapping edge to edge: escaping down is a few
+    // pixels shorter than escaping right, but the drop came in sideways, so the
+    // row should slide over rather than shed a box.
+    const rects: PxRect[] = [
+      { id: 'a', x: 250, y: 40, w: 250, h: 150 },
+      { id: 'b', x: 300, y: 40, w: 250, h: 150 }
+    ]
+    const free = makeRoom(rects, 'a', screen)!
+    expect(free.get('b')!.y).toBeCloseTo(189, 5) // shortest way out is downward…
+    const alongX = makeRoom(rects, 'a', screen, { prefer: 'x' })!
+    expect(alongX.get('b')!.y).toBe(40) // …but the drop was horizontal.
+    expect(alongX.get('b')!.x).toBeCloseTo(499, 5)
+    expect(clean(alongX)).toBe(true)
+  })
+
+  it('ignores the preferred axis when that exit is far longer', () => {
+    // A tall neighbour overlapped by a sliver at the top: sideways would mean
+    // crossing the whole box, so the drop direction does not get to win.
+    const rects: PxRect[] = [
+      { id: 'a', x: 0, y: 0, w: 600, h: 200 },
+      { id: 'b', x: 0, y: 180, w: 600, h: 400 }
+    ]
+    const out = makeRoom(rects, 'a', screen, { prefer: 'x' })!
+    expect(out.get('b')!.x).toBe(0)
+    expect(out.get('b')!.y).toBeCloseTo(199, 5)
+  })
+
+  it('takes a longer exit when the shortest one runs off the canvas edge', () => {
+    // 'b' is flush against the right edge: nudging it further right (its shortest
+    // way out) would push it off-canvas, so it has to leave by another side.
+    const rects: PxRect[] = [
+      { id: 'a', x: 640, y: 0, w: 300, h: 200 },
+      { id: 'b', x: 900, y: 0, w: 100, h: 200 }
+    ]
+    const out = makeRoom(rects, 'a', screen)!
+    expect(out.get('a')).toEqual({ id: 'a', x: 640, y: 0, w: 300, h: 200 })
+    expect(out.get('b')!.x + out.get('b')!.w).toBeLessThanOrEqual(screen.w)
+    expect(clean(out)).toBe(true)
+  })
+
+  it('never moves a locked box — it shoves whatever it can instead', () => {
+    const rects: PxRect[] = [
+      { id: 'a', x: 240, y: 0, w: 300, h: 200 },
+      { id: 'locked', x: 600, y: 0, w: 300, h: 200 },
+      { id: 'b', x: 300, y: 0, w: 200, h: 200 }
+    ]
+    const out = makeRoom(rects, 'a', screen, { immovable: ['locked'] })!
+    expect(out.get('locked')).toEqual({ id: 'locked', x: 600, y: 0, w: 300, h: 200 })
+    expect(clean(out)).toBe(true)
+  })
+
+  it('refuses a drop that lands on a locked box (neither may move)', () => {
+    const rects: PxRect[] = [
+      { id: 'a', x: 240, y: 0, w: 300, h: 200 },
+      { id: 'locked', x: 300, y: 0, w: 300, h: 200 }
+    ]
+    expect(makeRoom(rects, 'a', screen, { immovable: ['locked'] })).toBeNull()
+  })
+
+  it('gives up on a canvas with no room left to shove into', () => {
+    // Four boxes already filling the screen, plus a drop across the middle of them.
+    const rects: PxRect[] = [
+      { id: 'a', x: 350, y: 300, w: 300, h: 200 },
+      { id: 'b', x: 0, y: 0, w: 500, h: 400 },
+      { id: 'c', x: 500, y: 0, w: 500, h: 400 },
+      { id: 'd', x: 0, y: 400, w: 500, h: 400 },
+      { id: 'e', x: 500, y: 400, w: 500, h: 400 }
+    ]
+    expect(makeRoom(rects, 'a', screen)).toBeNull()
+  })
+})
+
+describe('nearestFreeRect', () => {
+  const screen = { w: 1000, h: 800 }
+
+  it('returns the rect untouched when it already fits', () => {
+    const rects: PxRect[] = [
+      { id: 'a', x: 0, y: 0, w: 200, h: 200 },
+      { id: 'b', x: 400, y: 0, w: 200, h: 200 }
+    ]
+    expect(nearestFreeRect(rects, 'a', screen)).toEqual({ id: 'a', x: 0, y: 0, w: 200, h: 200 })
+  })
+
+  it('nudges an overlapping box to the closest clear spot', () => {
+    const rects: PxRect[] = [
+      { id: 'a', x: 380, y: 0, w: 200, h: 200 },
+      { id: 'b', x: 400, y: 0, w: 200, h: 200 }
+    ]
+    const out = nearestFreeRect(rects, 'a', screen)!
+    expect(out.w).toBe(200)
+    expect(overlapEps(out, rects[1]!, 1.5)).toBe(false)
+    // The 180px overlap is what it has to clear — and it clears no more than that
+    // (plus one scan step), rather than being flung across the canvas.
+    expect(Math.abs(out.x - 380) + Math.abs(out.y)).toBeLessThanOrEqual(192)
+    // Only the dropped box moves; this never touches the rest of the layout.
+    expect(rects[1]).toEqual({ id: 'b', x: 400, y: 0, w: 200, h: 200 })
+  })
+
+  it('returns null for an id that is not on the canvas', () => {
+    expect(nearestFreeRect([{ id: 'a', x: 0, y: 0, w: 10, h: 10 }], 'ghost', screen)).toBeNull()
+  })
+
+  it('returns null when nothing on the canvas is free', () => {
+    const rects: PxRect[] = [
+      { id: 'a', x: 0, y: 0, w: 900, h: 700 },
+      { id: 'b', x: 0, y: 0, w: 1000, h: 800 }
+    ]
+    expect(nearestFreeRect(rects, 'a', screen)).toBeNull()
   })
 })

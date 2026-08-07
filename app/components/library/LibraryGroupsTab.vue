@@ -5,6 +5,7 @@ import type { GroupLibraryEntry } from '~/widgets/db'
 
 const { dashboards, activeDashboard, addWidget, deployGroup, updateGroup, setActive } = useDashboards()
 const { groupLibrary, renameGroupLibrary, removeFromGroupLibrary } = useGroupLibrary()
+const { listClass } = useLibraryLayout()
 
 interface GroupInstance {
   dashboardId: string
@@ -61,13 +62,14 @@ function createWidget() {
       class="mb-3"
       @action="createWidget"
     />
-    <div v-else class="flex flex-col gap-1">
+    <div v-else :class="listClass">
       <LibraryRow
         v-for="g in canvasGroups"
         :key="g.groupId"
         :draggable="false"
+        icon="i-lucide-group"
         :title="g.title"
-        :subtitle="$t('library.groupWidgetsOnScreen', { count: g.memberCount, name: g.dashboardName }, g.memberCount)"
+        :meta="$t('library.groupWidgetsOnScreen', { count: g.memberCount, name: g.dashboardName }, g.memberCount)"
         @rename="updateGroup(g.groupId, { title: $event }, g.dashboardId)"
       >
         <template #actions>
@@ -75,9 +77,9 @@ function createWidget() {
             icon="i-lucide-crosshair"
             color="neutral"
             variant="ghost"
-            size="xs"
+            size="3xs"
             square
-            class="opacity-0 transition-opacity group-hover:opacity-100"
+            class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
             :aria-label="$t('library.goToGroupScreen')"
             @click="setActive(g.dashboardId)"
           />
@@ -93,13 +95,14 @@ function createWidget() {
       body-key="library.welcome.savedGroups.body"
       hint-key="library.welcome.savedGroups.hint"
     />
-    <div v-else class="flex flex-col gap-1">
+    <div v-else :class="listClass">
       <LibraryRow
         v-for="entry in groupLibrary"
         :key="entry.id"
         :draggable="false"
+        icon="i-lucide-group"
         :title="entry.title"
-        :subtitle="$t('library.groupWidgetsLayout', { count: entry.members.length, layout: entry.layout }, entry.members.length)"
+        :meta="$t('library.groupWidgetsLayout', { count: entry.members.length, layout: entry.layout }, entry.members.length)"
         @rename="renameGroupLibrary(entry.id, $event)"
       >
         <template #actions>
@@ -107,9 +110,9 @@ function createWidget() {
             icon="i-lucide-trash-2"
             color="error"
             variant="ghost"
-            size="xs"
+            size="3xs"
             square
-            class="opacity-0 transition-opacity group-hover:opacity-100"
+            class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
             :aria-label="$t('library.deleteSavedGroup')"
             @click="pendingDeleteGroup = entry"
           />
@@ -117,7 +120,7 @@ function createWidget() {
             icon="i-lucide-plus"
             color="neutral"
             variant="soft"
-            size="xs"
+            size="3xs"
             square
             :aria-label="$t('library.addGroupToCanvas')"
             @click="deployGroup(entry)"

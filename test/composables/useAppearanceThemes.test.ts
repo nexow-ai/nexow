@@ -24,6 +24,20 @@ const Harness = defineComponent({
   }
 })
 
+/**
+ * Save a theme and insist it was saved.
+ *
+ * `addUserTheme` answers null when the per-account cap is reached; none of these
+ * tests go near it, so a null here means the fixture broke rather than the theme
+ * being genuinely unsaveable. Throwing names that, and narrows the type for the
+ * assertions below — which is why this is a helper and not a `!` at each call.
+ */
+function addTheme(name: string) {
+  const saved = api.addUserTheme(name, api.prefs.value)
+  if (!saved) throw new Error(`addUserTheme(${JSON.stringify(name)}) returned null`)
+  return saved
+}
+
 describe('useAppearance saved-theme lifecycle', () => {
   beforeEach(async () => {
     __resetAppearanceApplyLayer()
@@ -37,7 +51,7 @@ describe('useAppearance saved-theme lifecycle', () => {
   })
 
   it('applying a saved theme marks it as the theme under edit, and clean', () => {
-    const t = api.addUserTheme('Ocean', api.prefs.value)
+    const t = addTheme('Ocean')
     api.applyUserTheme(t.id)
     expect(api.editingThemeId.value).toBe(t.id)
     expect(api.editingTheme.value?.name).toBe('Ocean')
@@ -45,7 +59,7 @@ describe('useAppearance saved-theme lifecycle', () => {
   })
 
   it('editing the active theme surfaces unsaved changes; Save clears them and updates the snapshot', () => {
-    const t = api.addUserTheme('Ocean', api.prefs.value)
+    const t = addTheme('Ocean')
     api.applyUserTheme(t.id)
 
     api.prefs.value.themes.light.accent = { type: 'palette', name: 'red' }
@@ -58,7 +72,7 @@ describe('useAppearance saved-theme lifecycle', () => {
   })
 
   it('revertActiveTheme discards unsaved edits, restoring the snapshot', () => {
-    const t = api.addUserTheme('Ocean', api.prefs.value)
+    const t = addTheme('Ocean')
     api.applyUserTheme(t.id)
 
     api.prefs.value.themes.light.accent = { type: 'palette', name: 'red' }
@@ -69,7 +83,7 @@ describe('useAppearance saved-theme lifecycle', () => {
   })
 
   it('touched() keeps the theme under edit even though it clears activePreset', () => {
-    const t = api.addUserTheme('Ocean', api.prefs.value)
+    const t = addTheme('Ocean')
     api.applyUserTheme(t.id)
 
     api.touched()
@@ -79,14 +93,14 @@ describe('useAppearance saved-theme lifecycle', () => {
   })
 
   it('renameUserTheme renames in place, keeping the id', () => {
-    const t = api.addUserTheme('Ocean', api.prefs.value)
+    const t = addTheme('Ocean')
     api.renameUserTheme(t.id, 'Deep Sea')
     const found = api.userThemes.value.find(x => x.id === t.id)
     expect(found?.name).toBe('Deep Sea')
   })
 
   it('duplicateUserTheme copies the look under a fresh id', () => {
-    const t = api.addUserTheme('Ocean', api.prefs.value)
+    const t = addTheme('Ocean')
     const dup = api.duplicateUserTheme(t.id, 'Ocean copy')
     expect(dup).not.toBeNull()
     expect(dup!.id).not.toBe(t.id)
@@ -96,7 +110,7 @@ describe('useAppearance saved-theme lifecycle', () => {
   })
 
   it('deleteUserTheme clears the editing association when the edited theme is removed', () => {
-    const t = api.addUserTheme('Ocean', api.prefs.value)
+    const t = addTheme('Ocean')
     api.applyUserTheme(t.id)
     api.deleteUserTheme(t.id)
     expect(api.editingThemeId.value).toBeNull()

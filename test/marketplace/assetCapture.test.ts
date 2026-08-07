@@ -144,6 +144,38 @@ describe('captureScreenPayload', () => {
   })
 })
 
+describe('captureScreenPayload — board elements', () => {
+  it('captures whiteboard annotations field-by-field alongside the widgets', async () => {
+    const a = await withCode('export function render(){/*a*/}')
+    const screen = dashboard({
+      widgets: [box(a)],
+      boardElements: [
+        { id: 'be1', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.2, content: 'Zone', color: '#ef4444', above: true, locked: true },
+        { id: 'be2', kind: 'arrow', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.1, dir: 'du', thickness: 4 },
+        { id: 'be3', kind: 'image', fx: 0.2, fy: 0.2, fw: 0.25, fh: 0.2, src: 'https://cdn.example/pic.png' },
+        { id: 'be4', kind: 'video', fx: 0.6, fy: 0.3, fw: 0.3, fh: 0.2, src: 'https://cdn.example/clip.mp4' }
+      ]
+    })
+    const payload = await captureScreenPayload(screen, [])
+    expect(payload!.boardElements).toEqual([
+      { id: 'be1', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.2, content: 'Zone', color: '#ef4444', above: true },
+      { id: 'be2', kind: 'arrow', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.1, dir: 'du', thickness: 4 },
+      { id: 'be3', kind: 'image', fx: 0.2, fy: 0.2, fw: 0.25, fh: 0.2, src: 'https://cdn.example/pic.png' },
+      { id: 'be4', kind: 'video', fx: 0.6, fy: 0.3, fw: 0.3, fh: 0.2, src: 'https://cdn.example/clip.mp4' }
+    ])
+  })
+
+  it('keeps a screen with only annotations (no runnable widgets)', async () => {
+    const screen = dashboard({
+      boardElements: [{ id: 'be1', kind: 'note', fx: 0, fy: 0, fw: 0.2, fh: 0.2, content: 'hello' }]
+    })
+    const payload = await captureScreenPayload(screen, [])
+    expect(payload).not.toBeNull()
+    expect(payload!.widgets).toEqual([])
+    expect(payload!.boardElements!.length).toBe(1)
+  })
+})
+
 describe('linksWithin', () => {
   it('is a pure endpoint filter over the passed link list', () => {
     const links = [

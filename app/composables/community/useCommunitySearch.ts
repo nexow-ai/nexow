@@ -74,6 +74,9 @@ export function useCommunitySearch() {
     clear,
     peopleResults: people.results,
     peopleLoading: people.loading,
+    peopleSuggestions: people.suggestions,
+    peopleSuggestionsLoading: people.suggestionsLoading,
+    loadPeopleSuggestions: people.loadSuggestions,
     togglePersonFollow: people.toggleFollow
   }
 }

@@ -18,6 +18,8 @@ describe('isSettingsDocKey', () => {
       'nexow-panel-button-labels',
       'nexow-toolbar-hidden',
       'nexow-toolbar-tray-visible',
+      // Legacy pre-ring key only — drains old cloud docs. Live position
+      // (nexow-toolbar-pos) is device-local; see the device-local case below.
       'nexow-toolbar-offset',
       'nexow-header-autohide',
       'nexow-resize-neighbors',
@@ -27,10 +29,43 @@ describe('isSettingsDocKey', () => {
       'nexow-copilot-model',
       'nexow-copilot-prefs',
       'nexow-copilot-crt',
-      'nexow-copilot-active'
+      'nexow-copilot-active',
+      'nexow-copilot-tabs',
+      'nexow-onboarding-seen',
+      'nexow-onboarding-answers',
+      'nexow-tips-enabled',
+      'nexow-url-sync'
     ]) {
       expect(isSettingsDocKey(k), k).toBe(true)
       expect(SETTINGS_DOC_KEYS.has(k), k).toBe(true)
+    }
+  })
+
+  it('replicates the chrome a user CONFIGURES (dock, panel behaviour, rail auto-hide)', () => {
+    // These are preferences, not window view state: windowScope.ts documents
+    // "overlay/switcher/resizable behaviour" as staying in localStorage AND syncing,
+    // and useDock calls its keys per-account. None of them were listed, so every one
+    // stopped at the device it was set on.
+    for (const k of [
+      'nexow-panels-switcher',
+      'nexow-panels-overlay',
+      'nexow-panels-resizable',
+      'nexow-panels-same-size',
+      'nexow-workspace-rail-autohide',
+      'nexow-dock-items',
+      'nexow-dock-pos',
+      'nexow-dock-size',
+      'nexow-dock-autohide',
+      'nexow-dock-visible'
+    ]) {
+      expect(isSettingsDocKey(k), k).toBe(true)
+    }
+    // …but the per-window half of each pair stays device-local.
+    expect(isSettingsDocKey('nexow-panels-width')).toBe(false)
+    expect(isSettingsDocKey('nexow-workspace-rail-open')).toBe(false)
+    // Transient dock runtime state must never become a doc.
+    for (const k of ['nexow-dock-collapsed', 'nexow-dock-dragging', 'nexow-dock-held', 'nexow-dock-width']) {
+      expect(isSettingsDocKey(k), k).toBe(false)
     }
   })
 
@@ -47,6 +82,7 @@ describe('isSettingsDocKey', () => {
       'nexow-workspace-rail-open',
       'nexow-panels-width',
       'nexow-window-view',
+      // toolbar tray edge — phone bottom vs desktop panel border
       'nexow-toolbar-pos',
       // ephemeral chrome / bookkeeping
       'nexow-splash',

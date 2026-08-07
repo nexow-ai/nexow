@@ -279,8 +279,13 @@ export const fxcm: MarketProvider = {
     const orderId = res.data?.orderId
     return {
       provider: 'fxcm',
-      // AtMarket FOK orders fill (or fail) immediately; entry orders rest pending.
-      status: isLimit ? 'pending' : 'filled',
+      // ACCEPTED, not filled. FXCM's response carries only an orderId — no
+      // executed size or price — so we cannot claim a fill. This used to report
+      // 'filled' for every AtMarket order on the assumption that FOK settles
+      // immediately, which made a rejected-at-the-venue order look successful.
+      // 'pending' is the same honest ack-without-fill-detail the Bybit/Kraken/
+      // Coinbase adapters report.
+      status: 'pending',
       orderId: orderId != null ? String(orderId) : undefined,
       instrument: fxcmSymbol(params.symbol),
       units: params.units > 0 ? amount * LOT_SIZE : -amount * LOT_SIZE
@@ -292,18 +297,47 @@ export const fxcm: MarketProvider = {
     const symbol = fxcmSymbol(params.symbol)
     // Read the position first so we can report the closed size (close_all returns null).
     const model = await fxcmModel(conn, ['OpenPosition'])
-    const matching = (model.open_positions ?? []).filter((p) => p.currency === symbol)
+    const forSymbol = (model.open_positions ?? []).filter((p) => p.currency === symbol)
+    // Honour `side`. close_all_for_symbol flattens BOTH legs, so using it when
+    // the caller asked for one side would silently close the other too — on a
+    // hedged book that is an unrequested trade. Closing per-trade is the only
+    // way to be selective, so a sided close walks the matching tradeIds.
+    const matching = params.side
+      ? forSymbol.filter((p) => (p.isBuy ? 'long' : 'short') === params.side)
+      : forSymbol
+    if (!matching.length) {
+      return {
+        provider: 'fxcm',
+        status: 'unknown',
+        instrument: symbol,
+        units: 0,
+        reason: params.side ? `No open ${params.side} position for ${symbol}` : `No open position for ${symbol}`
+      }
+    }
     const netUnits = matching.reduce((sum, p) => sum + numOr(p.amountK, 0) * LOT_SIZE * (p.isBuy ? 1 : -1), 0)
-    await fxcmProxy(conn, 'POST', '/trading/close_all_for_symbol', {
-      account_id: accountId,
-      forSymbol: 'true',
-      symbol,
-      order_type: 'AtMarket',
-      time_in_force: 'GTC'
-    })
+    if (params.side) {
+      for (const p of matching) {
+        if (!p.tradeId) continue
+        await fxcmProxy(conn, 'POST', '/trading/close_trade', {
+          trade_id: p.tradeId,
+          amount: Math.max(1, Math.round(numOr(p.amountK, 0))),
+          order_type: 'AtMarket',
+          time_in_force: 'FOK'
+        })
+      }
+    } else {
+      await fxcmProxy(conn, 'POST', '/trading/close_all_for_symbol', {
+        account_id: accountId,
+        forSymbol: 'true',
+        symbol,
+        order_type: 'AtMarket',
+        time_in_force: 'GTC'
+      })
+    }
     return {
       provider: 'fxcm',
-      status: 'filled',
+      // Same reasoning as placeOrder: FXCM confirms nothing about the fill.
+      status: 'pending',
       instrument: symbol,
       units: netUnits,
       price: num(matching[0]?.open)

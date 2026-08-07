@@ -1,18 +1,24 @@
 <script setup lang="ts">
 // Instagram-Explore-style mosaic over the Discover feed: a dense grid mixing
-// photos, videos, widgets and text posts, with a large feature tile woven in
-// every few rows. Tiles are user-resizable: a corner grip drags a tile between
-// 1×1 / 2×1 / 1×2 / 2×2 spans (live reflow while dragging, committed to a
-// local per-post store on release). The hover overlay carries live quick
+// photos, videos, widgets and text posts, with mixed square/rectangle feature
+// tiles woven in. Tiles are user-resizable: a corner grip drags a tile between
+// 1×1 and 3×3 spans (live reflow while dragging, committed to a local per-post
+// store on release), and TAPS through the mixed size ladder for tiles sitting
+// against the panel edge, where there is no room to drag. The hover overlay carries live quick
 // actions — like, react, comment. Clicking a tile opens the FULL POST in a
 // big modal over the grid (media carousel, live widget, reactions, comments);
-// cmd/middle-click still opens the permalink. The grid pages through the feed
-// via a bottom sentinel.
+// marketplace-backed widget/screen/workspace posts open the listing page instead
+// so they match the catalogue. Cmd/middle-click still opens the permalink. The
+// grid pages through the feed via a bottom sentinel.
 // Layout note: rows come from grid-auto-rows in container-query units (one row
 // = one column track), so any span combination keeps tile edges aligned.
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { postListingAssetId } from '~/utils/community/postAssetId'
+import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import type { TileSpan } from '~/utils/community/tileSpan'
+import { quoteDisplay, quoteMaxChars } from '~/utils/community/contentKindFilter'
+import { getVenue } from '~/connections/connectionCatalog'
 import { PROFILE_POST_INTERACTIONS_KEY, PROFILE_REACTION_EMOJIS } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 
@@ -34,6 +40,8 @@ const emit = defineEmits<{
 const focused = defineModel<string | null>('focused', { default: null })
 
 const { t } = useI18n({ useScope: 'global' })
+const { isPhone } = usePhoneLayout()
+const { openMarketItem } = useMarketplacePanel()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 const { spanFor, setSpan } = useExploreTileSpans()
 
@@ -70,8 +78,25 @@ function onTileClick(event: MouseEvent, item: CommunityFeedItem) {
 }
 
 function openPost(item: CommunityFeedItem) {
+  if (isPhone.value) {
+    void navigateTo({ path: publicPostPath(item.id), query: { from: 'discover' } })
+    return
+  }
+  // Same modal the Marketplace catalogue opens — taller live preview, install/
+  // buy, room, activity. Legacy shares without a listing stay on the post modal.
+  const listingId = postListingAssetId(item)
+  if (listingId) {
+    openMarketItem(listingId)
+    return
+  }
   focused.value = item.id
 }
+
+watch(focused, (id) => {
+  if (!id || !isPhone.value) return
+  focused.value = null
+  void navigateTo({ path: publicPostPath(id), query: { from: 'discover' } })
+})
 
 // The post open in the modal. A deep-linked `focused` id simply waits until
 // the feed window contains it (the modal opens once it loads).
@@ -79,8 +104,28 @@ const focusedItem = computed(() =>
   focused.value ? props.items.find((item) => item.id === focused.value) ?? null : null
 )
 
+// Deep links (`?post=<id>`) set `focused` before we know whether the post is a
+// marketplace listing. Once the feed row lands, hand listings to AssetPage.
+watch(focusedItem, (item) => {
+  if (!item || isPhone.value) return
+  const listingId = postListingAssetId(item)
+  if (!listingId) return
+  focused.value = null
+  openMarketItem(listingId)
+})
+
 function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
   return item.media[0] ?? null
+}
+
+// A widget post of the viewer's OWN that predates thumbnail capture: this tile is
+// the only place a picture for it can still be taken (rendering a widget needs a
+// browser). Everyone else's posts, and any post that already has a picture, pass
+// null — the preview then does nothing.
+const { userId } = useAuth()
+function backfillIdFor(item: CommunityFeedItem): string | null {
+  if (item.artifact?.thumbnail || !userId.value) return null
+  return item.profile_id === userId.value ? item.id : null
 }
 
 // --- Tile resize: live span preview while dragging (the dense grid reflows in
@@ -103,14 +148,17 @@ function tileSpan(item: CommunityFeedItem): TileSpan {
 
 function isLarge(item: CommunityFeedItem): boolean {
   const span = tileSpan(item)
-  return span.x === 2 && span.y === 2
+  return span.x >= 2 && span.y >= 2
 }
+
+const COL_SPAN = { 1: '', 2: 'col-span-2', 3: 'col-span-3' } as const
+const ROW_SPAN = { 1: '', 2: 'row-span-2', 3: 'row-span-3' } as const
 
 function tileClass(item: CommunityFeedItem): string[] {
   const span = tileSpan(item)
   return [
-    span.x === 2 ? 'col-span-2' : '',
-    span.y === 2 ? 'row-span-2' : '',
+    COL_SPAN[span.x],
+    ROW_SPAN[span.y],
     resizing.value?.id === item.id ? 'tile-resizing' : '',
     justResized.value === item.id ? 'tile-settle' : ''
   ]
@@ -154,11 +202,38 @@ function authorName(item: CommunityFeedItem): string {
 function excerpt(body: string | null): string {
   return (body ?? '').replace(/\s+/g, ' ').trim()
 }
+
+/** Quote-style text tile: length drives type size; overflow ends in … */
+function textQuote(item: CommunityFeedItem) {
+  return quoteDisplay(item.body, quoteMaxChars(tileSpan(item)))
+}
+
+// --- Widget connector badge: the live preview is only "live" for viewers who
+// have the widget's data connectors connected — surface that dependency on the
+// tile so the reader knows before clicking. ---------------------------------
+
+/** First connector's catalog name (+N when the widget needs more). */
+function connectorBadge(connectors: string[]): string {
+  const name = getVenue(connectors[0]!)?.name ?? connectors[0]!
+  return connectors.length > 1 ? `${name} +${connectors.length - 1}` : name
+}
+
+function connectorTooltip(connectors: string[]): string {
+  return t('community.artifact.requiresLive', {
+    names: connectors.map((id) => getVenue(id)?.name ?? id).join(', ')
+  })
+}
+
+/** Link posts: the unfurled preview snapshot, so the tile shows the page's
+ *  thumbnail + title instead of a raw URL quote. */
+function linkTile(item: CommunityFeedItem) {
+  return item.kind === 'link' ? parsePostLinkArtifact(item.artifact) : null
+}
 </script>
 
 <template>
   <!-- Mosaic -->
-  <div class="explore-scroller h-full overflow-y-auto">
+  <div class="explore-scroller h-full overflow-y-auto" data-explore-scroller>
     <div v-if="loading && !items.length" class="grid grid-cols-3 gap-0.5 p-0.5">
       <USkeleton v-for="n in 9" :key="n" class="aspect-square w-full rounded-none" />
     </div>
@@ -207,26 +282,99 @@ function excerpt(body: string | null): string {
             />
           </template>
 
-          <!-- Widget tile: live (non-interactive) preview, title banner on top -->
+          <!-- Widget tile: the author's captured screenshot wins when there is
+               one — cheap to draw across a whole mosaic. Posts from before capture
+               existed (or whose capture never landed) fall back to the widget
+               itself, running non-interactively, so the tile always shows real
+               content rather than a placeholder. -->
           <div
             v-else-if="item.kind === 'widget' && item.artifact"
-            class="relative h-full w-full"
+            class="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
           >
+            <img
+              v-if="item.artifact.thumbnail"
+              :src="item.artifact.thumbnail"
+              :alt="item.artifact.title"
+              class="h-full w-full object-cover"
+              loading="lazy"
+            >
             <CommunityWidgetPreview
+              v-else
               :post-id="item.id"
               :artifact="item.artifact"
+              :backfill-post-id="backfillIdFor(item)"
+              compact
               class="pointer-events-none h-full w-full"
+            />
+            <!-- Same affordance as video tiles: clicking runs the widget live. -->
+            <UIcon
+              name="i-lucide-play"
+              class="absolute right-1.5 top-1.5 size-3.5 text-white drop-shadow"
             />
             <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
               <UIcon name="i-lucide-box" class="size-3 shrink-0 text-white drop-shadow" />
               <p class="truncate text-[10px] font-medium text-white drop-shadow">{{ item.artifact.title }}</p>
-              <p v-if="item.install_count" class="ml-auto shrink-0 text-[10px] tabular-nums text-white/80 drop-shadow">
-                {{ t('community.artifact.installs', { n: item.install_count }) }}
-              </p>
+              <div class="ml-auto flex shrink-0 items-center gap-1.5">
+                <UTooltip
+                  v-if="item.artifact.connectors?.length"
+                  :text="connectorTooltip(item.artifact.connectors)"
+                >
+                  <span class="flex items-center gap-0.5 text-[10px] font-medium text-white/80 drop-shadow">
+                    <UIcon name="i-lucide-plug" class="size-3" />
+                    <span>{{ connectorBadge(item.artifact.connectors) }}</span>
+                  </span>
+                </UTooltip>
+                <p v-if="item.install_count" class="text-[10px] tabular-nums text-white/80 drop-shadow">
+                  {{ t('community.artifact.installs', { n: item.install_count }) }}
+                </p>
+              </div>
             </div>
           </div>
 
-          <!-- Text tile: quote card -->
+          <!-- Link tile: the unfurled page as the visual — thumbnail cover with a
+               title banner, or a card-styled tile when the page had no image. -->
+          <template v-else-if="linkTile(item)">
+            <div v-if="linkTile(item)!.thumbnailUrl" class="relative h-full w-full">
+              <img
+                :src="linkTile(item)!.thumbnailUrl"
+                :alt="linkTile(item)!.title ?? ''"
+                class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              >
+              <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
+                <CommunityLinkProviderLogo
+                  :provider="linkTile(item)!.provider"
+                  :icon-url="linkTile(item)!.iconUrl"
+                  size="xs"
+                  tone="light"
+                  class="drop-shadow"
+                />
+                <p class="truncate text-[10px] font-medium text-white drop-shadow">
+                  {{ linkTile(item)!.title || linkArtifactDomain(linkTile(item)!) }}
+                </p>
+              </div>
+            </div>
+            <div
+              v-else
+              class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
+              :class="isLarge(item) ? 'p-5' : 'p-3'"
+            >
+              <CommunityLinkProviderLogo
+                :provider="linkTile(item)!.provider"
+                :icon-url="linkTile(item)!.iconUrl"
+                :size="isLarge(item) ? 'lg' : 'sm'"
+                class="mb-1.5 text-primary/60"
+              />
+              <p
+                class="min-h-0 flex-1 overflow-hidden break-all font-medium text-highlighted"
+                :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
+              >{{ linkTile(item)!.title || linkTile(item)!.url }}</p>
+              <p class="truncate text-[10px] font-medium text-muted">{{ linkTile(item)!.siteName || linkArtifactDomain(linkTile(item)!) }}</p>
+            </div>
+          </template>
+
+          <!-- Text tile: quote-style "text image" — shorter copy, bigger type. -->
           <div
             v-else
             class="flex h-full w-full flex-col bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80"
@@ -239,8 +387,8 @@ function excerpt(body: string | null): string {
             />
             <p
               class="min-h-0 flex-1 overflow-hidden font-medium text-highlighted"
-              :class="isLarge(item) ? 'text-lg leading-7' : 'text-[13px] leading-5'"
-            >{{ excerpt(item.body) }}</p>
+              :class="textQuote(item).fontClass"
+            >{{ textQuote(item).text }}</p>
             <div class="mt-2 flex min-w-0 items-center gap-1.5">
               <UAvatar
                 :src="item.author_avatar_url ?? undefined"
@@ -318,12 +466,16 @@ function excerpt(body: string | null): string {
             </template>
           </div>
 
-          <!-- Resize grip: drag to snap the tile between 1×1 / 2×1 / 1×2 / 2×2 -->
+          <!-- Sizing grip: drag to snap the tile anywhere between 1×1 and 3×3,
+               tap to cycle small → medium → large, arrow keys to nudge an axis
+               (the only options that work for a tile against the panel edge). -->
           <CommunityTileResizeGrip
-            class="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            class="absolute bottom-1 right-1 z-10 opacity-80 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
             @resize-start="resize.start(item.id, $event)"
             @resize="resize.move($event)"
             @resize-end="resize.end(item.id, $event)"
+            @tap="resize.cycle(item.id)"
+            @step="resize.step(item.id, $event)"
           />
         </a>
       </div>
@@ -336,33 +488,23 @@ function excerpt(body: string | null): string {
     </template>
   </div>
 
-  <!-- The clicked post, big: full interactive card (media carousel, live
-       widget, reactions, comments) in a wide modal over the grid. -->
-  <UiModal
+  <!-- Desktop: asset-first modal — widget/media fills the stage. Mobile opens
+       the permalink instead (see openPost). -->
+  <CommunityPostAssetModal
+    v-if="!isPhone"
     :open="!!focusedItem"
-    :ui="{ content: 'sm:max-w-3xl' }"
+    :post="focusedItem"
+    :author-name="focusedItem ? authorName(focusedItem) : ''"
+    :author-username="focusedItem?.author_username"
+    :author-avatar="focusedItem?.author_avatar_url"
+    :author-country-code="focusedItem?.author_country_code"
+    :author-accent-color="focusedItem?.author_accent_color"
+    :author-profile-theme="focusedItem?.author_profile_theme"
+    show-follow
+    :following="focusedItem?.following_author ?? false"
     @update:open="(value: boolean) => { if (!value) focused = null }"
-  >
-    <template #body>
-      <CommunityPostCard
-        v-if="focusedItem"
-        :key="focusedItem.id"
-        :post="focusedItem"
-        :author-name="authorName(focusedItem)"
-        :author-username="focusedItem.author_username"
-        :author-avatar="focusedItem.author_avatar_url"
-        :author-country-code="focusedItem.author_country_code"
-        :author-accent-color="focusedItem.author_accent_color"
-        :author-profile-theme="focusedItem.author_profile_theme"
-        variant="card"
-        time-format="relative"
-        interactive
-        show-follow
-        :following="focusedItem.following_author"
-        @follow="emit('follow', focusedItem)"
-      />
-    </template>
-  </UiModal>
+    @follow="focusedItem && emit('follow', focusedItem)"
+  />
 </template>
 
 <style scoped>

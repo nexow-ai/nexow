@@ -21,6 +21,10 @@ vi.mock('~/components/code/CodeBlock.vue', () => ({
   }
 }))
 
+mockComponent('CodeStreamWaitingAscii', {
+  template: '<div data-testid="waiting-ascii" />'
+})
+
 mockComponent('UButton', {
   props: ['label'],
   emits: ['click'],
@@ -71,7 +75,7 @@ describe('CodeTab', () => {
     expect(wrapper.emitted('update:modelValue')).toBeFalsy()
   })
 
-  it('surfaces save actions when modified and emits save / updateCurrent', async () => {
+  it('surfaces save actions when modified and emits save / updateCurrent / cancel', async () => {
     const wrapper = await mountSuspended(CodeTab, {
       props: {
         modelValue: 'const a = 2',
@@ -80,10 +84,15 @@ describe('CodeTab', () => {
       },
     })
     const buttons = wrapper.findAll('button')
+    const cancelBtn = buttons.find((b) => b.text().includes('Cancel'))
     const updateBtn = buttons.find((b) => b.text().includes('Update current version'))
     const saveBtn = buttons.find((b) => b.text().includes('Save as new version'))
+    expect(cancelBtn).toBeTruthy()
     expect(updateBtn).toBeTruthy()
     expect(saveBtn).toBeTruthy()
+
+    await cancelBtn!.trigger('click')
+    expect(wrapper.emitted('cancel')).toBeTruthy()
 
     await updateBtn!.trigger('click')
     expect(wrapper.emitted('updateCurrent')).toBeTruthy()
@@ -117,5 +126,37 @@ describe('CodeTab', () => {
     expect(wrapper.find('[data-testid="code-block"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('export async function render(ctx){}')
+  })
+
+  it('keeps the current version visible while a rebuild waits for the first stream chunk', async () => {
+    const wrapper = await mountSuspended(CodeTab, {
+      props: {
+        modelValue: 'const a = 1',
+        activeVersion,
+        isModified: false,
+        generating: true,
+        streamedCode: ''
+      },
+    })
+    expect(wrapper.find('[data-testid="code-block"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="waiting-ascii"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('const a = 1')
+    expect(wrapper.text()).not.toContain('// Generating')
+  })
+
+  it('shows waiting ASCII art on the first build before any code arrives', async () => {
+    const wrapper = await mountSuspended(CodeTab, {
+      props: {
+        modelValue: '',
+        activeVersion: null,
+        isModified: false,
+        generating: true,
+        streamedCode: ''
+      },
+    })
+    expect(wrapper.find('[data-testid="waiting-ascii"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="code-block"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('// Generating')
   })
 })

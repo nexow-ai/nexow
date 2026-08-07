@@ -8,6 +8,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ExploreGrid from '~/components/community/ExploreGrid.vue'
 import { useExploreTileSpans } from '~/composables/community/useExploreTileSpans'
+import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
@@ -81,7 +82,7 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.text()).toContain('user_c')
   })
 
-  it('opens the clicked post in a big modal over the grid', async () => {
+  it('opens the clicked post in the asset-first modal over the grid', async () => {
     const items = [item('a'), item('b')]
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
@@ -97,6 +98,28 @@ describe('CommunityExploreGrid', () => {
     expect(modalArticle!.textContent).toContain('post a')
   })
 
+  it('opens marketplace-backed widget posts on the listing page, not the post modal', async () => {
+    useMarketplacePanel().closeMarketItem()
+    const items = [item('w', {
+      kind: 'widget',
+      artifact: {
+        kind: 'widget',
+        title: 'Listed widget',
+        versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+        activeVersionId: 'v1',
+        assetId: 'listing-9'
+      }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    await wrapper.find('a[href="/p/w"]').trigger('click')
+    await nextTick()
+    expect(wrapper.emitted('update:focused')).toBeUndefined()
+    expect(document.body.querySelector('article')).toBeNull()
+    expect(useMarketplacePanel().marketItemId.value).toBe('listing-9')
+  })
+
   it('shows the empty state when there is nothing to explore', async () => {
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items: [], loading: false, loadingMore: false, done: true, emptyText: 'nothing here' }
@@ -105,9 +128,9 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.findAll('a[href^="/p/"]')).toHaveLength(0)
   })
 
-  it('applies stored spans and the woven-in 2×2 feature default', async () => {
+  it('applies stored spans and the woven-in mixed rhythm', async () => {
     useExploreTileSpans().setSpan('a', { x: 2, y: 1 })
-    const items = Array.from({ length: 6 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))
+    const items = Array.from({ length: 16 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
     })
@@ -115,11 +138,36 @@ describe('CommunityExploreGrid', () => {
     // Stored span wins for post 'a'.
     expect(tiles[0]!.classes()).toContain('col-span-2')
     expect(tiles[0]!.classes()).not.toContain('row-span-2')
-    // Unsized tile at index 4 keeps the feature-tile default (index % 8 === 4).
-    expect(tiles[4]!.classes()).toContain('col-span-2')
-    expect(tiles[4]!.classes()).toContain('row-span-2')
-    // Plain tiles span a single cell.
+    // Default rhythm mixes rectangles: index 2 is 2×1, index 3 is 1×2…
+    expect(tiles[2]!.classes()).toContain('col-span-2')
+    expect(tiles[2]!.classes()).not.toContain('row-span-2')
+    expect(tiles[3]!.classes()).toContain('row-span-2')
+    expect(tiles[3]!.classes()).not.toContain('col-span-2')
+    // …and an occasional big (3×3) feature tile (index 15).
+    expect(tiles[15]!.classes()).toContain('col-span-3')
+    expect(tiles[15]!.classes()).toContain('row-span-3')
+    // Most tiles stay small (1×1).
     expect(tiles[1]!.classes()).not.toContain('col-span-2')
+    expect(tiles[1]!.classes()).not.toContain('col-span-3')
+  })
+
+  it('sizes quote text by length and truncates with an ellipsis', async () => {
+    const short = item('s', { body: 'Hi' })
+    const long = item('l', { body: 'word '.repeat(80).trim() })
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: {
+        items: [short, long],
+        loading: false,
+        loadingMore: false,
+        done: true,
+        emptyText: 'empty'
+      }
+    })
+    const shortP = wrapper.find('a[href="/p/s"] p.font-medium')
+    const longP = wrapper.find('a[href="/p/l"] p.font-medium')
+    expect(shortP.classes().some((c) => c.startsWith('text-2xl'))).toBe(true)
+    expect(longP.text().endsWith('…')).toBe(true)
+    expect(longP.classes().some((c) => c.startsWith('text-xs') || c.startsWith('text-sm'))).toBe(true)
   })
 
   it('renders a resize grip per tile that never triggers the tile link', async () => {

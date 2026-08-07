@@ -12,6 +12,7 @@
 
 import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
 import { getWidgetRecord, type WidgetRecord } from '~/widgets/db'
+import { publishableHistory } from '~/widgets/history'
 import { activeLinkCode, getAllLinks, type Link } from '~/widgets/db/linkDb'
 import type { AssetGroup, AssetLink, AssetWidget, ScreenPayload } from '~/marketplace/assetTypes'
 
@@ -57,9 +58,14 @@ export async function captureScreenPayload(
   const kept = new Set<string>()
 
   for (const w of dashboard.widgets) {
-    const code = activeWidgetCode(await getWidgetRecord(w.id))
+    const record = await getWidgetRecord(w.id)
+    const code = activeWidgetCode(record)
     if (!code.trim()) continue
     kept.add(w.id)
+    // Identity + commit record travel with the code. Without them a published screen
+    // installed as a set of authorless widgets, and every contributor to each one was
+    // erased at the moment of publication.
+    const history = publishableHistory(record?.ancestry, record?.versions ?? [])
     widgets.push({
       ref: w.id,
       title: w.title,
@@ -68,6 +74,8 @@ export async function captureScreenPayload(
       fw: w.fw,
       fh: w.fh,
       code,
+      ...(record?.lineage ? { lineage: record.lineage } : {}),
+      ...(history.length ? { history } : {}),
       ...(w.groupId ? { groupRef: w.groupId } : {}),
       ...(w.locked ? { locked: true } : {}),
       ...(w.headerHidden ? { headerHidden: true } : {}),
@@ -75,7 +83,27 @@ export async function captureScreenPayload(
       ...(typeof w.contentZoom === 'number' && w.contentZoom !== 1 ? { contentZoom: w.contentZoom } : {})
     })
   }
-  if (!widgets.length) return null
+
+  // Whiteboard annotations travel with the screen: pure data (no code, no
+  // records), copied field-by-field so nothing else on the element leaks.
+  const boardElements = (dashboard.boardElements ?? []).map((e) => ({
+    id: e.id,
+    kind: e.kind,
+    fx: e.fx,
+    fy: e.fy,
+    fw: e.fw,
+    fh: e.fh,
+    ...(e.above ? { above: true } : {}),
+    ...(e.content ? { content: e.content } : {}),
+    ...(e.src ? { src: e.src } : {}),
+    ...(e.color ? { color: e.color } : {}),
+    ...(typeof e.fontSize === 'number' ? { fontSize: e.fontSize } : {}),
+    ...(typeof e.thickness === 'number' ? { thickness: e.thickness } : {}),
+    ...(typeof e.filled === 'boolean' ? { filled: e.filled } : {}),
+    ...(e.dir ? { dir: e.dir } : {})
+  }))
+
+  if (!widgets.length && !boardElements.length) return null
 
   // A group survives only with at least one member that made the cut; members that
   // didn't are pruned from its list (and from activeMemberRef).
@@ -112,6 +140,7 @@ export async function captureScreenPayload(
     widgets,
     groups,
     links: linksWithin(links, kept),
+    ...(boardElements.length ? { boardElements } : {}),
     ...(dashboard.allowXScroll ? { allowXScroll: true } : {}),
     ...(dashboard.allowYScroll ? { allowYScroll: true } : {})
   }

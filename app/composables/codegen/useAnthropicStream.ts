@@ -10,7 +10,7 @@
 // (with the full buffer so far) and resolve with the final raw text.
 
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
-import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '~/codegen/titleContract'
+import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle, titleFromPrompt } from '~/codegen/titleContract'
 import {
   runWidgetToolLoop,
   type ChatTurn,
@@ -18,7 +18,8 @@ import {
   type ServerToolSpec,
   type WidgetSearchResult
 } from '~/codegen/widgetToolLoop'
-import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
+import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity } from '~/codegen/activity'
+import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import {
   USAGE_MARKER,
@@ -30,7 +31,13 @@ import {
 } from '~/codegen/usage'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
-import { AuthRequiredError, InsufficientCreditsError, aiTransportError } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AuthRequiredError,
+  InsufficientCreditsError,
+  aiErrorFromFrame,
+  aiTransportError
+} from '~/codegen/credits'
 
 // Turn-reset marker the platform proxy emits between assistant turns of a tool
 // loop: only text after the last one (the final, code-bearing turn) is kept. In
@@ -63,8 +70,14 @@ export interface StreamOptions {
    *  from the platform stream's activity records (see codegen/activity.ts). */
   onThinking?: (delta: string) => void
   onPhase?: (phase: ActivityLoopPhase) => void
-  onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
-  onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
+  onToolStart?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
+  onToolEnd?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
+  /** A concurrent build agent (the verifier) changed state. Wired identically in
+   *  both modes: loop callback (private) or decoded `agent` activity records. */
+  onAgent?: (ev: AgentActivity) => void
+  /** The tool loop's verifier (see widgetToolLoop). Private mode runs it in-browser;
+   *  platform mode wires its own server-side (this field never leaves the client). */
+  verify?: { lint?: (code: string) => string[]; maxRepairRounds?: number }
   /** A web_search server-tool call started (query known) / returned (results).
    *  Wired identically in both modes: SDK message content (private) or decoded from
    *  the platform stream's `search` activity records. */
@@ -135,6 +148,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onPhase: opts.onPhase,
         onToolStart: opts.onToolStart,
         onToolEnd: opts.onToolEnd,
+        onAgent: opts.onAgent,
+        verify: opts.verify,
         onSearchStart: opts.onSearchStart,
         onSearchResult: opts.onSearchResult,
         onWidgetCodeDelta: opts.onWidgetCodeDelta,
@@ -173,12 +188,22 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // platform: stream from the Nitro proxy (existing behavior). Carry the user's
   // selected model in the body so platform mode honors the Settings model picker
   // instead of always running Opus server-side (the server validates it).
-  const res = await fetch(opts.endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...(opts.body as Record<string, unknown>), model: opts.model }),
-    signal: opts.signal
-  })
+  // Deadline the OPEN, not the stream: `fetch` has no timeout of its own, so a socket
+  // that black-holes before the response headers left the turn hanging forever with the
+  // one-turn-at-a-time lock held — the same failure stallGuarded fixes for the body, one
+  // step earlier (see codegen/streamWatchdog.ts).
+  const open = deadlineSignal(opts.signal, AI_STREAM_OPEN_MS)
+  let res: Response
+  try {
+    res = await fetch(opts.endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...(opts.body as Record<string, unknown>), model: opts.model }),
+      signal: open.signal
+    })
+  } finally {
+    open.settle()
+  }
   if (!res.ok || !res.body) {
     // Out of credits: the server reserved nothing and spent nothing. Surface a typed
     // error the UI catches to show the top-up / upgrade (and "switch to your own key")
@@ -195,7 +220,10 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     }
     throw await aiTransportError(res, 'Generation failed')
   }
-  const reader = res.body.getReader()
+  // Stall-guarded: a black-holed connection never closes and never errors, so an
+  // unguarded read() would hang forever — holding `generating` true and the composer
+  // locked for the rest of the session (see codegen/streamWatchdog.ts).
+  const reader = stallGuarded(res.body.getReader())
   const decoder = new TextDecoder()
   // The platform stream interleaves activity records (ACTIVITY_MARKER + JSON + '\n')
   // with the code text, plus TURN_RESET between turns and a USAGE_MARKER trailer at
@@ -204,14 +232,25 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // emits no records leaves the code text untouched (backward compatible).
   let codeBuffer = '' // code text, records stripped (still carries \f and the \x1f trailer)
   let pending = '' // trailing bytes holding a not-yet-complete activity record
+  // How the stream ENDED, which is the difference between "the model answered" and
+  // "the connection died before it said anything". The proxy answers 200 the moment
+  // it opens the stream, so an upstream failure after that point arrives as a
+  // truncated body, not a status — and a zero-byte truncation used to be returned
+  // from here as a perfectly ordinary empty generation.
+  let failure: Extract<ActivityEvent, { t: 'error' }> | null = null
+  let sawDone = false
+  let sawWidgetCode = false
   const dispatch = (ev: ActivityEvent) => {
-    if (ev.t === 'thinking') { opts.onPhase?.('thinking'); opts.onThinking?.(ev.d) }
+    if (ev.t === 'done') sawDone = true
+    else if (ev.t === 'error') failure = ev
+    else if (ev.t === 'thinking') { opts.onPhase?.('thinking'); opts.onThinking?.(ev.d) }
     else if (ev.t === 'phase') opts.onPhase?.(ev.phase as ActivityLoopPhase)
     else if (ev.t === 'tool') {
-      const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown> }
+      const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown>, agent: ev.agent }
       if (ev.done) opts.onToolEnd?.(info)
       else opts.onToolStart?.(info)
     }
+    else if (ev.t === 'agent') opts.onAgent?.({ id: ev.id, state: ev.state, count: ev.count, issues: ev.issues })
     else if (ev.t === 'search') {
       // The platform proxy has no tool_use_id vocabulary on the wire; the query is a
       // stable enough key to pair a start with its result within one turn.
@@ -219,8 +258,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       if (ev.done) opts.onSearchResult?.({ toolUseId, results: ev.results ?? [], error: ev.error })
       else opts.onSearchStart?.({ toolUseId, query: ev.query })
     }
-    else if (ev.t === 'widget-delta') opts.onWidgetCodeDelta?.(ev.code)
-    else if (ev.t === 'widget') opts.onWidgetCode?.(ev.code)
+    else if (ev.t === 'widget-delta') { sawWidgetCode = true; opts.onWidgetCodeDelta?.(ev.code) }
+    else if (ev.t === 'widget') { sawWidgetCode = true; opts.onWidgetCode?.(ev.code) }
   }
   // Drop everything up to and including the last turn-reset marker, so a server-run
   // tool loop's intermediate turns never pollute the final code.
@@ -253,18 +292,43 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   keepLastTurn()
   const { text, usage } = splitUsageTrailer(codeBuffer)
   if (usage) opts.onUsage?.(usage)
-  opts.onText(text)
-  // The server just settled this generation's credit spend — sync the balance.
+  // The server settled this generation's credit spend either way (a failed turn
+  // releases its hold in full) — sync the balance before deciding the outcome.
   useCredits().refresh()
+
+  // The proxy told us it failed, in the only channel it had left. Re-type the frame so
+  // the caller sees the same typed error a pre-stream HTTP failure would have raised.
+  if (failure) throw aiErrorFromFrame(failure, 'Generation failed')
+  // Nothing at all came back: no text, no widget code, no usage, and no clean-finish
+  // marker. That is a truncated response, NOT a successful empty generation — which is
+  // what it used to be returned as, giving the widget builder a blank assistant bubble
+  // with no error, no Retry and no way forward. Nothing was charged; it is safe to retry.
+  if (!sawDone && !text.trim() && !sawWidgetCode && !usage) throw new AiStreamInterruptedError()
+
+  opts.onText(text)
   return text
 }
 
 /**
  * Short human title for a prompt. Mirrors server/api/widgets/title.post.ts in
- * private mode. Never throws — returns '' so auto-naming fails silently and the
- * default title stays in place. Auto-naming spends (a few dozen) tokens too, so
- * each successful call records a 'title' event in the usage history.
+ * private mode. Never throws, and every path that can't reach the model — no key,
+ * no credits, offline, or an answer that turned out to be a refusal rather than a
+ * name — falls back to a title derived from the prompt itself, so a widget is
+ * never left sitting on the canvas as "Widget 3". Returns '' only when the prompt
+ * yields nothing to name it after, and then the placeholder stands.
+ *
+ * Auto-naming spends (a few dozen) tokens, so each successful call records a
+ * 'title' event in the usage history.
+ *
+ * DEADLINED, because the caller treats this as fire-and-forget while a flag it owns
+ * (`naming`) stays true until this settles — and `naming` disables the composer. With no
+ * timeout on either transport, a request whose socket black-holed never settled, so the
+ * widget's composer stayed disabled for the rest of the session with no Stop to press:
+ * the auto-title only runs on a widget's FIRST message, which is exactly when the builder
+ * was reported to freeze. A name is worth a few seconds and not one second more.
  */
+export const TITLE_TIMEOUT_MS = 15_000
+
 export async function generateTitle(prompt: string): Promise<string> {
   const text = prompt.trim()
   if (!text) return ''
@@ -273,32 +337,41 @@ export async function generateTitle(prompt: string): Promise<string> {
     if (!usage || totalTokens(usage) === 0) return
     void recordUsage({ kind: 'title', mode: mode.value, model: TITLE_MODEL, label: text, usage })
   }
+  const deadline = deadlineSignal(undefined, TITLE_TIMEOUT_MS)
   try {
     if (mode.value === 'private') {
-      if (!apiKey.value) return ''
+      if (!apiKey.value) return titleFromPrompt(text)
       const client = await createBrowserAnthropic(apiKey.value)
-      const message = await client.messages.create({
-        model: TITLE_MODEL,
-        max_tokens: 32,
-        system: TITLE_SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: text }]
-      })
+      const message = await client.messages.create(
+        {
+          model: TITLE_MODEL,
+          max_tokens: 32,
+          system: TITLE_SYSTEM_PROMPT,
+          messages: [{ role: 'user', content: text }]
+        },
+        { signal: deadline.signal }
+      )
       logUsage(usageFromMessage(message))
       const raw = message.content
         .map((b) => (b.type === 'text' ? b.text : ''))
         .join('')
-      return sanitizeTitle(raw)
+      return resolveWidgetTitle(raw, text)
     }
     const res = await fetch('/api/widgets/title', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt: text })
+      body: JSON.stringify({ prompt: text }),
+      signal: deadline.signal
     })
-    if (!res.ok) return ''
+    if (!res.ok) return titleFromPrompt(text)
     const data = (await res.json()) as { title?: string; usage?: unknown }
     logUsage(coerceUsage(data.usage))
-    return (data.title ?? '').trim()
+    return (data.title ?? '').trim() || titleFromPrompt(text)
   } catch {
-    return ''
+    // Includes the deadline firing: a name derived from the prompt is a perfectly good
+    // answer, and the point is that this function ALWAYS answers.
+    return titleFromPrompt(text)
+  } finally {
+    deadline.settle()
   }
 }

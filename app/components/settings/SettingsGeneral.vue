@@ -12,9 +12,20 @@ const { t, locale, locales, setLocale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
 const { prefs, setMode: setColorMode } = useAppearance()
-const { panelSwitcher, panelOverlay, panelResizable, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
+const { panelSwitcher, panelOverlay, panelResizable, panelSameSize, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
+const { urlSync } = useUrlBehavior()
 const { themesOpen } = useThemesPanel()
+const { restart: replayOnboarding } = useOnboarding()
+const { settingsOpen } = useSettings()
+const { tipsEnabled } = useTips()
+
+/** Replaying the tour needs the chrome to itself — the robot opens and closes the
+ *  panels as it goes, and it would immediately close this one anyway. */
+function replayTour() {
+  settingsOpen.value = false
+  replayOnboarding()
+}
 
 // --- color mode ---
 const colorModeItems = computed(() => [
@@ -112,6 +123,37 @@ async function test() {
       </div>
     </section>
 
+    <!-- Guided tour: meet NEXO again (AccountOnboardingTour hosts the flow) -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('account.onboarding.replay.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <p class="min-w-0 text-xs text-dimmed">{{ t('account.onboarding.replay.hint') }}</p>
+        <UButton
+          :label="t('account.onboarding.replay.action')"
+          icon="i-lucide-bot"
+          size="xs"
+          color="neutral"
+          variant="soft"
+          class="shrink-0"
+          @click="replayTour"
+        />
+      </div>
+    </section>
+
+    <!-- Product tips: periodic toasts; can be turned off from a tip, reactivated here -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.tips.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <div class="min-w-0">
+          <span class="text-xs text-muted">{{ t('settings.general.tips.enabled') }}</span>
+          <p class="text-xs text-dimmed">
+            {{ tipsEnabled ? t('settings.general.tips.hint') : t('settings.general.tips.reactivate') }}
+          </p>
+        </div>
+        <USwitch v-model="tipsEnabled" size="sm" class="mt-0.5 shrink-0" />
+      </div>
+    </section>
+
     <!-- Color mode; the full look (colors, fonts, radius, …) is themed in the Themes panel -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.mode') }}</div>
@@ -150,7 +192,7 @@ async function test() {
       </div>
     </section>
 
-    <!-- Panels (behavior: one-at-a-time / overlay / resizable) -->
+    <!-- Panels (behavior: one-at-a-time / overlay / resizable / same-size) -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.panels.title') }}</div>
       <div class="flex flex-col gap-2 px-1">
@@ -202,11 +244,29 @@ async function test() {
           </div>
           <USwitch v-model="panelResizable" size="sm" class="mt-0.5 shrink-0" />
         </div>
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-xs text-muted">{{ t('settings.appearance.panels.sameSize') }}</span>
+            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.sameSizeHint') }}</p>
+          </div>
+          <USwitch v-model="panelSameSize" size="sm" class="mt-0.5 shrink-0" />
+        </div>
       </div>
     </section>
 
-    <!-- Install PWA -->
-    <SettingsInstall />
+    <!-- Address bar: mirror the app's location as query params, or keep it clean -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.urlSync.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <div class="min-w-0">
+          <span class="text-xs text-muted">{{ t('settings.general.urlSync.enabled') }}</span>
+          <p class="text-xs text-dimmed">
+            {{ urlSync ? t('settings.general.urlSync.hint') : t('settings.general.urlSync.hintOff') }}
+          </p>
+        </div>
+        <USwitch v-model="urlSync" size="sm" class="mt-0.5 shrink-0" />
+      </div>
+    </section>
 
     <!-- AI provider -->
     <section class="mb-3">

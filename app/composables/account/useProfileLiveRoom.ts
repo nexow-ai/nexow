@@ -4,6 +4,9 @@
 // or broadcast their own cursor.
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+// The palette and the clamp are shared with the collaborative canvas
+// (~/utils/liveCursor) so one person is one colour wherever you meet them.
+import { clamp01, hashColor } from '~/utils/liveCursor'
 
 export interface ProfilePresenceUser {
   userId: string
@@ -40,20 +43,8 @@ export interface ProfileRemoteCursor {
   updatedAt: number
 }
 
-const CURSOR_COLORS = ['#f97316', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#eab308']
-
 let channelSeq = 0
 let eventSeq = 0
-
-function hashColor(input: string): string {
-  let h = 0
-  for (let i = 0; i < input.length; i++) h = (Math.imul(31, h) + input.charCodeAt(i)) | 0
-  return CURSOR_COLORS[Math.abs(h) % CURSOR_COLORS.length]!
-}
-
-function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value))
-}
 
 export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
   const supabase = useSupabaseClient()
@@ -152,9 +143,11 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
     stop()
     currentProfileId = id
 
+    // self: false — sendReaction/sendSticker already pushFloating locally for
+    // instant feedback; echoing the broadcast to the sender doubles every emoji.
     channel = supabase.channel(`profile-room:${id}`, {
       config: {
-        broadcast: { self: true, ack: false },
+        broadcast: { self: false, ack: false },
         presence: { key: auth.userId.value ?? `anon-${++channelSeq}` }
       }
     })
@@ -247,7 +240,8 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
 
   function requireAuth(): boolean {
     if (auth.userId.value) return true
-    openAuth('email')
+    // Claims can lag the live session by a beat — only prompt when truly signed out.
+    if (!auth.isAuthenticated.value) openAuth('email')
     return false
   }
 

@@ -22,6 +22,7 @@ import type {
   SocialFeedParams
 } from '~/connections/contract'
 import type { ToolDef, ToolExecutor, ToolResult, ServerToolSpec } from './copilotAgentLoop'
+import type { CopilotToolProgress } from './copilotTypes'
 
 // ───────────────────────────── server tools ──────────────────────────────
 
@@ -38,7 +39,10 @@ export interface CopilotProviderCard {
   name: string
   connected: boolean
   description?: string
-  capabilities: { data: boolean, account: boolean, trading: boolean, query: boolean, vector: boolean, social: boolean }
+  /** `http` is a KEYLESS open-data service (weather, FX rates, geocoding…) the
+   *  runtime reads over public HTTP — optional so existing card literals stay
+   *  valid; every other flag is required. */
+  capabilities: { data: boolean, account: boolean, trading: boolean, query: boolean, vector: boolean, social: boolean, options: boolean, economy: boolean, rest: boolean, http?: boolean }
   spec?: unknown
 }
 
@@ -100,16 +104,33 @@ export interface CopilotToolDeps {
   getWidgetState: (id: string) => Promise<unknown>
   /** Generate a widget from a prompt and add it to the dashboard. `question` is set
    *  when the widget agent asked for clarification instead of building: the widget
-   *  and its live conversation exist and must be kept — relay the question. */
+   *  and its live conversation exist and must be kept — relay the question.
+   *
+   *  `options` are the answers the widget agent offered with its question — the
+   *  timeline turns them into buttons, so the user answers with one tap instead of
+   *  retyping a choice the app already knows.
+   *
+   *  `onShell` fires as soon as the (empty) widget box exists on the canvas, which is
+   *  seconds before the code finishes streaming into it. That is what lets the Copilot
+   *  timeline show the module being WRITTEN rather than a spinner and then a JSON blob. */
   createWidget: (
     prompt: string,
     title?: string,
-    size?: CopilotSizePreset
-  ) => Promise<{ id: string, title: string, question?: string }>
+    size?: CopilotSizePreset,
+    onShell?: (shell: { id: string, title: string }) => void
+  ) => Promise<{ id: string, title: string, question?: string, options?: string[] }>
   /** Regenerate an existing widget from a refine prompt (previous code is kept as context). */
   refineWidget: (widgetId: string, prompt: string) => Promise<{ id: string, title: string }>
-  /** Apply a declarative fractional layout to free widgets; returns how many moved. */
+  /** Apply a declarative fractional layout to free widgets; returns how many moved.
+   *  The host re-tiles the screen gaplessly around the request (see
+   *  useDashboards.arrangeWidgets), so approximate fractions still land as a
+   *  full-bleed composition. */
   arrangeWidgets: (items: { id: string, fx: number, fy: number, fw: number, fh: number }[]) => number
+  /** Re-compose the active screen into a gapless, full-bleed layout. Called
+   *  automatically after every build so a generated dashboard never has holes —
+   *  except on a screen the user arranged by hand, which reports `skipped` and is
+   *  left exactly as they left it. */
+  tidyLayout: () => { moved: number, skipped: boolean }
   /** List existing inter-widget Links. */
   listLinks: () => Promise<CopilotLinkInfo[]>
   /** Create a Link between two widgets and generate its routing code. */
@@ -242,7 +263,7 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
       },
       {
         name: 'create_widget',
-        description: 'Generate a new widget from a natural-language description and add it to the ACTIVE screen. Use when the user asks to build, chart, or visualize something.',
+        description: 'Generate a new widget from a natural-language description and add it to the ACTIVE screen. Use when the user asks to build, chart, or visualize something. The host re-composes the screen into a gapless full-bleed layout after every build, so never add filler widgets just to occupy space.',
         input_schema: {
           type: 'object',
           properties: {
@@ -259,13 +280,13 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
       },
       {
         name: 'arrange_widgets',
-        description: 'Move/resize several widgets of the active screen at once into a deliberate grid. Coordinates are fractions of the canvas (0..1): x/y is the top-left corner, w/h the size. Call it after creating multiple widgets so the screen reads as a composed dashboard, not a pile of slots.',
+        description: 'Compose the active screen: give each widget the place and the relative size it should have. Coordinates are fractions of the canvas (0..1) — x/y is the top-left corner, w/h the size — and express INTENT: the host re-tiles the screen edge to edge from your reading order and proportions, so the result is always gapless and never overlaps even if your numbers are approximate. Use it to say what is big, what is small, and what sits next to what.',
         input_schema: {
           type: 'object',
           properties: {
             layout: {
               type: 'array',
-              description: 'One entry per widget to place. Cover the canvas without overlaps; leave a small gap (~0.01) between items.',
+              description: 'One entry per widget. Order them the way they should read (top-left to bottom-right) and size them by importance; the host removes any leftover gaps for you.',
               items: {
                 type: 'object',
                 properties: {
@@ -393,8 +414,15 @@ function capJson(value: unknown, maxChars = 6000): string {
 
 type Capability = 'query' | 'fetchFeed' | 'vectorSearch' | 'fetchAccount' | 'placeOrder' | 'closePosition'
 
+/** Optional UI hooks the executor can call while a tool is still running. */
+export interface CopilotExecutorHooks {
+  /** Patch the live timeline step for `toolUseId` — used to bind a widget build to
+   *  its step the instant the shell exists, so the card can stream its code. */
+  onProgress?: (toolUseId: string, patch: CopilotToolProgress) => void
+}
+
 /** Build the executor the agent loop calls for each client tool. */
-export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
+export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecutorHooks = {}): ToolExecutor {
   /** Resolve a venue that has `capability`, honoring an explicit id or scanning
    *  connected venues (mirrors useWidgetBridge.resolveCapable). */
   function resolveCapable(explicit: string | undefined, capability: Capability): { venueId: string, provider: MarketProvider, conn: ProviderConnection | null } {
@@ -425,7 +453,7 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
     throw new Error(`No connected venue for this. Ask the user to connect ${hint} in the Connections panel.`)
   }
 
-  return async function executeTool(name, input): Promise<ToolResult> {
+  return async function executeTool(name, input, toolUseId): Promise<ToolResult> {
     try {
       switch (name) {
         case 'list_connections': {
@@ -518,17 +546,51 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
           if (!prompt) throw new Error('create_widget requires a prompt')
           const title = typeof input.title === 'string' ? input.title.trim() || undefined : undefined
           const size = WIDGET_SIZE_PRESETS.includes(input.size as CopilotSizePreset) ? (input.size as CopilotSizePreset) : undefined
-          const created = await deps.createWidget(prompt, title, size)
+          // Bind the timeline step to the widget as soon as its box exists — the code
+          // then streams into the step's window while this call is still awaiting.
+          const created = await deps.createWidget(prompt, title, size, (shell) => {
+            hooks.onProgress?.(toolUseId, { build: { widgetId: shell.id, mode: 'create', title: shell.title } })
+          })
           // The widget agent asked a clarifying question rather than building. The
           // widget shell and its thread are live on the canvas — say so, so the model
           // relays the question instead of reporting a finished widget.
           if (created.question) {
+            const options = (created.options ?? []).filter((o) => o.trim())
+            // Hand the answers to the UI so they render as buttons, and tell the
+            // model they are already on screen — otherwise it repeats them as a
+            // numbered list and the user answers a question twice.
+            if (options.length) {
+              hooks.onProgress?.(toolUseId, { ask: { question: created.question, options } })
+            }
             return {
-              content: `Added the widget "${created.title}" (id ${created.id}) on the active screen, but it needs more detail before it can build. It asked: ${created.question}`,
+              content: `Added the widget "${created.title}" (id ${created.id}) on the active screen, but it needs more detail before it can build. It asked: ${created.question}${
+                options.length
+                  ? `\nThe user is being shown these answers as buttons: ${options.map((o) => `"${o}"`).join(', ')} — relay the question in one short line and do NOT list the options again.`
+                  : ''
+              }`,
               meta: created
             }
           }
-          return { content: `Created the widget "${created.title}" (id ${created.id}) on the active screen.`, meta: created }
+          // Compose the screen around the new box: a generated dashboard is always a
+          // gapless, full-bleed layout, never a widget sitting in a preset slot with
+          // holes around it. Purely visual, so a failure here must not fail the build.
+          let tidy = { moved: 0, skipped: false }
+          try {
+            tidy = deps.tidyLayout()
+          } catch {
+            /* layout is a finish, not a precondition */
+          }
+          // Say WHY the screen wasn't recomposed, so the model can offer instead of
+          // the user wondering why their new widget landed in a gap.
+          const note = tidy.skipped
+            ? ' The screen was left exactly as the user arranged it (they moved boxes here by hand) — offer to re-compose it if the new widget looks out of place.'
+            : tidy.moved
+              ? ` The screen was re-composed (${tidy.moved} box(es) moved) so it fills the canvas with no gaps.`
+              : ''
+          return {
+            content: `Created the widget "${created.title}" (id ${created.id}) on the active screen.${note}`,
+            meta: { ...created, layout: tidy }
+          }
         }
 
         case 'arrange_widgets': {
@@ -548,13 +610,15 @@ export function makeCopilotExecutor(deps: CopilotToolDeps): ToolExecutor {
           if (!items.length) throw new Error('arrange_widgets requires a layout array of { widgetId, x, y, w, h }')
           const moved = deps.arrangeWidgets(items)
           if (!moved) throw new Error('No widgets matched — check the ids with list_widgets (group members cannot be arranged).')
-          return { content: `Arranged ${moved} widget(s) on the active screen.`, meta: { moved } }
+          return { content: `Arranged ${moved} widget(s) — the screen was tiled edge to edge from that intent, so there are no gaps or overlaps.`, meta: { moved } }
         }
 
         case 'refine_widget': {
           const widgetId = String(input.widgetId ?? '').trim()
           const prompt = String(input.prompt ?? '').trim()
           if (!widgetId || !prompt) throw new Error('refine_widget requires widgetId and prompt')
+          // The target already exists, so its code can stream into the step immediately.
+          hooks.onProgress?.(toolUseId, { build: { widgetId, mode: 'refine' } })
           const refined = await deps.refineWidget(widgetId, prompt)
           return { content: `Updated the widget "${refined.title}" (id ${refined.id}) — the new version is live.`, meta: refined }
         }

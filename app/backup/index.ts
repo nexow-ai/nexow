@@ -122,7 +122,7 @@ export async function exportBundle(opts: { includeSecrets: boolean }): Promise<B
 }
 
 /** The id-keyed collections inside a widget dump. All must be arrays if present. */
-const WIDGET_DUMP_ARRAYS = ['widgets', 'logs', 'library', 'links', 'state', 'groups', 'usage', 'thumbnails'] as const
+const WIDGET_DUMP_ARRAYS = ['widgets', 'logs', 'library', 'links', 'attachments', 'state', 'groups', 'usage', 'notices', 'thumbnails'] as const
 
 /**
  * Structurally validate a bundle's DESTRUCTIVE payload. Throws a user-facing error.
@@ -285,7 +285,7 @@ export async function wipeLocalData(): Promise<void> {
         exportedAt: 0,
         includesSecrets: true,
         local: {},
-        widgets: { widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [] },
+        widgets: { widgets: [], logs: [], library: [], links: [], state: [], groups: [], usage: [], notices: [] },
         connections: [],
         secrets: []
       })

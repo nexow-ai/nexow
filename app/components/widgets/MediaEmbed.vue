@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
+import { youtubeWatchUrl } from '~/widgets/embedMedia'
 
 const props = defineProps<{ media: EmbeddedMedia }>()
+const { t } = useI18n()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { ensureLoaded, runtimeConnFor } = useConnections()
 const { connectionsOpen, connectionsTab, selectedVenueId } = useConnectionsPanel()
+// Which rungs of the ladder this account has bought. Server preview and remote
+// browser are Sponsor because they cost money to serve; the plain iframe is not.
+const webAccess = useWebEmbedAccess()
+// Pulled out because the two paid rungs are referenced in half a dozen places
+// between the blocked panel and the toolbar.
+const { canServerPreview, canRemoteBrowser } = webAccess
 
 type WebEmbedCheckResponse = {
   finalUrl?: string
@@ -24,6 +32,7 @@ type WebEmbedRemoteResponse = {
   viewerUrl?: string
   provider?: string
   expiresAt?: string
+  sessionId?: string
 }
 
 const rootEl = ref<HTMLElement | null>(null)
@@ -32,15 +41,33 @@ const serverHtml = ref('')
 const serverError = ref<string | null>(null)
 const remoteLoading = ref(false)
 const remoteUrl = ref('')
+const remoteSessionId = ref('')
 const remoteError = ref<string | null>(null)
 const remoteViewportMode = ref<'desktop' | 'fit'>('desktop')
 const accessError = ref<string | null>(null)
+/** Set when the server answers 503: it has no remote-browser provider configured,
+ *  so the only way forward is the user's own Browserbase key. */
+const needsOwnKey = ref(false)
 const localBlock = ref<WebEmbedBlock | null>(null)
 const cameraVideoEl = ref<HTMLVideoElement | null>(null)
 const cameraStream = ref<MediaStream | null>(null)
 const cameraLoading = ref(false)
 const cameraError = ref('')
 const cameraFacingMode = ref<'user' | 'environment'>('user')
+const embedFrameEl = ref<HTMLIFrameElement | null>(null)
+const youtubeErrorCode = ref<number | null>(null)
+/** Bumped to force a fresh iframe when the viewer retries a refused video. */
+const youtubeAttempt = ref(0)
+const directVideoEl = ref<HTMLVideoElement | null>(null)
+const videoError = ref('')
+const videoLoading = ref(false)
+/** Set once a load has fallen back to the server relay — so a second fatal error
+ *  is reported as a real failure instead of retried forever. */
+const videoUsingRelay = ref(false)
+// Type-only import: hls.js itself is loaded dynamically (see setupDirectVideo), so
+// it never lands in the initial bundle for widgets that don't embed HLS video.
+type HlsInstance = import('hls.js').default
+let hlsPlayer: HlsInstance | null = null
 const webZoom = ref(1)
 const embedSize = ref({ width: 960, height: 640 })
 let checkSeq = 0
@@ -50,16 +77,29 @@ const WEB_ZOOM_MIN = 0.5
 const WEB_ZOOM_MAX = 2
 const WEB_ZOOM_STEP = 0.1
 const REMOTE_DESKTOP_VIEWPORT = { width: 1280, height: 900 }
-const sponsorRequirement = 'Server service and Remote browser require signing in with the Sponsor plan.'
-const signInRequirement = 'Sign in to use Server service and Remote browser. Sponsor plan is required.'
-const browserbaseRequirement = 'Add a Browserbase key in Connectors > Services to use Remote Browser.'
 
 const isSignedIn = computed(() => auth.isAuthenticated.value)
+// A Browserbase key of the user's own. Optional now: the deployment's key covers
+// entitled accounts, and this is a bring-your-own-bill override for anyone who
+// would rather spend their own quota. It is only ever OFFERED when the server says
+// it has no key of its own.
 const browserbaseConnection = computed(() => {
   const conn = runtimeConnFor('browserbase')
   return conn?.apiKey?.trim() ? conn : null
 })
 const hasBrowserbaseConnection = computed(() => !!browserbaseConnection.value)
+/** The badge over the blocked panel, and the tooltip on the two paid buttons. Says
+ *  "Unlock with Sponsor" to someone who can't yet, "Included with your Sponsor plan"
+ *  to someone who can — a badge that keeps advertising a plan you already bought
+ *  reads as a bug. */
+const paidHint = computed(() =>
+  canRemoteBrowser.value
+    ? t('themes.editor.tier.unlockedHint', { tier: webAccess.planName('remoteBrowser') })
+    : webAccess.lockedHint('remoteBrowser')
+)
+const signInRequirement = computed(() => t('widget.web.signInRequired'))
+const upgradeRequirement = computed(() => t('widget.web.tierRequired', { tier: webAccess.planName('remoteBrowser') }))
+const browserbaseRequirement = computed(() => t('widget.web.needsBrowserbase'))
 const cameraRunning = computed(() => !!cameraStream.value)
 const cameraSupported = computed(() =>
   typeof navigator !== 'undefined' &&
@@ -74,16 +114,48 @@ const blockedWeb = computed(() =>
 )
 
 const blockedStatus = computed(() => {
-  if (accessError.value && !isSignedIn.value) return accessError.value
+  if (accessError.value) return accessError.value
   if (remoteError.value) return remoteError.value
-  if (serverError.value && !hasBrowserbaseConnection.value) return browserbaseRequirement
-  if (serverError.value) return 'Server service could not load this site. Use remote browser instead.'
+  if (serverError.value) return t('widget.web.serverPreviewFailed')
   return ''
 })
 
+// The remote-browser button says three different things, and which one is a real
+// statement about where the account stands: not entitled → what it costs; entitled
+// but the deployment has no key and neither do they → the way to bring one;
+// otherwise → just open it.
 const remoteActionLabel = computed(() => {
-  if (remoteLoading.value) return 'Opening...'
-  return hasBrowserbaseConnection.value ? 'Remote browser' : 'Add Browserbase key'
+  if (remoteLoading.value) return t('widget.web.opening')
+  if (!canRemoteBrowser.value) return t('widget.web.unlockRemoteBrowser')
+  if (needsOwnKey.value && !hasBrowserbaseConnection.value) return t('widget.web.addBrowserbaseKey')
+  return t('widget.web.remoteBrowser')
+})
+
+// Two labels, deliberately: the toolbar button names the tool ("Server service"),
+// the blocked panel's button is a sentence about what pressing it does ("Use server
+// service"). They are never on screen at once, and the difference is what tells them
+// apart in the tests.
+const serverActionLabel = computed(() => {
+  if (serverLoading.value) return t('widget.web.loading')
+  return canServerPreview.value ? t('widget.web.serverService') : t('widget.web.unlockServerService')
+})
+
+const serverPanelLabel = computed(() => {
+  if (serverLoading.value) return t('widget.web.loading')
+  return canServerPreview.value ? t('widget.web.useServerService') : t('widget.web.unlockServerService')
+})
+
+// What the blocked panel says under its heading, in the three states a reader can be
+// in: signed out (sign in), signed in but not entitled (what it costs), entitled
+// (which button to press).
+const blockedHint = computed(() => {
+  if (!isSignedIn.value) return signInRequirement.value
+  return canRemoteBrowser.value ? t('widget.web.blockedPaidHint') : upgradeRequirement.value
+})
+
+const remoteActionIcon = computed(() => {
+  if (!canRemoteBrowser.value) return 'i-lucide-lock'
+  return needsOwnKey.value && !hasBrowserbaseConnection.value ? 'i-lucide-plug' : 'i-lucide-cloud-cog'
 })
 
 const webZoomLabel = computed(() => `${Math.round(webZoom.value * 100)}%`)
@@ -95,15 +167,29 @@ const webZoomStyle = computed(() => ({
   '--web-embed-layout-height': `${Math.round(REMOTE_DESKTOP_VIEWPORT.height * webZoom.value)}px`
 } as Record<string, number | string>))
 
-async function postJson<T>(url: string, body: Record<string, unknown>): Promise<T> {
+/** An HTTP failure from one of the embed routes, with the status kept — the caller
+ *  has to tell "you need a plan" (402) apart from "this deployment has no remote
+ *  browser" (503) apart from "that URL didn't work" (400). */
+class EmbedRouteError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+    this.name = 'EmbedRouteError'
+  }
+}
+
+async function postJson<T>(url: string, body: Record<string, unknown>, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    ...init
   })
   if (!res.ok) {
     const data = await res.json().catch(() => null) as { statusMessage?: string; message?: string } | null
-    throw new Error(data?.statusMessage || data?.message || res.statusText || `HTTP ${res.status}`)
+    throw new EmbedRouteError(
+      data?.statusMessage || data?.message || res.statusText || `HTTP ${res.status}`,
+      res.status
+    )
   }
   return await res.json() as T
 }
@@ -163,6 +249,201 @@ async function switchCamera(): Promise<void> {
   await startCamera(cameraFacingMode.value === 'user' ? 'environment' : 'user')
 }
 
+const HLS_CONTENT_TYPE = 'application/vnd.apple.mpegurl'
+const isDirectHls = computed(() => props.media.kind === 'video' && props.media.contentType === HLS_CONTENT_TYPE)
+
+/** Route an HLS URL through the server relay (see server/utils/hlsRelay.ts) —
+ *  the "ask our server for help" fallback for a stream whose CORS policy blocks
+ *  the browser from reaching it directly. */
+function relayVideoUrl(url: string): string {
+  return `/api/connections/video-relay?u=${encodeURIComponent(url)}`
+}
+
+function teardownDirectVideo(): void {
+  hlsPlayer?.destroy()
+  hlsPlayer = null
+  if (directVideoEl.value) {
+    directVideoEl.value.removeAttribute('src')
+    directVideoEl.value.load()
+  }
+}
+
+/**
+ * Mount an HLS (.m3u8) stream into `directVideoEl`. Safari plays HLS natively off
+ * a plain `src`; every other engine has no native HLS support at all, so this is
+ * what actually makes a live camera/TV stream play there instead of silently
+ * spinning forever (see the codegen VIDEO/EMBEDDED MEDIA prompt sections — this
+ * is the host-level ctx.embed.media() path, unrestricted by the widget sandbox's
+ * CSP, which is why the fix belongs here and not inside the sandbox).
+ *
+ * `viaRelay` is the "ask our server for help" fallback: a fatal hls.js load error
+ * (most commonly the upstream's CORS policy not allowing this origin) retries
+ * ONCE through the server relay, which fetches server-to-server and rewrites the
+ * manifest so CORS no longer applies. A second fatal error is reported for real.
+ */
+async function setupDirectVideo(viaRelay = false): Promise<void> {
+  const media = props.media
+  if (media.kind !== 'video') return
+  teardownDirectVideo()
+  videoError.value = ''
+  videoUsingRelay.value = viaRelay
+  const el = directVideoEl.value
+  if (!el) return
+  if (media.contentType !== HLS_CONTENT_TYPE) {
+    // Plain MP4/WebM/Ogg — the <source> element in the template handles this
+    // natively, no JS needed.
+    return
+  }
+  const sourceUrl = viaRelay ? relayVideoUrl(media.url) : media.url
+  if (el.canPlayType(HLS_CONTENT_TYPE)) {
+    // Safari (and any engine with genuine native HLS support) — a plain src does
+    // everything hls.js would, without the extra ~150KB dependency.
+    el.src = sourceUrl
+    return
+  }
+  videoLoading.value = true
+  try {
+    const { default: Hls } = await import('hls.js')
+    if (!Hls.isSupported()) {
+      videoError.value = t('widget.video.unsupported')
+      return
+    }
+    // Re-check: the embed may have moved on (media changed, component unmounted)
+    // while the dynamic import was in flight.
+    if (props.media !== media || directVideoEl.value !== el) return
+    const hls = new Hls()
+    hlsPlayer = hls
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      if (!data.fatal) return
+      if (!viaRelay) {
+        // First failure — most often CORS. Ask the server for help once before
+        // giving up.
+        void setupDirectVideo(true)
+        return
+      }
+      videoError.value = t('widget.video.failed')
+      hls.destroy()
+      hlsPlayer = null
+    })
+    hls.loadSource(sourceUrl)
+    hls.attachMedia(el)
+  } catch (err) {
+    videoError.value = errorText(err) || t('widget.video.failed')
+  } finally {
+    videoLoading.value = false
+  }
+}
+
+function retryDirectVideo(): void {
+  void setupDirectVideo(false)
+}
+
+// --- YouTube playability ------------------------------------------------------
+//
+// A cross-origin iframe tells the host nothing about what it is showing, so a
+// dead video used to render as YouTube's own black "Video unavailable" card:
+// no explanation, no way out, and identical to a bug in our embed pipeline.
+//
+// YouTube's IFrame API is a postMessage channel, and it is enough on its own —
+// send the player a `listening` handshake and it answers with its events,
+// `onError` among them. Loading YouTube's iframe_api script would do the same,
+// but this way nothing third-party executes on our origin, and unlike a
+// server-side preflight the check runs in the viewer's own browser with their
+// own session, where the answer is the one they will actually get.
+
+const YOUTUBE_ORIGIN_RE = /^https:\/\/([\w-]+\.)*youtube(-nocookie)?\.com$/
+const YOUTUBE_HANDSHAKE_INTERVAL = 400
+const YOUTUBE_HANDSHAKE_TIMEOUT = 10000
+
+const isYoutubeEmbed = computed(() => props.media.kind === 'iframe' && props.media.provider === 'youtube')
+
+/**
+ * The src actually given to the iframe. YouTube needs `enablejsapi` plus our
+ * `origin` before it will talk back; every other provider gets its URL
+ * untouched. `media.url` stays the canonical one — it is what the widgets panel
+ * records and what "open original" points at.
+ */
+const iframeSrc = computed(() => {
+  if (props.media.kind !== 'iframe') return ''
+  if (!isYoutubeEmbed.value || typeof window === 'undefined') return props.media.url
+  const url = new URL(props.media.url)
+  url.searchParams.set('enablejsapi', '1')
+  url.searchParams.set('origin', window.location.origin)
+  return url.toString()
+})
+
+const youtubeFallbackUrl = computed(() =>
+  isYoutubeEmbed.value ? youtubeWatchUrl(props.media.url) : null
+)
+
+/** YouTube's documented onError codes. 101 and 150 are the same refusal and
+ *  cover the stale-live-stream case that started all this: a broadcast that has
+ *  ended, whose recording the owner never published. */
+const youtubeErrorText = computed(() => {
+  switch (youtubeErrorCode.value) {
+    case null: return ''
+    case 2: return t('widget.web.youtube.badId')
+    case 5: return t('widget.web.youtube.playerFailed')
+    case 100: return t('widget.web.youtube.gone')
+    case 101:
+    case 150: return t('widget.web.youtube.notEmbeddable')
+    default: return t('widget.web.youtube.unknown')
+  }
+})
+
+let youtubeHandshakeTimer: ReturnType<typeof setInterval> | null = null
+let youtubeHandshakeStopper: ReturnType<typeof setTimeout> | null = null
+
+function stopYoutubeHandshake(): void {
+  if (youtubeHandshakeTimer) clearInterval(youtubeHandshakeTimer)
+  if (youtubeHandshakeStopper) clearTimeout(youtubeHandshakeStopper)
+  youtubeHandshakeTimer = null
+  youtubeHandshakeStopper = null
+}
+
+function sendYoutubeHandshake(): void {
+  const frame = embedFrameEl.value?.contentWindow
+  if (!frame) return
+  frame.postMessage(
+    JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+    new URL(props.media.url).origin
+  )
+}
+
+/** Called on the iframe's load event: the player only answers a handshake once
+ *  its document is up, and it may need a few tries before it is listening. */
+function watchYoutubeFrame(): void {
+  stopYoutubeHandshake()
+  if (!isYoutubeEmbed.value || typeof window === 'undefined') return
+  sendYoutubeHandshake()
+  youtubeHandshakeTimer = setInterval(sendYoutubeHandshake, YOUTUBE_HANDSHAKE_INTERVAL)
+  // The player answers within a second or two when it is going to answer at
+  // all; past that it is either happy or mute, and either way there is nothing
+  // left to ask.
+  youtubeHandshakeStopper = setTimeout(stopYoutubeHandshake, YOUTUBE_HANDSHAKE_TIMEOUT)
+}
+
+function onFrameMessage(event: MessageEvent): void {
+  const frame = embedFrameEl.value
+  if (!frame || event.source !== frame.contentWindow) return
+  if (!YOUTUBE_ORIGIN_RE.test(event.origin)) return
+  let payload: { event?: string, info?: unknown }
+  try {
+    payload = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+  } catch {
+    return
+  }
+  if (payload?.event === 'onReady') stopYoutubeHandshake()
+  // onError arrives just after onReady — the player initialises and only then
+  // reports that it has nothing to play.
+  if (payload?.event === 'onError') youtubeErrorCode.value = Number(payload.info)
+}
+
+function retryYoutube(): void {
+  youtubeErrorCode.value = null
+  youtubeAttempt.value++
+}
+
 function clampDimension(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min
   return Math.min(max, Math.max(min, Math.round(value)))
@@ -186,18 +467,31 @@ function remoteBrowserViewport(): { width: number; height: number } {
   }
 }
 
-function requireAdvancedAccess(): boolean {
-  if (isSignedIn.value) {
-    accessError.value = null
-    return true
+/**
+ * The two gates in front of a paid rung, in the only order that reads right:
+ * sign in first (there is no plan without an account), then the plan.
+ *
+ * Both refusals lead somewhere — the auth modal, or the plans page — because a
+ * locked control that just says no is a dead end, and this one is a dead end in the
+ * middle of a page the user was trying to read.
+ */
+function requireAdvancedAccess(feature: 'serverPreview' | 'remoteBrowser'): boolean {
+  if (!isSignedIn.value) {
+    accessError.value = signInRequirement.value
+    openAuth('email')
+    return false
   }
-  accessError.value = signInRequirement
-  openAuth('email')
-  return false
+  if (!webAccess.allows(feature)) {
+    accessError.value = upgradeRequirement.value
+    webAccess.promptUpgrade()
+    return false
+  }
+  accessError.value = null
+  return true
 }
 
 function openAdvancedAuth(): void {
-  accessError.value = signInRequirement
+  accessError.value = signInRequirement.value
   openAuth('email')
 }
 
@@ -207,9 +501,24 @@ function openBrowserbaseConnector(): void {
   selectedVenueId.value = 'browserbase'
 }
 
+/**
+ * A 402 here means the client's idea of the plan is staler than the server's — a
+ * lapse that hasn't reached /api/billing/balance yet. It is not a failure of the
+ * tool, so it is recorded as an ACCESS problem: the panel then says what the rung
+ * costs instead of "the server couldn't load this site", and doesn't offer the next
+ * rung down as if this one had been tried and failed.
+ */
+function isPlanRefusal(err: unknown): boolean {
+  return err instanceof EmbedRouteError && err.status === 402
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
 async function useServerService(): Promise<void> {
   if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
-  if (!requireAdvancedAccess()) return
+  if (!requireAdvancedAccess('serverPreview')) return
   serverLoading.value = true
   serverError.value = null
   remoteError.value = null
@@ -219,7 +528,8 @@ async function useServerService(): Promise<void> {
     if (!res.html) throw new Error('Server service returned an empty preview')
     serverHtml.value = res.html
   } catch (err) {
-    serverError.value = err instanceof Error ? err.message : String(err)
+    if (isPlanRefusal(err)) accessError.value = upgradeRequirement.value
+    else serverError.value = errorText(err)
   } finally {
     serverLoading.value = false
   }
@@ -227,14 +537,23 @@ async function useServerService(): Promise<void> {
 
 async function useRemoteBrowser(): Promise<void> {
   if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
-  if (!requireAdvancedAccess()) return
+  if (!requireAdvancedAccess('remoteBrowser')) return
   await ensureLoaded()
+  // A key of the user's own is an override, not a precondition: the deployment's
+  // key is what an entitled account is paying for. Only when the server says it has
+  // none (503) does bringing your own become the way forward.
   const browserbase = browserbaseConnection.value
-  if (!browserbase) {
-    remoteError.value = browserbaseRequirement
+  if (needsOwnKey.value && !browserbase) {
+    remoteError.value = browserbaseRequirement.value
     openBrowserbaseConnector()
     return
   }
+  // One widget, one browser: re-pointing or reloading must hand the old one back
+  // rather than stack a second metered session behind the first. The old viewer
+  // goes with it — a released session paints a disconnect notice, and a stale
+  // "disconnected" frame is a worse thing to look at than the loading state.
+  remoteUrl.value = ''
+  await releaseRemote()
   remoteLoading.value = true
   remoteError.value = null
   try {
@@ -242,19 +561,61 @@ async function useRemoteBrowser(): Promise<void> {
     const res = await postJson<WebEmbedRemoteResponse>('/api/embeds/web/remote-browser', {
       url: props.media.url,
       viewport: remoteBrowserViewport(),
-      browserbase: {
-        apiKey: browserbase.apiKey,
-        projectId: browserbase.meta?.projectId
-      }
+      ...(browserbase
+        ? { browserbase: { apiKey: browserbase.apiKey, projectId: browserbase.meta?.projectId } }
+        : {})
     })
     if (!res.viewerUrl) throw new Error('Remote browser returned an empty viewer URL')
+    needsOwnKey.value = false
     remoteUrl.value = res.viewerUrl
+    remoteSessionId.value = res.sessionId ?? ''
     webZoom.value = 1
     serverHtml.value = ''
   } catch (err) {
-    remoteError.value = err instanceof Error ? err.message : String(err)
+    if (err instanceof EmbedRouteError && err.status === 503) {
+      // No provider on this deployment. Their own key is the only route left.
+      needsOwnKey.value = true
+      remoteError.value = browserbaseRequirement.value
+      if (!browserbase) openBrowserbaseConnector()
+    } else if (isPlanRefusal(err)) {
+      accessError.value = upgradeRequirement.value
+    } else {
+      remoteError.value = errorText(err)
+    }
   } finally {
     remoteLoading.value = false
+  }
+}
+
+/**
+ * Hand the remote browser back.
+ *
+ * A session is billed by the hour and the provider plan caps how many run at once,
+ * so a widget that opened one and then closed — or moved to another URL — must not
+ * leave a real Chrome idling until its own timeout fires. `keepalive` so the call
+ * survives the tab being closed, and every failure is swallowed: this runs during
+ * teardown, where there is nothing the user could do about it and the session
+ * timeout is the backstop.
+ */
+async function releaseRemote(): Promise<void> {
+  const sessionId = remoteSessionId.value
+  remoteSessionId.value = ''
+  if (!sessionId) return
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return
+  const browserbase = browserbaseConnection.value
+  try {
+    await postJson<{ released: boolean }>(
+      '/api/embeds/web/release',
+      {
+        sessionId,
+        ...(browserbase
+          ? { browserbase: { apiKey: browserbase.apiKey, projectId: browserbase.meta?.projectId } }
+          : {})
+      },
+      { keepalive: true }
+    )
+  } catch {
+    // Best effort by design — see the note above.
   }
 }
 
@@ -275,6 +636,12 @@ async function toggleRemoteViewportMode(): Promise<void> {
   if (remoteUrl.value) await useRemoteBrowser()
 }
 
+// Declared before the immediate watch below, which reads it synchronously
+// during setup (immediate:true fires the callback as part of the watch() call
+// itself, before this script has reached the `let isMounted` line further
+// down) — a `let` after that point would still be in its temporal dead zone.
+let isMounted = false
+
 watch(
   () => props.media,
   () => {
@@ -283,17 +650,36 @@ watch(
     serverHtml.value = ''
     serverError.value = null
     remoteLoading.value = false
+    // Pointed somewhere else: hand the old browser back, don't just forget it.
     remoteUrl.value = ''
+    void releaseRemote()
     remoteError.value = null
     remoteViewportMode.value = 'desktop'
     accessError.value = null
+    needsOwnKey.value = false
     webZoom.value = 1
+    youtubeErrorCode.value = null
+    stopYoutubeHandshake()
     cameraError.value = ''
     cameraLoading.value = false
     if (props.media.kind === 'camera') {
       cameraFacingMode.value = props.media.facingMode ?? 'user'
     } else {
       stopCamera()
+    }
+    videoError.value = ''
+    videoLoading.value = false
+    if (props.media.kind === 'video') {
+      // The <video ref> only exists after the DOM updates for the new v-if
+      // branch. On the very FIRST run (this watcher is `immediate`, so it fires
+      // during setup — before the component has mounted at all) a bare
+      // nextTick() is not a reliable enough guarantee that the ref has attached
+      // in every host environment; onMounted below covers that case instead,
+      // since Vue guarantees it fires after the initial DOM commit. This branch
+      // only needs to act for a LATER media change, once already mounted.
+      if (isMounted) void nextTick().then(() => setupDirectVideo(false))
+    } else {
+      teardownDirectVideo()
     }
     void checkWebBlock()
   },
@@ -307,10 +693,18 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(updateEmbedSize)
     resizeObserver.observe(rootEl.value)
   }
+  window.addEventListener('message', onFrameMessage)
+  isMounted = true
+  if (props.media.kind === 'video') void setupDirectVideo(false)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('message', onFrameMessage)
+  stopYoutubeHandshake()
   stopCamera()
+  teardownDirectVideo()
+  // The widget is going away; the metered browser behind it should too.
+  void releaseRemote()
   resizeObserver?.disconnect()
   resizeObserver = null
 })
@@ -416,14 +810,14 @@ onBeforeUnmount(() => {
     >
       <div class="max-w-[22rem] space-y-3">
         <span class="web-embed-access-badge mx-auto">
-          <UIcon name="i-lucide-gem" class="size-3.5" />
-          <span>Sponsor plan</span>
+          <ThemesTierMark tier="sponsor" :size="14" :animated="false" />
+          <span>{{ paidHint }}</span>
         </span>
         <p class="text-sm font-semibold text-highlighted">
-          This site blocks browser embeds.
+          {{ t('widget.web.blocked') }}
         </p>
         <p class="text-xs leading-5 text-muted">
-          {{ isSignedIn ? sponsorRequirement : signInRequirement }}
+          {{ blockedHint }}
         </p>
         <div class="flex flex-wrap justify-center gap-1.5">
           <button
@@ -433,7 +827,7 @@ onBeforeUnmount(() => {
             @click="openAdvancedAuth"
           >
             <UIcon name="i-lucide-log-in" class="size-3.5 shrink-0" />
-            <span>Sign in to continue</span>
+            <span>{{ t('widget.web.signIn') }}</span>
           </button>
           <button
             v-else-if="!serverError"
@@ -442,8 +836,11 @@ onBeforeUnmount(() => {
             :disabled="serverLoading"
             @click="useServerService"
           >
-            <UIcon name="i-lucide-server-cog" class="size-3.5 shrink-0" />
-            <span>{{ serverLoading ? 'Loading...' : 'Use server service' }}</span>
+            <UIcon
+              :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
+              class="size-3.5 shrink-0"
+            />
+            <span>{{ serverPanelLabel }}</span>
           </button>
           <button
             v-else
@@ -452,10 +849,7 @@ onBeforeUnmount(() => {
             :disabled="remoteLoading"
             @click="useRemoteBrowser"
           >
-            <UIcon
-              :name="hasBrowserbaseConnection ? 'i-lucide-cloud-cog' : 'i-lucide-plug'"
-              class="size-3.5 shrink-0"
-            />
+            <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
             <span>{{ remoteActionLabel }}</span>
           </button>
         </div>
@@ -466,21 +860,58 @@ onBeforeUnmount(() => {
     </div>
 
     <div
+      v-else-if="isYoutubeEmbed && youtubeErrorCode !== null"
+      class="flex h-full w-full items-center justify-center bg-default px-5 text-center text-default"
+    >
+      <div class="max-w-[22rem] space-y-3">
+        <span class="mx-auto flex size-10 items-center justify-center rounded-lg border border-default bg-elevated text-muted">
+          <UIcon name="i-lucide-video-off" class="size-5" />
+        </span>
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.youtube.blocked') }}</p>
+          <p class="text-xs leading-5 text-muted">{{ youtubeErrorText }}</p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-1.5">
+          <a
+            v-if="youtubeFallbackUrl"
+            class="web-embed-action-btn web-embed-action-btn--server"
+            :href="youtubeFallbackUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.web.youtube.openOnYoutube') }}</span>
+          </a>
+          <button
+            type="button"
+            class="web-embed-action-btn"
+            @click="retryYoutube"
+          >
+            <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.video.retry') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
       v-else-if="media.kind === 'iframe'"
       class="web-embed-viewport"
       :style="webZoomStyle"
     >
       <div class="web-embed-scaled">
         <iframe
-          :key="`${media.provider}:${media.url}`"
+          :key="`${media.provider}:${media.url}:${youtubeAttempt}`"
+          ref="embedFrameEl"
           class="web-embed-frame border-0"
-          :src="media.url"
+          :src="iframeSrc"
           :title="media.title"
           :allow="media.allow"
           :sandbox="media.sandbox"
           :allowfullscreen="!media.allow.includes('fullscreen')"
           loading="lazy"
           :referrerpolicy="media.referrerPolicy || 'strict-origin-when-cross-origin'"
+          @load="watchYoutubeFrame"
         />
       </div>
     </div>
@@ -493,86 +924,98 @@ onBeforeUnmount(() => {
         v-if="remoteUrl || serverHtml || !blockedWeb"
         class="web-embed-zoom-group"
       >
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-          title="Zoom out"
-          aria-label="Zoom out"
-          :disabled="webZoom <= WEB_ZOOM_MIN"
-          @click="changeWebZoom(-WEB_ZOOM_STEP)"
-        >
-          <UIcon name="i-lucide-zoom-out" class="size-3.5 shrink-0" />
-        </button>
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-zoom-reset"
-          title="Reset zoom"
-          aria-label="Reset zoom"
-          @click="resetWebZoom"
-        >
-          {{ webZoomLabel }}
-        </button>
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-          title="Zoom in"
-          aria-label="Zoom in"
-          :disabled="webZoom >= WEB_ZOOM_MAX"
-          @click="changeWebZoom(WEB_ZOOM_STEP)"
-        >
-          <UIcon name="i-lucide-zoom-in" class="size-3.5 shrink-0" />
-        </button>
+        <UTooltip :text="t('widget.zoomOut')">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+            :aria-label="t('widget.zoomOut')"
+            :disabled="webZoom <= WEB_ZOOM_MIN"
+            @click="changeWebZoom(-WEB_ZOOM_STEP)"
+          >
+            <UIcon name="i-lucide-zoom-out" class="size-3.5 shrink-0" />
+          </button>
+        </UTooltip>
+        <UTooltip :text="t('widget.resetZoom', { pct: Math.round(webZoom * 100) })">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-zoom-reset"
+            :aria-label="t('widget.resetZoom', { pct: Math.round(webZoom * 100) })"
+            @click="resetWebZoom"
+          >
+            {{ webZoomLabel }}
+          </button>
+        </UTooltip>
+        <UTooltip :text="t('widget.zoomIn')">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+            :aria-label="t('widget.zoomIn')"
+            :disabled="webZoom >= WEB_ZOOM_MAX"
+            @click="changeWebZoom(WEB_ZOOM_STEP)"
+          >
+            <UIcon name="i-lucide-zoom-in" class="size-3.5 shrink-0" />
+          </button>
+        </UTooltip>
       </div>
 
-      <button
+      <UTooltip
         v-if="remoteUrl"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-        :title="remoteViewportMode === 'desktop' ? 'Use widget-sized viewport' : 'Use desktop viewport'"
-        :aria-label="remoteViewportMode === 'desktop' ? 'Use widget-sized viewport' : 'Use desktop viewport'"
-        :disabled="remoteLoading"
-        @click="toggleRemoteViewportMode"
+        :text="remoteViewportMode === 'desktop' ? t('widget.web.widgetViewport') : t('widget.web.desktopViewport')"
       >
-        <UIcon :name="remoteViewportMode === 'desktop' ? 'i-lucide-monitor' : 'i-lucide-minimize-2'" class="size-3.5 shrink-0" />
-      </button>
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+          :aria-label="remoteViewportMode === 'desktop' ? t('widget.web.widgetViewport') : t('widget.web.desktopViewport')"
+          :disabled="remoteLoading"
+          @click="toggleRemoteViewportMode"
+        >
+          <UIcon :name="remoteViewportMode === 'desktop' ? 'i-lucide-monitor' : 'i-lucide-minimize-2'" class="size-3.5 shrink-0" />
+        </button>
+      </UTooltip>
 
-      <button
-        v-if="remoteUrl"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-        title="Reload remote browser"
-        aria-label="Reload remote browser"
-        :disabled="remoteLoading"
-        @click="useRemoteBrowser"
-      >
-        <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
-      </button>
+      <UTooltip v-if="remoteUrl" :text="t('widget.web.reloadRemote')">
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+          :aria-label="t('widget.web.reloadRemote')"
+          :disabled="remoteLoading"
+          @click="useRemoteBrowser"
+        >
+          <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+        </button>
+      </UTooltip>
 
-      <button
+      <UTooltip
         v-if="!serverHtml && !remoteUrl && !blockedWeb"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
-        :title="sponsorRequirement"
-        :disabled="serverLoading"
-        @click="useServerService"
+        :text="canServerPreview ? t('widget.web.serverServiceHint') : paidHint"
       >
-        <UIcon name="i-lucide-server-cog" class="size-3.5 shrink-0" />
-        <span>{{ serverLoading ? 'Loading...' : 'Server service' }}</span>
-      </button>
-      <button
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
+          :disabled="serverLoading"
+          @click="useServerService"
+        >
+          <UIcon
+            :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
+            class="size-3.5 shrink-0"
+          />
+          <span>{{ serverActionLabel }}</span>
+        </button>
+      </UTooltip>
+      <UTooltip
         v-if="!remoteUrl && (serverHtml || (!blockedWeb && serverError))"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
-        :title="hasBrowserbaseConnection ? sponsorRequirement : browserbaseRequirement"
-        :disabled="remoteLoading"
-        @click="useRemoteBrowser"
+        :text="canRemoteBrowser ? t('widget.web.remoteBrowserHint') : paidHint"
       >
-        <UIcon
-          :name="hasBrowserbaseConnection ? 'i-lucide-cloud-cog' : 'i-lucide-plug'"
-          class="size-3.5 shrink-0"
-        />
-        <span>{{ remoteActionLabel }}</span>
-      </button>
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
+          :disabled="remoteLoading"
+          @click="useRemoteBrowser"
+        >
+          <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
+          <span>{{ remoteActionLabel }}</span>
+        </button>
+      </UTooltip>
       <a
         class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral"
         :href="media.url"
@@ -580,21 +1023,44 @@ onBeforeUnmount(() => {
         rel="noopener noreferrer"
       >
         <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
-        <span>Open original</span>
+        <span>{{ t('widget.web.openOriginal') }}</span>
       </a>
     </div>
 
-    <video
-      v-if="media.kind === 'video'"
-      :key="`${media.provider}:${media.url}`"
-      class="h-full w-full bg-black"
-      :title="media.title"
-      controls
-      playsinline
-      preload="metadata"
-    >
-      <source :src="media.url" :type="media.contentType">
-    </video>
+    <div v-if="media.kind === 'video'" class="relative h-full w-full">
+      <video
+        ref="directVideoEl"
+        :key="`${media.provider}:${media.url}`"
+        class="h-full w-full bg-black"
+        :title="media.title"
+        controls
+        playsinline
+        preload="metadata"
+      >
+        <source v-if="!isDirectHls" :src="media.url" :type="media.contentType">
+      </video>
+      <div
+        v-if="videoLoading || videoError"
+        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 px-5 text-center text-white"
+      >
+        <template v-if="videoLoading">
+          <UIcon name="i-lucide-loader-2" class="size-5 animate-spin" />
+          <p class="text-xs leading-5 text-white/70">{{ videoUsingRelay ? t('widget.video.loadingViaRelay') : t('widget.video.loading') }}</p>
+        </template>
+        <template v-else>
+          <UIcon name="i-lucide-video-off" class="size-5 text-white/70" />
+          <p class="text-xs leading-5 text-white/70">{{ videoError }}</p>
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral pointer-events-auto"
+            @click="retryDirectVideo"
+          >
+            <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.video.retry') }}</span>
+          </button>
+        </template>
+      </div>
+    </div>
   </div>
 </template>
 

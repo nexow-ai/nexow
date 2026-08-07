@@ -2,6 +2,12 @@
   "common": {
     "close": "Close",
     "cancel": "Cancel",
-    "reportBug": "Report a bug"
+    "reportBug": "Report a bug",
+    "share": "Share",
+    "publish": "Publish",
+    "save": "Save",
+    "back": "Back",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied"
   }
 }

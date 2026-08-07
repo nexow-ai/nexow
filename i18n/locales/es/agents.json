@@ -89,6 +89,7 @@
       "refused": "El sistema de seguridad del modelo rechazó esta petición. Prueba a reformularla.",
       "error": "La ejecución falló: {msg}",
       "needAuthInline": "Inicia sesión para ejecutar agentes con créditos de la plataforma, o añade tu propia clave de Anthropic en Ajustes → General.",
+      "aiUnavailableInline": "El servicio de IA no está disponible temporalmente — esto es cosa nuestra, no de tus créditos (no se te ha cobrado). Inténtalo de nuevo en un momento, o cambia a tu propia clave de Anthropic en Ajustes → General.",
       "stepSearch": "web.search",
       "stepResults": "{n} resultados"
     },
@@ -171,6 +172,11 @@
       "empty": "Nada guardado aún: el agente escribe aquí con memory_write.",
       "clear": "Borrar",
       "save": "Guardar"
+    },
+    "share": {
+      "tooltip": "Publica este agente en el marketplace — gratis o con precio en USDC",
+      "summary": "{harnesses} de {total} arneses · {tools} familias de herramientas",
+      "nothing": "Dale instrucciones a este agente o activa un arnés antes de publicarlo"
     }
   }
 }

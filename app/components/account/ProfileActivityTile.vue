@@ -11,7 +11,13 @@ import {
   type InteractionPost
 } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
+import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
+import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
+import { notify } from '~/utils/notify'
+import type { Database } from '~/types/database.types'
 import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const props = withDefaults(defineProps<{
   item: ProfileActivityItem
@@ -34,6 +40,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ delete: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
 const showComments = ref(false)
@@ -69,6 +76,48 @@ const authorPath = computed(() =>
 const cover = computed<ProfileFeedMedia | null>(() => props.item.media[0] ?? null)
 const extraMedia = computed(() => Math.max(0, props.item.media.length - 1))
 const isWidget = computed(() => props.item.post_kind === 'widget')
+// Shared-widget posts carry their (sanitized) artifact: headline tiles render a
+// live preview, quoted tiles open one in a popup. Null when the artifact is
+// missing or unparsable — the plain "Widget" chip stays as the fallback.
+const widgetArtifact = computed(() => isWidget.value ? parseWidgetArtifact(props.item.post_artifact) : null)
+// Link posts: the same preview snapshot PostCard renders, tile-sized here.
+const linkArtifact = computed(() =>
+  props.item.post_kind === 'link' ? parsePostLinkArtifact(props.item.post_artifact) : null
+)
+const widgetModalOpen = ref(false)
+// Click-to-zoom on the media cover (mirrors PostCard's lightbox).
+const lightboxIndex = ref<number | null>(null)
+// Clicking a quoted post opens the full interactive card (likes, reactions,
+// comments) in a popup without leaving the tile mosaic.
+const postModalId = ref<string | null>(null)
+
+// Owner audience control on own post tiles (the You tab is the owner's home
+// feed); read-only viewers just see the tier icon on restricted posts.
+const supabase = useSupabaseClient<Database>()
+const postVisibility = computed(() => asPostVisibility(props.item.post_visibility))
+const canEditVisibility = computed(() => props.removable && props.item.activity_type === 'post')
+
+const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
+  label: t(`community.visibility.${tier}`),
+  icon: POST_VISIBILITY_ICONS[tier],
+  type: 'checkbox' as const,
+  checked: postVisibility.value === tier,
+  onSelect: () => { void changeVisibility(tier) }
+})))
+
+async function changeVisibility(tier: PostVisibility) {
+  if (tier === postVisibility.value) return
+  const { error } = await supabase
+    .from('profile_posts')
+    .update({ visibility: tier })
+    .eq('id', props.item.post_id)
+  if (error) {
+    notify({ level: 'error', title: t('community.visibility.changeFailed') })
+    return
+  }
+  props.item.post_visibility = tier
+  notify({ level: 'success', title: t('community.visibility.changed', { tier: t(`community.visibility.${tier}`) }) })
+}
 
 const typeMeta = computed(() => {
   switch (props.item.activity_type) {
@@ -103,20 +152,6 @@ const showPostQuote = computed(() =>
   props.item.activity_type === 'comment'
   || (props.item.activity_type === 'like' && !props.item.is_own_post)
 )
-
-function relativeTime(value: string): string {
-  const then = Date.parse(value)
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return t('community.time.now')
-  const mins = Math.floor(secs / 60)
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 7) return `${days}d`
-  return new Date(then).toLocaleDateString()
-}
 
 </script>
 
@@ -157,7 +192,27 @@ function relativeTime(value: string): string {
           <template v-else>{{ actionText }}</template>
         </span>
         <span class="shrink-0">· {{ relativeTime(item.activity_at) }}</span>
+        <UTooltip
+          v-if="postVisibility !== 'public' && item.activity_type === 'post'"
+          :text="$t(`community.visibility.${postVisibility}`)"
+        >
+          <UIcon
+            :name="POST_VISIBILITY_ICONS[postVisibility]"
+            class="size-3 shrink-0"
+          />
+        </UTooltip>
       </div>
+      <UDropdownMenu v-if="canEditVisibility" :items="visibilityItems" :content="{ align: 'end' }">
+        <UButton
+          :icon="POST_VISIBILITY_ICONS[postVisibility]"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          square
+          class="shrink-0 opacity-60 transition-opacity hover:opacity-100"
+          :aria-label="t('community.visibility.menuLabel')"
+        />
+      </UDropdownMenu>
       <UButton
         v-if="removable && item.activity_type === 'post'"
         icon="i-lucide-trash-2"
@@ -176,7 +231,7 @@ function relativeTime(value: string): string {
       v-if="item.activity_type === 'comment' && item.comment_body"
       class="whitespace-pre-wrap px-3 pt-2 text-sm leading-6 text-default"
     >
-      {{ item.comment_body }}
+      <CommunityRichText :body="item.comment_body" />
     </p>
 
     <!-- Headline post body (post tiles + own-post likes) -->
@@ -185,7 +240,7 @@ function relativeTime(value: string): string {
       class="whitespace-pre-wrap px-3 pt-2 text-sm leading-6 text-default"
       :class="{ 'line-clamp-6': item.activity_type !== 'post' }"
     >
-      {{ item.post_body }}
+      <CommunityRichText :body="item.post_body" />
     </p>
 
     <!-- Quoted target post (comment tiles + others' likes) -->
@@ -202,34 +257,126 @@ function relativeTime(value: string): string {
         <span v-else class="min-w-0 truncate font-medium text-muted">{{ authorName }}</span>
         <span class="shrink-0">{{ authorCountryEmoji }}</span>
       </div>
-      <p v-if="item.post_body" class="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-muted">{{ item.post_body }}</p>
-      <p v-else-if="isWidget" class="flex items-center gap-1 text-xs text-muted">
+      <UTooltip v-if="item.post_body" :text="t('community.you.inbox.openPost')">
+        <p
+          class="line-clamp-3 cursor-pointer whitespace-pre-wrap text-xs leading-5 text-muted transition-colors hover:text-default"
+          role="button"
+          @click="postModalId = item.post_id"
+        ><CommunityRichText :body="item.post_body" /></p>
+      </UTooltip>
+      <!-- Quoted link post: one compact row to the original (links out; the
+           body click above still opens the post popup). -->
+      <a
+        v-if="linkArtifact"
+        :href="linkArtifact.url"
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        class="mt-1.5 flex items-center gap-1.5 rounded-md border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2 py-1.5 transition-colors hover:bg-elevated/70"
+        @click.stop
+      >
+        <CommunityLinkProviderLogo
+          :provider="linkArtifact.provider"
+          :icon-url="linkArtifact.iconUrl"
+          size="xs"
+          class="text-dimmed"
+        />
+        <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-highlighted">
+          {{ linkArtifact.title || linkArtifact.url }}
+        </span>
+        <span class="shrink-0 text-[10px] text-dimmed">{{ linkArtifact.siteName || linkArtifactDomain(linkArtifact) }}</span>
+      </a>
+      <!-- Quoted widget post: the widget itself, running. A title chip said
+           nothing about what was shared — the whole point of a widget is what
+           it renders, so the sandbox goes here too, just smaller. -->
+      <div
+        v-if="widgetArtifact"
+        class="overflow-hidden rounded-md border border-[color-mix(in_oklch,gray_40%,transparent)]"
+        :class="{ 'mt-1.5': item.post_body }"
+      >
+        <div class="flex items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2 py-1">
+          <UIcon name="i-lucide-box" class="size-3 shrink-0 text-primary" />
+          <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
+          <UTooltip :text="t('account.profile.community.viewWidget')">
+            <UButton
+              icon="i-lucide-maximize-2"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              :aria-label="t('account.profile.community.viewWidget')"
+              @click="widgetModalOpen = true"
+            />
+          </UTooltip>
+        </div>
+        <CommunityWidgetPreview
+          :post-id="`quote:${item.activity_id}`"
+          :artifact="widgetArtifact"
+          class="h-[160px]"
+          compact
+        />
+      </div>
+      <p v-else-if="isWidget && !item.post_body" class="flex items-center gap-1 text-xs text-muted">
         <UIcon name="i-lucide-box" class="size-3.5 text-primary" />{{ $t('account.profile.community.widget') }}
       </p>
     </div>
 
-    <!-- Media cover -->
+    <!-- Media cover. Click-to-zoom like PostCard: the cover crops (object-cover),
+         the lightbox shows the media whole (and pages through the rest). -->
     <div v-if="cover" class="relative mt-2.5">
-      <img
-        v-if="cover.media_type === 'image'"
-        :src="cover.url"
-        :alt="`${ownerName} media`"
-        class="max-h-72 w-full object-cover"
-        loading="lazy"
+      <button
+        type="button"
+        class="block w-full cursor-zoom-in"
+        :aria-label="t('community.mediaViewer.open')"
+        @click.stop="lightboxIndex = 0"
       >
-      <div v-else class="relative">
-        <video :src="cover.url" class="max-h-72 w-full bg-black object-cover" preload="metadata" muted playsinline />
-        <span class="absolute inset-0 flex items-center justify-center">
-          <UIcon name="i-lucide-play" class="size-8 text-white/90 drop-shadow" />
+        <img
+          v-if="cover.media_type === 'image'"
+          :src="cover.url"
+          :alt="`${ownerName} media`"
+          class="max-h-72 w-full object-cover"
+          loading="lazy"
+        >
+        <span v-else class="relative block">
+          <video :src="cover.url" class="max-h-72 w-full bg-black object-cover" preload="metadata" muted playsinline />
+          <span class="absolute inset-0 flex items-center justify-center">
+            <UIcon name="i-lucide-play" class="size-8 text-white/90 drop-shadow" />
+          </span>
         </span>
-      </div>
+      </button>
       <span
         v-if="extraMedia"
-        class="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white"
+        class="pointer-events-none absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white"
       >+{{ extraMedia }}</span>
     </div>
 
-    <!-- Widget chip for headline widget posts with no media -->
+    <!-- Live preview for headline widget posts with no media, expandable into
+         a popup; falls back to the plain chip when the artifact won't parse. -->
+    <div
+      v-else-if="widgetArtifact && !showPostQuote"
+      class="mx-3 mt-2.5 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
+    >
+      <div class="flex items-center gap-1.5 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-1.5">
+        <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-primary" />
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
+        <UTooltip :text="t('account.profile.community.viewWidget')">
+          <UButton
+            icon="i-lucide-maximize-2"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            square
+            :aria-label="t('account.profile.community.viewWidget')"
+            @click="widgetModalOpen = true"
+          />
+        </UTooltip>
+      </div>
+      <CommunityWidgetPreview
+        :post-id="item.post_id"
+        :artifact="widgetArtifact"
+        class="h-[220px]"
+        compact
+      />
+    </div>
     <div
       v-else-if="isWidget && !showPostQuote"
       class="mx-3 mt-2.5 flex items-center gap-1.5 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2 text-xs text-muted"
@@ -237,6 +384,14 @@ function relativeTime(value: string): string {
       <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
       <span class="truncate">{{ $t('account.profile.community.widget') }}</span>
     </div>
+
+    <!-- Headline link post: the same card PostCard draws — source logo, and the
+         video plays right here on this tile too. -->
+    <CommunityPostLinkCard
+      v-else-if="linkArtifact && !showPostQuote"
+      :artifact="linkArtifact"
+      class="mx-3 mt-2.5"
+    />
 
     <!-- Interaction counts -->
     <div class="flex flex-wrap items-center gap-1 px-3 pb-3 pt-2 text-[11px] text-dimmed">
@@ -262,5 +417,31 @@ function relativeTime(value: string): string {
     </div>
 
     <CommunityComments v-if="showInteractions && showComments" :post-id="item.post_id" class="border-t border-[color-mix(in_oklch,gray_40%,transparent)] px-3 pb-3" />
+
+    <!-- Widget popup: the same live sandboxed preview, at a comfortable size. -->
+    <UiModal
+      v-model:open="widgetModalOpen"
+      :title="widgetArtifact?.title || t('account.profile.community.widget')"
+      :ui="{ body: 'p-0 sm:p-0' }"
+    >
+      <template #body>
+        <CommunityWidgetPreview
+          v-if="widgetArtifact"
+          :post-id="item.post_id"
+          :artifact="widgetArtifact"
+          class="h-[min(480px,64vh)]"
+        />
+      </template>
+    </UiModal>
+
+    <CommunityPostModal v-model:post-id="postModalId" />
+
+    <CommunityMediaLightbox
+      v-if="lightboxIndex !== null"
+      :media="item.media"
+      :model-value="lightboxIndex"
+      @update:model-value="lightboxIndex = $event"
+      @close="lightboxIndex = null"
+    />
   </article>
 </template>

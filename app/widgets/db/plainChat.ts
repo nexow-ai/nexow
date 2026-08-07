@@ -15,7 +15,7 @@
 // two drivers agree, which is the whole point of the dual-backend seam.
 //
 // Type-only imports from ./index.ts are erased at build time, so there is no cycle.
-import type { WidgetChatAction, WidgetChatMessage } from './index'
+import type { WidgetChatAction, WidgetChatAttachment, WidgetChatAuthor, WidgetChatMessage } from './index'
 import type { TokenUsage } from '~/codegen/usage'
 
 function finiteNumber(value: unknown): number | undefined {
@@ -43,7 +43,7 @@ function plainUsage(value: unknown): TokenUsage | undefined {
 function plainChatAction(value: unknown): WidgetChatAction | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Partial<WidgetChatAction>
-  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
+  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'probe' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
   const action: WidgetChatAction = { kind: raw.kind }
   if (typeof raw.detail === 'string') action.detail = raw.detail
   if (typeof raw.done === 'boolean') action.done = raw.done
@@ -62,6 +62,43 @@ function plainChatAction(value: unknown): WidgetChatAction | null {
   return action
 }
 
+/**
+ * Attachment METADATA (never bytes). WidgetChatAttachment's own docstring says the
+ * metadata is persisted "so the transcript stays honest about what the model was
+ * shown" — but this whitelist never listed it, so the chips vanished on reload and the
+ * transcript quietly forgot that a screenshot had been part of the ask.
+ *
+ * The bytes remain deliberately absent: they ride the one request that sends them and
+ * are never written into the record (a base64 screenshot would bloat every replication
+ * of that widget forever).
+ */
+function plainChatAttachment(value: unknown): WidgetChatAttachment | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Partial<WidgetChatAttachment>
+  if (typeof raw.id !== 'string' || typeof raw.name !== 'string') return null
+  if (raw.kind !== 'image' && raw.kind !== 'pdf' && raw.kind !== 'text') return null
+  const attachment: WidgetChatAttachment = {
+    id: raw.id,
+    kind: raw.kind,
+    name: raw.name,
+    mediaType: typeof raw.mediaType === 'string' ? raw.mediaType : ''
+  }
+  const size = finiteNumber(raw.size)
+  if (size !== undefined) attachment.size = size
+  return attachment
+}
+
+/** The author stamp, dropped entirely when it names nobody. */
+function plainChatAuthor(value: unknown): WidgetChatAuthor | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as Partial<WidgetChatAuthor>
+  const author: WidgetChatAuthor = {}
+  if (typeof raw.id === 'string' && raw.id) author.id = raw.id
+  if (typeof raw.username === 'string' && raw.username) author.username = raw.username
+  if (typeof raw.avatarUrl === 'string' && raw.avatarUrl) author.avatarUrl = raw.avatarUrl
+  return author.id || author.username ? author : undefined
+}
+
 function plainChatMessage(value: unknown): WidgetChatMessage | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Partial<WidgetChatMessage>
@@ -75,8 +112,25 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
     content: raw.content
   }
 
+  // Durable: a thread that is ordered but undated cannot say when the widget was built.
+  const at = finiteNumber(raw.at)
+  if (at !== undefined) message.at = at
+  // Durable: a published/remixed thread has to keep naming everyone who spoke in it.
+  const author = plainChatAuthor(raw.author)
+  if (author) message.author = author
+  if (Array.isArray(raw.attachments)) {
+    const attachments = raw.attachments
+      .map(plainChatAttachment)
+      .filter((a): a is WidgetChatAttachment => !!a)
+    if (attachments.length) message.attachments = attachments
+  }
+
   const options = plainStrings(raw.options)
   if (options) message.options = options
+  // Durable: the picked answer stays checked in the transcript after reload.
+  if (typeof raw.selectedOption === 'string' && raw.selectedOption) {
+    message.selectedOption = raw.selectedOption
+  }
   // Durable: the user needs to see what was wrong after a reload, and the next turn is told.
   const issues = plainStrings(raw.issues)
   if (issues) message.issues = issues
@@ -101,6 +155,16 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   if (raw.retryable === true) message.retryable = true
   if (typeof raw.authRequired === 'boolean') message.authRequired = raw.authRequired
   if (typeof raw.aiUnavailable === 'boolean') message.aiUnavailable = raw.aiUnavailable
+  // Durable for the same reason as `retryable`: it is what makes the blank-turn card
+  // say WHY it is blank after a reload, instead of decaying to an empty red bubble.
+  if (typeof raw.emptyReply === 'boolean') message.emptyReply = raw.emptyReply
+  // Durable too: a reply the user stopped is KEPT, and after a reload the transcript
+  // still has to say why it ends mid-sentence — otherwise a half-written answer reads
+  // as the model's finished thought.
+  if (raw.stopped === true) message.stopped = true
+  // Durable: after a reload the transcript must still show which turns the APP sent
+  // (auto-repair) rather than presenting them as something the user typed.
+  if (raw.auto === true) message.auto = true
   const usage = plainUsage(raw.usage)
   if (usage) message.usage = usage
   const durationMs = finiteNumber(raw.durationMs)
@@ -111,4 +175,48 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
 
 export function plainWidgetChat(chat: WidgetChatMessage[]): WidgetChatMessage[] {
   return chat.map(plainChatMessage).filter((message): message is WidgetChatMessage => !!message)
+}
+
+/**
+ * Union two copies of the SAME thread without losing a turn from either.
+ *
+ * Needed wherever a stored conversation meets a live one and the answer must not be
+ * "whichever we looked at last". The archive path is the case that bit: closing a widget
+ * archives it into the library, and if an entry with identical active code already existed
+ * (one is written after every single build), the dedupe returned that entry and the closing
+ * widget's thread was dropped — then its record, the only other copy, was deleted. The
+ * conversation was destroyed by the ordinary act of closing a widget.
+ *
+ * Order comes from `base` (the older, already-stored copy), with turns only `incoming` has
+ * appended after — which is exactly right when incoming is the same thread grown longer, and
+ * lossless when it is merely different. CONTENT comes from `incoming` for ids in both: it is
+ * the fresher copy, so a turn that has since settled (options answered, version linked,
+ * issues recorded) lands in its settled form.
+ */
+export function mergeChatThreads(
+  base: WidgetChatMessage[] | undefined,
+  incoming: WidgetChatMessage[] | undefined,
+  cap = Number.POSITIVE_INFINITY
+): WidgetChatMessage[] {
+  const a = plainWidgetChat(base ?? [])
+  const b = plainWidgetChat(incoming ?? [])
+  if (!a.length) return cap < b.length ? b.slice(b.length - cap) : b
+  if (!b.length) return cap < a.length ? a.slice(a.length - cap) : a
+
+  const fresher = new Map(b.map((m) => [m.id, m]))
+  const seen = new Set<string>()
+  const out: WidgetChatMessage[] = []
+  for (const m of a) {
+    if (seen.has(m.id)) continue
+    seen.add(m.id)
+    out.push(fresher.get(m.id) ?? m)
+  }
+  for (const m of b) {
+    if (seen.has(m.id)) continue
+    seen.add(m.id)
+    out.push(m)
+  }
+  // Over the cap it is the OLDEST that go — the recent past is the part that explains
+  // the code someone is looking at.
+  return out.length > cap ? out.slice(out.length - cap) : out
 }

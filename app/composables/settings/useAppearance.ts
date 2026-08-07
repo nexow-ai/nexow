@@ -22,14 +22,20 @@ import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } fr
 import { rampFromHex, rampFromGradient, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
 import { profilePageThemeOverride, resolveProfileThemePrefs, profileSurfacePrefs } from '~/utils/profile/theme'
 import { MAX_THEMES, type UserTheme } from '~/themes/contract'
+import { premiumTier, meetsTier, type AppearanceTier } from '~/billing/entitlements'
 import {
   THEME_COLOR_DOMAINS, COLOR_DOMAIN_KEYS, domainFieldKeys, emptyDomain,
   type ColorDomainKey, type ThemeDomainField
 } from '~/themes/domains'
 import {
+  FEATURE_TIER, CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, LOGO_TIER, ELEVATION_TIER,
+  WIDGET_SURFACE_TIER, WIDGET_HOVER_TIER, PANEL_GLASS_TIER, AURORA_MOTION_TIER
+} from '~/themes/tiers'
+import {
   listStoredThemes, putStoredTheme, removeStoredTheme,
   migrateLegacyArray, migrateFromIndexedDb
 } from '~/themes/themeStore'
+import { syncBrowserThemeColor } from '~/composables/settings/useBrowserThemeColor'
 
 export const PALETTES = [
   'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal',
@@ -63,9 +69,12 @@ export type WidgetRadiusKey = keyof typeof WIDGET_RADII
 
 // Minimum widget width, in pixels: on a screen too narrow to keep every widget
 // this wide, the free canvas reflows into a wrapping flex layout (see
-// computeFlowLayout). `off` (0) disables the reflow entirely — widgets just scale
-// down as before. `md` (240) is a readable default that still fits two columns on
-// most tablets. Consumed in JS by the canvas layout, not as a CSS variable.
+// computeFlowLayout). `off` (0) disables the WIDTH-driven reflow — widgets just
+// scale down as before — but not the device-driven one: a phone always wraps,
+// because a desktop-authored screen projected onto a handset as a free canvas is
+// a grid of unreadable slivers no setting can rescue (see DashboardCanvas).
+// `md` (240) is a readable default that still fits two columns on most tablets.
+// Consumed in JS by the canvas layout, not as a CSS variable.
 export const MIN_WIDGET_WIDTHS = {
   off: 0, sm: 180, md: 240, lg: 320
 } as const
@@ -155,13 +164,206 @@ export const DENSITIES = {
 export type DensityKey = keyof typeof DENSITIES
 
 // Header brand: the full wordmark (logo-black/white.png), the square icon
-// (favicon.png), or no logo at all.
-export const LOGOS = { full: 'Full', short: 'Icon', none: 'None' } as const
+// (favicon.png), your account avatar (doubles as the account switcher), or nothing.
+export const LOGOS = { full: 'Full', short: 'Icon', account: 'Account', none: 'None' } as const
 export type LogoMode = keyof typeof LOGOS
 
-// Boot splash progress indicator: circular ring around the favicon, or a bar below it.
-export const SPLASH_LOADERS = { rounded: 'rounded', horizontal: 'horizontal' } as const
+// Boot splash progress indicator. `rounded` (ring around the mark), `horizontal`
+// (bar below it) and `bars` (three bouncing columns) are the free set; the
+// animated rest are tiered in ~/themes/tiers (SPLASH_LOADER_TIER).
+export const SPLASH_LOADERS = {
+  rounded: 'rounded', horizontal: 'horizontal', bars: 'bars',
+  pulse: 'pulse', orbit: 'orbit', shimmer: 'shimmer',
+  ripple: 'ripple', comet: 'comet'
+} as const
 export type SplashLoaderKey = keyof typeof SPLASH_LOADERS
+
+// The dashboard canvas backdrop pattern. Every pattern paints from the Canvas
+// domain's `grid` color at `canvasPatternScale`; `dots` is the historical look.
+// `noise` and `aurora` are drawn by the canvas backdrop layer rather than the
+// element background (they need a mask / their own animated boxes).
+export const CANVAS_PATTERNS = {
+  dots: 'dots', grid: 'grid', lines: 'lines', crosshatch: 'crosshatch',
+  iso: 'iso', rings: 'rings', diamonds: 'diamonds', topo: 'topo', circuit: 'circuit',
+  noise: 'noise', none: 'none'
+} as const
+export type CanvasPatternKey = keyof typeof CANVAS_PATTERNS
+
+/** Pattern cell size in px — an enum (not a free slider) so it sanitizes and
+ *  resets like every other structural pref. `md` (22px) is the historical grid. */
+export const CANVAS_PATTERN_SCALES = { sm: 14, md: 22, lg: 34, xl: 48 } as const
+export type CanvasPatternScaleKey = keyof typeof CANVAS_PATTERN_SCALES
+
+/** Vignette: a soft darkening at the canvas edges that pushes the widgets
+ *  forward. Painted by the canvas backdrop layer; 0 renders no element at all. */
+export const CANVAS_VIGNETTES = { off: 0, soft: 0.2, medium: 0.36, strong: 0.58 } as const
+export type CanvasVignetteKey = keyof typeof CANVAS_VIGNETTES
+
+/** How hard the aurora blows. `strength` scales the blobs' tint, `pace` scales
+ *  their drift duration (higher = slower), `blur` their softness. `balanced` is
+ *  the aurora exactly as it has always looked, so it stays free. */
+export const AURORA_MOTIONS = {
+  calm: { strength: 0.55, pace: 1.7, blur: 90 },
+  balanced: { strength: 1, pace: 1, blur: 72 },
+  vivid: { strength: 1.5, pace: 0.66, blur: 60 },
+  storm: { strength: 2, pace: 0.4, blur: 48 }
+} as const
+export type AuroraMotionKey = keyof typeof AURORA_MOTIONS
+
+/** Letter spacing across the whole UI. Small numbers on purpose — typography
+ *  this dense turns unreadable fast, and the canvas geometry is measured in px. */
+export const LETTER_SPACINGS = {
+  tight: '-0.012em', normal: '0em', wide: '0.018em', wider: '0.035em'
+} as const
+export type LetterSpacingKey = keyof typeof LETTER_SPACINGS
+
+/** Shadow depth multiplier for every floating surface (widgets, panels, modals,
+ *  toasts, the dock). `raised` (×1) is the shipped depth, so it's the free one. */
+export const ELEVATIONS = { flat: 0, soft: 0.55, raised: 1, dramatic: 1.75 } as const
+export type ElevationKey = keyof typeof ELEVATIONS
+
+/** Glass strength for modals / toasts / the dock: how far the backdrop blurs and
+ *  how much surface tint sits under it (less blur needs more tint to stay
+ *  readable). `medium` is the shipped look. */
+export const GLASS_LEVELS = {
+  off: { blur: 0, tint: 97 },
+  light: { blur: 16, tint: 80 },
+  medium: { blur: 48, tint: 58 },
+  heavy: { blur: 84, tint: 40 }
+} as const
+export type GlassLevelKey = keyof typeof GLASS_LEVELS
+
+/** Frosted side panels: blur radius + how translucent the panel surface goes.
+ *  `off` leaves the panels fully opaque (the shipped look). */
+export const PANEL_GLASS = {
+  off: { blur: 0, tint: 100 },
+  soft: { blur: 14, tint: 86 },
+  medium: { blur: 28, tint: 72 },
+  heavy: { blur: 48, tint: 56 }
+} as const
+export type PanelGlassKey = keyof typeof PANEL_GLASS
+
+/** The widget box shell. `default` is the shipped translucent-elevated look;
+ *  the rest re-paint `.widget-shell` from the apply layer. */
+export const WIDGET_SURFACES = {
+  default: 'default', solid: 'solid', glass: 'glass', outline: 'outline'
+} as const
+export type WidgetSurfaceKey = keyof typeof WIDGET_SURFACES
+
+/** What a widget box does under the pointer. `default` keeps the shipped
+ *  shadow-only hover. */
+export const WIDGET_HOVERS = {
+  default: 'default', none: 'none', lift: 'lift', glow: 'glow'
+} as const
+export type WidgetHoverKey = keyof typeof WIDGET_HOVERS
+
+// ---- premium (Supporter / Sponsor) appearance ------------------------------
+// The values below are only APPLIED at or above their tier. They are still saved,
+// exported and published verbatim — a lapsed subscription must not silently rewrite
+// someone's themes, and re-subscribing has to bring the look straight back. The
+// downgrade happens in `gatePremiumPrefs`, at the single point where prefs become
+// pixels, so installed marketplace themes and imported bundles are covered too.
+//
+// WHICH tier each control needs is declared once in ~/themes/tiers; this module
+// only knows how to fold an out-of-reach value back to something free.
+
+/** Canvas patterns beyond the default dot grid (any paid tier). */
+export const PREMIUM_CANVAS_PATTERNS: readonly CanvasPatternKey[] =
+  (Object.keys(CANVAS_PATTERNS) as CanvasPatternKey[]).filter(k => CANVAS_PATTERN_TIER[k] !== 'free')
+/** Animated boot loaders; the static ring, bar and columns stay free. */
+export const PREMIUM_SPLASH_LOADERS: readonly SplashLoaderKey[] =
+  (Object.keys(SPLASH_LOADERS) as SplashLoaderKey[]).filter(k => SPLASH_LOADER_TIER[k] !== 'free')
+/** Brand-slot modes beyond the built-in Nexow mark / wordmark. */
+export const PREMIUM_LOGOS: readonly LogoMode[] =
+  (Object.keys(LOGOS) as LogoMode[]).filter(k => LOGO_TIER[k] !== 'free')
+
+export function isPremiumCanvasPattern(v: CanvasPatternKey): boolean { return CANVAS_PATTERN_TIER[v] !== 'free' }
+export function isPremiumSplashLoader(v: SplashLoaderKey): boolean { return SPLASH_LOADER_TIER[v] !== 'free' }
+export function isPremiumLogo(v: LogoMode): boolean { return LOGO_TIER[v] !== 'free' }
+
+/** The tier `p` needs to render exactly as authored — 'free' when nothing in it
+ *  is gated. Drives the "this theme needs Supporter" hint on a locked theme. */
+export function requiredTier(p: AppearancePrefs): AppearanceTier {
+  let need: AppearanceTier = 'free'
+  const raise = (t: AppearanceTier) => { if (!meetsTier(need, t)) need = t }
+  raise(CANVAS_PATTERN_TIER[p.canvasPattern])
+  raise(SPLASH_LOADER_TIER[p.splashLoader])
+  raise(LOGO_TIER[p.logo])
+  raise(ELEVATION_TIER[p.elevation])
+  raise(WIDGET_SURFACE_TIER[p.widgetSurface])
+  raise(WIDGET_HOVER_TIER[p.widgetHover])
+  raise(PANEL_GLASS_TIER[p.panelGlass])
+  if (p.canvasAurora) {
+    raise(FEATURE_TIER.canvasAurora)
+    raise(AURORA_MOTION_TIER[p.auroraMotion])
+  }
+  if (p.panelGlow) raise(FEATURE_TIER.panelGlow)
+  if (p.profileGlow) raise(FEATURE_TIER.profileGlow)
+  for (const k of ['light', 'dark'] as const) {
+    const a = p.themes[k].accent
+    if (a.type === 'gradient') raise(FEATURE_TIER.gradientAccent)
+    if (a.type === 'customGradient') raise(FEATURE_TIER.customGradient)
+  }
+  return need
+}
+
+/** Whether `p` asks for anything the free tier doesn't render. */
+export function usesPremiumAppearance(p: AppearancePrefs): boolean {
+  return requiredTier(p) !== 'free'
+}
+
+/** An accent an out-of-tier account can still render. A gradient folds to a flat
+ *  custom hex of its FIRST STOP rather than to the default palette: the colour
+ *  someone picked is the part of the choice we can still honour. */
+function gateAccent(a: Accent, tier: AppearanceTier): Accent {
+  if (a.type === 'gradient' && !meetsTier(tier, FEATURE_TIER.gradientAccent)) {
+    return { type: 'custom', hex: GRADIENT_ACCENT_DEFS[a.name].from }
+  }
+  if (a.type === 'customGradient' && !meetsTier(tier, FEATURE_TIER.customGradient)) {
+    // A Supporter keeps the gradient, just from the built-in set's machinery:
+    // their tier bought gradients, only the BUILDER is Sponsor. Below that it
+    // flattens like any other gradient.
+    return meetsTier(tier, FEATURE_TIER.gradientAccent)
+      ? a
+      : { type: 'custom', hex: a.from }
+  }
+  return a
+}
+
+/** Fold one enum value back to `fallback` when `tier` can't reach it. */
+function gateEnum<K extends string>(
+  value: K, tiers: Record<K, AppearanceTier>, tier: AppearanceTier, fallback: K
+): K {
+  return meetsTier(tier, tiers[value]) ? value : fallback
+}
+
+/** The prefs as they should actually be RENDERED. Accounts at or above every
+ *  tier `p` asks for get it unchanged (identity, no clone); everyone else gets
+ *  the out-of-reach fields folded back. Never persisted — see the note above. */
+export function gatePremiumPrefs(p: AppearancePrefs, tier: AppearanceTier): AppearancePrefs {
+  if (meetsTier(tier, requiredTier(p))) return p
+  const d = defaultAppearance()
+  const themes = { light: p.themes.light, dark: p.themes.dark }
+  for (const k of ['light', 'dark'] as const) {
+    const accent = gateAccent(themes[k].accent, tier)
+    if (accent !== themes[k].accent) themes[k] = { ...themes[k], accent }
+  }
+  return {
+    ...p,
+    themes,
+    canvasPattern: gateEnum(p.canvasPattern, CANVAS_PATTERN_TIER, tier, d.canvasPattern),
+    canvasAurora: p.canvasAurora && meetsTier(tier, FEATURE_TIER.canvasAurora),
+    auroraMotion: gateEnum(p.auroraMotion, AURORA_MOTION_TIER, tier, d.auroraMotion),
+    splashLoader: gateEnum(p.splashLoader, SPLASH_LOADER_TIER, tier, d.splashLoader),
+    logo: gateEnum(p.logo, LOGO_TIER, tier, d.logo),
+    elevation: gateEnum(p.elevation, ELEVATION_TIER, tier, d.elevation),
+    widgetSurface: gateEnum(p.widgetSurface, WIDGET_SURFACE_TIER, tier, d.widgetSurface),
+    widgetHover: gateEnum(p.widgetHover, WIDGET_HOVER_TIER, tier, d.widgetHover),
+    panelGlass: gateEnum(p.panelGlass, PANEL_GLASS_TIER, tier, d.panelGlass),
+    panelGlow: p.panelGlow && meetsTier(tier, FEATURE_TIER.panelGlow),
+    profileGlow: p.profileGlow && meetsTier(tier, FEATURE_TIER.profileGlow)
+  }
+}
 
 /** Nullable overrides for the boot splash in each mode; null falls back to the
  *  built-in black-on-white / white-on-zinc defaults. */
@@ -208,6 +410,9 @@ export function resolveBootSplashColors(
     if (accent.type === 'gradient' && GRADIENT_ACCENT_DEFS[accent.name]) {
       return { fill: GRADIENT_ACCENT_DEFS[accent.name].from, bg }
     }
+    if (accent.type === 'customGradient' && isHex(accent.from)) {
+      return { fill: accent.from.trim(), bg }
+    }
   }
 
   return { fill: fallback.fill, bg }
@@ -241,25 +446,51 @@ export type Accent =
   | { type: 'palette', name: Palette }
   | { type: 'custom', hex: string }
   | { type: 'gradient', name: GradientAccent }
+  /** A gradient the user built themselves (Sponsor). Same shape as a
+   *  GradientAccentDef, inlined into the theme so it travels with an export. */
+  | { type: 'customGradient', from: string, to: string, mid: string | null, angle: number }
+
+/** The gradient definition behind any gradient-flavoured accent. */
+export function accentGradientDef(accent: Accent): GradientAccentDef | null {
+  if (accent.type === 'gradient') return GRADIENT_ACCENT_DEFS[accent.name]
+  if (accent.type === 'customGradient') {
+    return { from: accent.from, to: accent.to, mid: accent.mid ?? undefined, angle: accent.angle }
+  }
+  return null
+}
 
 /** Representative hex for swatches / boot splash (first gradient stop). */
 export function resolveAccentHex(accent: Accent): string {
   if (accent.type === 'palette') return PALETTE_HEX[accent.name]
   if (accent.type === 'custom') return accent.hex
-  return GRADIENT_ACCENT_DEFS[accent.name].from
+  return accentGradientDef(accent)!.from
 }
 
 export function accentSwatchBackground(accent: Accent): string {
-  if (accent.type === 'gradient') return gradientAccentCss(GRADIENT_ACCENT_DEFS[accent.name])
-  return resolveAccentHex(accent)
+  const def = accentGradientDef(accent)
+  return def ? gradientAccentCss(def) : resolveAccentHex(accent)
 }
+
+/** The angles a custom gradient may take — an enum, so it clamps and resets like
+ *  every other structural pref instead of admitting arbitrary numbers. */
+export const GRADIENT_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const
+export const DEFAULT_GRADIENT_ANGLE = 135
 
 export interface Surfaces { bg: string | null, elevated: string | null, border: string | null }
 /** Text colors by role, mapped onto Nuxt UI's text scale: heading →
  *  `--ui-text-highlighted` (titles), body → `--ui-text` (+ toned), muted →
  *  `--ui-text-muted` (+ dimmed). Together they cover every rung the app renders. */
 export interface TextColors { heading: string | null, body: string | null, muted: string | null }
-export interface WidgetColors { up: string | null, down: string | null, grid: string | null, accent: string | null }
+/** The palette handed to a generated widget. `bg`/`text` override the widget's own
+ *  surface (unset, they inherit the app's Surfaces → Background / Text → Body). */
+export interface WidgetColors {
+  bg: string | null
+  text: string | null
+  up: string | null
+  down: string | null
+  grid: string | null
+  accent: string | null
+}
 
 // Per-domain override groups: every field is nullable and falls back to the base
 // look ("Auto"), so a theme only carries what it customizes. Colors are per-mode
@@ -274,7 +505,13 @@ export interface ModalColors { bg: string | null, border: string | null, overlay
 export interface ToastColors { bg: string | null, border: string | null, text: string | null }
 /** The public profile surface (page + post cards) when this theme is the
  *  profile theme — consumed by the profile-page override and scopedThemeVars. */
-export interface ProfileColors { bg: string | null, cardBg: string | null, cardBorder: string | null, accent: string | null }
+export interface ProfileColors {
+  bg: string | null
+  cardBg: string | null
+  cardBorder: string | null
+  heading: string | null
+  accent: string | null
+}
 
 export interface ThemeDef {
   accent: Accent
@@ -302,6 +539,29 @@ export interface AppearancePrefs {
   density: DensityKey
   logo: LogoMode
   fonts: { sans: string, mono: string }
+  /** UI-wide tracking. Structural (not per-mode) like radius and density. */
+  letterSpacing: LetterSpacingKey
+  /** Shadow depth across every floating surface. */
+  elevation: ElevationKey
+  /** Blur + tint of the glass surfaces (modals, toasts, dock). */
+  glass: GlassLevelKey
+  /** Canvas backdrop pattern + its cell size (colors live in ThemeDef.canvas). */
+  canvasPattern: CanvasPatternKey
+  canvasPatternScale: CanvasPatternScaleKey
+  /** Slow drifting accent glow behind the canvas pattern. */
+  canvasAurora: boolean
+  /** How strong and how fast that glow drifts. */
+  auroraMotion: AuroraMotionKey
+  /** Edge darkening around the canvas. */
+  canvasVignette: CanvasVignetteKey
+  /** The widget box shell + what it does under the pointer. */
+  widgetSurface: WidgetSurfaceKey
+  widgetHover: WidgetHoverKey
+  /** Frosted side panels, and an accent bloom along their edge. */
+  panelGlass: PanelGlassKey
+  panelGlow: boolean
+  /** Animated accent aura behind the public profile page. */
+  profileGlow: boolean
   splashLoader: SplashLoaderKey
   splashLoaderColors: { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors }
   activePreset: string | null
@@ -334,6 +594,19 @@ export function defaultAppearance(): AppearancePrefs {
     density: 'comfortable',
     logo: 'short',
     fonts: { sans: 'default', mono: 'default' },
+    letterSpacing: 'normal',
+    elevation: 'raised',
+    glass: 'medium',
+    canvasPattern: 'dots',
+    canvasPatternScale: 'md',
+    canvasAurora: false,
+    auroraMotion: 'balanced',
+    canvasVignette: 'off',
+    widgetSurface: 'default',
+    widgetHover: 'default',
+    panelGlass: 'off',
+    panelGlow: false,
+    profileGlow: false,
     splashLoader: 'rounded',
     splashLoaderColors: defaultSplashLoaderColors(),
     activePreset: null
@@ -345,7 +618,8 @@ export function defaultAppearance(): AppearancePrefs {
 export type ResettableSection =
   | ColorDomainKey
   | 'accent' | 'neutral' | 'radius' | 'minWidgetWidth'
-  | 'density' | 'logo' | 'splashLoader' | 'fonts'
+  | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'canvasPattern'
+  | 'letterSpacing' | 'elevation' | 'glass' | 'panelSurface' | 'profileGlow'
 
 // Deep merge of a partial onto a full prefs object (used by presets + migrate).
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -394,6 +668,19 @@ function sanitizeAccent(a: unknown, mode: 'light' | 'dark'): Accent {
     if (a.type === 'custom' && isHex(a.hex)) return { type: 'custom', hex: a.hex.trim() }
     if (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name as string)) {
       return { type: 'gradient', name: a.name as GradientAccent }
+    }
+    // A built gradient needs both endpoints to mean anything; the mid stop is
+    // optional and the angle snaps to the offered set (an arbitrary number here
+    // would go straight into a CSS gradient string).
+    if (a.type === 'customGradient' && isHex(a.from) && isHex(a.to)) {
+      const angle = Number(a.angle)
+      return {
+        type: 'customGradient',
+        from: (a.from as string).trim(),
+        to: (a.to as string).trim(),
+        mid: isHex(a.mid) ? (a.mid as string).trim() : null,
+        angle: (GRADIENT_ANGLES as readonly number[]).includes(angle) ? angle : DEFAULT_GRADIENT_ANGLE
+      }
     }
   }
   return defaultTheme(mode).accent
@@ -449,6 +736,19 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
       sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
       mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)
     },
+    letterSpacing: inEnum<LetterSpacingKey>(o.letterSpacing, LETTER_SPACINGS, d.letterSpacing),
+    elevation: inEnum<ElevationKey>(o.elevation, ELEVATIONS, d.elevation),
+    glass: inEnum<GlassLevelKey>(o.glass, GLASS_LEVELS, d.glass),
+    canvasPattern: inEnum<CanvasPatternKey>(o.canvasPattern, CANVAS_PATTERNS, d.canvasPattern),
+    canvasPatternScale: inEnum<CanvasPatternScaleKey>(o.canvasPatternScale, CANVAS_PATTERN_SCALES, d.canvasPatternScale),
+    canvasAurora: typeof o.canvasAurora === 'boolean' ? o.canvasAurora : d.canvasAurora,
+    auroraMotion: inEnum<AuroraMotionKey>(o.auroraMotion, AURORA_MOTIONS, d.auroraMotion),
+    canvasVignette: inEnum<CanvasVignetteKey>(o.canvasVignette, CANVAS_VIGNETTES, d.canvasVignette),
+    widgetSurface: inEnum<WidgetSurfaceKey>(o.widgetSurface, WIDGET_SURFACES, d.widgetSurface),
+    widgetHover: inEnum<WidgetHoverKey>(o.widgetHover, WIDGET_HOVERS, d.widgetHover),
+    panelGlass: inEnum<PanelGlassKey>(o.panelGlass, PANEL_GLASS, d.panelGlass),
+    panelGlow: typeof o.panelGlow === 'boolean' ? o.panelGlow : d.panelGlow,
+    profileGlow: typeof o.profileGlow === 'boolean' ? o.profileGlow : d.profileGlow,
     splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
     splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
     activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
@@ -545,13 +845,15 @@ function emitThemed(t: ThemeDef): string[] {
     const ramp = rampFromHex(t.accent.hex)
     for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
   }
-  if (t.accent.type === 'gradient') {
-    const def = GRADIENT_ACCENT_DEFS[t.accent.name]
-    const ramp = rampFromGradient(def.from, def.to)
+  // Named and hand-built gradients emit identically — only where the stops came
+  // from differs, and that's already resolved by accentGradientDef.
+  const gradient = accentGradientDef(t.accent)
+  if (gradient) {
+    const ramp = rampFromGradient(gradient.from, gradient.to)
     for (const s of SHADES) out.push(`--ui-color-primary-${s}:${ramp[s]};`)
-    out.push(`--nexow-accent-gradient:${gradientAccentCss(def)};`)
-    out.push(`--nexow-accent-from:${def.from};`)
-    out.push(`--nexow-accent-secondary:${def.to};`)
+    out.push(`--nexow-accent-gradient:${gradientAccentCss(gradient)};`)
+    out.push(`--nexow-accent-from:${gradient.from};`)
+    out.push(`--nexow-accent-secondary:${gradient.to};`)
   }
   if (t.neutralCustom) {
     const ramp = neutralRampFromHex(t.neutralCustom)
@@ -607,9 +909,70 @@ function emitGlobals(p: AppearancePrefs): string[] {
   if (p.radius !== 'md') out.push(`--ui-radius:${RADII[p.radius]};`)
   if (p.widgetRadius !== 'lg') out.push(`--nexow-widget-radius:${WIDGET_RADII[p.widgetRadius]};`)
   if (p.density !== 'comfortable') out.push(`font-size:${DENSITIES[p.density]};`)
+  if (p.letterSpacing !== 'normal') out.push(`letter-spacing:${LETTER_SPACINGS[p.letterSpacing]};`)
+  // Shadow depth: one multiplier every floating surface folds into its own alpha
+  // (main.css). Emitting the number rather than the shadows keeps each surface's
+  // shape its own business.
+  if (p.elevation !== 'raised') out.push(`--nexow-elevation:${ELEVATIONS[p.elevation]};`)
+  if (p.glass !== 'medium') {
+    const g = GLASS_LEVELS[p.glass]
+    out.push(`--nexow-glass-blur:${g.blur}px;--nexow-glass-tint:${g.tint}%;`)
+  }
+  // The canvas pattern's cell size. The pattern itself is a class on the canvas
+  // element (main.css `.canvas-pattern--*`) — only the scale is a token, so a
+  // pattern swap never has to regenerate CSS.
+  if (p.canvasPatternScale !== 'md') out.push(`--nexow-canvas-cell:${CANVAS_PATTERN_SCALES[p.canvasPatternScale]}px;`)
+  if (p.canvasVignette !== 'off') out.push(`--nexow-vignette:${CANVAS_VIGNETTES[p.canvasVignette]};`)
+  // Aurora tuning: strengths land as ready-made color-mix percentages and paces
+  // as durations, so the CSS never has to do arithmetic on a bare multiplier.
+  if (p.auroraMotion !== 'balanced') {
+    const m = AURORA_MOTIONS[p.auroraMotion]
+    const pct = (base: number) => `${Math.round(Math.min(base * m.strength, 92))}%`
+    out.push(`--nexow-aurora-a:${pct(42)};--nexow-aurora-b:${pct(34)};`)
+    out.push(`--nexow-aurora-pace-a:${Math.round(44 * m.pace)}s;--nexow-aurora-pace-b:${Math.round(58 * m.pace)}s;`)
+    out.push(`--nexow-aurora-blur:${m.blur}px;`)
+  }
   if (p.fonts.sans !== 'default') out.push(`--font-sans:${SANS_FONTS[p.fonts.sans]?.stack ?? SANS_FONTS.default!.stack};`)
   if (p.fonts.mono !== 'default') out.push(`--font-mono:${MONO_FONTS[p.fonts.mono]?.stack ?? MONO_FONTS.default!.stack};`)
   return out
+}
+
+/** Structural overrides that need their own SELECTOR — the widget shell and the
+ *  panel stack. Like emitDomainRules these are emitted only when the pref moves
+ *  off its default, so the shipped look stays byte-for-byte what it was. */
+function emitStructuralRules(p: AppearancePrefs): string[] {
+  const blocks: string[] = []
+
+  // Widget shell. `default` is the component's own classes (bg-elevated/70 +
+  // backdrop-blur-sm); the others re-paint it at (0,1,1) so they win.
+  if (p.widgetSurface === 'solid') {
+    blocks.push('html:root .widget-shell{background-color:var(--ui-bg-elevated);backdrop-filter:none;-webkit-backdrop-filter:none;}')
+  } else if (p.widgetSurface === 'glass') {
+    blocks.push('html:root .widget-shell{background-color:color-mix(in oklch,var(--ui-bg-elevated) 45%,transparent);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);}')
+  } else if (p.widgetSurface === 'outline') {
+    blocks.push('html:root .widget-shell{background-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-color:var(--ui-border-accented);}')
+  }
+
+  // Hover. `none` also kills the shipped `hover:shadow-md`, hence the !important
+  // on a utility that would otherwise tie on specificity.
+  if (p.widgetHover === 'none') {
+    blocks.push('html:root .widget-shell{transition:none;}html:root .widget-shell:hover{box-shadow:none!important;transform:none;}')
+  } else if (p.widgetHover === 'lift') {
+    blocks.push('html:root .widget-shell{transition:transform .18s ease,box-shadow .18s ease;}html:root .widget-shell:hover{transform:translateY(-3px);box-shadow:0 18px 34px -18px rgb(0 0 0 / calc(0.45 * var(--nexow-elevation,1)));}')
+  } else if (p.widgetHover === 'glow') {
+    blocks.push('html:root .widget-shell{transition:box-shadow .22s ease,border-color .22s ease;}html:root .widget-shell:hover{border-color:color-mix(in oklch,var(--ui-primary) 55%,transparent);box-shadow:0 0 0 1px color-mix(in oklch,var(--ui-primary) 35%,transparent),0 14px 40px -16px color-mix(in oklch,var(--ui-primary) 70%,transparent);}')
+  }
+
+  // Frosted panels: the aside is opaque by default, so glass has to introduce the
+  // translucency as well as the blur.
+  if (p.panelGlass !== 'off') {
+    const g = PANEL_GLASS[p.panelGlass]
+    blocks.push(`html:root .chrome-panel-stack>aside{background-color:color-mix(in oklch,var(--ui-bg) ${g.tint}%,transparent);backdrop-filter:blur(${g.blur}px) saturate(170%);-webkit-backdrop-filter:blur(${g.blur}px) saturate(170%);}`)
+  }
+  if (p.panelGlow) {
+    blocks.push('html:root .chrome-panel-stack>aside{box-shadow:0 0 42px -12px color-mix(in oklch,var(--ui-primary) 45%,transparent),inset 1px 0 0 color-mix(in oklch,var(--ui-primary) 22%,transparent);}')
+  }
+  return blocks
 }
 
 /** Paint primary UI surfaces with the literal gradient when a gradient accent is
@@ -629,9 +992,9 @@ html.nexow-gradient-accent .bg-primary:not(.text-inverted){background-color:colo
 function syncGradientAccentClass(accent: Accent) {
   if (!import.meta.client) return
   const el = document.documentElement
-  if (accent.type === 'gradient') {
+  if (accent.type === 'gradient' || accent.type === 'customGradient') {
     el.classList.add('nexow-gradient-accent')
-    el.dataset.nexowGradient = accent.name
+    el.dataset.nexowGradient = accent.type === 'gradient' ? accent.name : 'custom'
   } else {
     el.classList.remove('nexow-gradient-accent')
     delete el.dataset.nexowGradient
@@ -661,7 +1024,8 @@ export function buildAppearanceCss(p: AppearancePrefs, activeKey: 'light' | 'dar
   // Domain rules carry their own selectors; only the active mode's are rendered,
   // so the whole set swaps on a mode flip like everything else here.
   blocks.push(...emitDomainRules(t))
-  if (t.accent.type === 'gradient') blocks.push(emitGradientAccentRules())
+  blocks.push(...emitStructuralRules(p))
+  if (accentGradientDef(t.accent)) blocks.push(emitGradientAccentRules())
   return blocks.join('\n')
 }
 
@@ -675,6 +1039,10 @@ function applyCss(p: AppearancePrefs, activeKey: 'light' | 'dark') {
   }
   el.textContent = buildAppearanceCss(p, activeKey)
   syncGradientAccentClass(p.themes[activeKey].accent)
+  // The OS chrome of an installed PWA tracks the page surface this just painted.
+  // Driven from here rather than its own watcher so it can never read a stale
+  // color: the stylesheet is in the document by the time it samples --ui-bg.
+  syncBrowserThemeColor(activeKey)
 }
 
 // ---- composable ------------------------------------------------------------
@@ -727,7 +1095,7 @@ export function useAppearance() {
       const override = profilePageThemeOverride.value
       const p = override !== undefined
         ? profileSurfacePrefs(resolveProfileThemePrefs(override))
-        : prefs.value
+        : gatePremiumPrefs(prefs.value, premiumTier.value)
       const key: 'light' | 'dark' = colorMode.value === 'dark' ? 'dark' : 'light'
       const t = p.themes[key]
       // Named accent + neutral → Nuxt UI runtime config (regenerates --ui-color-*
@@ -755,6 +1123,13 @@ export function useAppearance() {
       }, 200)
     }, { deep: true }))
   }
+
+  // What the app should actually RENDER: the saved prefs with any premium field
+  // the account isn't entitled to folded back to its free default. Chrome that
+  // paints from a pref (the header brand, the canvas backdrop) reads this; the
+  // theme EDITOR reads raw `prefs` so a lapsed subscriber still sees their real
+  // saved choices (shown locked) rather than silently-rewritten ones.
+  const effectivePrefs = computed(() => gatePremiumPrefs(prefs.value, premiumTier.value))
 
   // The theme the user is currently looking at (and therefore editing). When the
   // mode is `system` we resolve via the live color-mode value.
@@ -790,6 +1165,21 @@ export function useAppearance() {
       case 'minWidgetWidth': prefs.value.minWidgetWidth = d.minWidgetWidth; break
       case 'density': prefs.value.density = d.density; break
       case 'logo': prefs.value.logo = d.logo; break
+      case 'letterSpacing': prefs.value.letterSpacing = d.letterSpacing; break
+      case 'elevation': prefs.value.elevation = d.elevation; break
+      case 'glass': prefs.value.glass = d.glass; break
+      case 'profileGlow': prefs.value.profileGlow = d.profileGlow; break
+      case 'panelSurface':
+        prefs.value.panelGlass = d.panelGlass
+        prefs.value.panelGlow = d.panelGlow
+        break
+      case 'canvasPattern':
+        prefs.value.canvasPattern = d.canvasPattern
+        prefs.value.canvasPatternScale = d.canvasPatternScale
+        prefs.value.canvasAurora = d.canvasAurora
+        prefs.value.auroraMotion = d.auroraMotion
+        prefs.value.canvasVignette = d.canvasVignette
+        break
       case 'splashLoader':
         prefs.value.splashLoader = d.splashLoader
         prefs.value.splashLoaderColors = d.splashLoaderColors
@@ -804,7 +1194,11 @@ export function useAppearance() {
         // Every color domain resets generically to all-null ("Auto") from the
         // registry; Widgets also owns the widget radius.
         (prefs.value.themes[k] as Record<ColorDomainKey, ThemeDef[ColorDomainKey]>)[section] = emptyDomain(section)
-        if (section === 'widgets') prefs.value.widgetRadius = d.widgetRadius
+        if (section === 'widgets') {
+          prefs.value.widgetRadius = d.widgetRadius
+          prefs.value.widgetSurface = d.widgetSurface
+          prefs.value.widgetHover = d.widgetHover
+        }
     }
     touched()
   }
@@ -919,7 +1313,7 @@ export function useAppearance() {
   }
 
   return {
-    prefs, activeKey, activeTheme,
+    prefs, effectivePrefs, activeKey, activeTheme,
     setMode, toggleMode, touched,
     resetSection, resetAll, isDefault,
     userThemes, editingThemeId, editingTheme, isEditingDirty,

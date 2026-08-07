@@ -26,6 +26,8 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import { broadcastStoreChange } from '~/utils/persistence/crossTab'
+import { markAiBuild } from '~/widgets/autoRepair'
+import { isCompiledWidget } from '~/widgets/compiled'
 
 export interface UseWidgetVersions {
   /** Raw record (versions + activeVersionId) for the current widget, or null. */
@@ -34,6 +36,9 @@ export interface UseWidgetVersions {
   activeVersion: ComputedRef<WidgetVersion | null>
   /** True before the widget has any generated version (its first prompt). */
   isFirstPrompt: ComputedRef<boolean>
+  /** True when this copy came from a version published COMPILED: it may be run, but not
+   *  edited, re-chatted or re-versioned. Every mutator below refuses while it is set. */
+  readOnly: ComputedRef<boolean>
   /** Versions newest-first, for history display. */
   history: ComputedRef<WidgetVersion[]>
   /** True while a generation request is streaming. */
@@ -51,14 +56,15 @@ export interface UseWidgetVersions {
   /** Persist code produced OUT OF BAND (the chat's write_widget tool) as a new
    *  version, then commit (bumps revision → the running widget reloads + snapshots).
    *  The AI turn already streamed/accounted itself; this only writes the result. */
-  commitGeneratedCode(args: { prompt: string; code: string; usage?: TokenUsage | null }): Promise<{ savedVersion: boolean } | null>
+  commitGeneratedCode(args: { prompt: string; code: string; usage?: TokenUsage | null; auto?: boolean }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
   /** Roll back to a previous version (sets it active). Resolves false when that version no
    *  longer exists — history is pruned locally, so a chat chip can outlive its version. */
   restore(versionId: string): Promise<boolean>
-  /** Append the draft as a new version (if changed). Returns whether it saved. */
-  saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null>
+  /** Append the draft as a new version (if changed). Returns whether it saved.
+   *  `prompt` labels the version for callers that know what the edit was. */
+  saveCode(codeDraft: string, opts?: { prompt?: string }): Promise<{ savedVersion: boolean } | null>
   /** Save an edit of the active version. APPENDS a superseding version (origin 'amend')
    *  rather than rewriting the committed one in place — an immutable history cannot have
    *  one version id standing for two different code bodies. */
@@ -94,6 +100,17 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
 
   // No versions yet → this is the widget's very first prompt.
   const isFirstPrompt = computed(() => !record.value?.versions.length)
+
+  /**
+   * This copy was installed from a version published COMPILED, so it may not be edited,
+   * re-chatted or re-versioned (see ~/widgets/compiled).
+   *
+   * Enforced HERE, at the store seam every mutation funnels through, rather than only by
+   * hiding buttons: `saveCode`, `updateCurrent` and `commitGeneratedCode` are reachable
+   * from several surfaces and from the chat agent, and a constraint that lives in a
+   * template is one refactor away from not existing.
+   */
+  const readOnly = computed(() => isCompiledWidget(record.value))
 
   /**
    * Who is committing, for a version's immutable attribution stamp.
@@ -156,6 +173,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     // Re-entrancy guard: a second generation would interleave into the shared
     // streamedCode/generating state and append a duplicate forked version.
     if (generating.value) return null
+    if (readOnly.value) return null
     try {
       // Attach up-to-date API docs for connected venues so the model targets the
       // right endpoints/symbol formats. Briefs are loaded + capped lazily, and
@@ -183,6 +201,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
         provenance: aiStamp()
       })
       await commit()
+      // Arm runtime auto-repair for this fresh AI build: if it crashes within the
+      // window, the runtime host fires one automatic fix turn (autoRepair.ts).
+      markAiBuild(widgetId(), version.id)
       // Account the spend (fire-and-forget) with the version it produced.
       if (usage && totalTokens(usage) > 0) {
         void recordUsage({
@@ -207,10 +228,13 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // commit, and record the spend against the version it created — the same tail as
   // generate(), minus the prompt→model round-trip which the chat turn owns.
   async function commitGeneratedCode(
-    args: { prompt: string; code: string; usage?: TokenUsage | null }
+    args: { prompt: string; code: string; usage?: TokenUsage | null; auto?: boolean }
   ): Promise<{ savedVersion: boolean } | null> {
     const code = args.code.trim()
     if (!code) return null
+    // A compiled copy has no build history to extend and no source its author agreed to
+    // hand over; refuse before a version is minted rather than after.
+    if (readOnly.value) return null
     const prompt = args.prompt.trim() || '(chat edit)'
     const version = await addVersion(widgetId(), {
       prompt,
@@ -220,6 +244,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       provenance: aiStamp()
     })
     await commit()
+    // Arm runtime auto-repair. `auto` marks a version an auto-repair turn itself
+    // built — ineligible for another automatic turn, so repairs can never chain.
+    markAiBuild(widgetId(), version.id, { auto: args.auto })
     if (args.usage && totalTokens(args.usage) > 0) {
       void recordUsage({
         kind: 'widget',
@@ -252,14 +279,18 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return true
   }
 
-  async function saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
+  async function saveCode(codeDraft: string, opts: { prompt?: string } = {}): Promise<{ savedVersion: boolean } | null> {
     if (!codeDraft.trim() || !isModified(codeDraft)) return null
+    if (readOnly.value) return null
     await addVersion(widgetId(), {
       // A hand-written version is labelled as one. It used to inherit the PREVIOUS
       // version's prompt "for display continuity", which put an AI prompt above code the
       // model never wrote — and with `usage` absent it was indistinguishable from an AI
       // version that predated token accounting.
-      prompt: '(manual edit)',
+      //
+      // A caller that KNOWS what the edit was (the website editor: "Embed: <url>") says
+      // so instead; the generic label is the fallback for a free-form code edit.
+      prompt: opts.prompt?.trim() || '(manual edit)',
       code: codeDraft,
       parentId: record.value?.activeVersionId ?? undefined,
       provenance: { origin: 'manual', ...authorStamp() }
@@ -286,6 +317,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
     const versionId = record.value?.activeVersionId
     if (!versionId || !codeDraft.trim() || !isModified(codeDraft)) return null
+    if (readOnly.value) return null
     await addVersion(widgetId(), {
       prompt: activeVersion.value?.prompt ?? '(manual edit)',
       code: codeDraft,
@@ -301,6 +333,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     record,
     activeVersion,
     isFirstPrompt,
+    readOnly,
     history,
     generating,
     streamedCode,

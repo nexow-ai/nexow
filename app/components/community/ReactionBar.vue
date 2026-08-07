@@ -37,6 +37,9 @@ const { t } = useI18n({ useScope: 'global' })
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
 const reactionPickerOpen = ref(false)
+// Nested popover: the quick row opens the full catalogue rather than replacing it,
+// so the common case stays one click and the long tail is two.
+const fullPickerOpen = ref(false)
 const heartBursts = ref<Array<{ id: number, offset: string, delay: string, rotate: string }>>([])
 let heartBurstSeq = 0
 
@@ -119,7 +122,12 @@ async function onReactionClick(emoji: string) {
         :aria-label="t('account.profile.react')"
       />
       <template #content>
-        <div class="flex gap-0.5 p-1">
+        <!-- The handful people actually reach for, then the whole catalogue. Six
+             emoji was a menu, not a vocabulary: anything you wanted to say that
+             wasn't 👍❤️🔥😂😮🎉 simply could not be said. The full picker is the DM
+             one (grouped, with per-device recents) — reactions are reactions, and a
+             second implementation of "pick an emoji" would drift from the first. -->
+        <div class="flex items-center gap-0.5 p-1">
           <button
             v-for="emoji in PROFILE_REACTION_EMOJIS"
             :key="emoji"
@@ -131,21 +139,44 @@ async function onReactionClick(emoji: string) {
           >
             {{ emoji }}
           </button>
+          <span class="mx-0.5 h-6 w-px bg-default" aria-hidden="true" />
+          <AccountMessagesEmojiPicker
+            v-model:open="fullPickerOpen"
+            :stickers="false"
+            side="top"
+            align="end"
+            @select="(value: string) => { onReactionClick(value); fullPickerOpen = false; reactionPickerOpen = false }"
+          >
+            <button
+              type="button"
+              class="flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-highlighted"
+              :aria-label="t('account.profile.reactMore')"
+            >
+              <UIcon name="i-lucide-plus" class="size-4" />
+            </button>
+          </AccountMessagesEmojiPicker>
         </div>
       </template>
     </UPopover>
     <div v-if="showChips && reactionChips.length" class="ml-1 flex flex-wrap items-center gap-1">
-      <button
+      <!-- Hover a chip to see WHO reacted; clicking keeps its toggle role. -->
+      <CommunityReactionPeople
         v-for="chip in reactionChips"
         :key="chip.emoji"
-        type="button"
-        class="inline-flex items-center gap-0.5 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] transition-colors hover:bg-elevated"
-        :class="interactions?.hasViewerReaction(post.id, chip.emoji) ? 'border-primary/40 bg-primary/10' : ''"
-        @click="onReactionClick(chip.emoji)"
+        :post-id="post.id"
+        :emoji="chip.emoji"
+        :count="chip.count"
       >
-        <span>{{ chip.emoji }}</span>
-        <span class="tabular-nums text-dimmed">{{ chip.count }}</span>
-      </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-0.5 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] transition-colors hover:bg-elevated"
+          :class="interactions?.hasViewerReaction(post.id, chip.emoji) ? 'border-primary/40 bg-primary/10' : ''"
+          @click="onReactionClick(chip.emoji)"
+        >
+          <span>{{ chip.emoji }}</span>
+          <span class="tabular-nums text-dimmed">{{ chip.count }}</span>
+        </button>
+      </CommunityReactionPeople>
     </div>
     <slot name="trailing" />
   </div>

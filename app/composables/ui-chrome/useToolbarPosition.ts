@@ -12,10 +12,12 @@
 // the rail or resizing the window keeps the tray on its edge at the same fraction.
 // `pos` is the 0..1 fraction of the travel along the current edge; `edge` names it.
 //
-// Persistence mirrors useToolbar: useState + a module-level guard + localStorage
-// (one JSON blob under the pos key). Fresh installs default to the right edge,
-// vertically centered. Legacy values — a bare 0..1 number (the old under-header
-// fraction) or the even older dock-side string — migrate to the top edge.
+// Persistence is DEVICE-LOCAL (localStorage only — not in SETTINGS_DOC_KEYS): a
+// phone can keep the tray on the bottom while a desktop keeps it on the panel
+// border without either device yanking the other. Fresh installs default to the
+// right edge, vertically centered. Legacy values — a bare 0..1 number (the old
+// under-header fraction) or the even older dock-side string — migrate to the top
+// edge.
 
 const STORAGE_KEY = 'nexow-toolbar-pos'
 // In-memory only (never written to localStorage/sync): pairs with STORAGE_KEY's pos.
@@ -25,8 +27,8 @@ const LEGACY_KEYS = ['nexow-toolbar-offset', 'nexow-toolbar-side'] as const
 
 // Breathing room between the tray and the ring corners.
 const EDGE_GAP = 6
-// Fallback chrome bar size (1.75rem @ 16px root) until the first live measure.
-const FALLBACK_BAR = 28
+// Fallback chrome bar size (1.5rem @ 16px root) until the first live measure.
+const FALLBACK_BAR = 24
 
 export type ToolbarEdge = 'top' | 'right' | 'bottom' | 'left'
 
@@ -118,7 +120,7 @@ function build(): ToolbarPositionApi {
   function measureBar() {
     if (typeof document === 'undefined') return
     const fs = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-    barSize.value = Math.round(1.75 * fs)
+    barSize.value = Math.round(1.5 * fs)
   }
 
   function measure() {

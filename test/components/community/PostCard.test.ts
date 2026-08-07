@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import PostCard from '~/components/community/PostCard.vue'
+import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { PostCardPost } from '~/types/profileFeed'
 
 function post(over: Partial<PostCardPost> = {}): PostCardPost {
@@ -75,5 +76,159 @@ describe('CommunityPostCard', () => {
     expect(wrapper.text()).toContain('edited')
     // interactive without a provided interactions store renders no like row
     expect(wrapper.find('button[aria-label="Like"]').exists()).toBe(false)
+  })
+})
+
+// A PAID LISTING IN THE FEED — advertised, discussable, and not installable.
+//
+// This is the whole shape of the thing the marketplace sells being announced on a
+// social network: the post is a post, so it can be liked, replied to and reshared like
+// anything else, and none of that is allowed to become a way to get the widget. The
+// two halves are tested together on purpose, because passing either one alone is a
+// failure — a post that can't be liked isn't a post, and a post that can be installed
+// from isn't a paywall.
+//
+// What makes it hold is that there is nothing here TO install: the server stores the
+// locked preview on the post (migration 0104), so the code never leaves the server for
+// an unpaid viewer. The card echoes that state rather than deciding it, which is why
+// `locked` is read off the artifact and not computed from the price.
+describe('CommunityPostCard — paid listings', () => {
+  const stubs = {
+    CommunityWidgetPreview: true,
+    CommunityReactionBar: true,
+    CommunityCommentThread: true,
+    MarketplaceCheckoutModal: true,
+    MarketplacePurchaseGateModal: true
+  }
+
+  const versions = [{ id: 'v1', prompt: 'desk', code: 'export function render(){}', createdAt: 1 }]
+
+  function widgetPost(artifact: Record<string, unknown>) {
+    return post({ kind: 'widget', body: 'shipped my order-flow desk', artifact })
+  }
+
+  const lockedArtifact = {
+    kind: 'widget',
+    title: 'BTC desk',
+    versions: [],
+    assetId: 'asset-1',
+    rootId: 'root-1',
+    locked: true,
+    priceUsdc: 12
+  }
+
+  const freeArtifact = {
+    kind: 'widget',
+    title: 'BTC desk',
+    versions,
+    activeVersionId: 'v1',
+    assetId: 'asset-2',
+    rootId: 'root-2'
+  }
+
+  const mount = (artifact: Record<string, unknown>, provide?: Record<symbol, unknown>) =>
+    mountSuspended(PostCard, {
+      props: { post: widgetPost(artifact), authorName: 'Ada', interactive: true },
+      global: { stubs, provide }
+    })
+
+  it('offers Save / Fork on a locked listing — they open the purchase gate', async () => {
+    const wrapper = await mount(lockedArtifact)
+
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === 'Save')).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Buy'))).toBe(false)
+  })
+
+  // The paywall is only worth as much as the code that isn't on the page: a sandbox
+  // here would be running the thing being sold.
+  it('mounts no widget sandbox while it is locked — there is no code to run', async () => {
+    const locked = await mount(lockedArtifact)
+    expect(locked.find('community-widget-preview-stub').exists()).toBe(false)
+
+    const free = await mount(freeArtifact)
+    expect(free.find('community-widget-preview-stub').exists()).toBe(true)
+  })
+
+  it('says what it costs and why, instead of failing silently', async () => {
+    const wrapper = await mount(lockedArtifact)
+
+    expect(wrapper.text()).toContain('12 USDC')
+    expect(wrapper.text()).toContain('Buying pays them directly in USDC')
+  })
+
+  // The point of giving a listing a real post: locking the product must not lock the
+  // conversation about it.
+  it('keeps the post interactive — the paywall is on the install, not on the card', async () => {
+    const wrapper = await mount(lockedArtifact, {
+      [PROFILE_POST_INTERACTIONS_KEY as symbol]: {} as never
+    })
+
+    expect(wrapper.find('community-reaction-bar-stub').exists()).toBe(true)
+  })
+
+  it('hands a buyer who already owns it the ordinary Save / Fork actions', async () => {
+    const wrapper = await mount({ ...freeArtifact, locked: false, priceUsdc: 12 })
+
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Owned')
+  })
+
+  it('leaves a free listing exactly as it was — no price, no dialog', async () => {
+    const wrapper = await mount(freeArtifact)
+
+    expect(wrapper.text()).not.toContain('USDC')
+    expect(wrapper.find('marketplace-checkout-modal-stub').exists()).toBe(false)
+    expect(wrapper.find('marketplace-purchase-gate-modal-stub').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(true)
+  })
+
+  it('carries a purchase gate and checkout only where there is something to pay for', async () => {
+    const wrapper = await mount(lockedArtifact)
+    expect(wrapper.find('marketplace-purchase-gate-modal-stub').exists()).toBe(true)
+    expect(wrapper.find('marketplace-checkout-modal-stub').exists()).toBe(true)
+  })
+})
+
+describe('CommunityPostCard — focus (asset modal)', () => {
+  const stubs = {
+    CommunityWidgetPreview: true,
+    CommunityReactionBar: true,
+    CommunityCommentThread: true
+  }
+
+  it('matches the marketplace gallery: expandable square stage', async () => {
+    const wrapper = await mountSuspended(PostCard, {
+      props: {
+        post: post({
+          kind: 'widget',
+          body: '',
+          artifact: {
+            kind: 'widget',
+            title: 'Public Data Sources',
+            versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+            activeVersionId: 'v1'
+          }
+        }),
+        authorName: 'Alex',
+        variant: 'focus',
+        interactive: true
+      },
+      global: { stubs }
+    })
+
+    const root = wrapper.find('article')
+    expect(root.classes()).toContain('flex')
+    expect(root.classes()).toContain('flex-col')
+
+    const preview = wrapper.find('community-widget-preview-stub')
+    expect(preview.exists()).toBe(true)
+    expect(preview.classes()).toContain('size-full')
+    expect(preview.classes().some((c) => c.includes('min-h-['))).toBe(false)
+    expect(preview.element.parentElement?.classList.contains('aspect-square')).toBe(true)
+    // Boolean stub attrs land as the empty string when true.
+    expect(preview.attributes()).toHaveProperty('eager')
+    expect(preview.attributes()).toHaveProperty('compact')
+    expect(wrapper.find('button[aria-label]').exists()).toBe(true)
   })
 })

@@ -27,6 +27,7 @@ import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
+import { resolveInterval } from './lib/intervals'
 
 // ---------------------------------------------------------------------------
 // Pure mappers (browser-safe, no key material).
@@ -66,7 +67,8 @@ const RESOLUTION_MAP: Record<string, string> = {
 }
 
 export function deribitResolution(interval?: string): string {
-  return RESOLUTION_MAP[(interval || '1h').trim()] ?? '60'
+  // Unsupported intervals used to silently become 60 (1h) — see lib/intervals.
+  return resolveInterval(interval, RESOLUTION_MAP, '1h', 'Deribit')
 }
 
 /** Duration of a Deribit resolution in seconds (used to span the history window). */
@@ -187,9 +189,9 @@ export function mapDeribitChart(r: DeribitChart | undefined): Candle[] {
 // ---------------------------------------------------------------------------
 
 /** Public market data is read from LIVE Deribit (charts want deep history; testnet
- *  candles are too thin). Private calls route through the proxy, which picks the
- *  host from the connection's environment. */
-const PUBLIC_REST = 'https://www.deribit.com/api/v2'
+ *  candles are too thin) — the WS straight from the browser, candle history via the
+ *  proxy with `environment: 'live'` pinned. Private calls route through the proxy
+ *  too, which picks the host from the connection's environment. */
 const PUBLIC_WS = 'wss://www.deribit.com/ws/api/v2'
 
 /** A connection's Deribit auth (client id + secret; env normalized practice/live). */
@@ -219,7 +221,12 @@ async function deribitPrivate(
 }
 
 // ---------------------------------------------------------------------------
-// Public market data — keyless, browser-direct (CORS-friendly).
+// Public market data — keyless. The live chart WebSocket is browser-direct, but
+// candle HISTORY is not: `public/get_tradingview_chart_data` answers 200 with no
+// `Access-Control-Allow-Origin` (verified 2026-07-29; sibling public methods like
+// get_time do reflect the origin), so a browser gets the bytes and refuses to let
+// JS read them. It therefore rides the Nitro proxy's keyless passthrough — no
+// credentials are involved on that path.
 // ---------------------------------------------------------------------------
 
 async function deribitHistory(params: DataParams): Promise<Candle[]> {
@@ -230,16 +237,22 @@ async function deribitHistory(params: DataParams): Promise<Candle[]> {
   // back from now (a little padding so the forming bar is included).
   const end = Date.now()
   const start = end - (limit + 1) * deribitResolutionSeconds(resolution) * 1000
-  const qs = new URLSearchParams({
-    instrument_name: instrument,
-    start_timestamp: String(start),
-    end_timestamp: String(end),
-    resolution
-  })
-  const res = await fetch(`${PUBLIC_REST}/public/get_tradingview_chart_data?${qs}`)
-  if (!res.ok) throw new Error(`Deribit market data error ${res.status} for ${instrument}`)
-  const json = (await res.json()) as { result?: DeribitChart }
-  return mapDeribitChart(json.result)
+  const result = (await $fetch('/api/connections/deribit', {
+    method: 'POST',
+    body: {
+      // Pin LIVE explicitly: the proxy picks its host from `environment` and
+      // defaults to practice, but charts want live's deep history (see below).
+      environment: 'live',
+      method: 'public/get_tradingview_chart_data',
+      params: {
+        instrument_name: instrument,
+        start_timestamp: start,
+        end_timestamp: end,
+        resolution
+      }
+    }
+  })) as DeribitChart | undefined
+  return mapDeribitChart(result)
 }
 
 interface DeribitTick {

@@ -14,10 +14,12 @@ export const LOCALE_NAMESPACES = [
   'connections',
   'account',
   'community',
+  'collab',
   'marketplace',
   'dock',
   'release',
-  'tips'
+  'tips',
+  'native'
 ] as const
 
 export type LocaleNamespace = (typeof LOCALE_NAMESPACES)[number]

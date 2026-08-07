@@ -34,15 +34,22 @@ export function sortHoldings(holdings: WalletHolding[], cap: number): WalletHold
 
 /** Wallet holdings → the normalized account summary. On-chain data has no cost
  *  basis, so P/L is honestly 0 rather than a guess; `balance` is the native-coin
- *  sleeve and `nav` the whole portfolio's USD value. Margin does not apply. */
+ *  sleeve and `nav` the whole portfolio's USD value. Margin does not apply.
+ *
+ *  `balance` SUMS every native row, because an all-chains EVM read merges into
+ *  several of them (ETH + POL + xDAI — only same-symbol rows merge). This used
+ *  to be a `.find()`, which silently reported just the largest one: the same
+ *  wallet answered a different balance through ctx.data.account() than through
+ *  the bots' fetchEvmWalletSnapshot, which always summed. The sum is the
+ *  intended meaning — see the matching comment in lib/evmWallet.ts. */
 export function walletAccountSummary(provider: string, address: string, holdings: WalletHolding[]): AccountSummary {
   const nav = holdings.reduce((s, h) => s + h.usd, 0)
-  const native = holdings.find((h) => h.native)
+  const nativeUsd = holdings.filter((h) => h.native).reduce((s, h) => s + h.usd, 0)
   return {
     provider,
     accountId: address,
     currency: 'USD',
-    balance: native?.usd ?? 0,
+    balance: nativeUsd,
     nav,
     unrealizedPL: 0,
     realizedPL: 0,

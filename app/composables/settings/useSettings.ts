@@ -1,7 +1,11 @@
-export type SettingsTab = 'general' | 'shortcuts' | 'security'
+// 'device' (this browser's native capabilities) is deliberately distinct from
+// 'devices' (the account's session ledger). They answer different questions —
+// "what can this thing do" vs "what is signed in to my account" — and the tab
+// labels say so ("This device" / "Devices").
+export type SettingsTab = 'general' | 'shortcuts' | 'security' | 'device' | 'devices'
 
-function isSettingsTab(s: string): s is SettingsTab {
-  return s === 'general' || s === 'shortcuts' || s === 'security'
+export function isSettingsTab(s: string): s is SettingsTab {
+  return s === 'general' || s === 'shortcuts' || s === 'security' || s === 'device' || s === 'devices'
 }
 
 export function useSettings() {

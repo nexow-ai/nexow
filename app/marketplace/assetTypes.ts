@@ -8,9 +8,20 @@
 //   workspace  several screens under one name
 //   bot        a cloud automation's declarative spec (processor + public source)
 //
-// A payload carries only what is needed to RUN the thing: geometry and code. Prompts,
-// chat threads and private version history never leave the author's device — the
-// server sanitizer enforces that independently, this module just never collects them.
+// A payload carries what is needed to RUN the thing — geometry and code — plus what
+// is needed to TRACE it: the widget's lineage id and its public commit record (who
+// committed, when, of what kind, of which code hash). Token spend, AI mode,
+// attachment metadata and reasoning traces never leave the author's device; the
+// server sanitizer enforces that independently, and this module never collects them.
+//
+// Prompts, the build conversation and older version bodies are the one part of that
+// boundary the AUTHOR moves: a standalone widget may be published with its whole
+// version rail and its thread, but only by ticking it (see `scope` on WidgetArtifact
+// and docs/marketplace-payments.md § Publish scope). The default is unchanged and so
+// is every payload published before the choice existed.
+//
+// The split is the point: identity and authorship are what make an installed widget
+// accountable to the people who made it, and none of that requires the author's words.
 // For bots that boundary also strips the private source (connection ids, wallet
 // addresses) and the author's webhook/db sinks — see app/marketplace/botAssets.ts.
 //
@@ -18,11 +29,37 @@
 // widgets by ref, and installing remaps every ref to a fresh local id (see install.ts).
 
 import type { WidgetArtifact } from '~/types/profileFeed'
+import type { WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
+import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, type BoardElement, type BoardElementKind, type BoardElementDir } from '~/utils/dashboard/boardElement'
 
-export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot'
+export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
 
 /** Every asset kind, for tab bars and filter chips (display order). */
-export const ASSET_KINDS: readonly AssetKind[] = ['widget', 'screen', 'workspace', 'bot'] as const
+export const ASSET_KINDS: readonly AssetKind[] = [
+  'widget',
+  'screen',
+  'workspace',
+  'bot',
+  'agent',
+  'theme'
+] as const
+
+/** The icon each kind wears everywhere it appears — catalogue tabs, share dialog,
+ *  receipts, listings. One map so a screen is never a different glyph in two
+ *  places. */
+export const ASSET_ICONS: Record<AssetKind, string> = {
+  widget: 'i-lucide-box',
+  screen: 'i-lucide-layout-dashboard',
+  workspace: 'i-lucide-layers',
+  bot: 'i-lucide-bot',
+  agent: 'i-lucide-brain-circuit',
+  theme: 'i-lucide-swatch-book'
+}
+
+/** Kinds that have no canvas/library split: installing them puts one thing in one
+ *  place (a bot in the fleet, an agent in the panel, a theme in the list). */
+export const SINGLE_TARGET_KINDS: readonly AssetKind[] = ['bot', 'agent', 'theme'] as const
 
 /** One widget inside a published screen. */
 export interface AssetWidget {
@@ -34,6 +71,19 @@ export interface AssetWidget {
   fh: number
   /** The published (active) code — a render(ctx) module. */
   code: string
+  /**
+   * WHO this widget is, and everyone who has committed to it.
+   *
+   * A published screen carries one code blob per widget — the runnable head — so
+   * without these an installed widget arrived with no past and no authors at all,
+   * indistinguishable from something the installer had just built. `lineage` is the
+   * widget's identity since inception; `history` is the commit record (metadata only:
+   * author, time, content hash, fork markers — never prompts, spend or old bodies).
+   *
+   * Optional because payloads published before traceability existed do not have them.
+   */
+  lineage?: WidgetLineage
+  history?: PublicCommit[]
   /** Set when this widget is a member of a group in the same payload. */
   groupRef?: string
   locked?: boolean
@@ -73,6 +123,9 @@ export interface ScreenPayload {
   widgets: AssetWidget[]
   groups: AssetGroup[]
   links: AssetLink[]
+  // Whiteboard annotations (text, notes, shapes, lines) captured with the
+  // screen. Pure data — no code — so they ship as-is; installing remaps ids.
+  boardElements?: BoardElement[]
   allowXScroll?: boolean
   allowYScroll?: boolean
 }
@@ -114,8 +167,41 @@ export interface BotAssetArtifact {
   delivery: string[]
 }
 
-/** Anything publishable. */
-export type AssetPayload = WidgetArtifact | ScreenArtifact | WorkspaceArtifact | BotAssetArtifact
+/**
+ * A published agent: the harness that DESCRIBES it, flattened. What identifies the
+ * author's account never appears — the cloud connection ids behind the db/broker
+ * tools, the unattended-trading consent, and the agent's accumulated memory (which
+ * lives in its own docs, not in the spec). See app/marketplace/agentAssets.ts.
+ */
+export interface AgentAssetArtifact {
+  kind: 'agent'
+  title: string
+  icon?: string
+  accent?: string
+  /** The system prompt — the substance of what the author built. */
+  instructions: string
+  model?: string
+  /** Trigger cadence ('manual' | '15m' | '1h' | '4h' | '1d'). */
+  cadence: string
+  skills: string[]
+  /** Enabled tool-family keys (ToolGrants). Nothing is granted on install without
+   *  the installer's own connections behind it. */
+  grants: string[]
+  /** Which of the six harnesses the author had switched on. */
+  harnesses: string[]
+  /** Per-harness free-text notes ({ memory: '…', knowledge: '…' }). */
+  notes?: Record<string, string>
+}
+
+/** Anything publishable. `ThemeAssetArtifact` lives in themeAssets.ts (it needs the
+ *  appearance types) and is structurally compatible with this union. */
+export type AssetPayload =
+  | WidgetArtifact
+  | ScreenArtifact
+  | WorkspaceArtifact
+  | BotAssetArtifact
+  | AgentAssetArtifact
+  | { kind: 'theme'; title: string; swatch: string[]; prefs?: unknown }
 
 // ---------------------------------------------------------------------------------
 // Previews — what the catalogue and feed render WITHOUT downloading any code.
@@ -166,27 +252,141 @@ export function screenPreviewOf(payload: ScreenPayload): ScreenPreview {
   }
 }
 
-export interface ScreenAssetPreview extends ScreenPreview {
-  kind: 'screen'
+/**
+ * What a preview carries about the LISTING it came from, rather than about the
+ * asset itself (migration 0104).
+ *
+ * These ride on the preview stored in a listing's backing `profile_posts` row, so a
+ * community card can address the gated install RPC and can tell a paid listing from
+ * a free one without a second query. None of them is authoritative: `assetId`
+ * selects which listing to ask about — and that RPC re-checks entitlement — while
+ * `priceUsdc` is a label, since the amount charged comes from the server's quote.
+ */
+export interface AssetListingStamps {
   /** Present on feed posts, where the card needs the asset to install from. */
   assetId?: string
+  /** The lineage root, which is what an entitlement is held against. */
+  rootId?: string
+  /** The viewer has not bought this priced listing: what arrived is the pitch. */
+  locked?: boolean
+  /** The sticker price, for display. Absent on free listings. */
+  priceUsdc?: number
 }
 
-export interface WorkspaceAssetPreview {
+export interface ScreenAssetPreview extends ScreenPreview, AssetListingStamps {
+  kind: 'screen'
+}
+
+export interface WorkspaceAssetPreview extends AssetListingStamps {
   kind: 'workspace'
   title: string
   icon?: string
   screenCount: number
   screens: ScreenPreview[]
-  assetId?: string
 }
 
-/** A bot card's preview is its full payload — tiny and code-free by construction. */
-export interface BotAssetPreview extends BotAssetArtifact {
-  assetId?: string
+/** A bot card's preview is its full payload — tiny and code-free by construction.
+ *  Locked, its params and signal payload are blanked. */
+export interface BotAssetPreview extends BotAssetArtifact, AssetListingStamps {}
+
+/** Same for agents — except a LOCKED one arrives without its instructions, which
+ *  are the part someone is paying for. */
+export interface AgentAssetPreview extends AgentAssetArtifact, AssetListingStamps {}
+
+/** A theme card's preview: the swatch always, the look only when it is unlocked. */
+export interface ThemeAssetPreview extends AssetListingStamps {
+  kind: 'theme'
+  title: string
+  swatch: string[]
+  prefs?: unknown
 }
 
-export type AssetPreview = WidgetArtifact | ScreenAssetPreview | WorkspaceAssetPreview | BotAssetPreview
+export type AssetPreview =
+  | WidgetArtifact
+  | ScreenAssetPreview
+  | WorkspaceAssetPreview
+  | BotAssetPreview
+  | AgentAssetPreview
+  | ThemeAssetPreview
+
+/** True when a preview came back paywalled (the server stripped the product from
+ *  it). Every kind's locked preview carries the same flag. */
+export function isLockedPreview(preview: unknown): boolean {
+  return !!preview && typeof preview === 'object' && (preview as { locked?: unknown }).locked === true
+}
+
+// ---------------------------------------------------------------------------------
+// Media — what a listing SHOWS
+// ---------------------------------------------------------------------------------
+
+/**
+ * One item of a listing's gallery: a screenshot or a demo clip.
+ *
+ * URLs, not uploads. The payload boundary this whole module exists to keep ("code
+ * only, never prompts") is narrow and well-defended precisely because nothing large
+ * or opaque travels through it; letting authors push binaries into the same table
+ * would be a second, much wider boundary. The server additionally refuses anything
+ * that isn't https — these render straight into <img>/<video>.
+ */
+export interface AssetMedia {
+  type: 'image' | 'video'
+  url: string
+  caption?: string
+}
+
+/** Most items an author may attach (mirrors the server sanitizer's cap). */
+export const MAX_ASSET_MEDIA = 8
+
+/** True for a URL a listing page may safely render. https only — the one input
+ *  here that could otherwise become script. */
+export function isMediaUrl(value: string): boolean {
+  return /^https:\/\/[^\s<>"']{3,1000}$/.test((value ?? '').trim())
+}
+
+/** Guess an item's kind from its URL, so pasting a link is the whole interaction.
+ *  Extension first, then the handful of hosts that serve video without one. */
+export function mediaTypeOf(url: string): 'image' | 'video' {
+  const clean = (url ?? '').trim().toLowerCase().split(/[?#]/)[0] ?? ''
+  if (/\.(mp4|webm|mov|m4v|ogv)$/.test(clean)) return 'video'
+  if (/(youtube\.com|youtu\.be|vimeo\.com|loom\.com)/.test(clean)) return 'video'
+  return 'image'
+}
+
+/** Narrow a media array off the wire, dropping anything unusable rather than
+ *  failing the whole page for one bad entry. */
+export function parseAssetMedia(value: unknown): AssetMedia[] {
+  if (!Array.isArray(value)) return []
+  const out: AssetMedia[] = []
+  for (const raw of value) {
+    if (!isObject(raw)) continue
+    const url = str(raw.url).trim()
+    if (!isMediaUrl(url)) continue
+    const caption = str(raw.caption).trim()
+    out.push({
+      type: raw.type === 'video' ? 'video' : 'image',
+      url,
+      ...(caption ? { caption } : {})
+    })
+    if (out.length >= MAX_ASSET_MEDIA) break
+  }
+  return out
+}
+
+/**
+ * A watchable embed URL for the players that only work in an iframe. YouTube,
+ * Vimeo and Loom links are what people actually have for a demo, and none of them
+ * play in a <video> tag; everything else stays a direct file the tag can handle.
+ */
+export function videoEmbedUrl(url: string): string | null {
+  const raw = (url ?? '').trim()
+  const youtube = raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,20})/)
+  if (youtube?.[1]) return `https://www.youtube.com/embed/${youtube[1]}`
+  const vimeo = raw.match(/vimeo\.com\/(?:video\/)?(\d{6,12})/)
+  if (vimeo?.[1]) return `https://player.vimeo.com/video/${vimeo[1]}`
+  const loom = raw.match(/loom\.com\/(?:share|embed)\/([\da-f]{16,40})/i)
+  if (loom?.[1]) return `https://www.loom.com/embed/${loom[1]}`
+  return null
+}
 
 // ---------------------------------------------------------------------------------
 // Provenance
@@ -197,23 +397,64 @@ export type AssetPreview = WidgetArtifact | ScreenAssetPreview | WorkspaceAssetP
  * who published that, and who started the lineage. Re-publishing an entry that has
  * one passes `assetId` as the parent, which is what makes the marketplace history a
  * chain instead of a pile of unrelated uploads.
+ *
+ * A copy imported from a community FEED post (never marketplace-published) carries a
+ * stamp too — `sourcePostId` + the author fields, with no asset/root/version since no
+ * asset exists yet. Publishing such a copy passes the post id instead of a parent, and
+ * the server credits the post's author as origin (see publish_marketplace_asset).
  */
 export interface AssetOrigin {
   kind: AssetKind
-  /** The exact version installed — the parent of anything published from this copy. */
-  assetId: string
-  /** The lineage root (the original). */
-  rootId: string
-  version: number
+  /** The exact version installed — the parent of anything published from this copy.
+   *  Absent on a feed-post import (nothing was ever published). */
+  assetId?: string
+  /** The lineage root (the original). Absent on a feed-post import. */
+  rootId?: string
+  /** Absent on a feed-post import. */
+  version?: number
   authorId?: string | null
   /** Publisher of the installed version (the most recent remaker). */
   authorUsername: string
   /** The creator the lineage started with. */
   originAuthorUsername: string
+  /** The community post this copy was imported from, when it came from the feed
+   *  rather than the marketplace. Passed on publish so the server can verify and
+   *  credit the post's author. */
+  sourcePostId?: string
   /** ISO publication time of the installed version. */
   publishedAt?: string
   /** When this device installed it. */
   installedAt: number
+  /**
+   * The version this copy came from was published COMPILED: one runnable version, no
+   * source rail, no conversation, and not meant to be taken apart (see
+   * WidgetPublishVisibility).
+   *
+   * Carried on the origin rather than as its own parameter because that is what it
+   * actually is — a fact about the published version this copy descends from — and
+   * because the origin already reaches every path that materialises a copy
+   * (createWidgetRecord, saveToLibrary, placeCopy, deployWidgetArtifact) without any of
+   * them growing another argument.
+   */
+  compiled?: boolean
+}
+
+/** The provenance stamp for a widget imported from a community feed post (no
+ *  marketplace asset behind it — see AssetOrigin.sourcePostId). */
+export function originFromFeedPost(
+  post: { id: string; profile_id: string },
+  authorUsername: string | null | undefined,
+  installedAt: number
+): AssetOrigin {
+  const name = authorUsername ?? ''
+  return {
+    kind: 'widget',
+    authorId: post.profile_id,
+    authorUsername: name,
+    originAuthorUsername: name,
+    sourcePostId: post.id,
+    installedAt
+  }
 }
 
 /** What marketplace_asset_install() hands back. */
@@ -340,16 +581,44 @@ function parseLinks(value: unknown): AssetLink[] {
   return out
 }
 
+function parseBoardElements(value: unknown): BoardElement[] {
+  if (!Array.isArray(value)) return []
+  const out: BoardElement[] = []
+  for (const raw of value) {
+    if (!isObject(raw) || typeof raw.id !== 'string' || !raw.id) continue
+    if (!BOARD_ELEMENT_KINDS.includes(raw.kind as BoardElementKind)) continue
+    out.push({
+      id: raw.id,
+      kind: raw.kind as BoardElementKind,
+      fx: num(raw.fx, 0),
+      fy: num(raw.fy, 0),
+      fw: num(raw.fw, 0.2),
+      fh: num(raw.fh, 0.15),
+      ...(raw.above === true ? { above: true } : {}),
+      ...(typeof raw.content === 'string' && raw.content ? { content: raw.content } : {}),
+      ...(typeof raw.src === 'string' && raw.src ? { src: raw.src } : {}),
+      ...(typeof raw.color === 'string' && raw.color ? { color: raw.color } : {}),
+      ...(typeof raw.fontSize === 'number' && Number.isFinite(raw.fontSize) ? { fontSize: raw.fontSize } : {}),
+      ...(typeof raw.thickness === 'number' && Number.isFinite(raw.thickness) ? { thickness: raw.thickness } : {}),
+      ...(typeof raw.filled === 'boolean' ? { filled: raw.filled } : {}),
+      ...(BOARD_ELEMENT_DIRS.includes(raw.dir as BoardElementDir) ? { dir: raw.dir as BoardElementDir } : {})
+    })
+  }
+  return out
+}
+
 export function parseScreenPayload(value: unknown): ScreenPayload | null {
   if (!isObject(value)) return null
   const widgets = parseWidgets(value.widgets)
   const groups = parseGroups(value.groups)
-  if (!widgets.length && !groups.length) return null
+  const boardElements = parseBoardElements(value.boardElements)
+  if (!widgets.length && !groups.length && !boardElements.length) return null
   return {
     title: str(value.title),
     widgets,
     groups,
     links: parseLinks(value.links),
+    ...(boardElements.length ? { boardElements } : {}),
     ...(value.allowXScroll === true ? { allowXScroll: true } : {}),
     ...(value.allowYScroll === true ? { allowYScroll: true } : {})
   }
@@ -408,6 +677,33 @@ export function parseBotArtifact(value: unknown): BotAssetArtifact | null {
   }
 }
 
+/** Narrow a published agent payload. Only the descriptive fields are read, so a
+ *  hand-crafted payload can never plant a connection id — or an unattended-trading
+ *  consent — into the installer's fleet. */
+export function parseAgentArtifact(value: unknown): AgentAssetArtifact | null {
+  if (!isObject(value) || value.kind !== 'agent') return null
+  const notes = isObject(value.notes)
+    ? Object.fromEntries(
+        Object.entries(value.notes)
+          .filter(([, v]) => typeof v === 'string' && v)
+          .map(([k, v]) => [k, String(v).slice(0, 2000)])
+      )
+    : undefined
+  return {
+    kind: 'agent',
+    title: str(value.title),
+    ...(str(value.icon) ? { icon: str(value.icon) } : {}),
+    ...(str(value.accent) ? { accent: str(value.accent) } : {}),
+    instructions: str(value.instructions),
+    ...(str(value.model) ? { model: str(value.model) } : {}),
+    cadence: str(value.cadence) || 'manual',
+    skills: strings(value.skills),
+    grants: strings(value.grants),
+    harnesses: strings(value.harnesses),
+    ...(notes && Object.keys(notes).length ? { notes } : {})
+  }
+}
+
 function parseScreenPreview(value: unknown): ScreenPreview | null {
   if (!isObject(value)) return null
   const boxes: AssetBox[] = Array.isArray(value.boxes)
@@ -429,6 +725,28 @@ function parseScreenPreview(value: unknown): ScreenPreview | null {
   }
 }
 
+/**
+ * The marketplace stamps the publish RPC merges onto every preview it writes: which
+ * asset and which lineage this came from, whether this is the paywalled preview, and
+ * what it costs.
+ *
+ * These have to survive parsing on EVERY kind, not just the ones that happened to
+ * need them first. A card that loses `locked` draws an Add button for something the
+ * viewer has not bought — the install RPC still refuses, but the card has already
+ * lied, and the person clicking it learns the price from a failure.
+ */
+function listingStamps(value: unknown): AssetListingStamps {
+  if (!isObject(value)) return {}
+  return {
+    ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}),
+    ...(typeof value.rootId === 'string' ? { rootId: value.rootId } : {}),
+    ...(isLockedPreview(value) ? { locked: true } : {}),
+    ...(typeof value.priceUsdc === 'number' && value.priceUsdc > 0
+      ? { priceUsdc: value.priceUsdc }
+      : {})
+  }
+}
+
 /** Narrow a browse/feed preview payload. Widget previews stay full artifacts (their
  *  card runs a live sandbox); screens and workspaces are wireframes + counts. */
 export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview | null {
@@ -437,16 +755,26 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
   }
   if (kind === 'bot') {
     const bot = parseBotArtifact(value)
-    return bot
-      ? { ...bot, ...(isObject(value) && typeof value.assetId === 'string' ? { assetId: value.assetId } : {}) }
-      : null
+    return bot ? { ...bot, ...listingStamps(value) } : null
+  }
+  if (kind === 'agent') {
+    const agent = parseAgentArtifact(value)
+    return agent ? { ...agent, ...listingStamps(value) } : null
+  }
+  if (kind === 'theme') {
+    if (!isObject(value)) return null
+    return {
+      kind: 'theme',
+      title: str(value.title),
+      swatch: strings(value.swatch).slice(0, 4),
+      ...(isObject(value.prefs) ? { prefs: value.prefs } : {}),
+      ...listingStamps(value)
+    }
   }
   if (!isObject(value)) return null
   if (kind === 'screen') {
     const preview = parseScreenPreview(value)
-    return preview
-      ? { kind: 'screen', ...preview, ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {}) }
-      : null
+    return preview ? { kind: 'screen', ...preview, ...listingStamps(value) } : null
   }
   const screens = Array.isArray(value.screens)
     ? value.screens.map(parseScreenPreview).filter((s): s is ScreenPreview => !!s)
@@ -457,7 +785,33 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
     ...(typeof value.icon === 'string' && value.icon ? { icon: value.icon } : {}),
     screenCount: num(value.screenCount, screens.length),
     screens,
-    ...(typeof value.assetId === 'string' ? { assetId: value.assetId } : {})
+    ...listingStamps(value)
+  }
+}
+
+/** What the install RPC answers when a priced asset hasn't been bought: the facts
+ *  the checkout dialog needs, and no payload. */
+export interface PaymentRequired {
+  error: 'payment_required'
+  assetId: string
+  kind: AssetKind
+  title: string
+  priceUsdc: number
+  sellerWallet: string
+  authorUsername: string
+}
+
+/** Narrow the paywall answer, or null when this isn't one. */
+export function parsePaymentRequired(value: unknown): PaymentRequired | null {
+  if (!isObject(value) || value.error !== 'payment_required') return null
+  return {
+    error: 'payment_required',
+    assetId: str(value.assetId),
+    kind: (str(value.kind) || 'widget') as AssetKind,
+    title: str(value.title),
+    priceUsdc: num(value.priceUsdc, 0),
+    sellerWallet: str(value.sellerWallet),
+    authorUsername: str(value.authorUsername)
   }
 }
 
@@ -465,13 +819,13 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
 export function parseInstallResult(value: unknown): AssetInstallResult | null {
   if (!isObject(value)) return null
   const kind = value.kind
-  if (kind !== 'widget' && kind !== 'screen' && kind !== 'workspace' && kind !== 'bot') return null
+  if (!(ASSET_KINDS as readonly string[]).includes(kind as string)) return null
   if (typeof value.assetId !== 'string') return null
   const payload = value.payload
   if (!isObject(payload)) return null
   return {
     assetId: value.assetId,
-    kind,
+    kind: kind as AssetKind,
     rootId: str(value.rootId) || value.assetId,
     parentId: typeof value.parentId === 'string' ? value.parentId : null,
     version: num(value.version, 1),
@@ -490,6 +844,10 @@ export function parseInstallResult(value: unknown): AssetInstallResult | null {
 
 /** The provenance stamp to persist on the local copy an install produced. */
 export function originFromInstall(result: AssetInstallResult, installedAt: number): AssetOrigin {
+  // Read off the payload the server handed back, so "this copy may not be taken apart"
+  // is decided by what was actually published rather than by anything the installing
+  // client chose to believe.
+  const scope = (result.payload as { scope?: { compiled?: unknown } } | undefined)?.scope
   return {
     kind: result.kind,
     assetId: result.assetId,
@@ -499,6 +857,7 @@ export function originFromInstall(result: AssetInstallResult, installedAt: numbe
     authorUsername: result.authorUsername,
     originAuthorUsername: result.originAuthorUsername,
     publishedAt: result.publishedAt,
-    installedAt
+    installedAt,
+    ...(scope?.compiled === true ? { compiled: true } : {})
   }
 }

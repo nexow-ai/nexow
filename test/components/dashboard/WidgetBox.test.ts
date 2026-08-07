@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import type { Widget } from '~/composables/widgets/useDashboards'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
+import { shareHostState } from '~/composables/marketplace/useShareHost'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -30,9 +35,26 @@ vi.mock('~/composables/widgets/useWidgetLogs', () => ({
 }))
 
 const saveWidgetToLibrary = vi.fn()
+const loadLibrary = vi.fn(async () => {})
 vi.mock('~/composables/library/useWidgetLibrary', () => ({
   useWidgetLibrary: vi.fn(() => ({
+    library: ref([]),
+    loadLibrary,
     saveWidgetToLibrary
+  }))
+}))
+
+// Publish waits on a live iframe capture (up to ~7s). Stub it so share tests
+// open the dialog immediately instead of timing out on a missing runtime.
+vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
+  useWidgetThumbnails: vi.fn(() => ({
+    captureThumbnailFor: vi.fn(async () => null),
+    thumbnailFor: () => undefined,
+    loadThumbnails: vi.fn(async () => {}),
+    setThumbnail: vi.fn(async () => {}),
+    removeThumbnail: vi.fn(async () => {}),
+    isFresh: () => false,
+    thumbnails: ref({})
   }))
 }))
 
@@ -50,16 +72,20 @@ vi.mock('~/composables/community/useCommunityCompose', () => ({
 }))
 
 const authUserId = ref<string | null>('user-1')
+const authIsAuthenticated = computed(() => !!authUserId.value)
 vi.mock('~/composables/account/useAuth', () => ({
   useAuth: vi.fn(() => ({
-    userId: authUserId
+    userId: authUserId,
+    isAuthenticated: authIsAuthenticated
   }))
 }))
 
 const openAuth = vi.fn()
 vi.mock('~/composables/account/useAuthModal', () => ({
   useAuthModal: vi.fn(() => ({
-    openAuth
+    openAuth,
+    // Read by useAiProviderPrompt's watcher (registered from the auth plugin).
+    open: ref(false)
   }))
 }))
 
@@ -67,7 +93,9 @@ vi.mock('~/composables/account/useAuthModal', () => ({
 // own behaviour (geometry, header, context menu, focus, rename) is isolated.
 const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true }
 
-const widget = { id: 'w1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
+// Typed as Widget (not inferred) so optional fields like `tiled` are valid in
+// the per-test overrides.
+const widget: Widget = { id: 'w1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 const libraryEntry = {
   id: 'lib-1',
   title: 'W',
@@ -82,13 +110,19 @@ beforeEach(() => {
   logs.value = []
   authUserId.value = 'user-1'
   saveWidgetToLibrary.mockResolvedValue(libraryEntry)
+  // The share dialog is app-wide state, so one test's share must not leak into
+  // the next. (Read via shareHostState, not useShareHost — the latter calls
+  // useI18n and may only run inside a component setup.)
+  const share = shareHostState()
+  share.open.value = false
+  share.request.value = null
   vi.clearAllMocks()
 })
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
-async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget> } = {}) {
+async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget>, offScreenLinks?: OffScreenLinkEntry[] } = {}) {
   return mountSuspended(WidgetBox, {
-    props: { widget: { ...widget, ...opts.widget } },
+    props: { widget: { ...widget, ...opts.widget }, offScreenLinks: opts.offScreenLinks },
     global: {
       stubs,
       provide: {
@@ -162,15 +196,22 @@ describe('WidgetBox', () => {
     expect(patch).toEqual({ fw: 0.15, fh: 0.15 })
   })
 
-  it('stages the current widget for a community post from the header', async () => {
+  // The header's share button opens THE share dialog — the same one the library,
+  // bots, agents and themes panels open — rather than staging a community post.
+  // A widget used to have two different "share" doors with two different outcomes;
+  // the dialog covers the post as its opt-in and adds the marketplace listing.
+  // Archiving to the library first is not incidental: the library entry is what
+  // carries the version history and the provenance stamp a listing needs.
+  it('archives to the library and opens the share dialog from the header', async () => {
     const wrapper = await mount()
 
-    await wrapper.find('[aria-label="Share to community"]').trigger('click')
+    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
 
+    const host = shareHostState()
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
-      expect(attachWidget).toHaveBeenCalledWith(libraryEntry, { sourceWidgetId: 'w1' })
-      expect(openCompose).toHaveBeenCalled()
+      expect(host.open.value).toBe(true)
+      expect(host.request.value).toMatchObject({ kind: 'widget', title: 'W' })
     })
     expect(openAuth).not.toHaveBeenCalled()
   })
@@ -179,27 +220,24 @@ describe('WidgetBox', () => {
     saveWidgetToLibrary.mockResolvedValueOnce({ ...libraryEntry, title: 'Old name' })
     const wrapper = await mount({ widget: { title: 'Renamed widget' } })
 
-    await wrapper.find('[aria-label="Share to community"]').trigger('click')
+    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
 
+    const host = shareHostState()
     await vi.waitFor(() => {
       expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'Renamed widget')
-      expect(attachWidget).toHaveBeenCalledWith(expect.objectContaining({
-        id: 'lib-1',
-        title: 'Renamed widget'
-      }), { sourceWidgetId: 'w1' })
+      expect(host.request.value).toMatchObject({ title: 'Renamed widget' })
     })
   })
 
-  it('opens auth before community sharing when signed out', async () => {
+  it('opens auth before sharing when signed out', async () => {
     authUserId.value = null
     const wrapper = await mount()
 
-    await wrapper.find('[aria-label="Share to community"]').trigger('click')
+    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
 
     expect(openAuth).toHaveBeenCalledWith('email')
     expect(saveWidgetToLibrary).not.toHaveBeenCalled()
-    expect(attachWidget).not.toHaveBeenCalled()
-    expect(openCompose).not.toHaveBeenCalled()
+    expect(shareHostState().open.value).toBe(false)
   })
 
   it('shows the drag-to-link port only with other siblings', async () => {
@@ -217,5 +255,221 @@ describe('WidgetBox', () => {
     const wrapper = await mount({ siblings: [widget, { ...widget, id: 'w2' }] })
     const style = wrapper.find('div.absolute').attributes('style') ?? ''
     expect(style).toContain('width: 300px') // fw 0.3 * ctx width 1000
+  })
+  // ---- Rerender + move ----------------------------------------------------
+  it('the header rerender button bumps this widget rebuild counter', async () => {
+    const { rev } = useWidgetRerender()
+    const wrapper = await mount()
+    const before = rev('w1')
+
+    await wrapper.find('[aria-label="Rerender widget"]').trigger('click')
+
+    // The counter is folded into WidgetsRuntime's iframe key, so a bump tears the
+    // sandbox down and boots the same code again.
+    expect(rev('w1')).toBe(before + 1)
+  })
+
+  it('cannot rerender while the widget shows its prompt (no iframe to restart)', async () => {
+    const wrapper = await mount()
+    useWidgetView().set('w1', 'prompt')
+    await nextTick()
+    expect(wrapper.find('[aria-label="Rerender widget"]').attributes('disabled')).toBeDefined()
+    useWidgetView().set('w1', 'ui')
+  })
+
+  it('offers "Move to…" in the context menu alongside the other screens', async () => {
+    const wrapper = await mount()
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    expect(document.body.textContent).toContain('Move to')
+    expect(document.body.textContent).toContain('Rerender')
+  })
+
+  // Every context-menu action must actually run. "Edit widget" is the one that
+  // was reported dead, and it's the same wiring as the header button.
+  it('the context menu "Edit widget" entry switches to the prompt', async () => {
+    const view = useWidgetView()
+    view.set('w1', 'ui')
+
+    const wrapper = await mount()
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+
+    const row = [...document.body.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Edit widget')).at(-1)
+    expect(row).toBeTruthy()
+
+    row!.click()
+    await nextTick()
+    expect(view.get('w1')).toBe('prompt')
+    view.set('w1', 'ui')
+  })
+
+  it('the context menu "Show widget" entry returns from the prompt', async () => {
+    const view = useWidgetView()
+    const wrapper = await mount()
+    view.set('w1', 'prompt')
+    await nextTick()
+
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+
+    const row = [...document.body.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Show widget')).at(-1)
+    expect(row).toBeTruthy()
+
+    row!.click()
+    await nextTick()
+    expect(view.get('w1')).toBe('ui')
+  })
+
+  it('a tiled widget opens up when a menu action needs its body', async () => {
+    const view = useWidgetView()
+    view.set('w1', 'ui')
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+
+    const row = [...document.body.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Edit widget')).at(-1)
+    expect(row).toBeTruthy()
+
+    row!.click()
+    await nextTick()
+
+    // Switching to the Builder is meaningless while the body is unmounted, so
+    // the tile has to open as part of the same action.
+    const patches = (wrapper.emitted('update') ?? []).map((e) => e[0] as Record<string, unknown>)
+    expect(patches.some((p) => p.tiled === false)).toBe(true)
+    expect(view.get('w1')).toBe('prompt')
+    view.set('w1', 'ui')
+  })
+
+  // Double-click belongs to the header bar and nowhere else — the body is the
+  // widget's own surface, and it may want double-click for itself.
+  it('double-clicking the header bar maximizes', async () => {
+    const wrapper = await mount()
+    const header = wrapper.find('[data-widget-header], .no-callout')
+    expect(header.exists()).toBe(true)
+
+    const before = wrapper.find('div.absolute').attributes('style')
+    await header.trigger('dblclick')
+    await nextTick()
+    expect(wrapper.find('div.absolute').attributes('style')).not.toBe(before)
+  })
+
+  it('double-clicking a header button does not maximize', async () => {
+    const wrapper = await mount()
+    const before = wrapper.find('div.absolute').attributes('style')
+
+    await wrapper.find('[aria-label="Rerender widget"]').trigger('dblclick')
+    await nextTick()
+    expect(wrapper.find('div.absolute').attributes('style')).toBe(before)
+  })
+
+  // A tile is a state, not just a small box: the body unmounts so a parked
+  // widget stops costing anything, and clicking it opens it back to its old
+  // size rather than fullscreen.
+  it('collapsing to a tile unmounts the body and remembers the size', async () => {
+    const wrapper = await mount()
+    await wrapper.find('[aria-label="Collapse to tile"]').trigger('click')
+    await nextTick()
+
+    const patch = wrapper.emitted('update')?.at(-1)?.[0] as Record<string, unknown>
+    expect(patch.tiled).toBe(true)
+    expect(patch.tileRestore).toEqual({ fw: 0.3, fh: 0.3 })
+  })
+
+  it('a tiled widget renders the tile instead of the widget body', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+    expect(wrapper.find('.widget-tile').exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'WidgetsView' }).exists()).toBe(false)
+  })
+
+  it('clicking a tile restores the remembered size, not fullscreen', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.42, fh: 0.36 } } })
+    await wrapper.find('.widget-tile').trigger('click')
+
+    const patch = wrapper.emitted('update')?.at(-1)?.[0] as Record<string, unknown>
+    expect(patch.tiled).toBe(false)
+    expect(patch.fw).toBe(0.42)
+    expect(patch.fh).toBe(0.36)
+  })
+
+  // A tile has no header, so it is its own drag handle. Dragging it must not
+  // also count as the click that opens it.
+  it('dragging a tile moves it instead of opening it', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+    const tile = wrapper.find('.widget-tile')
+
+    await tile.trigger('pointerdown', { clientX: 100, clientY: 100, button: 0 })
+    await tile.trigger('click', { clientX: 160, clientY: 140 })
+
+    const patches = (wrapper.emitted('update') ?? []).map((e) => e[0] as Record<string, unknown>)
+    expect(patches.some((p) => p.tiled === false)).toBe(false)
+  })
+
+  // A tile is a fixed square: nothing may resize it, or the collapse quietly
+  // comes undone.
+  it('a tile has no resize grips and cannot be minimized further', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+
+    expect(wrapper.find('.grip').exists()).toBe(false)
+
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+    const row = [...document.body.querySelectorAll('button')]
+      .filter((b) => b.textContent?.includes('Minimize')).at(-1)
+    expect(row?.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('a tile can be renamed in place', async () => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+
+    // `.line-clamp-2` is the label itself — a bare `span` would match the icon.
+    await wrapper.find('.widget-tile .line-clamp-2').trigger('dblclick')
+    const input = wrapper.find('.widget-tile input')
+    expect(input.exists()).toBe(true)
+
+    await input.setValue('Renamed')
+    await input.trigger('keydown.enter')
+
+    const patches = (wrapper.emitted('update') ?? []).map((e) => e[0] as Record<string, unknown>)
+    expect(patches.some((p) => p.title === 'Renamed')).toBe(true)
+  })
+
+  // A Link can now cross screens/workspaces; DashboardCanvas can't draw a line to a
+  // widget that isn't on this canvas, so it hands WidgetBox a small edge badge
+  // instead (see offScreenLinksByWidget in DashboardCanvas.vue).
+  describe('off-screen link badge', () => {
+    it('stays hidden with nothing off-screen', async () => {
+      const wrapper = await mount()
+      expect(wrapper.find('.off-screen-link-badge').exists()).toBe(false)
+    })
+
+    it('shows a count and the target title once a Link points off-screen', async () => {
+      const wrapper = await mount({
+        offScreenLinks: [
+          { linkId: 'L1', otherId: 'w9', otherTitle: 'Ticker', otherDashboardId: 'd9', otherWorkspaceId: 'ws9' }
+        ]
+      })
+
+      const badge = wrapper.find('.off-screen-link-badge')
+      expect(badge.exists()).toBe(true)
+      await badge.trigger('click')
+      expect(document.body.textContent).toContain('Ticker')
+      expect(document.body.textContent).toContain('Jump to screen')
+    })
+
+    it('shows the badge count once more than one Link points off-screen', async () => {
+      const wrapper = await mount({
+        offScreenLinks: [
+          { linkId: 'L1', otherId: 'w9', otherTitle: 'Ticker', otherDashboardId: 'd9', otherWorkspaceId: 'ws9' },
+          { linkId: 'L2', otherId: 'w8', otherTitle: 'News', otherDashboardId: 'd8', otherWorkspaceId: 'ws9' }
+        ]
+      })
+
+      expect(wrapper.find('.off-screen-link-badge').text()).toContain('2')
+    })
   })
 })

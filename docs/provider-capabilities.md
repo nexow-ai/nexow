@@ -1,6 +1,6 @@
 # Provider capabilities — adding a new data shape
 
-`MarketProvider` (`app/connectors/providers/lib/types.ts`) is the one contract every
+`MarketProvider` (`app/connections/providers/lib/types.ts`) is the one contract every
 venue implements. Its **baseline** is candle market data:
 
 ```ts
@@ -26,8 +26,12 @@ the capability flag:
 | trading         | `placeOrder?`, `closePosition?`                                      | `OrderResult`               | OANDA/Alpaca   |
 | SQL database    | `query?`                                                            | `QueryResult` (columns/rows)| **ClickHouse** |
 | vector database | `vectorSearch?` (+ `vectorRetrieve?`/`vectorScroll?`/`vectorCount?`/`vectorUpsert?`/`vectorDelete?`/`listCollections?`/`getCollection?`) | `VectorPoint[]` / `DbScrollResult` / `CollectionInfo` | **Qdrant** |
+| social feed     | `fetchFeed?`                                                         | `SocialPost[]`              | Telegram/X     |
+| options chain   | `fetchOptionsChain?`                                                 | `OptionContract[]`          | **Massive**    |
+| economic series | `fetchEconomic?`                                                     | `EconomicRow[]`             | **Massive**    |
+| venue REST      | `restGet?` (raw read-only GET, long-tail escape hatch)               | venue's raw JSON            | **Massive**    |
 
-All shapes live in `app/connectors/contract.ts`. `query`/`vectorSearch` were added when
+All shapes live in `app/connections/contract.ts`. `query`/`vectorSearch` were added when
 ClickHouse and Qdrant were actually wired — the interface was shaped by a real adapter,
 which is why they fit cleanly rather than leaking into `Candle`.
 
@@ -52,7 +56,7 @@ Presence of the method is the single source of truth; three layers read it:
 When you wire the **first** venue whose data cannot be a `Candle` (quotes/tick, order
 book, options chain, fundamentals, news, …):
 
-1. **Add the normalized shape** to `app/connectors/contract.ts` (e.g. `Quote`,
+1. **Add the normalized shape** to `app/connections/contract.ts` (e.g. `Quote`,
    `OrderBook`, `OptionsChain`). Do not overload `Candle`.
 2. **Add an optional method** to `MarketProvider` returning that shape
    (e.g. `fetchQuote?(params, conn): Promise<Quote>`, `subscribeQuote?`,
@@ -71,8 +75,10 @@ book, options chain, fundamentals, news, …):
 
 ## Deliberately NOT seamed yet
 
-`fetchQuote`/`subscribeQuote`, `fetchOrderBook`, `fetchOptionsChain`, and
-`fetchFundamentals` are **not** added, on purpose. Every venue that would need them is
+`fetchQuote`/`subscribeQuote`, `fetchOrderBook`, and
+`fetchFundamentals` are **not** added, on purpose. (`fetchOptionsChain` WAS seamed
+when Massive — ex Polygon.io — shipped its options-reference adapter, following
+exactly this process.) Every venue that would need them is
 still `status: 'coming_soon'` in the catalog (browsable ahead of an adapter). Adding
 them now would be speculative interface surface with no adapter to validate the shape;
 per #62 the seam should be introduced by the first real non-candle venue that ships, so

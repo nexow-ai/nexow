@@ -8,10 +8,13 @@
 // assorted fields venues return, bounds it to one short line, and logs genuine
 // upstream/transport failures server-side for diagnostics.
 //
-// It does NOT leak credentials: the caught $fetch error carries the upstream
-// *response*, not the request body/headers the caller supplied. (The DB/vector
-// proxies — postgres/clickhouse/qdrant — already have their own bespoke mappers
-// with code→message tables and stay on those.)
+// It does NOT leak credentials. The caught $fetch error carries the upstream
+// *response*, not the request body/headers the caller supplied — but its
+// `message` embeds the outbound URL, and for the query-param venues that URL
+// carries the caller's key, so every message is run through redactUrls() before
+// it is shown or logged. (The DB/vector proxies — postgres/clickhouse/qdrant —
+// already have their own bespoke mappers with code→message tables and stay on
+// those.)
 
 interface UpstreamError {
   statusCode?: number
@@ -44,10 +47,29 @@ function extractUpstreamMessage(data: unknown): string | undefined {
   )
 }
 
-/** First line, trimmed, capped — so a giant or multi-line upstream body can't be
- *  reflected (or logged) wholesale. */
+/**
+ * Scrub any URL query string out of a message before it is shown or logged.
+ *
+ * This is not hypothetical tidying. When an upstream error carries no extractable
+ * message we fall through to `e.message`, and an ofetch FetchError's message is
+ * `[GET] "<full outbound url>": <status> <statusText>` — for the query-param
+ * venues (eodhd `api_token`, finnhub `token`, intrinio `api_key`, twelve-data
+ * `apikey`) that URL still holds the CALLER'S OWN BYOK secret. It reached the
+ * client-facing statusMessage and, at >= 500, the server log. Triggers on
+ * empty-body 429s and on bodies whose fields the extractor does not know.
+ */
+function redactUrls(msg: string): string {
+  return msg.replace(/(https?:\/\/[^\s"'<>]+)/gi, (url) => {
+    const cut = url.search(/[?#]/)
+    return cut === -1 ? url : `${url.slice(0, cut)}?<redacted>`
+  })
+}
+
+/** First line, trimmed, capped, credential-free — so a giant or multi-line
+ *  upstream body can't be reflected (or logged) wholesale, and a URL carrying the
+ *  caller's key can't be reflected at all. */
 function boundMessage(msg: string): string {
-  const firstLine = (msg.split('\n')[0] ?? '').trim()
+  const firstLine = (redactUrls(msg).split('\n')[0] ?? '').trim()
   return firstLine.length > MAX_MESSAGE_LEN ? firstLine.slice(0, MAX_MESSAGE_LEN) : firstLine
 }
 

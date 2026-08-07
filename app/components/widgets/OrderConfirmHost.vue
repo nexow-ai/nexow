@@ -1,27 +1,93 @@
 <script setup lang="ts">
-// Host-side consent modal for broker actions requested by (untrusted, LLM-authored)
-// widget code — see useOrderConfirm / SCALABILITY_BACKLOG #6. Mounted ONCE at the app
-// root; it renders in the host chrome (never inside a widget iframe), so a widget can
-// neither fake nor bypass it. It is deliberately non-dismissible with no close button:
-// the only exits are Cancel or the confirm button, and both resolve the pending
-// promise, so a request can't be left hanging.
-import { computed } from 'vue'
+// Host-side consent modal for consequential actions requested by (untrusted,
+// LLM-authored) widget code — broker orders, joining a public widget's live
+// room, revealing the wallet address, approving an on-chain transfer. See
+// useOrderConfirm / SCALABILITY_BACKLOG #6. Mounted ONCE at the app root; it
+// renders in the host chrome (never inside a widget iframe), so a widget can
+// neither fake nor bypass it. It is deliberately non-dismissible with no close
+// button: the only exits are Cancel or the confirm button, and both resolve the
+// pending promise, so a request can't be left hanging.
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 
-const { current, hasPending, resolveCurrent } = useOrderConfirm()
+const { current, hasPending, resolveCurrent, registerConfirmHost } = useOrderConfirm()
 
-const isClose = computed(() => current.value?.kind === 'closePosition')
+// Announce that there IS somewhere to render a confirmation. Requests raised
+// while no host is mounted are declined instead of queued (see useOrderConfirm),
+// so a widget running on a route without this component can never hang.
+let unregister: (() => void) | null = null
+onMounted(() => { unregister = registerConfirmHost() })
+onBeforeUnmount(() => { unregister?.(); unregister = null })
+
+const kind = computed(() => current.value?.kind ?? 'order')
+const isClose = computed(() => kind.value === 'closePosition')
+const isBroker = computed(() => kind.value === 'order' || kind.value === 'closePosition')
+
+const title = computed(() => {
+  switch (kind.value) {
+    case 'closePosition': return 'Confirm close position'
+    case 'roomJoin': return 'Join live session?'
+    case 'walletAddress': return 'Share wallet address?'
+    case 'walletTransfer': return 'Approve transaction'
+    default: return 'Confirm order'
+  }
+})
+
+const confirmLabel = computed(() => {
+  switch (kind.value) {
+    case 'closePosition': return 'Close position'
+    case 'roomJoin': return 'Join'
+    case 'walletAddress': return 'Share address'
+    case 'walletTransfer': return 'Approve transfer'
+    default: return 'Place order'
+  }
+})
+
+const confirmColor = computed(() => {
+  switch (kind.value) {
+    case 'closePosition': return 'warning' as const
+    case 'walletTransfer': return 'warning' as const
+    default: return 'primary' as const
+  }
+})
+
+function audienceLabel(audience: string | null): string {
+  switch (audience) {
+    case 'everyone': return 'Everyone on Nexow'
+    case 'followers': return "The host's followers"
+    case 'friends': return "The host's friends"
+    case 'friend_tag': return 'A group the host chose'
+    default: return 'Everyone on Nexow'
+  }
+}
 
 const rows = computed(() => {
   const r = current.value
   if (!r) return [] as { label: string; value: string }[]
-  const out: { label: string; value: string }[] = [{ label: 'Venue', value: r.venue }]
-  if (r.account) out.push({ label: 'Account', value: r.account })
-  out.push({ label: 'Symbol', value: r.symbol })
-  if (r.side) out.push({ label: 'Side', value: r.side })
-  if (r.units != null) out.push({ label: 'Units', value: String(r.units) })
-  if (r.type) out.push({ label: 'Type', value: r.type })
-  if (r.price != null) out.push({ label: 'Price', value: String(r.price) })
+  const out: { label: string; value: string }[] = []
+  if (r.kind === 'roomJoin') {
+    out.push({ label: 'Widget', value: r.widgetTitle })
+    out.push({ label: 'Shared with', value: audienceLabel(r.audience) })
+    if (r.ownerName) out.push({ label: 'Host', value: r.ownerName })
+  } else if (r.kind === 'walletAddress') {
+    out.push({ label: 'Widget', value: r.widgetTitle })
+  } else if (r.kind === 'walletTransfer') {
+    out.push({ label: 'Widget', value: r.widgetTitle })
+    out.push({ label: 'To', value: r.to })
+    out.push({ label: 'Amount', value: `${r.amountUsdc} USDC` })
+    if (r.reason) out.push({ label: 'Says', value: r.reason })
+  } else {
+    // Broker order/close — also the fallback when kind is absent (legacy
+    // callers), which the component test exercises deliberately.
+    const b = r as Extract<typeof r, { venue: string }>
+    out.push({ label: 'Venue', value: b.venue })
+    if (b.account) out.push({ label: 'Account', value: b.account })
+    out.push({ label: 'Symbol', value: b.symbol })
+    if (b.side) out.push({ label: 'Side', value: b.side })
+    if (b.units != null) out.push({ label: 'Units', value: String(b.units) })
+    if (b.type) out.push({ label: 'Type', value: b.type })
+    if (b.price != null) out.push({ label: 'Price', value: String(b.price) })
+  }
   return out
 })
 
@@ -37,20 +103,38 @@ function onOpenChange(open: boolean) {
     :open="hasPending"
     :dismissible="false"
     :close="false"
-    :title="isClose ? 'Confirm close position' : 'Confirm order'"
+    :title="title"
     @update:open="onOpenChange"
   >
     <template #body>
-      <p class="mb-3 text-sm text-muted">
+      <p v-if="isBroker" class="mb-3 text-sm text-muted">
         A widget is requesting to
         {{ isClose ? 'close a position' : 'place a live order' }} on your connected account. This runs
         with <span class="font-medium text-highlighted">real funds</span> — confirm only if you
         initiated it.
       </p>
+      <p v-else-if="kind === 'roomJoin'" class="mb-3 text-sm text-muted">
+        This public widget wants you to join its live session. Anything it saves to the shared
+        board — and your <span class="font-medium text-highlighted">name and avatar</span> in the
+        participant list — becomes visible to the audience below. You can leave at any time by
+        closing the widget.
+      </p>
+      <p v-else-if="kind === 'walletAddress'" class="mb-3 text-sm text-muted">
+        This widget wants to read your connected wallet's
+        <span class="font-medium text-highlighted">public address</span>. It cannot sign or move
+        funds with it, but sharing it reveals your on-chain activity to the widget — and to anyone
+        the widget shares its data with.
+      </p>
+      <p v-else-if="kind === 'walletTransfer'" class="mb-3 text-sm text-muted">
+        This widget proposes sending <span class="font-medium text-highlighted">real money</span>
+        from your wallet. Nexow does not hold or refund these funds, and the widget's stated reason
+        is its own claim, not a verified fact. Approve only if you understand and initiated this
+        payment — your wallet will ask you to sign it next.
+      </p>
       <dl v-if="current" class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <template v-for="row in rows" :key="row.label">
           <dt class="text-muted">{{ row.label }}</dt>
-          <dd class="font-medium text-highlighted">{{ row.value }}</dd>
+          <dd class="font-medium break-all text-highlighted">{{ row.value }}</dd>
         </template>
       </dl>
     </template>
@@ -59,8 +143,8 @@ function onOpenChange(open: boolean) {
       <div class="flex w-full justify-end gap-2">
         <UButton label="Cancel" color="neutral" variant="soft" @click="resolveCurrent(false)" />
         <UButton
-          :label="isClose ? 'Close position' : 'Place order'"
-          :color="isClose ? 'warning' : 'primary'"
+          :label="confirmLabel"
+          :color="confirmColor"
           icon="i-lucide-shield-check"
           :ui="{ leadingIcon: 'size-4' }"
           @click="resolveCurrent(true)"

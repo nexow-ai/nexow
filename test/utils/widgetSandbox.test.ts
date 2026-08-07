@@ -66,8 +66,70 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("type:'embed:request'")
     expect(SANDBOX_SRCDOC).toContain("web: (params) => embedRequest('web', params)")
     expect(SANDBOX_SRCDOC).toContain("camera: (params) => embedRequest('camera', params || {})")
-    expect(SANDBOX_SRCDOC).toContain("m.type === 'data:response' || m.type === 'embed:response'")
-    expect(SANDBOX_SRCDOC).toContain('embed, theme: currentTheme')
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response'")
+    expect(SANDBOX_SRCDOC).toContain('embed, store, theme: currentTheme')
+  })
+
+  it('wires the durable ctx.store key/value channel', () => {
+    expect(SANDBOX_SRCDOC).toContain("type:'store:request'")
+    expect(SANDBOX_SRCDOC).toContain("put: (key, value) => storeRequest('put', key, value)")
+    expect(SANDBOX_SRCDOC).toContain("list: () => storeRequest('list')")
+    expect(SANDBOX_SRCDOC).toContain("delete: (key) => storeRequest('delete', key)")
+  })
+
+  it('wires ctx.image() to the same-origin image proxy, seeded from the init appOrigin', () => {
+    expect(SANDBOX_SRCDOC).toContain("function ctxImage(url){ return appOrigin + '/api/connections/image?u='")
+    expect(SANDBOX_SRCDOC).toContain("appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''")
+    expect(SANDBOX_SRCDOC).toContain('image: ctxImage')
+  })
+
+  it('wires ctx.video() to the same-origin video proxy, seeded from the init appOrigin', () => {
+    expect(SANDBOX_SRCDOC).toContain("function ctxVideo(url){ return appOrigin + '/api/connections/video?u='")
+    expect(SANDBOX_SRCDOC).toContain('video: ctxVideo')
+  })
+
+  it('wires ctx.data.customApi through the existing data:request RPC (no new message type)', () => {
+    expect(SANDBOX_SRCDOC).toContain("customApi: (params) => request('customApi', params)")
+  })
+
+  it('wires ctx.map to a {z}/{x}/{y} tile URL template on the same-origin tile proxy', () => {
+    expect(SANDBOX_SRCDOC).toContain("function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style='")
+    expect(SANDBOX_SRCDOC).toContain('tileUrl: ctxMapTileUrl')
+    expect(SANDBOX_SRCDOC).toMatch(/image: ctxImage, video: ctxVideo, map,/)
+  })
+
+  it('folds the live theme into ctx.map.tileUrl() as a dark=1 flag, not a style id', () => {
+    // The sandbox never learns the upstream dark-variant ids (e.g. 'streets-v2-dark')
+    // — it only knows currentTheme.dark, and the tile proxy resolves the actual
+    // upstream style server-side (see DARK_STYLE_VARIANT in mapTileAccess.ts).
+    expect(SANDBOX_SRCDOC).toContain("(currentTheme.dark ? '&dark=1' : '')")
+  })
+
+  it('allows media-src in the sandbox CSP, using the same origins as img-src', () => {
+    const cspMatch = SANDBOX_SRCDOC.match(/content="([^"]*)"/)
+    expect(cspMatch).not.toBeNull()
+    const csp = cspMatch![1]!
+    expect(csp).toContain('media-src')
+    expect(csp).toContain('esm.sh')
+  })
+
+  it('wires ctx.user from the init message, defaulting to null', () => {
+    expect(SANDBOX_SRCDOC).toContain("user: (user && typeof user === 'object') ? user : null")
+  })
+
+  it('wires the ctx.usage cross-player channel (record/list)', () => {
+    expect(SANDBOX_SRCDOC).toContain("type:'usage:request'")
+    expect(SANDBOX_SRCDOC).toContain("record: (data) => usageRequest('record', data)")
+    expect(SANDBOX_SRCDOC).toContain("list: (opts) => usageRequest('list', opts || {})")
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'usage:response'")
+  })
+
+  it('forwards CSP violations (a blocked resource load) to the Logs tab with a ctx hint', () => {
+    expect(SANDBOX_SRCDOC).toContain("addEventListener('securitypolicyviolation'")
+    expect(SANDBOX_SRCDOC).toContain('CSP_HINTS')
+    expect(SANDBOX_SRCDOC).toContain('ctx.image(url)')
+    expect(SANDBOX_SRCDOC).toContain('ctx.video(url)')
+    expect(SANDBOX_SRCDOC).toContain('Blocked by the sandbox security policy')
   })
 
   it('cleans accidental prose or fenced output before importing widget code', () => {

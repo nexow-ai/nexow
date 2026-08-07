@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useConnections } from '~/composables/connections/useConnections'
-import { isDefaultWidgetTitle, type Widget } from '~/composables/widgets/useDashboards'
+import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
-import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { type WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
@@ -12,11 +11,10 @@ const props = withDefaults(
     widgetId: string
     widgetTitle: string
     logs?: WidgetLogEntry[]
-    siblings?: Widget[]
     /** Prefill the Links tab's new-link target (canvas "Link to…" gesture). */
     linkTargetId?: string
   }>(),
-  { logs: () => [], siblings: () => [] }
+  { logs: () => [] }
 )
 
 const { t } = useI18n({ useScope: 'global' })
@@ -28,7 +26,6 @@ const emit = defineEmits<{
   rename: [title: string]
   clearLogs: []
   linkConsumed: []
-  linkGenerated: []
 }>()
 
 const { ensureLoaded } = useConnections()
@@ -49,7 +46,6 @@ const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 const versions = useWidgetVersions(() => props.widgetId)
 const { activeVersion, generating, streamedCode } = versions
 const view = useWidgetView()
-const { kbdsFor } = useShortcutConfig()
 
 const tab = ref<'prompt' | 'code' | 'logs' | 'links'>('prompt')
 const codeDraft = ref('')
@@ -87,8 +83,20 @@ type PromptTabItem = {
   chip?: { show: boolean, color: 'error' }
 }
 
+/** Sentinel tab value: selecting it leaves the panel rather than switching tab. */
+const WIDGET_TAB = '__widget__'
+
+// "Widget" is the way back to the running view, and it sits IN the tab strip
+// rather than beside it. It used to be a bare icon button next to the control,
+// gated on `hasCode` — so from the Builder or the Code tab there was no visible
+// route back, which is exactly what people got stuck on. As a tab it reads as a
+// peer of Builder/Code, which is what it actually is.
+//
+// Selecting it doesn't change `tab`; it flips the widget's view mode, which
+// unmounts this panel. `tab` therefore keeps its value for the next visit.
 const tabItems = computed((): PromptTabItem[] => {
   const items: PromptTabItem[] = [
+    { value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' },
     { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-sparkles' },
     { value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' }
   ]
@@ -103,6 +111,15 @@ const tabItems = computed((): PromptTabItem[] => {
   }
   return items
 })
+
+function onTabChange(value: string | null) {
+  if (value === null) return
+  if (value === WIDGET_TAB) {
+    view.set(props.widgetId, 'ui')
+    return
+  }
+  tab.value = value as typeof tab.value
+}
 
 const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error').length)
 
@@ -126,16 +143,11 @@ watch(
   }
 )
 
-// Auto-switch to Code once the first line of widget source streams in — stay on
-// Prompt while the assistant's chat reply (and thinking / doc reads) play out.
-const autoSwitchedToCode = ref(false)
-watch(generating, (busy) => { if (busy) autoSwitchedToCode.value = false })
-watch(streamedCode, (code) => {
-  if (autoSwitchedToCode.value || !generating.value || tab.value !== 'prompt') return
-  if (!code.trim()) return
-  autoSwitchedToCode.value = true
-  tab.value = 'code'
-})
+// The Prompt tab NO LONGER yanks the user over to Code when source starts
+// streaming: the composer itself grows into a live code stage (WidgetsCodeStream),
+// so the build is visible right where the conversation is. The tab switch used to
+// be the only way to see the code arrive, and it cost the user their place in the
+// thread every single build.
 
 async function refresh() {
   codeDraft.value = await versions.refresh()
@@ -159,102 +171,119 @@ async function onUpdateCurrent() {
   codeDraft.value = activeVersion.value?.code ?? ''
   emit('generated', { savedVersion: result.savedVersion })
 }
+
+function onCancelCode() {
+  codeDraft.value = activeVersion.value?.code ?? ''
+}
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 text-sm">
-    <!-- Tabs + show-widget shortcut when a version exists -->
-    <div class="flex shrink-0 items-center gap-1">
-      <UiSegmentedControl
-        fill
-        class="min-w-0 flex-1"
-        :model-value="tab"
-        :items="tabItems"
-        @update:model-value="tab = $event as typeof tab"
-      />
-      <UTooltip v-if="hasCode" :text="$t('widget.showWidget')" :kbds="kbdsFor('toggle-edit')">
-        <UButton
-          icon="i-lucide-layout-dashboard"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          :aria-label="$t('widget.showWidget')"
-          @click="view.set(widgetId, 'ui')"
+  <!-- Two elements on purpose: the outer one is the size CONTAINER (an element cannot
+       answer its own container query, so the chrome that shrinks has to be inside
+       it), the inner one is the panel. -->
+  <div class="widget-panel h-full min-h-0">
+    <div class="widget-panel-inner flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 text-sm">
+      <!-- Widget | Builder | Code | Links | Logs — one control, so the way back
+           to the running widget is always visible and never hidden behind a
+           hover state or a `hasCode` gate. -->
+      <div class="flex shrink-0 items-center gap-1">
+        <UiSegmentedControl
+          fill
+          class="min-w-0 flex-1"
+          :model-value="tab"
+          :items="tabItems"
+          @update:model-value="onTabChange"
         />
-      </UTooltip>
-    </div>
+      </div>
 
-    <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
-    <div class="relative min-h-0 flex-1 overflow-hidden">
-      <Transition name="widget-panel-tab" mode="out-in">
-        <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
-          <!-- Prompt tab -->
-          <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-            <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
-                 platform mode needs sign-in for credits. Offer both paths instead of a
-                 dead-end. -->
-            <WidgetsAiGateBanner v-if="needsAiGate" />
+      <!-- Tab body — cross-fade when auto-switching Prompt → Code mid-generation. -->
+      <div class="relative min-h-0 flex-1 overflow-hidden">
+        <Transition name="widget-panel-tab" mode="out-in">
+          <div :key="tab" class="flex h-full min-h-0 flex-col overflow-hidden">
+            <!-- Prompt tab -->
+            <div v-if="tab === 'prompt'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+              <!-- Keyless / unsigned nudge: private/BYOK needs a local Anthropic key, or
+                   platform mode needs sign-in for credits. Offer both paths instead of a
+                   dead-end. -->
+              <WidgetsAiGateBanner v-if="needsAiGate" />
 
-            <!-- Search before you create: while the first prompt is being typed
-                 (no code yet), matching widgets from the library/marketplace
-                 offer one-click reuse; the AI below stays the fallback. -->
-            <WidgetsExistingMatches
-              v-if="!hasCode"
-              :widget-id="widgetId"
-              :query="promptDraft"
-              @adopted="onAdopted"
-            />
+              <!-- Search before you create: while the first prompt is being typed
+                   (no code yet), matching widgets from the library/marketplace
+                   offer one-click reuse; the AI below stays the fallback. -->
+              <WidgetsExistingMatches
+                v-if="!hasCode"
+                :widget-id="widgetId"
+                :query="promptDraft"
+                @adopted="onAdopted"
+              />
 
-            <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
-                 activity, builds the widget via write_widget (each build = a new version).
-                 Disabled (thread stays visible) until the user has a key / session. -->
-            <WidgetsPromptChat
-              :widget-id="widgetId"
-              :widget-title="widgetTitle"
-              :disabled="needsAiGate"
-              class="min-h-0 flex-1"
-              @rename="emit('rename', $event)"
-              @update:draft="promptDraft = $event"
-            />
+              <!-- Agentic, connection-aware chat: asks clarifying questions, shows live
+                   activity, builds the widget via write_widget (each build = a new version).
+                   Disabled (thread stays visible) until the user has a key / session. -->
+              <WidgetsPromptChat
+                :widget-id="widgetId"
+                :widget-title="widgetTitle"
+                :disabled="needsAiGate"
+                class="min-h-0 flex-1"
+                @rename="emit('rename', $event)"
+                @update:draft="promptDraft = $event"
+              />
+            </div>
+
+            <!-- Code tab -->
+            <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
+              <CodeTab
+                v-model="codeDraft"
+                :active-version="activeVersion"
+                :is-modified="isModified"
+                :generating="generating"
+                :streamed-code="streamedCode"
+                :read-only="versions.readOnly.value"
+                @save="onSaveCode"
+                @update-current="onUpdateCurrent"
+                @cancel="onCancelCode"
+              />
+            </div>
+
+            <!-- Links tab -->
+            <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
+              <LinksTab
+                :widget-id="widgetId"
+                :widget-title="widgetTitle"
+                :prefill-target-id="linkTargetId"
+                @consumed="emit('linkConsumed')"
+              />
+            </div>
+
+            <!-- Logs tab. No min-height: in a box only a few rows tall, a 10rem floor
+                 made the log taller than the panel and pushed the tabs off screen. -->
+            <div v-else class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+              <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
+            </div>
           </div>
-
-          <!-- Code tab -->
-          <div v-else-if="tab === 'code'" class="flex min-h-0 flex-1 overflow-hidden">
-            <CodeTab
-              v-model="codeDraft"
-              :active-version="activeVersion"
-              :is-modified="isModified"
-              :generating="generating"
-              :streamed-code="streamedCode"
-              @save="onSaveCode"
-              @update-current="onUpdateCurrent"
-            />
-          </div>
-
-          <!-- Links tab -->
-          <div v-else-if="tab === 'links'" class="flex min-h-0 flex-1 overflow-hidden">
-            <LinksTab
-              :widget-id="widgetId"
-              :widget-title="widgetTitle"
-              :siblings="siblings"
-              :prefill-target-id="linkTargetId"
-              @consumed="emit('linkConsumed')"
-              @generated="emit('linkGenerated')"
-            />
-          </div>
-
-          <!-- Logs tab -->
-          <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-            <WidgetsLogPanel :entries="logs" @clear="emit('clearLogs')" />
-          </div>
-        </div>
-      </Transition>
+        </Transition>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* The panel is sized by the widget box around it, which the user drags — so its own
+   chrome is keyed to how much room it actually got, not to the viewport. */
+.widget-panel {
+  container: widget-panel / inline-size;
+}
+
+/* Narrow box: the padding and the gaps are the first thing to give, so the content
+   keeps its width. The tabs handle themselves (UiSegmentedControl drops to icons
+   with tooltips once the labels stop fitting). */
+@container widget-panel (max-width: 20rem) {
+  .widget-panel-inner {
+    gap: 0.25rem;
+    padding: 0.25rem;
+  }
+}
+
 .widget-panel-tab-enter-active,
 .widget-panel-tab-leave-active {
   transition:

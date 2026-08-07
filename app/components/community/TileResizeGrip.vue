@@ -1,12 +1,21 @@
 <script setup lang="ts">
-// Bottom-right resize grip for span-grid tiles. Pointer-captured drag emitting
-// live deltas; the host computes the snapped span. pointerdown is stopped so
-// the tile's own click/navigation never fires from a resize, and `resize-end`
-// carries whether the pointer actually moved (a commit) or was just a tap.
+// Bottom-right sizing grip for span-grid tiles. Three ways to resize, because
+// dragging alone can't reach every size — a tile in the last column or the last
+// visible row has this grip against the window edge, and there is no room left
+// to drag outwards:
+//
+//   drag        pointer-captured, emitting live deltas; the host snaps the span
+//   tap         pointerup without movement → cycle small → medium → large
+//   arrow keys  nudge one axis at a time once the grip has focus
+//
+// pointerdown is stopped so the tile's own click/navigation never fires from a
+// resize, and `resize-end` carries whether the pointer actually moved.
 const emit = defineEmits<{
   'resize-start': [origin: HTMLElement]
   'resize': [delta: { dx: number, dy: number }]
   'resize-end': [commit: boolean]
+  'tap': []
+  'step': [delta: { dx: number, dy: number }]
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -39,23 +48,58 @@ function onPointerUp() {
   if (!active.value) return
   active.value = false
   emit('resize-end', moved)
+  // A press that never moved is a tap, not an abandoned drag: step the size.
+  if (!moved) emit('tap')
+}
+
+// The pointer was taken away (scroll takeover, tab switch) — abandon the drag
+// without treating it as a tap.
+function onPointerCancel() {
+  if (!active.value) return
+  active.value = false
+  emit('resize-end', false)
+}
+
+const STEPS: Record<string, { dx: number, dy: number }> = {
+  ArrowRight: { dx: 1, dy: 0 },
+  ArrowLeft: { dx: -1, dy: 0 },
+  ArrowDown: { dx: 0, dy: 1 },
+  ArrowUp: { dx: 0, dy: -1 }
+}
+
+function onKeydown(event: KeyboardEvent) {
+  const step = STEPS[event.key]
+  if (step) {
+    event.preventDefault()
+    event.stopPropagation()
+    emit('step', step)
+    return
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    event.stopPropagation()
+    emit('tap')
+  }
 }
 </script>
 
 <template>
-  <button
-    type="button"
-    class="tile-grip flex size-6 cursor-nwse-resize touch-none items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition-opacity"
-    :class="active ? 'tile-grip--active' : ''"
-    :aria-label="t('community.explore.resizeTile')"
-    @pointerdown.stop.prevent="onPointerDown"
-    @pointermove="onPointerMove"
-    @pointerup="onPointerUp"
-    @pointercancel="onPointerUp"
-    @click.stop.prevent
-  >
-    <UIcon name="i-lucide-move-diagonal-2" class="size-3.5" />
-  </button>
+  <UTooltip :text="t('community.explore.resizeTileHint')">
+    <button
+      type="button"
+      class="tile-grip flex size-6 cursor-nwse-resize touch-none items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition-opacity"
+      :class="active ? 'tile-grip--active' : ''"
+      :aria-label="t('community.explore.resizeTile')"
+      @pointerdown.stop.prevent="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerCancel"
+      @keydown="onKeydown"
+      @click.stop.prevent
+    >
+      <UIcon name="i-lucide-move-diagonal-2" class="size-3.5" />
+    </button>
+  </UTooltip>
 </template>
 
 <style scoped>

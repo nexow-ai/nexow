@@ -59,6 +59,36 @@ describe('parseScreenPayload', () => {
     expect(parseScreenPayload([])).toBeNull()
   })
 
+  it('parses whiteboard board elements and drops malformed ones', () => {
+    const parsed = parseScreenPayload({
+      title: 'Board',
+      widgets: [],
+      groups: [],
+      boardElements: [
+        { id: 'be1', kind: 'rect', fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.4, content: 'Zone', color: '#ef4444', above: true, filled: false, dir: 'dd' },
+        { id: 'be2', kind: 'volcano', fx: 0, fy: 0, fw: 0.1, fh: 0.1 },
+        { kind: 'text', fx: 0, fy: 0, fw: 0.1, fh: 0.1 },
+        { id: 'be3', kind: 'line', fx: 'left', dir: 'sideways', fontSize: 'big' },
+        { id: 'be4', kind: 'image', fx: 0.2, fy: 0.2, fw: 0.3, fh: 0.25, src: 'https://cdn.example/pic.png' },
+        { id: 'be5', kind: 'video', fx: 0.5, fy: 0.5, fw: 0.3, fh: 0.2, src: 'https://cdn.example/clip.mp4' }
+      ]
+    })
+    // Annotations alone keep the payload alive (a screen can be pure whiteboard).
+    expect(parsed).not.toBeNull()
+    expect(parsed!.boardElements!.map((e) => e.id)).toEqual(['be1', 'be3', 'be4', 'be5'])
+    expect(parsed!.boardElements![0]).toEqual({
+      id: 'be1', kind: 'rect', fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.4, content: 'Zone', color: '#ef4444', above: true, filled: false, dir: 'dd'
+    })
+    // Junk fields coerce to defaults / drop away.
+    expect(parsed!.boardElements![1]).toEqual({ id: 'be3', kind: 'line', fx: 0, fy: 0, fw: 0.2, fh: 0.15 })
+    expect(parsed!.boardElements![2]).toEqual({
+      id: 'be4', kind: 'image', fx: 0.2, fy: 0.2, fw: 0.3, fh: 0.25, src: 'https://cdn.example/pic.png'
+    })
+    expect(parsed!.boardElements![3]).toEqual({
+      id: 'be5', kind: 'video', fx: 0.5, fy: 0.5, fw: 0.3, fh: 0.2, src: 'https://cdn.example/clip.mp4'
+    })
+  })
+
   it('drops widgets without a ref and coerces junk geometry to defaults', () => {
     const parsed = parseScreenPayload({
       title: 7,
@@ -186,6 +216,48 @@ describe('parseAssetPreview', () => {
     const preview = parseAssetPreview('bot', { ...bot(), assetId: 'asset-9' })
     expect(preview).toMatchObject({ kind: 'bot', processor: 'threshold', assetId: 'asset-9' })
   })
+
+  // The publish RPC stamps every preview with where it came from and what it costs.
+  // A parser that keeps `assetId` but drops `locked` is the worst outcome available:
+  // the card is confident enough to draw an Add button and wrong about whether the
+  // person can use it, so the price arrives as a failed install.
+  it('carries the listing stamps through EVERY kind, not just the ones that asked first', () => {
+    const stamps = { assetId: 'asset-1', rootId: 'root-1', locked: true, priceUsdc: 25 }
+
+    expect(parseAssetPreview('screen', { title: 'Desk', widgetCount: 2, boxes: [], ...stamps }))
+      .toMatchObject(stamps)
+    expect(parseAssetPreview('workspace', { title: 'Floor', screens: [], ...stamps }))
+      .toMatchObject(stamps)
+    expect(parseAssetPreview('bot', { ...bot(), ...stamps })).toMatchObject(stamps)
+    expect(parseAssetPreview('theme', { title: 'Midnight', swatch: ['#000'], ...stamps }))
+      .toMatchObject(stamps)
+  })
+
+  it('leaves a free listing unstamped rather than claiming it costs zero', () => {
+    const preview = parseAssetPreview('screen', {
+      title: 'Desk',
+      widgetCount: 2,
+      boxes: [],
+      assetId: 'asset-1',
+      priceUsdc: 0
+    })!
+    expect('priceUsdc' in preview).toBe(false)
+    expect('locked' in preview).toBe(false)
+  })
+
+  it('ignores stamps of the wrong shape instead of trusting them', () => {
+    const preview = parseAssetPreview('screen', {
+      title: 'Desk',
+      widgetCount: 1,
+      boxes: [],
+      rootId: 42,
+      locked: 'yes',
+      priceUsdc: '25'
+    })!
+    expect('rootId' in preview).toBe(false)
+    expect('locked' in preview).toBe(false)
+    expect('priceUsdc' in preview).toBe(false)
+  })
 })
 
 describe('parseBotArtifact', () => {
@@ -257,7 +329,8 @@ describe('parseInstallResult + originFromInstall', () => {
 
   it('rejects responses missing the essentials', () => {
     expect(parseInstallResult(null)).toBeNull()
-    expect(parseInstallResult({ ...raw, kind: 'theme' })).toBeNull()
+    // 'theme' IS a kind now — the guard rejects kinds this build cannot install.
+    expect(parseInstallResult({ ...raw, kind: 'plugin' })).toBeNull()
     expect(parseInstallResult({ ...raw, assetId: 42 })).toBeNull()
     expect(parseInstallResult({ ...raw, payload: null })).toBeNull()
   })

@@ -57,7 +57,8 @@
       "runs": "Runs",
       "signals": "Signals",
       "errors": "Errors",
-      "nextHeartbeat": "Next heartbeat"
+      "nextHeartbeat": "Next heartbeat",
+      "attention": "{n} bot(s) need you"
     },
     "delivery": "Delivery",
     "deliveryNotify": "Notify me",
@@ -142,6 +143,7 @@
       "body": "Deploy confirms your bot with a live test and can start it immediately — pause it any time from its card."
     },
     "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep building bots — or add your own Anthropic key in Settings → General.",
+    "aiUnavailable": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or add your own Anthropic key in Settings → General.",
     "generate": "Generate",
     "generating": "Generating…",
     "deploy": "Deploy bot",
@@ -173,6 +175,19 @@
     "monitorCreatedBody": "Opened “{name}”. Enable the bot so its signals flow into the widgets.",
     "monitorFailed": "Couldn't create the monitor dashboard",
     "neverRun": "never run",
+    "health": {
+      "due": "due now",
+      "nextRun": "Next run in {next}",
+      "firstRun": "First run in {next}",
+      "running": "Running now…",
+      "retrying": "{n} failed runs — retrying in {next}",
+      "pausesIn": "Pauses itself after {n} more ({max} in a row)",
+      "autoPaused": "Paused automatically after {n} failed runs",
+      "stalled": "Overdue — waiting for the scheduler",
+      "resume": "Resume",
+      "resumedToast": "“{title}” resumed",
+      "resumeFailed": "Couldn't resume the bot"
+    },
     "signalsEmitted": "{n} signal(s) emitted",
     "buildHint": "Describe it, or build it below.",
     "describeTitle": "Describe it with AI",
@@ -357,7 +372,8 @@
         "runs24h": "Runs · 24h",
         "signals24h": "Signals · 24h",
         "errorRate": "Error rate",
-        "nextRun": "Next heartbeat"
+        "nextRun": "Next heartbeat",
+        "attention": "Needs you"
       },
       "empty": {
         "noBots": "No bots yet. Build one to see it come alive here.",

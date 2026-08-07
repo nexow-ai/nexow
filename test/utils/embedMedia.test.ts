@@ -1,6 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
-import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, sameEmbeddedMedia } from '~/widgets/embedMedia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  resolveCameraEmbed,
+  resolveMediaEmbed,
+  resolveWebEmbed,
+  sameEmbeddedMedia,
+  youtubeWatchUrl
+} from '~/widgets/embedMedia'
 
 describe('resolveMediaEmbed', () => {
   it('converts YouTube watch URLs to nocookie embeds', () => {
@@ -16,6 +22,34 @@ describe('resolveMediaEmbed', () => {
   it('supports short YouTube and Shorts URLs', () => {
     expect(resolveMediaEmbed('https://youtu.be/M7lc1UVf-VE').url).toContain('/embed/M7lc1UVf-VE')
     expect(resolveMediaEmbed('https://www.youtube.com/shorts/M7lc1UVf-VE').url).toContain('/embed/M7lc1UVf-VE')
+  })
+
+  it('keeps the channel on a YouTube live-stream URL instead of reading it as a video id', () => {
+    const channel = 'UCLA_DiR1FfKNvjuUpBHmylQ'
+    for (const source of [
+      `https://www.youtube.com/embed/live_stream?channel=${channel}`,
+      `https://www.youtube.com/channel/${channel}/live`
+    ]) {
+      const media = resolveMediaEmbed(source)
+      const url = new URL(media.url)
+      expect(url.origin).toBe('https://www.youtube-nocookie.com')
+      expect(url.pathname).toBe('/embed/live_stream')
+      expect(url.searchParams.get('channel')).toBe(channel)
+      expect(media.title).toBe('YouTube live stream')
+    }
+
+    // Without a channel there is nothing to play, so it is not a media URL at all.
+    expect(() => resolveMediaEmbed('https://www.youtube.com/embed/live_stream')).toThrow(
+      'not an embeddable media source'
+    )
+  })
+
+  it('points the YouTube fallback link at the page behind an embed', () => {
+    expect(youtubeWatchUrl(resolveMediaEmbed('https://youtu.be/M7lc1UVf-VE').url))
+      .toBe('https://www.youtube.com/watch?v=M7lc1UVf-VE')
+    expect(youtubeWatchUrl(resolveMediaEmbed('https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ/live').url))
+      .toBe('https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ/live')
+    expect(youtubeWatchUrl('https://player.vimeo.com/video/123456789')).toBeNull()
   })
 
   it('converts SRG SSR Play URLs with URNs to their official embed URL', () => {
@@ -128,5 +162,44 @@ describe('resolveMediaEmbed', () => {
     expect(media.kind).toBe('iframe')
     expect(media.provider).toBe('web')
     expect(media.blocked).toBeUndefined()
+  })
+
+  // A web embed frame carries `allow-same-origin` next to `allow-scripts`, and it
+  // renders in the HOST document. Cross-origin that is fine and necessary; on our
+  // OWN origin the frame is not sandboxed from us at all — it reaches
+  // window.parent, localStorage/IndexedDB and cookie-authenticated /api calls.
+  // ctx.embed.web() is callable from widget code (marketplace, model-written, or
+  // a collaborator's on a shared screen), so this is the line between the sandbox
+  // and the account.
+  describe('app-origin web embeds', () => {
+    const APP_ORIGIN = 'https://app.nexow.test'
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    function inBrowserAt(origin: string) {
+      vi.stubGlobal('window', { location: { origin } })
+    }
+
+    it('refuses a web embed pointing back at the app itself', () => {
+      inBrowserAt(APP_ORIGIN)
+      for (const target of [APP_ORIGIN, `${APP_ORIGIN}/`, `${APP_ORIGIN}/r/abc?x=1#h`]) {
+        expect(() => resolveWebEmbed(target)).toThrow('Nexow itself cannot be embedded')
+      }
+    })
+
+    it('still allows third-party pages, including lookalike hosts', () => {
+      inBrowserAt(APP_ORIGIN)
+      // A different port or scheme is a different origin, and a host that merely
+      // ends with ours is a different host — neither may be refused by accident.
+      for (const target of ['https://example.com/page', 'https://evil-app.nexow.test/', 'https://app.nexow.test.evil.com/']) {
+        expect(resolveWebEmbed(target).provider).toBe('web')
+      }
+    })
+
+    it('is inert with no window (SSR), where no host document exists to escape into', () => {
+      expect(resolveWebEmbed(`${APP_ORIGIN}/`).provider).toBe('web')
+    })
   })
 })

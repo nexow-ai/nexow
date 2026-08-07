@@ -585,8 +585,15 @@ describe('cloud-default end to end', () => {
     // completion marker, written in the FINAL batch. Each widget arrives DECOMPOSED (head +
     // one doc per version), so the migration lands in the split form rather than recreating
     // the monolithic row.
+    //
+    // 'meta/vault-rev' rides the same batch: the migration writes credentials straight
+    // through setVaultSecrets (not vaultCacheSet), and user_secrets has no realtime feed,
+    // so without an explicit announcement the account's OTHER devices would apply these
+    // connection docs against a vault snapshot taken before the secrets existed and flag
+    // every migrated connection as credentials-unavailable, permanently.
     expect(cloudCollections()).toEqual([
       'meta/migrated',
+      'meta/vault-rev',
       'screen/legacy-cloud-screen',
       'screen/legacy-local-screen',
       'settings/nexow-locale',

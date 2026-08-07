@@ -57,10 +57,13 @@ operations stay atomic and two monitors editing different screens never clobber 
 other), `widget` (full record: versions + chat), `library`, `group`, `screen-lib` /
 `workspace-lib` (SAVED screens/workspaces — publishable copies of a dashboard setup,
 named `-lib` because `screen`/`workspaces` above are the LIVE tree), `link`, `state`
-(ctx.setState), `thumbnail`, `usage`, `settings` (one doc per durable localStorage
-key), `agent`, `copilot` (attachments stripped), `connection` (metadata only, no
-credentials), `bots-stash` (privacy-mode parking). Widget **logs** are deliberately
-not replicated — they are device telemetry (the old checksum-vs-telemetry lesson).
+(ctx.setState), `thumbnail`, `usage`, `notice` (every platform notice the account was
+shown — badge unlocks, promos, tips, alerts, errors; append-only, capped at 1000),
+`settings` (one doc per durable localStorage key), `agent`, `copilot` (attachments
+stripped), `connection` (metadata only, no credentials), `bots-stash` (privacy-mode
+parking). Widget **logs** are deliberately not replicated — they are device telemetry
+(the old checksum-vs-telemetry lesson). Notices look like telemetry but are NOT: a
+badge you were told about once is unrecoverable, so they replicate and are journalled.
 
 Key properties:
 
@@ -79,11 +82,14 @@ docTypes.ts   collection registry, flush tiers, the settings-key inventory
 cache.ts      in-memory working set (cloud mode's "IndexedDB"), watermark
 outbox.ts     debounced batched upserts; per-write account stamp; retry/backoff
 replicator.ts hydration, the realtime feed, delta pulls, remote-apply fan-out
+layoutSync.ts the workspace layout's DEDICATED path (see Layout below)
+liveChannel.ts the per-user realtime channel survival kit (see Wake recovery)
 localMirror.ts the localStorage interception seam (see below)
 shred.ts      workspaces blob ↔ tree+screen docs; BackupBundle ↔ docs
 cloudDb.ts    the cloud driver behind app/widgets/db's 40-function surface
 mode.ts       'cloud' | 'local' switch (pre-auth/test default: 'local')
 vault.ts      client for /api/vault/* (encrypted connector keys + BYOK key)
+wake.ts       "we're back" hook registry (see Wake recovery below)
 migrateLegacy.ts one-time import of pre-rewrite accounts (see Migration)
 session.ts    uid()/liveUid() — every network call still gates on liveUid()
 ```
@@ -105,15 +111,58 @@ would otherwise carry the outgoing account's data under the target's uid stamp.
 **The localStorage seam.** In cloud mode, localStorage is a *mirror* of the cloud —
 the synchronous boot path (splash colors, `useDashboards`' first read, every
 persisted pref) keeps working unchanged. `Storage.prototype.setItem` is patched
-(cloud mode only): a write to the workspaces blob shreds + diffs into tree/screen
-docs; a write to a durable settings key becomes a settings doc. One interception
-point covers every writer — stores, backup restores, future code. The replicator's
-own mirror writes run inside `withMirrorSuppressed()` so remote applies never echo
-back up, and a settings write whose value equals the cached doc enqueues nothing —
-the echo breaker for remote-apply → store reload → identical re-persist loops.
-Device wipes (`wipeLocalData`) force the LOCAL driver under suppression regardless
-of mode: clearing the device must clear its IndexedDB and must never tombstone the
-cloud.
+(cloud mode only): a write to a durable settings key becomes a settings doc. (The
+workspaces blob no longer rides this seam — the layout has a dedicated path, see
+**Layout** below; its localStorage write is only the warm-boot cache.) One
+interception point covers every writer — stores, backup restores, future code. The
+replicator's own mirror writes run inside `withMirrorSuppressed()` so remote applies
+never echo back up, and a settings write whose value equals the cached doc enqueues
+nothing — the echo breaker for remote-apply → store reload → identical re-persist
+loops. Device wipes (`wipeLocalData`) force the LOCAL driver under suppression
+regardless of mode: clearing the device must clear its IndexedDB and must never
+tombstone the cloud.
+
+**Layout (`workspace_layouts` + `app/sync/layoutSync.ts`).** The live workspace tree
+(screens, widget frames, groups) is ONE jsonb row per user in a dedicated table —
+not user_docs. Its concurrency contract:
+
+- **Read-before-write.** A device that has not successfully read the authoritative
+  row (`_reconciled`) may not push. This is what stops a fresh/errored boot from
+  publishing its empty default canvas over the real layout. The reconcile retries
+  every 5s; when one finally succeeds and the account still has NO row, the device
+  seeds from its cache (everything done during the read-only session lived only in
+  localStorage and would otherwise wait for the next mutation).
+- **An empty layout may never replace a populated one.** A zero-workspace tree is
+  something the app cannot legitimately produce (`createDefaultState` builds two,
+  `normalize` keeps ≥1 screen each, `removeWorkspace` refuses the last), so it only
+  ever means corruption or a torn read. `queueLayoutPush` refuses to send one and
+  `push_workspace_layout` refuses to store one, reporting it as an ordinary CAS loss
+  so the offending device adopts the good row and heals itself.
+- **A corrupt row must not lock a device out.** `adoptRemote` tracks the row's `rev`
+  even when its payload is unusable — leaving it at 0 sent every later push down the
+  "no row exists" insert path, which conflicts, loses, and never lands, so the
+  layout lived in memory only and died on reload.
+- **Compare-and-set.** Every push goes through `push_workspace_layout(p_layout,
+  p_expected_rev, p_origin)`: exactly one concurrent writer wins; the loser gets the
+  authoritative row back and ADOPTS it (blob-level LWW). Losing to a row with
+  identical content (the sibling-tab echo race) converges silently — no retry churn.
+- **Echo suppression by writer identity** (`origin`), never by rev.
+- **Rev history.** A `before update` trigger snapshots every replaced blob into
+  `workspace_layout_history` (last 20 revs, owner-readable). The CAS makes races
+  safe; the history makes even a legitimate-rev destructive push recoverable — "I
+  lost my whole dashboard" always has a recovery path now.
+- **Channel survival.** The layout channel subscribes with a status callback,
+  generation guard, capped-backoff resubscribe, and re-reads the row on every
+  (re)SUBSCRIBE — realtime never replays rows missed while a socket was dead, so the
+  rejoin must ask. A pending local edit is flushed instead of adopted over (the CAS
+  decides).
+- **Gesture-safe adoption.** A remote blob arriving mid-drag is PARKED, not dropped
+  (dropping meant the next local push CAS-won with a tree that never contained the
+  peer's change — silent account-wide erasure). When the gesture settles the parked
+  blob is adopted with the gesture's own frame changes overlaid (`useDashboards`
+  `overlayGestureFrames` + `onGestureSettled`), so the peer's edit and the user's
+  drag both survive; a peer's delete beats a local move. `flushPersist` also holds
+  during gestures — a multi-second drag is one push, not fifteen.
 
 **Read path / realtime.** One channel per user (`user-docs:<uid>`), postgres_changes
 on `user_docs` filtered `user_id=eq.<uid>`, with the bound-uid rebind pattern (A→B
@@ -153,6 +202,118 @@ hostile. `meta/vault-rev` is the secrets counterpart — see [Secrets](#secrets)
 through the feed (~100–300ms). The old same-device fast paths (storage events for
 the layout blob, the `nexow-crosstab` BroadcastChannel) still fire and make it feel
 instant; they are now an optimization, not the mechanism.
+
+**Wake recovery (`app/sync/wake.ts`).** Every sync surface flushes when the tab
+HIDES; this is the half that runs when it comes BACK. A backgrounded mobile/PWA tab
+is a different machine: the OS freezes timers, kills the WebSocket without a clean
+close, and thaws the page hours later — after which a bare channel stays dead, the
+watermark stays stale, and the outbox's frozen retry timer can sit 30s from its next
+attempt while the user stares at old data. `wake.ts` is a hook registry bound to
+three signals: visibilitychange→visible after being hidden ≥15s (quick tab-flicks
+deliberately don't wake — waking costs network calls), `pageshow` with
+`persisted` (bfcache restore), and `online`. On wake: the replicator refreshes the
+token, force-rejoins a non-joined channel (skipping the backoff), delta-pulls, and
+kicks the outbox; layoutSync re-reads the authoritative row (or flushes a pending
+edit); the bot-signals bridge rejoins so bus-driven widgets react again
+immediately. Auth itself needs no help — GoTrueClient refreshes on visibility and
+supabase-js hands the fresh token to realtime. Delta pulls that FAIL now also retry
+on capped backoff instead of stranding the rows their event announced.
+
+**Every per-user channel gets the same four properties** — unique topic per
+subscribe, generation guard, capped-backoff resubscribe, and gap recovery on rejoin
+and on wake. `app/sync/liveChannel.ts` packages them for the feeds that had none
+(`bot_runs`, `agent_deployments`, `agent_runs`, `bots`, `profile_boards`); the
+replicator, layout sync, bot-signals and build-jobs channels hand-roll the same shape
+because each has extra state to guard. The rule for a new channel: realtime does not
+replay what it missed, so rejoining is only half the job — something has to go and
+ASK.
+
+### Surface by surface
+
+Live sync is three things, and a surface needs all three: a cloud home, a delivery
+channel, and something on the receiving device that re-reads. A missing third leg is
+invisible in testing — the data IS on the device, in a cache nothing told the UI
+about — so this is the inventory.
+
+| Surface | Durable home | Delivery | Applied by |
+|---|---|---|---|
+| Dashboards (workspaces, screens, frames, groups) | `workspace_layouts` (CAS + history) | own channel | `layoutSync` → `useDashboards` in-place adopt (gesture-parked) |
+| Widgets (head / versions / chat / ctx.store) | `user_docs` | doc feed | `widget-applier` plugin → `hydrateWidgetThread`; `View.vue` reloads code |
+| Library, groups, saved screens/workspaces, links | `user_docs` | doc feed | store pings (`emitStoreChangeLocally`) |
+| Widget build state | `widget_build_jobs` | own channel | `useWidgetBuildJobs` |
+| Connections (metadata) | `user_docs` | doc feed | `connections-applier` plugin → `syncVaultNow` |
+| Credentials / BYOK key | `user_secrets` (server-encrypted) | `meta/vault-rev` marker on the doc feed | `syncVaultNow` → `useConnections` + `useApiKey` |
+| Copilot conversations | `user_docs` | doc feed | `useCopilot` applier (never mid-run) |
+| Agents (records + memory) | `user_docs` | doc feed | `useAgents` / `useAgentMemory` appliers |
+| Agent deployments + runs + signals | `agent_deployments` / `agent_runs` / `agent_signals` | own channels | `useAgentDeployments` / `useAgentRuns` / inbox bridge |
+| Bots (the fleet: config, enabled, run bookkeeping) | `bots` | own channel (0084) | `useBots.start` → re-read, wired app-wide by `bots-live` |
+| Bot runs + signals | `bot_runs` / `bot_signals` | own channels | `useBotRuns` / `useBotSignals` → widget bus + inbox |
+| Theme + appearance | `settings` docs (`nexow-appearance*`, per-theme keys) | doc feed | settings applier → `useAppearance().reloadPrefsFromStorage` |
+| Settings + chrome (locale, shortcuts, panels, toolbar, dock, AI/Copilot prefs) | `settings` docs | doc feed | settings applier (per-key reloads) |
+| Token usage | `user_docs` | doc feed | `useUsage` applier |
+| Platform notices (Account → Notices) | `user_docs` | doc feed | `useNoticeHistory` applier |
+| Community feed, comments, contacts, notifications, DMs, profile | public social tables | per-surface channels | the owning composable |
+| Community boards (moodboards, saved links) | `profile_boards` / `profile_board_items` | own channel (0070 + 0085) | `useProfileBoards.startBoardsFeed`, held by the You tab |
+
+Deliberately NOT replicated, and why: widget **logs** and **thumbnails** are device
+telemetry / a regenerable cache; `state` (ctx.setState) is re-derivable by the widget
+on its next run and is the highest-churn collection in the app; per-window view state
+(open panels, panel widths, the active workspace/screen) is the windowScope split;
+the App Lock PIN wrap, the device vault and the sync device id are per-device by
+construction; the reputation "seen tiers" baseline silently on each device on
+purpose (so a new one doesn't replay every badge); the Explore mosaic's tile spans
+are a viewer preference; a marketplace checkout receipt belongs to the device that
+started it. Known stale and NOT by design: the credit balance, which only re-reads
+after a local generation or a panel load — `credit_accounts` is outside the
+publication, so a phone's spend is invisible on the desktop until something asks.
+
+Two smells worth remembering, because both shipped: a table can sit in the realtime
+publication for a year with no subscriber (boards — published by 0070, subscribed
+only now), and a settings key can be renamed out from under the inventory
+(`nexow-toolbar-offset` → `nexow-toolbar-pos`: the replicated entry kept naming the
+dead key, so the tray's position silently stopped following the account while its
+live re-apply hook stayed in the applier, unreachable). Publication membership is not
+sync, and neither is a `localStorage.setItem`.
+
+**A new widget is two halves on two channels.** Creating a widget writes a layout
+entry (`workspace_layouts`) and, once the user talks to it, `widget` / `widget-chat`
+/ `widget-version` docs (`user_docs`). Those travel over independent channels with
+different debounce tiers, so a second device routinely holds one before the other.
+The consequences are handled explicitly:
+
+- **Docs before layout** used to be *destructive*, not merely invisible. Orphan
+  recovery (Library panel) archives and then DELETES every widget record whose id the
+  current layout doesn't mention — so sweeping in that window tombstoned the widget
+  another device had just built, and the tombstones replicated back and emptied it
+  there too. `recoverOrphanWidgets` now refuses to run unless the doc cache is fully
+  hydrated, no gesture is parking an adoption, and a **fresh** read of the
+  authoritative layout row succeeded (`ensureLayoutFresh`). A failed read means do
+  nothing: a missed orphan costs a stray record, a wrong sweep costs the user's work.
+- **Layout before docs** renders the welcome hero until the docs land, then repairs
+  through the per-id `widgets` store ping → `hydrateWidgetThread` (the
+  `widget-applier` plugin drives this even when no panel is mounted). Revealing a
+  conversation is no longer gated on `isLocked` — the lock is a *layout* lock, and
+  gating it left a locked widget showing an empty hero forever.
+- **Build state** rides `widget_build_jobs` on its own channel, which now has the
+  same survival kit (unique topic per subscribe, generation guard, backoff
+  resubscribe, refetch on rejoin, wake). Bare, it froze on a backgrounded phone:
+  either every later build was invisible or a finished one span forever.
+- **The build ack waits for durability.** `ackTurn` marks the job done and the sweep
+  only rescues queued/expired jobs — so acking while the docs were still in the
+  outbox meant a tab that died in that window lost the turn with the server believing
+  it was safe. The ack now flushes first and is skipped entirely if the flush fails,
+  letting the lease expire so the sweep re-runs the turn.
+
+**Widget chat merge semantics.** The thread is per-message docs, but `setWidgetChat`
+receives the caller's WHOLE thread — and a stale local copy (reconcile is blocked
+while a local turn is generating) must not delete turns another device appended.
+Ordinary persists therefore MERGE: stored messages absent from the caller's thread
+survive; only the explicit-removal flows (reset, editLastPrompt, retry,
+Stop-retract) pass `{ replace: true }` and prune. Concurrent appends can collide on
+`seq` (it is positional), so assembly orders by `(seq, doc id)` — every device shows
+the same interleave. An open chat panel applies remote turns live (store ping →
+`hydrateWidgetThread`) and re-reads the VERSION history on the same ping, so a
+remote build updates the chips and restore list, not just the bubbles.
 
 ## Secrets
 
@@ -211,6 +372,29 @@ byte-identical payloads, and the replicator drops rows whose data is unchanged �
 the marker carries the writing tab's `origin` too. A vault write that FAILED
 announces nothing. A listing whose vault fetch failed keeps the credentials the tab
 already holds rather than blanking a working venue on one flaky request.
+
+**The refresh must be newer than the news.** `refreshVaultCache` is single-flight, but
+joining an in-flight request is only sound when that request was ISSUED after the
+caller's need arose. A listing already on the wire cannot contain a credential another
+device committed while it was in flight — and adopting its answer marked the brand-new
+connection `credentialsUnavailable`, a flag nothing re-clears once the marker that
+triggered the refresh has been consumed. That is precisely "I added the key on my phone
+and the desktop never got it". Requests now carry an issue timestamp: a caller arriving
+after the current request left CHAINS a fresh one instead of joining it (bursts still
+coalesce onto that follow-up).
+
+**And somebody has to ask again.** The vault was the one sync surface with no recovery
+path — a failed refresh was logged and forgotten. `syncVaultNow()` owns refresh +
+consumer reload + capped-backoff retry, is what both the `connection` and
+`meta/vault-rev` appliers call, and is registered on the wake hook so a thawed device
+re-reads a vault whose marker was delivered to a dead socket.
+
+**Bulk writers announce explicitly.** Privacy-mode deactivation and the legacy
+migration write secrets through `setVaultSecrets` rather than `vaultCacheSet`, so
+nothing would bump the marker. Both now write the secrets BEFORE the `connection` docs
+(a peer applying the docs refreshes immediately, and would otherwise snapshot a vault
+that did not hold them yet — flagging every connection unusable, permanently) and call
+`announceVaultChange()` so the marker rides the same batch.
 
 ## Account switching
 
@@ -271,6 +455,11 @@ Steady state for an idle device: the realtime socket and nothing else — no pol
 no hashing ticks. An edit costs one batched upsert after its debounce tier; a peer's
 edit costs one notification + one delta pull. Heavy blobs (widget code) never ride
 the realtime channel.
+
+The channels multiplex over that one socket, so an extra subscription is cheap — but
+the REFETCH behind it is not, which is why the feeds that re-read on every event
+(bots, boards) only do so once something has actually loaded the surface. A device
+whose owner never opens the Bots panel pays for the subscription and nothing else.
 
 ## Tests
 
