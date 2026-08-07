@@ -11,6 +11,7 @@
 // is routing, not security: a non-member's socket receives nothing regardless.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import {
   COLLAB_RESUB_DELAYS_MS,
@@ -33,7 +34,10 @@ import { clearCollabRouting, registerCollabWidgets, setCollabRole } from '~/sync
 import { dropCollabCodec } from '~/sync/collabDb'
 import { onWake } from '~/sync/wake'
 
-type Client = ReturnType<typeof useSupabaseClient<Database>>
+// Typed from the SDK rather than `ReturnType<typeof useSupabaseClient>`: this module
+// is reachable from ~/widgets/db, which is imported outside Nuxt's auto-import
+// context (tests, server utils) where that helper's type does not resolve.
+type Client = SupabaseClient<Database>
 
 interface Feed {
   sessionId: string
