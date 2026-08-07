@@ -501,12 +501,12 @@ export function useWidgetBridge(opts: {
     // Rejoin the live room the widget had subscribed to before the pause. The
     // widget re-reads the board in ctx.onResume (fired below); changes that
     // landed while away also arrive via the registry's resync.
-    if (roomWanted) {
+    if (roomWanted && !roomDisposed) {
       void resolveRoomLineage().then(async (lineageId) => {
-        if (!lineageId || !roomWanted || roomPaused || roomHandle) return
+        if (!lineageId || !roomWanted || roomPaused || roomDisposed || roomHandle) return
         const info = await fetchRoomInfo(lineageId)
         if (!info.enabled || !info.canJoin) return
-        if (!roomWanted || roomPaused) return
+        if (!roomWanted || roomPaused || roomDisposed) return
         joinRoomChannel(lineageId)
       })
     }
@@ -882,6 +882,9 @@ export function useWidgetBridge(opts: {
               .select('key, value, author_id, updated_at')
               .eq('lineage_id', lineageId)
               .eq('key', key)
+              // Tombstones are removals awaiting purge — a deleted key reads
+              // as absent, exactly as a hard delete would have.
+              .eq('deleted', false)
               .maybeSingle()
             return data ? roomItemOf(data) : null
           }
@@ -893,6 +896,7 @@ export function useWidgetBridge(opts: {
               .from('widget_room_items')
               .select('key, value, author_id, updated_at')
               .eq('lineage_id', lineageId)
+              .eq('deleted', false)
             // Prefix as a key-range scan — served by the primary key index.
             if (prefix) q = q.gte('key', prefix).lt('key', prefix + '\uffff')
             const { data } = await q.order('key', { ascending: true }).limit(limit)
@@ -935,14 +939,22 @@ export function useWidgetBridge(opts: {
             } catch {
               return false
             }
+            // Ephemeral events need a live channel. While the widget's screen
+            // is off (or after it closed) there is deliberately none — a timer
+            // that keeps sending must not drag the viewer back into the roster.
+            if (roomPaused || roomDisposed) return false
             if (!(await ensureRoomConsent(lineageId))) return false
             const handle = joinRoomChannel(lineageId)
-            return handle.send(event, payload, currentWidgetUser())
+            return handle ? handle.send(event, payload, currentWidgetUser()) : false
           }
           if (method === 'members') {
+            if (roomPaused || roomDisposed) return []
             const info = await fetchRoomInfo(lineageId)
             if (!info.enabled || !info.canJoin) return []
-            return joinRoomChannel(lineageId).members()
+            const handle = joinRoomChannel(lineageId)
+            // Wait briefly for the first presence sync: reading the roster
+            // synchronously right after joining would always answer [].
+            return handle ? await handle.roster() : []
           }
           throw new Error(`ctx.room: unknown method '${method}'`)
         })
@@ -954,12 +966,12 @@ export function useWidgetBridge(opts: {
       // deliveries. Passive (no consent needed to LISTEN: RLS decides what the
       // subscriber may receive); presence-tracking still waits for the grant.
       roomWanted = true
-      if (roomPaused) return
+      if (roomPaused || roomDisposed) return
       void resolveRoomLineage().then(async (lineageId) => {
-        if (!lineageId || !roomWanted || roomPaused || roomHandle) return
+        if (!lineageId || !roomWanted || roomPaused || roomDisposed || roomHandle) return
         const info = await fetchRoomInfo(lineageId)
         if (!info.enabled || !info.canJoin) return
-        if (!roomWanted || roomPaused) return
+        if (!roomWanted || roomPaused || roomDisposed) return
         joinRoomChannel(lineageId)
       })
     },
@@ -978,14 +990,7 @@ export function useWidgetBridge(opts: {
           if (method === 'address') {
             if (!import.meta.client) return null
             const widgetId = opts.widgetId()
-            if (!roomGrants.has(widgetId, 'walletAddress')) {
-              const proceed = await orderConfirm.requestOrderConfirm({
-                kind: 'walletAddress',
-                widgetTitle: widgetTitle()
-              })
-              if (!proceed) return null
-              roomGrants.grant(widgetId, 'walletAddress')
-            }
+            if (!(await ensureWalletAddressConsent(widgetId))) return null
             if (solWallet.address.value) return solWallet.address.value
             // Consent given but no wallet connected yet: a silent restore is
             // free; an explicit connect popup is coherent right after consent.
@@ -1279,6 +1284,9 @@ export function useWidgetBridge(opts: {
   function dispose() {
     clearSubs()
     roomWanted = false
+    // Latch BEFORE releasing: an in-flight consent or lineage lookup that
+    // resumes after this must not acquire a channel nobody will release.
+    roomDisposed = true
     leaveRoomChannel()
     // Persist any state still in the debounce window so a fast close/unmount
     // never drops the widget's last setState.
