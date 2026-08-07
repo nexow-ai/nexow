@@ -1,23 +1,27 @@
 # The Guardian Open Platform
 
 **Keyed** (free) news search over The Guardian's article archive — headlines, sections, full
-text back to 1999. An **OPEN-DATA** venue: a widget reads it with `ctx.data.http({ url })`
-only.
+text back to 1999. No candle data of its own — a widget reads it with
+`ctx.data.venueGet({ provider: 'guardian', path, params })` only.
 
 ## Auth
 
 Free developer key from https://open-platform.theguardian.com/access/ (non-commercial use
-only). `ctx.data.http()` attaches no stored credential automatically — put
-`api-key=<the user's key>` directly in the URL query string (note the **hyphen**: `api-key`,
-not `api_key`).
+only). The Guardian has its **own** server proxy (`server/api/connections/guardian.post.ts`)
+that attaches the connected key server-side as the `api-key` query param (note the **hyphen** —
+Guardian's own convention, not `api_key`) — a widget never puts the key in `params` itself.
 
 ## Endpoints
 
+Call with `ctx.data.venueGet({ provider: 'guardian', path, params })`. Any path is allowed
+(the proxy has no fixed prefix — content-id lookups like `/world/2026/aug/07/<slug>` are
+arbitrary, not a small fixed set), but the one endpoint that matters is search:
+
 ```
-GET https://content.guardianapis.com/search?q=<query>&api-key=<key>
-      [&section=<id>][&order-by=newest|oldest|relevance]
-      [&from-date=YYYY-MM-DD&to-date=YYYY-MM-DD]
-      [&page-size=<1-200>][&page=<n>][&show-fields=trailText,thumbnail,bodyText]
+path: /search   params: { q?: '<query>', section?: '<id>',
+      'order-by'?: 'newest'|'oldest'|'relevance',
+      'from-date'?: 'YYYY-MM-DD', 'to-date'?: 'YYYY-MM-DD',
+      'page-size'?: 1-200, page?: <n>, 'show-fields'?: 'trailText,thumbnail,bodyText' }
 ```
 
 `page-size` maxes out at 200. `show-fields` opts into extra per-article fields (thumbnail

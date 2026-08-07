@@ -1,31 +1,36 @@
 # FRED (Federal Reserve Economic Data)
 
 **Keyed** (free) macro time series from the St. Louis Fed — GDP, CPI, unemployment, rates,
-thousands more. An **OPEN-DATA** venue: a widget reads it with `ctx.data.http({ url })` only —
-there is no `ctx.data.history()`/`economy()` binding for this venue.
+thousands more. No candle data of its own — a widget reads it with
+`ctx.data.venueGet({ provider: 'fred', path, params })` only; there is no
+`ctx.data.history()`/`economy()` binding for this venue.
 
 ## Auth
 
-Free key from https://fred.stlouisfed.org/docs/api/api_key.html. `ctx.data.http()` attaches
-**no** stored credential automatically (the shared proxy only forwards Accept/Accept-Language/
-User-Agent headers) — put `api_key=<the user's key>` directly in the URL query string yourself.
+Free key from https://fred.stlouisfed.org/docs/api/api_key.html. Unlike the generic keyless
+`ctx.data.http()` proxy, FRED has its **own** server proxy
+(`server/api/connections/fred.post.ts`) that attaches the connected key server-side as the
+`api_key` query param — do **not** put the key in `params` yourself, and don't pass
+`file_type`: the proxy force-sets `file_type=json` on every request (FRED defaults to XML
+otherwise).
 
 ## Endpoints
 
+Call with `ctx.data.venueGet({ provider: 'fred', path: '/fred/...', params: {...} })` — `path`
+must start with `/fred/` (the proxy's allow-list):
+
 ```
-GET https://api.stlouisfed.org/fred/series?series_id=<id>&api_key=<key>&file_type=json
+path: /fred/series            params: { series_id: '<id>' }
       (series metadata: title, units, frequency, seasonal_adjustment, observation range)
 
-GET https://api.stlouisfed.org/fred/series/observations?series_id=<id>&api_key=<key>&file_type=json
-      [&observation_start=YYYY-MM-DD&observation_end=YYYY-MM-DD]
-      [&units=lin|chg|pch|pc1|log&frequency=d|w|m|q|a]
+path: /fred/series/observations   params: { series_id: '<id>',
+      observation_start?: 'YYYY-MM-DD', observation_end?: 'YYYY-MM-DD',
+      units?: 'lin'|'chg'|'pch'|'pc1'|'log', frequency?: 'd'|'w'|'m'|'q'|'a' }
       (the actual data points — this is what a chart wants)
 
-GET https://api.stlouisfed.org/fred/series/search?search_text=<text>&api_key=<key>&file_type=json
+path: /fred/series/search     params: { search_text: '<text>' }
       (find a series_id by keyword when you don't already know it)
 ```
-
-`file_type=json` is required — the default is XML.
 
 ## Response shape
 

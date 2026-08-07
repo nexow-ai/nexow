@@ -13,8 +13,10 @@ GET https://api.worldbank.org/v2/country/<code>/indicator/<indicator>?format=jso
 - `<code>`: ISO-2 or ISO-3, lowercase ok (`us`, `esp`), `all` for every country, or several
   separated by `;` (`us;cn;de`).
 - **`format=json` is REQUIRED** — without it the API answers XML.
-- `date=2000:2024` bounds years; `mrnev=1` instead returns the most recent NON-EMPTY value
-  per country (the right way to get "current GDP" — the latest year is often still null).
+- `date=2000:2024` bounds years; `mrv=3` instead returns the 3 most recent reported rows per
+  country (the right way to get "current GDP": request `mrv=3` and take the first row whose
+  `value` is not null). Do NOT use `mrnev` — the API rejects it with an HTTP 400 (verified
+  2026-08).
 
 ## Response shape (a 2-element array!)
 

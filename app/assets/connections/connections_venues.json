@@ -5124,7 +5124,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "US federal open-data catalog (CKAN) — search datasets across agencies. Free API key from api.data.gov.",
+      "notes": "The api.data.gov gateway — one free key authenticates dozens of federal APIs behind it (College Scorecard, NREL, FEC, Regulations.gov and more).",
       "status": "available",
       "logo": "data_gov/data_gov-icon.png",
       "bannerLogo": "data_gov/data_gov-banner.png",

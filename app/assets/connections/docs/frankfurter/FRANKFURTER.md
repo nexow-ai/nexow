@@ -14,7 +14,9 @@ GET https://api.frankfurter.dev/v1/2026-01-01..?base=EUR&symbols=USD            
 GET https://api.frankfurter.dev/v1/currencies                          (code -> display name)
 ```
 
-(The legacy host `api.frankfurter.app` serves the same API without the `/v1` prefix.)
+(The legacy host `api.frankfurter.app` serves the same API without the `/v1` prefix — e.g.
+`https://api.frankfurter.app/latest?base=USD`. Both hosts are community-run and occasionally
+slow: if one times out, retry against the other before giving up.)
 
 ## Response shapes
 

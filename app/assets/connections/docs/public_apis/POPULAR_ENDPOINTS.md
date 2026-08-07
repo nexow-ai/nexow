@@ -23,13 +23,18 @@ geocoding (nominatim), flights (opensky), plus every market/crypto venue for pri
 
 ## Countries, places, time
 
-- **REST Countries** — `https://restcountries.com/v3.1/name/spain?fields=name,capital,population,flags,currencies,region`
-  → array of `{ name: { common, official }, capital: ["Madrid"], population, flags: { png, svg } }`.
-  The `fields=` parameter is REQUIRED on `/all` and recommended everywhere (full objects are
-  huge). Flags are images — render via `ctx.image(c.flags.png)`.
-- **WorldTimeAPI** — `https://worldtimeapi.org/api/timezone/Europe/Madrid`
-  → `{ datetime: "2026-08-07T15:04:05.123+02:00", utc_offset, day_of_year, abbreviation }`.
-  List zones at `/api/timezone`. Occasionally slow — handle the timeout case.
+- **REST Countries is GONE from the keyless world — do not use it.** Every
+  `restcountries.com/v1…v4` path (including the `/v3.1/...` form you likely know) now
+  answers a deprecation error, and the replacement API requires an account/API key
+  (verified 2026-08). For country content compose keyless sources instead: facts/summary →
+  the `wikipedia` venue; statistics (population, GDP…) → the `world_bank` venue; names+codes
+  → `https://flagcdn.com/en/codes.json` (→ `{ "es": "Spain", … }`); flag images →
+  `https://flagcdn.com/w320/<code>.png` via ctx.image() (w20…w2560 widths — stable, keyless).
+- **TimeAPI.io** — `https://timeapi.io/api/Time/current/zone?timeZone=Europe/Madrid`
+  → `{ dateTime: "2026-08-07T16:15:42.32", timeZone, dayOfWeek, dstActive, hour, minute }`.
+  (worldtimeapi.org, the better-known one, has been failing outright — verified 2026-08 —
+  so prefer this or plain client-side `Intl.DateTimeFormat` with a timeZone option, which
+  needs no API at all.)
 - **ipapi.co and every IP-geolocation API** — **DO NOT USE for "where is the viewer"**:
   requests go through the server proxy, so these see the SERVER's IP and return the
   server's location, not the user's. There is no keyless way to geolocate the viewer;
@@ -62,7 +67,9 @@ geocoding (nominatim), flights (opensky), plus every market/crypto venue for pri
   (`{ name, sprites: { front_default }, stats: [{ base_stat, stat: { name } }], types }`).
   Heavy responses — request one Pokémon at a time and cache hard.
 - **Jikan (anime, unofficial MyAnimeList)** — `https://api.jikan.moe/v4/top/anime?limit=10`
-  → `{ data: [{ title, score, images: { jpg: { image_url } }, url }] }`. Rate limit ~3 req/s.
+  → `{ data: [{ title, score, images: { jpg: { image_url } }, url }] }`. Rate limit ~3 req/s,
+  and when MyAnimeList itself is down Jikan answers 504 with a JSON `message` — render that
+  state (it happens; verified live).
 - **Dog CEO** — `https://dog.ceo/api/breeds/image/random` → `{ message: "<image url>", status: "success" }`
   (message IS the image URL — ctx.image() it). **Cat facts**: `https://catfact.ninja/fact`
   → `{ fact, length }`.

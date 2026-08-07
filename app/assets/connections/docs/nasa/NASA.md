@@ -1,25 +1,28 @@
 # NASA Open APIs
 
 **Keyed** (free, or the shared `DEMO_KEY`) access to NASA's public data APIs — Astronomy
-Picture of the Day, Near Earth Object tracking, Earth imagery, and more. An **OPEN-DATA**
-venue: a widget reads it with `ctx.data.http({ url })` only.
+Picture of the Day, Near Earth Object tracking, Earth imagery, and more. No candle data of
+its own — a widget reads it with `ctx.data.venueGet({ provider: 'nasa', path, params })` only.
 
 ## Auth
 
-Free key from https://api.nasa.gov/, or the literal string `DEMO_KEY` which works for
-**anyone with no signup at all** (heavily rate-limited — see Limits). `ctx.data.http()`
-attaches no stored credential automatically — put `api_key=<key or DEMO_KEY>` directly in the
-URL query string. Because `DEMO_KEY` is a universal public literal (not a per-user secret), a
-widget can hardcode `api_key=DEMO_KEY` and work immediately without the user connecting
-anything; prefer that for light/occasional use and mention a real key would raise the ceiling.
+Free key from https://api.nasa.gov/, or the literal string `DEMO_KEY` — connect with that and
+NASA has its **own** server proxy (`server/api/connections/nasa.post.ts`) that attaches
+whichever key is on the connection server-side as the `api_key` query param; a widget never
+puts the key in `params` itself. `DEMO_KEY` still works through the same proxy (heavily
+rate-limited — see Limits); it's a universal public literal, not a per-user secret, but the
+user still connects it like any other key so `ctx.data.venueGet()` has a credential to send.
 
 ## Endpoints
 
+Call with `ctx.data.venueGet({ provider: 'nasa', path: '/planetary/...'|'/neo/...', params: {...} })`
+— `path` must start with `/planetary/` or `/neo/` (the proxy's allow-list):
+
 ```
-GET https://api.nasa.gov/planetary/apod?api_key=<key>[&date=YYYY-MM-DD]
+path: /planetary/apod         params: { date?: 'YYYY-MM-DD' }
       (Astronomy Picture of the Day)
 
-GET https://api.nasa.gov/neo/rest/v1/feed?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD&api_key=<key>
+path: /neo/rest/v1/feed       params: { start_date: 'YYYY-MM-DD', end_date: 'YYYY-MM-DD' }
       (Near Earth Objects — date range capped at 7 days)
 ```
 
