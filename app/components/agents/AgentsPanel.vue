@@ -72,6 +72,20 @@ watch(activeAgent, (a) => {
   instructionsDraft.value = a?.spec.instructions ?? ''
 }, { immediate: true })
 
+// The picker is a one-line scroll rail, so a selection made from outside it
+// (deep link, or a freshly created agent appended past the right edge) has to be
+// pulled back into view or the click reads as a no-op.
+const pillEls = new Map<string, HTMLElement>()
+function setPillRef(id: string, el: unknown) {
+  if (el instanceof HTMLElement) pillEls.set(id, el)
+  else pillEls.delete(id)
+}
+watch(activeId, async (id) => {
+  if (!id) return
+  await nextTick()
+  pillEls.get(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+})
+
 async function createAgent() {
   creating.value = true
   try {
@@ -345,12 +359,13 @@ const demoAgent = (() => {
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
         <UiPanelSubheader class="gap-1.5">
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          <div class="rail-x flex min-w-0 flex-1 snap-x scroll-px-3 items-center gap-1 overflow-x-auto">
             <button
               v-for="a in agents"
               :key="a.id"
+              :ref="(el) => setPillRef(a.id, el)"
               type="button"
-              class="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-xs transition"
+              class="flex shrink-0 snap-start items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs leading-4 transition"
               :class="a.id === activeId ? 'font-medium text-highlighted' : 'border-default text-muted hover:text-highlighted'"
               :style="a.id === activeId ? chipStyle(a) : {}"
               @click="activeId = a.id"
@@ -365,6 +380,7 @@ const demoAgent = (() => {
             variant="soft"
             size="xs"
             square
+            class="shrink-0"
             :aria-label="$t('agents.addAgent')"
             :loading="creating"
             @click="createAgent"
