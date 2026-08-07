@@ -14,6 +14,8 @@ import {
   tradestationPollMs,
   mapTradeStationBars,
   tradestationOrderRequest,
+  tradestationTradeAction,
+  tradestationIsFutures,
   mapTradeStationOrder
 } from '~/connections/providers/tradestation'
 
@@ -90,8 +92,10 @@ describe('tradestationOrderRequest', () => {
     })
   })
 
-  it('builds a SELL limit order with LimitPrice and mapped duration', () => {
-    expect(tradestationOrderRequest({ symbol: 'aapl', units: -5, type: 'limit', price: 200, tif: 'IOC' }, 'ACC1')).toEqual({
+  it('builds a SELL limit order with LimitPrice and mapped duration when a long covers it', () => {
+    expect(
+      tradestationOrderRequest({ symbol: 'aapl', units: -5, type: 'limit', price: 200, tif: 'IOC' }, 'ACC1', 5)
+    ).toEqual({
       AccountID: 'ACC1',
       Symbol: 'AAPL',
       Quantity: '5',
@@ -103,9 +107,46 @@ describe('tradestationOrderRequest', () => {
     })
   })
 
+  it('opens a SHORT (SELLSHORT) when no held long covers the sell', () => {
+    // The regression this guards: it used to emit SELL unconditionally, which
+    // TradeStation rejects on a flat account — there was no way to open a short.
+    expect(tradestationOrderRequest({ symbol: 'aapl', units: -5 }, 'ACC1').TradeAction).toBe('SELLSHORT')
+    // A partial cover is still a short beyond the held size.
+    expect(tradestationOrderRequest({ symbol: 'aapl', units: -5 }, 'ACC1', 2).TradeAction).toBe('SELLSHORT')
+  })
+
   it('rejects zero units and a priceless limit order', () => {
     expect(() => tradestationOrderRequest({ symbol: 'MSFT', units: 0 }, 'ACC1')).toThrow(/non-zero/)
     expect(() => tradestationOrderRequest({ symbol: 'MSFT', units: 1, type: 'limit' }, 'ACC1')).toThrow(/price/)
+  })
+})
+
+describe('tradestationTradeAction', () => {
+  it('buys are always BUY, regardless of holdings or asset type', () => {
+    expect(tradestationTradeAction(10, 'AAPL')).toBe('BUY')
+    expect(tradestationTradeAction(10, '@ES', 999)).toBe('BUY')
+  })
+
+  it('equities: SELL only up to the held long, SELLSHORT beyond it', () => {
+    expect(tradestationTradeAction(-5, 'AAPL', 10)).toBe('SELL')
+    expect(tradestationTradeAction(-5, 'AAPL', 5)).toBe('SELL')
+    expect(tradestationTradeAction(-5, 'AAPL', 4)).toBe('SELLSHORT')
+    expect(tradestationTradeAction(-5, 'AAPL', 0)).toBe('SELLSHORT')
+    expect(tradestationTradeAction(-5, 'AAPL')).toBe('SELLSHORT')
+  })
+
+  it('futures: always SELL — TradeStation has no SELLSHORT for @-rooted contracts', () => {
+    expect(tradestationTradeAction(-5, '@ES')).toBe('SELL')
+    expect(tradestationTradeAction(-5, '@es', 0)).toBe('SELL')
+  })
+})
+
+describe('tradestationIsFutures', () => {
+  it('treats @-prefixed roots as futures and everything else as not', () => {
+    expect(tradestationIsFutures('@ES')).toBe(true)
+    expect(tradestationIsFutures(' @es ')).toBe(true)
+    expect(tradestationIsFutures('AAPL')).toBe(false)
+    expect(tradestationIsFutures('MSFT 240119C400')).toBe(false)
   })
 })
 
