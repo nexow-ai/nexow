@@ -2,10 +2,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   PROBE_RESULT_MAX_CHARS,
+  buildVerifierRepairPrompt,
   extractHttpCallUrls,
   formatProbeFailure,
   formatProbeResult,
   probeHostLabel,
+  probeIssue,
   unprobedHttpUrls,
   writeWidgetToolResult
 } from '~/codegen/probe'
@@ -119,5 +121,50 @@ describe('writeWidgetToolResult', () => {
     expect(first).toContain('probe_url')
     // Second write with the same gap: plain acknowledgement, no nag loop.
     expect(writeWidgetToolResult(['https://x.example/api'], true)).not.toContain('never probed')
+  })
+})
+
+// The verifier's pure pieces: reading a formatted probe result back into a
+// verdict, and phrasing the automatic in-turn repair message. String-level on
+// purpose — the verifier judges exactly what the model was shown.
+
+describe('probeIssue', () => {
+  it('passes a 2xx probe (null verdict)', () => {
+    expect(probeIssue('https://api.x.com/v1', 'HTTP 200 (JSON)\n{"ok":true}')).toBeNull()
+  })
+
+  it('flags a 4xx/5xx with the status and a slice of the probe output', () => {
+    const issue = probeIssue('https://api.x.com/v1', 'HTTP 404 (JSON)\n{"error":"no such route"}')
+    expect(issue).toContain('https://api.x.com/v1')
+    expect(issue).toContain('HTTP 404')
+    expect(issue).toContain('no such route')
+    expect(probeIssue('https://api.x.com/v1', 'HTTP 500 (non-JSON)\noops')).toContain('HTTP 500')
+  })
+
+  it('flags the empty-body wording (formatProbeResult has no body to show)', () => {
+    const empty = 'HTTP 404 — empty body. If you expected data, the URL or its parameters are wrong; fix them or choose another source.'
+    expect(probeIssue('https://api.x.com/v1', empty)).toContain('HTTP 404')
+  })
+
+  it('flags a proxy refusal (formatProbeFailure output) as unreachable', () => {
+    const failure = formatProbeFailure(new Error('Blocked host'))
+    const issue = probeIssue('https://10.0.0.1/x', failure)
+    expect(issue).toContain('unreachable')
+    expect(issue).toContain('Blocked host')
+  })
+
+  it('treats unrecognizable text as no verdict rather than inventing a failure', () => {
+    expect(probeIssue('https://api.x.com/v1', 'some doc text')).toBeNull()
+    expect(probeIssue('https://api.x.com/v1', '')).toBeNull()
+  })
+})
+
+describe('buildVerifierRepairPrompt', () => {
+  it('lists every issue and demands a complete write_widget rewrite', () => {
+    const prompt = buildVerifierRepairPrompt(['endpoint A is dead', 'no render export'])
+    expect(prompt).toContain('- endpoint A is dead')
+    expect(prompt).toContain('- no render export')
+    expect(prompt).toContain('write_widget')
+    expect(prompt).toContain('COMPLETE')
   })
 })

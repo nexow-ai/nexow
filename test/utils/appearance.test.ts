@@ -421,6 +421,20 @@ describe('mergePrefs', () => {
   })
 })
 
+/** WCAG relative luminance of a `#rrggbb`. */
+function luminance(hex: string): number {
+  const s = hex.replace('#', '')
+  const ch = [0, 2, 4].map((i) => {
+    const v = parseInt(s.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+}
+function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
+  return (hi + 0.05) / (lo + 0.05)
+}
+
 describe('presets', () => {
   it('every preset applies and stamps activePreset', () => {
     for (const preset of PRESETS) {
@@ -459,6 +473,26 @@ describe('presets', () => {
     expect(PRESETS.length).toBeGreaterThanOrEqual(16)
     expect(new Set(PRESETS.map(p => p.id)).size).toBe(PRESETS.length)
     expect(new Set(PRESETS.map(p => p.label)).size).toBe(PRESETS.length)
+  })
+
+  it('keeps every template legible in both modes', () => {
+    // Each template hand-paints its surfaces and its three text rungs, so a
+    // slipped digit shows up as unreadable chrome rather than a type error.
+    // Body and headings must clear WCAG AA (4.5:1); muted text is secondary, so
+    // it only has to clear the large-text bar (3:1).
+    for (const preset of PRESETS) {
+      const prefs = applyPreset(preset.id)
+      for (const mode of ['light', 'dark'] as const) {
+        const t = prefs.themes[mode]
+        if (!t.surfaces.bg) continue
+        for (const [rung, min] of [['heading', 4.5], ['body', 4.5], ['muted', 3]] as const) {
+          const fg = t.text[rung]
+          if (!fg) continue
+          const ratio = contrastRatio(fg, t.surfaces.bg)
+          expect([preset.id, mode, rung, ratio >= min]).toEqual([preset.id, mode, rung, true])
+        }
+      }
+    }
   })
 
   it('gives each template a distinct look', () => {
