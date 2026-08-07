@@ -7,7 +7,7 @@ export const nasa = openDataProvider({
   id: 'nasa',
   name: 'NASA Open APIs',
   description:
-    'NASA Open APIs (APOD, NEO, Earth imagery, …). Add a free key (DEMO_KEY works for light testing).',
+    'NASA Open APIs — Astronomy Picture of the Day, Near Earth Object tracking, Earth imagery and more. Query via ctx.data.http() against https://api.nasa.gov/… with api_key=<key> in the URL (ctx.data.http() attaches no stored credential). The literal DEMO_KEY works for anyone with no signup, heavily rate-limited — a widget can hardcode api_key=DEMO_KEY for light use. See the reference doc for endpoints.',
   requiresKey: true,
   async validate({ apiKey }) {
     const key = apiKey?.trim()

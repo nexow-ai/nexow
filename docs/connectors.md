@@ -2,7 +2,8 @@
 
 Nexow calls a "connector" (also "connection" or "venue") any external broker,
 exchange, database, wallet, social platform, or service that a widget can pull
-data from or act on. 92 venues are catalogued as of 2026-08-07 — 91 `available`, 1 `coming_soon`. This page is the map: where the code lives, where each layer
+data from or act on. 92 venues are catalogued as of 2026-08-07 — 91 `available`,
+1 `coming_soon`. This page is the map: where the code lives, where each layer
 of documentation lives, and the full venue list with doc status. It complements,
 not replaces, two deeper docs:
 
@@ -107,16 +108,16 @@ supplementary detail for the venues it already covers.
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
 | Alpaca | `alpaca` | keyed | Y | [ALPACA.md](../app/assets/connections/docs/alpaca/ALPACA.md) |
-| Charles Schwab | `charles_schwab` | keyed | Y | — |
+| Charles Schwab | `charles_schwab` | keyed | Y | [CHARLES_SCHWAB.md](../app/assets/connections/docs/charles_schwab/CHARLES_SCHWAB.md) |
 | FXCM | `fxcm` | keyed | Y | [FXCM.md](../app/assets/connections/docs/fxcm/FXCM.md) |
 | Interactive Brokers | `interactive_brokers` | keyed | Y | [INTERACTIVE_BROKERS.md](../app/assets/connections/docs/interactive-brokers/INTERACTIVE_BROKERS.md) |
 | OANDA | `oanda` | keyed | Y | [OANDA.md](../app/assets/connections/docs/oanda/OANDA.md) |
 | Rithmic | `rithmic` | keyed | Y | [RITHMIC.md](../app/assets/connections/docs/rithmic/RITHMIC.md) |
-| Robinhood | `robinhood` | keyed | Y | — |
-| Saxo Bank | `saxo_bank` | keyed | Y | — |
+| Robinhood | `robinhood` | keyed | Y | [ROBINHOOD.md](../app/assets/connections/docs/robinhood/ROBINHOOD.md) |
+| Saxo Bank | `saxo_bank` | keyed | Y | [SAXO_BANK.md](../app/assets/connections/docs/saxo_bank/SAXO_BANK.md) |
 | TradeStation | `tradestation` | keyed | Y | [TRADESTATION.md](../app/assets/connections/docs/tradestation/TRADESTATION.md) |
-| Tradovate | `tradovate` | keyed | Y | — |
-| tastytrade | `tastytrade` | keyed | Y | — |
+| Tradovate | `tradovate` | keyed | Y | [TRADOVATE.md](../app/assets/connections/docs/tradovate/TRADOVATE.md) |
+| tastytrade | `tastytrade` | keyed | Y | [TASTYTRADE.md](../app/assets/connections/docs/tastytrade/TASTYTRADE.md) |
 
 ### Exchanges (crypto, trading + account)
 
@@ -124,45 +125,45 @@ supplementary detail for the venues it already covers.
 |---|---|---|---|---|
 | Binance | `binance` | keyed | Y | [BINANCE.md](../app/assets/connections/docs/binance/BINANCE.md) |
 | BitMEX | `bitmex` | keyed | Y | [BITMEX.md](../app/assets/connections/docs/bitmex/BITMEX.md) |
-| Bybit | `bybit` | keyed | Y | — |
+| Bybit | `bybit` | keyed | Y | [BYBIT.md](../app/assets/connections/docs/bybit/BYBIT.md) |
 | Coinbase | `coinbase` | keyed | Y | [COINBASE.md](../app/assets/connections/docs/coinbase/COINBASE.md) |
 | Deribit | `deribit` | keyed | Y | [DERIBIT.md](../app/assets/connections/docs/deribit/DERIBIT.md) |
 | Kraken | `kraken` | keyed | Y | [KRAKEN.md](../app/assets/connections/docs/kraken/KRAKEN.md), [KRAKEN_FUTURES.md](../app/assets/connections/docs/kraken/futures/KRAKEN_FUTURES.md) |
-| KuCoin | `kucoin` | keyed | Y | — |
+| KuCoin | `kucoin` | keyed | Y | [KUCOIN.md](../app/assets/connections/docs/kucoin/KUCOIN.md) |
 | LMAX Digital | `lmax_digital` | keyed | Y | [LMAX_DIGITAL.md](../app/assets/connections/docs/lmax-digital/LMAX_DIGITAL.md) |
 | LMAX Exchange | `lmax` | keyed | Y | [LMAX.md](../app/assets/connections/docs/lmax/LMAX.md) |
-| OKX | `okx` | keyed | Y | — |
+| OKX | `okx` | keyed | Y | [OKX.md](../app/assets/connections/docs/okx/OKX.md) |
 
 ### Prediction exchanges
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
 | Kalshi | `kalshi` | keyed | Y | [KALSHI.md](../app/assets/connections/docs/kalshi/KALSHI.md) |
-| PredictIt | `predictit` | keyless |  | — |
+| PredictIt | `predictit` | keyless |  | [PREDICTIT.md](../app/assets/connections/docs/predictit/PREDICTIT.md) |
 
 ### Market data providers (data only)
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
 | Alpha Vantage | `alpha_vantage` | keyed |  | [ALPHA_VANTAGE.md](../app/assets/connections/docs/alpha-vantage/ALPHA_VANTAGE.md) |
-| Databento | `databento` | keyed |  | — |
-| EODHD | `eodhd` | keyed |  | — |
-| Finnhub | `finnhub` | keyed |  | — |
+| Databento | `databento` | keyed |  | [DATABENTO.md](../app/assets/connections/docs/databento/DATABENTO.md) |
+| EODHD | `eodhd` | keyed |  | [EODHD.md](../app/assets/connections/docs/eodhd/EODHD.md) |
+| Finnhub | `finnhub` | keyed |  | [FINNHUB.md](../app/assets/connections/docs/finnhub/FINNHUB.md) |
 | IQFeed (DTN) | `iqfeed` | keyed |  | [IQFEED.md](../app/assets/connections/docs/iqfeed/IQFEED.md) |
 | Intrinio | `intrinio` | keyed |  | [INTRINIO.md](../app/assets/connections/docs/intrinio/INTRINIO.md) |
 | Massive (ex Polygon.io) | `massive` | keyed |  | [MASSIVE.md](../app/assets/connections/docs/massive/MASSIVE.md) |
 | Polygon.io | `polygon_io` | keyed |  | [MASSIVE.md](../app/assets/connections/docs/massive/MASSIVE.md) |
 | Trading Economics | `trading_economics` | keyed |  | [TRADING-ECONOMICS.md](../app/assets/connections/docs/trading-economics/TRADING-ECONOMICS.md) |
-| Twelve Data | `twelve_data` | keyed |  | — |
+| Twelve Data | `twelve_data` | keyed |  | [TWELVE_DATA.md](../app/assets/connections/docs/twelve_data/TWELVE_DATA.md) |
 
 ### DEXes (on-chain)
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Curve Finance | `curve_finance` | keyless |  | — |
-| Hyperliquid | `hyperliquid` | keyed |  | — |
-| Jupiter | `jupiter` | keyed |  | — |
-| PancakeSwap | `pancakeswap` | keyless |  | — |
+| Curve Finance | `curve_finance` | keyless |  | [CURVE_FINANCE.md](../app/assets/connections/docs/curve_finance/CURVE_FINANCE.md) |
+| Hyperliquid | `hyperliquid` | keyed |  | [HYPERLIQUID.md](../app/assets/connections/docs/hyperliquid/HYPERLIQUID.md) |
+| Jupiter | `jupiter` | keyed |  | [JUPITER.md](../app/assets/connections/docs/jupiter/JUPITER.md) |
+| PancakeSwap | `pancakeswap` | keyless |  | [PANCAKESWAP.md](../app/assets/connections/docs/pancakeswap/PANCAKESWAP.md) |
 | Polymarket | `polymarket` | keyed |  | [POLYMARKET.md](../app/assets/connections/docs/polymarket/POLYMARKET.md) |
 | Uniswap *(coming soon)* | `uniswap` | keyed |  | — |
 
@@ -170,23 +171,23 @@ supplementary detail for the venues it already covers.
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| CCXT | `ccxt` | keyed |  | — |
-| Dome | `dome` | keyed |  | — |
+| CCXT | `ccxt` | keyed |  | [CCXT.md](../app/assets/connections/docs/ccxt/CCXT.md) |
+| Dome | `dome` | keyed |  | [DOME.md](../app/assets/connections/docs/dome/DOME.md) |
 
 ### Databases
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| BigQuery | `bigquery` | keyed |  | — |
+| BigQuery | `bigquery` | keyed |  | [BIGQUERY.md](../app/assets/connections/docs/bigquery/BIGQUERY.md) |
 | ClickHouse | `clickhouse` | keyed |  | [CLICKHOUSE.md](../app/assets/connections/docs/clickhouse/CLICKHOUSE.md) |
-| Milvus | `milvus` | keyed |  | — |
-| MongoDB | `mongodb` | keyed |  | — |
-| MySQL | `mysql` | keyed |  | — |
-| Pinecone | `pinecone` | keyed |  | — |
+| Milvus | `milvus` | keyed |  | [MILVUS.md](../app/assets/connections/docs/milvus/MILVUS.md) |
+| MongoDB | `mongodb` | keyed |  | [MONGODB.md](../app/assets/connections/docs/mongodb/MONGODB.md) |
+| MySQL | `mysql` | keyed |  | [MYSQL.md](../app/assets/connections/docs/mysql/MYSQL.md) |
+| Pinecone | `pinecone` | keyed |  | [PINECONE.md](../app/assets/connections/docs/pinecone/PINECONE.md) |
 | PostgreSQL | `postgres` | keyed |  | [POSTGRES.md](../app/assets/connections/docs/postgres/POSTGRES.md) |
 | Qdrant | `qdrant` | keyed |  | [QDRANT.md](../app/assets/connections/docs/qdrant/QDRANT.md) |
-| Snowflake | `snowflake` | keyed |  | — |
-| Weaviate | `weaviate` | keyed |  | — |
+| Snowflake | `snowflake` | keyed |  | [SNOWFLAKE.md](../app/assets/connections/docs/snowflake/SNOWFLAKE.md) |
+| Weaviate | `weaviate` | keyed |  | [WEAVIATE.md](../app/assets/connections/docs/weaviate/WEAVIATE.md) |
 
 ### Wallets (watch-only)
 
@@ -238,79 +239,78 @@ supplementary detail for the venues it already covers.
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Strava | `strava` | keyed |  | — |
+| Strava | `strava` | keyed |  | [STRAVA.md](../app/assets/connections/docs/strava/STRAVA.md) |
 
 ### Services — browser automation
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Anchor Browser | `anchor_browser` | keyed |  | — |
-| Browser Use | `browser_use` | keyed |  | — |
-| Browserbase | `browserbase` | keyed |  | — |
-| Browserless | `browserless` | keyed |  | — |
-| Steel | `steel` | keyed |  | — |
+| Anchor Browser | `anchor_browser` | keyed |  | [ANCHOR_BROWSER.md](../app/assets/connections/docs/anchor_browser/ANCHOR_BROWSER.md) |
+| Browser Use | `browser_use` | keyed |  | [BROWSER_USE.md](../app/assets/connections/docs/browser_use/BROWSER_USE.md) |
+| Browserbase | `browserbase` | keyed |  | [BROWSERBASE.md](../app/assets/connections/docs/browserbase/BROWSERBASE.md) |
+| Browserless | `browserless` | keyed |  | [BROWSERLESS.md](../app/assets/connections/docs/browserless/BROWSERLESS.md) |
+| Steel | `steel` | keyed |  | [STEEL.md](../app/assets/connections/docs/steel/STEEL.md) |
 
 ### Services — custom API
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Custom API | `custom_api` | keyed |  | — |
+| Custom API | `custom_api` | keyed |  | [CUSTOM_API.md](../app/assets/connections/docs/custom_api/CUSTOM_API.md) |
 
 ### Services — web scraping
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Apify | `apify` | keyed |  | — |
-| Bright Data | `bright_data` | keyed |  | — |
-| Firecrawl | `firecrawl` | keyed |  | — |
+| Apify | `apify` | keyed |  | [APIFY.md](../app/assets/connections/docs/apify/APIFY.md) |
+| Bright Data | `bright_data` | keyed |  | [BRIGHT_DATA.md](../app/assets/connections/docs/bright_data/BRIGHT_DATA.md) |
+| Firecrawl | `firecrawl` | keyed |  | [FIRECRAWL.md](../app/assets/connections/docs/firecrawl/FIRECRAWL.md) |
 
 ### Services — search
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Tavily | `tavily` | keyed |  | — |
+| Tavily | `tavily` | keyed |  | [TAVILY.md](../app/assets/connections/docs/tavily/TAVILY.md) |
 
 ### Services — weather/air quality
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Open-Meteo | `open_meteo` | keyless |  | — |
-| OpenAQ | `openaq` | keyed |  | — |
+| Open-Meteo | `open_meteo` | keyless |  | [OPEN_METEO.md](../app/assets/connections/docs/open_meteo/OPEN_METEO.md) |
+| OpenAQ | `openaq` | keyed |  | [OPENAQ.md](../app/assets/connections/docs/openaq/OPENAQ.md) |
 
 ### Services — geo
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Nominatim | `nominatim` | keyless |  | — |
-| OpenSky Network | `opensky` | keyless |  | — |
+| Nominatim | `nominatim` | keyless |  | [NOMINATIM.md](../app/assets/connections/docs/nominatim/NOMINATIM.md) |
+| OpenSky Network | `opensky` | keyless |  | [OPENSKY.md](../app/assets/connections/docs/opensky/OPENSKY.md) |
 
 ### Services — knowledge
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Wikipedia | `wikipedia` | keyless |  | — |
+| Wikipedia | `wikipedia` | keyless |  | [WIKIPEDIA.md](../app/assets/connections/docs/wikipedia/WIKIPEDIA.md) |
 
 ### Services — news
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| The Guardian | `guardian` | keyed |  | — |
+| The Guardian | `guardian` | keyed |  | [GUARDIAN.md](../app/assets/connections/docs/guardian/GUARDIAN.md) |
 
 ### Services — open data
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
-| Data.gov | `data_gov` | keyed |  | — |
-| FRED | `fred` | keyed |  | — |
-| Frankfurter | `frankfurter` | keyless |  | — |
-| NASA Open APIs | `nasa` | keyed |  | — |
-| Nager.Date | `nager_date` | keyless |  | — |
+| Data.gov | `data_gov` | keyed |  | [DATA_GOV.md](../app/assets/connections/docs/data_gov/DATA_GOV.md) |
+| FRED | `fred` | keyed |  | [FRED.md](../app/assets/connections/docs/fred/FRED.md) |
+| Frankfurter | `frankfurter` | keyless |  | [FRANKFURTER.md](../app/assets/connections/docs/frankfurter/FRANKFURTER.md) |
+| NASA Open APIs | `nasa` | keyed |  | [NASA.md](../app/assets/connections/docs/nasa/NASA.md) |
+| Nager.Date | `nager_date` | keyless |  | [NAGER_DATE.md](../app/assets/connections/docs/nager_date/NAGER_DATE.md) |
 | Public APIs | `public_apis` | keyless |  | [PUBLIC_APIS.md](../app/assets/connections/docs/public_apis/PUBLIC_APIS.md) |
-| USGS Earthquake | `usgs_earthquake` | keyless |  | — |
-| World Bank Indicators | `world_bank` | keyless |  | — |
+| USGS Earthquake | `usgs_earthquake` | keyless |  | [USGS_EARTHQUAKE.md](../app/assets/connections/docs/usgs_earthquake/USGS_EARTHQUAKE.md) |
+| World Bank Indicators | `world_bank` | keyless |  | [WORLD_BANK.md](../app/assets/connections/docs/world_bank/WORLD_BANK.md) |
 
-41 of 92 venues currently have a per-venue markdown doc (`—` above marks the
-rest). Undocumented venues still work — the catalog description + `notes` +
-adapter header comment are read as a fallback — but the model writing widget
-code against them has less to go on, so prioritize filling these in roughly by
-how often a venue is actually connected.
+91 of 92 venues now have a per-venue markdown doc — only Uniswap (`coming_soon`,
+no adapter yet) is missing one. Keep this table in sync when a doc is added or
+a venue's status changes: update the `docs: string[]` entry in
+`connections_venues.json` and re-run this table.

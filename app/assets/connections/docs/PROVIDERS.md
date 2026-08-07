@@ -2,6 +2,8 @@
 
 Nexow integrates with external trading and market-data providers. Each provider has its own API reference under `docs/<provider>/`.
 
+> This page predates and only partially covers the catalog (the finance venues + social venues below, ~30 of 92). For the full venue index — code layout, the four documentation layers, and a table of all 92 venues with doc status — see [`docs/connectors.md`](../../../../docs/connectors.md) at the project root.
+
 | Provider | Status | Markets | Documentation |
 | --- | --- | --- | --- |
 | [OANDA](oanda/OANDA.md) | Available | Forex, CFDs, metals | [OANDA REST API v20](oanda/OANDA.md) |
