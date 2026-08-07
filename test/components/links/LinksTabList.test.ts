@@ -16,6 +16,12 @@
 //   * A PLAN IS APPLIED, NOT SHOWN. A 'link' plan creates the link with the
 //     planner's direction/title and asks the host to generate straight away; an
 //     'attach' plan only stages, because a rebuild costs a paid turn.
+//   * WIRING COMES BEFORE BROWSING. "My wiring" renders ABOVE the picker: the list you
+//     return to manage must not sit under a grid you only need when adding something.
+//   * THE ATTACHMENTS STORE IS LOADED HERE. Nothing else populates it, so without this
+//     mount every attachment vanished from the UI on reload while the rows survived.
+//   * ROWS SHOW THE LIVE NAME. The stored label is a snapshot for the day the target is
+//     deleted; while it still exists, the inventory's current name wins.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
@@ -34,6 +40,8 @@ const removeLink = vi.fn(async () => {})
 const toggleLink = vi.fn()
 const removeAttachment = vi.fn(async () => {})
 const setAttachmentEnabled = vi.fn(async () => {})
+const loadAttachments = vi.fn(async () => {})
+const refreshLabel = vi.fn(async () => {})
 
 vi.mock('~/composables/links/useLinks', () => ({
   useLinks: () => ({ links: linksArr, create: createLink, remove: removeLink, toggle: toggleLink })
@@ -41,6 +49,8 @@ vi.mock('~/composables/links/useLinks', () => ({
 vi.mock('~/composables/links/useWidgetAttachments', () => ({
   useWidgetAttachments: () => ({
     attachments: attachmentsArr,
+    load: loadAttachments,
+    refreshLabel,
     remove: removeAttachment,
     setEnabled: setAttachmentEnabled
   })
@@ -111,6 +121,10 @@ function mount(props: Record<string, unknown> = {}) {
 const chip = (wrapper: Awaited<ReturnType<typeof mount>>, label: string) =>
   wrapper.findAll('button.filter-chip').find((b) => b.text() === label)!
 
+// Typed lookup rather than find('input'): the wiring rows above the picker carry
+// switches of their own, so "the first input" is no longer the search box.
+const search = (wrapper: Awaited<ReturnType<typeof mount>>) => wrapper.find('input[type="search"]')
+
 beforeEach(() => {
   linksArr.value = []
   attachmentsArr.value = []
@@ -143,7 +157,7 @@ describe('LinksTabList', () => {
 
     it('filters widgets and sources with the same query', async () => {
       const wrapper = await mount()
-      await wrapper.find('input').setValue('r')
+      await search(wrapper).setValue('r')
       await flushPromises()
 
       const entries = wrapper.findComponent({ name: 'LinksWidgetPicker' }).props('entries') as LinkableWidgetEntry[]
@@ -154,7 +168,7 @@ describe('LinksTabList', () => {
 
     it('says so when the query matches nothing', async () => {
       const wrapper = await mount()
-      await wrapper.find('input').setValue('zzzz')
+      await search(wrapper).setValue('zzzz')
       await flushPromises()
 
       expect(wrapper.findComponent({ name: 'LinksWidgetPicker' }).exists()).toBe(false)
@@ -182,7 +196,7 @@ describe('LinksTabList', () => {
     it('still blames the search when a kind is filtered AND queried', async () => {
       const wrapper = await mount()
       await chip(wrapper, 'Bots').trigger('click')
-      await wrapper.find('input').setValue('zzzz')
+      await search(wrapper).setValue('zzzz')
       await flushPromises()
 
       expect(wrapper.text()).toContain('Nothing matches that.')
@@ -409,6 +423,96 @@ describe('LinksTabList', () => {
 
       expect(wrapper.text()).toContain('My link')
       expect(wrapper.html()).toContain('opacity-60')
+    })
+
+    // Nothing else in the app calls load() on the attachments store, so the rows sat in
+    // IndexedDB while the tab rendered an empty "My wiring" list after every reload.
+    it('loads the attachments store on mount', async () => {
+      await mount()
+
+      expect(loadAttachments).toHaveBeenCalled()
+    })
+
+    it('renders the wiring list above the picker', async () => {
+      linksArr.value = [link()]
+      const wrapper = await mount()
+      const html = wrapper.html()
+
+      expect(html.indexOf('My wiring')).toBeGreaterThanOrEqual(0)
+      expect(html.indexOf('My wiring')).toBeLessThan(html.indexOf('Add wiring'))
+    })
+
+    it('counts everything wired, links and attachments alike', async () => {
+      linksArr.value = [link()]
+      attachmentsArr.value = [attachment()]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Wired to 2 things')
+    })
+
+    it('says so when nothing is wired', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Nothing wired up yet')
+    })
+  })
+
+  // The stored label is a SNAPSHOT (attachmentDb) so a deleted bot still renders
+  // something. That also means a rename never reached it: the live inventory name has
+  // to win while the target exists, and the row has to say when it no longer does.
+  describe('attachment labels', () => {
+    it('shows the inventory\'s current name over a stale snapshot, and heals the row', async () => {
+      attachmentsArr.value = [attachment({ id: 'A1', kind: 'bot', targetId: 'bot-1', label: 'Old name' })]
+      const wrapper = await mount()
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Price Alert')
+      expect(wrapper.text()).not.toContain('Old name')
+      expect(refreshLabel).toHaveBeenCalledWith('A1', 'Price Alert')
+    })
+
+    it('flags an attachment whose bot has been deleted', async () => {
+      attachmentsArr.value = [attachment({ id: 'A1', kind: 'bot', targetId: 'gone', label: 'Retired bot' })]
+      const wrapper = await mount()
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Retired bot')
+      expect(wrapper.text()).toContain('Deleted')
+      expect(refreshLabel).not.toHaveBeenCalled()
+    })
+
+    // A connection card always exists (the catalog is static), so an unresolved one
+    // means the catalog has not been read yet — never that the venue was deleted.
+    it('never calls a connection deleted', async () => {
+      attachmentsArr.value = [attachment({ kind: 'connection', targetId: 'not-in-catalog', label: 'Some venue' })]
+      const wrapper = await mount()
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Some venue')
+      expect(wrapper.text()).not.toContain('Deleted')
+    })
+  })
+
+  // Both stores upsert (a Link on the widget pair, an Attachment on kind+target), so a
+  // second pick reopens/refreshes the first. The badge is what makes that predictable.
+  describe('already-wired marks', () => {
+    it('marks widgets this one is already linked to, from either end', async () => {
+      linksArr.value = [
+        link({ id: 'a', sourceWidgetId: 'w1', targetWidgetId: 'w2' }),
+        link({ id: 'b', sourceWidgetId: 'w3', targetWidgetId: 'w1' })
+      ]
+      const wrapper = await mount()
+
+      const linkedIds = wrapper.findComponent({ name: 'LinksWidgetPicker' }).props('linkedIds') as string[]
+      expect(linkedIds.sort()).toEqual(['w2', 'w3'])
+    })
+
+    it('marks sources this widget is already attached to', async () => {
+      attachmentsArr.value = [attachment({ kind: 'bot', targetId: 'bot-1' })]
+      const wrapper = await mount()
+
+      const keys = wrapper.findComponent({ name: 'LinksSourcePicker' }).props('attachedKeys') as string[]
+      expect(keys).toEqual(['bot:bot-1'])
     })
   })
 })

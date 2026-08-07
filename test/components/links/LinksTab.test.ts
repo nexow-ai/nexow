@@ -42,7 +42,13 @@ vi.mock('~/composables/links/useLinkableWidgets', () => ({
   })
 }))
 vi.mock('~/composables/links/useWidgetAttachments', () => ({
-  useWidgetAttachments: () => ({ attachments: ref([]), remove: vi.fn(), setEnabled: vi.fn() })
+  useWidgetAttachments: () => ({
+    attachments: ref([]),
+    load: vi.fn(async () => {}),
+    refreshLabel: vi.fn(async () => {}),
+    remove: vi.fn(),
+    setEnabled: vi.fn()
+  })
 }))
 // The hub's inventory reaches into connections/bots/agents (Supabase, IndexedDB) —
 // none of which this file is about. One peer widget is enough for the routing tests.

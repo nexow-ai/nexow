@@ -18,7 +18,14 @@ import { useGridColumns } from '~/composables/marketplace/useGridColumns'
 import type { LinkSourceCard } from '~/composables/links/useLinkInventory'
 import type { AttachmentKind, StagedAttachment } from '~/widgets/db/attachmentDb'
 
-const props = defineProps<{ cards: LinkSourceCard[], staged: StagedAttachment[] }>()
+const props = defineProps<{
+  cards: LinkSourceCard[]
+  staged: StagedAttachment[]
+  /** `kind:targetId` of what this widget is ALREADY attached to. An attachment is
+   *  upserted on that pair, so re-staging one refreshes the existing row rather than
+   *  adding a second — the badge says so before the rebuild is paid for. */
+  attachedKeys?: string[]
+}>()
 const emit = defineEmits<{ toggle: [StagedAttachment] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -50,6 +57,11 @@ function isStaged(card: LinkSourceCard): boolean {
   return props.staged.some((s) => s.kind === card.kind && s.targetId === card.id)
 }
 
+const attached = computed(() => new Set(props.attachedKeys ?? []))
+function isAttached(card: LinkSourceCard): boolean {
+  return attached.value.has(`${card.kind}:${card.id}`)
+}
+
 function needsKey(card: LinkSourceCard): boolean {
   return card.status === 'needsKey'
 }
@@ -77,7 +89,7 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6, max: 8 })
           :key="`${card.kind}:${card.id}`"
           type="button"
           class="source-tile group relative flex aspect-square w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border bg-elevated/40 px-1 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :class="isStaged(card) ? 'source-tile-on' : 'border-default'"
+          :class="isStaged(card) ? 'source-tile-on' : isAttached(card) ? 'source-tile-attached' : 'border-default'"
           :style="card.kind === 'agent' && card.accent ? { '--n-accent': card.accent } : {}"
           :aria-pressed="isStaged(card)"
           @click="onCardClick(card)"
@@ -86,6 +98,12 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6, max: 8 })
             v-if="isStaged(card)"
             name="i-lucide-check-circle-2"
             class="absolute right-1 top-1 size-3 text-primary"
+          />
+          <UIcon
+            v-else-if="isAttached(card)"
+            name="i-lucide-link"
+            class="absolute right-1 top-1 size-2.5 text-primary"
+            :aria-label="t('links.alreadyAttached')"
           />
           <span
             class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-default"
@@ -123,6 +141,9 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6, max: 8 })
 .source-tile-on {
   border-color: color-mix(in oklch, var(--ui-primary) 55%, var(--ui-border));
   background: color-mix(in oklch, var(--ui-primary) 8%, transparent);
+}
+.source-tile-attached {
+  border-color: color-mix(in oklch, var(--ui-primary) 35%, var(--ui-border));
 }
 
 .source-icon--agent {

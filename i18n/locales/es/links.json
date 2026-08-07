@@ -1,11 +1,8 @@
 {
   "links": {
     "unknownWidget": "Widget desconocido",
-    "newLink": "Nuevo enlace",
-    "linkToWidget": "Enlazar con widget…",
     "twoWay": "Bidireccional",
     "create": "Crear",
-    "noLinksForWidget": "Aún no hay enlaces. Enlaza este widget con otro para que reaccionen entre sí.",
     "emptyTitle": "¿Qué son los enlaces?",
     "emptyBody": "Un enlace conecta eventos entre dos widgets: cambia algo en A y B reacciona. Activa Bidireccional para sincronizar en ambos sentidos.",
     "disableLink": "Desactivar enlace",
@@ -25,7 +22,7 @@
         "Muestra las señales de mi bot de alertas en este widget"
       ]
     },
-    "explainAll": "Todo lo que puedes conectar a este widget: otros widgets con los que enlazarlo, y las conexiones, bots y agentes que su propio código puede aprender a usar.",
+    "explainAll": "Elige otro widget para enlazar, o una conexión, bot o agente contra el que reconstruir este widget.",
     "searchEverything": "Buscar widgets, conexiones, bots, agentes…",
     "noMatches": "No hay nada que coincida.",
     "nothingToWire": "Aún no hay nada que conectar. Añade otro widget, conecta una fuente de datos o crea un bot o un agente.",
@@ -62,6 +59,12 @@
     "aiUnavailable": "El servicio de IA no está disponible temporalmente — esto es cosa nuestra, no de tus créditos (no se te ha cobrado). Inténtalo de nuevo en un momento, o añade tu propia clave de Anthropic en Ajustes → General.",
     "aiInterrupted": "La conexión con la IA se cortó antes de que escribiera nada. No se te ha cobrado nada; inténtalo de nuevo.",
     "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir generando enlaces, o añade tu propia clave de Anthropic en Ajustes → General.",
-    "needAuth": "Inicia sesión para generar enlaces con créditos de la plataforma, o añade tu propia clave de Anthropic en Ajustes → General."
+    "needAuth": "Inicia sesión para generar enlaces con créditos de la plataforma, o añade tu propia clave de Anthropic en Ajustes → General.",
+    "wiredCount": "Conectado a {count} elemento | Conectado a {count} elementos",
+    "nothingWiredYet": "Aún no hay nada conectado",
+    "addWiring": "Añadir conexión",
+    "alreadyLinked": "Ya enlazado",
+    "alreadyAttached": "Ya adjuntado",
+    "attachmentMissing": "Eliminado"
   }
 }

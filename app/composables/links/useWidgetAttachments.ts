@@ -80,6 +80,18 @@ export function useWidgetAttachments() {
     return attachments.value.find((a) => a.id === attachment.id) ?? attachment
   }
 
+  /** Re-snapshot the display name after the bot/agent behind it was renamed. The row
+   *  stores a label copy so a since-deleted target still shows something (see
+   *  attachmentDb), which also means a live rename never reached it — the Links tab
+   *  reads the current name from the inventory and heals the stored row through here. */
+  async function refreshLabel(id: string, label: string) {
+    const next = label.trim()
+    const current = attachments.value.find((a) => a.id === id)
+    if (!next || !current || current.label === next) return
+    await renameAttachment(id, next)
+    await commit()
+  }
+
   async function setEnabled(id: string, enabled: boolean) {
     await setAttachmentEnabled(id, enabled)
     await commit()
@@ -95,5 +107,5 @@ export function useWidgetAttachments() {
     await commit()
   }
 
-  return { attachments, load, attachmentsFor, create, setEnabled, remove, removeForWidget }
+  return { attachments, load, attachmentsFor, create, refreshLabel, setEnabled, remove, removeForWidget }
 }

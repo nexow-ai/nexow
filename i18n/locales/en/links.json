@@ -1,11 +1,8 @@
 {
   "links": {
     "unknownWidget": "Unknown widget",
-    "newLink": "New link",
-    "linkToWidget": "Link to widget…",
     "twoWay": "Two-way",
     "create": "Create",
-    "noLinksForWidget": "No links yet. Link this widget to another so they react to each other.",
     "emptyTitle": "What are Links?",
     "emptyBody": "A Link wires events between two widgets — change something in A and B reacts. Turn on Two-way so they sync both directions.",
     "disableLink": "Disable link",
@@ -25,7 +22,7 @@
         "Show my price-alert bot's signals in this widget"
       ]
     },
-    "explainAll": "Everything this widget can be wired to: other widgets to link with, plus the connections, bots and agents its own code can be rebuilt to use.",
+    "explainAll": "Pick another widget to link with, or a connection, bot or agent to rebuild this widget against.",
     "searchEverything": "Search widgets, connections, bots, agents…",
     "noMatches": "Nothing matches that.",
     "nothingToWire": "Nothing to wire up yet. Add another widget, connect a data source, or create a bot or an agent.",
@@ -62,6 +59,12 @@
     "aiUnavailable": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or add your own Anthropic key in Settings → General.",
     "aiInterrupted": "The connection to the AI dropped before it wrote anything. Nothing was charged — try again.",
     "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep generating links — or add your own Anthropic key in Settings → General.",
-    "needAuth": "Sign in to generate links on platform credits — or add your own Anthropic key in Settings → General."
+    "needAuth": "Sign in to generate links on platform credits — or add your own Anthropic key in Settings → General.",
+    "wiredCount": "Wired to {count} thing | Wired to {count} things",
+    "nothingWiredYet": "Nothing wired up yet",
+    "addWiring": "Add wiring",
+    "alreadyLinked": "Already linked",
+    "alreadyAttached": "Already attached",
+    "attachmentMissing": "Deleted"
   }
 }
