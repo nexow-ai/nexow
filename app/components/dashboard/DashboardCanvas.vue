@@ -5,7 +5,7 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import { isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import { boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import {
   claimDashboardImagePasteEvent,
   clipboardImageFiles,
@@ -96,6 +96,10 @@ const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.grou
 // and collision keep reserving their spot (unhiding never overlaps anything).
 const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
 const groups = computed(() => props.dashboard.groups ?? [])
+// Whiteboard annotation layer (see the insert handlers further down). Declared
+// up here with the other canvas-level collections because the reflow layout
+// reads it too: on a phone the content-bearing ones join the stack.
+const boardElements = computed(() => props.dashboard.boardElements ?? [])
 
 // Sibling set for both WidgetBox and GroupBox: every canvas-level box (free
 // widgets + groups), reduced to the shape useWidgetDrag needs — geometry for the
@@ -363,6 +367,15 @@ const reflow = computed(() =>
   })
 )
 
+// Board elements that take a slot in the phone stack: the ones carrying content
+// of their own (a photo, a video, a note). The free canvas is the only layout
+// where a bare shape or a connector arrow means anything — see
+// boardElementHasContent — so decoration keeps sitting reflow out, while media
+// inserted on a phone stays visible ON that phone instead of only on a desktop.
+const stackedBoardElements = computed(() =>
+  reflow.value ? boardElements.value.filter(boardElementHasContent) : []
+)
+
 // The flow layout (rects by id + total content height), recomputed only while
 // reflowing. Boxes read their rect from the context; the height sizes the scroller.
 // Heights and stack order come from the screen's PHONE-ONLY overrides when it has
@@ -370,9 +383,14 @@ const reflow = computed(() =>
 // geometry the same items render from on a big screen.
 const flow = computed(() => {
   if (!reflow.value) return { rects: new Map(), height: 0 }
-  const items: FlowItem[] = topLevelItems.value.map((it) => ({
-    id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh
-  }))
+  const items: FlowItem[] = [
+    ...topLevelItems.value.map((it) => ({
+      id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh
+    })),
+    // Annotations have no phone height override of their own; they flow at their
+    // canvas proportions, like any box the user hasn't resized on a phone.
+    ...stackedBoardElements.value.map((el) => ({ id: el.id, fx: el.fx, fy: el.fy, fw: el.fw, fh: el.fh }))
+  ]
   return computeFlowLayout(items, size.value.w, flowMinWidth.value, {
     canvasH: size.value.h,
     order: props.dashboard.mobileOrder
@@ -700,7 +718,6 @@ function onDrop(e: DragEvent) {
 // context menu at the point that was right-clicked (or long-pressed): the
 // client coords are captured when the menu opens and converted to canvas
 // coords on select, so the element lands under the cursor.
-const boardElements = computed(() => props.dashboard.boardElements ?? [])
 const selectedBoardId = ref<string | null>(null)
 // The just-inserted element mounts straight into text editing — type right away,
 // no double-click hunt. Cleared as soon as the selection moves elsewhere.
@@ -1083,20 +1100,19 @@ function confirmRemoveWidget() {
 
       <!-- Whiteboard annotation layer: native freeform elements that overlap
            widgets and each other. Each box picks its own z-index (under or above
-           the widgets); fraction geometry is meaningless in the phone reflow
-           stack, so the layer sits out reflow entirely. -->
-      <template v-if="!reflow">
-        <DashboardBoardElementBox
-          v-for="be in boardElements"
-          :key="be.id"
-          :element="be"
-          :dashboard-id="dashboard.id"
-          :locked="locked"
-          :selected="selectedBoardId === be.id"
-          :auto-edit="autoEditBoardId === be.id"
-          @select="selectedBoardId = be.id"
-        />
-      </template>
+           the widgets). Reflowing, fraction geometry is meaningless, so only the
+           elements carrying content take a stack slot (from the flow rects, like
+           every other box) and the pure decoration sits the layout out. -->
+      <DashboardBoardElementBox
+        v-for="be in (reflow ? stackedBoardElements : boardElements)"
+        :key="be.id"
+        :element="be"
+        :dashboard-id="dashboard.id"
+        :locked="locked"
+        :selected="selectedBoardId === be.id"
+        :auto-edit="autoEditBoardId === be.id"
+        @select="selectedBoardId = be.id"
+      />
 
       <!-- Hidden runtimes for inter-widget Links (no UI; they only wire events). -->
       <LinksHost />

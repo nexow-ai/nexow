@@ -79,3 +79,19 @@ export function boardElementDefaults(kind: BoardElementKind): Pick<BoardElement,
 export function isBoardMediaKind(kind: BoardElementKind): kind is 'image' | 'video' {
   return kind === 'image' || kind === 'video'
 }
+
+/**
+ * Does this element carry content of its own — a media source, or text?
+ *
+ * The phone stack is what this answers for. Reflow throws positions away, and an
+ * annotation whose whole meaning IS its position (a frame drawn around a cluster
+ * of widgets, a connector arrow between two of them) says nothing as a row in a
+ * column, so it sits the small-screen layout out. A photo, a video, a note or a
+ * labelled shape still says exactly what it said — it is content the user put on
+ * the screen, and it has to survive the trip to a phone rather than quietly
+ * disappearing there.
+ */
+export function boardElementHasContent(el: Pick<BoardElement, 'kind' | 'src' | 'content'>): boolean {
+  if (isBoardMediaKind(el.kind)) return !!(el.src ?? '').trim()
+  return !!(el.content ?? '').trim()
+}

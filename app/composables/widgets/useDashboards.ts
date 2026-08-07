@@ -45,7 +45,7 @@ import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoH
 import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import { boardElementDefaults, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import { boardElementDefaults, boardElementHasContent, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
 
@@ -1261,11 +1261,19 @@ export function useDashboards() {
     markArranging(moved.filter((id) => id !== boxId))
   }
 
-  /** Canvas-level boxes (free widgets + groups) in current phone-stack order. */
+  /** Every box that takes a slot in the phone stack — free widgets, groups, and
+   *  the board elements that carry content (photos, videos, notes; see
+   *  boardElementHasContent) — in current stack order. Annotations belong in this
+   *  list even though nothing drags them there: leave them out and the first swap
+   *  writes a mobileOrder without them, which sends every photo on the screen to
+   *  the bottom of the stack. */
   function mobileStack(d: Dashboard): string[] {
     const items = [
       ...d.widgets.filter((w) => !w.groupId).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh })),
-      ...(d.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }))
+      ...(d.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh })),
+      ...(d.boardElements ?? [])
+        .filter(boardElementHasContent)
+        .map((el) => ({ id: el.id, fx: el.fx, fy: el.fy, fw: el.fw, fh: el.fh }))
     ]
     return orderFlowItems(items, d.mobileOrder).map((it) => it.id)
   }
@@ -1282,8 +1290,13 @@ export function useDashboards() {
     if (aId === bId) return
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
-    const find = (id: string): Widget | Group | undefined =>
-      d.widgets.find((w) => w.id === id && !w.groupId) ?? (d.groups ?? []).find((g) => g.id === id)
+    // A stacked board element is a swap partner like any other box — on a phone
+    // it is just another card in the column, so dropping a widget on it has to
+    // trade slots rather than quietly do nothing.
+    const find = (id: string): Widget | Group | BoardElement | undefined =>
+      d.widgets.find((w) => w.id === id && !w.groupId)
+      ?? (d.groups ?? []).find((g) => g.id === id)
+      ?? (d.boardElements ?? []).find((el) => el.id === id && boardElementHasContent(el))
     const a = find(aId)
     const b = find(bId)
     if (!a || !b || a.locked || b.locked) return
