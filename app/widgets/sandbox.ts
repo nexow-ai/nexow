@@ -32,6 +32,41 @@ export interface WidgetUsageEntry {
   updatedAt: number
 }
 
+/** One shared key on a public widget's live room board. */
+export interface WidgetRoomItem {
+  key: string
+  value: unknown
+  /** Who created the key (a profile id) — null when that account is gone. */
+  authorId: string | null
+  updatedAt: number
+}
+
+/** A participant currently present in a public widget's live room. Same
+ *  all-null-not-omitted shape as WidgetUser. */
+export interface WidgetRoomMember {
+  id: string
+  username: string | null
+  name: string | null
+  avatarUrl: string | null
+}
+
+/** The room's standing for the CURRENT viewer. audience is null when the
+ *  widget has no room at all (not published, or never enabled). */
+export interface WidgetRoomInfo {
+  enabled: boolean
+  audience: 'everyone' | 'followers' | 'friends' | 'friend_tag' | null
+  canJoin: boolean
+}
+
+/** Outcome of a widget-proposed wallet transaction. 'declined' (the user said
+ *  no) and 'unavailable' (no signing wallet in this browser) are expected
+ *  states a widget must render gracefully, not errors. */
+export interface WalletTransferResult {
+  status: 'approved' | 'declined' | 'unavailable' | 'failed'
+  signature?: string
+  error?: string
+}
+
 /** The context object passed to a widget's exported `render` function. */
 export interface RenderCtx {
   mount: HTMLElement
@@ -141,6 +176,50 @@ export interface RenderCtx {
      *  leaderboard renders. Empty for a private/unpublished widget. */
     list: (opts?: { limit?: number }) => Promise<WidgetUsageEntry[]>
   }
+  /** The LIVE ROOM of a public widget: one shared key/value board plus realtime
+   *  events and presence, shared by everyone running any installed copy of the
+   *  same published widget (the audience is scoped by its author). Unlike
+   *  ctx.store (private to this viewer) and ctx.usage (one self-written row per
+   *  player), room keys are SHARED MUTABLE state any participant may overwrite
+   *  or delete. Every call resolves false/[]/null — never rejects — when there
+   *  is no active room (unpublished widget, room disabled, viewer outside the
+   *  audience, nobody signed in). */
+  room: {
+    /** Whether this widget has a live room and whether THIS viewer may join. */
+    info: () => Promise<WidgetRoomInfo>
+    get: (key: string) => Promise<WidgetRoomItem | null>
+    list: (opts?: { prefix?: string; limit?: number }) => Promise<WidgetRoomItem[]>
+    /** Upsert one shared key (JSON-safe, ≤8 KB). First active call asks the
+     *  viewer to join the live session; resolves false if they decline. */
+    put: (key: string, value: unknown) => Promise<boolean>
+    delete: (key: string) => Promise<boolean>
+    /** Fire an ephemeral event to everyone currently in the room (not stored,
+     *  not replayed — use put() for anything that must survive a reload). */
+    send: (event: string, payload?: unknown) => Promise<boolean>
+    /** Receive ephemeral events from other participants. Returns unsubscribe. */
+    on: (event: string, handler: (payload: unknown, from: WidgetRoomMember | null) => void) => () => void
+    /** Fires when any participant puts/deletes a shared key. The delivered item
+     *  carries `deleted: true` for removals. Returns unsubscribe. */
+    onChange: (handler: (item: WidgetRoomItem & { deleted?: boolean }) => void) => () => void
+    /** Who is in the room right now (participants who consented to presence). */
+    members: () => Promise<WidgetRoomMember[]>
+    /** Fires with the full roster whenever someone joins or leaves. */
+    onMembers: (handler: (members: WidgetRoomMember[]) => void) => () => void
+  }
+  /** The viewer's connected crypto wallet. Reading the address requires the
+   *  viewer's one-time consent for this widget; proposeTransfer shows a host
+   *  approval sheet OUTSIDE the sandbox for EVERY call — widget code can never
+   *  sign, send, or fake an approval; it only receives the outcome. */
+  wallet: {
+    /** The connected wallet's public address, or null (no wallet, or the
+     *  viewer declined to share it with this widget). */
+    address: () => Promise<string | null>
+    /** Propose a REAL USDC transfer on Solana. The host renders the approval
+     *  sheet and, on approval, builds + signs + sends via the viewer's own
+     *  wallet. Resolves 'unavailable' when no signing wallet exists in this
+     *  browser (common on mobile). */
+    proposeTransfer: (params: { to: string; amountUsdc: number; reason?: string }) => Promise<WalletTransferResult>
+  }
 }
 
 export type WidgetModule = {
@@ -194,7 +273,11 @@ export function hash(s: string): string {
 // `dark=1` query flag — the tile proxy resolves the actual light/dark MapTiler
 // style server-side (see DARK_STYLE_VARIANT in mapTileAccess.ts), so a widget gets
 // correctly-themed tiles on first render with zero extra code. No CSP change.
-export const SANDBOX_VERSION = 'sandbox-v10'
+// v11: added ctx.room (the shared live board + realtime deliveries of a public
+// widget — room:request/room:subscribe up, room:deliver down) and ctx.wallet
+// (host-approved transaction proposals — wallet:request). No CSP change: both
+// are pure postMessage RPCs, the host owns every credential and approval.
+export const SANDBOX_VERSION = 'sandbox-v11'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -369,6 +452,62 @@ const usage = {
   record: (data) => usageRequest('record', data),
   list: (opts) => usageRequest('list', opts || {})
 };
+// ctx.room — the shared live board of a PUBLIC widget. Same postMessage-RPC
+// shape as usage above; the host resolves every call against the widget's
+// lineage id and the viewer's audience standing — this document never sees
+// either. Realtime deliveries (shared-key changes, ephemeral events, the
+// presence roster) arrive as 'room:deliver' messages and fan out to the local
+// handler registries below.
+function roomRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'room:request', reqId, method, params }, '*');
+  });
+}
+let roomSubscribed = false;
+const roomEventHandlers = new Map();
+let roomChangeHandlers = [];
+let roomMemberHandlers = [];
+function roomEnsureSubscribed(){ if (!roomSubscribed){ roomSubscribed = true; parent.postMessage({ __nexow:true, type:'room:subscribe' }, '*'); } }
+function roomOn(event, cb){
+  if (typeof cb !== 'function') return () => {};
+  let set = roomEventHandlers.get(event); if(!set){ set = new Set(); roomEventHandlers.set(event, set); }
+  set.add(cb); roomEnsureSubscribed();
+  return () => { const s = roomEventHandlers.get(event); if(s) s.delete(cb); };
+}
+function roomOnChange(cb){ if (typeof cb !== 'function') return () => {}; roomChangeHandlers.push(cb); roomEnsureSubscribed(); return () => { const i = roomChangeHandlers.indexOf(cb); if (i >= 0) roomChangeHandlers.splice(i, 1); }; }
+function roomOnMembers(cb){ if (typeof cb !== 'function') return () => {}; roomMemberHandlers.push(cb); roomEnsureSubscribed(); return () => { const i = roomMemberHandlers.indexOf(cb); if (i >= 0) roomMemberHandlers.splice(i, 1); }; }
+function roomDeliver(m){
+  if (m.kind === 'event'){ const set = roomEventHandlers.get(m.event); if(set) set.forEach(cb => { try{ cb(m.payload, m.from || null); }catch(e){ console.error(e); } }); }
+  else if (m.kind === 'change'){ roomChangeHandlers.forEach(cb => { try{ cb(m.item); }catch(e){ console.error(e); } }); }
+  else if (m.kind === 'members'){ roomMemberHandlers.forEach(cb => { try{ cb(m.members || []); }catch(e){ console.error(e); } }); }
+}
+const room = {
+  info: () => roomRequest('info', {}),
+  get: (key) => roomRequest('get', { key }),
+  list: (opts) => roomRequest('list', opts || {}),
+  put: (key, value) => roomRequest('put', { key, value }),
+  delete: (key) => roomRequest('delete', { key }),
+  send: (event, payload) => roomRequest('send', { event, payload }),
+  members: () => roomRequest('members', {}),
+  on: roomOn,
+  onChange: roomOnChange,
+  onMembers: roomOnMembers
+};
+// ctx.wallet — every call round-trips to the host, which owns the one-time
+// address consent, the per-transaction approval sheet (rendered OUTSIDE this
+// iframe) and the actual signing wallet. This document can neither see keys
+// nor fake an approval.
+function walletRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'wallet:request', reqId, method, params }, '*');
+  });
+}
+const wallet = {
+  address: () => walletRequest('address', {}),
+  proposeTransfer: (params) => walletRequest('proposeTransfer', params || {})
+};
 const data = {
   history: (params) => request('history', params),
   account: (params) => request('account', params),
@@ -521,6 +660,10 @@ function cleanModuleCode(raw, mode){
 async function boot(code, theme, mode, state, user){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
+  // Room handler registries reset with the module; the host resets its own
+  // "widget wants room deliveries" flag on each 'ready', so the next handler
+  // registration re-sends room:subscribe.
+  roomEventHandlers.clear(); roomChangeHandlers = []; roomMemberHandlers = []; roomSubscribed = false;
   themeCbs = []; resumeCbs = []; setTheme(theme);
   widgetState = (state && typeof state === 'object') ? state : {};
   const root = document.getElementById('root'); root.innerHTML='';
@@ -542,7 +685,7 @@ async function boot(code, theme, mode, state, user){
       if (typeof mod.render !== 'function') throw new Error('Widget module has no render() export');
       const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
       const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
-      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, map, user: (user && typeof user === 'object') ? user : null, usage };
+      const ctx = { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, map, user: (user && typeof user === 'object') ? user : null, usage, room, wallet };
       await mod.render(ctx);
     }
   } catch(err){ showError(err); }
@@ -553,7 +696,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no
   // history() call) had no way to learn its stream had died: it rendered blank forever with
@@ -562,6 +705,7 @@ window.addEventListener('message', (e) => {
   // unaffected — they simply keep ignoring it.
   else if (m.type === 'data:tick'){ const cb = subs.get(m.subId); if(!cb) return; if (m.error){ subs.delete(m.subId); try { cb(null, { message: String(m.error) }); } catch(e){ console.error(e); } console.error('Live data subscription failed: ' + m.error); } else cb(m.candle); }
   else if (m.type === 'bus:deliver'){ busDeliver(m.topic, m.payload); }
+  else if (m.type === 'room:deliver'){ roomDeliver(m); }
   else if (m.type === 'link:in'){ linkIn(m.from, m.topic, m.payload); }
 });
 window.addEventListener('pointerdown', () => {

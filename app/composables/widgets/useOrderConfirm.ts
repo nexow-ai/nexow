@@ -1,8 +1,9 @@
-// Host-side consent gate for real broker actions (#6). Widget code is LLM-authored
-// and untrusted; it can call ctx.data.order()/closePosition() which the bridge would
-// otherwise execute straight through to the venue (real money). This composable
-// interposes an explicit user confirmation that renders in the HOST (not the widget
-// iframe), so untrusted code can neither fake it nor bypass it.
+// Host-side consent gate for real broker actions (#6) — and, since Public
+// widgets, for every other consequential thing untrusted (LLM-authored) widget
+// code can ask of the host: joining a live shared room, revealing the viewer's
+// wallet address, and proposing an on-chain transfer. The bridge interposes an
+// explicit user confirmation that renders in the HOST (not the widget iframe),
+// so untrusted code can neither fake it nor bypass it.
 //
 // The pending requests are a module-level singleton queue, each carrying its own
 // resolve() promise, so a single host modal (OrderConfirmHost, mounted once at the
@@ -11,7 +12,8 @@
 
 import { computed, ref } from 'vue'
 
-export interface OrderConfirmRequest {
+/** A broker action (the original gate). */
+export interface BrokerConfirmRequest {
   /** Which action is being confirmed. */
   kind: 'order' | 'closePosition'
   /** Venue id/label for display (e.g. 'oanda'). */
@@ -29,7 +31,40 @@ export interface OrderConfirmRequest {
   price?: number
 }
 
-interface Pending extends OrderConfirmRequest {
+/** One-time consent: a public widget wants to join its live shared room
+ *  (write to the shared board, appear in the presence roster). */
+export interface RoomJoinConfirmRequest {
+  kind: 'roomJoin'
+  widgetTitle: string
+  /** 'everyone' | 'followers' | 'friends' | 'friend_tag' when known. */
+  audience: string | null
+  ownerName: string | null
+}
+
+/** One-time consent: a widget wants to read the viewer's wallet address. */
+export interface WalletAddressConfirmRequest {
+  kind: 'walletAddress'
+  widgetTitle: string
+}
+
+/** Per-call approval: a widget proposed a REAL on-chain USDC transfer. */
+export interface WalletTransferConfirmRequest {
+  kind: 'walletTransfer'
+  widgetTitle: string
+  /** Recipient Solana address (base58). */
+  to: string
+  amountUsdc: number
+  /** The widget's stated reason, shown verbatim as an untrusted claim. */
+  reason?: string
+}
+
+export type OrderConfirmRequest =
+  | BrokerConfirmRequest
+  | RoomJoinConfirmRequest
+  | WalletAddressConfirmRequest
+  | WalletTransferConfirmRequest
+
+type Pending = OrderConfirmRequest & {
   id: number
   resolve: (proceed: boolean) => void
 }
@@ -43,7 +78,7 @@ export function useOrderConfirm() {
   const current = computed<Pending | null>(() => _queue.value[0] ?? null)
   const hasPending = computed(() => _queue.value.length > 0)
 
-  /** Ask the user to confirm a broker action. Resolves true to proceed. */
+  /** Ask the user to confirm a consequential action. Resolves true to proceed. */
   function requestOrderConfirm(req: OrderConfirmRequest): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       _queue.value = [..._queue.value, { ...req, id: ++_seq, resolve }]
