@@ -1,0 +1,71 @@
+name: Deploy
+
+# Build + wrangler deploy after CI succeeds on the promote branches.
+# Runtime secrets live on each Worker (wrangler secret bulk); this job only
+# needs build-time NUXT_PUBLIC_* plus Cloudflare credentials.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main, stg, dev]
+
+concurrency:
+  group: deploy-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  deploy:
+    if: >
+      github.event.workflow_run.conclusion == 'success'
+      && contains(fromJSON('["main","stg","dev"]'), github.event.workflow_run.head_branch)
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      NUXT_PUBLIC_SUPABASE_URL: ${{ secrets.NUXT_PUBLIC_SUPABASE_URL }}
+      NUXT_PUBLIC_SUPABASE_KEY: ${{ secrets.NUXT_PUBLIC_SUPABASE_KEY }}
+      NUXT_PUBLIC_CREDIT_MARGIN_PCT: ${{ secrets.NUXT_PUBLIC_CREDIT_MARGIN_PCT }}
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - name: Checkout the commit CI tested
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build (Cloudflare Workers)
+        run: bun run build
+
+      - name: Deploy Worker for branch
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          case "$BRANCH" in
+            dev)
+              echo "Deploying nexow-dev → x-dev.nexow.ai"
+              bunx wrangler deploy --keep-vars --env dev
+              ;;
+            stg)
+              echo "Deploying nexow-stg → x-stg.nexow.ai"
+              bunx wrangler deploy --keep-vars --env stg
+              ;;
+            main)
+              echo "Deploying nexow → x.nexow.ai"
+              # Explicit empty env selects the top-level worker when multiple
+              # envs are defined (wrangler warns / may refuse otherwise).
+              bunx wrangler deploy --keep-vars --env=""
+              ;;
+            *)
+              echo "Unexpected branch: $BRANCH" >&2
+              exit 1
+              ;;
+          esac

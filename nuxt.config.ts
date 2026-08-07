@@ -1,11 +1,28 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
 import pkg from './package.json'
 import { localeFiles } from './i18n/locale-manifest'
 import { parseChangelogHighlights } from './app/utils/parseChangelog'
 
 const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
 const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
+
+// Precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
+// The shell is rendered by the worker, not emitted as a file, so workbox can't hash it
+// and we have to supply a version ourselves. It must change on every DEPLOY (the shell
+// carries the hashed <script> tags of the current bundle), but it must be STABLE for a
+// given source state: the previous `Date.now()` suffix made every build — even a no-op
+// rebuild — mint a byte-different sw.js, so every deploy forced an update cycle on
+// every installed client. Version + commit hash changes exactly when the source does.
+const gitRef = (() => {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return '' // no git in the build environment — version alone still versions releases
+  }
+})()
+const shellRevision = gitRef ? `${pkg.version}-${gitRef}` : pkg.version
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -127,7 +144,51 @@ export default defineNuxtConfig({
   // real HTML for SEO/GEO. The dashboard itself remains a client-rendered app via
   // routeRules below because its workspace state is browser-local and highly interactive.
   ssr: true,
+  // Nuxt's generated tsconfig.app.json includes `test/nuxt/**` — a default that
+  // matches nothing here, because this repo's suite lives in `test/**`. Without
+  // this, `nuxt typecheck` skips every test file and mock shapes drift silently
+  // while CI stays green. The path is relative to `.nuxt/`, where the generated
+  // tsconfig lives, and `defu` merges it into the generated include list.
+  //
+  // Server files reached from a test (`~~/server/api/...`) type-check fine in the
+  // app program: `.nuxt/nuxt.d.ts` already references `types/nitro.d.ts`, so the
+  // Nitro auto-import globals (defineEventHandler, createError, …) are declared.
+  typescript: {
+    tsConfig: {
+      include: ['../test/**/*']
+    }
+  },
   routeRules: {
+    // Baseline security headers on every response the worker serves.
+    //
+    // FRAMING. Nothing here is meant to be embedded by another site, and almost
+    // every destructive action in the app is one click behind a modal — the order
+    // confirmation, privacy-mode activation, revoke/remove in Devices and
+    // Security, wallet connect. Without frame-ancestors any page on the internet
+    // could stack an invisible copy of the app under its own UI and harvest those
+    // clicks. It is also the backstop for the web-embed rule in
+    // app/widgets/embedMedia.ts (isAppOrigin): a WEB_SANDBOX frame carries
+    // `allow-same-origin`, so an app-origin target would not be sandboxed from us
+    // at all. That is refused at the source; this makes the browser refuse it too.
+    // X-Frame-Options repeats it for anything that still predates CSP2.
+    //
+    // The CSP deliberately carries ONLY frame-ancestors. A srcdoc iframe INHERITS
+    // the embedding document's CSP, so a script-src/default-src here would be
+    // inherited by every widget sandbox (app/widgets/sandbox.ts ships its own,
+    // deliberately tighter policy in the srcdoc's own meta tag) and would break
+    // generated widget code. Sandbox policy belongs there, not here.
+    '/**': {
+      headers: {
+        'content-security-policy': "frame-ancestors 'none'",
+        'x-frame-options': 'DENY',
+        // Stop a text/plain or user-supplied upload being re-interpreted as HTML
+        // or script because a sniffer liked the look of its bytes.
+        'x-content-type-options': 'nosniff',
+        // Never leak a full path (which carries ids: ?w=, ?screen=, /r/<id>) to a
+        // third-party host in a Referer.
+        'referrer-policy': 'strict-origin-when-cross-origin'
+      }
+    },
     '/': { ssr: false },
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came
@@ -193,8 +254,13 @@ export default defineNuxtConfig({
     // its MEXC protobuf module needs `protobufjs/minimal`, which isn't installed, so
     // the bundle step fails outright. Stub it server-side: correct semantically and
     // keeps the Worker small. (MEXC isn't in the connector's CORS allow-list anyway.)
+    // `xlsx` is likewise client-only (widget composer spreadsheet attachments via
+    // dynamic import in app/utils/widgets/spreadsheet.ts). The shared app graph
+    // still pulls it into the Worker bundle (~500 KiB raw / ~160 KiB gzip) and
+    // tips a Free-plan deploy over the 3 MiB script limit — stub it the same way.
     alias: {
       ccxt: 'unenv/mock/empty',
+      xlsx: 'unenv/mock/empty',
       'pg-native': 'unenv/mock/empty',
       '@aws-sdk/credential-providers': 'unenv/mock/empty',
       'gcp-metadata': 'unenv/mock/empty',
@@ -249,6 +315,20 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
+    // Platform-held Google Maps API key, behind the /api/maps/tile proxy (ctx.map
+    // in the widget sandbox — Google's Map Tiles API). Override with
+    // NUXT_GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_API_KEY, or the generic GOOGLE_API_KEY
+    // (one Google Cloud API key can back multiple APIs). Never exposed to the
+    // browser — see server/utils/mapTileAccess. When empty, the tile route fails
+    // closed (503) rather than silently serving unauthenticated requests.
+    googleMapsApiKey: '',
+    mapDefaultStyle: 'streets-v2',
+    // Platform-held Tenor API key, behind the /api/community/chat/gifs proxy
+    // (GIF/sticker search for the Community Chat tab). Override with
+    // NUXT_TENOR_API_KEY or TENOR_API_KEY. Never exposed to the browser — see
+    // server/utils/tenorAccess. When empty, the route fails closed (503)
+    // rather than silently serving a broken picker.
+    tenorApiKey: '',
     // Stripe (prepaid credits / plan subscriptions). Server-only. On Workers set these
     // via `wrangler secret put STRIPE_SECRET_KEY` etc. (raw names, read by
     // server/utils/billing/stripe.ts); these NUXT_STRIPE_* runtimeConfig keys are the
@@ -300,7 +380,14 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   pwa: {
-    registerType: 'autoUpdate',
+    // 'prompt', NOT 'autoUpdate': autoUpdate makes vite-plugin-pwa call
+    // window.location.reload() the moment an updated worker activates — on the first
+    // open after every deploy the app fully booted, the new worker finished
+    // precaching, and the page then reloaded itself (the "app loads twice" bug), and
+    // the hourly update check could do the same mid-session, killing in-flight
+    // Copilot runs. In prompt mode the new worker waits; plugins/pwa-update.client.ts
+    // watches $pwa.needRefresh and offers a "Restart now" notice instead.
+    registerType: 'prompt',
     includeAssets: ['favicon.png', 'favicon-black.png', 'logo-black.png', 'logo-white.png', 'apple-touch-icon.png'],
     manifest: {
       name: 'nexow',
@@ -411,6 +498,16 @@ export default defineNuxtConfig({
       importScripts: ['/sw-push.js'],
       // SPA shell + precached build assets; API routes stay network-first.
       navigateFallback: '/',
+      // `navigateFallback` compiles to `createHandlerBoundToURL('/')`, which THROWS
+      // unless '/' is in the precache manifest. Under `routeRules: {'/': {ssr:false}}`
+      // Nitro renders the shell from the worker at request time instead of emitting an
+      // index.html into .output/public, so `globPatterns` matches no HTML at all and
+      // the generated sw.js died on evaluation with
+      //   non-precached-url: non-precached-url :: [{"url":"/"}]
+      // — the worker never installed, so push, offline and updates were all silently
+      // dead. Adding the route explicitly is what puts the shell in the manifest;
+      // workbox fetches it from the worker at install time.
+      additionalManifestEntries: [{ url: '/', revision: shellRevision }],
       // Never hijack server-rendered public routes with the SPA shell: post
       // permalinks (/p/…), docs, API calls, and profile pages (any single
       // segment that isn't the app root) must reach the worker for real SSR —
@@ -420,7 +517,7 @@ export default defineNuxtConfig({
       // connection should hit the cached shell instead of the network. Shares
       // carrying a query string already miss this pattern (workbox matches
       // pathname + search); the carve-out is what saves a bare /share.
-      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
+      navigateFallbackDenylist: [/^\/api\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
       // NOT precached: the connector imports it lazily, so only someone who adds a
@@ -448,7 +545,10 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: '',
+      // Browser tab / window title. short_name in the PWA manifest is "x"; the
+      // full chrome label is "X by Nexow". Pages that set their own title (docs,
+      // community, profiles) override this for that route.
+      title: 'X by Nexow',
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon-black.png', media: '(prefers-color-scheme: light)' },
         { rel: 'icon', type: 'image/png', href: '/favicon.png', media: '(prefers-color-scheme: dark)' },
@@ -490,7 +590,29 @@ export default defineNuxtConfig({
           // `_nuxt/[hash].js` — hash only — so a manualChunks NAME alone never
           // reaches the filename and the glob would silently match nothing; the
           // chunkFileNames override is what actually makes the exclusion work.
-          manualChunks: (id: string) => (id.includes('node_modules/ccxt/') ? 'ccxt' : undefined),
+          manualChunks: (id: string) => {
+            // Vite's `__vitePreload` helper and Rollup's CJS interop helpers
+            // (getDefaultExportFromCjs / getAugmentedNamespace) are shared by every
+            // chunk that has a dynamic import or consumes a CommonJS dependency —
+            // which is nearly all of them. Left unnamed they are small enough for
+            // Rollup to park them INSIDE the ccxt chunk, and then every other chunk
+            // imports ccxt *statically* just to reach them. That silently drags the
+            // 5 MB "lazy" bundle onto the critical boot path, and makes any top-level
+            // failure inside it fatal: an unresolved ccxt peer dep becomes a
+            // top-level `throw`, the entry never evaluates, Vue never mounts, and the
+            // app hangs on the boot splash at 88% forever. Naming the helpers keeps
+            // them out, so ccxt is reachable only through its dynamic import.
+            if (
+              id.includes('vite/preload-helper')
+              || id.includes('commonjsHelpers')
+              // Vite's empty stubs for node builtins (crypto, buffer…): shared by
+              // ccxt's bundled CJS deps AND app code (tweetnacl), so rollup hoists
+              // them into whichever chunk it likes — force them out of ccxt.
+              || id.includes('__vite-browser-external')
+            ) return 'chunk-helpers'
+            if (id.includes('node_modules/ccxt/')) return 'ccxt'
+            return undefined
+          },
           chunkFileNames: (chunk: { name?: string }) =>
             chunk.name === 'ccxt' ? '_nuxt/ccxt.[hash].js' : '_nuxt/[hash].js'
         }
