@@ -118,7 +118,9 @@ function fillFromProfile() {
   showAccentOnPosts.value = p?.show_accent_on_posts ?? true
   profileThemePreset.value = p?.profile_theme_preset ?? null
   profileTheme.value = profileThemeFromRow((p as { profile_theme?: unknown } | null)?.profile_theme)
-  showcaseBadges.value = parseShowcaseBadges(p?.showcase_badges)
+  // Cast through unknown: Profile.showcase_badges is already unknown, but
+  // optional chaining on the auth row still risks deep Json instantiation.
+  showcaseBadges.value = parseShowcaseBadges((p as { showcase_badges?: unknown } | null)?.showcase_badges)
 }
 
 // Seed the form from the profile, and re-seed if it arrives late — but never

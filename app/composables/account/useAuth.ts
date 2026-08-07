@@ -13,7 +13,9 @@
 import { ref, computed } from 'vue'
 import { useSupabaseClient, useSupabaseSession, useSupabaseUser } from '#imports'
 import type { OAuthProviderId } from '~/composables/account/useLastOAuthProvider'
-import type { Json } from '~/types/database.types'
+import type { Database, Json } from '~/types/database.types'
+
+type ProfileUpsert = Database['public']['Tables']['profiles']['Insert']
 
 export interface Profile {
   id: string
@@ -31,8 +33,10 @@ export interface Profile {
   profile_theme_preset: string | null
   /** Full appearance snapshot (canonicalLook) — sanitized client-side on read. */
   profile_theme: Json | null
-  /** Ordered badges pinned to the public profile (`{id,tier,kind}[]`). */
-  showcase_badges?: Json | null
+  /** Ordered badges pinned to the public profile (`{id,tier,kind}[]`).
+   *  `unknown` (not Json): recursive Json blows TS instantiation depth on
+   *  profile rows, matching the DB Row typing in database.types.ts. */
+  showcase_badges: unknown
   storage_mode: string
   /** Solana address the marketplace pays this author's sales into. Remembered on
    *  the first paid listing so later share dialogs prefill it. */
@@ -258,7 +262,9 @@ export function useAuth() {
   async function updateProfile(fields: Partial<Omit<Profile, 'id' | 'updated_at'>>): Promise<{ error?: string }> {
     const id = userId.value
     if (!id) return { error: 'Not signed in' }
-    const patch = { ...fields, id, updated_at: new Date().toISOString() }
+    // Cast: Profile keeps showcase_badges as unknown for read-side TS depth,
+    // while Insert expects Json for jsonb columns.
+    const patch = { ...fields, id, updated_at: new Date().toISOString() } as ProfileUpsert
     const { data, error } = await client
       .from('profiles')
       .upsert(patch, { onConflict: 'id' })

@@ -72,6 +72,7 @@ const PROFILE = {
   default_post_visibility: 'public',
   profile_theme_preset: null,
   profile_theme: null,
+  showcase_badges: [],
   storage_mode: 'cloud',
   payout_wallet: null,
   marketplace_terms_version: null,

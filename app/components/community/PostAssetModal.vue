@@ -30,7 +30,7 @@ const props = withDefaults(defineProps<{
   authorAvatar: null,
   authorCountryCode: null,
   authorAccentColor: null,
-  authorProfileTheme: null,
+  // Omit authorProfileTheme default — `unknown` rejects `null` in withDefaults.
   showFollow: false,
   following: false,
   dismissible: true,

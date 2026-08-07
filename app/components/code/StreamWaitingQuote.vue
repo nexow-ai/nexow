@@ -15,9 +15,12 @@ const animateWidth = ref(false)
 const measureEl = ref<HTMLElement | null>(null)
 
 function quotes(): string[] {
-  const raw = tm('widget.stream.waitingQuotes')
+  // vue-i18n's `tm` return type collapses to `never` for array message leaves.
+  const raw = tm('widget.stream.waitingQuotes') as unknown
   if (!Array.isArray(raw) || raw.length === 0) return []
-  return raw.map((entry) => (typeof entry === 'string' ? entry : rt(entry)))
+  return (raw as unknown[]).map((entry) => (
+    typeof entry === 'string' ? entry : rt(entry as never)
+  ))
 }
 
 function syncWidth(): void {
