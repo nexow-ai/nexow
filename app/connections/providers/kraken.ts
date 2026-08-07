@@ -47,9 +47,28 @@ export function krakenMarketForSymbol(symbol?: string): KrakenMarket {
   return KRAKEN_FUTURES_RE.test(symbol || '') ? 'futures' : 'spot'
 }
 
-/** Route ACCOUNT/TRADING by the connection's discovered account id. */
+/** Route ACCOUNT-WIDE reads (balance, positions) by the connection's discovered
+ *  account id — those carry no symbol, so the account selector is the only input. */
 export function marketForAccount(accountId?: string): KrakenMarket {
   return accountId === 'futures' ? 'futures' : 'spot'
+}
+
+/**
+ * Route a SYMBOL-ADDRESSED trading op (placeOrder / closePosition).
+ *
+ * THE BUG THIS REPLACES. Trading routed purely on the connection's account while
+ * data routed on the symbol, so the two disagreed: `order({ symbol: 'PF_XBTUSD' })`
+ * on a spot-selected connection was sent to the SPOT AddOrder endpoint with a
+ * Futures pair, and `order({ symbol: 'XBTUSD' })` on a futures connection went to
+ * the Futures book. The chart and the order could be different markets.
+ *
+ * A Futures-prefixed symbol is unambiguous, so it decides. Only an unprefixed
+ * (spot-shaped) symbol falls back to the account — that keeps a futures-account
+ * connection working for callers that pass a bare symbol, which is how the
+ * account selector was being used in practice.
+ */
+export function krakenTradingMarket(symbol: string | undefined, accountId: string | undefined): KrakenMarket {
+  return krakenMarketForSymbol(symbol) === 'futures' ? 'futures' : marketForAccount(accountId)
 }
 
 // ---------------------------------------------------------------------------
@@ -674,7 +693,7 @@ export const kraken: MarketProvider = {
   },
   async placeOrder(params, conn) {
     if (!conn) throw new Error('Connect Kraken to trade')
-    if (marketForAccount(conn.meta?.accountId) === 'futures') {
+    if (krakenTradingMarket(params.symbol, conn.meta?.accountId) === 'futures') {
       const res = (await krakenFuturesPrivate(conn, '/derivatives/api/v3/sendorder', {
         method: 'POST',
         query: krakenFuturesOrderParams(params)
@@ -686,7 +705,7 @@ export const kraken: MarketProvider = {
   },
   async closePosition(params, conn) {
     if (!conn) throw new Error('Connect Kraken to trade')
-    if (marketForAccount(conn.meta?.accountId) === 'futures') {
+    if (krakenTradingMarket(params.symbol, conn.meta?.accountId) === 'futures') {
       // Flatten by sending a reduce-only order opposite the open position.
       const symbol = krakenFuturesSymbol(params.symbol)
       const res = (await krakenFuturesPrivate(conn, '/derivatives/api/v3/openpositions')) as {
