@@ -187,16 +187,21 @@ export interface RenderCtx {
   room: {
     /** Whether this widget has a live room and whether THIS viewer may join. */
     info: () => Promise<WidgetRoomInfo>
+    /** One shared key as an ITEM (read `.value`) — null when absent/removed. */
     get: (key: string) => Promise<WidgetRoomItem | null>
+    /** Shared keys as items, `key`-ordered. At most 200 rows (default 100). */
     list: (opts?: { prefix?: string; limit?: number }) => Promise<WidgetRoomItem[]>
     /** Upsert one shared key (JSON-safe, ≤8 KB). First active call asks the
-     *  viewer to join the live session; resolves false if they decline. */
+     *  viewer to join the live session; resolves false if they decline — or if
+     *  the room already holds its maximum of 400 live keys. */
     put: (key: string, value: unknown) => Promise<boolean>
     delete: (key: string) => Promise<boolean>
     /** Fire an ephemeral event to everyone currently in the room (not stored,
-     *  not replayed — use put() for anything that must survive a reload). */
+     *  not replayed — use put() for anything that must survive a reload). The
+     *  event name must be ≤64 chars; longer resolves false. */
     send: (event: string, payload?: unknown) => Promise<boolean>
-    /** Receive ephemeral events from other participants. Returns unsubscribe. */
+    /** Receive ephemeral events from OTHER participants — your own send() is
+     *  never echoed back. Returns unsubscribe. */
     on: (event: string, handler: (payload: unknown, from: WidgetRoomMember | null) => void) => () => void
     /** Fires when any participant puts/deletes a shared key. The delivered item
      *  carries `deleted: true` for removals. Returns unsubscribe. */
