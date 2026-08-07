@@ -59,7 +59,9 @@ function onCardClick(card: LinkSourceCard) {
 }
 
 const gridEl = ref<HTMLElement | null>(null)
-const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6 })
+// Non-spanning tiles, so the span grid's 3-column cap doesn't apply — see
+// LinksWidgetPicker, which shares this row rhythm so the two read as one list.
+const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6, max: 8 })
 </script>
 
 <template>

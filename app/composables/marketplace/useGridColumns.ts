@@ -16,7 +16,12 @@ export interface GridColumnsOptions {
   minCardPx?: number
   /** Track gap, so the arithmetic matches what the grid actually renders. */
   gapPx?: number
-  /** Hard cap. Never above MAX_TILE_SPAN — a tile cannot span more than 3. */
+  /**
+   * Hard cap on the column count. Defaults to MAX_TILE_SPAN, because a span grid
+   * cannot have fewer tracks than the widest tile spans. Grids whose tiles never
+   * span (the Links pickers) pass their own, larger cap — clamping those to 3 is
+   * what made a 72px-minimum tile render 480px wide.
+   */
   max?: number
 }
 
@@ -26,7 +31,7 @@ export function useGridColumns(
 ) {
   const minCard = options.minCardPx ?? 150
   const gap = options.gapPx ?? 6
-  const max = Math.min(options.max ?? MAX_TILE_SPAN, MAX_TILE_SPAN)
+  const max = Math.max(1, Math.round(options.max ?? MAX_TILE_SPAN))
 
   const width = ref(0)
   const columns = computed(() => {

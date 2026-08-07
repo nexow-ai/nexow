@@ -39,7 +39,10 @@ const groups = computed(() => {
 })
 
 const gridEl = ref<HTMLElement | null>(null)
-const { columns } = useGridColumns(gridEl, { minCardPx: 72, gapPx: 6 })
+// These tiles never span, so they don't inherit the span grid's 3-column cap: at 72px
+// a narrow inspector still fits four or five per row, and the whole point of the
+// unified list is that widgets and sources are scannable together without a long scroll.
+const { columns } = useGridColumns(gridEl, { minCardPx: 72, gapPx: 6, max: 8 })
 </script>
 
 <template>
