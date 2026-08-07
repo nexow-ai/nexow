@@ -9,6 +9,7 @@
 import type { AssetMedia, AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetPublishScope } from '~/types/profileFeed'
 import type { PostVisibility } from '~/utils/community/postVisibility'
+import type { FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 
 /** What the share dialog emits — the same shape whatever is being shared. */
 export interface ShareMeta {
@@ -35,6 +36,16 @@ export interface ShareMeta {
    * version rail and no thread — they get the default and ignore it.
    */
   scope: WidgetPublishScope
+  /**
+   * Publish the widget's keyed reads as GET endpoints under the author's profile,
+   * so a viewer without their own connection can still run it. Absent = no feed,
+   * which is the default and what every publish before this feature meant.
+   */
+  dataFeed?: {
+    audience: 'everyone' | 'followers' | 'friends'
+    ttlSeconds: number
+    endpoints: FeedEndpointDraft[]
+  }
   /**
    * Basis points (0-3000) this author collects when someone SELLS a remake of this.
    *

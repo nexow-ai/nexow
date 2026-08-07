@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { feedVenues, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 // THE share dialog. One dialog for every shareable thing in the app — a widget, a
 // screen, a whole workspace, a bot, an agent, a theme — so "how do I share this?"
 // has exactly one answer and one shape no matter where you started.
@@ -81,6 +82,13 @@ const props = defineProps<{
    *  option that can only mean one thing is not a choice. */
   versionCount?: number
   chatCount?: number
+  /**
+   * The widget's keyed reads, already grouped into publishable endpoints by the
+   * host (which knows the widget id and the author's connections). Empty or absent
+   * hides the data-feed section entirely — a widget that reads nothing private has
+   * no decision to make here.
+   */
+  dataFeedEndpoints?: FeedEndpointDraft[]
 }>()
 
 const emit = defineEmits<{
@@ -105,6 +113,13 @@ const body = ref('')
 const listInMarketplace = ref(true)
 const shareToFeed = ref(true)
 const feedVisibility = ref<PostVisibility>('public')
+// Publishing the author's own data is opt-IN and resets on every open: it spends
+// their venue quota and exposes their reads, so it must never be a setting that
+// quietly persists from a previous share.
+const publishDataFeed = ref(false)
+// String because UiSegmentedControl addresses items by string value; converted
+// back at the draft boundary, which is the only place the number matters.
+const dataFeedTtl = ref('300')
 const pricing = ref<'free' | 'paid'>('free')
 /**
  * The cut this author takes when someone SELLS a remake of this, as a percentage.
@@ -152,6 +167,8 @@ watch(
     // Feed card only exists for widget / screen / workspace — the rest stay shelf-only.
     shareToFeed.value = !['bot', 'agent', 'theme'].includes(props.kind)
     feedVisibility.value = asPostVisibility(profile.value?.default_post_visibility)
+    publishDataFeed.value = false
+    dataFeedTtl.value = '300'
     pricing.value = 'free'
     priceText.value = ''
     royaltyPercent.value = 0
@@ -308,6 +325,9 @@ const feedBlockedReason = computed(() => {
 })
 /** Bots/agents/themes and paid listings have nowhere else to go — the shelf stays on. */
 const canToggleMarketplace = computed(() => canShareToFeed.value && shareToFeed.value)
+/** Whether the announcement post is actually going out — the audience the data
+ *  feed inherits only exists when it is. */
+const draftShareToFeed = computed(() => canShareToFeed.value && shareToFeed.value)
 const canToggleFeed = computed(() => canShareToFeed.value && listInMarketplace.value)
 const hasDestination = computed(() =>
   listInMarketplace.value || (canShareToFeed.value && shareToFeed.value)
@@ -409,6 +429,60 @@ function removeMedia(url: string) {
   media.value = media.value.filter((m) => m.url !== url)
 }
 
+// ---- Publishing the widget's own data ----------------------------------------
+
+const feedEndpoints = computed(() => props.dataFeedEndpoints ?? [])
+const hasDataFeed = computed(() => canChooseScope.value && feedEndpoints.value.length > 0)
+
+/**
+ * The feed's audience is DERIVED, never a fourth control.
+ *
+ * Data published from the author's connection must not be readable by a wider
+ * circle than the widget it belongs to, and two audience pickers a few pixels apart
+ * would be an invitation to set them inconsistently. 'private' has no counterpart —
+ * an announcement only the author can see, backing an endpoint other people call,
+ * is incoherent — so it disables the feed instead of quietly widening it.
+ */
+const dataFeedAudience = computed<'everyone' | 'followers' | 'friends' | null>(() => {
+  if (!draftShareToFeed.value) return 'everyone'
+  switch (feedVisibility.value) {
+    case 'public': return 'everyone'
+    case 'followers': return 'followers'
+    case 'friends': return 'friends'
+    default: return null
+  }
+})
+
+const dataFeedBlockedReason = computed(() => {
+  if (dataFeedAudience.value === null) return t('marketplace.publish.dataFeed.blockedPrivate')
+  return ''
+})
+
+const canPublishDataFeed = computed(() => hasDataFeed.value && dataFeedAudience.value !== null)
+
+const dataFeedVenues = computed(() => feedVenues(feedEndpoints.value))
+
+const ttlItems = computed(() => [
+  { value: '30', label: t('marketplace.publish.dataFeed.ttl.30s') },
+  { value: '300', label: t('marketplace.publish.dataFeed.ttl.5m') },
+  { value: '3600', label: t('marketplace.publish.dataFeed.ttl.1h') },
+  { value: '86400', label: t('marketplace.publish.dataFeed.ttl.1d') }
+])
+
+/** Plain words for one endpoint: "hourly candles for EUR_USD, GBP_USD". */
+function endpointSummary(ep: FeedEndpointDraft): string {
+  const values = Object.entries(ep.paramEnum)
+    .flatMap(([, list]) => list.map(String))
+    .slice(0, 6)
+  return values.length
+    ? t('marketplace.publish.dataFeed.endpointWithParams', {
+        method: ep.method,
+        venue: ep.venueId,
+        values: values.join(', ')
+      })
+    : t('marketplace.publish.dataFeed.endpoint', { method: ep.method, venue: ep.venueId })
+}
+
 // ---- Confirming --------------------------------------------------------------
 
 /** Everything the publish will carry, assembled once so the confirm screen and the
@@ -426,7 +500,16 @@ const draft = computed<ShareMeta>(() => ({
   sellerWallet: isPaid.value && listInMarketplace.value ? walletText.value.trim() : '',
   media: media.value,
   scope: scope.value,
-  royaltyBps: royaltyBps.value
+  royaltyBps: royaltyBps.value,
+  ...(publishDataFeed.value && canPublishDataFeed.value && dataFeedAudience.value
+    ? {
+        dataFeed: {
+          audience: dataFeedAudience.value,
+          ttlSeconds: Number(dataFeedTtl.value),
+          endpoints: feedEndpoints.value
+        }
+      }
+    : {})
 }))
 
 /** The confirm screen's bullet list: the handful of facts that are irreversible. */
@@ -466,6 +549,20 @@ const confirmFacts = computed(() => {
         warn: true
       })
     }
+  }
+  // Publishing data from the author's own credential is the most consequential
+  // thing this dialog can do, so it is stated in full: who can read it, from which
+  // venue, and how often it costs them an upstream call.
+  if (draft.value.dataFeed) {
+    facts.push({
+      icon: 'i-lucide-radio',
+      text: t('marketplace.publish.confirm.dataFeed', {
+        venues: dataFeedVenues.value.join(', '),
+        audience: t(`marketplace.publish.dataFeed.audience.${draft.value.dataFeed.audience}`),
+        every: ttlItems.value.find((i) => Number(i.value) === draft.value.dataFeed!.ttlSeconds)?.label ?? ''
+      }),
+      warn: true
+    })
   }
   if (draft.value.shareToFeed) {
     facts.push({
@@ -655,6 +752,76 @@ function onPublish() {
             <UIcon name="i-lucide-info" class="mt-px size-3.5 shrink-0" />
             {{ t('marketplace.publish.visibility.compiledCaveat') }}
           </p>
+        </section>
+
+        <!-- 1b · Where its data comes from ------------------------------------
+             Only for a widget that actually reads a KEYED connection. Without this
+             the widget publishes fine and then renders nothing for everyone but its
+             author, which is the problem the whole feature exists to fix. -->
+        <section v-if="hasDataFeed" class="flex flex-col gap-2">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+            {{ t('marketplace.publish.dataFeed.title') }}
+          </h3>
+
+          <div
+            class="flex items-start gap-2.5 rounded-lg border p-2.5"
+            :class="publishDataFeed ? 'border-primary/40 bg-primary/5' : 'border-default'"
+          >
+            <UIcon
+              name="i-lucide-radio"
+              class="mt-0.5 size-4 shrink-0"
+              :class="publishDataFeed ? 'text-primary' : 'text-muted'"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="text-[12px] font-medium text-highlighted">
+                {{ t('marketplace.publish.dataFeed.toggle') }}
+              </p>
+              <p class="text-[11px] leading-4 text-muted">
+                {{ canPublishDataFeed
+                  ? t('marketplace.publish.dataFeed.toggleHint', { venues: dataFeedVenues.join(', ') })
+                  : dataFeedBlockedReason }}
+              </p>
+            </div>
+            <USwitch
+              v-model="publishDataFeed"
+              :disabled="!canPublishDataFeed"
+              size="sm"
+              :aria-label="t('marketplace.publish.dataFeed.toggle')"
+            />
+          </div>
+
+          <template v-if="publishDataFeed && canPublishDataFeed">
+            <!-- Exactly what a viewer will be able to read. An author should never
+                 have to guess which of their reads they just handed over. -->
+            <ul class="flex flex-col gap-1 rounded-lg border border-default p-2.5">
+              <li
+                v-for="ep in feedEndpoints"
+                :key="ep.slug"
+                class="flex items-start gap-1.5 text-[11px] leading-4 text-muted"
+              >
+                <UIcon name="i-lucide-arrow-right" class="mt-px size-3 shrink-0 text-dimmed" />
+                <span class="min-w-0">{{ endpointSummary(ep) }}</span>
+              </li>
+            </ul>
+
+            <div class="flex flex-col gap-1.5">
+              <UiSegmentedControl v-model="dataFeedTtl" :items="ttlItems" size="sm" />
+              <p class="text-[11px] leading-4 text-muted">
+                {{ t('marketplace.publish.dataFeed.ttlHint') }}
+              </p>
+            </div>
+
+            <p class="flex items-start gap-1.5 rounded-lg border border-default p-2.5 text-[11px] leading-4 text-warning">
+              <UIcon name="i-lucide-eye" class="mt-px size-3.5 shrink-0" />
+              {{ t('marketplace.publish.dataFeed.warn', {
+                audience: t(`marketplace.publish.dataFeed.audience.${dataFeedAudience}`)
+              }) }}
+            </p>
+            <p class="flex items-start gap-1.5 text-[11px] leading-4 text-muted">
+              <UIcon name="i-lucide-shield-check" class="mt-px size-3.5 shrink-0" />
+              {{ t('marketplace.publish.dataFeed.neverShared') }}
+            </p>
+          </template>
         </section>
 
         <!-- 2 · Where it goes ------------------------------------------------- -->

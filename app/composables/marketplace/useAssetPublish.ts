@@ -17,6 +17,7 @@ import { scanWidgetCode } from '~/connections/scanWidgetCode'
 import { getVenue } from '~/connections/connectionCatalog'
 import { PROVIDERS } from '~/connections'
 import { MAX_ROYALTY_BPS } from '~/marketplace/usdc'
+import type { FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 
 export interface PublishInput {
   kind: AssetKind
@@ -57,6 +58,23 @@ export interface PublishInput {
    * cannot list a 45% claim.
    */
   royaltyBps?: number
+  /**
+   * Publish the widget's keyed reads as audience-scoped GET endpoints under the
+   * author's profile (migration 0132), so viewers without their own connection can
+   * still run it. Omitted = no feed, which is the default and what every publish
+   * before this feature meant.
+   *
+   * Sent as a SECOND rpc rather than an 18th parameter on publish_marketplace_asset:
+   * adding a parameter there means dropping and re-creating the function to avoid a
+   * PostgREST overload (see the 0124 header), and this is orthogonal to the listing.
+   */
+  dataFeed?: {
+    lineageId: string
+    audience: 'everyone' | 'followers' | 'friends' | 'friend_tag'
+    audienceTag?: string | null
+    ttlSeconds: number
+    endpoints: FeedEndpointDraft[]
+  }
 }
 
 export interface PublishResult {
@@ -114,6 +132,30 @@ export function useAssetPublish() {
       }
       const row = Array.isArray(data) ? data[0] : null
       if (!row) return { error: 'failed' }
+
+      // The listing is published and must stand even if the feed does not: a failed
+      // data feed is a widget that asks viewers to connect their own venue — the
+      // status quo — not a failed publish. Report it, don't unwind.
+      if (input.dataFeed?.endpoints.length) {
+        const feed = input.dataFeed
+        const { error: feedError } = await supabase.rpc('publish_widget_data_feed' as never, {
+          p_lineage: feed.lineageId,
+          p_asset_id: row.asset_id,
+          p_audience: feed.audience,
+          p_tag: feed.audienceTag ?? null,
+          p_ttl_seconds: feed.ttlSeconds,
+          p_endpoints: feed.endpoints.map((e) => ({
+            slug: e.slug,
+            method: e.method,
+            venueId: e.venueId,
+            connectionId: e.connectionId,
+            paramEnum: e.paramEnum,
+            opaque: e.opaque
+          })) as unknown as Json
+        } as never)
+        if (feedError) console.warn('[nexow] widget published, data feed did not', feedError)
+      }
+
       return {
         result: {
           assetId: row.asset_id,
