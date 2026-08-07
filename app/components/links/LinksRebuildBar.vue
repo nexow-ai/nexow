@@ -60,9 +60,11 @@ function onInput() {
 
 const canRebuild = computed(() => props.staged.length > 0 && instruction.value.trim().length > 0)
 const busy = computed(() => chat.sending.value)
-// The turn runs in the Prompt tab's thread, which is not on screen from here — so
-// without these the bar was a spinner with no way out and no explanation if it failed.
-const failed = computed(() => (busy.value ? '' : chat.error.value || ''))
+// The turn runs in the Prompt tab's thread, which isn't on screen from here — so a
+// failure used to look like "the button span and nothing happened". The thread holds
+// the real diagnosis (and the retry), so this points at it rather than restating the
+// AI error taxonomy a second time.
+const failed = computed(() => !busy.value && !!chat.error.value)
 
 async function onRebuild() {
   if (!canRebuild.value || busy.value) return
@@ -144,6 +146,6 @@ const KIND_ICON: Record<AttachmentKind, string> = {
       />
     </div>
 
-    <p v-if="failed" class="text-[11px] leading-snug text-error" role="status">{{ failed }}</p>
+    <p v-if="failed" class="text-[11px] leading-snug text-error" role="status">{{ t('links.rebuildFailed') }}</p>
   </div>
 </template>
