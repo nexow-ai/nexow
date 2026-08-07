@@ -44,6 +44,7 @@
     "rebuilding": "Rebuilding this widget…",
     "rebuildFailed": "The rebuild didn't finish. Open the Builder tab to see what happened and try again.",
     "filterByKind": "Filter by kind",
+    "loadingSources": "Looking…",
     "kindConnection": "Connection",
     "kindBot": "Bot",
     "kindAgent": "Agent",

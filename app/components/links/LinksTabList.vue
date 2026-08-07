@@ -118,6 +118,13 @@ const emptyKindKey = computed(() => {
   return empty ? (EMPTY_KIND_KEY[kind] ?? null) : null
 })
 
+/** Filtered to bots or agents before their stores have answered: the honest verdict is
+ *  "still looking", not "nothing matches that" (which blames a search box the user
+ *  never touched) and certainly not "you have no bots". */
+const loadingKind = computed(
+  () => !inventoryReady.value && filter.value !== 'all' && filter.value !== 'widget'
+)
+
 /** How many of each kind the picker holds, shown on the chips. Without it, finding
  *  out whether you own any agents costs a click on a filter that may then tell you
  *  "none" — the counts answer that before you press anything. */
@@ -457,6 +464,14 @@ function needsSetup(link: Link): boolean {
         </p>
         <p v-else-if="emptyKindKey" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
           {{ t(emptyKindKey) }}
+        </p>
+        <p
+          v-else-if="!hasMatches && loadingKind"
+          class="flex items-center justify-center gap-1.5 px-1 py-4 text-[11px] text-dimmed"
+          role="status"
+        >
+          <UIcon name="i-lucide-loader-circle" class="size-3 animate-spin" />
+          {{ t('links.loadingSources') }}
         </p>
         <p v-else-if="!hasMatches" class="px-1 py-3 text-center text-[11px] text-dimmed">
           {{ t('links.noMatches') }}

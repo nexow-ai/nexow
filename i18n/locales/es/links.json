@@ -44,6 +44,7 @@
     "rebuilding": "Reconstruyendo este widget…",
     "rebuildFailed": "La reconstrucción no terminó. Abre la pestaña Constructor para ver qué pasó e inténtalo de nuevo.",
     "filterByKind": "Filtrar por tipo",
+    "loadingSources": "Buscando…",
     "kindConnection": "Conexión",
     "kindBot": "Bot",
     "kindAgent": "Agente",

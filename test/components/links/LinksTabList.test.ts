@@ -74,6 +74,8 @@ function widget(over: Partial<LinkableWidgetEntry> = {}): LinkableWidgetEntry {
   return { id: 'w2', title: 'Ticker', scope: 'screen', dashboardId: 'd1', workspaceId: 'ws1', ...over }
 }
 
+// Carries a version by default: a Link that reached this list normally HAS code, and
+// one that doesn't is the exception the "Needs setup" flag exists to call out.
 function link(over: Partial<Link> = {}): Link {
   return {
     id: 'L1',
@@ -82,8 +84,8 @@ function link(over: Partial<Link> = {}): Link {
     targetWidgetId: 'w2',
     bidirectional: false,
     enabled: true,
-    versions: [],
-    activeVersionId: null,
+    versions: [{ id: 'v1', prompt: 'sync the symbol', code: 'export function connect() {}', createdAt: 1 }],
+    activeVersionId: 'v1',
     ...over
   } as Link
 }
@@ -202,6 +204,36 @@ describe('LinksTabList', () => {
       await flushPromises()
 
       expect(wrapper.text()).toContain('Nothing matches that.')
+    })
+
+    // This mount is what loads the bots and agents stores, so before it resolves EVERY
+    // kind looks empty — and the tab was confidently telling people to go create a bot
+    // they already owned.
+    it('waits for the inventory before declaring a kind empty', async () => {
+      let release: (() => void) | undefined
+      loadInventory.mockImplementationOnce(() => new Promise<void>((r) => { release = () => r() }))
+      sourceCards.value = []
+
+      const wrapper = await mount()
+      await chip(wrapper, 'Bots').trigger('click')
+      expect(wrapper.text()).not.toContain('No bots yet')
+      // …and it doesn't blame the search box the user never touched either.
+      expect(wrapper.text()).not.toContain('Nothing matches that.')
+      expect(wrapper.text()).toContain('Looking…')
+
+      release!()
+      await flushPromises()
+      expect(wrapper.text()).toContain('No bots yet')
+    })
+
+    // The counts are what make "do I even have any agents?" answerable without a click
+    // on each filter.
+    it('counts what each filter would show', async () => {
+      const wrapper = await mount()
+
+      expect(chip(wrapper, 'All').text()).toContain('5')
+      expect(chip(wrapper, 'Widgets').text()).toContain('2')
+      expect(chip(wrapper, 'Bots').text()).toContain('1')
     })
   })
 
@@ -474,6 +506,51 @@ describe('LinksTabList', () => {
       const wrapper = await mount()
 
       expect(wrapper.text()).toContain('Nothing wired up yet')
+    })
+
+    // The caption counts every row; the map above it draws only the enabled ones. Left
+    // unsaid, switching one off reads as the count being wrong rather than as the pause
+    // the user just asked for.
+    it('accounts for the rows the map above it is not drawing', async () => {
+      linksArr.value = [link({ id: 'on' }), link({ id: 'off', enabled: false })]
+      attachmentsArr.value = [attachment({ id: 'A1', enabled: false })]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Wired to 3 things')
+      expect(wrapper.text()).toContain('2 paused')
+    })
+
+    it('says nothing about pausing when everything is live', async () => {
+      linksArr.value = [link()]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).not.toContain('paused')
+    })
+
+    // A Link with no version carries no code, so it routes nothing. It used to render
+    // exactly like a working one — same title, same arrow, switch on — so the only way
+    // to discover it was dead was to wonder why the wiring never fired.
+    it('flags a link that was never described', async () => {
+      linksArr.value = [link({ id: 'L1', title: 'Half-made', versions: [] })]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Needs setup')
+    })
+
+    it('does not flag a link that has code', async () => {
+      linksArr.value = [link()]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).not.toContain('Needs setup')
+    })
+
+    // Two attachments can carry the same name (a bot and a connection both called
+    // "Binance"); the row used to be a bare label with no way to tell them apart.
+    it('names the kind of each attachment', async () => {
+      attachmentsArr.value = [attachment({ id: 'A1', kind: 'bot', targetId: 'bot-1', label: 'Price Alert' })]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('Bot')
     })
   })
 
