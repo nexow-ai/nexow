@@ -73,7 +73,7 @@
       "line": "Line",
       "arrow": "Arrow",
       "image": "Image",
-      "video": "Video (upload)",
+      "video": "Video",
       "placeholder": "Type here…",
       "mediaUnsupported": "That file type isn’t supported here.",
       "replaceMedia": "Replace",
@@ -111,7 +111,16 @@
       "desktopViewport": "Use desktop viewport",
       "widgetViewport": "Use widget-sized viewport",
       "reloadRemote": "Reload remote browser",
-      "openOriginal": "Open original"
+      "openOriginal": "Open original",
+      "youtube": {
+        "blocked": "YouTube won't play this video here.",
+        "badId": "That link doesn't point at a YouTube video.",
+        "playerFailed": "The YouTube player couldn't load.",
+        "gone": "The video was removed, made private, or never existed.",
+        "notEmbeddable": "It can't play outside YouTube — usually a live stream that has ended, or a video its owner keeps off other sites.",
+        "unknown": "YouTube refused to play it without saying why.",
+        "openOnYoutube": "Open on YouTube"
+      }
     },
     "video": {
       "loading": "Loading stream…",

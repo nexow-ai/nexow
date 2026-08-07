@@ -73,7 +73,7 @@
       "line": "Línea",
       "arrow": "Flecha",
       "image": "Imagen",
-      "video": "Vídeo (subir)",
+      "video": "Vídeo",
       "placeholder": "Escribe aquí…",
       "mediaUnsupported": "Ese tipo de archivo no es compatible aquí.",
       "replaceMedia": "Reemplazar",
@@ -111,7 +111,16 @@
       "desktopViewport": "Usar viewport de escritorio",
       "widgetViewport": "Usar viewport del tamaño del widget",
       "reloadRemote": "Recargar navegador remoto",
-      "openOriginal": "Abrir original"
+      "openOriginal": "Abrir original",
+      "youtube": {
+        "blocked": "YouTube no reproduce este vídeo aquí.",
+        "badId": "Ese enlace no apunta a un vídeo de YouTube.",
+        "playerFailed": "El reproductor de YouTube no pudo cargarse.",
+        "gone": "El vídeo se eliminó, se hizo privado o nunca existió.",
+        "notEmbeddable": "No puede reproducirse fuera de YouTube: suele ser una transmisión en vivo que ya terminó, o un vídeo que su autor no permite en otros sitios.",
+        "unknown": "YouTube se negó a reproducirlo sin decir por qué.",
+        "openOnYoutube": "Abrir en YouTube"
+      }
     },
     "video": {
       "loading": "Cargando transmisión…",

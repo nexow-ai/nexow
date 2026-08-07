@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
+import { youtubeWatchUrl } from '~/widgets/embedMedia'
 
 const props = defineProps<{ media: EmbeddedMedia }>()
 const { t } = useI18n()
@@ -53,6 +54,10 @@ const cameraStream = ref<MediaStream | null>(null)
 const cameraLoading = ref(false)
 const cameraError = ref('')
 const cameraFacingMode = ref<'user' | 'environment'>('user')
+const embedFrameEl = ref<HTMLIFrameElement | null>(null)
+const youtubeErrorCode = ref<number | null>(null)
+/** Bumped to force a fresh iframe when the viewer retries a refused video. */
+const youtubeAttempt = ref(0)
 const directVideoEl = ref<HTMLVideoElement | null>(null)
 const videoError = ref('')
 const videoLoading = ref(false)
@@ -300,7 +305,7 @@ async function setupDirectVideo(viaRelay = false): Promise<void> {
   try {
     const { default: Hls } = await import('hls.js')
     if (!Hls.isSupported()) {
-      videoError.value = t('widget.web.video.unsupported')
+      videoError.value = t('widget.video.unsupported')
       return
     }
     // Re-check: the embed may have moved on (media changed, component unmounted)
@@ -316,14 +321,14 @@ async function setupDirectVideo(viaRelay = false): Promise<void> {
         void setupDirectVideo(true)
         return
       }
-      videoError.value = t('widget.web.video.failed')
+      videoError.value = t('widget.video.failed')
       hls.destroy()
       hlsPlayer = null
     })
     hls.loadSource(sourceUrl)
     hls.attachMedia(el)
   } catch (err) {
-    videoError.value = errorText(err) || t('widget.web.video.failed')
+    videoError.value = errorText(err) || t('widget.video.failed')
   } finally {
     videoLoading.value = false
   }
@@ -331,6 +336,109 @@ async function setupDirectVideo(viaRelay = false): Promise<void> {
 
 function retryDirectVideo(): void {
   void setupDirectVideo(false)
+}
+
+// --- YouTube playability ------------------------------------------------------
+//
+// A cross-origin iframe tells the host nothing about what it is showing, so a
+// dead video used to render as YouTube's own black "Video unavailable" card:
+// no explanation, no way out, and identical to a bug in our embed pipeline.
+//
+// YouTube's IFrame API is a postMessage channel, and it is enough on its own —
+// send the player a `listening` handshake and it answers with its events,
+// `onError` among them. That is a message from the player itself, so no
+// third-party script runs on our origin (the same rule the social embeds
+// below follow) and no server-side preflight is needed: the check happens in
+// the viewer's own browser, with their own session.
+
+const YOUTUBE_ORIGIN_RE = /^https:\/\/([\w-]+\.)*youtube(-nocookie)?\.com$/
+const YOUTUBE_HANDSHAKE_INTERVAL = 400
+const YOUTUBE_HANDSHAKE_TIMEOUT = 10000
+
+const isYoutubeEmbed = computed(() => props.media.kind === 'iframe' && props.media.provider === 'youtube')
+
+/**
+ * The src actually given to the iframe. YouTube needs `enablejsapi` plus our
+ * `origin` before it will talk back; every other provider gets its URL
+ * untouched. `media.url` stays the canonical one — it is what the widgets panel
+ * records and what "open original" points at.
+ */
+const iframeSrc = computed(() => {
+  if (props.media.kind !== 'iframe') return ''
+  if (!isYoutubeEmbed.value || typeof window === 'undefined') return props.media.url
+  const url = new URL(props.media.url)
+  url.searchParams.set('enablejsapi', '1')
+  url.searchParams.set('origin', window.location.origin)
+  return url.toString()
+})
+
+const youtubeFallbackUrl = computed(() =>
+  isYoutubeEmbed.value ? youtubeWatchUrl(props.media.url) : null
+)
+
+/** YouTube's documented onError codes. 101 and 150 are the same refusal and
+ *  cover the stale-live-stream case that started all this: a broadcast that has
+ *  ended, whose recording the owner never published. */
+const youtubeErrorText = computed(() => {
+  switch (youtubeErrorCode.value) {
+    case null: return ''
+    case 2: return t('widget.web.youtube.badId')
+    case 5: return t('widget.web.youtube.playerFailed')
+    case 100: return t('widget.web.youtube.gone')
+    case 101:
+    case 150: return t('widget.web.youtube.notEmbeddable')
+    default: return t('widget.web.youtube.unknown')
+  }
+})
+
+let youtubeHandshakeTimer: ReturnType<typeof setInterval> | null = null
+let youtubeHandshakeStopper: ReturnType<typeof setTimeout> | null = null
+
+function stopYoutubeHandshake(): void {
+  if (youtubeHandshakeTimer) clearInterval(youtubeHandshakeTimer)
+  if (youtubeHandshakeStopper) clearTimeout(youtubeHandshakeStopper)
+  youtubeHandshakeTimer = null
+  youtubeHandshakeStopper = null
+}
+
+function sendYoutubeHandshake(): void {
+  const frame = embedFrameEl.value?.contentWindow
+  if (!frame) return
+  frame.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*')
+}
+
+/** Called on the iframe's load event: the player only answers a handshake once
+ *  its document is up, and it may need a few tries before it is listening. */
+function watchYoutubeFrame(): void {
+  stopYoutubeHandshake()
+  if (!isYoutubeEmbed.value || typeof window === 'undefined') return
+  sendYoutubeHandshake()
+  youtubeHandshakeTimer = setInterval(sendYoutubeHandshake, YOUTUBE_HANDSHAKE_INTERVAL)
+  // The player answers within a second or two when it is going to answer at
+  // all; past that it is either happy or mute, and either way there is nothing
+  // left to ask.
+  youtubeHandshakeStopper = setTimeout(stopYoutubeHandshake, YOUTUBE_HANDSHAKE_TIMEOUT)
+}
+
+function onFrameMessage(event: MessageEvent): void {
+  const frame = embedFrameEl.value
+  if (!frame || event.source !== frame.contentWindow) return
+  if (!YOUTUBE_ORIGIN_RE.test(event.origin)) return
+  let payload: { event?: string, info?: unknown }
+  try {
+    payload = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
+  } catch {
+    return
+  }
+  if (payload?.event === 'onReady') stopYoutubeHandshake()
+  // onError arrives just after onReady — the player initialises and only then
+  // reports that it has nothing to play.
+  if (payload?.event === 'onError') youtubeErrorCode.value = Number(payload.info)
+}
+
+function retryYoutube(): void {
+  youtubeErrorCode.value = null
+  youtubeAttempt.value++
 }
 
 function clampDimension(value: number, min: number, max: number): number {
@@ -547,6 +655,8 @@ watch(
     accessError.value = null
     needsOwnKey.value = false
     webZoom.value = 1
+    youtubeErrorCode.value = null
+    stopYoutubeHandshake()
     cameraError.value = ''
     cameraLoading.value = false
     if (props.media.kind === 'camera') {
@@ -580,11 +690,14 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(updateEmbedSize)
     resizeObserver.observe(rootEl.value)
   }
+  window.addEventListener('message', onFrameMessage)
   isMounted = true
   if (props.media.kind === 'video') void setupDirectVideo(false)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('message', onFrameMessage)
+  stopYoutubeHandshake()
   stopCamera()
   teardownDirectVideo()
   // The widget is going away; the metered browser behind it should too.
@@ -744,21 +857,58 @@ onBeforeUnmount(() => {
     </div>
 
     <div
+      v-else-if="isYoutubeEmbed && youtubeErrorCode !== null"
+      class="flex h-full w-full items-center justify-center bg-default px-5 text-center text-default"
+    >
+      <div class="max-w-[22rem] space-y-3">
+        <span class="mx-auto flex size-10 items-center justify-center rounded-lg border border-default bg-elevated text-muted">
+          <UIcon name="i-lucide-video-off" class="size-5" />
+        </span>
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.youtube.blocked') }}</p>
+          <p class="text-xs leading-5 text-muted">{{ youtubeErrorText }}</p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-1.5">
+          <a
+            v-if="youtubeFallbackUrl"
+            class="web-embed-action-btn web-embed-action-btn--server"
+            :href="youtubeFallbackUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.web.youtube.openOnYoutube') }}</span>
+          </a>
+          <button
+            type="button"
+            class="web-embed-action-btn"
+            @click="retryYoutube"
+          >
+            <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.web.video.retry') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
       v-else-if="media.kind === 'iframe'"
       class="web-embed-viewport"
       :style="webZoomStyle"
     >
       <div class="web-embed-scaled">
         <iframe
-          :key="`${media.provider}:${media.url}`"
+          :key="`${media.provider}:${media.url}:${youtubeAttempt}`"
+          ref="embedFrameEl"
           class="web-embed-frame border-0"
-          :src="media.url"
+          :src="iframeSrc"
           :title="media.title"
           :allow="media.allow"
           :sandbox="media.sandbox"
           :allowfullscreen="!media.allow.includes('fullscreen')"
           loading="lazy"
           :referrerpolicy="media.referrerPolicy || 'strict-origin-when-cross-origin'"
+          @load="watchYoutubeFrame"
         />
       </div>
     </div>
@@ -892,7 +1042,7 @@ onBeforeUnmount(() => {
       >
         <template v-if="videoLoading">
           <UIcon name="i-lucide-loader-2" class="size-5 animate-spin" />
-          <p class="text-xs leading-5 text-white/70">{{ videoUsingRelay ? t('widget.web.video.loadingViaRelay') : t('widget.web.video.loading') }}</p>
+          <p class="text-xs leading-5 text-white/70">{{ videoUsingRelay ? t('widget.video.loadingViaRelay') : t('widget.video.loading') }}</p>
         </template>
         <template v-else>
           <UIcon name="i-lucide-video-off" class="size-5 text-white/70" />
@@ -903,7 +1053,7 @@ onBeforeUnmount(() => {
             @click="retryDirectVideo"
           >
             <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
-            <span>{{ t('widget.web.video.retry') }}</span>
+            <span>{{ t('widget.video.retry') }}</span>
           </button>
         </template>
       </div>
