@@ -358,7 +358,10 @@ function needsSetup(link: Link): boolean {
             >
               <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
               <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
-              <span class="shrink-0 text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
+              <!-- Truncates rather than shrink-0: a widget called "BTC/USD 4h with
+                   volume profile" pushed the row wider than the panel, and the switch
+                   and the delete button went off the right edge with it. -->
+              <span class="truncate text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
               <span v-if="needsSetup(l)" class="wiring-flag shrink-0">{{ t('links.needsSetup') }}</span>
             </button>
             <USwitch

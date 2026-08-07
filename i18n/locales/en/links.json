@@ -9,6 +9,7 @@
     "enableLink": "Enable link",
     "deleteLink": "Delete link",
     "backToLinks": "Back to links",
+    "linkGone": "This link no longer exists — it was deleted somewhere else.",
     "nl": {
       "title": "Describe the wiring",
       "placeholder": "e.g. “when I pick a symbol here, load it in the chart”",

@@ -103,11 +103,11 @@ const KIND_ICON: Record<AttachmentKind, string> = {
       <span
         v-for="(item, i) in staged"
         :key="`${item.kind}:${item.targetId}`"
-        class="flex items-center gap-1 rounded-full border border-default bg-default px-1.5 py-0.5 text-[10px] font-medium text-highlighted"
+        class="flex max-w-full items-center gap-1 rounded-full border border-default bg-default px-1.5 py-0.5 text-[10px] font-medium text-highlighted"
       >
-        <UIcon :name="KIND_ICON[item.kind]" class="size-3 text-dimmed" />
-        {{ item.label }}
-        <button type="button" class="text-dimmed hover:text-highlighted" :aria-label="t('links.removeAttachment')" @click="emit('remove', i)">
+        <UIcon :name="KIND_ICON[item.kind]" class="size-3 shrink-0 text-dimmed" />
+        <span class="truncate">{{ item.label }}</span>
+        <button type="button" class="shrink-0 text-dimmed hover:text-highlighted" :aria-label="t('links.removeAttachment')" @click="emit('remove', i)">
           <UIcon name="i-lucide-x" class="size-3" />
         </button>
       </span>

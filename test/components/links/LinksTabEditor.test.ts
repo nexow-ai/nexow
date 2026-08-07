@@ -395,10 +395,22 @@ describe('LinksTabEditor', () => {
 
   // A link deleted from the list while its editor is open leaves `editing` null;
   // the header just has nothing to show rather than throwing.
-  it('survives an unknown link id', async () => {
+  // An unknown id means the link was deleted somewhere else (the list behind this view,
+  // or another tab). It used to render the whole editor anyway — and generate() no-ops
+  // on a missing link, so the prompt box took a sentence and answered with nothing.
+  it('says the link is gone instead of offering a prompt that cannot run', async () => {
     const wrapper = await mount({ linkId: 'gone' })
 
     expect(wrapper.findComponent({ name: 'UiEditableLabel' }).exists()).toBe(false)
-    expect(wrapper.find('textarea').exists()).toBe(true)
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    expect(wrapper.text()).toContain('no longer exists')
+  })
+
+  it('offers a way back to the list from the gone state', async () => {
+    const wrapper = await mount({ linkId: 'gone' })
+    const back = wrapper.findAllComponents({ name: 'UButton' }).find((b) => b.props('label') === 'Back to links')!
+    await back.trigger('click')
+
+    expect(wrapper.emitted('back')).toHaveLength(1)
   })
 })

@@ -9,6 +9,7 @@
     "enableLink": "Activar enlace",
     "deleteLink": "Eliminar enlace",
     "backToLinks": "Volver a los enlaces",
+    "linkGone": "Este enlace ya no existe: se eliminó en otro sitio.",
     "nl": {
       "title": "Describe la conexión",
       "placeholder": "p. ej. «cuando elija un símbolo aquí, cárgalo en el gráfico»",
