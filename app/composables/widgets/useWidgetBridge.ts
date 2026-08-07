@@ -1204,8 +1204,23 @@ export function useWidgetBridge(opts: {
         // enforced SERVER-side in server/utils/openHttp — never here, where model-authored
         // params could influence it.
         const params = m.params as HttpParams
+        const httpOnce = (): Promise<unknown> => $fetch('/api/connections/http', { method: 'POST', body: params })
         connectionsReady()
-          .then((): Promise<unknown> => $fetch('/api/connections/http', { method: 'POST', body: params }))
+          .then(httpOnce)
+          .catch((err: { statusCode?: number; status?: number }) => {
+            // ONE spaced retry for the transient class only. Free open-data upstreams
+            // COLD-START (Frankfurter measured ~13s cold vs the proxy's 10s cap — see
+            // test/live/liveHelpers.ts), so the first hit times out as a proxy 504 and
+            // a second, seconds later, lands on a warm worker instantly. Without this,
+            // that class reached the widget as a dead data load. Gateway 502s and pure
+            // network drops get the same one chance; every 4xx (blocked host, bad URL,
+            // too large) is a deliberate refusal and stays terminal — retrying those
+            // would just double-tax the proxy for the same answer.
+            const status = Number(err?.statusCode ?? err?.status ?? Number.NaN)
+            const transient = status === 502 || status === 504 || Number.isNaN(status)
+            if (!transient) throw err
+            return new Promise((resolve) => setTimeout(resolve, 1200)).then(httpOnce)
+          })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({
             type: 'data:response',
