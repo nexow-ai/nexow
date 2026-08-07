@@ -33,7 +33,7 @@ it into the same result, and the writer rewrites it into the bare key.
 
 | Key | Opens | Value |
 | --- | --- | --- |
-| `account` | Account panel | `reputation` · `usage` · `notices` · `tokenPacks` · `plans` |
+| `account` | Account panel | `reputation` · `usage` · `notices` · `plans` (legacy `tokenPacks` opens Plans → Packs) |
 | `community` | Community panel | `discover` · `you` · `dao` · `following` · `contacts` · `people` |
 | `marketplace` | Marketplace panel | an asset kind, or `mine` |
 | `copilot` | Copilot panel | `chat` · `history` · `prompts` |

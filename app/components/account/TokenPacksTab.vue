@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Account → Token Packs. Gamified one-time credit top-ups built on CREDIT_PACKS +
+// Account → Plans → Packs. Gamified one-time credit top-ups built on CREDIT_PACKS +
 // Stripe checkout (same rail as BuyCreditsModal). Each tier gets its own animated
 // SVG loot art, accent, and staggered card entrance — PlansTab energy, pack shop form.
 import { CREDIT_PACKS, packCredits, packDiscount, type CreditPack } from '~/billing/plans'

@@ -5,8 +5,8 @@
  *  private address book of friends grouped by friend tags. Reputation is the
  *  deep dive; Store is the marketplace seller/buyer ledger (listings, purchases,
  *  earnings); Notices is durable platform-notice history (useNoticeHistory over
- *  app/account/noticeDb). */
-export type AccountPanelTab = 'profile' | 'inbox' | 'contacts' | 'reputation' | 'usage' | 'store' | 'notices' | 'tokenPacks' | 'plans'
+ *  app/account/noticeDb). Plans hosts Plans / Packs / Billing as subtabs. */
+export type AccountPanelTab = 'profile' | 'inbox' | 'contacts' | 'reputation' | 'usage' | 'store' | 'notices' | 'plans'
 
 /** Inner sections of Account → Profile (boards add their own ids at runtime).
  *  'feed' is the legacy name of Posts — kept so older callers still land right. */
@@ -15,11 +15,17 @@ export type ProfileSection = 'feed'
 /** Subtabs of Account → Inbox. */
 export type InboxSection = 'inbox' | 'requests' | 'saved'
 
-const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'contacts', 'reputation', 'usage', 'store', 'notices', 'tokenPacks', 'plans']
+/** Subtabs of Account → Plans (subscription plans, credit packs, invoice history). */
+export type PlansSection = 'plans' | 'packs' | 'billing'
 
-/** Legacy `mine` deep links (`/?account=mine`, `/?marketplace=mine`) resolve to Store. */
+const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'contacts', 'reputation', 'usage', 'store', 'notices', 'plans']
+
+/** Legacy `mine` deep links (`/?account=mine`, `/?marketplace=mine`) resolve to Store.
+ *  Legacy `tokenPacks` (`/?account=tokenPacks`) resolves to Plans (Packs subtab via
+ *  openPlansSection — callers that only need the tab use this). */
 export function resolveAccountTab(value: string): AccountPanelTab | null {
   if (value === 'mine') return 'store'
+  if (value === 'tokenPacks') return 'plans'
   return isAccountTab(value) ? value : null
 }
 
@@ -52,6 +58,11 @@ export function useAccount() {
     'nexow-account-inbox-section-request',
     () => null
   )
+  // Same idea for Account → Plans' subtabs (Plans / Packs / Billing).
+  const plansSectionRequest = useState<{ section: PlansSection, nonce: number } | null>(
+    'nexow-account-plans-section-request',
+    () => null
+  )
 
   function openAccountTab(tab: AccountPanelTab) {
     accountOpen.value = true
@@ -71,8 +82,14 @@ export function useAccount() {
     inboxSectionRequest.value = { section, nonce: Date.now() }
   }
 
-  /** ProfileTab / InboxTab clear their request once they've honoured it —
-   *  otherwise the next mount would replay a months-old intent and override
+  /** Open Account → Plans already on one of its subtabs. */
+  function openPlansSection(section: PlansSection) {
+    openAccountTab('plans')
+    plansSectionRequest.value = { section, nonce: Date.now() }
+  }
+
+  /** ProfileTab / InboxTab / PlansTab clear their request once they've honoured
+   *  it — otherwise the next mount would replay a months-old intent and override
    *  the user's tab. */
   function clearProfileSectionRequest() {
     profileSectionRequest.value = null
@@ -82,16 +99,23 @@ export function useAccount() {
     inboxSectionRequest.value = null
   }
 
+  function clearPlansSectionRequest() {
+    plansSectionRequest.value = null
+  }
+
   return {
     accountOpen,
     accountTab,
     accountTabRequest: readonly(accountTabRequest),
     profileSectionRequest: readonly(profileSectionRequest),
     inboxSectionRequest: readonly(inboxSectionRequest),
+    plansSectionRequest: readonly(plansSectionRequest),
     openAccountTab,
     openProfileSection,
     openInboxSection,
+    openPlansSection,
     clearProfileSectionRequest,
-    clearInboxSectionRequest
+    clearInboxSectionRequest,
+    clearPlansSectionRequest
   }
 }

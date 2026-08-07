@@ -96,6 +96,11 @@ export function useDeepLinks() {
       isOpen: () => account.accountOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (account.accountOpen.value = false)
+        // Legacy: Packs used to be its own Account tab; it now lives under Plans.
+        if (sub === 'tokenPacks') {
+          account.openPlansSection('packs')
+          return
+        }
         const tab = resolveAccountTab(sub)
         if (tab) account.openAccountTab(tab)
         else account.accountOpen.value = true

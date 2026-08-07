@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The account side panel shell: header + Profile / Inbox / Contacts / Reputation /
-// Usage / Store / Notices / Packs / Plans tab bar and the active tab body (mirrors
-// LibraryPanel). Store is the marketplace seller/buyer ledger. Security lives in
-// Settings.
+// Usage / Store / Notices / Plans tab bar and the active tab body (mirrors
+// LibraryPanel). Plans hosts Plans / Packs / Billing as subtabs. Store is the
+// marketplace seller/buyer ledger. Security lives in Settings.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
@@ -85,7 +85,6 @@ const tabItems = computed(() => [
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'store', label: t('account.tabStore'), icon: 'i-lucide-store' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
-  { value: 'tokenPacks', label: t('account.tabTokenPacks'), icon: 'i-lucide-package' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
@@ -166,7 +165,6 @@ const tabItems = computed(() => [
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <MarketplaceMyListings v-else-if="tab === 'store'" class="h-full" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />
-        <AccountTokenPacksTab v-else-if="tab === 'tokenPacks'" />
         <AccountPlansTab v-else />
       </div>
     </div>

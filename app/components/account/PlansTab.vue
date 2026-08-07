@@ -23,12 +23,22 @@ onMounted(() => { void credits.load() })
 // Which plan's checkout is redirecting right now (disables that card's CTA).
 const busy = ref<PlanKey | null>(null)
 
-// Sub-view: the plan cards vs the billing/invoice history.
-const view = ref<'plans' | 'billing'>('plans')
+// Sub-view: plan cards, credit packs, or billing/invoice history.
+type PlansView = 'plans' | 'packs' | 'billing'
+const view = ref<PlansView>('plans')
 const viewItems = computed(() => [
   { value: 'plans', label: t('account.plans.tabPlans'), icon: 'i-lucide-sparkles' },
+  { value: 'packs', label: t('account.plans.tabPacks'), icon: 'i-lucide-package' },
   { value: 'billing', label: t('account.plans.tabBilling'), icon: 'i-lucide-receipt' }
 ])
+
+// Deep links (`/?account=tokenPacks`) and other surfaces can land on a subtab.
+const { plansSectionRequest, clearPlansSectionRequest } = useAccount()
+watch(plansSectionRequest, (request) => {
+  if (!request) return
+  view.value = request.section
+  clearPlansSectionRequest()
+}, { immediate: true })
 
 const billing = ref<'monthly' | 'yearly'>('yearly')
 const billingItems = computed(() => [
@@ -126,16 +136,18 @@ async function onCta(p: PlanMeta): Promise<void> {
 </script>
 
 <template>
-  <div class="plans-tab flex flex-col gap-3 p-2.5">
+  <div class="flex flex-col gap-3">
     <UiSegmentedControl
       :model-value="view"
       :items="viewItems"
       size="sm"
       class="mx-auto"
-      @update:model-value="view = ($event as typeof view)"
+      @update:model-value="view = ($event as PlansView)"
     />
 
-    <template v-if="view === 'plans'">
+    <AccountTokenPacksTab v-if="view === 'packs'" />
+    <AccountBillingHistory v-else-if="view === 'billing'" />
+    <div v-else class="plans-tab flex flex-col gap-3 p-2.5">
     <!-- Hero + billing toggle -->
     <div class="plans-hero relative overflow-hidden rounded-2xl border px-3 py-3 pt-6">
       <span class="hero-glow hero-glow--cyan" />
@@ -280,9 +292,7 @@ async function onCta(p: PlanMeta): Promise<void> {
         </div>
       </div>
     </div>
-    </template>
-
-    <AccountBillingHistory v-else />
+    </div>
   </div>
 </template>
 

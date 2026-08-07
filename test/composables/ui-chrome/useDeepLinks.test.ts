@@ -148,6 +148,13 @@ describe('URL → state: surfaces', () => {
     expect(account().accountTab.value).toBe('profile')
   })
 
+  it('routes legacy Account → Packs deep links to Plans → Packs', () => {
+    links.applyQuery({ account: 'tokenPacks' })
+    expect(account().accountOpen.value).toBe(true)
+    expect(account().accountTab.value).toBe('plans')
+    expect(account().plansSectionRequest.value?.section).toBe('packs')
+  })
+
   it('opens community with no tab at all', () => {
     links.applyQuery({ community: null })
     expect(community().communityOpen.value).toBe(true)

@@ -9,6 +9,7 @@
 //   /?connectors=binance         open Connections, focused on Binance
 //   /?account=profile            open Account on the Profile tab
 //   /?account=plans              open Account on the Plans tab
+//   /?account=tokenPacks         legacy: open Account → Plans → Packs
 //   /?notifications              open the dock's notifications bubble
 //   /?w=Forex&screen=Oanda       show the Forex workspace, Oanda screen
 //   /?market=<asset-id>          open one marketplace listing
