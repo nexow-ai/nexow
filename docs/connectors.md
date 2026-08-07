@@ -32,7 +32,7 @@ app/connections/
 ├── publicApiDirectory.ts    — the keyless "Public APIs" directory (separate from the venue catalog)
 └── providers/                — the executable adapters, one file per venue
     ├── index.ts               — public re-export of registry + types
-    ├── <venue-id>.ts           — 91 files, kebab-case venue id (oanda.ts, alpha-vantage.ts, metamask.ts, …)
+    ├── <venue-id>.ts           — one file per ADAPTER (91), kebab-case venue id (oanda.ts, alpha-vantage.ts, …)
     └── lib/                    — shared machinery (types.ts, registry.ts, direct.ts, evmWallet.ts, wallet.ts, …)
 ```
 
@@ -43,11 +43,12 @@ calls). Shared server utils: `server/utils/cloudConnections.ts`, `server/utils/c
 **UI layer:** `app/components/connections/{ConnectionsCatalog.vue, ConnectionsPanel.vue, VenueDetail.vue}`,
 composables in `app/composables/connections/{useConnections.ts, useConnectionsPanel.ts, useConnectionDirect.ts}`.
 
-**Data:** `app/assets/connections/connections_venues.json` — the 92-entry static
-venue metadata (name, notes, region, asset classes, `docs: string[]`, links, auth
-fields). `app/connections/connectionCatalog.ts` merges this with the executable
-`PROVIDERS` registry to derive what the catalog UI actually shows (`available`,
-`capabilities`, `beta`).
+**Data:** `app/assets/connections/connections_venues.json` — the static venue
+metadata for all 157 catalogued venues (name, notes, region, asset classes,
+`docs: string[]`, links, auth fields). `app/connections/connectionCatalog.ts`
+merges this with the executable `PROVIDERS` registry to derive what the catalog
+UI actually shows — a venue is truly `available` only when it appears in BOTH,
+which is why the catalog carries more entries than there are adapter files.
 
 **Naming convention:** file name = kebab-case venue id; the exported object is
 camelCase; it's registered into `PROVIDERS: Record<string, MarketProvider>` in
@@ -117,11 +118,13 @@ supplementary detail for the venues it already covers.
 | Rithmic | `rithmic` | keyed | Y | [RITHMIC.md](../app/assets/connections/docs/rithmic/RITHMIC.md) |
 | Robinhood | `robinhood` | keyed | Y | [ROBINHOOD.md](../app/assets/connections/docs/robinhood/ROBINHOOD.md) |
 | Saxo Bank | `saxo_bank` | keyed | Y | [SAXO_BANK.md](../app/assets/connections/docs/saxo_bank/SAXO_BANK.md) |
+| tastytrade | `tastytrade` | keyed | Y | [TASTYTRADE.md](../app/assets/connections/docs/tastytrade/TASTYTRADE.md) |
 | TradeStation | `tradestation` | keyed | Y | [TRADESTATION.md](../app/assets/connections/docs/tradestation/TRADESTATION.md) |
 | Tradovate | `tradovate` | keyed | Y | [TRADOVATE.md](../app/assets/connections/docs/tradovate/TRADOVATE.md) |
-| tastytrade | `tastytrade` | keyed | Y | [TASTYTRADE.md](../app/assets/connections/docs/tastytrade/TASTYTRADE.md) |
 
-### Exchanges (crypto, trading + account)
+*Coming soon (browsable, no adapter yet): `etoro`, `fidelity`, `tradier`*
+
+### Exchanges (crypto)
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
@@ -143,7 +146,7 @@ supplementary detail for the venues it already covers.
 | Kalshi | `kalshi` | keyed | Y | [KALSHI.md](../app/assets/connections/docs/kalshi/KALSHI.md) |
 | PredictIt | `predictit` | keyless |  | [PREDICTIT.md](../app/assets/connections/docs/predictit/PREDICTIT.md) |
 
-### Market data providers (data only)
+### Market data providers
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
@@ -151,12 +154,14 @@ supplementary detail for the venues it already covers.
 | Databento | `databento` | keyed |  | [DATABENTO.md](../app/assets/connections/docs/databento/DATABENTO.md) |
 | EODHD | `eodhd` | keyed |  | [EODHD.md](../app/assets/connections/docs/eodhd/EODHD.md) |
 | Finnhub | `finnhub` | keyed |  | [FINNHUB.md](../app/assets/connections/docs/finnhub/FINNHUB.md) |
-| IQFeed (DTN) | `iqfeed` | keyed |  | [IQFEED.md](../app/assets/connections/docs/iqfeed/IQFEED.md) |
 | Intrinio | `intrinio` | keyed |  | [INTRINIO.md](../app/assets/connections/docs/intrinio/INTRINIO.md) |
+| IQFeed (DTN) | `iqfeed` | keyed |  | [IQFEED.md](../app/assets/connections/docs/iqfeed/IQFEED.md) |
 | Massive (ex Polygon.io) | `massive` | keyed |  | [MASSIVE.md](../app/assets/connections/docs/massive/MASSIVE.md) |
 | Polygon.io | `polygon_io` | keyed |  | [MASSIVE.md](../app/assets/connections/docs/massive/MASSIVE.md) |
 | Trading Economics | `trading_economics` | keyed |  | [TRADING-ECONOMICS.md](../app/assets/connections/docs/trading-economics/TRADING-ECONOMICS.md) |
 | Twelve Data | `twelve_data` | keyed |  | [TWELVE_DATA.md](../app/assets/connections/docs/twelve_data/TWELVE_DATA.md) |
+
+*Coming soon (browsable, no adapter yet): `bloomberg`, `morningstar`, `tradingview`*
 
 ### DEXes (on-chain)
 
@@ -167,7 +172,8 @@ supplementary detail for the venues it already covers.
 | Jupiter | `jupiter` | keyed |  | [JUPITER.md](../app/assets/connections/docs/jupiter/JUPITER.md) |
 | PancakeSwap | `pancakeswap` | keyless |  | [PANCAKESWAP.md](../app/assets/connections/docs/pancakeswap/PANCAKESWAP.md) |
 | Polymarket | `polymarket` | keyed |  | [POLYMARKET.md](../app/assets/connections/docs/polymarket/POLYMARKET.md) |
-| Uniswap *(coming soon)* | `uniswap` | keyed |  | — |
+
+*Coming soon (browsable, no adapter yet): `uniswap`*
 
 ### Aggregators
 
@@ -191,6 +197,8 @@ supplementary detail for the venues it already covers.
 | Snowflake | `snowflake` | keyed |  | [SNOWFLAKE.md](../app/assets/connections/docs/snowflake/SNOWFLAKE.md) |
 | Weaviate | `weaviate` | keyed |  | [WEAVIATE.md](../app/assets/connections/docs/weaviate/WEAVIATE.md) |
 
+*Coming soon (browsable, no adapter yet): `databricks`, `redshift`*
+
 ### Wallets (watch-only)
 
 | Venue | id | Auth | Trading | Doc |
@@ -201,11 +209,15 @@ supplementary detail for the venues it already covers.
 | Phantom | `phantom` | keyed |  | [PHANTOM.md](../app/assets/connections/docs/phantom/PHANTOM.md) |
 | Trust Wallet | `trust_wallet` | keyed |  | [TRUST_WALLET.md](../app/assets/connections/docs/trust_wallet/TRUST_WALLET.md) |
 
+*Coming soon (browsable, no adapter yet): `argent`, `backpack`, `bitget_wallet`, `exodus`, `keplr`, `rabby`, `rainbow`, `safe`, `solflare`, `trezor`*
+
 ### Social — messaging
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
 | Telegram | `telegram` | keyed |  | [TELEGRAM.md](../app/assets/connections/docs/telegram/TELEGRAM.md) |
+
+*Coming soon (browsable, no adapter yet): `slack`*
 
 ### Social — communities/forums
 
@@ -293,32 +305,48 @@ supplementary detail for the venues it already covers.
 |---|---|---|---|---|
 | Wikipedia | `wikipedia` | keyless |  | [WIKIPEDIA.md](../app/assets/connections/docs/wikipedia/WIKIPEDIA.md) |
 
+*Coming soon (browsable, no adapter yet): `linear`, `notion`*
+
 ### Services — news
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
 | The Guardian | `guardian` | keyed |  | [GUARDIAN.md](../app/assets/connections/docs/guardian/GUARDIAN.md) |
 
+*Coming soon (browsable, no adapter yet): `afp`, `africanews`, `al_ahram`, `al_jazeera`, `ap_news`, `bbc`, `clarin`, `cnn`, `daily_nation`, `deutsche_welle`, `el_pais`, `el_tiempo`, `emol`, `financial_times`, `folha`, `france24`, `g1`, `la_nacion`, `le_monde`, `mail_guardian`, `news24`, `nhk`, `nytimes`, `premium_times`, `punch`, `reforma`, `reuters`, `scmp`, `times_of_india`*
+
 ### Services — open data
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
 | Data.gov | `data_gov` | keyed |  | [DATA_GOV.md](../app/assets/connections/docs/data_gov/DATA_GOV.md) |
-| FRED | `fred` | keyed |  | [FRED.md](../app/assets/connections/docs/fred/FRED.md) |
 | Frankfurter | `frankfurter` | keyless |  | [FRANKFURTER.md](../app/assets/connections/docs/frankfurter/FRANKFURTER.md) |
-| NASA Open APIs | `nasa` | keyed |  | [NASA.md](../app/assets/connections/docs/nasa/NASA.md) |
+| FRED | `fred` | keyed |  | [FRED.md](../app/assets/connections/docs/fred/FRED.md) |
 | Nager.Date | `nager_date` | keyless |  | [NAGER_DATE.md](../app/assets/connections/docs/nager_date/NAGER_DATE.md) |
+| NASA Open APIs | `nasa` | keyed |  | [NASA.md](../app/assets/connections/docs/nasa/NASA.md) |
 | Public APIs | `public_apis` | keyless |  | [PUBLIC_APIS.md](../app/assets/connections/docs/public_apis/PUBLIC_APIS.md) |
 | USGS Earthquake | `usgs_earthquake` | keyless |  | [USGS_EARTHQUAKE.md](../app/assets/connections/docs/usgs_earthquake/USGS_EARTHQUAKE.md) |
 | World Bank Indicators | `world_bank` | keyless |  | [WORLD_BANK.md](../app/assets/connections/docs/world_bank/WORLD_BANK.md) |
 
-Every venue with a shipped adapter has a per-venue markdown doc. The one gap —
-Uniswap — is **deliberate, not an omission**: it is `coming_soon` with no
-adapter in `PROVIDERS`, so it can never be connected, `get_venue_doc` can never
-fire for it, and a doc written now could only describe an integration that
-doesn't exist. Write it with the adapter, not before — the same
-adapter-first rule [provider-capabilities.md](./provider-capabilities.md)
-applies to capability seams.
+### Services — observability
+
+*Coming soon (browsable, no adapter yet): `datadog`, `grafana`, `pagerduty`, `prometheus`, `sentry`*
+
+### db:analytics
+
+*Coming soon (browsable, no adapter yet): `amplitude`, `looker`, `metabase`, `posthog`*
+
+### market:payments
+
+*Coming soon (browsable, no adapter yet): `adyen`, `paypal`, `plaid`, `revolut`, `stripe`, `wise`*
+
+Every venue with a shipped adapter has a per-venue markdown doc. The
+`coming_soon` venues listed above deliberately have none: with no entry in
+`PROVIDERS` they can never be connected, so `get_venue_doc` can never fire for
+them and a doc written now could only describe an integration that doesn't
+exist. Write the doc with the adapter, not before — the same adapter-first rule
+[provider-capabilities.md](./provider-capabilities.md) applies to capability
+seams.
 
 Keep this table in sync when a doc is added or a venue's status changes: update
-the `docs: string[]` entry in `connections_venues.json` and re-run this table.
+the `docs: string[]` entry in `connections_venues.json` and regenerate.
