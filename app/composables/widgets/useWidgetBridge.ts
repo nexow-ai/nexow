@@ -20,6 +20,7 @@ import type {
   QueryParams,
   EconomicParams,
   OptionsChainParams,
+  ScrapeParams,
   SocialFeedParams,
   VenueRestParams
 } from '~/connections/contract'
@@ -60,6 +61,7 @@ type BrokerCapability =
   | 'fetchEconomic'
   | 'restGet'
   | 'restCustomApi'
+  | 'scrape'
 
 type EmbedRequestMessage = Extract<BridgeMessage, { type: 'embed:request' }>
 
@@ -389,6 +391,7 @@ export function useWidgetBridge(opts: {
       : capability === 'fetchEconomic' ? 'Connect an economic-data venue (e.g. Massive) for this operation'
       : capability === 'restGet' ? 'Connect a venue with a REST read surface (e.g. Massive) for this operation'
       : capability === 'restCustomApi' ? 'Connect a custom API for this operation'
+      : capability === 'scrape' ? 'Connect a scraping service (e.g. Firecrawl) for this operation'
       : 'Connect a broker (e.g. OANDA) for this operation'
     )
   }
@@ -440,6 +443,19 @@ export function useWidgetBridge(opts: {
   function resumeData(): void {
     if (!dataPaused) return
     dataPaused = false
+    roomPaused = false
+    // Rejoin the live room the widget had subscribed to before the pause. The
+    // widget re-reads the board in ctx.onResume (fired below); changes that
+    // landed while away also arrive via the registry's resync.
+    if (roomWanted) {
+      void resolveRoomLineage().then(async (lineageId) => {
+        if (!lineageId || !roomWanted || roomPaused || roomHandle) return
+        const info = await fetchRoomInfo(lineageId)
+        if (!info.enabled || !info.canJoin) return
+        if (!roomWanted || roomPaused) return
+        joinRoomChannel(lineageId)
+      })
+    }
     for (const entry of hostSubs.values()) openSub(entry)
     post({ type: 'data:resume' })
   }
@@ -642,6 +658,10 @@ export function useWidgetBridge(opts: {
       // this document is booting (a regeneration may use different venues); the
       // static scan still covers venues the fresh boot hasn't requested yet.
       clearSubs()
+      // The fresh document's handler registries start empty, so its first
+      // room handler will re-send room:subscribe — mirror that by leaving.
+      roomWanted = false
+      leaveRoomChannel()
       opts.onEmbed(null)
       widgetConn.clear(opts.widgetId())
       // (Re)register this widget with the routing hub so Links can deliver into
@@ -1006,6 +1026,19 @@ export function useWidgetBridge(opts: {
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+      } else if (m.method === 'scrape') {
+        // Scrape a web page through a connected SCRAPING venue (e.g. Firecrawl).
+        // The venue's own service fetches the target page — the host only ever
+        // calls the venue's fixed API with the user's key (see
+        // server/api/connections/firecrawl.post.ts).
+        const params = m.params as ScrapeParams
+        connectionsReady()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'scrape')
+            return provider.scrape!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
       } else if (m.method === 'feed') {
         // Read a feed of posts/messages/videos from a connected SOCIAL venue
         // (e.g. Telegram, X, YouTube, Discord).
@@ -1191,6 +1224,8 @@ export function useWidgetBridge(opts: {
   // hub. (A plain frame swap only clearSubs()s; the new 'ready' re-registers.)
   function dispose() {
     clearSubs()
+    roomWanted = false
+    leaveRoomChannel()
     // Persist any state still in the debounce window so a fast close/unmount
     // never drops the widget's last setState.
     flushState()
