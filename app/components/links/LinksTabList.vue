@@ -22,7 +22,7 @@
 // The natural-language composer picks between them for you (see LinksNlComposer);
 // the picker still lets you choose directly, and marks what is already wired so a
 // second pick reads as "you have this" rather than silently repeating the first.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
 import { useLinkInventory } from '~/composables/links/useLinkInventory'
 import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
@@ -31,7 +31,13 @@ import type { Link } from '~/widgets/db/linkDb'
 import type { AttachmentKind, StagedAttachment, WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { LinksRadialNode } from './radialTypes'
 
-const props = defineProps<{ widgetId: string, widgetTitle: string }>()
+const props = defineProps<{
+  widgetId: string
+  widgetTitle: string
+  /** A link that was just generated — mark it and scroll it into view, so returning
+   *  from the editor lands on the row you made rather than wherever the list was. */
+  highlightId?: string | null
+}>()
 const emit = defineEmits<{
   edit: [id: string]
   /** A link was created from a sentence — open it and generate straight away. */
@@ -80,6 +86,12 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => sizeObserver?.disconnect())
+
+watch(() => props.highlightId, async (id) => {
+  if (!id) return
+  await nextTick()
+  scrollerEl.value?.querySelector<HTMLElement>(`[data-link-id="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
+}, { immediate: true })
 
 type KindFilter = 'all' | 'widget' | AttachmentKind
 
@@ -388,8 +400,13 @@ function needsSetup(link: Link): boolean {
           <div
             v-for="l in myLinks"
             :key="l.id"
+            :data-link-id="l.id"
             class="wiring-row flex items-center gap-1.5 rounded-md border px-2 py-1.5"
-            :class="[l.enabled ? '' : 'opacity-60', needsSetup(l) ? 'border-warning/40' : 'border-default']"
+            :class="[
+              l.enabled ? '' : 'opacity-60',
+              needsSetup(l) ? 'border-warning/40' : 'border-default',
+              l.id === highlightId ? 'wiring-row--new' : ''
+            ]"
           >
             <button
               class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
@@ -591,6 +608,23 @@ function needsSetup(link: Link): boolean {
 }
 .wiring-row:hover {
   background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* The row you just made, on the way back from the editor. One pass — a permanent
+   marker would still be shouting at you three visits later. */
+.wiring-row--new {
+  border-color: color-mix(in oklch, var(--ui-primary) 50%, var(--ui-border));
+  animation: wiring-row-in 1.6s ease-out both;
+}
+@keyframes wiring-row-in {
+  0% { background: color-mix(in oklch, var(--ui-primary) 22%, transparent); }
+  100% { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wiring-row--new {
+    animation: none;
+  }
 }
 
 /* "Deleted" / "Needs setup": the same amber flag for the same meaning — this row is

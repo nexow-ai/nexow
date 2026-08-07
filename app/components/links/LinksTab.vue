@@ -15,9 +15,8 @@ const props = defineProps<{
 }>()
 
 // `consumed` — the prefilled target has been handled, so the host can clear it
-// (one-shot). `generated` — a link's code finished generating; the host returns to
-// the widget view so the wiring is live immediately.
-const emit = defineEmits<{ consumed: [], generated: [] }>()
+// (one-shot).
+const emit = defineEmits<{ consumed: [] }>()
 
 const links = useLinks()
 onMounted(links.load)
@@ -80,6 +79,20 @@ async function backToList() {
   await discardEmpty(id)
 }
 
+// Generation used to hand control to the host, which switched the widget back to its
+// running view — so the moment the wiring existed you were thrown out of the tab that
+// manages it, without ever seeing it join "My wiring", and tweaking it meant navigating
+// back in. The link is live either way (LinksHost runs it off the canvas, not off this
+// panel), so landing on the list is strictly more use: the new row is there, marked, and
+// one click from being tested or adjusted. The tab strip's "Widget" tab is the way back
+// to the running widget, and it is always visible.
+const justWiredId = ref<string | null>(null)
+
+async function onGenerated() {
+  justWiredId.value = editingId.value
+  await backToList()
+}
+
 onBeforeUnmount(() => {
   // Leaving the editor (tab switch / closing the widget editor) without ever
   // generating drops the empty placeholder link.
@@ -92,6 +105,7 @@ onBeforeUnmount(() => {
     v-if="view === 'list'"
     :widget-id="widgetId"
     :widget-title="widgetTitle"
+    :highlight-id="justWiredId"
     @edit="openEdit"
     @auto-generate="openGenerated"
   />
@@ -101,6 +115,6 @@ onBeforeUnmount(() => {
     :widget-id="widgetId"
     :auto-prompt="autoPrompt"
     @back="backToList"
-    @generated="emit('generated')"
+    @generated="onGenerated"
   />
 </template>

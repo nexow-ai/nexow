@@ -261,6 +261,14 @@ function onCancelCode() {
 
       <!-- Code (view/edit) + history, or the link's runtime logs -->
       <template v-else>
+        <!-- Nothing to test until there is code to run it. -->
+        <LinksTestBar
+          v-if="activeVersion"
+          :link="editing"
+          :widget-id="widgetId"
+          :other-title="other(editing).title"
+        />
+
         <!-- Code / Logs switch. Logs carry an error-count chip like the widget panel. -->
         <div class="flex shrink-0 gap-1">
           <UButton
