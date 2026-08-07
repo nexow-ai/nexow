@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.8.4",
+  "version": "0.7.6",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -15,21 +15,17 @@
     "@solana/web3.js": "^1.98.0",
     "ccxt": "^4.5.69",
     "codemirror": "^6.0.2",
-    "hls.js": "^1.6.17",
     "idb": "^8.0.3",
     "marked": "^18.0.5",
     "mongodb": "^7.5.0",
     "mysql2": "^3.23.2",
     "nuxt": "^4.4.8",
     "pg": "^8",
-    "protobufjs": "^7.5.3",
     "shiki": "^4.2.0",
     "stripe": "^22.3.0",
     "tailwindcss": "^4.3.1",
-    "tweetnacl": "^1.0.3",
     "vue": "^3.5.35",
-    "vue-router": "^5.1.0",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "vue-router": "^5.1.0"
   },
   "private": true,
   "scripts": {
@@ -44,7 +40,6 @@
     "test:live": "NEXOW_LIVE=1 vitest run test/live",
     "test:coverage": "vitest run --coverage",
     "push:keys": "node scripts/generate-vapid-keys.mjs",
-    "list:secrets": "node scripts/list-deploy-secrets.mjs",
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
     "sync:stripe": "pnpm stripe:push",
     "typecheck": "nuxt typecheck",
@@ -52,7 +47,7 @@
     "prepare": "husky",
     "deploy:dev": "bun run build && wrangler deploy --env dev --keep-vars",
     "deploy:stg": "bun run build && wrangler deploy --env stg --keep-vars",
-    "deploy:prod": "bun run build && wrangler deploy --env=\"\" --keep-vars"
+    "deploy:prod": "bun run build && wrangler deploy --env="" --keep-vars"
   },
   "trustedDependencies": [
     "@parcel/watcher",
