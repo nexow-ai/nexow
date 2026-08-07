@@ -72,6 +72,13 @@ type Pending = OrderConfirmRequest & {
 // Module-level singleton so every widget bridge shares the one host modal.
 const _queue = ref<Pending[]>([])
 let _seq = 0
+// How many OrderConfirmHost instances are mounted. Sandboxed widget runtimes
+// also render on routes the workspace never mounts (a public post page, a
+// profile), and a request queued with nothing to render it would leave the
+// widget awaiting an answer forever — and then surface as an out-of-context
+// modal the next time the workspace mounted. Without a host, a request is
+// declined immediately: the safe answer, and one the widget already handles.
+let _hosts = 0
 
 export function useOrderConfirm() {
   /** The request the host modal should currently show (queue head), or null. */
@@ -80,6 +87,9 @@ export function useOrderConfirm() {
 
   /** Ask the user to confirm a consequential action. Resolves true to proceed. */
   function requestOrderConfirm(req: OrderConfirmRequest): Promise<boolean> {
+    // Nothing mounted to ask with: decline rather than queue a request no one
+    // can answer (see _hosts above).
+    if (import.meta.client && _hosts === 0) return Promise.resolve(false)
     return new Promise<boolean>((resolve) => {
       _queue.value = [..._queue.value, { ...req, id: ++_seq, resolve }]
     })
@@ -93,5 +103,22 @@ export function useOrderConfirm() {
     _queue.value = _queue.value.slice(1)
   }
 
-  return { current, hasPending, requestOrderConfirm, resolveCurrent }
+  /** Called by OrderConfirmHost on mount; the returned fn unregisters it and
+   *  declines anything still queued, so a host disappearing mid-request (a
+   *  route change) never strands a widget's promise. */
+  function registerConfirmHost(): () => void {
+    _hosts += 1
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      _hosts = Math.max(0, _hosts - 1)
+      if (_hosts > 0) return
+      const stranded = _queue.value
+      _queue.value = []
+      for (const p of stranded) p.resolve(false)
+    }
+  }
+
+  return { current, hasPending, requestOrderConfirm, resolveCurrent, registerConfirmHost }
 }

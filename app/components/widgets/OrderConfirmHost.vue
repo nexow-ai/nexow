@@ -7,10 +7,17 @@
 // neither fake nor bypass it. It is deliberately non-dismissible with no close
 // button: the only exits are Cancel or the confirm button, and both resolve the
 // pending promise, so a request can't be left hanging.
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 
-const { current, hasPending, resolveCurrent } = useOrderConfirm()
+const { current, hasPending, resolveCurrent, registerConfirmHost } = useOrderConfirm()
+
+// Announce that there IS somewhere to render a confirmation. Requests raised
+// while no host is mounted are declined instead of queued (see useOrderConfirm),
+// so a widget running on a route without this component can never hang.
+let unregister: (() => void) | null = null
+onMounted(() => { unregister = registerConfirmHost() })
+onBeforeUnmount(() => { unregister?.(); unregister = null })
 
 const kind = computed(() => current.value?.kind ?? 'order')
 const isClose = computed(() => kind.value === 'closePosition')
