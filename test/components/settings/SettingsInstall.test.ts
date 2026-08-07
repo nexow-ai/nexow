@@ -1,7 +1,8 @@
 // The PWA install banner in Settings → This device. It has three states, and the
 // one worth guarding is the middle one: the module is present but the browser has
-// NOT fired beforeinstallprompt. There the whole section must disappear rather than
-// show an Install button that cannot do anything when tapped.
+// NOT fired beforeinstallprompt (iOS Safari, Firefox). There the card must still be
+// on screen — installing is what unlocks push on iOS — but explain the manual route
+// instead of showing an Install button that cannot do anything when tapped.
 //
 // `$pwa` is a non-configurable getter on the Nuxt app (that is what
 // nuxtApp.provide installs) and mocking useNuxtApp wholesale takes app init down,
@@ -80,14 +81,17 @@ describe('SettingsInstall', () => {
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
-  // An Install button with nothing behind it is worse than no section at all: it
-  // looks broken when tapped. This is also the state a plain dev build sits in.
-  it('hides the whole section when there is nothing to offer', async () => {
+  // An Install button with nothing behind it looks broken when tapped, so the
+  // browsers with no install prompt get the manual steps instead — but they do get
+  // the card, since these are the browsers whose users most need to install.
+  it('explains the manual route when the browser has no install prompt', async () => {
     pwa().showInstallPrompt = false
     pwa().isPWAInstalled = false
     const wrapper = await mount()
 
-    expect(wrapper.find('section').exists()).toBe(false)
+    expect(wrapper.find('section').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Install app')
+    expect(wrapper.find('button').exists()).toBe(false)
   })
 
   it('explains what installing gets you', async () => {

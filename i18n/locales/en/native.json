@@ -6,7 +6,9 @@
       "title": "Install Nexow",
       "hint": "Add Nexow to your home screen or taskbar for quick, full-screen access — and to unlock push notifications on iOS.",
       "button": "Install",
-      "installed": "Nexow is installed on this device."
+      "installed": "Nexow is installed on this device.",
+      "stepsIos": "In Safari, tap the Share button, then choose “Add to Home Screen”.",
+      "stepsMenu": "Your browser has no one-tap install: open its menu and look for “Install app” or “Add to Home screen”."
     },
     "notifications": {
       "title": "Notifications",

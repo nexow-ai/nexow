@@ -6,7 +6,9 @@
       "title": "Instalar Nexow",
       "hint": "Añade Nexow a tu pantalla de inicio o barra de tareas para un acceso rápido a pantalla completa, y para activar las notificaciones push en iOS.",
       "button": "Instalar",
-      "installed": "Nexow está instalado en este dispositivo."
+      "installed": "Nexow está instalado en este dispositivo.",
+      "stepsIos": "En Safari, toca el botón Compartir y elige «Añadir a inicio».",
+      "stepsMenu": "Tu navegador no ofrece instalación con un toque: abre su menú y busca «Instalar app» o «Añadir a la pantalla de inicio»."
     },
     "notifications": {
       "title": "Notificaciones",

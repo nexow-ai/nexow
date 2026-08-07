@@ -145,11 +145,11 @@ async function writeProfileTag() {
 
 <template>
   <div class="p-2">
-    <p class="px-1 pb-2 text-xs text-dimmed">{{ t('native.intro') }}</p>
-
-    <!-- Install: a device-level action, and the gate that unlocks push and
-         badging on iOS — so it leads. -->
+    <!-- Install leads the tab: it is the gate that unlocks push and badging on
+         iOS, so it sits above even the intro copy rather than below it. -->
     <SettingsInstall />
+
+    <p class="px-1 pb-2 text-xs text-dimmed">{{ t('native.intro') }}</p>
 
     <!-- Notifications -->
     <section v-if="pushSupported || osNotify.supported" class="mb-3">

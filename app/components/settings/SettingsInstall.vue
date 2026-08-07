@@ -1,16 +1,27 @@
 <script setup lang="ts">
-// PWA install — Settings → This device. Uses @vite-pwa/nuxt's $pwa injection
-// (see nuxt.config pwa.client.installPrompt). Hidden when PWA is unavailable
-// (e.g. dev without devOptions) or the browser hasn't fired beforeinstallprompt.
+// PWA install — the headline card of Settings → This device. Uses @vite-pwa/nuxt's
+// $pwa injection (see nuxt.config pwa.client.installPrompt) for the one-tap path.
 //
-// One section, styled as the headline action of the tab rather than a subtle row —
-// this is the single gate that also unlocks push and badging on iOS, so it earns
-// the emphasis.
+// The card is ALWAYS on screen while the app isn't installed, because installing is
+// the gate that also unlocks push and badging on iOS — and the browsers where that
+// matters most are exactly the ones with no install prompt to offer. beforeinstallprompt
+// is Chromium-only, so iOS Safari and Firefox used to get no install affordance at all
+// while the Notifications section right below told them to install first. Where there
+// is no prompt to hand, the card explains the manual route instead of hiding: the
+// invariant being kept is "no Install button that does nothing when tapped", not
+// "no install section".
 const { t } = useI18n({ useScope: 'global' })
 const { $pwa } = useNuxtApp()
+const { ios, standalone } = useNativeCapabilities()
 
 const canInstall = computed(() => !!$pwa?.showInstallPrompt)
-const isInstalled = computed(() => !!$pwa?.isPWAInstalled)
+// standalone is the only signal iOS gives us — it fires neither beforeinstallprompt
+// nor appinstalled, so $pwa alone would keep offering to install an installed app.
+const isInstalled = computed(() => !!$pwa?.isPWAInstalled || standalone.value)
+const manualSteps = computed(() => {
+  if (isInstalled.value || canInstall.value) return ''
+  return ios.value ? t('native.install.stepsIos') : t('native.install.stepsMenu')
+})
 
 async function install() {
   await $pwa?.install()
@@ -34,7 +45,7 @@ if ($pwa) {
 </script>
 
 <template>
-  <section v-if="$pwa && (canInstall || isInstalled)" class="install mb-3 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
+  <section class="install mb-3 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
     <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
       <UIcon :name="isInstalled ? 'i-lucide-check' : 'i-lucide-download'" class="size-5" />
     </div>
@@ -42,6 +53,10 @@ if ($pwa) {
       <p class="text-sm font-semibold text-highlighted">{{ t('native.install.title') }}</p>
       <p class="mt-0.5 text-xs leading-relaxed text-dimmed">
         {{ isInstalled ? t('native.install.installed') : t('native.install.hint') }}
+      </p>
+      <p v-if="manualSteps" class="mt-1.5 flex items-start gap-1 text-xs leading-relaxed text-muted">
+        <UIcon name="i-lucide-info" class="mt-0.5 size-3.5 shrink-0" />
+        <span>{{ manualSteps }}</span>
       </p>
     </div>
     <UButton
