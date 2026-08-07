@@ -417,9 +417,13 @@ export function useWidgetBridge(opts: {
 
   // Pause every live subscription: drop its upstream (the hub closes the shared
   // WS/poll once its last subscriber leaves) but keep the entry so it can resume.
+  // The live room leaves too — an off-screen participant should not linger in
+  // the presence roster; roomWanted remembers to rejoin on resume.
   function pauseData(): void {
     if (dataPaused) return
     dataPaused = true
+    roomPaused = true
+    leaveRoomChannel()
     for (const entry of hostSubs.values()) {
       try {
         entry.unsub?.()
@@ -816,7 +820,7 @@ export function useWidgetBridge(opts: {
               .select('key, value, author_id, updated_at')
               .eq('lineage_id', lineageId)
             // Prefix as a key-range scan — served by the primary key index.
-            if (prefix) q = q.gte('key', prefix).lt('key', `${prefix}￿`)
+            if (prefix) q = q.gte('key', prefix).lt('key', prefix + '\uffff')
             const { data } = await q.order('key', { ascending: true }).limit(limit)
             return (data ?? []).map(roomItemOf)
           }
