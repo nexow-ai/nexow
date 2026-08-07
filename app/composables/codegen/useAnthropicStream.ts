@@ -18,7 +18,7 @@ import {
   type ServerToolSpec,
   type WidgetSearchResult
 } from '~/codegen/widgetToolLoop'
-import { drainActivity, type ActivityEvent, type ActivityLoopPhase } from '~/codegen/activity'
+import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity } from '~/codegen/activity'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import {
@@ -70,8 +70,14 @@ export interface StreamOptions {
    *  from the platform stream's activity records (see codegen/activity.ts). */
   onThinking?: (delta: string) => void
   onPhase?: (phase: ActivityLoopPhase) => void
-  onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
-  onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
+  onToolStart?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
+  onToolEnd?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
+  /** A concurrent build agent (the verifier) changed state. Wired identically in
+   *  both modes: loop callback (private) or decoded `agent` activity records. */
+  onAgent?: (ev: AgentActivity) => void
+  /** The tool loop's verifier (see widgetToolLoop). Private mode runs it in-browser;
+   *  platform mode wires its own server-side (this field never leaves the client). */
+  verify?: { lint?: (code: string) => string[]; maxRepairRounds?: number }
   /** A web_search server-tool call started (query known) / returned (results).
    *  Wired identically in both modes: SDK message content (private) or decoded from
    *  the platform stream's `search` activity records. */
@@ -142,6 +148,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onPhase: opts.onPhase,
         onToolStart: opts.onToolStart,
         onToolEnd: opts.onToolEnd,
+        onAgent: opts.onAgent,
+        verify: opts.verify,
         onSearchStart: opts.onSearchStart,
         onSearchResult: opts.onSearchResult,
         onWidgetCodeDelta: opts.onWidgetCodeDelta,
@@ -238,10 +246,11 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     else if (ev.t === 'thinking') { opts.onPhase?.('thinking'); opts.onThinking?.(ev.d) }
     else if (ev.t === 'phase') opts.onPhase?.(ev.phase as ActivityLoopPhase)
     else if (ev.t === 'tool') {
-      const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown> }
+      const info = { name: ev.name, input: { path: ev.input ?? '' } as Record<string, unknown>, agent: ev.agent }
       if (ev.done) opts.onToolEnd?.(info)
       else opts.onToolStart?.(info)
     }
+    else if (ev.t === 'agent') opts.onAgent?.({ id: ev.id, state: ev.state, count: ev.count, issues: ev.issues })
     else if (ev.t === 'search') {
       // The platform proxy has no tool_use_id vocabulary on the wire; the query is a
       // stable enough key to pair a start with its result within one turn.

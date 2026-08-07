@@ -242,7 +242,13 @@
       "repairing": "Corrigiendo el código…",
       "reasoning": "Razonamiento",
       "done": "Listo",
-      "error": "Falló la generación"
+      "error": "Falló la generación",
+      "builder": "Constructor",
+      "verifier": "Verificador",
+      "verifierWorking": "El verificador está comprobando el build…",
+      "verifierChecking": "El verificador está probando {count} endpoint(s)…",
+      "verifierClean": "Verificador: comprobaciones superadas",
+      "verifierIssues": "El verificador encontró {count} problema(s) — corrigiendo"
     },
     "chat": {
       "emptyTitle": "Describe tu widget",

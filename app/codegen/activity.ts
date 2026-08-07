@@ -28,10 +28,25 @@ export type ActivityPhase =
 /** A single phase transition the loop can announce (subset of ActivityPhase). */
 export type ActivityLoopPhase = 'thinking' | 'reading-docs' | 'writing' | 'repairing'
 
+/** One concurrent worker of a build (today: the verifier that lints + probes the
+ *  written module while the model finishes its prose). `id` names the lane;
+ *  `count` is how many endpoints a working verifier is probing; `issues` is what
+ *  a finished one found (0 = clean). Rendered as an agent lane in the builder tab. */
+export interface AgentActivity {
+  id: string
+  state: 'working' | 'done'
+  count?: number
+  issues?: number
+}
+
 export type ActivityEvent =
   | { t: 'phase'; phase: ActivityPhase }
   | { t: 'thinking'; d: string }
-  | { t: 'tool'; name: string; input?: string; done?: boolean }
+  // `agent` attributes a tool run to a concurrent lane (e.g. the verifier's own
+  // probes) — absent means the main builder, which keeps old streams parsing.
+  | { t: 'tool'; name: string; input?: string; done?: boolean; agent?: string }
+  // A concurrent build agent changed state (see AgentActivity).
+  | ({ t: 'agent' } & AgentActivity)
   // A web_search server-tool call: the `start` record carries the query; the `done`
   // record carries the results (or an error). Emitted by the platform proxy so the
   // browser records the same web searches BYOK mode observes from the SDK directly.

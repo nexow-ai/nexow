@@ -121,6 +121,48 @@ export function unprobedHttpUrls(code: string, probedUrls: Iterable<string>): st
   })
 }
 
+// ---------------------------------------------------------------------------
+// The verifier agent — the DETERMINISTIC half of "VERIFY BEFORE YOU SHIP".
+// writeWidgetToolResult (below) only WARNS the model about unprobed endpoints;
+// whether it acts is up to the model. The tool loop's verifier closes the gap:
+// as soon as write_widget lands it probes those same endpoints itself (and lints
+// the module), concurrently with the model writing its prose summary, and a
+// failure buys one automatic in-turn repair round with the probe output as
+// evidence. These helpers are the verifier's pure, testable pieces.
+// ---------------------------------------------------------------------------
+
+/** Cap on verifier-initiated probes per written module — enough for any sane
+ *  widget (most call 1-2 endpoints), a guard against a pathological one. */
+export const MAX_VERIFY_PROBES = 5
+
+/** Read a formatted probe result (formatProbeResult / formatProbeFailure output)
+ *  back into a verdict: an issue line when the endpoint is unusable, else null.
+ *  String-level on purpose — the verifier sees exactly what the model sees. */
+export function probeIssue(url: string, result: string): string | null {
+  const text = (result ?? '').trim()
+  if (text.startsWith('Probe failed')) {
+    const reason = text.split('\n')[0]!.slice(0, 260)
+    return `The ctx.data.http() endpoint ${url} is unreachable — ${reason}`
+  }
+  const status = text.match(/^HTTP (\d{3})/)
+  if (status && Number(status[1]) >= 400) {
+    return `The ctx.data.http() endpoint ${url} answered HTTP ${status[1]} — the URL or its parameters are wrong. Probe output:\n${text.slice(0, 400)}`
+  }
+  return null
+}
+
+/** The user-turn message for the verifier's automatic in-turn repair round. */
+export function buildVerifierRepairPrompt(issues: string[]): string {
+  return (
+    'Automatic verification of the widget you just wrote found problems that WILL break it at runtime:\n' +
+    issues.map((i) => `- ${i}`).join('\n') +
+    '\n\nFix ONLY these problems and call write_widget again with the COMPLETE corrected module — keep everything ' +
+    'else exactly as it is. If an endpoint is dead, work down the data-source ladder (another venue, a corrected ' +
+    'URL you can probe successfully, or clearly-labelled sample data) instead of shipping the broken URL. ' +
+    'Reply with at most one short sentence about what you fixed.'
+  )
+}
+
 /** The write_widget tool result. Clean case: the exact acknowledgement the three
  *  executors have always returned. Unprobed case (sent at most once per turn —
  *  pass `alreadyWarned`): the same acknowledgement plus a directive to verify the

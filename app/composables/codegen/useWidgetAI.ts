@@ -2,6 +2,7 @@
 // (useAnthropicStream), which talks either to the Nitro proxy (platform mode) or
 // straight to Anthropic with the user's own key (private mode).
 
+import type { Ref } from 'vue'
 import {
   WIDGET_CONTRACT_PROMPT,
   WIDGET_CHAT_SYSTEM,
@@ -132,7 +133,30 @@ export function useWidgetAI(widgetId: string) {
   const { model, mode } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
-  const { generating, streamedCode, error, phase, thinking, docReads, searches, probes } = useWidgetGeneration(widgetId)
+  const { generating, streamedCode, error, phase, thinking, docReads, searches, probes, agents } = useWidgetGeneration(widgetId)
+
+  /** Mark done the entry this onToolEnd matches. Tool calls run CONCURRENTLY inside
+   *  a round (and the verifier probes alongside the model's own), so "the most
+   *  recent unfinished" no longer pairs a start with its end — match by label
+   *  first, then fall back to the oldest unfinished entry. */
+  function markDone<T extends { done: boolean }>(list: Ref<T[]>, matches: (item: T) => boolean): void {
+    const arr = list.value.slice()
+    let i = arr.findIndex((item) => !item.done && matches(item))
+    if (i < 0) i = arr.findIndex((item) => !item.done)
+    if (i < 0) return
+    arr[i] = { ...arr[i]!, done: true }
+    list.value = arr
+  }
+
+  /** Upsert an agent's lane (one row per agent id, latest state wins). */
+  function applyAgent(ev: { id: string; state: 'working' | 'done'; count?: number; issues?: number }): void {
+    const arr = agents.value.slice()
+    const i = arr.findIndex((a) => a.id === ev.id)
+    const lane = { id: ev.id, state: ev.state, count: ev.count, issues: ev.issues }
+    if (i >= 0) arr[i] = lane
+    else arr.push(lane)
+    agents.value = arr
+  }
 
   // One generation turn over the shared transport (same path for the initial pass
   // and the repair pass; works in both platform and private/BYOK mode). The activity
@@ -172,21 +196,14 @@ export function useWidgetAI(widgetId: string) {
           docReads.value = [...docReads.value, { path: label, done: false }]
         }
       },
-      onToolEnd: ({ name }) => {
-        // Mark the most recent unfinished entry done (tools run sequentially).
+      onToolEnd: ({ name, input: toolInput }) => {
+        const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
         if (name === 'probe_url') {
-          const arr = probes.value.slice()
-          for (let i = arr.length - 1; i >= 0; i--) {
-            if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
-          }
-          probes.value = arr
+          const host = probeHostLabel(label)
+          markDone(probes, (p) => p.host === host)
           return
         }
-        const arr = docReads.value.slice()
-        for (let i = arr.length - 1; i >= 0; i--) {
-          if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
-        }
-        docReads.value = arr
+        markDone(docReads, (d) => d.path === label)
       },
       onUsage
     })
@@ -218,6 +235,7 @@ export function useWidgetAI(widgetId: string) {
     thinking.value = ''
     docReads.value = []
     probes.value = []
+    agents.value = []
     let usage: TokenUsage | null = null
     const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
     try {
@@ -272,6 +290,10 @@ export function useWidgetAI(widgetId: string) {
      *  (a content-block list when the user attached images / PDFs / notes). */
     apiMessages: ChatTurn[]
     docIndex?: GenerateInput['docIndex']
+    /** The same capability-card list the turn's context was built from — lets the
+     *  BYOK verifier lint provider ids against real venues. Platform mode ignores
+     *  it (the server lints without a provider list). */
+    providers?: GenProvider[]
     /** The raw user message of this turn — platform mode sends it with the widget id
      *  so the server can record a durable build job (a disconnect mid-build then
      *  finishes in the background instead of losing the turn). */
@@ -296,6 +318,7 @@ export function useWidgetAI(widgetId: string) {
     docReads.value = []
     searches.value = []
     probes.value = []
+    agents.value = []
 
     // The durable record of what the agent DID this turn — persisted on the chat
     // message so the transcript survives reloads + cloud sync (not just the live feed).
@@ -386,7 +409,7 @@ export function useWidgetAI(widgetId: string) {
         onText: (full) => { input.onText?.(full) },
         onThinking: (delta) => { thinking.value += delta },
         onPhase: (p) => { phase.value = p },
-        onToolStart: ({ name, input: toolInput }) => {
+        onToolStart: ({ name, input: toolInput, agent }) => {
           if (name === 'get_venue_doc') {
             phase.value = 'reading-docs'
             const path = String((toolInput as { path?: unknown })?.path ?? '')
@@ -394,11 +417,13 @@ export function useWidgetAI(widgetId: string) {
             // "Recognized a connector": record which venue reference the agent pulled.
             actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
           } else if (name === 'probe_url') {
-            phase.value = 'reading-docs'
+            // The verifier's probes run CONCURRENTLY with the model's prose round —
+            // don't yank the phase back to reading-docs for them.
+            if (!agent) phase.value = 'reading-docs'
             // BYOK delivers the real input ({ url }); platform replays the label in `path`.
             const url = String((toolInput as { url?: unknown; path?: unknown })?.url ?? (toolInput as { path?: unknown })?.path ?? '')
             const host = probeHostLabel(url)
-            probes.value = [...probes.value, { host, done: false }]
+            probes.value = [...probes.value, { host, done: false, ...(agent ? { agent } : {}) }]
             // "Verified a data source": record which endpoint the agent tested.
             actions.push({ kind: 'probe', detail: host, done: false })
           } else if (name === 'write_widget') {
@@ -406,24 +431,24 @@ export function useWidgetAI(widgetId: string) {
             streamedCode.value = ''
           }
         },
-        onToolEnd: ({ name }) => {
+        onToolEnd: ({ name, input: toolInput }) => {
+          const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
           if (name === 'probe_url') {
-            const arr = probes.value.slice()
-            for (let i = arr.length - 1; i >= 0; i--) {
-              if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
-            }
-            probes.value = arr
+            const host = probeHostLabel(label)
+            markDone(probes, (p) => p.host === host)
             finishAction('probe')
             return
           }
           if (name !== 'get_venue_doc') return
-          const arr = docReads.value.slice()
-          for (let i = arr.length - 1; i >= 0; i--) {
-            if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
-          }
-          docReads.value = arr
+          markDone(docReads, (d) => d.path === label)
           finishAction('connector')
         },
+        // Concurrent agent lanes (the verifier) for the builder tab.
+        onAgent: applyAgent,
+        // The verifier: lints the written module (provider-aware in BYOK mode) and
+        // probes its unverified endpoints while the model writes its prose, then
+        // spends one automatic in-turn repair round on anything it found.
+        verify: { lint: (code) => lintWidgetCode(code, input.providers) },
         onSearchStart: ({ query }) => {
           phase.value = 'reading-docs'
           searches.value = [...searches.value, { query: query ?? '', done: false }]

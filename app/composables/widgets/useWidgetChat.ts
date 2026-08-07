@@ -555,6 +555,9 @@ export function useWidgetChat(widgetId: () => string) {
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
         apiMessages,
         docIndex,
+        // The BYOK verifier lints against the same capability cards this turn's
+        // context was built from (platform mode lints server-side, provider-less).
+        providers: providersWithBriefs,
         // Platform mode records a durable build job under this widget: a disconnect
         // mid-build requeues the turn server-side instead of losing it.
         userText: t,

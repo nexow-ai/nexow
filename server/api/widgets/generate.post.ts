@@ -8,7 +8,7 @@
 // client transport strips.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
+import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, lintWidgetCode, type GenProvider } from '../../../app/codegen/widgetPrompt'
 import {
   runWidgetToolLoop,
   widgetGenerationTools,
@@ -307,7 +307,8 @@ export default defineEventHandler(async (event) => {
     model,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + system.length),
-    rounds: maxRounds,
+    // +1: the verifier may spend one automatic in-turn repair round (chat mode).
+    rounds: maxRounds + 1,
     kind: 'widget' as const,
     route: '/api/widgets/generate',
     // With thinking on, the turn must afford the reasoning AND an answer — the fixed
@@ -406,6 +407,16 @@ export default defineEventHandler(async (event) => {
           tools: isChat ? WIDGET_CHAT_TOOLS : widgetGenerationTools(hasDocs),
           maxRounds,
           executeTool,
+          // The verifier: lints the written module and probes its unverified
+          // endpoints concurrently with the model's prose round, then spends one
+          // automatic in-turn repair round on anything real it found. Chat-only —
+          // one-shot mode has no write_widget and runs its own client-side repair.
+          // No provider list survives to the server (cards ride inside message
+          // text), so the lint runs provider-less; BYOK lints provider-aware.
+          verify: isChat ? { lint: (code) => lintWidgetCode(code) } : undefined,
+          onAgent: (ev) => {
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'agent', ...ev })))
+          },
           signal: ac.signal,
           onTurnBoundary: () => { if (!cancelled) controller.enqueue(encoder.encode(TURN_RESET)) },
           onDelta: (delta) => {
@@ -420,26 +431,28 @@ export default defineEventHandler(async (event) => {
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'thinking', d: delta })))
           },
           onPhase: (p) => { if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))) },
-          onToolStart: ({ name, input }) => {
+          onToolStart: ({ name, input, agent }) => {
             // The activity record's `input` is the human-facing label: the doc path
-            // for get_venue_doc, the probed URL for probe_url.
-            const label = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
+            // for get_venue_doc, the probed URL for probe_url. (`toolLabel`, not
+            // `label` — the ledger label lives in this closure too, and shadowing it
+            // here left a future edit one variable away from billing a doc path.)
+            const toolLabel = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
             if (name === 'get_venue_doc') {
-              capturedActions.push({ kind: 'connector', detail: venueFromDocPath(label).toUpperCase() || label, done: false })
+              capturedActions.push({ kind: 'connector', detail: venueFromDocPath(toolLabel).toUpperCase() || toolLabel, done: false })
             }
             if (name === 'probe_url') {
-              capturedActions.push({ kind: 'probe', detail: probeHostLabel(label), done: false })
+              capturedActions.push({ kind: 'probe', detail: probeHostLabel(toolLabel), done: false })
             }
             if (!cancelled) {
-              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: label })))
+              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: toolLabel, ...(agent ? { agent } : {}) })))
             }
           },
-          onToolEnd: ({ name, input }) => {
-            const label = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
+          onToolEnd: ({ name, input, agent }) => {
+            const toolLabel = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
             if (name === 'get_venue_doc') finishAction('connector')
             if (name === 'probe_url') finishAction('probe')
             if (!cancelled) {
-              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: label, done: true })))
+              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: toolLabel, done: true, ...(agent ? { agent } : {}) })))
             }
           },
           onSearchStart: ({ query }) => {

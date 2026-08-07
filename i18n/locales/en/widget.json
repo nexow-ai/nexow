@@ -242,7 +242,13 @@
       "repairing": "Fixing up the code…",
       "reasoning": "Reasoning",
       "done": "Ready",
-      "error": "Generation failed"
+      "error": "Generation failed",
+      "builder": "Builder",
+      "verifier": "Verifier",
+      "verifierWorking": "Verifier checking the build…",
+      "verifierChecking": "Verifier probing {count} endpoint(s)…",
+      "verifierClean": "Verifier: checks passed",
+      "verifierIssues": "Verifier found {count} issue(s) — fixing"
     },
     "chat": {
       "emptyTitle": "Describe your widget",

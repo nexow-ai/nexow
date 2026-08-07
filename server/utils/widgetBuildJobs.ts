@@ -20,7 +20,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion } from '~/widgets/db'
-import { WIDGET_CHAT_SYSTEM, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
+import { WIDGET_CHAT_SYSTEM, lintWidgetCode, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode } from '../../app/codegen/sanitize'
 import { venueFromDocPath } from '../../app/codegen/activity'
@@ -579,7 +579,9 @@ async function runBuildJob(
     model,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
-    rounds: maxRounds,
+    // +1: the verifier may spend one automatic in-turn repair round (mirror of
+    // the generate route).
+    rounds: maxRounds + 1,
     kind: 'widget',
     route: 'task:widgets:build'
   })
@@ -653,6 +655,10 @@ async function runBuildJob(
       tools: WIDGET_CHAT_TOOLS,
       maxRounds,
       executeTool,
+      // The verifier runs on rescued builds too — a detached turn's code deserves
+      // the same lint + endpoint probes + one repair round the live route gets.
+      // Headless: no stream to carry agent events, so onAgent stays unwired.
+      verify: { lint: (code) => lintWidgetCode(code) },
       signal: ac.signal,
       onDelta: (delta) => { outChars += delta.length },
       onThinking: (delta) => { thinking += delta },
