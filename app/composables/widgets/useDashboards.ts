@@ -730,8 +730,44 @@ export function useDashboards() {
   // Carry a widget's rendered preview onto its fresh copies (deploy/drag) so the
   // new on-canvas row shows the same image without waiting for a re-capture.
   const { copyThumbnailTo } = useWidgetThumbnails()
-  const { snapshot, beginGesture, endGesture, undo, redo, canUndo, canRedo, resetUndo, isGesturing } =
-    useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
+  const {
+    snapshot: _snapshot,
+    beginGesture: _beginGesture,
+    endGesture,
+    undo,
+    redo,
+    canUndo: _canUndo,
+    canRedo: _canRedo,
+    resetUndo,
+    isGesturing
+  } = useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
+
+  /**
+   * UNDO IS OFF ON A LIVE SHARED SCREEN.
+   *
+   * Undoing your own move after a collaborator moved the same box has no coherent
+   * meaning against a blob CAS — you would be re-asserting a state neither of you
+   * is in — and adoptBlob's resetUndo() fires on every peer edit anyway, so the
+   * stack would be empty most of the time regardless. Refusing honestly beats a
+   * button that silently does the wrong thing.
+   *
+   * Only the ACTIVE screen matters: undo on your own screens keeps working while a
+   * different screen is live.
+   */
+  const collabActive = computed(() => {
+    const ws = persisted.value.workspaces.find((w) => w.id === activeWorkspaceId.value)
+    return !!ws?.dashboards.find((d) => d.id === ws.activeDashboardId)?.collabId
+  })
+  const snapshot: typeof _snapshot = (...args) => {
+    if (collabActive.value) return
+    return _snapshot(...args)
+  }
+  const beginGesture: typeof _beginGesture = (...args) => {
+    if (collabActive.value) return
+    return _beginGesture(...args)
+  }
+  const canUndo = computed(() => !collabActive.value && _canUndo.value)
+  const canRedo = computed(() => !collabActive.value && _canRedo.value)
 
   // Persist on any change (client only), registered a single time. Debounced
   // (200ms trailing) so a drag/resize burst collapses into one write instead of
