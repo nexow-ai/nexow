@@ -87,6 +87,16 @@ export function isPublishableDataMethod(method: string): method is PublishableDa
   return PUBLISHABLE.has(method)
 }
 
+/**
+ * How many distinct calls one widget may remember.
+ *
+ * Lives here rather than in ~/widgets/db because ~/widgets/db imports the sync
+ * backends and they import it back — a runtime value crossing that cycle would
+ * be undefined on one side. MAX_DRAFT_CHARS sits in ~/widgets/db/prune for the
+ * same reason.
+ */
+export const MAX_WIDGET_DATA_CALLS = 32
+
 /** A scalar a param may hold to be URL-addressable. */
 export type ScalarParam = string | number | boolean
 

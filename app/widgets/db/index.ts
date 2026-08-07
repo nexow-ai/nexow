@@ -35,7 +35,7 @@ import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
-import type { WidgetDataCall } from '~/widgets/dataSignature'
+import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
 
 export { newId, pruneVersions } from './prune'
 export { mergeChatThreads } from './plainChat'
@@ -835,11 +835,6 @@ export async function setWidgetVenues(widgetId: string, venues: string[]): Promi
   await tx.store.put(record)
   await tx.done
 }
-
-/** How many distinct data calls one widget may remember. Bounds the head doc and
- *  the publish dialog; a widget reading more than this many distinct shapes is not
- *  a candidate for a frozen allow-list anyway. */
-export const MAX_WIDGET_DATA_CALLS = 32
 
 /** Replace the recorded ctx.data calls (see WidgetRecord.dataCalls). */
 export async function setWidgetDataCalls(widgetId: string, calls: WidgetDataCall[]): Promise<void> {
