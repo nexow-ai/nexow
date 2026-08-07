@@ -61,6 +61,15 @@ describe('a malformed bundle is rejected before ANY write', () => {
     expect(() => assertImportable(b)).toThrow(/library/i)
   })
 
+  // Attachments ride the bundle now (they used to be dropped from it entirely), so
+  // they have to be validated like every other collection — a string here would reach
+  // the same put() loop and tear the import halfway through.
+  it('rejects a malformed attachments collection', () => {
+    const b = good()
+    ;(b.widgets as unknown as Record<string, unknown>).attachments = 'nope'
+    expect(() => assertImportable(b)).toThrow(/attachments/i)
+  })
+
   it('rejects malformed connections / settings', () => {
     expect(() => assertImportable({ ...good(), connections: 'x' } as unknown as BackupBundle)).toThrow(/connections/i)
     expect(() => assertImportable({ ...good(), local: [] } as unknown as BackupBundle)).toThrow(/settings/i)

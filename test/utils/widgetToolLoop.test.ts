@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { runWidgetToolLoop, WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, type AnthropicLike } from '~/codegen/widgetToolLoop'
+import {
+  runWidgetToolLoop,
+  widgetGenerationTools,
+  WIDGET_DOC_TOOLS,
+  WIDGET_CHAT_TOOLS,
+  type AnthropicLike
+} from '~/codegen/widgetToolLoop'
 
 // A fake Anthropic client whose messages.stream() replays a scripted sequence of
 // turns. Each turn = { text: string[], inputJson?: { partial: string; snapshot: unknown }[], content: ContentBlock[] }; text deltas are
@@ -350,5 +356,20 @@ describe('runWidgetToolLoop abort handling', () => {
       })
     ).rejects.toThrow('aborted')
     expect(optsSeen).toHaveLength(1) // round 2 never opened
+  })
+})
+
+// The toolsets each mode exposes. probe_url (endpoint verification) must reach the
+// model in EVERY mode — chat, one-shot with docs, and one-shot without docs — or
+// the builder is back to shipping URLs it never checked. The names here are the
+// wire contract between the toolsets and the three executors.
+describe('toolsets', () => {
+  it('chat exposes docs + probe + write, in that order', () => {
+    expect(WIDGET_CHAT_TOOLS.map((t) => t.name)).toEqual(['get_venue_doc', 'probe_url', 'write_widget'])
+  })
+
+  it('one-shot generation always carries the probe, docs only when indexed', () => {
+    expect(widgetGenerationTools(false).map((t) => t.name)).toEqual(['probe_url'])
+    expect(widgetGenerationTools(true).map((t) => t.name)).toEqual(['get_venue_doc', 'probe_url'])
   })
 })
