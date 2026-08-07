@@ -791,6 +791,68 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Copilot chat turn reports — "Report a problem" (0130). */
+      copilot_turn_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          conversation_id: string
+          message_id: string
+          message: string
+          include_debug: boolean
+          debug_payload: Json | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          conversation_id: string
+          message_id: string
+          message: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          conversation_id?: string
+          message_id?: string
+          message?: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      /** Copilot chat turn likes — "Went well" (0130). */
+      copilot_turn_likes: {
+        Row: {
+          id: string
+          liker_id: string
+          conversation_id: string
+          message_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          liker_id: string
+          conversation_id: string
+          message_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          liker_id?: string
+          conversation_id?: string
+          message_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       /** Public-widget live rooms: per-lineage shared board config (0127). */
       widget_rooms: {
         Row: {

@@ -122,6 +122,24 @@
         "save": "Save skill",
         "cancel": "Cancel"
       }
+    },
+    "like": {
+      "button": "Went well",
+      "sentButton": "Thanks!",
+      "failed": "Couldn’t send your feedback"
+    },
+    "report": {
+      "button": "Report a problem",
+      "modalTitle": "Report a problem",
+      "modalDescription": "Tell us what went wrong with this Copilot reply.",
+      "fieldMessage": "What happened?",
+      "fieldMessagePlaceholder": "Describe what’s wrong — a bad answer, a stuck tool, a crash…",
+      "includeDebug": "Include conversation details",
+      "includeDebugHint": "Shares the prompt, reply, reasoning, and a compact step timeline for this turn.",
+      "cancel": "Cancel",
+      "submit": "Send report",
+      "sent": "Thanks — your report was sent",
+      "failed": "Couldn’t send your report"
     }
   }
 }

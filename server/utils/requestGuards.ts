@@ -58,13 +58,14 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // recovery-code endpoints are guarded twice — this per-IP budget plus their own
   // per-ACCOUNT attempt limit, which is the one that matters against guessing.
   security: { limit: 30, windowMs: 60_000 },
-  // "Report this build" from widget chat — user-initiated and infrequent, same
-  // shape as the community report budget. The DB-side rate guard (0125, reused
-  // from 0043) backstops this per-account at 5/min, 30/hour.
+  // "Report this build" / "Report a problem" from widget chat and Copilot chat —
+  // user-initiated and infrequent, same shape as the community report budget.
+  // The DB-side rate guard (0125/0130, reused from 0043) backstops this
+  // per-account at 5/min, 30/hour.
   buildReport: { limit: 10, windowMs: 60_000 },
-  // "Went well" build feedback — one click, no free text, so cheaper to send than
-  // a report. A bit looser than buildReport's budget. The DB-side rate guard
-  // (0126, reused from 0043) backstops this per-account at 10/min, 60/hour.
+  // "Went well" feedback — one click, no free text, so cheaper to send than a
+  // report. A bit looser than buildReport's budget. The DB-side rate guard
+  // (0126/0130, reused from 0043) backstops this per-account at 10/min, 60/hour.
   buildLike: { limit: 20, windowMs: 60_000 },
   // ctx.data.scrape (Firecrawl) — carved out of the generic `connection` scope
   // on purpose: unlike a trading call (gated behind a human confirmation modal
@@ -109,8 +110,8 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A policy patch (a couple of booleans + up to 24 two-letter country codes), a
   // recovery code, or an event kind — all tiny.
   security: 8 * 1024,
-  // A build report's message is tiny, but the optional debug payload carries a
-  // whole version's prompt + generated code plus recent runtime logs — give it
+  // A build/Copilot report's message is tiny, but the optional debug payload
+  // carries a prompt + reply (+ generated code / event timeline) — give it
   // headroom similar to codegen's previousCode, without codegen's 3MB ceiling.
   buildReport: 512 * 1024,
   // A like body is just a few short ids — tiny like the auth scope.
@@ -178,6 +179,9 @@ export const FIELD_CAPS = {
   reportThinking: 20_000, // debug.thinking — persisted reasoning summary
   reportLogs: 200, // debug.logs — recent runtime log lines
   reportLogMessage: 2_000, // one log line's message
+  // Copilot "Report a problem" debug.events — compact timeline of tool/search
+  // steps (not the full JSON of every tool I/O).
+  reportEvents: 20_000,
   // Link planner (/api/links/plan). The inventory is account-wide, so it is bounded
   // by item count rather than by bytes alone; the client already caps the widget
   // shortlist (useLinkInventory.describeWidgets) well below these numbers.
@@ -204,6 +208,11 @@ export function guardScope(path: string): GuardScope | null {
   // specific generate prefix first, like title-before-widgets above.
   if (p.startsWith('/api/bots/generate')) return 'codegen'
   if (p.startsWith('/api/bots/')) return 'bot'
+  // Copilot turn feedback spends no AI tokens — carve like/report out of the
+  // generic /api/copilot/ codegen scope (which inherits the platform-mode
+  // off-switch) before that catch-all below, same as widgets report/like.
+  if (p.startsWith('/api/copilot/report')) return 'buildReport'
+  if (p.startsWith('/api/copilot/like')) return 'buildLike'
   // The Copilot stream spends the operator key (platform mode), so it shares the
   // codegen scope — inheriting the platform-mode off-switch, per-IP budget and body
   // cap. Its loop runs client-side; each round is one operator-keyed Anthropic turn.
@@ -464,6 +473,38 @@ export function validateWidgetLikeBody(body: unknown): Violation | null {
     capString('messageId', b.messageId, 128),
     capString('turnId', b.turnId, 128),
     capString('versionId', b.versionId, 128)
+  ]
+  return checks.find((c): c is Violation => c !== null) ?? null
+}
+
+/** Validate a POST /api/copilot/report body ("Report a problem" from Copilot
+ *  chat). Required-ness of conversationId/messageId/message is enforced by the
+ *  route; this only bounds the size of every field, including the optional
+ *  debug payload (preceding prompt, reply text/reasoning, compact event
+ *  timeline). */
+export function validateCopilotReportBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const debug = asRecord(b.debug)
+  const checks: (Violation | null)[] = [
+    capString('conversationId', b.conversationId, 128),
+    capString('messageId', b.messageId, 128),
+    capString('message', b.message, FIELD_CAPS.reportMessage),
+    capString('debug.prompt', debug.prompt, FIELD_CAPS.prompt),
+    capString('debug.response', debug.response, FIELD_CAPS.reportResponse),
+    capString('debug.thinking', debug.thinking, FIELD_CAPS.reportThinking),
+    capString('debug.events', debug.events, FIELD_CAPS.reportEvents)
+  ]
+  return checks.find((c): c is Violation => c !== null) ?? null
+}
+
+/** Validate a POST /api/copilot/like body ("Went well" from Copilot chat). No
+ *  free text — just two short ids — so this only bounds their length;
+ *  required-ness of conversationId/messageId is enforced by the route. */
+export function validateCopilotLikeBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const checks: (Violation | null)[] = [
+    capString('conversationId', b.conversationId, 128),
+    capString('messageId', b.messageId, 128)
   ]
   return checks.find((c): c is Violation => c !== null) ?? null
 }

@@ -122,6 +122,24 @@
         "save": "Guardar habilidad",
         "cancel": "Cancelar"
       }
+    },
+    "like": {
+      "button": "Quedó bien",
+      "sentButton": "¡Gracias!",
+      "failed": "No se pudo enviar tu opinión"
+    },
+    "report": {
+      "button": "Reportar un problema",
+      "modalTitle": "Reportar un problema",
+      "modalDescription": "Cuéntanos qué falló en esta respuesta del Copilot.",
+      "fieldMessage": "¿Qué ha pasado?",
+      "fieldMessagePlaceholder": "Describe el problema: una mala respuesta, una herramienta atascada, un error…",
+      "includeDebug": "Incluir detalles de la conversación",
+      "includeDebugHint": "Comparte el prompt, la respuesta, el razonamiento y un resumen compacto de los pasos de este turno.",
+      "cancel": "Cancelar",
+      "submit": "Enviar reporte",
+      "sent": "Gracias — tu reporte se envió",
+      "failed": "No se pudo enviar tu reporte"
     }
   }
 }
