@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, effectScope, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import type { WidgetLogEntry } from '~/widgets/db'
+import { claimAutoRepair } from '~/widgets/autoRepair'
+import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -101,7 +104,35 @@ watch(
 
 // Console output / runtime errors streamed up from WidgetRuntime, buffered + each
 // version's history persisted to IndexedDB.
-const { logs, onLog, clearLogs, flushLogs, hydrateFor } = useWidgetLogs()
+const { logs, activeVersionId, onLog, clearLogs, flushLogs, hydrateFor } = useWidgetLogs()
+
+// RUNTIME AUTO-REPAIR. A crash in the version an AI build JUST produced fires one
+// automatic chat repair turn — the runtime host is the only place that can do
+// this, because a successful build flips the box to this view and unmounts the
+// prompt panel (and its chat instance) right before the crash would surface.
+// claimAutoRepair() is the whole entitlement: once per version, 45s window,
+// versions built by an auto turn ineligible (no chains). The chat machinery is
+// heavy, so it is built lazily inside a detached scope only when a claim
+// succeeds, under runWithContext (a bridge log event has no Nuxt context of its
+// own), and torn down when the turn settles.
+const nuxtApp = useNuxtApp()
+function handleLog(entry: WidgetLogEntry): void {
+  onLog(entry)
+  if (entry.level !== 'error') return
+  const versionId = activeVersionId.value
+  const message = entry.message?.trim()
+  if (!versionId || !message) return
+  if (!claimAutoRepair(props.widget.id, versionId)) return
+  void nuxtApp.runWithContext(async () => {
+    const scope = effectScope(true)
+    try {
+      const chat = scope.run(() => useWidgetChat(() => props.widget.id))
+      await chat?.autoRepair(message)
+    } finally {
+      scope.stop()
+    }
+  }).catch((err) => console.warn('[nexow] widget auto-repair turn failed', err))
+}
 
 async function loadCode() {
   // Persist the outgoing version's buffered logs before switching away.
@@ -438,7 +469,7 @@ watch(
       @contextmenu="emit('contextmenu', $event)"
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"
-      @log="onLog"
+      @log="handleLog"
     />
     <!-- Off-screen workspace: keep the box/layout but don't mount the live iframe.
          Only briefly visible during the workspace slide before it activates. -->

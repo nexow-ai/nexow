@@ -9,6 +9,7 @@ import {
   simpleWebEmbedRequest
 } from '~/codegen/widgetPrompt'
 import { widgetTheme } from '~/widgets/theme'
+import { ALLOWED_MAP_STYLES } from '~/../server/utils/mapTileAccess'
 
 const SEP = '\n\n---\n\n'
 
@@ -72,6 +73,22 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('L.Icon.Default.mergeOptions')
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.attribution')
     expect(WIDGET_CONTRACT_PROMPT).toContain('leaflet-draw')
+  })
+
+  it('spells out every allowed ctx.map style id — the server-side allow-list is otherwise undiscoverable to the model', () => {
+    // Regression guard: nothing else ever surfaced ALLOWED_MAP_STYLES to the model,
+    // so "earth view"/"satellite" requests had no way to discover 'satellite' exists
+    // — the model could only guess, and a wrong guess 400s every tile silently.
+    for (const style of ALLOWED_MAP_STYLES) {
+      expect(WIDGET_CONTRACT_PROMPT).toContain(`'${style}'`)
+    }
+    expect(WIDGET_CONTRACT_PROMPT).toContain('every other id 400s server-side')
+  })
+
+  it('steers "earth view"/"globe" phrasing at the satellite style, not an unsupported 3D globe', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('there is no 3D/rotating-globe rendering path')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('"earth view"')
+    expect(WIDGET_CONTRACT_PROMPT).toContain("style: 'satellite'")
   })
 
   it('documents that map tiles are theme-aware and how to repaint an already-mounted map', () => {

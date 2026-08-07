@@ -20,6 +20,7 @@ import type { ActivityPhase } from '~/codegen/activity'
 // WidgetRecord and ride the cloud snapshot); re-export so existing importers of
 // '~/composables/codegen/useWidgetGeneration' keep working unchanged.
 import type { WidgetChatMessage, WidgetChatAction } from '~/widgets/db'
+import { clearAutoRepair } from '~/widgets/autoRepair'
 
 export type { WidgetChatMessage, WidgetChatAction }
 
@@ -129,6 +130,8 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
 export function clearWidgetGeneration(widgetId: string): void {
   // Cancel any in-flight generation so a removed widget's request stops streaming.
   abortWidgetGeneration(widgetId)
+  // Drop the auto-repair bookkeeping too — a removed widget must never fire one.
+  clearAutoRepair(widgetId)
   const g = useWidgetGeneration(widgetId)
   g.generating.value = false
   g.streamedCode.value = ''

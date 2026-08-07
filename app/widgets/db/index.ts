@@ -271,6 +271,12 @@ export interface WidgetChatMessage {
    * they had just read away from them. A stopped turn is kept, marked, and retryable.
    */
   stopped?: boolean
+  /** This user turn was sent BY THE APP, not typed — today that means the runtime
+   *  auto-repair (the widget crashed right after a build and one automatic fix
+   *  turn fired, see app/widgets/autoRepair.ts). The UI renders it as a system
+   *  chip so the transcript stays honest about who said what, and versions built
+   *  by such a turn are not themselves eligible for another auto-repair. */
+  auto?: boolean
   /** Tokens spent on this assistant turn — absent on errors and on turns that
    *  predate usage accounting. Build turns also carry usage on the version. */
   usage?: TokenUsage

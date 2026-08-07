@@ -247,6 +247,7 @@
     "chat": {
       "emptyTitle": "Describe tu widget",
       "emptyBody": "Gráficos, datos públicos en vivo, embeds, feeds sociales, SQL — describe lo que quieras. Uso tus conexiones cuando ayudan y pregunto si algo no está claro.",
+      "autoFix": "Arreglo automático",
       "placeholder": "Describe el widget que quieres…",
       "placeholders": {
         "weather": "Panel del tiempo en vivo para Tokio con previsión por horas",

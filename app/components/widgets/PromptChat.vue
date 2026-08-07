@@ -954,7 +954,21 @@ async function likeBuild(m: WidgetChatMessage) {
               :class="{ 'message-flash': flashMessageId === m.id }"
             >
               <WidgetsChatAuthorBadge v-if="multiAuthor && m.author" :author="m.author" align="end" />
+              <!-- An APP-SENT turn (runtime auto-repair): a muted system chip, not a
+                   user bubble — the transcript must not present it as typed input. -->
               <div
+                v-if="m.auto"
+                class="chat-bubble chat-bubble--user max-w-full rounded-xl rounded-br-sm border border-default bg-default/40 px-3 py-1.5 text-[11px] leading-relaxed text-muted"
+                @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
+              >
+                <p class="mb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+                  <UIcon name="i-lucide-wrench" class="size-3" />
+                  {{ t('widget.chat.autoFix') }}
+                </p>
+                <p class="whitespace-pre-wrap break-words">{{ m.content }}</p>
+              </div>
+              <div
+                v-else
                 class="chat-bubble chat-bubble--user whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary/15 px-3 py-1.5 text-[12.5px] leading-relaxed text-highlighted ring-1 ring-primary/20"
                 @contextmenu.prevent.stop="onMessageContextMenu($event, m.id)"
               >

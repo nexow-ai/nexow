@@ -247,6 +247,7 @@
     "chat": {
       "emptyTitle": "Describe your widget",
       "emptyBody": "Charts, live public data, embeds, social feeds, SQL — describe anything. I use your connections when helpful and ask if something is unclear.",
+      "autoFix": "Automatic fix",
       "placeholder": "Describe the widget you want…",
       "placeholders": {
         "weather": "Live weather dashboard for Tokyo with hourly forecast",
