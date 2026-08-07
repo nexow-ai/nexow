@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.8.4](https://github.com/nexow-ai/nexow/compare/v0.8.3...v0.8.4) (2026-08-07)
+
+
+### Bug Fixes
+
+* **onboarding:** streamline tour flow on mobile ([48fdc90](https://github.com/nexow-ai/nexow/commit/48fdc9088f5f338a2595f4015659d2de23db8284))
+
+
+### Features
+
+* **widgets:** harden shared preview publishing ([f5d316a](https://github.com/nexow-ai/nexow/commit/f5d316a93aa41d6c822645866ebcf13c6555b4ea))
+* **widgets:** support spreadsheet attachments ([1066649](https://github.com/nexow-ai/nexow/commit/10666492f5d1f76908c15ced9f70106852b0f30e))
+
 ## [0.8.3](https://github.com/nexow-ai/nexow/compare/v0.8.2...v0.8.3) (2026-08-07)
 
 
