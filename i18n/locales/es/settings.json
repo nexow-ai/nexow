@@ -171,6 +171,12 @@
         "hint": "Consejos ocasionales mientras trabajas. Cada uno tiene un botón Entendido, o puedes desactivarlos desde el propio consejo.",
         "reactivate": "Los consejos están desactivados. Actívalos de nuevo para ver ayudas útiles."
       },
+      "urlSync": {
+        "title": "Barra de direcciones",
+        "enabled": "Mostrar mi ubicación en la URL",
+        "hint": "La barra de direcciones refleja dónde estás (?w=…&screen=…, paneles abiertos), lista para copiar y compartir en cualquier momento.",
+        "hintOff": "La barra de direcciones se mantiene limpia. Los enlaces compartidos que abras siguen funcionando — sus parámetros simplemente se eliminan después."
+      },
       "install": {
         "title": "Instalar aplicación",
         "hint": "Instala Nexow en tu dispositivo para acceder rápido desde la pantalla de inicio o la barra de tareas.",

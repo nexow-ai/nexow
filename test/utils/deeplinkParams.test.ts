@@ -25,6 +25,7 @@ import {
   sameQuery,
   screenLink,
   slugify,
+  stripDeepLink,
   surfaceLink,
   writeDeepLink
 } from '~/deeplink/params'
@@ -268,6 +269,36 @@ describe('building links to share', () => {
     const state = readDeepLink(query)
     expect(state.workspace).toBe('Crypto Desk')
     expect(state.screen).toBe('Oanda')
+  })
+})
+
+// What the writer pushes when URL sync is turned off in Settings: every owned key
+// gone, everything foreign untouched.
+describe('stripping a link', () => {
+  it('removes every key the module owns, including the legacy pair and intents', () => {
+    const next = stripDeepLink({
+      w: 'Forex',
+      screen: 'Oanda',
+      marketplace: 'widget',
+      q: 'binance',
+      market: 'abc-123',
+      widget: 'Chart',
+      panel: 'settings',
+      tab: 'general'
+    })
+    expect(Object.keys(next)).toHaveLength(0)
+  })
+
+  it('leaves parameters it does not own strictly alone', () => {
+    const next = stripDeepLink({ w: 'Forex', code: 'oauth-abc', utm_source: 'newsletter' })
+    expect(next.code).toBe('oauth-abc')
+    expect(next.utm_source).toBe('newsletter')
+    expect('w' in next).toBe(false)
+  })
+
+  it('does nothing to a query that is already clean', () => {
+    expect(sameQuery(stripDeepLink({ code: 'x' }), { code: 'x' })).toBe(true)
+    expect(sameQuery(stripDeepLink({}), {})).toBe(true)
   })
 })
 

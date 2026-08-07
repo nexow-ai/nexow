@@ -132,6 +132,9 @@ const exploreFocus = ref<string | null>(null)
 // The pre-bare-key form (/?panel=community&tab=…) is still read.
 const route = useRoute()
 const router = useRouter()
+// Settings → General "URL sync": `view`/`post` are written HERE (not by the
+// deep-link engine), so this writer honours the same switch the engine does.
+const { urlSync } = useUrlBehavior()
 // /?community=chat&room=<id> (also reached from the public /r/<id> page's
 // "Open"/"Join" buttons) opens straight into that room instead of Main.
 // Read-only here — ChatTab owns clearing/consuming the request.
@@ -217,18 +220,18 @@ watch(urlTab, (current) => {
 }, { immediate: true })
 
 watch(
-  () => [communityOpen.value, route.path, view.value, exploreFocus.value] as const,
-  ([open, path, currentView, focusedPost]) => {
+  () => [communityOpen.value, route.path, view.value, exploreFocus.value, urlSync.value] as const,
+  ([open, path, currentView, focusedPost, sync]) => {
     if (!import.meta.client) return
     if (path !== '/') {
       if (open) closeCommunity()
       return
     }
-    const feedTab = tab.value === 'discover'
+    const mirror = sync && open && tab.value === 'discover'
     // 'explore' is the default view → only non-default views hit the URL; the
     // Explore anchor only makes sense while the mosaic view is active.
-    const nextView = open && feedTab && currentView !== 'explore' ? currentView : undefined
-    const nextPost = open && feedTab && currentView === 'explore' && focusedPost ? focusedPost : undefined
+    const nextView = mirror && currentView !== 'explore' ? currentView : undefined
+    const nextPost = mirror && currentView === 'explore' && focusedPost ? focusedPost : undefined
     const query = { ...route.query }
     if ((query.view ?? undefined) === nextView && (query.post ?? undefined) === nextPost) return
     if (nextView) query.view = nextView

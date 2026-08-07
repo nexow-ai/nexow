@@ -14,6 +14,7 @@ const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, valida
 const { prefs, setMode: setColorMode } = useAppearance()
 const { panelSwitcher, panelOverlay, panelResizable, panelSameSize, switcherActive, switcherLocked, overlayActive, overlayLocked } = usePanelBehavior()
 const { resizeNeighbors } = useWidgetBehavior()
+const { urlSync } = useUrlBehavior()
 const { themesOpen } = useThemesPanel()
 const { restart: replayOnboarding } = useOnboarding()
 const { settingsOpen } = useSettings()
@@ -250,6 +251,20 @@ async function test() {
           </div>
           <USwitch v-model="panelSameSize" size="sm" class="mt-0.5 shrink-0" />
         </div>
+      </div>
+    </section>
+
+    <!-- Address bar: mirror the app's location as query params, or keep it clean -->
+    <section class="mb-3">
+      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.urlSync.title') }}</div>
+      <div class="flex items-start justify-between gap-2 px-1">
+        <div class="min-w-0">
+          <span class="text-xs text-muted">{{ t('settings.general.urlSync.enabled') }}</span>
+          <p class="text-xs text-dimmed">
+            {{ urlSync ? t('settings.general.urlSync.hint') : t('settings.general.urlSync.hintOff') }}
+          </p>
+        </div>
+        <USwitch v-model="urlSync" size="sm" class="mt-0.5 shrink-0" />
       </div>
     </section>
 
