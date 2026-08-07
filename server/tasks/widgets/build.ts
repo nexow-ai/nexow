@@ -19,7 +19,10 @@
 // append a version and rewrite the same widget head + chat docs — concurrently they
 // interleave two tool loops on one record), while different widgets run
 // CONCURRENTLY, so one slow build no longer starves the batch and a full batch's
-// wall clock is the slowest job, not the sum.
+// wall clock is the slowest job, not the sum. The same serialization is enforced
+// ACROSS invocations by the busy-widget scan below: a widget whose previous turn is
+// still running on a live lease anywhere (an overlapping sweep, the route's
+// attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { executeBuildJob, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
@@ -99,6 +102,29 @@ export default defineTask({
     const rows = data ?? []
     summary.due = rows.length
 
+    // Same-widget serialization must hold ACROSS invocations too, not just within
+    // this batch's groups: a widget can already have a run in flight on a LIVE lease
+    // — a previous sweep's still-going build (sweeps overlap by design: a ~2-minute
+    // build straddles the next minute's fire), the generate route's own attached
+    // run, or a BYOK build in the user's browser. Claiming a second turn of that
+    // widget now would launch the exact two-loops-on-one-record interleaving the
+    // group serialization below exists to prevent. Snapshot the busy widgets and
+    // defer their due jobs to a later sweep (their claims stay unburned). Note this
+    // scan deliberately does NOT filter byok — the browser's build is just as live.
+    // Best-effort: on a scan error, proceed unguarded (the pre-parallelism odds)
+    // rather than stalling every rescue on a transient read failure.
+    let busyWidgets = new Set<string>()
+    if (rows.length) {
+      const { data: running, error: runningError } = await supabase
+        .from('widget_build_jobs')
+        .select('widget_id')
+        .eq('status', 'running')
+        .gte('lease_until', nowIso)
+        .is('cancelled_at', null)
+      if (runningError) console.warn('[widgets:build] busy-widget scan failed', runningError.message)
+      else busyWidgets = new Set((running ?? []).map((r) => r.widget_id))
+    }
+
     // ── Claim phase: sequential, oldest first ─────────────────────────────────
     const startedAt = Date.now()
     const claimedJobs: typeof rows = []
@@ -108,6 +134,12 @@ export default defineTask({
       // build the model was never called for. Leftovers stay due and the next minute picks
       // them up.
       if (Date.now() - startedAt > SWEEP_BUDGET_MS) {
+        summary.deferred = (summary.deferred ?? 0) + 1
+        continue
+      }
+      // Another run of this widget is live somewhere (see the busy scan above) —
+      // leave this turn due; it replays once that run's job settles or its lease dies.
+      if (busyWidgets.has(row.widget_id)) {
         summary.deferred = (summary.deferred ?? 0) + 1
         continue
       }

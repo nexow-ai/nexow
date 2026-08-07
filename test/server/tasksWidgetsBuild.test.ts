@@ -27,7 +27,10 @@
 //     wall budget is deferred UNCLAIMED, and a job past the cap is failed without a re-run;
 //   * the batch runs CONCURRENTLY across widgets (one slow build must not starve the rest) —
 //     but two rescued turns of the SAME widget never overlap: both append a version and
-//     rewrite the same widget head + chat docs, so they replay sequentially in age order;
+//     rewrite the same widget head + chat docs, so they replay sequentially in age order,
+//     and the same rule holds ACROSS invocations — a widget whose previous run is still
+//     live anywhere (an overlapping sweep, the route's attached run, a BYOK browser build)
+//     has its due turns deferred unclaimed, never launched alongside;
 //   * BYOK markers, cancelled turns and settled rows are never claimed at all;
 //   * an empty queue, and a broken due-scan, are both no-ops.
 //
@@ -128,6 +131,11 @@ vi.mock('~~/server/utils/supabaseService', () => {
     in(col: string, values: unknown[]) { this.filters.push((r) => values.includes(r[col])); return this }
     lt(col: string, value: unknown) {
       this.filters.push((r) => r[col] != null && String(r[col]) < String(value))
+      return this
+    }
+
+    gte(col: string, value: unknown) {
+      this.filters.push((r) => r[col] != null && String(r[col]) >= String(value))
       return this
     }
 
@@ -317,8 +325,11 @@ describe('widgets:build — claiming due work', () => {
   })
 
   it('rescues a running job past its lease, and leaves a live one alone', async () => {
-    seedJob({ id: 'alive', status: 'running', attempts: 1, lease_until: at(60_000) })
-    seedJob({ id: 'abandoned', status: 'running', attempts: 1, lease_until: at(-60_000) })
+    // Distinct widgets on purpose: on ONE widget the live run would also defer the
+    // abandoned one via the busy-widget guard (covered in the concurrency suite);
+    // this test isolates the lease semantics alone.
+    seedJob({ id: 'alive', status: 'running', attempts: 1, lease_until: at(60_000), widget_id: 'w-alive' })
+    seedJob({ id: 'abandoned', status: 'running', attempts: 1, lease_until: at(-60_000), widget_id: 'w-abandoned' })
 
     const res = await sweep.run()
 
@@ -633,6 +644,39 @@ describe('widgets:build — batch concurrency', () => {
     // s2 starts only after s1 finished, in the order the turns were sent.
     expect(finished.indexOf('s1')).toBeLessThan(finished.indexOf('s2'))
     expect(ranIds().filter((id) => id.startsWith('s'))).toEqual(['s1', 's2'])
+  })
+
+  it('defers a due turn while ANOTHER run of the same widget is live — across invocations', async () => {
+    // Sweeps overlap by design: a ~2-minute build straddles the next minute's cron
+    // fire. The previous invocation's build (or the route's own attached run) holds
+    // a LIVE lease on this widget, so its next turn must wait — claiming it now
+    // launches the exact two-loops-on-one-record interleaving the in-batch group
+    // serialization prevents. The claim stays unburned: it replays once the live
+    // run's job settles or its lease dies.
+    seedJob({ id: 'inflight', status: 'running', attempts: 1, lease_until: at(60_000), created_at: at(-5000) })
+    const nextTurn = seedJob({ id: 'next-turn', turn_id: 'turn-next', created_at: at(-2000) })
+    seedJob({ id: 'free', widget_id: 'w-free', created_at: at(-1000) })
+
+    const res = await sweep.run()
+
+    expect(ranIds()).toEqual(['free'])
+    expect(res.result).toMatchObject({ due: 2, ok: 1, deferred: 1, failed: 0, requeued: 0 })
+    expect(nextTurn).toMatchObject({ status: 'queued', attempts: 0, lease_until: null })
+  })
+
+  it('a live BYOK build blocks a rescued turn of its widget just like a platform one', async () => {
+    // The due scan filters byok (the server cannot RUN a browser-keyed turn), which
+    // makes it tempting to filter the busy scan symmetrically — but the browser's
+    // build is just as live: it is appending versions to this widget RIGHT NOW, and
+    // a rescued platform turn launched beside it interleaves all the same.
+    seedJob({ id: 'byok-live', byok: true, status: 'running', lease_until: at(60_000), created_at: at(-5000) })
+    const rescue = seedJob({ id: 'rescue', turn_id: 'turn-rescue', created_at: at(-2000) })
+
+    const res = await sweep.run()
+
+    expect(executeBuildJob).not.toHaveBeenCalled()
+    expect(res.result).toMatchObject({ due: 1, ok: 0, deferred: 1 })
+    expect(rescue).toMatchObject({ status: 'queued', attempts: 0, lease_until: null })
   })
 
   it('a same-widget group keeps draining after its first job fails', async () => {
