@@ -7,9 +7,9 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LibraryWelcomePanel from '~/components/library/LibraryWelcomePanel.vue'
 
 const BASE = {
-  icon: 'i-lucide-link',
-  titleKey: 'library.welcome.links.title',
-  bodyKey: 'library.welcome.links.body'
+  icon: 'i-lucide-group',
+  titleKey: 'library.welcome.groups.title',
+  bodyKey: 'library.welcome.groups.body'
 }
 
 const mount = (props: Record<string, unknown> = {}) =>
@@ -19,15 +19,15 @@ describe('LibraryWelcomePanel', () => {
   it('translates the title and body keys it is given', async () => {
     const wrapper = await mount()
 
-    expect(wrapper.text()).toContain('Widget links')
-    expect(wrapper.text()).toContain('A link pipes data between two widgets')
+    expect(wrapper.text()).toContain('Widget groups')
+    expect(wrapper.text()).toContain('A group bundles several widgets into one container')
     expect(wrapper.text()).not.toContain('library.welcome')
   })
 
   it('shows the icon the tab picked', async () => {
-    const wrapper = await mount({ icon: 'i-lucide-group' })
+    const wrapper = await mount({ icon: 'i-lucide-layers' })
 
-    expect(wrapper.find('[name="i-lucide-group"]').exists()).toBe(true)
+    expect(wrapper.find('[name="i-lucide-layers"]').exists()).toBe(true)
   })
 
   // Some tabs (saved groups) have no action to offer — the panel is informational
@@ -39,7 +39,7 @@ describe('LibraryWelcomePanel', () => {
   })
 
   it('translates the action label and reports the click', async () => {
-    const wrapper = await mount({ actionLabelKey: 'library.welcome.links.action' })
+    const wrapper = await mount({ actionLabelKey: 'library.welcome.groups.action' })
     const button = wrapper.findComponent({ name: 'UButton' })
 
     expect(button.props('label')).toBe('Add widget')
@@ -48,14 +48,14 @@ describe('LibraryWelcomePanel', () => {
   })
 
   it('defaults the action icon to a plus', async () => {
-    const wrapper = await mount({ actionLabelKey: 'library.welcome.links.action' })
+    const wrapper = await mount({ actionLabelKey: 'library.welcome.groups.action' })
 
     expect(wrapper.findComponent({ name: 'UButton' }).props('icon')).toBe('i-lucide-plus')
   })
 
   it('takes an action icon when the tab supplies one', async () => {
     const wrapper = await mount({
-      actionLabelKey: 'library.welcome.links.action',
+      actionLabelKey: 'library.welcome.groups.action',
       actionIcon: 'i-lucide-sparkles'
     })
 
@@ -63,14 +63,14 @@ describe('LibraryWelcomePanel', () => {
   })
 
   it('appends the hint when there is one', async () => {
-    const wrapper = await mount({ hintKey: 'library.welcome.links.hint' })
+    const wrapper = await mount({ hintKey: 'library.welcome.groups.hint' })
 
-    expect(wrapper.text()).toContain('Right-click a widget')
+    expect(wrapper.text()).toContain('Shift-click widgets')
   })
 
   it('omits the hint paragraph when there is none', async () => {
     const wrapper = await mount()
 
-    expect(wrapper.text()).not.toContain('Right-click a widget')
+    expect(wrapper.text()).not.toContain('Shift-click widgets')
   })
 })

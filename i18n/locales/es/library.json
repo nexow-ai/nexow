@@ -5,7 +5,6 @@
     "tabOnCanvas": "En el lienzo",
     "tabLibrary": "Biblioteca",
     "tabGroups": "Grupos",
-    "tabLinks": "Enlaces",
     "welcome": {
       "onCanvas": {
         "title": "Widgets en tu lienzo",
@@ -24,12 +23,6 @@
         "body": "Un grupo reúne varios widgets en un contenedor — pestañas, mosaico o un diseño fijo que mueves como una unidad.",
         "action": "Añadir widget",
         "hint": "Mayús+clic en los widgets y elige Agrupar selección, o clic derecho en un widget → Agrupar con…"
-      },
-      "links": {
-        "title": "Enlaces entre widgets",
-        "body": "Un enlace canaliza datos entre dos widgets para que uno reaccione al otro — como alimentar un gráfico desde una tabla.",
-        "action": "Añadir widget",
-        "hint": "Clic derecho en un widget → Enlazar con…, o arrastra desde su puerto inferior hasta otro widget."
       },
       "savedGroups": {
         "title": "Grupos guardados",
@@ -92,11 +85,6 @@
     "groupWidgetsLayout": "{count} widget · {layout} | {count} widgets · {layout}",
     "deleteSavedGroup": "Eliminar grupo guardado",
     "addGroupToCanvas": "Añadir grupo al lienzo",
-    "linksCount": "Enlaces · {count}",
-    "noLinks": "Aún no hay enlaces. Haz clic derecho en un widget → «Enlazar con…», o arrastra desde el puerto inferior de un widget hasta otro.",
-    "disableLink": "Desactivar enlace",
-    "enableLink": "Activar enlace",
-    "deleteLink": "Eliminar enlace",
     "deleteSavedWidgetTitle": "¿Eliminar widget guardado?",
     "deleteSavedWidgetDesc": "Esto eliminará «{title}» de tu biblioteca de forma permanente. No se puede deshacer.",
     "deleteSavedGroupTitle": "¿Eliminar grupo guardado?",

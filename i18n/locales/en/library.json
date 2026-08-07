@@ -5,7 +5,6 @@
     "tabOnCanvas": "On canvas",
     "tabLibrary": "Library",
     "tabGroups": "Groups",
-    "tabLinks": "Links",
     "welcome": {
       "onCanvas": {
         "title": "Widgets on your canvas",
@@ -24,12 +23,6 @@
         "body": "A group bundles several widgets into one container — tabs, mosaic, or a frozen layout you move as a unit.",
         "action": "Add widget",
         "hint": "Shift-click widgets and choose Group selected, or right-click a widget → Group with…"
-      },
-      "links": {
-        "title": "Widget links",
-        "body": "A link pipes data between two widgets so one can react to the other — like feeding a chart from a table.",
-        "action": "Add widget",
-        "hint": "Right-click a widget → Link to…, or drag from its bottom port onto another widget."
       },
       "savedGroups": {
         "title": "Saved groups",
@@ -92,11 +85,6 @@
     "groupWidgetsLayout": "{count} widget · {layout} | {count} widgets · {layout}",
     "deleteSavedGroup": "Delete saved group",
     "addGroupToCanvas": "Add group to canvas",
-    "linksCount": "Links · {count}",
-    "noLinks": "No links yet. Right-click a widget → “Link to…”, or drag from a widget's bottom port onto another.",
-    "disableLink": "Disable link",
-    "enableLink": "Enable link",
-    "deleteLink": "Delete link",
     "deleteSavedWidgetTitle": "Delete saved widget?",
     "deleteSavedWidgetDesc": "This permanently removes “{title}” from your library. This can't be undone.",
     "deleteSavedGroupTitle": "Delete saved group?",
