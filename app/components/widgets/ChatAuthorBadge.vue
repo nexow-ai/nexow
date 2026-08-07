@@ -36,25 +36,26 @@ const initial = computed(() => (name.value ? name.value.slice(0, 1).toUpperCase(
 </script>
 
 <template>
-  <component
-    :is="href ? 'a' : 'span'"
-    v-bind="href ? { href, target: '_blank', rel: 'noopener' } : {}"
-    class="flex items-center gap-1 text-[10.5px] leading-none text-dimmed"
-    :class="align === 'end' ? 'flex-row-reverse self-end' : 'self-start'"
-    :title="label"
-  >
-    <img
-      v-if="author.avatarUrl"
-      :src="author.avatarUrl"
-      alt=""
-      loading="lazy"
-      class="size-4 shrink-0 rounded-full object-cover ring-1 ring-default"
+  <UTooltip :text="label">
+    <component
+      :is="href ? 'a' : 'span'"
+      v-bind="href ? { href, target: '_blank', rel: 'noopener' } : {}"
+      class="flex items-center gap-1 text-[10.5px] leading-none text-dimmed"
+      :class="align === 'end' ? 'flex-row-reverse self-end' : 'self-start'"
     >
-    <span
-      v-else
-      class="flex size-4 shrink-0 items-center justify-center rounded-full bg-elevated text-[8px] font-semibold text-muted ring-1 ring-default"
-      aria-hidden="true"
-    >{{ initial }}</span>
-    <span class="max-w-32 truncate" :class="href ? 'hover:text-highlighted hover:underline' : ''">{{ label }}</span>
-  </component>
+      <img
+        v-if="author.avatarUrl"
+        :src="author.avatarUrl"
+        alt=""
+        loading="lazy"
+        class="size-4 shrink-0 rounded-full object-cover ring-1 ring-default"
+      >
+      <span
+        v-else
+        class="flex size-4 shrink-0 items-center justify-center rounded-full bg-elevated text-[8px] font-semibold text-muted ring-1 ring-default"
+        aria-hidden="true"
+      >{{ initial }}</span>
+      <span class="max-w-32 truncate" :class="href ? 'hover:text-highlighted hover:underline' : ''">{{ label }}</span>
+    </component>
+  </UTooltip>
 </template>

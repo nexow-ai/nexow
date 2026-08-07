@@ -322,12 +322,12 @@ const removeLabel = computed(() => {
                   <span class="truncate text-xs font-semibold text-highlighted">
                     {{ accountTitle(a) }}
                   </span>
-                  <UIcon
-                    v-if="isActive(a.userId)"
-                    name="i-lucide-badge-check"
-                    class="size-3.5 shrink-0 text-primary"
-                    :title="t('account.switcher.active')"
-                  />
+                  <UTooltip v-if="isActive(a.userId)" :text="t('account.switcher.active')">
+                    <UIcon
+                      name="i-lucide-badge-check"
+                      class="size-3.5 shrink-0 text-primary"
+                    />
+                  </UTooltip>
                 </span>
                 <span
                   v-if="accountSubtitle(a)"

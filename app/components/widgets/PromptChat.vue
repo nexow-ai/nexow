@@ -960,10 +960,12 @@ async function likeBuild(m: WidgetChatMessage) {
               <!-- Files this turn was sent with. Metadata only — the bytes are never
                    stored on the widget record (see WidgetChatAttachment). -->
               <div v-if="m.attachments?.length" class="chat-bubble chat-bubble--user flex flex-wrap justify-end gap-1">
-                <span v-for="a in m.attachments" :key="a.id" class="context-chip" :title="a.name">
-                  <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
-                  <span class="max-w-32 truncate">{{ a.name }}</span>
-                </span>
+                <UTooltip v-for="a in m.attachments" :key="a.id" :text="a.name">
+                  <span class="context-chip">
+                    <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+                    <span class="max-w-32 truncate">{{ a.name }}</span>
+                  </span>
+                </UTooltip>
               </div>
             </div>
 
@@ -1073,18 +1075,18 @@ async function likeBuild(m: WidgetChatMessage) {
                 </div>
 
                 <!-- Built-a-version button: renders that version + shows short id/time -->
-                <button
-                  v-if="m.builtVersion"
-                  type="button"
-                  class="version-chip mt-1.5"
-                  :title="$t('widget.chat.viewVersion')"
-                  @click="onShowVersion(m.versionId)"
-                >
-                  <UIcon name="i-lucide-check-circle" class="size-3" />
-                  <span>{{ $t('widget.chat.built') }}</span>
-                  <span v-if="m.versionId" class="version-chip-id">{{ shortId(m.versionId) }}</span>
-                  <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
-                </button>
+                <UTooltip v-if="m.builtVersion" :text="$t('widget.chat.viewVersion')">
+                  <button
+                    type="button"
+                    class="version-chip mt-1.5"
+                    @click="onShowVersion(m.versionId)"
+                  >
+                    <UIcon name="i-lucide-check-circle" class="size-3" />
+                    <span>{{ $t('widget.chat.built') }}</span>
+                    <span v-if="m.versionId" class="version-chip-id">{{ shortId(m.versionId) }}</span>
+                    <span v-if="m.builtAt" class="version-chip-time">{{ shortTime(m.builtAt) }}</span>
+                  </button>
+                </UTooltip>
 
                 <!-- What is actually wrong with the code this turn produced. These findings were
                      computed and then discarded: the bubble turned red and said nothing, so a
@@ -1222,61 +1224,63 @@ async function likeBuild(m: WidgetChatMessage) {
               <!-- What this turn carries: pinned connections + staged files. Stays put
                    while the input folds away mid-build. -->
               <div v-if="hasContext" class="flex flex-wrap items-center gap-1">
-                <span
+                <UTooltip
                   v-for="v in pinnedVenues"
                   :key="v.id"
-                  class="context-chip"
-                  :title="$t('widget.chat.connections.pinnedHint', { name: v.name })"
+                  :text="$t('widget.chat.connections.pinnedHint', { name: v.name })"
                 >
-                  <span
-                    class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
-                    :class="v.logoUrl ? (v.logoFit === 'contain' ? 'bg-white' : 'bg-default') : 'bg-elevated'"
-                  >
-                    <img
-                      v-if="v.logoUrl"
-                      :src="v.logoUrl"
-                      :alt="v.name"
-                      class="size-full"
-                      :class="v.logoFit === 'cover' ? 'object-cover' : 'object-contain'"
+                  <span class="context-chip">
+                    <span
+                      class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
+                      :class="v.logoUrl ? (v.logoFit === 'contain' ? 'bg-white' : 'bg-default') : 'bg-elevated'"
                     >
-                    <span v-else class="text-[8px] font-semibold text-muted">{{ v.name.charAt(0) }}</span>
+                      <img
+                        v-if="v.logoUrl"
+                        :src="v.logoUrl"
+                        :alt="v.name"
+                        class="size-full"
+                        :class="v.logoFit === 'cover' ? 'object-cover' : 'object-contain'"
+                      >
+                      <span v-else class="text-[8px] font-semibold text-muted">{{ v.name.charAt(0) }}</span>
+                    </span>
+                    <span class="max-w-24 truncate">{{ v.name }}</span>
+                    <button
+                      v-if="!busy"
+                      type="button"
+                      class="context-chip-x"
+                      :aria-label="$t('widget.chat.connections.remove', { name: v.name })"
+                      @click="toggleVenue(v.id)"
+                    >
+                      <UIcon name="i-lucide-x" class="size-2.5" />
+                    </button>
                   </span>
-                  <span class="max-w-24 truncate">{{ v.name }}</span>
-                  <button
-                    v-if="!busy"
-                    type="button"
-                    class="context-chip-x"
-                    :aria-label="$t('widget.chat.connections.remove', { name: v.name })"
-                    @click="toggleVenue(v.id)"
-                  >
-                    <UIcon name="i-lucide-x" class="size-2.5" />
-                  </button>
-                </span>
+                </UTooltip>
 
-                <span
+                <UTooltip
                   v-for="a in staged"
                   :key="a.id"
-                  class="context-chip"
-                  :title="a.name"
+                  :text="a.name"
                 >
-                  <img
-                    v-if="a.kind === 'image' && a.url"
-                    :src="a.url"
-                    :alt="a.name"
-                    class="size-3.5 shrink-0 rounded-[3px] object-cover"
-                  >
-                  <UIcon v-else :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
-                  <span class="max-w-24 truncate">{{ a.name }}</span>
-                  <button
-                    v-if="!busy"
-                    type="button"
-                    class="context-chip-x"
-                    :aria-label="$t('widget.chat.attach.remove', { name: a.name })"
-                    @click="attachments.remove(a.id)"
-                  >
-                    <UIcon name="i-lucide-x" class="size-2.5" />
-                  </button>
-                </span>
+                  <span class="context-chip">
+                    <img
+                      v-if="a.kind === 'image' && a.url"
+                      :src="a.url"
+                      :alt="a.name"
+                      class="size-3.5 shrink-0 rounded-[3px] object-cover"
+                    >
+                    <UIcon v-else :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+                    <span class="max-w-24 truncate">{{ a.name }}</span>
+                    <button
+                      v-if="!busy"
+                      type="button"
+                      class="context-chip-x"
+                      :aria-label="$t('widget.chat.attach.remove', { name: a.name })"
+                      @click="attachments.remove(a.id)"
+                    >
+                      <UIcon name="i-lucide-x" class="size-2.5" />
+                    </button>
+                  </span>
+                </UTooltip>
               </div>
 
               <div class="flex items-center justify-between gap-2">
@@ -1284,16 +1288,17 @@ async function likeBuild(m: WidgetChatMessage) {
                      carries and the way to stop it. -->
                 <div v-if="!busy" class="composer-toggles flex flex-wrap items-center gap-1">
                   <UPopover v-model:open="plusOpen" :content="{ side: 'top', align: 'start', sideOffset: 6 }" :ui="{ content: 'w-72 p-1.5' }">
-                    <button
-                      type="button"
-                      class="composer-plus"
-                      :class="{ 'composer-toggle-on': plusOpen }"
-                      :disabled="disabled"
-                      :aria-label="$t('widget.chat.attach.add')"
-                      :title="$t('widget.chat.attach.add')"
-                    >
-                      <UIcon name="i-lucide-plus" class="size-3.5" />
-                    </button>
+                    <UTooltip :text="$t('widget.chat.attach.add')">
+                      <button
+                        type="button"
+                        class="composer-plus"
+                        :class="{ 'composer-toggle-on': plusOpen }"
+                        :disabled="disabled"
+                        :aria-label="$t('widget.chat.attach.add')"
+                      >
+                        <UIcon name="i-lucide-plus" class="size-3.5" />
+                      </button>
+                    </UTooltip>
 
                     <template #content>
                       <!-- Step 1: what to add. -->
@@ -1338,20 +1343,23 @@ async function likeBuild(m: WidgetChatMessage) {
                     </template>
                   </UPopover>
 
-                  <button
+                  <UTooltip
                     v-for="b in toggleButtons"
                     :key="b.key"
-                    type="button"
-                    class="composer-toggle"
-                    :class="{ 'composer-toggle-on': b.on }"
-                    :aria-pressed="b.on"
-                    :aria-label="b.label"
-                    :title="`${b.label} — ${b.hint}`"
-                    @click="b.onClick()"
+                    :text="`${b.label} — ${b.hint}`"
                   >
-                    <UIcon :name="b.icon" class="size-3.5" />
-                    <span class="composer-toggle-label">{{ b.label }}</span>
-                  </button>
+                    <button
+                      type="button"
+                      class="composer-toggle"
+                      :class="{ 'composer-toggle-on': b.on }"
+                      :aria-pressed="b.on"
+                      :aria-label="b.label"
+                      @click="b.onClick()"
+                    >
+                      <UIcon :name="b.icon" class="size-3.5" />
+                      <span class="composer-toggle-label">{{ b.label }}</span>
+                    </button>
+                  </UTooltip>
 
                   <!-- Dictation. Renders only where the browser has speech
                        recognition; describing a widget out loud beats typing it on a

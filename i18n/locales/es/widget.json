@@ -103,7 +103,11 @@
       "remoteBrowserHint": "Abre este sitio en un navegador real que se ejecuta en la nube.",
       "unlockRemoteBrowser": "Desbloquear navegador remoto",
       "addBrowserbaseKey": "Añadir clave de Browserbase",
-      "needsBrowserbase": "Añade una clave de Browserbase en Conexiones → Servicios para usar el navegador remoto."
+      "needsBrowserbase": "Añade una clave de Browserbase en Conexiones → Servicios para usar el navegador remoto.",
+      "desktopViewport": "Usar viewport de escritorio",
+      "widgetViewport": "Usar viewport del tamaño del widget",
+      "reloadRemote": "Recargar navegador remoto",
+      "openOriginal": "Abrir original"
     },
     "video": {
       "loading": "Cargando transmisión…",

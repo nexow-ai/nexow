@@ -11,15 +11,18 @@ const { t } = useI18n({ useScope: 'global' })
 
 <template>
   <div class="mt-1.5 flex flex-wrap gap-1">
-    <span
+    <UTooltip
       v-for="profile in profiles"
       :key="profile.id"
-      class="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 py-0.5 pl-0.5 pr-1.5 text-[11px] text-primary"
-      :title="t('community.compose.mentionConfirmed', { name: profile.username ?? '' })"
+      :text="t('community.compose.mentionConfirmed', { name: profile.username ?? '' })"
     >
-      <UAvatar :src="profile.avatar_url ?? undefined" :alt="profile.username ?? ''" size="3xs" />
-      <span class="font-semibold">@{{ profile.username }}</span>
-      <UIcon name="i-lucide-check" class="size-3" />
-    </span>
+      <span
+        class="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 py-0.5 pl-0.5 pr-1.5 text-[11px] text-primary"
+      >
+        <UAvatar :src="profile.avatar_url ?? undefined" :alt="profile.username ?? ''" size="3xs" />
+        <span class="font-semibold">@{{ profile.username }}</span>
+        <UIcon name="i-lucide-check" class="size-3" />
+      </span>
+    </UTooltip>
   </div>
 </template>

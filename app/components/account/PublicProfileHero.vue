@@ -322,7 +322,9 @@ const overflowMenu = computed(() => [[
           :class="dense ? 'text-base' : 'text-lg'"
         >
           <span class="truncate">{{ displayName }}</span>
-          <span v-if="countryEmoji" class="shrink-0 text-base leading-none" :title="countryTitle">{{ countryEmoji }}</span>
+          <UTooltip v-if="countryEmoji" :text="countryTitle">
+            <span class="shrink-0 text-base leading-none">{{ countryEmoji }}</span>
+          </UTooltip>
           <span
             v-if="profile.accent_color"
             class="size-2.5 shrink-0 rounded-full"

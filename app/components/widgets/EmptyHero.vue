@@ -428,15 +428,17 @@ const ctaGradient = {
 
       <div v-else class="empty-hero-library-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
         <div class="empty-hero-library-grid grid grid-cols-3 content-start gap-1">
-          <button
+          <UTooltip
             v-for="entry in libraryWidgets"
             :key="entry.id"
-            type="button"
-            :title="entry.title"
-            class="empty-hero-library-tile group relative aspect-square w-full min-w-0 overflow-hidden rounded-lg border border-default bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
-            :disabled="interactionsDisabled"
-            @click="onPickLibraryWidget(entry)"
+            :text="entry.title"
           >
+            <button
+              type="button"
+              class="empty-hero-library-tile group relative aspect-square w-full min-w-0 overflow-hidden rounded-lg border border-default bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+              :disabled="interactionsDisabled"
+              @click="onPickLibraryWidget(entry)"
+            >
             <img
               v-if="thumbnailFor(entry.id)"
               :src="thumbnailFor(entry.id)"
@@ -450,7 +452,8 @@ const ctaGradient = {
             <span class="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white">
               {{ entry.title }}
             </span>
-          </button>
+            </button>
+          </UTooltip>
         </div>
       </div>
     </div>

@@ -8,14 +8,16 @@
 // hls.js is mocked so ERROR events can be triggered deterministically — under
 // happy-dom (no MediaSource), the real library would just report unsupported.
 //
-// Mock set mirrors Runtime.test.ts (the closest existing MediaEmbed-adjacent
-// suite): useAuth/useAuthModal/useConnections are mocked; useConnectionsPanel and
-// useWebEmbedAccess are left REAL (repo convention — drive tier gating with
-// setPremiumTier). Video/camera embeds are deliberately NOT tier-gated, so none
-// of these tests depend on the premium tier either way.
-
+// Mock set mirrors ProfileSurface.test.ts's mockNuxtImport pattern, NOT
+// Runtime.test.ts's plain vi.mock — a plain vi.mock only intercepts the literal
+// import path MediaEmbed.vue's own <script setup> resolves to; the app's
+// client plugins (supabase-auth.client.ts, the AI-provider-prompt watcher…)
+// that mountSuspended also boots resolve the SAME composable through Nuxt's
+// auto-import binding, which only mockNuxtImport patches — a bare vi.mock left
+// those plugins holding the REAL composable and threw deep in Vue's watcher
+// during app init, breaking ref timing for every test after it.
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import MediaEmbed from '~/components/widgets/MediaEmbed.vue'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
@@ -23,17 +25,16 @@ import { setPremiumTier } from '~/billing/entitlements'
 
 const authMock = vi.hoisted(() => ({
   isAuthenticated: { value: true },
+  userId: { value: 'u1' as string | null },
+  profile: { value: null as Record<string, unknown> | null }
+}))
+const authModalMock = vi.hoisted(() => ({
+  open: { value: false },
   openAuth: vi.fn()
 }))
-vi.mock('~/composables/account/useAuth', () => ({
-  useAuth: vi.fn(() => ({ isAuthenticated: authMock.isAuthenticated }))
-}))
-vi.mock('~/composables/account/useAuthModal', () => ({
-  useAuthModal: vi.fn(() => ({ openAuth: authMock.openAuth }))
-}))
-vi.mock('~/composables/connections/useConnections', () => ({
-  useConnections: vi.fn(() => ({ ensureLoaded: vi.fn(), runtimeConnFor: vi.fn(() => null) }))
-}))
+mockNuxtImport('useAuth', () => () => authMock)
+mockNuxtImport('useAuthModal', () => () => authModalMock)
+mockNuxtImport('useConnections', () => () => ({ ensureLoaded: vi.fn(), runtimeConnFor: vi.fn(() => null) }))
 
 const { hlsInstances, HLS_EVENTS, isSupportedMock } = vi.hoisted(() => ({
   hlsInstances: [] as any[],
@@ -75,14 +76,17 @@ function mp4Media(url = MP4_URL): EmbeddedMedia {
   return { kind: 'video', provider: 'direct', url, title: 'Clip', contentType: 'video/mp4' }
 }
 
-/** Drain the microtask chain setupDirectVideo() runs through: the immediate
- *  watcher's nextTick().then(...), the dynamic import('hls.js'), and the
- *  loading/error state updates that follow. Generous by design — this suite
- *  cares about the end state, not the exact tick count. */
+/** Drain the async chain setupDirectVideo() runs through: the immediate
+ *  watcher's nextTick().then(...), the dynamic import('hls.js') (a REAL module
+ *  resolution through Vite's transform pipeline — takes real macrotask turns,
+ *  not just a couple of microtasks), and the loading/error state updates that
+ *  follow. Generous by design — this suite cares about the end state, not the
+ *  exact tick count, and vitest's default 30s test timeout leaves plenty of
+ *  room even under load. */
 async function flush(): Promise<void> {
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     await nextTick()
-    await Promise.resolve()
+    await new Promise((r) => setTimeout(r, 30))
   }
 }
 
@@ -90,7 +94,7 @@ let canPlayTypeSpy: ReturnType<typeof vi.spyOn>
 
 beforeEach(() => {
   authMock.isAuthenticated.value = true
-  authMock.openAuth.mockClear()
+  authModalMock.openAuth.mockClear()
   setPremiumTier('free')
   hlsInstances.length = 0
   isSupportedMock.mockReturnValue(true)

@@ -405,16 +405,17 @@ function onFork() {
         </button>
 
         <!-- Version + lineage, and the way into the whole history. -->
-        <button
-          type="button"
-          class="flex shrink-0 items-center gap-0.5 rounded-full bg-elevated px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted transition-colors hover:text-highlighted"
-          :aria-label="t('marketplace.history.open')"
-          :title="t('marketplace.history.open')"
-          @click="emit('history')"
-        >
-          <UIcon name="i-lucide-git-branch" class="size-2.5" />
-          v{{ row.version }}<span v-if="row.lineageSize > 1" class="text-dimmed">/{{ row.lineageSize }}</span>
-        </button>
+        <UTooltip :text="t('marketplace.history.open')">
+          <button
+            type="button"
+            class="flex shrink-0 items-center gap-0.5 rounded-full bg-elevated px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted transition-colors hover:text-highlighted"
+            :aria-label="t('marketplace.history.open')"
+            @click="emit('history')"
+          >
+            <UIcon name="i-lucide-git-branch" class="size-2.5" />
+            v{{ row.version }}<span v-if="row.lineageSize > 1" class="text-dimmed">/{{ row.lineageSize }}</span>
+          </button>
+        </UTooltip>
       </div>
 
       <p v-if="row.isRemake" class="truncate text-[10px] text-dimmed">
@@ -426,15 +427,18 @@ function onFork() {
            moves this number while the shelf is open. -->
       <div class="flex min-w-0 items-center gap-1.5">
         <div v-if="stats.length" class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-          <span
+          <UTooltip
             v-for="stat in stats"
             :key="stat.id"
-            class="flex shrink-0 items-center gap-0.5 text-[10px] tabular-nums text-dimmed"
-            :title="stat.label"
+            :text="stat.label"
           >
-            <UIcon :name="stat.icon" class="size-2.5" />
-            {{ compactCount(stat.value) }}
-          </span>
+            <span
+              class="flex shrink-0 items-center gap-0.5 text-[10px] tabular-nums text-dimmed"
+            >
+              <UIcon :name="stat.icon" class="size-2.5" />
+              {{ compactCount(stat.value) }}
+            </span>
+          </UTooltip>
         </div>
         <span v-else class="min-w-0 flex-1" />
 

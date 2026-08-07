@@ -355,12 +355,12 @@ onBeforeUnmount(() => {
           @click="setActive(d.id)"
           @dblclick.stop="!d.locked && openEditor(d)"
         >
-          <UIcon
-            v-if="isShared(d.id)"
-            name="i-lucide-globe"
-            class="size-3 shrink-0 text-primary"
-            :title="t('screens.share.liveBadge')"
-          />
+          <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
+            <UIcon
+              name="i-lucide-globe"
+              class="size-3 shrink-0 text-primary"
+            />
+          </UTooltip>
           <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
         </div>
       </div>
@@ -372,16 +372,17 @@ onBeforeUnmount(() => {
       v-model:open="overflowOpen"
       :content="{ side: 'bottom', align: 'start' }"
     >
-      <UButton
-        :label="`+${overflowDashboards.length}`"
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        class="mb-1 shrink-0"
-        :class="overflowOpen ? 'bg-elevated' : ''"
-        :aria-label="t('screens.moreScreens', { count: overflowDashboards.length })"
-        :title="t('screens.moreScreens', { count: overflowDashboards.length })"
-      />
+      <UTooltip :text="t('screens.moreScreens', { count: overflowDashboards.length })">
+        <UButton
+          :label="`+${overflowDashboards.length}`"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          class="mb-1 shrink-0"
+          :class="overflowOpen ? 'bg-elevated' : ''"
+          :aria-label="t('screens.moreScreens', { count: overflowDashboards.length })"
+        />
+      </UTooltip>
 
       <template #content>
         <div class="flex max-h-80 w-52 flex-col overflow-y-auto p-1">
@@ -396,12 +397,12 @@ onBeforeUnmount(() => {
             @pointerdown="onTabPointerDown($event, d)"
           >
             <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
-            <UIcon
-              v-if="isShared(d.id)"
-              name="i-lucide-globe"
-              class="size-3.5 shrink-0 text-primary"
-              :title="t('screens.share.liveBadge')"
-            />
+            <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
+              <UIcon
+                name="i-lucide-globe"
+                class="size-3.5 shrink-0 text-primary"
+              />
+            </UTooltip>
             <span class="flex-1 truncate">{{ d.name }}</span>
           </button>
         </div>

@@ -327,12 +327,14 @@ function themeMenu(theme: UserTheme) {
         >
           <ThemesThemeSwatch :light="theme.prefs.themes.light" :dark="theme.prefs.themes.dark" />
           <span class="truncate text-sm text-default">{{ theme.name }}</span>
-          <span v-if="theme.isShared" class="size-1.5 shrink-0 rounded-full bg-primary" :title="t('themes.shared')" />
-          <span
-            v-if="isThemeActive(theme.id) && isEditingDirty"
-            class="size-1.5 shrink-0 rounded-full bg-warning"
-            :title="t('themes.unsavedShort')"
-          />
+          <UTooltip v-if="theme.isShared" :text="t('themes.shared')">
+            <span class="size-1.5 shrink-0 rounded-full bg-primary" />
+          </UTooltip>
+          <UTooltip v-if="isThemeActive(theme.id) && isEditingDirty" :text="t('themes.unsavedShort')">
+            <span
+              class="size-1.5 shrink-0 rounded-full bg-warning"
+            />
+          </UTooltip>
           <UIcon v-else-if="isThemeActive(theme.id)" name="i-lucide-check" class="size-4 shrink-0 text-primary" />
         </button>
         <UTooltip

@@ -154,27 +154,28 @@ const historyOpen = ref(false)
         </p>
       </div>
       <div class="flex shrink-0 items-center gap-1">
-        <UButton
-          v-if="assetId"
-          icon="i-lucide-git-branch"
-          color="neutral"
-          variant="ghost"
-          size="3xs"
-          :aria-label="t('marketplace.history.open')"
-          :title="t('marketplace.history.open')"
-          @click="historyOpen = true"
-        />
-        <UButton
-          icon="i-lucide-git-fork"
-          color="neutral"
-          variant="ghost"
-          size="3xs"
-          :loading="busy === 'canvas'"
-          :disabled="!assetId || !!busy"
-          :aria-label="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
-          :title="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
-          @click="onAction('canvas')"
-        />
+        <UTooltip v-if="assetId" :text="t('marketplace.history.open')">
+          <UButton
+            icon="i-lucide-git-branch"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :aria-label="t('marketplace.history.open')"
+            @click="historyOpen = true"
+          />
+        </UTooltip>
+        <UTooltip :text="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')">
+          <UButton
+            icon="i-lucide-git-fork"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :loading="busy === 'canvas'"
+            :disabled="!assetId || !!busy"
+            :aria-label="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
+            @click="onAction('canvas')"
+          />
+        </UTooltip>
         <UButton
           :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
           :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"

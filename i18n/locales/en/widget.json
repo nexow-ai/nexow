@@ -103,7 +103,11 @@
       "remoteBrowserHint": "Open this site in a real browser running in the cloud.",
       "unlockRemoteBrowser": "Unlock remote browser",
       "addBrowserbaseKey": "Add Browserbase key",
-      "needsBrowserbase": "Add a Browserbase key in Connections → Services to use the remote browser."
+      "needsBrowserbase": "Add a Browserbase key in Connections → Services to use the remote browser.",
+      "desktopViewport": "Use desktop viewport",
+      "widgetViewport": "Use widget-sized viewport",
+      "reloadRemote": "Reload remote browser",
+      "openOriginal": "Open original"
     },
     "video": {
       "loading": "Loading stream…",

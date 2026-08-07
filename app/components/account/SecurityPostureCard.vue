@@ -74,33 +74,39 @@ const nextUp = computed(() => {
 
       <!-- Marks. Core first, then the paid extras behind a divider. -->
       <div class="mt-1.5 flex flex-wrap items-center gap-1">
-        <button
+        <UTooltip
           v-for="check in core"
           :key="check.id"
-          type="button"
-          class="mark"
-          :class="{ 'mark--on': check.passed, 'mark--na': !check.applicable }"
-          :title="t(`account.security.posture.check.${check.id}`)"
-          :aria-label="t(`account.security.posture.check.${check.id}`)"
-          @click="emit('focus', check.id)"
+          :text="t(`account.security.posture.check.${check.id}`)"
         >
-          <UIcon :name="check.icon" class="size-3" />
-        </button>
+          <button
+            type="button"
+            class="mark"
+            :class="{ 'mark--on': check.passed, 'mark--na': !check.applicable }"
+            :aria-label="t(`account.security.posture.check.${check.id}`)"
+            @click="emit('focus', check.id)"
+          >
+            <UIcon :name="check.icon" class="size-3" />
+          </button>
+        </UTooltip>
 
         <span v-if="extras.length" class="mx-0.5 h-3.5 w-px bg-default" aria-hidden="true" />
 
-        <button
+        <UTooltip
           v-for="check in extras"
           :key="check.id"
-          type="button"
-          class="mark mark--premium"
-          :class="{ 'mark--on': check.passed }"
-          :title="t(`account.security.posture.check.${check.id}`)"
-          :aria-label="t(`account.security.posture.check.${check.id}`)"
-          @click="emit('focus', check.id)"
+          :text="t(`account.security.posture.check.${check.id}`)"
         >
-          <UIcon :name="check.icon" class="size-3" />
-        </button>
+          <button
+            type="button"
+            class="mark mark--premium"
+            :class="{ 'mark--on': check.passed }"
+            :aria-label="t(`account.security.posture.check.${check.id}`)"
+            @click="emit('focus', check.id)"
+          >
+            <UIcon :name="check.icon" class="size-3" />
+          </button>
+        </UTooltip>
       </div>
     </div>
   </section>

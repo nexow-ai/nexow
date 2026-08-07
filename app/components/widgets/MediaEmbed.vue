@@ -757,86 +757,98 @@ onBeforeUnmount(() => {
         v-if="remoteUrl || serverHtml || !blockedWeb"
         class="web-embed-zoom-group"
       >
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-          title="Zoom out"
-          aria-label="Zoom out"
-          :disabled="webZoom <= WEB_ZOOM_MIN"
-          @click="changeWebZoom(-WEB_ZOOM_STEP)"
-        >
-          <UIcon name="i-lucide-zoom-out" class="size-3.5 shrink-0" />
-        </button>
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-zoom-reset"
-          title="Reset zoom"
-          aria-label="Reset zoom"
-          @click="resetWebZoom"
-        >
-          {{ webZoomLabel }}
-        </button>
-        <button
-          type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-          title="Zoom in"
-          aria-label="Zoom in"
-          :disabled="webZoom >= WEB_ZOOM_MAX"
-          @click="changeWebZoom(WEB_ZOOM_STEP)"
-        >
-          <UIcon name="i-lucide-zoom-in" class="size-3.5 shrink-0" />
-        </button>
+        <UTooltip :text="t('widget.zoomOut')">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+            :aria-label="t('widget.zoomOut')"
+            :disabled="webZoom <= WEB_ZOOM_MIN"
+            @click="changeWebZoom(-WEB_ZOOM_STEP)"
+          >
+            <UIcon name="i-lucide-zoom-out" class="size-3.5 shrink-0" />
+          </button>
+        </UTooltip>
+        <UTooltip :text="t('widget.resetZoom', { pct: Math.round(webZoom * 100) })">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-zoom-reset"
+            :aria-label="t('widget.resetZoom', { pct: Math.round(webZoom * 100) })"
+            @click="resetWebZoom"
+          >
+            {{ webZoomLabel }}
+          </button>
+        </UTooltip>
+        <UTooltip :text="t('widget.zoomIn')">
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+            :aria-label="t('widget.zoomIn')"
+            :disabled="webZoom >= WEB_ZOOM_MAX"
+            @click="changeWebZoom(WEB_ZOOM_STEP)"
+          >
+            <UIcon name="i-lucide-zoom-in" class="size-3.5 shrink-0" />
+          </button>
+        </UTooltip>
       </div>
 
-      <button
+      <UTooltip
         v-if="remoteUrl"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-        :title="remoteViewportMode === 'desktop' ? 'Use widget-sized viewport' : 'Use desktop viewport'"
-        :aria-label="remoteViewportMode === 'desktop' ? 'Use widget-sized viewport' : 'Use desktop viewport'"
-        :disabled="remoteLoading"
-        @click="toggleRemoteViewportMode"
+        :text="remoteViewportMode === 'desktop' ? t('widget.web.widgetViewport') : t('widget.web.desktopViewport')"
       >
-        <UIcon :name="remoteViewportMode === 'desktop' ? 'i-lucide-monitor' : 'i-lucide-minimize-2'" class="size-3.5 shrink-0" />
-      </button>
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+          :aria-label="remoteViewportMode === 'desktop' ? t('widget.web.widgetViewport') : t('widget.web.desktopViewport')"
+          :disabled="remoteLoading"
+          @click="toggleRemoteViewportMode"
+        >
+          <UIcon :name="remoteViewportMode === 'desktop' ? 'i-lucide-monitor' : 'i-lucide-minimize-2'" class="size-3.5 shrink-0" />
+        </button>
+      </UTooltip>
 
-      <button
-        v-if="remoteUrl"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
-        title="Reload remote browser"
-        aria-label="Reload remote browser"
-        :disabled="remoteLoading"
-        @click="useRemoteBrowser"
-      >
-        <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
-      </button>
+      <UTooltip v-if="remoteUrl" :text="t('widget.web.reloadRemote')">
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+          :aria-label="t('widget.web.reloadRemote')"
+          :disabled="remoteLoading"
+          @click="useRemoteBrowser"
+        >
+          <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+        </button>
+      </UTooltip>
 
-      <button
+      <UTooltip
         v-if="!serverHtml && !remoteUrl && !blockedWeb"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
-        :title="canServerPreview ? t('widget.web.serverServiceHint') : paidHint"
-        :disabled="serverLoading"
-        @click="useServerService"
+        :text="canServerPreview ? t('widget.web.serverServiceHint') : paidHint"
       >
-        <UIcon
-          :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
-          class="size-3.5 shrink-0"
-        />
-        <span>{{ serverActionLabel }}</span>
-      </button>
-      <button
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
+          :disabled="serverLoading"
+          @click="useServerService"
+        >
+          <UIcon
+            :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
+            class="size-3.5 shrink-0"
+          />
+          <span>{{ serverActionLabel }}</span>
+        </button>
+      </UTooltip>
+      <UTooltip
         v-if="!remoteUrl && (serverHtml || (!blockedWeb && serverError))"
-        type="button"
-        class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
-        :title="canRemoteBrowser ? t('widget.web.remoteBrowserHint') : paidHint"
-        :disabled="remoteLoading"
-        @click="useRemoteBrowser"
+        :text="canRemoteBrowser ? t('widget.web.remoteBrowserHint') : paidHint"
       >
-        <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
-        <span>{{ remoteActionLabel }}</span>
-      </button>
+        <button
+          type="button"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
+          :disabled="remoteLoading"
+          @click="useRemoteBrowser"
+        >
+          <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
+          <span>{{ remoteActionLabel }}</span>
+        </button>
+      </UTooltip>
       <a
         class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral"
         :href="media.url"
@@ -844,7 +856,7 @@ onBeforeUnmount(() => {
         rel="noopener noreferrer"
       >
         <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
-        <span>Open original</span>
+        <span>{{ t('widget.web.openOriginal') }}</span>
       </a>
     </div>
 

@@ -69,30 +69,33 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 72, gapPx: 6 })
           <span class="ml-1 font-medium opacity-70">{{ group.items.length }}</span>
         </p>
         <div class="grid gap-1.5" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
-          <button
+          <UTooltip
             v-for="entry in group.items"
             :key="entry.id"
-            type="button"
-            :title="entry.title"
-            class="picker-tile group relative aspect-square w-full min-w-0 overflow-hidden rounded-lg border border-default bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-            @click="emit('pick', entry.id)"
+            :text="entry.title"
           >
-            <img
-              v-if="thumbnailFor(entry.id)"
-              :src="thumbnailFor(entry.id)"
-              :alt="entry.title"
-              class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
-              loading="lazy"
+            <button
+              type="button"
+              class="picker-tile group relative aspect-square w-full min-w-0 overflow-hidden rounded-lg border border-default bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              @click="emit('pick', entry.id)"
             >
-            <div v-else class="flex h-full w-full items-center justify-center">
-              <UIcon name="i-lucide-layout-dashboard" class="size-4 text-dimmed" />
-            </div>
-            <span
-              class="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white"
-            >
-              {{ entry.title }}
-            </span>
-          </button>
+              <img
+                v-if="thumbnailFor(entry.id)"
+                :src="thumbnailFor(entry.id)"
+                :alt="entry.title"
+                class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
+                loading="lazy"
+              >
+              <div v-else class="flex h-full w-full items-center justify-center">
+                <UIcon name="i-lucide-layout-dashboard" class="size-4 text-dimmed" />
+              </div>
+              <span
+                class="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white"
+              >
+                {{ entry.title }}
+              </span>
+            </button>
+          </UTooltip>
         </div>
       </div>
     </div>

@@ -747,12 +747,15 @@ function commentsLeave(el: Element) {
           {{ formatTime(post.created_at) }}
         </NuxtLink>
         <span v-if="wasEdited" class="shrink-0 text-[11px] italic text-dimmed">· {{ t('community.post.edited') }}</span>
-        <UIcon
+        <UTooltip
           v-if="postVisibility !== 'public'"
-          :name="POST_VISIBILITY_ICONS[postVisibility]"
-          class="size-3 shrink-0 text-dimmed"
-          :title="$t(`community.visibility.${postVisibility}`)"
-        />
+          :text="$t(`community.visibility.${postVisibility}`)"
+        >
+          <UIcon
+            :name="POST_VISIBILITY_ICONS[postVisibility]"
+            class="size-3 shrink-0 text-dimmed"
+          />
+        </UTooltip>
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
         <UButton
@@ -918,16 +921,17 @@ function commentsLeave(el: Element) {
         </div>
         <!-- Save / Fork always. Locked listings open the purchase gate first. -->
         <div class="flex shrink-0 items-center gap-1">
-          <UButton
-            icon="i-lucide-git-fork"
-            color="neutral"
-            variant="ghost"
-            size="3xs"
-            :loading="deploying"
-            :aria-label="t('community.artifact.addToCanvas')"
-            :title="t('community.artifact.addToCanvas')"
-            @click="locked ? openPurchaseGate('canvas') : addToCanvas()"
-          />
+          <UTooltip :text="t('community.artifact.addToCanvas')">
+            <UButton
+              icon="i-lucide-git-fork"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              :loading="deploying"
+              :aria-label="t('community.artifact.addToCanvas')"
+              @click="locked ? openPurchaseGate('canvas') : addToCanvas()"
+            />
+          </UTooltip>
           <UButton
             :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
             :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
@@ -945,49 +949,55 @@ function commentsLeave(el: Element) {
         class="flex shrink-0 flex-wrap items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20 px-2.5 py-1.5"
         :aria-label="t('widget.connections.title')"
       >
-        <button
+        <UTooltip
           v-for="row in connectorVenues"
           :key="row.venueId"
-          type="button"
-          class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
-          :class="isMissingConnection(row)
-            ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
-            : 'border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 text-muted hover:bg-elevated'"
-          :title="isMissingConnection(row)
+          :text="isMissingConnection(row)
             ? t('community.artifact.connectorMissing', { name: row.name })
             : row.name"
-          @click="openVenueConnector(row.venueId)"
+        >
+          <button
+            type="button"
+            class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
+            :class="isMissingConnection(row)
+              ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
+              : 'border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 text-muted hover:bg-elevated'"
+            @click="openVenueConnector(row.venueId)"
+          >
+            <span
+              class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+              :class="row.venue?.logoUrl
+                ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+                : 'bg-elevated'"
+            >
+              <img
+                v-if="row.venue?.logoUrl"
+                :src="row.venue.logoUrl"
+                :alt="row.name"
+                class="size-full"
+                :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
+              >
+              <span v-else class="text-[8px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
+            </span>
+            <span class="truncate">{{ row.name }}</span>
+            <UIcon
+              v-if="isMissingConnection(row)"
+              name="i-lucide-triangle-alert"
+              class="size-3 shrink-0"
+            />
+          </button>
+        </UTooltip>
+        <UTooltip
+          v-if="customSource"
+          :text="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
         >
           <span
-            class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
-            :class="row.venue?.logoUrl
-              ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
-              : 'bg-elevated'"
+            class="inline-flex max-w-full items-center gap-1 rounded-full border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
           >
-            <img
-              v-if="row.venue?.logoUrl"
-              :src="row.venue.logoUrl"
-              :alt="row.name"
-              class="size-full"
-              :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
-            >
-            <span v-else class="text-[8px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
+            <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
+            <span class="truncate">{{ t('widget.connections.custom') }}</span>
           </span>
-          <span class="truncate">{{ row.name }}</span>
-          <UIcon
-            v-if="isMissingConnection(row)"
-            name="i-lucide-triangle-alert"
-            class="size-3 shrink-0"
-          />
-        </button>
-        <span
-          v-if="customSource"
-          class="inline-flex max-w-full items-center gap-1 rounded-full border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
-          :title="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
-        >
-          <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
-          <span class="truncate">{{ t('widget.connections.custom') }}</span>
-        </span>
+        </UTooltip>
       </div>
       <!-- Locked: the pitch, and nothing that could be reassembled into the widget.
            There is no sandbox here because there is no code here — the preview the

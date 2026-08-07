@@ -64,15 +64,15 @@ const floats = BENEFITS.flatMap((b, i) => {
           <span class="float-title">{{ t(`account.benefits.items.${f.key}.title`) }}</span>
           <p class="float-desc">{{ t(`account.benefits.items.${f.key}.desc`) }}</p>
         </div>
-        <span
-          v-if="f.status === 'live'"
-          class="status-badge status-badge--live"
-          :aria-label="t('account.benefits.live')"
-          :title="t('account.benefits.live')"
-        >
-          <span class="live-dot" />
-          {{ t('account.benefits.live') }}
-        </span>
+        <UTooltip v-if="f.status === 'live'" :text="t('account.benefits.live')">
+          <span
+            class="status-badge status-badge--live"
+            :aria-label="t('account.benefits.live')"
+          >
+            <span class="live-dot" />
+            {{ t('account.benefits.live') }}
+          </span>
+        </UTooltip>
         <span v-else class="status-badge status-badge--soon">
           {{ t('account.benefits.soon') }}
         </span>

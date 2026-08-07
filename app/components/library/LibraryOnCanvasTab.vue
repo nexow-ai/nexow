@@ -210,11 +210,11 @@ function headerDropClass(key: string): string {
           :aria-label="$t('library.renameWorksheet')"
           @click.stop="startRename(`ws:${ws.workspaceId}`)"
         />
-        <span
-          v-if="ws.workspaceId === activeWorkspaceId"
-          class="size-1.5 shrink-0 rounded-full bg-primary"
-          :title="$t('library.activeWorksheet')"
-        />
+        <UTooltip v-if="ws.workspaceId === activeWorkspaceId" :text="$t('library.activeWorksheet')">
+          <span
+            class="size-1.5 shrink-0 rounded-full bg-primary"
+          />
+        </UTooltip>
         <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ ws.count }}</span>
       </div>
 
