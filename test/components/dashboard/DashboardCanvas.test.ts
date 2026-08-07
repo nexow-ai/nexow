@@ -277,4 +277,83 @@ describe('DashboardCanvas', () => {
     ).resolves.toBeUndefined()
   })
 
+  // A photo or a video inserted on a phone used to render on a desktop only:
+  // the whole annotation layer sat out reflow, so the media the user had just
+  // added was invisible on the device they added it from.
+  describe('board elements on a phone', () => {
+    // happy-dom reports 0 for every client size, and a canvas of width 0 never
+    // reflows — pin a phone-sized viewport so the flow layout actually runs.
+    function stubViewport(w: number, h: number) {
+      const sizes: Array<['clientWidth' | 'clientHeight', number]> = [['clientWidth', w], ['clientHeight', h]]
+      for (const [prop, value] of sizes) {
+        Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => value })
+      }
+      return () => {
+        for (const [prop] of sizes) {
+          Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => 0 })
+        }
+      }
+    }
+
+    function boardDashboard(): Dashboard {
+      return makeDashboard({
+        widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 1, fh: 0.4, title: 'Prices' }],
+        boardElements: [
+          { id: 'photo', kind: 'image', fx: 0.1, fy: 0.5, fw: 0.5, fh: 0.3, src: 'https://x/y.png' },
+          { id: 'clip', kind: 'video', fx: 0.1, fy: 0.8, fw: 0.5, fh: 0.3, src: 'https://x/y.mp4' },
+          { id: 'pointer', kind: 'arrow', fx: 0.7, fy: 0.5, fw: 0.2, fh: 0.1 }
+        ]
+      })
+    }
+
+    it('stacks media with the widgets, and leaves bare decoration out', async () => {
+      const restore = stubViewport(390, 700)
+      try {
+        usePhoneLayout().isPhone.value = true
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: { dashboard: boardDashboard() },
+          global: { stubs: { DashboardWidgetBox: true, DashboardBoardElementBox: true } }
+        })
+
+        const vm = wrapper.vm as unknown as { reflow: boolean; reflowRects: Map<string, { y: number; h: number }> }
+        expect(vm.reflow).toBe(true)
+
+        const rendered = wrapper
+          .findAllComponents({ name: 'DashboardBoardElementBox' })
+          .map((c) => (c.props('element') as { id: string }).id)
+        expect(rendered).toEqual(['photo', 'clip'])
+
+        // Each stacked element got a real slot in the flow, under the widget.
+        const rects = vm.reflowRects
+        expect(rects.get('pointer')).toBeUndefined()
+        const widget = rects.get('w1')!
+        for (const id of ['photo', 'clip']) {
+          const r = rects.get(id)!
+          expect(r.h).toBeGreaterThan(0)
+          expect(r.y).toBeGreaterThanOrEqual(widget.y + widget.h)
+        }
+      } finally {
+        restore()
+      }
+    })
+
+    it('still renders the whole annotation layer on the free canvas', async () => {
+      const restore = stubViewport(1440, 900)
+      try {
+        usePhoneLayout().isPhone.value = false
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: { dashboard: boardDashboard() },
+          global: { stubs: { DashboardWidgetBox: true, DashboardBoardElementBox: true } }
+        })
+
+        expect((wrapper.vm as unknown as { reflow: boolean }).reflow).toBe(false)
+        const rendered = wrapper
+          .findAllComponents({ name: 'DashboardBoardElementBox' })
+          .map((c) => (c.props('element') as { id: string }).id)
+        expect(rendered).toEqual(['photo', 'clip', 'pointer'])
+      } finally {
+        restore()
+      }
+    })
+  })
 })
