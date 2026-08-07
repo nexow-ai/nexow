@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // The theme library: built-in starting points (presets) + the user's themes
-// (capped at MAX_THEMES), each with a live preview swatch, an active marker and
-// per-theme actions. Selecting a theme APPLIES it — selection and "theme under
-// edit" are the same thing — so switching away from unsaved edits asks first
-// (save / discard / cancel). Creating a theme snapshots the current look.
+// (capped at MAX_THEMES) as a collapsible colour grid. Selecting a theme APPLIES
+// it — selection and "theme under edit" are the same thing — so switching away
+// from unsaved edits asks first (save / discard / cancel). Creating a theme
+// snapshots the current look.
 import { useAppearance, canonicalLook, requiredTier, type UserTheme } from '~/composables/settings/useAppearance'
 import { TIER_LOOKS } from '~/themes/tiers'
 import { MAX_THEMES } from '~/themes/contract'
 import { PRESETS, applyPreset, exportAppearance } from '~/utils/appearance/appearancePresets'
 import { themeAssetPayload } from '~/marketplace/themeAssets'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import type { ThemeGridItem } from '~/components/themes/ThemeGrid.vue'
 import { notify } from '~/utils/notify'
 
 const {
@@ -19,11 +20,14 @@ const {
 } = useAppearance()
 const { t } = useI18n()
 
+// Fold away like the editor preview so the colour editor gets the panel height.
+const libraryOpen = ref(true)
+
 const atCap = computed(() => userThemes.value.length >= MAX_THEMES)
 
 // A saved theme can ask for more than the account currently has — it was authored
 // on a higher plan, installed from the marketplace, or the subscription lapsed.
-// The look is kept verbatim either way (gating is render-time), so the row says
+// The look is kept verbatim either way (gating is render-time), so the cell says
 // which plan brings it back rather than pretending the theme changed.
 const { has, promptUpgrade } = usePremiumUi()
 function themeTier(theme: UserTheme) {
@@ -37,6 +41,53 @@ function themeTier(theme: UserTheme) {
 const presetLooks = computed(() =>
   PRESETS.map(p => ({ id: p.id, label: p.label, themes: applyPreset(p.id).themes }))
 )
+
+const presetItems = computed<ThemeGridItem[]>(() =>
+  presetLooks.value.map(preset => ({
+    id: preset.id,
+    label: preset.label,
+    light: preset.themes.light,
+    dark: preset.themes.dark,
+    selected: isPresetActive(preset.id),
+    menu: presetMenu(preset)
+  }))
+)
+
+const userThemeItems = computed<ThemeGridItem[]>(() =>
+  userThemes.value.map((theme) => {
+    const tier = themeTier(theme)
+    return {
+      id: theme.id,
+      label: theme.name,
+      light: theme.prefs.themes.light,
+      dark: theme.prefs.themes.dark,
+      selected: isThemeActive(theme.id),
+      shared: theme.isShared,
+      dirty: isThemeActive(theme.id) && isEditingDirty.value,
+      tier: tier
+        ? {
+            accent: tier.accent,
+            mark: tier.tier,
+            label: t('themes.needsTier', { tier: t(`themes.editor.tier.${tier.tier}`) }),
+            onClick: () => promptUpgrade()
+          }
+        : null,
+      menu: themeMenu(theme)
+    }
+  })
+)
+
+const activeLibrarySwatch = computed(() => {
+  if (editingTheme.value) {
+    return {
+      light: editingTheme.value.prefs.themes.light,
+      dark: editingTheme.value.prefs.themes.dark
+    }
+  }
+  const preset = presetLooks.value.find(p => isPresetActive(p.id))
+  if (preset) return { light: preset.themes.light, dark: preset.themes.dark }
+  return null
+})
 
 function isPresetActive(id: string) {
   return prefs.value.activePreset === id
@@ -252,133 +303,90 @@ function themeMenu(theme: UserTheme) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 p-2">
-    <!-- Starting points (built-in presets) -->
-    <div class="flex flex-col gap-0.5">
-      <p class="px-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-        {{ t('themes.startingPoints') }}
-      </p>
-      <div
-        v-for="preset in presetLooks"
-        :key="preset.id"
-        class="flex items-center gap-1 rounded-md pl-1.5 pr-1 transition hover:bg-elevated/50"
-        :class="isPresetActive(preset.id) ? 'bg-elevated/60' : ''"
+  <div class="flex flex-col gap-2 p-2">
+    <div class="flex items-center justify-between gap-2 px-1">
+      <button
+        type="button"
+        class="flex min-w-0 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed transition hover:text-muted"
+        :aria-expanded="libraryOpen"
+        :aria-label="libraryOpen ? t('themes.libraryCollapse') : t('themes.libraryExpand')"
+        @click="libraryOpen = !libraryOpen"
       >
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
-          :aria-pressed="isPresetActive(preset.id)"
-          @click="applyPresetRow(preset.id)"
-        >
-          <ThemesThemeSwatch :light="preset.themes.light" :dark="preset.themes.dark" />
-          <span class="truncate text-sm text-default">{{ preset.label }}</span>
-          <UIcon v-if="isPresetActive(preset.id)" name="i-lucide-check" class="size-4 shrink-0 text-primary" />
-        </button>
-        <UDropdownMenu :items="presetMenu(preset)" :content="{ align: 'end' }">
+        <UIcon :name="libraryOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3 shrink-0" />
+        <span>{{ t('themes.library') }}</span>
+        <ThemesThemeSwatch
+          v-if="!libraryOpen && activeLibrarySwatch"
+          :light="activeLibrarySwatch.light"
+          :dark="activeLibrarySwatch.dark"
+          size="sm"
+        />
+        <span v-if="!libraryOpen" class="truncate normal-case tracking-normal text-muted">
+          {{ editingTheme?.name
+            || presetLooks.find(p => isPresetActive(p.id))?.label
+            || t('themes.customUnsaved') }}
+        </span>
+      </button>
+      <div class="flex items-center gap-1">
+        <ThemesThemeImportExport />
+        <UTooltip :text="atCap ? t('themes.capReachedHint', { max: MAX_THEMES }) : t('themes.newTheme')">
           <UButton
-            icon="i-lucide-ellipsis-vertical"
+            icon="i-lucide-plus"
             size="xs"
             color="neutral"
-            variant="ghost"
+            variant="subtle"
             square
-            :aria-label="t('themes.themeActions', { name: preset.label })"
+            :disabled="atCap"
+            :aria-label="t('themes.newTheme')"
+            @click="openNew()"
           />
-        </UDropdownMenu>
+        </UTooltip>
       </div>
     </div>
 
-    <!-- My themes -->
-    <div class="flex flex-col gap-0.5">
-      <div class="flex items-center justify-between gap-2 px-1 pb-0.5">
-        <p class="text-[10px] font-medium uppercase tracking-wide text-dimmed">
+    <div v-if="libraryOpen" class="flex flex-col gap-3">
+      <!-- Starting points (built-in presets) -->
+      <div class="flex flex-col gap-1.5">
+        <p class="px-1 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+          {{ t('themes.startingPoints') }}
+        </p>
+        <ThemesThemeGrid
+          :items="presetItems"
+          @select="applyPresetRow"
+        />
+      </div>
+
+      <!-- My themes -->
+      <div class="flex flex-col gap-1.5">
+        <p class="px-1 text-[10px] font-medium uppercase tracking-wide text-dimmed">
           {{ t('themes.myThemes') }}
           <span class="ml-1 normal-case tracking-normal">{{ t('themes.cap', { n: userThemes.length, max: MAX_THEMES }) }}</span>
         </p>
-        <div class="flex items-center gap-1">
-          <ThemesThemeImportExport />
-          <UTooltip :text="atCap ? t('themes.capReachedHint', { max: MAX_THEMES }) : t('themes.newTheme')">
-            <UButton
-              icon="i-lucide-plus"
-              size="xs"
-              color="neutral"
-              variant="subtle"
-              square
-              :disabled="atCap"
-              :aria-label="t('themes.newTheme')"
-              @click="openNew()"
-            />
-          </UTooltip>
-        </div>
-      </div>
-      <p v-if="!userThemes.length" class="px-1.5 py-1 text-xs text-dimmed">
-        {{ t('themes.empty.subtitle') }}
-      </p>
-      <div
-        v-for="theme in userThemes"
-        :key="theme.id"
-        class="flex items-center gap-1 rounded-md pl-1.5 pr-1 transition hover:bg-elevated/50"
-        :class="isThemeActive(theme.id) ? 'bg-elevated/60' : ''"
-      >
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
-          :aria-pressed="isThemeActive(theme.id)"
-          @click="selectTheme(theme.id)"
+        <p v-if="!userThemes.length" class="px-1.5 py-1 text-xs text-dimmed">
+          {{ t('themes.empty.subtitle') }}
+        </p>
+        <ThemesThemeGrid
+          v-else
+          :items="userThemeItems"
+          @select="selectTheme"
+        />
+
+        <!-- Custom, unsaved look not tied to a theme -->
+        <div
+          v-if="showCustomHint"
+          class="mt-0.5 flex items-center justify-between gap-2 rounded-md border border-dashed border-default px-2 py-1.5"
         >
-          <ThemesThemeSwatch :light="theme.prefs.themes.light" :dark="theme.prefs.themes.dark" />
-          <span class="truncate text-sm text-default">{{ theme.name }}</span>
-          <UTooltip v-if="theme.isShared" :text="t('themes.shared')">
-            <span class="size-1.5 shrink-0 rounded-full bg-primary" />
-          </UTooltip>
-          <UTooltip v-if="isThemeActive(theme.id) && isEditingDirty" :text="t('themes.unsavedShort')">
-            <span
-              class="size-1.5 shrink-0 rounded-full bg-warning"
-            />
-          </UTooltip>
-          <UIcon v-else-if="isThemeActive(theme.id)" name="i-lucide-check" class="size-4 shrink-0 text-primary" />
-        </button>
-        <UTooltip
-          v-if="themeTier(theme)"
-          :text="t('themes.needsTier', { tier: t(`themes.editor.tier.${themeTier(theme)!.tier}`) })"
-        >
-          <button
-            type="button"
-            class="theme-tier-badge"
-            :style="{ '--tier': themeTier(theme)!.accent }"
-            :aria-label="t('themes.needsTier', { tier: t(`themes.editor.tier.${themeTier(theme)!.tier}`) })"
-            @click.stop="promptUpgrade()"
-          >
-            <ThemesTierMark :tier="themeTier(theme)!.tier" :size="10" :animated="false" />
-          </button>
-        </UTooltip>
-        <UDropdownMenu :items="themeMenu(theme)" :content="{ align: 'end' }">
+          <span class="min-w-0 truncate text-xs text-dimmed">{{ t('themes.customUnsaved') }}</span>
           <UButton
-            icon="i-lucide-ellipsis-vertical"
+            :label="t('themes.saveAsNew')"
+            icon="i-lucide-plus"
             size="xs"
             color="neutral"
-            variant="ghost"
-            square
-            :aria-label="t('themes.themeActions', { name: theme.name })"
+            variant="subtle"
+            class="shrink-0"
+            :disabled="atCap"
+            @click="openNew()"
           />
-        </UDropdownMenu>
-      </div>
-
-      <!-- Custom, unsaved look not tied to a theme -->
-      <div
-        v-if="showCustomHint"
-        class="mt-1 flex items-center justify-between gap-2 rounded-md border border-dashed border-default px-2 py-1.5"
-      >
-        <span class="min-w-0 truncate text-xs text-dimmed">{{ t('themes.customUnsaved') }}</span>
-        <UButton
-          :label="t('themes.saveAsNew')"
-          icon="i-lucide-plus"
-          size="xs"
-          color="neutral"
-          variant="subtle"
-          class="shrink-0"
-          :disabled="atCap"
-          @click="openNew()"
-        />
+        </div>
       </div>
     </div>
 
@@ -472,23 +480,3 @@ function themeMenu(theme: UserTheme) {
     />
   </div>
 </template>
-
-<style scoped>
-/* The "needs a plan" marker on a saved theme row: quiet (the theme still applies,
-   it just renders folded back), but its own tier's colour so it matches the gate
-   the user will land on. */
-.theme-tier-badge {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 1.125rem;
-  height: 1.125rem;
-  border-radius: 999px;
-  background: color-mix(in oklch, var(--tier) 14%, transparent);
-  border: 1px solid color-mix(in oklch, var(--tier) 34%, transparent);
-  transition: background-color 0.15s;
-}
-.theme-tier-badge:hover {
-  background: color-mix(in oklch, var(--tier) 28%, transparent);
-}
-</style>

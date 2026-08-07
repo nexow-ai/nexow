@@ -34,7 +34,9 @@ function mount(modelValue: ProfileThemeSelection): Promise<VueWrapper> {
 }
 
 function pressedLabels(wrapper: VueWrapper): string[] {
-  return wrapper.findAll('button[aria-pressed="true"]').map((b) => b.text())
+  return wrapper.findAll('button[aria-pressed="true"]')
+    .map((b) => b.attributes('aria-label'))
+    .filter((label): label is string => !!label)
 }
 
 function lastSelection(wrapper: VueWrapper): ProfileThemeSelection {
@@ -76,9 +78,9 @@ describe('AccountProfileThemePicker — built-in presets', () => {
 
   it('writes both the preset id and its resolved snapshot when a preset is picked', async () => {
     const wrapper = await mount({ preset: null, snapshot: null })
-    const button = wrapper.findAll('button').find((b) => b.text().includes('Solarized'))
-    expect(button).toBeTruthy()
-    await button!.trigger('click')
+    const button = wrapper.find('button[aria-label="Solarized"]')
+    expect(button.exists()).toBe(true)
+    await button.trigger('click')
 
     const selection = lastSelection(wrapper)
     expect(selection.preset).toBe('solarized')
@@ -107,8 +109,8 @@ describe('AccountProfileThemePicker — the user\'s own themes', () => {
     useAppearance().userThemes.value = [saved]
     const wrapper = await mount({ preset: null, snapshot: null })
 
-    const button = wrapper.findAll('button').find((b) => b.text().includes('Midnight Ops'))
-    await button!.trigger('click')
+    const button = wrapper.find('button[aria-label="Midnight Ops"]')
+    await button.trigger('click')
 
     const selection = lastSelection(wrapper)
     // preset stays null: a user theme has no back-compat id to fall back to.
