@@ -27,6 +27,16 @@ export interface LinkableWidgetEntry {
   workspaceId: string
 }
 
+/** A Link whose other endpoint isn't on the current screen — DashboardCanvas's edge
+ *  badge (see WidgetBox.vue's `offScreenLinks` prop) instead of a drawn line. */
+export interface OffScreenLinkEntry {
+  linkId: string
+  otherId: string
+  otherTitle: string
+  otherDashboardId: string
+  otherWorkspaceId: string
+}
+
 function pushWidgets(
   out: LinkableWidgetEntry[],
   seen: Set<string>,

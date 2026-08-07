@@ -8,6 +8,7 @@ import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import type { BoardElementKind } from '~/utils/dashboard/boardElement'
 import { claimDashboardImagePasteEvent, clipboardImageFiles, isDashboardImageFile, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -17,7 +18,10 @@ const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean 
 // reload), but only the active screen should POLL data. Narrow the pane's workspace
 // flag to this screen and provide it as the DATA gate; WidgetRuntime pauses an
 // off-screen widget's live subscriptions until its screen is shown again
-// (SCALABILITY_FINDINGS #13). Links are intra-screen, so both endpoints gate together.
+// (SCALABILITY_FINDINGS #13). A Link CAN now cross screens/workspaces (see
+// useLinkableWidgets.ts) — when it does, delivery to the far endpoint only happens
+// while that endpoint is actually mounted (the same live-only limitation bot/agent
+// signals already have via useWidgetBus.broadcast), not a guarantee this gate breaks.
 const workspaceActive = useWidgetsActive()
 const screenVisible = computed(() => workspaceActive.value && props.active)
 provideWidgetVisible(screenVisible)
@@ -26,6 +30,7 @@ const { t } = useI18n({ useScope: 'global' })
 
 const {
   dashboards,
+  workspaces,
   activeWorkspace,
   updateWidget,
   removeWidget,
@@ -243,6 +248,53 @@ const linkLines = computed(() => {
     })
   }
   return out
+})
+
+// Where every widget in the account lives, for resolving a Link endpoint that isn't
+// on THIS screen (linkLines' anchor() only knows this screen's widgets). First
+// dashboard/workspace found wins — a widget id is unique across the account.
+const globalWidgetLocation = computed(() => {
+  const m = new Map<string, { title: string, dashboardId: string, workspaceId: string }>()
+  for (const ws of workspaces.value) {
+    for (const d of ws.dashboards) {
+      for (const w of d.widgets) {
+        if (!m.has(w.id)) m.set(w.id, { title: w.title, dashboardId: d.id, workspaceId: ws.id })
+      }
+    }
+  }
+  return m
+})
+
+// Enabled links with exactly one endpoint on this screen — nothing to draw a line
+// between (linkLines skips them), but the local widget still gets a small edge badge
+// pointing at where the wiring actually goes (see WidgetBox.vue's off-screen-links
+// prop). Keyed by the LOCAL free-widget id; a local endpoint that's a grouped member
+// is skipped — grouped widgets render inside GroupBox with no box of their own to
+// anchor a badge to.
+const offScreenLinksByWidget = computed(() => {
+  const map = new Map<string, OffScreenLinkEntry[]>()
+  const idx = byId.value
+  for (const l of links.value) {
+    if (!l.enabled) continue
+    const localIsSource = idx.has(l.sourceWidgetId)
+    const localIsTarget = idx.has(l.targetWidgetId)
+    if (localIsSource === localIsTarget) continue // both here (drawn as a line) or neither here
+    const localId = localIsSource ? l.sourceWidgetId : l.targetWidgetId
+    if (idx.get(localId)?.groupId) continue
+    const otherId = localIsSource ? l.targetWidgetId : l.sourceWidgetId
+    const loc = globalWidgetLocation.value.get(otherId)
+    const entry = {
+      linkId: l.id,
+      otherId,
+      otherTitle: loc?.title ?? t('links.unknownWidget'),
+      otherDashboardId: loc?.dashboardId ?? '',
+      otherWorkspaceId: loc?.workspaceId ?? ''
+    }
+    const list = map.get(localId)
+    if (list) list.push(entry)
+    else map.set(localId, [entry])
+  }
+  return map
 })
 
 // The live line drawn while dragging from a widget's rhombus port: from the
@@ -944,6 +996,7 @@ function confirmRemoveWidget() {
         :widget="w"
         :active="focusedWidgetId === w.id"
         :locked="locked"
+        :off-screen-links="offScreenLinksByWidget.get(w.id) ?? []"
         @focus="focusedWidgetId = w.id"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"
