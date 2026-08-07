@@ -226,9 +226,13 @@ describe('live collaboration links', () => {
     expect(INTENT_KEYS as readonly string[]).not.toContain(COLLAB_KEY)
   })
 
-  it('is owned by this module, so "hide my location" strips it', () => {
+  it('survives "hide my location" — the session id is the guest\'s only way back in', () => {
+    // Owned by this module (so the writer manages it), yet exempt from the scrub:
+    // every other key names state the app can re-derive, but a scrubbed session id
+    // is unrecoverable — a refresh would drop the guest out of the live session.
     expect(DEEP_LINK_KEYS).toContain(COLLAB_KEY)
-    expect(stripDeepLink({ collab: 'sess-1', utm_source: 'x' })).toEqual({ utm_source: 'x' })
+    expect(stripDeepLink({ collab: 'sess-1', w: 'Forex', utm_source: 'x' }))
+      .toEqual({ collab: 'sess-1', utm_source: 'x' })
   })
 
   it('builds a link an owner can paste', () => {

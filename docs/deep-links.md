@@ -130,6 +130,12 @@ else re-runs the writer once a link has been applied, the scrub also runs explic
 when the boot application settles and after a back/forward move. CommunityPanel's
 `view`/`post` writer honours the same switch.
 
+One key is exempt from the scrub: `?collab=`. Every other key names state the app
+can re-derive, but a live session id is the guest's only address for that session —
+scrubbing it would drop them out on the next refresh. The preference itself
+replicates as a settings doc (`nexow-url-sync`), so it follows the account across
+devices like the other Settings → General toggles.
+
 ### Community's split
 
 Community is a registered surface like the rest, but its sub-state is richer than one

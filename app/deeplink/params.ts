@@ -341,10 +341,19 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
  * turned "show my location in the address bar" off in Settings. Incoming links
  * are still APPLIED with the setting off (a shared link keeps working); this is
  * only about what the address bar shows afterwards.
+ *
+ * `?collab=` is exempt: every other key here names state the app can re-derive
+ * (the canvas is always showing SOME workspace), but the session id is a live
+ * session's only address and the guest cannot reconstruct it — the "Shared"
+ * workspace isn't theirs to name. Scrubbing it would drop them out of the
+ * session on the next refresh, which is a lost connection, not a cleaner URL.
  */
 export function stripDeepLink(query: DeepLinkQuery): DeepLinkQuery {
   const next: DeepLinkQuery = { ...query }
-  for (const key of DEEP_LINK_KEYS) delete next[key]
+  for (const key of DEEP_LINK_KEYS) {
+    if (key === COLLAB_KEY) continue
+    delete next[key]
+  }
   delete next[LEGACY_TAB_KEY]
   return next
 }

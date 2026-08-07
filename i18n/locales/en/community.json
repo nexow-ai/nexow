@@ -620,7 +620,8 @@
         "comment_like": "liked your comment",
         "install": "installed your asset",
         "connection_request": "wants to connect",
-        "connection_accepted": "accepted your connection request"
+        "connection_accepted": "accepted your connection request",
+        "collab_invite": "invited you to a live screen"
       },
       "clearAll": "Clear all",
       "clearAllConfirm": "Sure?",
