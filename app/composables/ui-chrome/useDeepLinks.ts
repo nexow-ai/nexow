@@ -30,6 +30,7 @@ import {
   readDeepLink,
   resolveNamed,
   sameQuery,
+  stripDeepLink,
   writeDeepLink,
   type DeepLinkQuery,
   type SurfaceKey
@@ -363,9 +364,30 @@ export function useDeepLinks() {
  */
 export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Router) {
   const links = useDeepLinks()
+  // Settings → General: with URL sync off the writer scrubs this module's keys
+  // instead of mirroring state into them. Links are still applied on arrival —
+  // the setting governs what the address bar shows, not what a link does.
+  const { urlSync } = useUrlBehavior()
 
   let applying = true
   const startedAt = Date.now()
+
+  // The query this binding last pushed. The history watcher below compares against
+  // it so our own replace() — which of course changes the URL — is not mistaken for
+  // the user pressing Back.
+  let lastWritten: DeepLinkQuery | null = null
+
+  // With URL sync off nothing else re-runs the writer once a link has been
+  // applied — app state may not change at all — so the scrub happens explicitly
+  // whenever the URL stops being authoritative (after boot, after a popstate).
+  const scrubIfDisabled = () => {
+    if (urlSync.value) return
+    if (route.path !== '/') return
+    const next = stripDeepLink(route.query)
+    if (sameQuery(route.query, next)) return
+    lastWritten = next
+    router.replace({ query: next as Record<string, string> }).catch(() => {})
+  }
 
   // The link, applied now and re-applied while the workspace it names has not
   // arrived. `stop` is called from inside the watcher, so it is declared first.
@@ -374,6 +396,7 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
     applying = false
     stopHydrateWatch?.()
     stopHydrateWatch = null
+    scrubIfDisabled()
   }
 
   const pending = links.applyQuery(route.query)
@@ -395,15 +418,12 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
     if (import.meta.client) setTimeout(settle, HYDRATE_GRACE_MS)
   }
 
-  // The query this binding last pushed. The history watcher below compares against
-  // it so our own replace() — which of course changes the URL — is not mistaken for
-  // the user pressing Back.
-  let lastWritten: DeepLinkQuery | null = null
-
   // state → URL. Deliberately not `immediate`: the first run would fire while the
-  // link is still being applied.
+  // link is still being applied. Reading `urlSync` inside the getter makes the
+  // toggle live: turning it off strips the keys at once, turning it on writes the
+  // current state back.
   watch(
-    () => links.nextQuery(route.query),
+    () => (urlSync.value ? links.nextQuery(route.query) : stripDeepLink(route.query)),
     (next) => {
       if (applying) return
       // Off the dashboard the app chrome isn't mounted, so its state says nothing
@@ -431,6 +451,7 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
       // immediately undo what the popstate just applied.
       void nextTick(() => {
         applying = false
+        scrubIfDisabled()
       })
     }
   )

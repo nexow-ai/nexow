@@ -315,6 +315,20 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
   return next
 }
 
+/**
+ * The current query with every key this module owns removed and everything else
+ * untouched — what the URL writer pushes instead of the mirror when the user has
+ * turned "show my location in the address bar" off in Settings. Incoming links
+ * are still APPLIED with the setting off (a shared link keeps working); this is
+ * only about what the address bar shows afterwards.
+ */
+export function stripDeepLink(query: DeepLinkQuery): DeepLinkQuery {
+  const next: DeepLinkQuery = { ...query }
+  for (const key of DEEP_LINK_KEYS) delete next[key]
+  delete next[LEGACY_TAB_KEY]
+  return next
+}
+
 /** True when two queries are the same set of key/value pairs — the guard that
  *  keeps the URL writer from pushing a navigation that changes nothing. */
 export function sameQuery(a: DeepLinkQuery, b: DeepLinkQuery): boolean {
