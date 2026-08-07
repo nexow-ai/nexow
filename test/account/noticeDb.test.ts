@@ -126,6 +126,27 @@ describe('noticeDb', () => {
     expect(events.some((e) => e.id === 'seed-1')).toBe(true)
   })
 
+  it('hard-caps reads at MAX_NOTICE_EVENTS even when the caller asks for more', async () => {
+    // putNoticeEvents does not prune, so the store can briefly hold more than the
+    // ceiling — the read path must still match cloudDb (never return past MAX).
+    const overfilled: NoticeEvent[] = Array.from({ length: MAX_NOTICE_EVENTS + 50 }, (_, i) => ({
+      id: `over-${i}`,
+      at: 1_000_000 + i,
+      level: 'info',
+      kind: 'system',
+      source: 'app',
+      title: `over ${i}`
+    }))
+    await putNoticeEvents(overfilled)
+
+    expect(await getNoticeEvents()).toHaveLength(MAX_NOTICE_EVENTS)
+    expect(await getNoticeEvents(MAX_NOTICE_EVENTS * 2)).toHaveLength(MAX_NOTICE_EVENTS)
+    // Newest first — the oldest 50 are the ones dropped by the read cap.
+    const events = await getNoticeEvents()
+    expect(events[0]!.id).toBe(`over-${MAX_NOTICE_EVENTS + 49}`)
+    expect(events.at(-1)!.id).toBe('over-50')
+  })
+
   it('keeps ids and timestamps on import, so a migration cannot re-date history', async () => {
     const rows: NoticeEvent[] = [
       { id: 'legacy-1', at: 1_500_000, level: 'error', kind: 'error', source: 'app', title: 'Save failed' },
