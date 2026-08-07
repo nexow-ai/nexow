@@ -28,17 +28,23 @@ const editingId = ref<string | null>(null)
 // A prompt the list already resolved from a sentence (LinksNlComposer): the editor
 // runs it on open, so "describe it → wired" is one step rather than two.
 const autoPrompt = ref('')
+// The link a generation just produced, marked in the list on the way back (see
+// onGenerated). It belongs to that one return trip, so opening any editor clears it —
+// a later visit shouldn't find a row still tinted from something made minutes ago.
+const justWiredId = ref<string | null>(null)
 
 function openEdit(id: string) {
   editingId.value = id
   autoPrompt.value = ''
   view.value = 'edit'
+  justWiredId.value = null
 }
 
 function openGenerated(id: string, prompt: string) {
   editingId.value = id
   autoPrompt.value = prompt
   view.value = 'edit'
+  justWiredId.value = null
 }
 
 // Completing a canvas link gesture lands straight on the edit screen. create() is an
@@ -86,8 +92,6 @@ async function backToList() {
 // panel), so landing on the list is strictly more use: the new row is there, marked, and
 // one click from being tested or adjusted. The tab strip's "Widget" tab is the way back
 // to the running widget, and it is always visible.
-const justWiredId = ref<string | null>(null)
-
 async function onGenerated() {
   justWiredId.value = editingId.value
   await backToList()
