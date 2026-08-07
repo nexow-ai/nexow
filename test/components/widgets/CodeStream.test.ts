@@ -116,4 +116,28 @@ describe('WidgetsCodeStream', () => {
     expect(wrapper.find('[contenteditable="true"]').exists()).toBe(false)
     expect(wrapper.attributes('aria-readonly')).toBe('true')
   })
+
+  // The stage shows EVERY worker of the build: the verifier's lane chip, and its
+  // probes attributed so they read as the second participant's, not the model's.
+  it('shows the verifier lane and attributes its probes', async () => {
+    const gen = useWidgetGeneration(WIDGET_ID)
+    const wrapper = await mountStage()
+
+    gen.agents.value = [{ id: 'verifier', state: 'working', count: 2 }]
+    gen.probes.value = [
+      { host: 'api.open-meteo.com', done: true },
+      { host: 'api.broken.example', done: false, agent: 'verifier' }
+    ]
+    await settle()
+
+    const text = wrapper.text()
+    expect(text).toContain('Verifier probing 2 endpoint(s)…')
+    // The model's own probe shows bare; the verifier's carries its lane name.
+    expect(text).toContain('api.open-meteo.com')
+    expect(text).toContain('Verifier · api.broken.example')
+
+    gen.agents.value = [{ id: 'verifier', state: 'done', issues: 1 }]
+    await settle()
+    expect(wrapper.text()).toContain('Verifier found 1 issue(s) — fixing')
+  })
 })
