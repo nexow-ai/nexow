@@ -32,12 +32,26 @@
   "triggers": {
     "crons": ["* * * * *", "*/5 * * * *"]
   },
-  // Dev/staging worker (nexow-dev → x.nexow.ai). Deploy with:
-  //   npx wrangler deploy --env dev
-  // Top-level "nexow" stays the production worker (app.nexow.ai).
+  // Custom domains (Workers Custom Domains — Cloudflare manages DNS in the
+  // nexow.ai zone once that zone is active on this account):
+  //   main → nexow      → x.nexow.ai
+  //   stg  → nexow-stg  → x-stg.nexow.ai
+  //   dev  → nexow-dev  → x-dev.nexow.ai
+  "routes": [
+    { "pattern": "x.nexow.ai", "custom_domain": true }
+  ],
   "env": {
     "dev": {
-      "name": "nexow-dev"
+      "name": "nexow-dev",
+      "routes": [
+        { "pattern": "x-dev.nexow.ai", "custom_domain": true }
+      ]
+    },
+    "stg": {
+      "name": "nexow-stg",
+      "routes": [
+        { "pattern": "x-stg.nexow.ai", "custom_domain": true }
+      ]
     }
   }
 }
