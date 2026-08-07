@@ -119,6 +119,17 @@ happens on `app:mounted` rather than at plugin time: the engine reads the worksp
 list, and touching that store before boot would mint it from localStorage ahead of
 the account-restore plugins that decide *whose* workspaces those are.
 
+### Turning the mirror off
+
+Settings → General → "Address bar" (`urlSync` in `useUrlBehavior`, default on) lets
+the user keep the address bar clean. Off, the writer pushes `stripDeepLink(query)` —
+the current query scrubbed of every key the contract owns, foreign keys untouched —
+instead of the mirror. Incoming links still **apply** either way; the setting only
+governs what the address bar shows afterwards. Because with the mirror off nothing
+else re-runs the writer once a link has been applied, the scrub also runs explicitly
+when the boot application settles and after a back/forward move. CommunityPanel's
+`view`/`post` writer honours the same switch.
+
 ### Community's split
 
 Community is a registered surface like the rest, but its sub-state is richer than one
