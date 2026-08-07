@@ -254,8 +254,13 @@ export default defineNuxtConfig({
     // its MEXC protobuf module needs `protobufjs/minimal`, which isn't installed, so
     // the bundle step fails outright. Stub it server-side: correct semantically and
     // keeps the Worker small. (MEXC isn't in the connector's CORS allow-list anyway.)
+    // `xlsx` is likewise client-only (widget composer spreadsheet attachments via
+    // dynamic import in app/utils/widgets/spreadsheet.ts). The shared app graph
+    // still pulls it into the Worker bundle (~500 KiB raw / ~160 KiB gzip) and
+    // tips a Free-plan deploy over the 3 MiB script limit — stub it the same way.
     alias: {
       ccxt: 'unenv/mock/empty',
+      xlsx: 'unenv/mock/empty',
       'pg-native': 'unenv/mock/empty',
       '@aws-sdk/credential-providers': 'unenv/mock/empty',
       'gcp-metadata': 'unenv/mock/empty',
