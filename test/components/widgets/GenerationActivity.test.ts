@@ -15,7 +15,8 @@ import GenerationActivity from '~/components/widgets/GenerationActivity.vue'
 
 interface DocRead { path: string, done: boolean }
 interface Search { query?: string, done: boolean }
-interface Probe { host: string, done: boolean }
+interface Probe { host: string, done: boolean, agent?: string }
+interface AgentLane { id: string, state: 'working' | 'done', count?: number, issues?: number }
 
 interface GenState {
   phase: Ref<string>
@@ -23,6 +24,7 @@ interface GenState {
   docReads: Ref<DocRead[]>
   searches: Ref<Search[]>
   probes: Ref<Probe[]>
+  agents: Ref<AgentLane[]>
   streamedCode: Ref<string>
   statusLabel: Ref<string>
   busy: Ref<boolean>
@@ -35,6 +37,7 @@ state.thinking = ref('')
 state.docReads = ref<DocRead[]>([])
 state.searches = ref<Search[]>([])
 state.probes = ref<Probe[]>([])
+state.agents = ref<AgentLane[]>([])
 state.streamedCode = ref('')
 state.statusLabel = ref('Writing the widget…')
 state.busy = ref(true)
@@ -48,6 +51,7 @@ vi.mock('~/composables/codegen/useWidgetGeneration', () => ({
       docReads: state.docReads,
       searches: state.searches,
       probes: state.probes,
+      agents: state.agents,
       streamedCode: state.streamedCode
     }
   }
@@ -62,6 +66,7 @@ beforeEach(() => {
   state.docReads.value = []
   state.searches.value = []
   state.probes.value = []
+  state.agents.value = []
   state.streamedCode.value = ''
   state.statusLabel.value = 'Writing the widget…'
   state.busy.value = true
@@ -281,6 +286,38 @@ describe('GenerationActivity', () => {
       expect(wrapper.text()).not.toContain('BINANCE')
       expect(chips(wrapper)).toHaveLength(0)
       expect(code(wrapper).exists()).toBe(false)
+    })
+  })
+
+  // The agent lanes: every concurrent worker of the build visible, not just the
+  // main builder the status line narrates. Today that is the verifier, which
+  // lints + probes the written module while the model finishes its prose.
+  describe('the agent lanes', () => {
+    it('shows a working verifier with how many endpoints it is probing', async () => {
+      state.agents.value = [{ id: 'verifier', state: 'working', count: 2 }]
+      const wrapper = await mount()
+      expect(wrapper.text()).toContain('Verifier probing 2 endpoint(s)…')
+    })
+
+    it('shows a clean pass and an issues-found state distinctly', async () => {
+      state.agents.value = [{ id: 'verifier', state: 'done', issues: 0 }]
+      const clean = await mount()
+      expect(clean.text()).toContain('Verifier: checks passed')
+
+      state.agents.value = [{ id: 'verifier', state: 'done', issues: 2 }]
+      const issues = await mount()
+      expect(issues.text()).toContain('Verifier found 2 issue(s) — fixing')
+    })
+
+    it('keeps the verifier visible in the compact chat-bubble form', async () => {
+      state.agents.value = [{ id: 'verifier', state: 'working', count: 1 }]
+      const wrapper = await mount({ compact: true })
+      expect(wrapper.text()).toContain('Verifier probing 1 endpoint(s)…')
+    })
+
+    it('renders no lane row when no concurrent agent is at work', async () => {
+      const wrapper = await mount()
+      expect(wrapper.text()).not.toContain('Verifier')
     })
   })
 })

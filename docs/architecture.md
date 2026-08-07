@@ -501,7 +501,8 @@ flowchart TB
         Prompt["Natural language prompt"]
         Platform["Platform mode<br/>/api/widgets/generate"]
         BYOK["Private / BYOK mode<br/>browser → Anthropic direct"]
-        ToolLoop["Widget tool loop<br/>venue docs · web search"]
+        ToolLoop["Widget tool loop<br/>venue docs · web search · parallel tools"]
+        Verifier["Verifier agent<br/>lint + endpoint probes → in-turn repair"]
         Versions["Widget versions<br/>saved via widgets/db"]
     end
 
@@ -513,6 +514,7 @@ flowchart TB
     Prompt --> BYOK
     Platform --> Gate --> ToolLoop
     BYOK --> ToolLoop
+    ToolLoop <--> Verifier
     ToolLoop --> Versions
     Versions --> Iframe
     Iframe <-->|"theme · state · market data"| Bridge
