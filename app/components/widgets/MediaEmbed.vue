@@ -346,10 +346,10 @@ function retryDirectVideo(): void {
 //
 // YouTube's IFrame API is a postMessage channel, and it is enough on its own —
 // send the player a `listening` handshake and it answers with its events,
-// `onError` among them. That is a message from the player itself, so no
-// third-party script runs on our origin (the same rule the social embeds
-// below follow) and no server-side preflight is needed: the check happens in
-// the viewer's own browser, with their own session.
+// `onError` among them. Loading YouTube's iframe_api script would do the same,
+// but this way nothing third-party executes on our origin, and unlike a
+// server-side preflight the check runs in the viewer's own browser with their
+// own session, where the answer is the one they will actually get.
 
 const YOUTUBE_ORIGIN_RE = /^https:\/\/([\w-]+\.)*youtube(-nocookie)?\.com$/
 const YOUTUBE_HANDSHAKE_INTERVAL = 400
@@ -404,7 +404,10 @@ function stopYoutubeHandshake(): void {
 function sendYoutubeHandshake(): void {
   const frame = embedFrameEl.value?.contentWindow
   if (!frame) return
-  frame.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*')
+  frame.postMessage(
+    JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+    new URL(props.media.url).origin
+  )
 }
 
 /** Called on the iframe's load event: the player only answers a handshake once
@@ -885,7 +888,7 @@ onBeforeUnmount(() => {
             @click="retryYoutube"
           >
             <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
-            <span>{{ t('widget.web.video.retry') }}</span>
+            <span>{{ t('widget.video.retry') }}</span>
           </button>
         </div>
       </div>

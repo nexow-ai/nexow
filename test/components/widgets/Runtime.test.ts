@@ -93,7 +93,11 @@ describe('WidgetRuntime', () => {
 
     const players = wrapper.findAll('iframe')
     expect(players).toHaveLength(2)
-    expect(players[1]!.attributes('src')).toBe('https://www.youtube-nocookie.com/embed/M7lc1UVf-VE')
+    // The player src carries the IFrame API handshake parameters MediaEmbed
+    // needs to hear about an unplayable video; the video it points at is what
+    // matters here.
+    const src = new URL(players[1]!.attributes('src')!)
+    expect(`${src.origin}${src.pathname}`).toBe('https://www.youtube-nocookie.com/embed/M7lc1UVf-VE')
     expect(players[1]!.attributes('allow')).toBe('encrypted-media')
   })
 
