@@ -67,31 +67,44 @@ export type OrderConfirmRequest =
 type Pending = OrderConfirmRequest & {
   id: number
   resolve: (proceed: boolean) => void
+  /** Armed only while no host is mounted — see _hosts below. */
+  timer: ReturnType<typeof setTimeout> | null
 }
 
 // Module-level singleton so every widget bridge shares the one host modal.
 const _queue = ref<Pending[]>([])
 let _seq = 0
-// How many OrderConfirmHost instances are mounted. Sandboxed widget runtimes
-// also render on routes the workspace never mounts (a public post page, a
-// profile), and a request queued with nothing to render it would leave the
-// widget awaiting an answer forever — and then surface as an out-of-context
-// modal the next time the workspace mounted. Without a host, a request is
-// declined immediately: the safe answer, and one the widget already handles.
+// How many OrderConfirmHost instances are mounted. A request queued with
+// nothing to render it would leave the widget awaiting an answer forever — and
+// then surface as an out-of-context modal whenever a host did appear. So a
+// request raised while no host is mounted is given a short grace period (a
+// runtime can beat the host to first paint) and then declined, which is the
+// safe answer and one every caller already handles.
 let _hosts = 0
+const HOSTLESS_GRACE_MS = 3000
 
 export function useOrderConfirm() {
   /** The request the host modal should currently show (queue head), or null. */
   const current = computed<Pending | null>(() => _queue.value[0] ?? null)
   const hasPending = computed(() => _queue.value.length > 0)
 
+  /** Settle one queued request by id, cancelling its hostless timer. */
+  function settle(id: number, proceed: boolean) {
+    const entry = _queue.value.find((p) => p.id === id)
+    if (!entry) return
+    if (entry.timer) clearTimeout(entry.timer)
+    entry.resolve(proceed)
+    _queue.value = _queue.value.filter((p) => p.id !== id)
+  }
+
   /** Ask the user to confirm a consequential action. Resolves true to proceed. */
   function requestOrderConfirm(req: OrderConfirmRequest): Promise<boolean> {
-    // Nothing mounted to ask with: decline rather than queue a request no one
-    // can answer (see _hosts above).
-    if (import.meta.client && _hosts === 0) return Promise.resolve(false)
     return new Promise<boolean>((resolve) => {
-      _queue.value = [..._queue.value, { ...req, id: ++_seq, resolve }]
+      const entry: Pending = { ...req, id: ++_seq, resolve, timer: null }
+      if (import.meta.client && _hosts === 0) {
+        entry.timer = setTimeout(() => settle(entry.id, false), HOSTLESS_GRACE_MS)
+      }
+      _queue.value = [..._queue.value, entry]
     })
   }
 
@@ -99,8 +112,7 @@ export function useOrderConfirm() {
   function resolveCurrent(proceed: boolean) {
     const head = _queue.value[0]
     if (!head) return
-    head.resolve(proceed)
-    _queue.value = _queue.value.slice(1)
+    settle(head.id, proceed)
   }
 
   /** Called by OrderConfirmHost on mount; the returned fn unregisters it and
@@ -108,6 +120,14 @@ export function useOrderConfirm() {
    *  route change) never strands a widget's promise. */
   function registerConfirmHost(): () => void {
     _hosts += 1
+    // Somewhere to render them after all — disarm the decline timers of
+    // anything queued during the gap.
+    for (const p of _queue.value) {
+      if (p.timer) {
+        clearTimeout(p.timer)
+        p.timer = null
+      }
+    }
     let released = false
     return () => {
       if (released) return
@@ -116,7 +136,10 @@ export function useOrderConfirm() {
       if (_hosts > 0) return
       const stranded = _queue.value
       _queue.value = []
-      for (const p of stranded) p.resolve(false)
+      for (const p of stranded) {
+        if (p.timer) clearTimeout(p.timer)
+        p.resolve(false)
+      }
     }
   }
 

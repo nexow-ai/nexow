@@ -40,16 +40,26 @@ interface OrderRequest {
 }
 
 const { state } = vi.hoisted(() => ({
-  state: {} as { current: Ref<OrderRequest | null>, resolveCurrent: ReturnType<typeof vi.fn> }
+  state: {} as {
+    current: Ref<OrderRequest | null>
+    resolveCurrent: ReturnType<typeof vi.fn>
+    registerConfirmHost: ReturnType<typeof vi.fn>
+    unregister: ReturnType<typeof vi.fn>
+  }
 }))
 state.current = ref<OrderRequest | null>(null)
 state.resolveCurrent = vi.fn()
+// The host announces itself on mount so requests raised on a route without one
+// are declined rather than left hanging — see useOrderConfirm.
+state.unregister = vi.fn()
+state.registerConfirmHost = vi.fn(() => state.unregister)
 
 vi.mock('~/composables/widgets/useOrderConfirm', () => ({
   useOrderConfirm: () => ({
     current: state.current,
     hasPending: computed(() => !!state.current.value),
-    resolveCurrent: state.resolveCurrent
+    resolveCurrent: state.resolveCurrent,
+    registerConfirmHost: state.registerConfirmHost
   })
 }))
 
@@ -325,5 +335,19 @@ describe('OrderConfirmHost', () => {
     const modal = wrapper.findComponent({ name: 'UiModal' })
     expect(modal.props('dismissible')).toBe(false)
     expect(modal.props('close')).toBe(false)
+  })
+
+  // Sandboxed widgets also run on routes this component may not be on (a public
+  // post page). Announcing itself is what lets useOrderConfirm decline requests
+  // that nothing could render, instead of leaving the widget awaiting an answer
+  // forever — and stop declining once a host is up.
+  it('announces itself while mounted and stands down on unmount', async () => {
+    const wrapper = await mount()
+    expect(state.registerConfirmHost).toHaveBeenCalledTimes(1)
+    expect(state.unregister).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+    mounted.length = 0
+    expect(state.unregister).toHaveBeenCalledTimes(1)
   })
 })
