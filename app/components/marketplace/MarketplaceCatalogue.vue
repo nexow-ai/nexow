@@ -51,6 +51,10 @@ const { installOrPrice } = useAssetInstall()
 const { userId } = useAuth()
 const entitlements = useEntitlements()
 
+// Bubbles the shelf scroller so the panel can fold the Live strip and give the
+// grid its height back the moment someone starts browsing.
+const emit = defineEmits<{ scroll: [event: Event] }>()
+
 const PAGE = 24
 
 const kind = ref<AssetKind>('widget')
@@ -438,7 +442,7 @@ async function install(row: CatalogueAsset, target: 'canvas' | 'library') {
     // checkout. (Reachable when a card's `owned` is stale, e.g. the author repriced
     // a free asset while the catalogue page was open.)
     if (payment) {
-      openCheckout(row)
+      openPurchaseGate(row, target)
       return
     }
     if (!installed) throw new Error('unavailable')
@@ -468,25 +472,37 @@ function failedTitle(rowKind: AssetKind, target: 'canvas' | 'library'): string {
 // ---- Buying ------------------------------------------------------------------
 
 const checkoutRow = ref<CatalogueAsset | null>(null)
+const gateOpen = ref(false)
 const checkoutOpen = ref(false)
+/** Where to land the asset after a purchase settles (Save vs Fork). */
+const pendingTarget = ref<'canvas' | 'library'>('canvas')
 
-function openCheckout(row: CatalogueAsset) {
+/** Warning first — Phantom, USDC, finality — then the checkout machine. */
+function openPurchaseGate(row: CatalogueAsset, target: 'canvas' | 'library' = 'canvas') {
   if (!userId.value) {
     notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
     return
   }
   checkoutRow.value = row
+  pendingTarget.value = target
+  gateOpen.value = true
+}
+
+function continueToCheckout() {
+  gateOpen.value = false
   checkoutOpen.value = true
 }
 
 /** Settled: the card becomes an ordinary owned one, and the thing is installed
- *  immediately — nobody pays 20 USDC to then hunt for an Add button. */
+ *  immediately into the place they asked for — nobody pays 20 USDC to then hunt
+ *  for a Save / Fork button. */
 async function onPurchased(assetId: string) {
   const row = rows.value.find((r) => r.assetId === assetId)
   if (!row) return
   row.owned = true
   previewCache.delete(assetId)
-  await install(row, isSingleTarget(row) ? 'library' : 'canvas')
+  const target = pendingTarget.value ?? (isSingleTarget(row) ? 'library' : 'canvas')
+  await install(row, target)
 }
 
 // ---- Lineage -------------------------------------------------------------------
@@ -610,7 +626,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
     </details>
 
     <!-- Catalogue: a uniform grid whose column count follows the panel's own width. -->
-    <div class="relative min-h-0 flex-1 overflow-y-auto">
+    <div class="relative min-h-0 flex-1 overflow-y-auto" @scroll.passive="emit('scroll', $event)">
       <!-- Something new was published while you were looking. An offer, not a
            jump: refetching under a reader mid-scroll is a hostile refresh. -->
       <Transition name="fresh">
@@ -642,13 +658,12 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
           :style="{ '--i': i - 1 }"
           aria-hidden="true"
         >
-          <div class="h-40 shrink-0 border-b border-default bg-elevated/40" />
-          <div class="flex flex-1 flex-col gap-1.5 p-2.5">
+          <div class="aspect-square w-full shrink-0 border-b border-default bg-elevated/40" />
+          <div class="flex shrink-0 flex-col gap-1 p-2">
             <div class="h-3 w-1/2 rounded bg-elevated" />
             <div class="h-2 w-3/4 rounded bg-elevated/70" />
             <div class="h-2 w-full rounded bg-elevated/60" />
-            <div class="h-2 w-5/6 rounded bg-elevated/60" />
-            <div class="mt-auto flex items-center gap-1.5 pt-0.5">
+            <div class="flex items-center gap-1.5 pt-0.5">
               <div class="size-4 shrink-0 rounded-full bg-elevated" />
               <div class="h-2 w-16 rounded bg-elevated/70" />
             </div>
@@ -692,7 +707,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
               :theme-preview="themePreview(row)"
               @open="openMarketItem(row.assetId)"
               @history="openHistory(row)"
-              @buy="openCheckout(row)"
+              @buy="(target) => openPurchaseGate(row, target)"
               @install="(target) => install(row, target)"
             />
           </div>
@@ -717,6 +732,17 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
       :asset-id="historyAsset?.assetId ?? null"
       :kind="historyAsset?.kind ?? 'widget'"
       :current-asset-id="historyAsset?.assetId ?? null"
+    />
+
+    <!-- Paid listing: explain Phantom / USDC / finality before the wallet opens. -->
+    <MarketplacePurchaseGateModal
+      v-model:open="gateOpen"
+      :kind="checkoutRow?.kind ?? 'widget'"
+      :title="checkoutRow?.title ?? ''"
+      :seller="checkoutRow ? authorName(checkoutRow) : ''"
+      :price-usdc="checkoutRow?.priceUsdc ?? 0"
+      :intent="pendingTarget"
+      @continue="continueToCheckout"
     />
 
     <!-- Checkout: quote → pay → verify → install. -->
@@ -776,14 +802,12 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
   transform: rotate(180deg);
 }
 
-/* A fixed row track rather than a square one (which is what the Explore mosaic
-   uses): a marketplace card is mostly TEXT, and tying its height to the column
-   width would make every card taller as the panel widens — exactly backwards, since
-   a wider panel is where the text needs less height, not more. 33rem is a capped
-   picture (15rem, square at the grid's minimum card width) plus title, three
-   description lines, tags, creator and signals. */
+/* Rows size to the card: a square picture (aspect-square on the media band) plus
+   a short text block. Auto tracks keep the description from inheriting a tall
+   empty band when the pitch is only one or two lines. */
 .marketplace-grid {
-  grid-auto-rows: 33rem;
+  grid-auto-rows: auto;
+  align-items: start;
 }
 
 /* The "new listings" pill drops in from the top of the scroller. */

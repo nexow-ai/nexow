@@ -14,6 +14,16 @@ const panelInfo = usePanelInfoMenu('marketplace')
 // tab: what is happening right now is true whichever kind you are browsing. Collapsed
 // state persists — someone who never wants it should only have to say so once.
 const liveOpen = usePersistedBooleanState('nexow-marketplace-live-open', true)
+
+// Browsing the shelf is the job; the live strip is ambient. The first scroll into
+// the catalogue folds it away so cards get the height back — same soft 0fr→1fr
+// glide the rest of the app uses for disclosures.
+function onCatalogueScroll(event: Event) {
+  if (!liveOpen.value) return
+  const el = event.target as HTMLElement | null
+  if (!el || el.scrollTop < 1) return
+  liveOpen.value = false
+}
 </script>
 
 <template>
@@ -64,13 +74,20 @@ const liveOpen = usePersistedBooleanState('nexow-marketplace-live-open', true)
           <span class="marketplace-live-dot" aria-hidden="true" />
           {{ $t('marketplace.activity.live') }}
         </button>
-        <div v-if="liveOpen" class="max-h-48 overflow-y-auto px-1 pb-1.5">
-          <MarketplaceActivityFeed dense :limit="12" @open="openMarketItem" />
+        <div
+          class="marketplace-live-slot"
+          :class="{ 'marketplace-live-slot--open': liveOpen }"
+        >
+          <div class="marketplace-live-slot-inner">
+            <div class="max-h-48 overflow-y-auto px-1 pb-1.5">
+              <MarketplaceActivityFeed dense :limit="12" @open="openMarketItem" />
+            </div>
+          </div>
         </div>
       </section>
 
       <div class="min-h-0 flex-1 overflow-hidden">
-        <MarketplaceCatalogue v-if="marketplaceOpen" />
+        <MarketplaceCatalogue v-if="marketplaceOpen" @scroll="onCatalogueScroll" />
       </div>
     </div>
   </aside>
@@ -93,10 +110,33 @@ const liveOpen = usePersistedBooleanState('nexow-marketplace-live-open', true)
   50% { opacity: 1; transform: scale(1); }
 }
 
+/* Jump-free disclosure: 0fr → 1fr animates row height (same recipe as PlansTab /
+   AccountSwitcher / AgentsHarnessDrawer), so auto-collapse on catalogue scroll
+   glides instead of snapping the shelf. */
+.marketplace-live-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
+}
+.marketplace-live-slot--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.marketplace-live-slot-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marketplace-live-dot {
     animation: none;
     opacity: 0.9;
+  }
+  .marketplace-live-slot {
+    transition: none;
   }
 }
 </style>

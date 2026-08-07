@@ -139,17 +139,19 @@ describe('MarketplaceAssetCard signals', () => {
 describe('MarketplaceAssetCard paywall', () => {
   const priced = { priceUsdc: 12, owned: false }
 
-  it('offers Buy and NOT Add — never a disabled Add — while it is unpaid', async () => {
+  it('keeps Save / Fork on an unpaid card — they open the purchase gate, not install', async () => {
     const wrapper = await mount(priced, null)
 
-    const buy = wrapper.findAll('button').find((b) => b.text().includes('Buy'))
-    expect(buy).toBeTruthy()
-    expect(wrapper.find('button[aria-label="Add to canvas"]').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="Add"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Save"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Buy'))).toBe(false)
 
-    await buy!.trigger('click')
-    expect(wrapper.emitted('buy')).toHaveLength(1)
+    await wrapper.find('button[aria-label="Fork"]').trigger('click')
+    expect(wrapper.emitted('buy')).toEqual([['canvas']])
     expect(wrapper.emitted('install')).toBeUndefined()
+
+    await wrapper.find('button[aria-label="Save"]').trigger('click')
+    expect(wrapper.emitted('buy')).toEqual([['canvas'], ['library']])
   })
 
   it('states the price without a click, on the card itself', async () => {
@@ -158,13 +160,15 @@ describe('MarketplaceAssetCard paywall', () => {
   })
 
   // `owned` is the server's answer, which is also why an author browsing their own
-  // paid listing gets Add rather than an invitation to buy their own work.
-  it('hands the buyer their Add buttons back once they own it', async () => {
+  // paid listing gets Save / Fork rather than a purchase gate.
+  it('installs directly once the viewer owns it', async () => {
     const wrapper = await mount({ priceUsdc: 12, owned: true })
 
-    expect(wrapper.findAll('button').some((b) => b.text().includes('Buy'))).toBe(false)
     expect(wrapper.text()).toContain('Owned')
-    expect(wrapper.find('button[aria-label="Add to canvas"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(true)
+    await wrapper.find('button[aria-label="Fork"]').trigger('click')
+    expect(wrapper.emitted('install')).toEqual([['canvas']])
+    expect(wrapper.emitted('buy')).toBeUndefined()
   })
 
   it('says Free on a free listing so silence never has to mean anything', async () => {
@@ -191,17 +195,17 @@ describe('MarketplaceAssetCard actions', () => {
     expect(wrapper.emitted('history')).toHaveLength(1)
   })
 
-  it('installs to the library or the canvas from the two add buttons', async () => {
+  it('saves to the library or forks to the canvas from the two action buttons', async () => {
     const wrapper = await mount()
 
-    await wrapper.find('button[aria-label="Add"]').trigger('click')
-    await wrapper.find('button[aria-label="Add to canvas"]').trigger('click')
+    await wrapper.find('button[aria-label="Save"]').trigger('click')
+    await wrapper.find('button[aria-label="Fork"]').trigger('click')
 
     expect(wrapper.emitted('install')).toEqual([['library'], ['canvas']])
   })
 
   // A theme has nowhere but the theme store to go, so a second button would be a lie.
-  it('gives a single-target kind exactly one add button', async () => {
+  it('gives a single-target kind exactly one Save button', async () => {
     const wrapper = await mountSuspended(AssetCard, {
       props: {
         row: row({ kind: 'theme', title: 'Midnight' }),
@@ -216,8 +220,8 @@ describe('MarketplaceAssetCard actions', () => {
       global: { stubs }
     })
 
-    expect(wrapper.find('button[aria-label="Add"]').exists()).toBe(false)
-    await wrapper.find('button[aria-label="Add theme"]').trigger('click')
+    expect(wrapper.find('button[aria-label="Save"]').exists()).toBe(false)
+    await wrapper.find('button[aria-label="Save theme"]').trigger('click')
     expect(wrapper.emitted('install')).toEqual([['library']])
   })
 })

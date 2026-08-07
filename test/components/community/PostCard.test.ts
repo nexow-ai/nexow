@@ -97,7 +97,8 @@ describe('CommunityPostCard — paid listings', () => {
     CommunityWidgetPreview: true,
     CommunityReactionBar: true,
     CommunityCommentThread: true,
-    MarketplaceCheckoutModal: true
+    MarketplaceCheckoutModal: true,
+    MarketplacePurchaseGateModal: true
   }
 
   const versions = [{ id: 'v1', prompt: 'desk', code: 'export function render(){}', createdAt: 1 }]
@@ -131,12 +132,12 @@ describe('CommunityPostCard — paid listings', () => {
       global: { stubs, provide }
     })
 
-  it('offers Buy and NOT Add on a listing the viewer has not paid for', async () => {
+  it('offers Save / Fork on a locked listing — they open the purchase gate', async () => {
     const wrapper = await mount(lockedArtifact)
 
-    expect(wrapper.findAll('button').some((b) => b.text().includes('Buy'))).toBe(true)
-    expect(wrapper.find('button[aria-label="Add to canvas"]').exists()).toBe(false)
-    expect(wrapper.findAll('button').some((b) => b.text().trim() === 'Add')).toBe(false)
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().trim() === 'Save')).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Buy'))).toBe(false)
   })
 
   // The paywall is only worth as much as the code that isn't on the page: a sandbox
@@ -166,11 +167,10 @@ describe('CommunityPostCard — paid listings', () => {
     expect(wrapper.find('community-reaction-bar-stub').exists()).toBe(true)
   })
 
-  it('hands a buyer who already owns it the ordinary install actions', async () => {
+  it('hands a buyer who already owns it the ordinary Save / Fork actions', async () => {
     const wrapper = await mount({ ...freeArtifact, locked: false, priceUsdc: 12 })
 
-    expect(wrapper.findAll('button').some((b) => b.text().includes('Buy'))).toBe(false)
-    expect(wrapper.find('button[aria-label="Add to canvas"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Owned')
   })
 
@@ -179,11 +179,13 @@ describe('CommunityPostCard — paid listings', () => {
 
     expect(wrapper.text()).not.toContain('USDC')
     expect(wrapper.find('marketplace-checkout-modal-stub').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="Add to canvas"]').exists()).toBe(true)
+    expect(wrapper.find('marketplace-purchase-gate-modal-stub').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(true)
   })
 
-  it('carries a checkout only where there is something to pay for', async () => {
+  it('carries a purchase gate and checkout only where there is something to pay for', async () => {
     const wrapper = await mount(lockedArtifact)
+    expect(wrapper.find('marketplace-purchase-gate-modal-stub').exists()).toBe(true)
     expect(wrapper.find('marketplace-checkout-modal-stub').exists()).toBe(true)
   })
 })

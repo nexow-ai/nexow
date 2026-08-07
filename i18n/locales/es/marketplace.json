@@ -200,13 +200,13 @@
       "theme": "Temas",
       "mine": "Lo mío"
     },
-    "addScreen": "Añadir pantalla",
-    "addWorkspace": "Añadir espacio",
-    "addBot": "Añadir bot",
+    "addScreen": "Bifurcar pantalla",
+    "addWorkspace": "Bifurcar espacio",
+    "addBot": "Guardar bot",
     "botContents": "Automatización en la nube",
     "botNeedsSetup": "Se instala en pausa — añade tu propia conexión para ejecutarlo",
-    "botAdded": "Bot añadido a tu flota, en pausa — revísalo en el panel de Bots",
-    "botAddFailed": "No se pudo añadir ese bot — inicia sesión e inténtalo de nuevo",
+    "botAdded": "Bot guardado en tu flota, en pausa — revísalo en el panel de Bots",
+    "botAddFailed": "No se pudo guardar ese bot — inicia sesión e inténtalo de nuevo",
     "remakeOf": "Remake de {'@'}{name}",
     "emptyLegacy": "Ningún widget coincide — prueba otra categoría o búsqueda.",
     "free": "Gratis",
@@ -215,16 +215,46 @@
     "owned": "Adquirido",
     "buyFor": "Comprar · {price}",
     "buyShort": "Comprar",
-    "lockedHint": "Paga al creador directamente en USDC para desbloquearlo e instalarlo",
-    "addAgent": "Añadir agente",
-    "addTheme": "Añadir tema",
+    "lockedHint": "Paga al creador directamente en USDC para desbloquearlo, y luego Guardar o Bifurcar",
+    "addAgent": "Guardar agente",
+    "addTheme": "Guardar tema",
     "agentContents": "Agente de IA · {n} de 6 configurados",
     "agentNeedsSetup": "Se instala sin desplegar — conecta tus propias cuentas para ejecutarlo",
-    "agentAdded": "Agente añadido a tu panel, sin desplegar — ábrelo en Agentes para revisarlo",
-    "agentAddFailed": "No se pudo añadir ese agente — inicia sesión e inténtalo de nuevo",
+    "agentAdded": "Agente guardado en tu panel, sin desplegar — ábrelo en Agentes para revisarlo",
+    "agentAddFailed": "No se pudo guardar ese agente — inicia sesión e inténtalo de nuevo",
     "themeContents": "Tema de apariencia",
-    "themeAdded": "Tema añadido a tu biblioteca — aplícalo desde el panel de Temas",
-    "themeAddFailed": "No se pudo añadir ese tema — puede que hayas llegado al límite",
+    "themeAdded": "Tema guardado en tu biblioteca — aplícalo desde el panel de Temas",
+    "themeAddFailed": "No se pudo guardar ese tema — puede que hayas llegado al límite",
+    "purchaseGate": {
+      "title": "Esta publicación no es gratis",
+      "subtitle": "Compra {title} antes de poder Guardarlo en tu biblioteca o Bifurcarlo en tu espacio de trabajo.",
+      "by": "de {name}",
+      "stepsTitle": "Cómo funciona la compra",
+      "steps": {
+        "connect": {
+          "title": "Conecta Phantom",
+          "body": "Abre tu cartera Phantom. Nexow solo lee tu dirección pública — nunca tus claves."
+        },
+        "pay": {
+          "title": "Paga {price}",
+          "body": "El precio completo va directo al creador en Solana. Nexow no se queda con nada ni custodia tus fondos."
+        },
+        "sign": {
+          "title": "Firma la transferencia",
+          "body": "Aprueba la transacción en Phantom. Tu cartera envía USDC al autor (y a los royalties) de una sola vez."
+        },
+        "unlock": {
+          "title": "Guardar o Bifurcar",
+          "body": "Cuando se confirme, Guardar deja una copia en tu biblioteca; Bifurcar lo pone en tu espacio de trabajo para que lo rehagas como tuyo."
+        }
+      },
+      "warningTitle": "Los pagos son definitivos",
+      "warningBody": "No hay custodia ni botón de reembolso. Una transferencia USDC confirmada en Solana no se puede revertir.",
+      "cancel": "Ahora no",
+      "continue": "Continuar al pago",
+      "intentSave": "Vas a Guardar esto en tu biblioteca — desbloquéalo primero.",
+      "intentFork": "Vas a Bifurcar esto en tu espacio de trabajo — desbloquéalo primero."
+    },
     "pending": {
       "title": "Compra sin finalizar: {title}",
       "body": "Tu pago está firmado y guardado ({signature}) — finalízalo para desbloquear el activo. No se te cobrará dos veces.",
@@ -331,10 +361,12 @@
       "copyLink": "Copiar enlace",
       "linkCopied": "Enlace copiado",
       "livePreview": "En vivo",
+      "expandPreview": "Ampliar vista previa",
+      "minimizePreview": "Minimizar vista previa",
       "shot": "Captura {n}",
       "lockedBadge": "Vista previa",
-      "install": "Instalar",
-      "installFailed": "No se pudo instalar",
+      "install": "Guardar",
+      "installFailed": "No se pudo guardar",
       "connects": "Se conecta a",
       "viewCreator": "Autor",
       "paysTo": "Tu pago va directamente a {name}",
@@ -420,7 +452,7 @@
     "openListing": "Abrir esta publicación",
     "openAuthor": "Abrir el perfil de {name}",
     "freshListings": "1 publicación nueva | {n} publicaciones nuevas",
-    "lockedPostHint": "La persona creadora vende este widget. Al comprarlo le pagas directamente en USDC y se desbloquea el código, que después se instala como cualquier otro.",
+    "lockedPostHint": "La persona creadora vende este widget. Al comprarlo le pagas directamente en USDC y se desbloquea el código — entonces puedes Guardarlo en tu biblioteca o Bifurcarlo en tu espacio de trabajo.",
     "stats": {
       "installs": "{n} instalación | {n} instalaciones",
       "views": "{n} visita | {n} visitas",

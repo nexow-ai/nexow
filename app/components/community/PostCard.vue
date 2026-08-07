@@ -255,29 +255,43 @@ const locked = computed(() => listingStamps.value.locked && !unlockedHere.value)
 
 onMounted(() => entitlements.bind())
 
+const gateOpen = ref(false)
 const checkoutOpen = ref(false)
-function openCheckout() {
+const pendingTarget = ref<'canvas' | 'library'>('library')
+
+function openPurchaseGate(target: 'canvas' | 'library' = 'library') {
   if (!auth.userId.value) {
     notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
     return
   }
+  pendingTarget.value = target
+  gateOpen.value = true
+}
+
+function continueToCheckout() {
+  gateOpen.value = false
   checkoutOpen.value = true
 }
 
-/** Settled: install straight away rather than making someone who has just paid go
- *  and find an Add button. The card can't show the widget — its preview is still
- *  the locked one — so it says so and points at the library. */
+/** Settled: land it where they asked. The card may still show the locked preview
+ *  until refresh, so the toast says what happened. */
 async function onPurchased(assetId: string) {
   unlockedHere.value = true
   if (listingStamps.value.rootId) entitlements.markPaid(listingStamps.value.rootId)
+  const target = pendingTarget.value
   try {
-    const { kind } = await installOrPrice(assetId, 'library')
+    const { kind } = await installOrPrice(assetId, target)
     if (!kind) throw new Error('unavailable')
     props.post.install_count = installCount.value + 1
-    added.value = true
-    notifyInstalled(t('community.artifact.added'))
+    if (target === 'library') added.value = true
+    notifyInstalled(
+      target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
+    )
   } catch {
-    notify({ level: 'error', title: t('community.artifact.addFailed') })
+    notify({
+      level: 'error',
+      title: target === 'canvas' ? t('community.artifact.deployFailed') : t('community.artifact.addFailed')
+    })
   }
 }
 
@@ -316,7 +330,7 @@ async function addToLibrary() {
       // screen) comes back as the checkout, not as a failure.
       const { kind, payment } = await installOrPrice(widgetAssetId.value, 'library')
       if (payment) {
-        openCheckout()
+        openPurchaseGate('library')
         return
       }
       if (!kind) throw new Error('unavailable')
@@ -342,7 +356,7 @@ async function addToCanvas() {
     if (widgetAssetId.value) {
       const { kind, payment } = await installOrPrice(widgetAssetId.value, 'canvas')
       if (payment) {
-        openCheckout()
+        openPurchaseGate('canvas')
         return
       }
       if (!kind) throw new Error('unavailable')
@@ -902,38 +916,27 @@ function commentsLeave(el: Element) {
             {{ t('community.artifact.widget') }} · {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(listingStamps.priceUsdc) : t('marketplace.owned') }}</span></template>
           </p>
         </div>
-        <!-- Priced and unpaid: Buy REPLACES the install actions. A disabled Add
-             would be an action you can see and cannot take; the honest control is
-             the one that leads somewhere. -->
-        <UButton
-          v-if="locked"
-          :label="t('marketplace.buyFor', { price: formatUsdc(listingStamps.priceUsdc) })"
-          icon="i-lucide-coins"
-          color="primary"
-          size="3xs"
-          class="shrink-0"
-          @click="openCheckout"
-        />
-        <div v-else class="flex shrink-0 items-center gap-1">
+        <!-- Save / Fork always. Locked listings open the purchase gate first. -->
+        <div class="flex shrink-0 items-center gap-1">
           <UButton
-            icon="i-lucide-layout-dashboard"
+            icon="i-lucide-git-fork"
             color="neutral"
             variant="ghost"
             size="3xs"
             :loading="deploying"
             :aria-label="t('community.artifact.addToCanvas')"
             :title="t('community.artifact.addToCanvas')"
-            @click="addToCanvas"
+            @click="locked ? openPurchaseGate('canvas') : addToCanvas()"
           />
           <UButton
-            :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
+            :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
             :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
             :color="added ? 'neutral' : 'primary'"
-            :variant="added ? 'subtle' : 'soft'"
+            :variant="added ? 'subtle' : locked ? 'solid' : 'soft'"
             size="3xs"
             :loading="adding"
             :disabled="added"
-            @click="addToLibrary"
+            @click="locked ? openPurchaseGate('library') : addToLibrary()"
           />
         </div>
       </div>
@@ -1002,14 +1005,24 @@ function commentsLeave(el: Element) {
           {{ formatUsdc(listingStamps.priceUsdc) }}
         </p>
         <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
-        <UButton
-          :label="t('marketplace.buyShort')"
-          icon="i-lucide-coins"
-          color="primary"
-          variant="soft"
-          size="xs"
-          @click="openCheckout"
-        />
+        <div class="flex items-center gap-1.5">
+          <UButton
+            :label="t('community.artifact.add')"
+            icon="i-lucide-bookmark"
+            color="neutral"
+            variant="soft"
+            size="xs"
+            @click="openPurchaseGate('library')"
+          />
+          <UButton
+            :label="t('community.artifact.addToCanvas')"
+            icon="i-lucide-git-fork"
+            color="primary"
+            variant="soft"
+            size="xs"
+            @click="openPurchaseGate('canvas')"
+          />
+        </div>
       </div>
       <CommunityWidgetPreview
         v-else
@@ -1020,8 +1033,17 @@ function commentsLeave(el: Element) {
       />
     </div>
 
-    <!-- Checkout for a listing bought straight from the feed: quote → pay → verify.
-         Mounted only for priced posts, so an ordinary card carries no dialog. -->
+    <!-- Paid listing: warning gate, then checkout. Mounted only for priced posts. -->
+    <MarketplacePurchaseGateModal
+      v-if="priced && widgetAssetId"
+      v-model:open="gateOpen"
+      kind="widget"
+      :title="widgetArtifact?.title ?? ''"
+      :seller="authorName"
+      :price-usdc="listingStamps.priceUsdc"
+      :intent="pendingTarget"
+      @continue="continueToCheckout"
+    />
     <MarketplaceCheckoutModal
       v-if="priced && widgetAssetId"
       v-model:open="checkoutOpen"

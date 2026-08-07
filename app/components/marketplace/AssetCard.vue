@@ -1,19 +1,17 @@
 <script setup lang="ts">
-// ONE LISTING, AS A FIXED-SIZE CARD ON A UNIFORM GRID.
+// ONE LISTING, AS A CARD ON A UNIFORM GRID.
 //
 // The catalogue used to be a single-column list where every listing got the same
 // strip of room — a four-colour theme swatch and a live trading widget you are about
-// to pay 20 USDC for were given identical space. This card fixes that with content,
-// not with size: every card is the same shape, and it always leads with a picture —
-// the author's cover shot, the widget's preview, a layout wireframe, a theme's
-// swatch — followed by the same facts the listing page opens with (description,
-// tags, the full signal row).
+// to pay 20 USDC for were given identical space. This card fixes that with content:
+// every card leads with a square picture — the author's cover shot, the widget's
+// preview, a layout wireframe, a theme's swatch — followed by a short pitch
+// (description, tags) and the same signal row the listing page opens with.
 //
-// PRICED cards are a different card, not a disabled one. What arrives from the server
-// for an unpaid viewer is the locked preview — the pitch, never the product — so the
-// card leads with the price and a Buy button, and the code it would otherwise run
-// simply is not there to run. `owned` is the server's answer, which is why an author
-// browsing their own listing gets Add.
+// PRICED cards keep Save / Fork visible. What arrives from the server for an unpaid
+// viewer is the locked preview — the pitch, never the product — so those actions
+// open the purchase gate instead of installing. `owned` is the server's answer,
+// which is why an author browsing their own listing can Save without paying.
 import { formatUsdc } from '~/marketplace/usdc'
 import { cardStats, compactCount } from '~/marketplace/cardStats'
 import {
@@ -50,7 +48,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   open: []
   history: []
-  buy: []
+  /** Paid + unpaid: ask to buy, remembering which action the viewer wanted. */
+  buy: [target: 'canvas' | 'library']
   install: [target: 'canvas' | 'library']
 }>()
 
@@ -179,7 +178,7 @@ const installBusy = computed(
   () => props.busy === `canvas:${props.row.assetId}` || props.busy === `library:${props.row.assetId}`
 )
 
-const addLabel = computed(() => {
+const forkLabel = computed(() => {
   const labels: Record<AssetKind, string> = {
     widget: t('community.artifact.addToCanvas'),
     screen: t('marketplace.addScreen'),
@@ -191,14 +190,28 @@ const addLabel = computed(() => {
   return labels[props.row.kind]
 })
 
+const saveLabel = computed(() => t('community.artifact.add'))
+
 function openAuthor() {
   directory.openProfile(props.row.authorId ?? undefined, props.row.authorUsername)
+}
+
+/** Free / owned installs; paid locked cards open the purchase gate instead. */
+function onSave() {
+  if (locked.value) emit('buy', 'library')
+  else emit('install', 'library')
+}
+
+function onFork() {
+  const target = singleTarget.value ? 'library' : 'canvas'
+  if (locked.value) emit('buy', target)
+  else emit('install', target)
 }
 </script>
 
 <template>
   <article
-    class="group/card relative flex h-full min-w-0 flex-col overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border bg-default transition-colors"
+    class="group/card relative flex min-w-0 flex-col overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border bg-default transition-colors"
     :class="locked ? 'border-primary/30 hover:border-primary/50' : 'border-default hover:border-accented'"
   >
     <!-- ---- Media band -------------------------------------------------------
@@ -207,7 +220,7 @@ function openAuthor() {
          sells the thing without shipping it — and never the asset itself. -->
     <div
       v-if="hasMedia"
-      class="relative h-60 shrink-0 overflow-hidden border-b border-default"
+      class="relative aspect-square w-full shrink-0 overflow-hidden border-b border-default"
     >
       <button
         type="button"
@@ -285,9 +298,9 @@ function openAuthor() {
     </div>
 
     <!-- ---- Body -------------------------------------------------------------
-         Sized for the words: the picture above is capped, so title + description
-         + tags keep a stable block of room instead of losing to a flex split. -->
-    <div class="flex min-h-0 flex-1 flex-col gap-1.5 p-2.5">
+         Hugs its words: the square picture above owns the height budget, so the
+         description stays a short pitch rather than a stretchy empty band. -->
+    <div class="flex shrink-0 flex-col gap-1 p-2">
       <div class="flex min-w-0 shrink-0 items-start gap-1.5">
         <!-- No media band: the kind's glyph stands in, so a picture-less card still
              says at a glance what sort of thing it is. -->
@@ -324,8 +337,8 @@ function openAuthor() {
         >{{ t('marketplace.free') }}</span>
       </div>
 
-      <!-- The author's own words — three lines, and never shrink-clamped away. -->
-      <p v-if="row.description" class="shrink-0 line-clamp-3 text-xs leading-5 text-muted">
+      <!-- The author's own words — two lines is enough of a pitch on a card. -->
+      <p v-if="row.description" class="shrink-0 line-clamp-2 text-[11px] leading-4 text-muted">
         {{ row.description }}
       </p>
 
@@ -372,7 +385,7 @@ function openAuthor() {
       <!-- ---- Creator ------------------------------------------------------
            Attribution with a way to reach the person: the handle opens their
            profile, and a remake says whose work it descends from. -->
-      <div class="mt-auto flex min-w-0 items-center gap-1.5 pt-0.5">
+      <div class="flex min-w-0 items-center gap-1.5 pt-0.5">
         <button
           type="button"
           class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
@@ -425,49 +438,36 @@ function openAuthor() {
         </div>
         <span v-else class="min-w-0 flex-1" />
 
-        <!-- Buy REPLACES the add actions until it is paid for. There is no
-             disabled Add here: an action you cannot take should not be drawn. -->
-        <UButton
-          v-if="locked"
-          :label="t('marketplace.buyFor', { price: formatUsdc(row.priceUsdc) })"
-          icon="i-lucide-coins"
-          color="primary"
-          variant="solid"
-          size="3xs"
-          class="shrink-0"
-          :disabled="!!busy"
-          @click="emit('buy')"
-        />
-        <template v-else>
-          <UTooltip v-if="!singleTarget" :text="t('community.artifact.add')">
-            <UButton
-              icon="i-lucide-library"
-              color="neutral"
-              variant="soft"
-              size="3xs"
-              square
-              class="shrink-0"
-              :loading="busy === `library:${row.assetId}`"
-              :disabled="!!busy"
-              :aria-label="t('community.artifact.add')"
-              @click="emit('install', 'library')"
-            />
-          </UTooltip>
-          <UTooltip :text="addLabel">
-            <UButton
-              icon="i-lucide-plus"
-              color="primary"
-              variant="soft"
-              size="3xs"
-              square
-              class="shrink-0"
-              :loading="installBusy"
-              :disabled="!!busy"
-              :aria-label="addLabel"
-              @click="emit('install', singleTarget ? 'library' : 'canvas')"
-            />
-          </UTooltip>
-        </template>
+        <!-- Save / Fork always. On a locked card they open the purchase gate
+             (with the intended target) instead of installing for free. -->
+        <UTooltip v-if="!singleTarget" :text="saveLabel">
+          <UButton
+            icon="i-lucide-bookmark"
+            color="neutral"
+            variant="soft"
+            size="3xs"
+            square
+            class="shrink-0"
+            :loading="busy === `library:${row.assetId}`"
+            :disabled="!!busy"
+            :aria-label="saveLabel"
+            @click="onSave"
+          />
+        </UTooltip>
+        <UTooltip :text="forkLabel">
+          <UButton
+            :icon="singleTarget ? 'i-lucide-bookmark' : 'i-lucide-git-fork'"
+            color="primary"
+            :variant="locked ? 'solid' : 'soft'"
+            size="3xs"
+            square
+            class="shrink-0"
+            :loading="installBusy"
+            :disabled="!!busy"
+            :aria-label="forkLabel"
+            @click="onFork"
+          />
+        </UTooltip>
       </div>
     </div>
   </article>

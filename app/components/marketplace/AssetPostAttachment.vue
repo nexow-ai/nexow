@@ -8,9 +8,9 @@
 // operation with the same lineage consequences.
 //
 // A PRICED listing is advertised here like any other (0104) — likes, comments and
-// reactions are the point of giving every listing a post — but its Add becomes a
-// Buy. The wireframe stays visible either way: a layout carries no code, so showing
-// it gives nothing away and is exactly the pitch someone is buying.
+// reactions are the point of giving every listing a post — but Save / Fork open the
+// purchase gate first. The wireframe stays visible either way: a layout carries no
+// code, so showing it gives nothing away and is exactly the pitch someone is buying.
 import { notify } from '~/utils/notify'
 import { formatUsdc } from '~/marketplace/usdc'
 import { parseAssetPreview, type ScreenAssetPreview, type WorkspaceAssetPreview } from '~/marketplace/assetTypes'
@@ -78,10 +78,10 @@ async function install(target: 'canvas' | 'library') {
   busy.value = target
   try {
     // A price the card didn't know about (the author repriced while this was on
-    // screen) comes back as the checkout, not as a failure.
+    // screen) comes back as the purchase gate, not as a failure.
     const { kind, payment } = await installOrPrice(assetId.value, target)
     if (payment) {
-      openCheckout()
+      openPurchaseGate(target)
       return
     }
     if (!kind) throw new Error('unavailable')
@@ -101,21 +101,34 @@ async function install(target: 'canvas' | 'library') {
   }
 }
 
+const gateOpen = ref(false)
 const checkoutOpen = ref(false)
-function openCheckout() {
+const pendingTarget = ref<'canvas' | 'library'>('canvas')
+
+function openPurchaseGate(target: 'canvas' | 'library' = 'canvas') {
   if (!userId.value) {
     notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
     return
   }
+  pendingTarget.value = target
+  gateOpen.value = true
+}
+
+function continueToCheckout() {
+  gateOpen.value = false
   checkoutOpen.value = true
 }
 
-/** Settled: put it straight on the canvas. Nobody pays for a dashboard and then
- *  goes looking for the button that opens it. */
+function onAction(target: 'canvas' | 'library') {
+  if (locked.value) openPurchaseGate(target)
+  else void install(target)
+}
+
+/** Settled: land it where they asked (Save vs Fork). */
 async function onPurchased() {
   unlockedHere.value = true
   if (rootId.value) entitlements.markPaid(rootId.value)
-  await install('canvas')
+  await install(pendingTarget.value)
 }
 
 const historyOpen = ref(false)
@@ -151,39 +164,27 @@ const historyOpen = ref(false)
           :title="t('marketplace.history.open')"
           @click="historyOpen = true"
         />
-        <!-- Priced and unpaid: Buy replaces both install actions. -->
         <UButton
-          v-if="locked"
-          :label="t('marketplace.buyFor', { price: formatUsdc(priceUsdc) })"
-          icon="i-lucide-coins"
-          color="primary"
+          icon="i-lucide-git-fork"
+          color="neutral"
+          variant="ghost"
           size="3xs"
-          :disabled="!assetId"
-          @click="openCheckout"
+          :loading="busy === 'canvas'"
+          :disabled="!assetId || !!busy"
+          :aria-label="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
+          :title="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
+          @click="onAction('canvas')"
         />
-        <template v-else>
-          <UButton
-            icon="i-lucide-layout-dashboard"
-            color="neutral"
-            variant="ghost"
-            size="3xs"
-            :loading="busy === 'canvas'"
-            :disabled="!assetId || !!busy"
-            :aria-label="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
-            :title="props.kind === 'workspace' ? t('marketplace.addWorkspace') : t('marketplace.addScreen')"
-            @click="install('canvas')"
-          />
-          <UButton
-            :icon="added ? 'i-lucide-check' : 'i-lucide-plus'"
-            :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
-            :color="added ? 'neutral' : 'primary'"
-            :variant="added ? 'subtle' : 'soft'"
-            size="3xs"
-            :loading="busy === 'library'"
-            :disabled="!assetId || added || !!busy"
-            @click="install('library')"
-          />
-        </template>
+        <UButton
+          :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
+          :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+          :color="added ? 'neutral' : 'primary'"
+          :variant="added ? 'subtle' : locked ? 'solid' : 'soft'"
+          size="3xs"
+          :loading="busy === 'library'"
+          :disabled="!assetId || added || !!busy"
+          @click="onAction('library')"
+        />
       </div>
     </div>
 
@@ -222,6 +223,16 @@ const historyOpen = ref(false)
     />
 
     <!-- Mounted only for priced listings, so an ordinary card carries no dialog. -->
+    <MarketplacePurchaseGateModal
+      v-if="priced && assetId"
+      v-model:open="gateOpen"
+      :kind="props.kind"
+      :title="preview?.title ?? ''"
+      :seller="props.seller ?? ''"
+      :price-usdc="priceUsdc"
+      :intent="pendingTarget"
+      @continue="continueToCheckout"
+    />
     <MarketplaceCheckoutModal
       v-if="priced && assetId"
       v-model:open="checkoutOpen"
