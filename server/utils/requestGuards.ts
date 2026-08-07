@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape'
 
 export interface RateRule {
   limit: number
@@ -65,7 +65,17 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // "Went well" build feedback — one click, no free text, so cheaper to send than
   // a report. A bit looser than buildReport's budget. The DB-side rate guard
   // (0126, reused from 0043) backstops this per-account at 10/min, 60/hour.
-  buildLike: { limit: 20, windowMs: 60_000 }
+  buildLike: { limit: 20, windowMs: 60_000 },
+  // ctx.data.scrape (Firecrawl) — carved out of the generic `connection` scope
+  // on purpose: unlike a trading call (gated behind a human confirmation modal
+  // — see requestOrderConfirm in useWidgetBridge.ts), nothing stops a buggy or
+  // adversarially-generated widget from calling scrape in a tight loop with
+  // zero human interaction. Sharing `connection`'s 120/min bucket would let
+  // that loop exhaust the SAME budget real trading calls on the same
+  // dashboard/IP depend on — a scrape spam bug shouldn't be able to 429 a
+  // position close. Tight and separate; the system prompt also tells the
+  // model not to poll scrape like a live feed.
+  scrape: { limit: 20, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -104,7 +114,9 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // headroom similar to codegen's previousCode, without codegen's 3MB ceiling.
   buildReport: 512 * 1024,
   // A like body is just a few short ids — tiny like the auth scope.
-  buildLike: 8 * 1024
+  buildLike: 8 * 1024,
+  // A scrape body is a key + a url + a couple of small options — tiny.
+  scrape: 8 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -207,6 +219,11 @@ export function guardScope(path: string): GuardScope | null {
   // email-lookup oracle the `auth` budget is sized for — match them first.
   if (p.startsWith('/api/auth/mfa/')) return 'security'
   if (p.startsWith('/api/marketplace/')) return 'market'
+  // ctx.data.scrape (Firecrawl) — carved out of the generic connection catch-all
+  // below, same shape as buildReport/buildLike above, so a spamming scrape loop
+  // can't exhaust the SAME per-IP budget a real trading call on this dashboard
+  // depends on. Matched before the /api/connections/ prefix it would otherwise fall under.
+  if (p.startsWith('/api/connections/firecrawl')) return 'scrape'
   if (p.startsWith('/api/connections/')) return 'connection'
   if (p.startsWith('/api/community/')) return 'community'
   // Marketing-site newsletter signup + contact form.

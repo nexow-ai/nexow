@@ -36,6 +36,12 @@ describe('guardScope', () => {
     expect(guardScope('/api/connections/binance')).toBe('connection')
     expect(guardScope('/api/connections/oanda')).toBe('connection')
   })
+  it('carves the Firecrawl scrape route into its own scope, separate from trading connectors', () => {
+    // A spamming ctx.data.scrape loop must not exhaust the same budget a real
+    // trading call (oanda, alpaca, …) on the same dashboard/IP depends on.
+    expect(guardScope('/api/connections/firecrawl')).toBe('scrape')
+    expect(guardScope('/api/connections/firecrawl?x=1')).toBe('scrape')
+  })
   it('maps web embed routes to the embed scope', () => {
     expect(guardScope('/api/embeds/web/check')).toBe('embed')
     expect(guardScope('/api/embeds/web/server?x=1')).toBe('embed')
