@@ -70,84 +70,21 @@ describe('WidgetsCodeStream', () => {
     expect(lines.filter((l) => l.classes('cs-line--new'))).toHaveLength(2)
   })
 
-  it('holds the reasoning until the first line of source arrives', async () => {
+  // The reasoning now shows live in the pending chat bubble (WidgetsGenerationActivity)
+  // instead — showing it here too, clipped and scrolling separately, read as two runs
+  // happening at once. See GenerationActivity.test.ts for the reasoning coverage.
+  it('does not render the reasoning — that now lives in the chat bubble', async () => {
     const gen = useWidgetGeneration(WIDGET_ID)
     gen.thinking.value = 'Picking a chart library'
     const wrapper = await mountStage()
     await settle()
 
-    expect(wrapper.findAll('.cs-line')).toHaveLength(0)
-    expect(wrapper.text()).toContain('Picking a chart library')
+    expect(wrapper.text()).not.toContain('Picking a chart library')
+    expect(wrapper.find('.cs-think').exists()).toBe(false)
 
     gen.streamedCode.value = 'const x = 1'
     await settle()
     expect(wrapper.findAll('.cs-line')).toHaveLength(1)
-  })
-
-  // ---- The reasoning pane --------------------------------------------------
-  // Summarized thinking used to stand in for the code window while it was empty,
-  // which meant it arrived as one unscrolled blob and then vanished mid-sentence the
-  // instant the first line of source landed. A build has two streams; this shows two.
-  describe('the reasoning', () => {
-    it('sets each thought on its own line and lights the newest one', async () => {
-      const gen = useWidgetGeneration(WIDGET_ID)
-      gen.thinking.value = 'Picking a chart library\nUsing the klines endpoint'
-      const wrapper = await mountStage()
-      await settle()
-
-      const thoughts = wrapper.findAll('.cs-thought')
-      expect(thoughts).toHaveLength(2)
-      expect(thoughts[1]!.classes()).toContain('cs-thought--current')
-      expect(thoughts[0]!.classes()).not.toContain('cs-thought--current')
-    })
-
-    it('folds down to its last line once the code takes over, and reopens on click', async () => {
-      const gen = useWidgetGeneration(WIDGET_ID)
-      gen.thinking.value = 'Picking a chart library\nUsing the klines endpoint'
-      const wrapper = await mountStage()
-      await settle()
-      expect(wrapper.findAll('.cs-thought')).toHaveLength(2)
-
-      gen.streamedCode.value = 'const x = 1'
-      await settle()
-      expect(wrapper.findAll('.cs-thought')).toHaveLength(0)
-      // Folded, not gone: what it was thinking when it wrote that is asked afterwards.
-      expect(wrapper.find('.cs-think-peek').text()).toBe('Using the klines endpoint')
-
-      await wrapper.find('.cs-think-head').trigger('click')
-      expect(wrapper.findAll('.cs-thought')).toHaveLength(2)
-    })
-
-    // The next build's thinking must open on its own, however the last one was left.
-    it('hands the pane back to the build on a fresh run', async () => {
-      const gen = useWidgetGeneration(WIDGET_ID)
-      gen.thinking.value = 'First run'
-      const wrapper = await mountStage()
-      gen.streamedCode.value = 'const x = 1'
-      await settle()
-      expect(wrapper.findAll('.cs-thought')).toHaveLength(0)
-
-      gen.streamedCode.value = ''
-      gen.thinking.value = 'Second run'
-      await settle()
-      expect(wrapper.findAll('.cs-thought')).toHaveLength(1)
-    })
-
-    // It streams: without following the tail the user reads a stale first line while
-    // the interesting part scrolls out of sight.
-    it('follows the thought as it streams', async () => {
-      const gen = useWidgetGeneration(WIDGET_ID)
-      gen.thinking.value = 'One'
-      const wrapper = await mountStage()
-      await settle()
-
-      const pane = wrapper.find('.cs-think-body').element
-      Object.defineProperty(pane, 'scrollHeight', { value: 420, configurable: true })
-      gen.thinking.value = 'One\nTwo\nThree'
-      await settle()
-
-      expect(pane.scrollTop).toBe(420)
-    })
   })
 
   it('resets between runs so the next build materializes from scratch', async () => {

@@ -1,6 +1,7 @@
-// The widget creator's reasoning dial: fast / balanced / deep, Fast by DEFAULT
-// (extended thinking made every build slow for little gain). The composable holds
-// module-level singleton state, so each test starts fresh via vi.resetModules().
+// The widget creator's reasoning dial: fast / balanced / deep, Balanced by DEFAULT
+// (thinking stays visible; only Deep's elevated output effort is opt-in). The
+// composable holds module-level singleton state, so each test starts fresh via
+// vi.resetModules().
 
 import { describe, it, expect, beforeEach } from 'vitest'
 
@@ -22,9 +23,9 @@ beforeEach(() => {
 })
 
 describe('useWidgetChatPrefs', () => {
-  it('builds in Fast mode on a fresh install — reasoning is opt-in, web search is not', async () => {
+  it('builds in Balanced mode on a fresh install — reasoning shows by default, web search too', async () => {
     const { prefs } = await freshPrefs()
-    expect(prefs.value.reasoningLevel).toBe('fast')
+    expect(prefs.value.reasoningLevel).toBe('balanced')
     expect(prefs.value.webSearch).toBe(true)
   })
 
@@ -49,7 +50,7 @@ describe('useWidgetChatPrefs', () => {
     setReasoning('deep')
     // Same module instance, different widget id → its own entry, still defaulted.
     const { useWidgetChatPrefs } = await import('~/composables/widgets/useWidgetChatPrefs')
-    expect(useWidgetChatPrefs('w2').prefs.value.reasoningLevel).toBe('fast')
+    expect(useWidgetChatPrefs('w2').prefs.value.reasoningLevel).toBe('balanced')
   })
 })
 
@@ -87,13 +88,14 @@ describe('pinned connections', () => {
 })
 
 describe('migration from the legacy fast/deep booleans', () => {
-  it('carries a widget saved under the OLD default onto Fast', async () => {
+  it('carries a widget saved under the OLD default onto the CURRENT default', async () => {
     // Every widget the user ever touched has an explicit fastResponse: false written
-    // by the old default — honoring it literally would pin it to slow builds forever.
+    // by the old default — honoring it literally would pin it to Fast (no reasoning
+    // shown) forever, on a value nobody actually chose.
     saved({ w1: { fastResponse: false, deepThink: false, webSearch: true } })
 
     const { prefs } = await freshPrefs('w1')
-    expect(prefs.value.reasoningLevel).toBe('fast')
+    expect(prefs.value.reasoningLevel).toBe('balanced')
     expect(prefs.value.webSearch).toBe(true) // unrelated toggles survive
   })
 
@@ -122,10 +124,10 @@ describe('migration from the legacy fast/deep booleans', () => {
     expect(written.w1).toEqual({ reasoningLevel: 'balanced', webSearch: false, venueIds: [] })
   })
 
-  it('falls back to Fast on a garbage level', async () => {
+  it('falls back to the default on a garbage level', async () => {
     saved({ w1: { reasoningLevel: 'ludicrous', webSearch: false } })
 
     const { prefs } = await freshPrefs('w1')
-    expect(prefs.value.reasoningLevel).toBe('fast')
+    expect(prefs.value.reasoningLevel).toBe('balanced')
   })
 })

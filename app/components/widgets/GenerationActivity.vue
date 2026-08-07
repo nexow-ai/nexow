@@ -15,11 +15,11 @@ const props = withDefaults(
     /** Hide the streaming code block — used inside the chat bubble, where the built
      *  code lands as a version rather than a live preview. */
     hideCode?: boolean
-    /** One line, nothing else. Used inside the pending chat bubble while the composer
-     *  below it IS the build stage (WidgetsCodeStream): the reasoning, the reference
-     *  chips and the code all live there, and repeating them in the bubble gave the
-     *  same run two competing, differently-clipped readouts. The bubble's job is only
-     *  to hold the turn's place in the thread and say what is happening. */
+    /** Status line down to a typing indicator, and the reference chips + code left to
+     *  the composer's build stage (WidgetsCodeStream) below — repeating THOSE in the
+     *  bubble gave the same run two competing, differently-clipped readouts. The
+     *  reasoning is the exception: it now shows here, in the thread, rather than in
+     *  the build stage — see CodeStream.vue for why it moved. */
     compact?: boolean
   }>(),
   { hideCode: false, compact: false }
@@ -42,11 +42,12 @@ watch(thinking, async () => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-2">
-    <!-- Compact (in the pending chat bubble): the build stage right below already
-         spells out what is happening, and printing "Thinking…" in both places put the
-         same word on screen twice for one run. The bubble keeps only the sign that a
-         reply is coming — and keeps the sentence for screen readers, who have no
-         stage to look at. -->
+    <!-- Compact (in the pending chat bubble): the build stage right below still spells
+         out the chips and the code, and printing those in both places put the same
+         thing on screen twice for one run. The bubble keeps only the sign that a reply
+         is coming — and keeps the sentence for screen readers, who have no stage to
+         look at. The reasoning panel below this is the one thing NOT deferred to the
+         stage; it renders here regardless of compact. -->
     <div v-if="compact" class="flex items-center gap-2" role="status" aria-live="polite">
       <span v-if="busy" class="ga-dots" aria-hidden="true"><i /><i /><i /></span>
       <UIcon
@@ -66,9 +67,11 @@ watch(thinking, async () => {
       <span class="min-w-0 truncate">{{ statusLabel }}</span>
     </div>
 
-    <!-- Summarized reasoning -->
+    <!-- Summarized reasoning. Shown in BOTH forms — this is the one thing the compact
+         chat-bubble form does still print live, rather than leaving it to the build
+         stage below (see CodeStream.vue). -->
     <div
-      v-if="thinking && !compact"
+      v-if="thinking"
       ref="thinkEl"
       class="max-h-28 shrink-0 overflow-auto rounded-lg border border-default bg-default/40 p-2 text-[11px] leading-relaxed text-muted"
     >

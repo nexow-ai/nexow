@@ -226,14 +226,15 @@ describe('GenerationActivity', () => {
   })
 
   // Inside the pending chat bubble the composer below has grown into the build stage,
-  // which already carries the reasoning, the chips and the code. Showing all of it a
-  // second time — clipped differently, scrolling separately — read as two runs at
-  // once, so there the feed is one line: what is happening, and where in the thread.
+  // which still carries the chips and the code. Showing those a second time — clipped
+  // differently, scrolling separately — read as two runs at once, so there the feed is
+  // one line: what is happening, and where in the thread. The reasoning is the
+  // exception: it now shows live in the bubble too, not just in the build stage.
   describe('the compact form', () => {
-    // The stage right below the bubble spells out what is happening. Printing
-    // "Thinking…" here too put the same word on screen twice for one run — so the
-    // bubble keeps the SIGN that a reply is coming, and the sentence stays for screen
-    // readers, who have no stage to look at.
+    // The stage right below the bubble still spells out the chips and the code.
+    // Printing those here too put the same thing on screen twice for one run — so
+    // the bubble keeps the SIGN that a reply is coming, and the sentence stays for
+    // screen readers, who have no stage to look at.
     it('shows a typing indicator rather than a second copy of the status', async () => {
       const wrapper = await mount({ compact: true })
 
@@ -251,7 +252,9 @@ describe('GenerationActivity', () => {
       expect(wrapper.find('[name="i-lucide-triangle-alert"]').exists()).toBe(true)
     })
 
-    it('keeps the status and leaves everything else to the build stage', async () => {
+    // The reasoning now shows live in the thread — this is the one thing that used
+    // to be left entirely to the build stage below the composer.
+    it('shows the reasoning live, but leaves the chips and code to the build stage', async () => {
       state.thinking.value = 'Checking which endpoint gives candles.'
       state.docReads.value = [{ path: 'binance/rest.md', done: false }]
       state.searches.value = [{ query: 'binance klines endpoint', done: true }]
@@ -259,7 +262,8 @@ describe('GenerationActivity', () => {
       const wrapper = await mount({ compact: true })
 
       expect(wrapper.text()).toContain('Writing the widget…')
-      expect(wrapper.text()).not.toContain('Reasoning')
+      expect(wrapper.text()).toContain('Reasoning')
+      expect(wrapper.text()).toContain('Checking which endpoint gives candles.')
       expect(wrapper.text()).not.toContain('BINANCE')
       expect(chips(wrapper)).toHaveLength(0)
       expect(code(wrapper).exists()).toBe(false)

@@ -9,11 +9,17 @@
 //                     says (the automatic relevance match only covers venues the
 //                     message plausibly names — see useWidgetChat).
 //
-// Fast is the DEFAULT and is now the only level the composer produces: the dial cost
-// a row of the toolbar for a choice that added many seconds to every build for little
-// gain on the typical "make me a chart" widget. `reasoningLevel` stays in the model —
-// it is synced across devices and still drives the request — so a widget that was set
-// to Deep before keeps building that way.
+// Balanced is the DEFAULT and is now the only level the composer produces: the
+// toolbar dial that used to pick between them cost a row for a choice that mostly
+// meant "how much do I want to watch it think", so it was removed — but going
+// straight to Fast along with it silently turned extended thinking off for every
+// build, and with it the "what is it doing" reasoning feed the build stage renders
+// (WidgetsCodeStream's cs-think pane). Balanced keeps that visible (thinking at the
+// model's own adaptive budget) without Deep's elevated output effort, which is the
+// part that actually added the many extra seconds. `reasoningLevel` stays in the
+// model — it is synced across devices and still drives the request — so a widget
+// that was set to Deep before keeps building that way, and Fast stays reachable for
+// a widget that explicitly asks for it.
 //
 // The dial replaces an earlier pair of mutually-exclusive `fastResponse`/`deepThink`
 // booleans (which could express "neither", a state with no name) and mirrors the
@@ -46,7 +52,7 @@ const STORAGE_KEY = 'nexow-widget-chat-prefs'
 // webSearch defaults ON, same as Copilot (useCopilotPrefs) — a build that needs a
 // live camera URL, a current API shape, or "what's the endpoint for X" should not
 // require the user to discover and flip a toggle first.
-const DEFAULTS: ChatPrefs = { reasoningLevel: 'fast', webSearch: true, venueIds: [] }
+const DEFAULTS: ChatPrefs = { reasoningLevel: 'balanced', webSearch: true, venueIds: [] }
 let _initialized = false
 
 /**
@@ -54,16 +60,17 @@ let _initialized = false
  * `reasoningLevel` IS the migration marker — no separate flag to keep in sync, and the
  * conversion is idempotent.
  *
- * Legacy entries map deep → 'deep' and everything else → 'fast': every widget the user
- * ever touched carries an explicit `fastResponse: false` written under the OLD default,
- * so honoring it literally would pin those widgets to slow builds forever. An explicit
+ * Legacy entries map deep → 'deep' and everything else → DEFAULTS: every widget the
+ * user ever touched carries an explicit `fastResponse: false` written under the OLD
+ * default, so honoring it literally would pin those widgets to Fast (no reasoning
+ * shown) forever, on nothing more than a value nobody actually chose. An explicit
  * deep-think choice is the one signal worth preserving.
  */
 function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): ChatPrefs {
   if (!raw) return { ...DEFAULTS }
   const level = isWidgetReasoningLevel(raw.reasoningLevel)
     ? raw.reasoningLevel
-    : raw.deepThink ? 'deep' : 'fast'
+    : raw.deepThink ? 'deep' : DEFAULTS.reasoningLevel
   return {
     reasoningLevel: level,
     webSearch: raw.webSearch ?? DEFAULTS.webSearch,
