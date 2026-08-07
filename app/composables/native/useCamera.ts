@@ -20,8 +20,12 @@ export interface CameraStartOptions {
 export type CameraError = 'denied' | 'notFound' | 'inUse' | 'unsupported' | 'unknown'
 
 /** Map the DOMException names getUserMedia actually throws onto something the UI
- *  can explain. The names are stable across engines; the messages are not. */
-function classifyCameraError(e: unknown): CameraError {
+ *  can explain. The names are stable across engines; the messages are not.
+ *
+ *  Exported because the screen recorder opens its own camera and microphone
+ *  tracks (it needs the raw streams, not this composable's preview element) and
+ *  must explain the same five failures in the same words. */
+export function classifyCameraError(e: unknown): CameraError {
   const name = e instanceof DOMException ? e.name : ''
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied'
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'notFound'

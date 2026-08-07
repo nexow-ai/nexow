@@ -27,6 +27,7 @@ export type NativeCapabilityId =
   | 'nfc'
   | 'camera'
   | 'microphone'
+  | 'displayCapture'
   | 'barcode'
   | 'speech'
   | 'fileSystem'
@@ -129,6 +130,18 @@ export const NATIVE_CAPABILITIES: NativeCapabilityDef[] = [
     icon: 'i-lucide-mic',
     permission: 'microphone',
     detect: () => probe(() => typeof navigator.mediaDevices?.getUserMedia === 'function')
+  },
+  {
+    // Screen recording. Deliberately has no `permission` name: getDisplayMedia
+    // prompts per call and is never persistently granted, so there is nothing
+    // for navigator.permissions.query to report — unlike camera/microphone.
+    id: 'displayCapture',
+    group: 'capture',
+    icon: 'i-lucide-monitor-play',
+    detect: () => probe(() =>
+      typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+      && typeof MediaRecorder !== 'undefined'
+    )
   },
   {
     id: 'barcode',

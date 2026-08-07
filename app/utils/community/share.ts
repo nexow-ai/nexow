@@ -82,6 +82,41 @@ export async function nativeShare(payload: SharePayload): Promise<boolean> {
   }
 }
 
+/**
+ * Hand FILES to the OS share sheet — how a recording reaches Messages, Photos,
+ * Slack or AirDrop without a round trip through the server.
+ *
+ * `canShare({ files })` is the only honest test: some Android builds expose
+ * `navigator.share` but reject files at call time, and the sheet also refuses
+ * types it doesn't recognise. Callers must hide the control when this returns
+ * false rather than letting the user click into a silent no-op.
+ */
+export function canNativeShareFiles(files: File[]): boolean {
+  if (!import.meta.client || typeof navigator === 'undefined') return false
+  if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false
+  try {
+    return navigator.canShare({ files })
+  } catch {
+    return false
+  }
+}
+
+/** True when the files were handed to the OS sheet; cancel or unsupported = false. */
+export async function nativeShareFiles(
+  files: File[],
+  meta: { title?: string; text?: string } = {}
+): Promise<boolean> {
+  if (!canNativeShareFiles(files)) return false
+  try {
+    await navigator.share({ files, title: meta.title, text: meta.text })
+    return true
+  } catch {
+    // AbortError (the user dismissed the sheet) is indistinguishable from a real
+    // failure here, and neither is worth an error toast on a share action.
+    return false
+  }
+}
+
 export function openShareTarget(href: string): void {
   if (!import.meta.client) return
   if (href.startsWith('mailto:')) {
