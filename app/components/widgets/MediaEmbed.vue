@@ -525,6 +525,12 @@ async function toggleRemoteViewportMode(): Promise<void> {
   if (remoteUrl.value) await useRemoteBrowser()
 }
 
+// Declared before the immediate watch below, which reads it synchronously
+// during setup (immediate:true fires the callback as part of the watch() call
+// itself, before this script has reached the `let isMounted` line further
+// down) — a `let` after that point would still be in its temporal dead zone.
+let isMounted = false
+
 watch(
   () => props.media,
   () => {
@@ -551,8 +557,14 @@ watch(
     videoError.value = ''
     videoLoading.value = false
     if (props.media.kind === 'video') {
-      // The <video ref> only exists after the DOM updates for the new v-if branch.
-      void nextTick().then(() => setupDirectVideo(false))
+      // The <video ref> only exists after the DOM updates for the new v-if
+      // branch. On the very FIRST run (this watcher is `immediate`, so it fires
+      // during setup — before the component has mounted at all) a bare
+      // nextTick() is not a reliable enough guarantee that the ref has attached
+      // in every host environment; onMounted below covers that case instead,
+      // since Vue guarantees it fires after the initial DOM commit. This branch
+      // only needs to act for a LATER media change, once already mounted.
+      if (isMounted) void nextTick().then(() => setupDirectVideo(false))
     } else {
       teardownDirectVideo()
     }
@@ -568,6 +580,8 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(updateEmbedSize)
     resizeObserver.observe(rootEl.value)
   }
+  isMounted = true
+  if (props.media.kind === 'video') void setupDirectVideo(false)
 })
 
 onBeforeUnmount(() => {
