@@ -8,7 +8,7 @@
       "button": "Install",
       "installed": "Nexow is installed on this device.",
       "stepsIos": "In Safari, tap the Share button, then choose “Add to Home Screen”.",
-      "stepsMenu": "Your browser has no one-tap install: open its menu and look for “Install app” or “Add to Home screen”."
+      "stepsMenu": "No one-tap install in this browser — open its menu and look for “Install app”."
     },
     "notifications": {
       "title": "Notifications",

@@ -45,7 +45,9 @@ if ($pwa) {
 </script>
 
 <template>
-  <section class="install mb-3 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
+  <!-- items-start, not items-center: in a narrow panel the copy wraps to several
+       lines and a vertically centred icon detaches from the title it belongs to. -->
+  <section class="install mb-3 flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
     <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
       <UIcon :name="isInstalled ? 'i-lucide-check' : 'i-lucide-download'" class="size-5" />
     </div>
