@@ -38,6 +38,7 @@ import type {
 } from '~/widgets/db'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
+import type { WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { UsageEvent } from '~/account/usageDb'
 import { buildNoticeEvent, MAX_NOTICE_EVENTS, type NoticeEvent, type NoticeInput } from '~/account/noticeEvent'
 import type { TokenUsage } from '~/codegen/usage'
@@ -425,6 +426,7 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   enqueueDoc('thumbnail', widgetId, null)
   if (record) for (const v of record.versions) _logs.delete(v.id)
   for (const link of linksTouching(widgetId)) enqueueDoc('link', link.id, null)
+  for (const attachment of attachmentsTouching(widgetId)) enqueueDoc('attachment', attachment.id, null)
 }
 
 /** Write a full WidgetRecord as head + child docs (the decomposed form). Used by the
@@ -481,7 +483,8 @@ export async function snapshotWidgetForRecycle(widgetId: string): Promise<Recycl
   return {
     record: clone(record),
     state: clone(state?.state ?? {}),
-    links: clone(linksTouching(widgetId))
+    links: clone(linksTouching(widgetId)),
+    attachments: clone(attachmentsTouching(widgetId))
   }
 }
 
@@ -489,6 +492,7 @@ export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<vo
   writeRecord(clone(snap.record))
   enqueueDoc('state', snap.record.widgetId, { widgetId: snap.record.widgetId, state: snap.state })
   for (const l of snap.links as Link[]) if (l?.id) enqueueDoc('link', l.id, l)
+  for (const a of (snap.attachments ?? []) as WidgetAttachment[]) if (a?.id) enqueueDoc('attachment', a.id, a)
 }
 
 // ---------------------------------------------------------------------------------
@@ -875,6 +879,63 @@ export async function deleteLink(id: string): Promise<void> {
 
 export async function deleteLinksForWidget(widgetId: string): Promise<void> {
   for (const link of linksTouching(widgetId)) enqueueDoc('link', link.id, null)
+}
+
+// ---------------------------------------------------------------------------------
+// Widget Attachments (declared Connection/Bot/Agent wiring, no glue code)
+// ---------------------------------------------------------------------------------
+
+function attachmentsTouching(widgetId: string): WidgetAttachment[] {
+  return cacheGetAll<WidgetAttachment>('attachment').filter((a) => a.widgetId === widgetId)
+}
+
+export async function getAllAttachments(): Promise<WidgetAttachment[]> {
+  return clone(cacheGetAll<WidgetAttachment>('attachment')).sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function getAttachmentsForWidget(widgetId: string): Promise<WidgetAttachment[]> {
+  return clone(attachmentsTouching(widgetId)).sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function addAttachment(input: {
+  widgetId: string
+  kind: WidgetAttachment['kind']
+  targetId: string
+  label: string
+}): Promise<WidgetAttachment> {
+  const now = Date.now()
+  const attachment: WidgetAttachment = {
+    id: newId(),
+    widgetId: input.widgetId,
+    kind: input.kind,
+    targetId: input.targetId,
+    label: input.label,
+    enabled: true,
+    createdAt: now,
+    updatedAt: now
+  }
+  enqueueDoc('attachment', attachment.id, attachment)
+  return attachment
+}
+
+export async function setAttachmentEnabled(id: string, enabled: boolean): Promise<void> {
+  const existing = cacheGet<WidgetAttachment>('attachment', id)
+  if (!existing) return
+  enqueueDoc('attachment', id, { ...clone(existing), enabled, updatedAt: Date.now() })
+}
+
+export async function renameAttachment(id: string, label: string): Promise<void> {
+  const existing = cacheGet<WidgetAttachment>('attachment', id)
+  if (!existing) return
+  enqueueDoc('attachment', id, { ...clone(existing), label, updatedAt: Date.now() })
+}
+
+export async function deleteAttachment(id: string): Promise<void> {
+  enqueueDoc('attachment', id, null)
+}
+
+export async function deleteAttachmentsForWidget(widgetId: string): Promise<void> {
+  for (const attachment of attachmentsTouching(widgetId)) enqueueDoc('attachment', attachment.id, null)
 }
 
 // ---------------------------------------------------------------------------------

@@ -773,7 +773,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :is-locked="isLocked"
       :dashboard-locked="!!locked"
       :maximized="maximized"
-      :siblings="canvas.topLevelItems.value"
       @update="emit('update', $event)"
       @toggle-header="emit('toggleHeader')"
       @toggle-lock="emit('toggleLock')"

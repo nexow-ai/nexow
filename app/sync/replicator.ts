@@ -356,6 +356,7 @@ const PING_BY_COLLECTION: Partial<Record<DocCollection, CrossTabStore>> = {
   library: 'library',
   group: 'groups',
   link: 'links',
+  attachment: 'attachments',
   'screen-lib': 'screen-lib',
   'workspace-lib': 'workspace-lib'
 }

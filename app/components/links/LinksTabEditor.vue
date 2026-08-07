@@ -5,16 +5,13 @@
 // VersionHistory / WidgetLogPanel since a Link's history has the same shape as a
 // widget's. Generation hands control back to the host via the `generated` event.
 import { computed, ref, watch } from 'vue'
-import type { Widget } from '~/composables/widgets/useDashboards'
 import { useLinks } from '~/composables/links/useLinks'
 import { useLinkLogs } from '~/composables/links/useLinkLogs'
+import { useLinkableWidgets } from '~/composables/links/useLinkableWidgets'
 import { getWidgetRecord } from '~/widgets/db'
 import { activeLinkCode, type Link } from '~/widgets/db/linkDb'
 
-const props = withDefaults(
-  defineProps<{ linkId: string, widgetId: string, siblings?: Widget[] }>(),
-  { siblings: () => [] }
-)
+const props = defineProps<{ linkId: string, widgetId: string }>()
 const emit = defineEmits<{ back: [], generated: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -39,17 +36,13 @@ const errorText = computed(() => {
   return key ? t(key) : raw
 })
 
-const titleById = computed(() => {
-  const m = new Map<string, string>()
-  for (const w of props.siblings) m.set(w.id, w.title)
-  return m
-})
+const { titleFor } = useLinkableWidgets(() => props.widgetId)
 const editing = computed(() => links.links.value.find((l) => l.id === props.linkId) ?? null)
 
 // The other endpoint + a direction glyph, from THIS widget's point of view.
 function other(link: Link) {
   const id = link.sourceWidgetId === props.widgetId ? link.targetWidgetId : link.sourceWidgetId
-  return { id, title: titleById.value.get(id) ?? t('links.unknownWidget') }
+  return { id, title: titleFor(id) ?? t('links.unknownWidget') }
 }
 function arrow(link: Link): string {
   if (link.bidirectional) return '↔'

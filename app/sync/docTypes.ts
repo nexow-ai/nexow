@@ -23,6 +23,7 @@ export type DocCollection =
   | 'screen-lib'
   | 'workspace-lib'
   | 'link' // Link (inter-widget glue code)
+  | 'attachment' // WidgetAttachment (declared Connection/Bot/Agent wiring, no glue code)
   | 'state' // per-widget ctx.setState payload
   // Durable per-widget key/value items (ctx.store): one doc per key
   // (doc_id = widgetId:key), so concurrent devices merge per item instead of
@@ -126,6 +127,8 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   'screen-lib': 1000,
   'workspace-lib': 1000,
   link: 1000,
+  // Same rarity/weight profile as link — a declared wiring change, not per-keystroke churn.
+  attachment: 1000,
   // ctx.store items are user-authored (a to-do, a note) — unlike ctx.setState
   // they are NOT re-derivable, so they get an interactive tier.
   'widget-data': 400,
@@ -171,6 +174,7 @@ export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCol
   'screen-lib',
   'workspace-lib',
   'link',
+  'attachment',
   'widget-data',
   'settings',
   'agent',
