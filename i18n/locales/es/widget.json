@@ -182,6 +182,9 @@
     "emptyHeroEmbedLockedTitle": "Los sitios web forman parte de {tier}",
     "emptyHeroEmbedLockedBody": "Pon cualquier sitio web en tu lienzo, junto a tus widgets.",
     "emptyHeroEmbedSeePlans": "Ver planes",
+    "embedEditTitle": "Dirección del sitio web",
+    "embedEditSave": "Guardar sitio web",
+    "embedEditBuilder": "Crear con IA en su lugar",
     "describeThisWidget": "Describe este widget",
     "iframeTitle": "widget",
     "connections": {

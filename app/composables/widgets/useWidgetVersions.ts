@@ -61,8 +61,9 @@ export interface UseWidgetVersions {
   /** Roll back to a previous version (sets it active). Resolves false when that version no
    *  longer exists — history is pruned locally, so a chat chip can outlive its version. */
   restore(versionId: string): Promise<boolean>
-  /** Append the draft as a new version (if changed). Returns whether it saved. */
-  saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null>
+  /** Append the draft as a new version (if changed). Returns whether it saved.
+   *  `prompt` labels the version for callers that know what the edit was. */
+  saveCode(codeDraft: string, opts?: { prompt?: string }): Promise<{ savedVersion: boolean } | null>
   /** Save an edit of the active version. APPENDS a superseding version (origin 'amend')
    *  rather than rewriting the committed one in place — an immutable history cannot have
    *  one version id standing for two different code bodies. */
@@ -271,7 +272,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return true
   }
 
-  async function saveCode(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
+  async function saveCode(codeDraft: string, opts: { prompt?: string } = {}): Promise<{ savedVersion: boolean } | null> {
     if (!codeDraft.trim() || !isModified(codeDraft)) return null
     if (readOnly.value) return null
     await addVersion(widgetId(), {
@@ -279,7 +280,10 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       // version's prompt "for display continuity", which put an AI prompt above code the
       // model never wrote — and with `usage` absent it was indistinguishable from an AI
       // version that predated token accounting.
-      prompt: '(manual edit)',
+      //
+      // A caller that KNOWS what the edit was (the website editor: "Embed: <url>") says
+      // so instead; the generic label is the fallback for a free-form code edit.
+      prompt: opts.prompt?.trim() || '(manual edit)',
       code: codeDraft,
       parentId: record.value?.activeVersionId ?? undefined,
       provenance: { origin: 'manual', ...authorStamp() }

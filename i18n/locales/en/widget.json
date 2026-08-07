@@ -182,6 +182,9 @@
     "emptyHeroEmbedLockedTitle": "Websites are part of {tier}",
     "emptyHeroEmbedLockedBody": "Put any website on your canvas, side by side with your widgets.",
     "emptyHeroEmbedSeePlans": "See plans",
+    "embedEditTitle": "Website address",
+    "embedEditSave": "Save website",
+    "embedEditBuilder": "Build with AI instead",
     "describeThisWidget": "Describe this widget",
     "iframeTitle": "widget",
     "connections": {
