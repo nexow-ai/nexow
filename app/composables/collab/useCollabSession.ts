@@ -25,7 +25,7 @@
 // guard, capped-backoff resubscribe, onWake force-rejoin.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { computed, onScopeDispose, ref, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
 import {
   presenceState,
   sortPresence,
@@ -320,7 +320,11 @@ export function useCollabSession(
   const client = useSupabaseClient<Database>()
   const auth = useAuth()
 
-  const active = ref<Entry | null>(null)
+  // shallowRef, NOT ref: a deep ref would run UnwrapRef over the whole Entry,
+  // which unwraps its inner Refs (so `entry.people.value` stops type-checking)
+  // and rewrites the RealtimeChannel's structural type. The entry is a mutable
+  // record we hold a pointer to, not reactive state.
+  const active = shallowRef<Entry | null>(null)
   const now = ref(Date.now())
   let clock: ReturnType<typeof setInterval> | null = null
 
