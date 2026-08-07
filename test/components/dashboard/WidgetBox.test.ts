@@ -6,6 +6,7 @@ import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { shareHostState } from '~/composables/marketplace/useShareHost'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
@@ -105,7 +106,7 @@ beforeEach(() => {
 })
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
-async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget>, offScreenLinks?: unknown[] } = {}) {
+async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget>, offScreenLinks?: OffScreenLinkEntry[] } = {}) {
   return mountSuspended(WidgetBox, {
     props: { widget: { ...widget, ...opts.widget }, offScreenLinks: opts.offScreenLinks },
     global: {

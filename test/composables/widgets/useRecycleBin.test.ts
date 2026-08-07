@@ -44,7 +44,8 @@ function snap(id: string, linkIds: string[] = []): RecycledWidget {
   return {
     record: { widgetId: id, versions: [], activeVersionId: null } as unknown as RecycledWidget['record'],
     state: { counter: 1 },
-    links: linkIds.map((l) => ({ id: l, sourceWidgetId: id }))
+    links: linkIds.map((l) => ({ id: l, sourceWidgetId: id })),
+    attachments: []
   }
 }
 

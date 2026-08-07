@@ -63,7 +63,7 @@ const connectionCards = computed<SourceCard[]>(() =>
           ? 'widget.chat.connections.keyless'
           : 'widget.chat.connections.needsKey',
       icon: 'i-lucide-plug',
-      logoUrl: v.logoUrl
+      logoUrl: v.logoUrl ?? undefined
     }))
 )
 
