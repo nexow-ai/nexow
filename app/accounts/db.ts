@@ -121,6 +121,8 @@ function db(): Promise<IDBPDatabase> {
  * legacy key costs one property lookup and the row corrects itself on its next
  * write.
  */
+function hydrate(row: StoredAccount): StoredAccount
+function hydrate(row: StoredAccount | undefined): StoredAccount | undefined
 function hydrate(row: StoredAccount | undefined): StoredAccount | undefined {
   const stats = row?.stats as (StoredAccountStats & { contacts?: number }) | undefined
   if (!row || !stats || typeof stats.friends === 'number') return row
@@ -130,7 +132,7 @@ function hydrate(row: StoredAccount | undefined): StoredAccount | undefined {
 export async function listAccounts(): Promise<StoredAccount[]> {
   const rows = (await (await db()).getAll(ACCOUNTS_STORE)) as StoredAccount[]
   return rows
-    .map((row) => hydrate(row) as StoredAccount)
+    .map((row) => hydrate(row))
     .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
 }
 
