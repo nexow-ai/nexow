@@ -35,6 +35,8 @@ Local reference for OANDA APIs used in Nexow. Derived from the official document
 
 Both surfaces use the same bearer token and base URLs (`api-fxtrade.oanda.com` / `api-fxpractice.oanda.com`).
 
+> ⚠️ **Only the v20 `/v3/` surface is reachable from a widget.** The proxy rejects any path that doesn't start with `/v3/`, and the adapter exposes no raw-REST method — so the **ForexLabs (`labs/v1/`) analytics endpoints below are reference only** and cannot be called from generated widget code. Likewise, the v20 pricing/transaction **streaming** endpoints documented in the tree are not wired: live candles poll `…/candles`.
+
 ## Quick links
 
 ### v20 REST

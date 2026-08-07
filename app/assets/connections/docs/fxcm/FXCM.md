@@ -39,7 +39,7 @@ Candles are addressed internally by an integer `offer_id`, resolved from the Off
 
 ## Trading (order execution)
 
-Amounts are in **lots of 1K base units**. Nexow converts the contract's signed `units` to `amount` (= `round(|units| / 1000)`).
+Amounts are in **lots of 1K base units**. Nexow converts the contract's signed `units` to `amount` (= `max(1, round(|units| / 1000))`) and puts the direction in `is_buy`.
 
 - **Market order:** `POST /trading/open_trade` with `{ account_id, symbol, is_buy: 'true'|'false', amount, order_type: 'AtMarket', time_in_force: 'FOK', is_in_pips: 'false', stop?, limit? }`. Optional `stop`/`limit` attach protective exits as absolute rates.
 - **Limit (entry) order:** `POST /trading/create_entry_order` with `{ account_id, symbol, is_buy, amount, rate: price, order_type: 'Entry', time_in_force: 'GTC', is_in_pips: 'false' }`.
