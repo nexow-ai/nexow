@@ -355,30 +355,36 @@ function needsSetup(link: Link): boolean {
         @attach="onPlannedAttach"
       />
 
-      <!-- My wiring — first, because managing what exists beats browsing what doesn't. -->
-      <section class="mt-3">
+      <!-- Nothing wired: just the explanation. A "My wiring" heading over an empty list
+           labels nothing, and together with the illustration it was ~250px of the fold
+           standing between the composer and the picker — on the one screen where adding
+           something is the user's only possible next move. -->
+      <div
+        v-if="!hasWiring"
+        class="links-empty mt-3 flex flex-col items-center gap-2 px-1 text-center"
+        role="status"
+      >
+        <LinksEmptyArt v-if="roomy" />
+        <div class="flex max-w-[15rem] flex-col items-center gap-1">
+          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+            {{ t('links.emptyTitle') }}
+          </p>
+          <p class="text-[11px] leading-snug text-muted">
+            {{ t('links.emptyBody') }}
+          </p>
+        </div>
+      </div>
+
+      <!-- My wiring — above the picker, because managing what exists beats browsing
+           what doesn't. -->
+      <section v-else class="mt-3">
         <p class="mb-1.5 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('links.myWiring') }}
-          <span v-if="hasWiring" class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal">
+          <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal">
             {{ wiringCount }}
           </span>
         </p>
-        <div
-          v-if="!hasWiring"
-          class="links-empty flex flex-col items-center gap-2.5 px-1 py-4 text-center"
-          role="status"
-        >
-          <LinksEmptyArt />
-          <div class="flex max-w-[15rem] flex-col items-center gap-1">
-            <p class="text-[13px] font-semibold tracking-tight text-highlighted">
-              {{ t('links.emptyTitle') }}
-            </p>
-            <p class="text-[11px] leading-snug text-muted">
-              {{ t('links.emptyBody') }}
-            </p>
-          </div>
-        </div>
-        <div v-else class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1">
           <div
             v-for="l in myLinks"
             :key="l.id"
