@@ -95,7 +95,7 @@
       "feedPaid": "Paid listings aren’t announced on the feed: a feed post installs in one tap, which is the wrong door for something people pay for.",
       "free": "Free",
       "paid": "Paid",
-      "freeHint": "Anyone can install it at no cost. You can add a price later from Account → Mine.",
+      "freeHint": "Anyone can install it at no cost. You can add a price later from Account → Store.",
       "priceLabel": "Price",
       "priceHint": "Buyers pay {price} straight to your wallet. No escrow, no platform cut.",
       "pricePlaceholderHint": "Set what one install costs. Most creators start between 5 and 50 USDC.",

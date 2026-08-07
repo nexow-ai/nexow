@@ -122,7 +122,7 @@ export function useDeepLinks() {
       isOpen: () => marketplace.marketplaceOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (marketplace.marketplaceOpen.value = false)
-        // Legacy: Marketplace → Mine moved to Account → Mine.
+        // Legacy: Marketplace → Mine moved to Account → Store (tab id `mine`).
         if (sub === 'mine') {
           marketplace.marketplaceOpen.value = false
           account.openAccountTab('mine')

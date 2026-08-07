@@ -5,7 +5,7 @@
 // viewer's fleet), AGENTS (a described harness, installed undeployed) and THEMES
 // (an appearance snapshot, installed but never auto-applied) — with category chips,
 // text search, connector filter, a free/paid filter and install/recency sort.
-// Seller/buyer ledgers live in Account → Mine.
+// Seller/buyer ledgers live in Account → Store.
 //
 // It is a UNIFORM GRID, not a list. A single column gave a four-colour theme swatch
 // exactly as much room as a live trading widget somebody is deciding whether to buy,

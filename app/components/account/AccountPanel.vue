@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The account side panel shell: header + Profile / Inbox / Reputation / Usage /
-// Mine / Notices / Packs / Plans tab bar and the active tab body (mirrors
-// LibraryPanel). Mine is the marketplace seller/buyer ledger. Security lives in
+// Store / Notices / Packs / Plans tab bar and the active tab body (mirrors
+// LibraryPanel). Store is the marketplace seller/buyer ledger. Security lives in
 // Settings.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
@@ -82,7 +82,7 @@ const tabItems = computed(() => [
   { value: 'inbox', label: t('account.tabInbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value } },
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
-  { value: 'mine', label: t('account.tabMine'), icon: 'i-lucide-user-round-cog' },
+  { value: 'mine', label: t('account.tabMine'), icon: 'i-lucide-store' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
   { value: 'tokenPacks', label: t('account.tabTokenPacks'), icon: 'i-lucide-package' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
@@ -153,7 +153,7 @@ const tabItems = computed(() => [
 
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
-      <!-- Active tab body. Profile and Mine own their own scroll/padding; the rest share a pad. -->
+      <!-- Active tab body. Profile and Store own their own scroll/padding; the rest share a pad. -->
       <div
         class="min-h-0 flex-1"
         :class="tab === 'profile' || tab === 'mine' ? 'overflow-hidden' : 'overflow-y-auto p-2'"

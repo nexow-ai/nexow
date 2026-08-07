@@ -95,7 +95,7 @@
       "feedPaid": "Las publicaciones de pago no se anuncian en el feed: allí se instala con un toque, y esa no es la puerta adecuada para algo que se paga.",
       "free": "Gratis",
       "paid": "De pago",
-      "freeHint": "Cualquiera puede instalarlo sin coste. Puedes ponerle precio más tarde en Cuenta → Lo mío.",
+      "freeHint": "Cualquiera puede instalarlo sin coste. Puedes ponerle precio más tarde en Cuenta → Tienda.",
       "priceLabel": "Precio",
       "priceHint": "Quien lo compre te paga {price} directamente a tu monedero. Sin custodia ni comisión de la plataforma.",
       "pricePlaceholderHint": "Indica cuánto cuesta una instalación. La mayoría empieza entre 5 y 50 USDC.",

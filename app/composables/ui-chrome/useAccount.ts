@@ -2,8 +2,8 @@
  *  public self-surface the world sees, plus editing and board creation for the
  *  owner. Inbox groups the owner-only surfaces Profile used to carry (answerable
  *  notifications, connection requests, saved links) as subtabs. Reputation is
- *  the deep dive; Mine is the marketplace seller/buyer ledger (listings,
- *  purchases, earnings); Notices is durable platform-notice history
+ *  the deep dive; Store (tab id `mine`) is the marketplace seller/buyer ledger
+ *  (listings, purchases, earnings); Notices is durable platform-notice history
  *  (useNoticeHistory over app/account/noticeDb). */
 export type AccountPanelTab = 'profile' | 'inbox' | 'reputation' | 'usage' | 'mine' | 'notices' | 'tokenPacks' | 'plans'
 

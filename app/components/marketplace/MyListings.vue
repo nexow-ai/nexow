@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Account → Mine: the seller/buyer ledger for marketplace assets — what you have
+// Account → Store: the seller/buyer ledger for marketplace assets — what you have
 // listed, what it has earned, and what you have bought.
 //
 // It exists because publishing without this is a one-way door — you press Share and

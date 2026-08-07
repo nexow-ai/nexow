@@ -75,9 +75,9 @@ describe('AccountPanel', () => {
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
   })
 
-  it('switches to the Mine tab and shows listings / purchases', async () => {
+  it('switches to the Store tab and shows listings / purchases', async () => {
     const wrapper = await openPanel()
-    await tabButton(wrapper, 'Mine').trigger('click')
+    await tabButton(wrapper, 'Store').trigger('click')
     expect(wrapper.find('button[aria-label="Listings"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Purchases"]').exists()).toBe(true)
   })
