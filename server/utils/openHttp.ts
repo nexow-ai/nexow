@@ -275,19 +275,29 @@ async function readBody(res: Response, as: 'json' | 'text' | undefined): Promise
     throw new OpenHttpError('That response is too large for a widget to load', 413)
   }
   const raw = await res.text()
-  // Content-Length is a hint, not a guarantee (chunked responses omit it) — check the real
-  // size too, so a streaming endpoint cannot blow past the cap.
-  const text = raw.length > MAX_BODY_BYTES ? raw.slice(0, MAX_BODY_BYTES) : raw
+  // Content-Length is a hint, not a guarantee (chunked/gzipped responses omit it) — check the
+  // real size too, so a streaming endpoint cannot blow past the cap.
+  //
+  // This used to TRUNCATE to the cap and carry on. The truncated JSON then failed to parse and
+  // fell through to `data: null` with the upstream's 200 status — indistinguishable from "the
+  // API returned nothing", so a widget rendered an empty state instead of an error. USGS's
+  // earthquake feeds hit this exactly (the monthly feed is megabytes and sends no
+  // content-length), and "no earthquakes" is a very believable wrong answer. The declared-size
+  // branch above already 413s for the same condition; a missing header is an implementation
+  // detail, not a different outcome.
+  if (raw.length > MAX_BODY_BYTES) {
+    throw new OpenHttpError('That response is too large for a widget to load', 413)
+  }
 
   let data: unknown = null
   if (as !== 'text') {
     try {
-      data = JSON.parse(text)
+      data = JSON.parse(raw)
     } catch {
       // Not JSON. `as: 'json'` is a preference, not an assertion about someone else's API —
       // hand back the text and let the widget decide.
       data = null
     }
   }
-  return { status: res.status, data, text }
+  return { status: res.status, data, text: raw }
 }

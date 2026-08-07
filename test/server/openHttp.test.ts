@@ -210,11 +210,34 @@ describe('openHttpFetch', () => {
     await expect(openHttpFetch({ url: 'https://api.example.com/big' })).rejects.toThrow(/too large/i)
   })
 
-  it('caps a body that lies about its size (chunked responses omit content-length)', async () => {
+  it('refuses a body that lies about its size (chunked responses omit content-length)', async () => {
     const huge = 'y'.repeat(600 * 1024)
     mockFetch(() => new Response(huge, { status: 200 }))
-    const res = await openHttpFetch({ url: 'https://api.example.com/chunked', cacheSeconds: 0 })
-    expect(res.text.length).toBe(512 * 1024)
+    await expect(
+      openHttpFetch({ url: 'https://api.example.com/chunked', cacheSeconds: 0 })
+    ).rejects.toThrow(/too large/i)
+  })
+
+  it('an oversized JSON body is an error, not a silent empty result', async () => {
+    // This is why the cap must refuse rather than truncate: a sliced JSON body
+    // fails to parse and used to come back as `data: null` with the upstream's
+    // 200 status — indistinguishable from "the API returned nothing". USGS's
+    // monthly earthquake feed is megabytes and sends no content-length, so a
+    // widget rendered "no earthquakes" instead of an error.
+    const huge = JSON.stringify({ features: Array.from({ length: 60_000 }, (_, i) => ({ id: i })) })
+    expect(huge.length).toBeGreaterThan(512 * 1024)
+    mockFetch(() => new Response(huge, { status: 200 }))
+    await expect(
+      openHttpFetch({ url: 'https://api.example.com/quakes', cacheSeconds: 0 })
+    ).rejects.toThrow(/too large/i)
+  })
+
+  it('a body just under the cap still parses normally', async () => {
+    const padded = JSON.stringify({ pad: 'z'.repeat(500 * 1024) })
+    expect(padded.length).toBeLessThan(512 * 1024)
+    mockFetch(() => new Response(padded, { status: 200 }))
+    const res = await openHttpFetch({ url: 'https://api.example.com/justfits', cacheSeconds: 0 })
+    expect((res.data as { pad: string }).pad.length).toBe(500 * 1024)
   })
 
   it('surfaces a blocked URL as a refusal before any request is made', async () => {
