@@ -52,13 +52,16 @@ describe('bitmex mappers', () => {
     expect(bitmexSymbol('XBTUSD')).toBe('XBTUSD')
   })
 
-  it('clamps intervals to supported bin sizes', () => {
+  it('resolves supported bin sizes and throws on the rest', () => {
     expect(bitmexBinSize('1m')).toBe('1m')
     expect(bitmexBinSize('1h')).toBe('1h')
     expect(bitmexBinSize('1d')).toBe('1d')
-    // Unsupported intervals fall back to 1m.
-    expect(bitmexBinSize('15m')).toBe('1m')
+    // No interval means "use the default".
     expect(bitmexBinSize(undefined)).toBe('1m')
+    // BitMEX offers only 1m/5m/1h/1d. '15m' and '4h' used to silently become
+    // '1m', so a "4h chart" rendered 1-minute bars with a 4h axis label.
+    expect(() => bitmexBinSize('15m')).toThrow(/does not support the '15m' interval/)
+    expect(() => bitmexBinSize('4h')).toThrow(/BitMEX does not support/)
   })
 
   it('shifts a period-END bucket timestamp back to its open', () => {

@@ -180,7 +180,7 @@ describe('kraken symbol mappers', () => {
     expect(krakenInterval('1h')).toBe(60)
     expect(krakenInterval('1d')).toBe(1440)
     expect(krakenInterval(undefined)).toBe(60)
-    expect(krakenInterval('bogus')).toBe(60)
+    expect(() => krakenInterval('bogus')).toThrow(/does not support the 'bogus' interval/)
   })
 })
 
