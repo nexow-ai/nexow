@@ -49,6 +49,29 @@ const hasSrc = computed(() => !!(props.element.src ?? '').trim())
 /** Nothing on this element may move/resize/edit (screen or element lock). */
 const frozen = computed(() => !!props.locked || !!props.element.locked)
 const mediaUploading = ref(false)
+// Native <video controls> steal pointer events and block canvas drag — keep the
+// element inert for pointers (like images) and drive playback from the toolbar.
+const videoEl = ref<HTMLVideoElement | null>(null)
+const videoPlaying = ref(false)
+
+function onVideoPlay() {
+  videoPlaying.value = true
+}
+function onVideoPause() {
+  videoPlaying.value = false
+}
+async function toggleVideoPlayback() {
+  const el = videoEl.value
+  if (!el) return
+  if (el.paused) {
+    try { await el.play() } catch { /* autoplay policies / missing src */ }
+  } else {
+    el.pause()
+  }
+}
+watch(() => props.selected, (selected) => {
+  if (!selected) videoEl.value?.pause()
+})
 
 const box = computed(() => {
   const s = canvas.size.value
@@ -400,13 +423,14 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       >
       <video
         v-else-if="element.kind === 'video' && hasSrc"
+        ref="videoEl"
         :src="element.src"
-        class="h-full w-full object-contain"
-        controls
+        class="pointer-events-none h-full w-full object-contain"
         playsinline
         preload="metadata"
-        @pointerdown.stop
-        @click.stop
+        @play="onVideoPlay"
+        @pause="onVideoPause"
+        @ended="onVideoPause"
       />
       <div
         v-else
@@ -564,6 +588,20 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
           />
           <span class="mx-0.5 h-4 w-px bg-default" />
         </template>
+        <UTooltip
+          v-if="element.kind === 'video' && hasSrc"
+          :text="videoPlaying ? t('widget.board.pauseVideo') : t('widget.board.playVideo')"
+        >
+          <UButton
+            :icon="videoPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="videoPlaying ? t('widget.board.pauseVideo') : t('widget.board.playVideo')"
+            @click="toggleVideoPlayback()"
+          />
+        </UTooltip>
         <UTooltip v-if="isMedia" :text="t('widget.board.replaceMedia')">
           <UButton
             icon="i-lucide-replace"

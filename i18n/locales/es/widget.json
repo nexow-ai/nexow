@@ -76,6 +76,8 @@
       "video": "Vídeo",
       "placeholder": "Escribe aquí…",
       "mediaUnsupported": "Ese tipo de archivo no es compatible aquí.",
+      "playVideo": "Reproducir",
+      "pauseVideo": "Pausar",
       "replaceMedia": "Reemplazar",
       "smaller": "Texto más pequeño",
       "bigger": "Texto más grande",
