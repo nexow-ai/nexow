@@ -1,36 +1,33 @@
-// Data.gov — the free api.data.gov key. Service connector; the key is stored on
-// connect and widgets call the federal APIs behind that gateway via ctx.data.http().
+// Data.gov — the free api.data.gov key. No candle data of its own; ONE key
+// authenticates dozens of federal APIs hosted behind the same gateway
+// (College Scorecard, NREL, FEC, Regulations.gov, and more — NASA's
+// api.nasa.gov is a separate host and NOT reachable through this proxy; use
+// the NASA connector for that). Widgets reach member APIs through the
+// venue-REST capability (ctx.data.venueGet), routed through the Nitro proxy
+// at /api/connections/data-gov — the key is attached server-side as the
+// `api_key` query param.
 //
-// WHAT THIS KEY ACTUALLY OPENS. api.data.gov is a shared API-key gateway: ONE key
-// authenticates dozens of federal APIs hosted behind it (College Scorecard, NREL,
-// FEC, Regulations.gov, NASA's api.nasa.gov, …). It is not a single dataset API.
-//
-// WHY THE PING MOVED. The connect check used to call catalog.data.gov's CKAN
-// action API (/api/3/action/package_search). data.gov replatformed off CKAN and
-// every /api/3/action/* path now answers 404 `{"message":"Not Found"}` regardless
-// of key — so validate could NEVER succeed and the venue was impossible to
-// connect. The catalog site still serves HTML, but no JSON search API replaced it.
-// The ping therefore goes to an api.data.gov-fronted endpoint instead, which is
-// what the stored credential is actually for: a bad key earns a 403
-// `API_KEY_INVALID` there, so the check tests the thing we're storing.
+// WHY THE PING TARGETS COLLEGE SCORECARD. api.data.gov's old CKAN catalog
+// search API (catalog.data.gov/api/3/action/*) is gone — every path now
+// answers 404 regardless of key, so pinging it could never prove the key
+// works. College Scorecard is a stable, public, api.data.gov-fronted read,
+// so a bad key still earns a real 403 `API_KEY_INVALID` there.
 
-import { openDataProvider, pingOpenHttp } from './lib/openData'
+import { venueRestProvider } from './lib/venueRest'
 
-/** A cheap, stable api.data.gov-fronted read used only to prove the key works.
- *  College Scorecard is public, keyed through the same gateway, and paginated —
- *  one row is enough. */
-const DATA_GOV_PING = 'https://api.data.gov/ed/collegescorecard/v1/schools'
+interface CollegeScorecardResponse {
+  results?: unknown[]
+}
 
-export const dataGov = openDataProvider({
+export const dataGov = venueRestProvider({
   id: 'data_gov',
   name: 'Data.gov',
   description:
-    'US federal open data through the api.data.gov gateway. One free key authenticates the federal APIs behind it — College Scorecard, NREL, FEC, Regulations.gov, NASA and more — which widgets call with ctx.data.http() by adding `api_key=<your key>`. (data.gov retired its CKAN catalog search API, so dataset discovery is browse-only at catalog.data.gov.)',
-  requiresKey: true,
-  async validate({ apiKey }) {
-    if (!apiKey?.trim()) throw new Error('api.data.gov key is required')
-    const url = `${DATA_GOV_PING}?per_page=1&fields=id&api_key=${encodeURIComponent(apiKey.trim())}`
-    await pingOpenHttp(url)
-    return {}
+    "US federal open data through the api.data.gov gateway. One free key (or DEMO_KEY) authenticates the federal APIs behind it — College Scorecard, NREL, FEC, Regulations.gov and more. Read via ctx.data.venueGet({ provider: 'data_gov', path: '/ed/collegescorecard/v1/schools', params: {...} }) — the key is attached server-side. (data.gov retired its CKAN catalog search API, so dataset discovery is browse-only at catalog.data.gov; point widgets at a specific member API instead.)",
+  proxyRoute: 'data-gov',
+  ping: { path: '/ed/collegescorecard/v1/schools', params: { per_page: 1, fields: 'id' } },
+  checkPingResponse(data) {
+    const res = data as CollegeScorecardResponse
+    if (!Array.isArray(res?.results)) throw new Error('api.data.gov key is invalid or the request was rejected')
   }
 })
