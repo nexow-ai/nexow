@@ -23,7 +23,8 @@ import {
   mapKrakenFuturesOrderResult,
   mapKrakenOHLC,
   mapKrakenOrderResult,
-  marketForAccount
+  marketForAccount,
+  krakenTradingMarket
 } from '~/connections/providers/kraken'
 
 describe('kraken signer', () => {
@@ -69,6 +70,22 @@ describe('kraken market routing', () => {
     expect(marketForAccount('futures')).toBe('futures')
     expect(marketForAccount('spot')).toBe('spot')
     expect(marketForAccount(undefined)).toBe('spot')
+  })
+
+  // Trading used to route purely on the account, so a PF_ symbol on a spot
+  // connection was sent to the spot AddOrder endpoint — the chart and the order
+  // could be different markets.
+  it('krakenTradingMarket: a Futures-prefixed symbol wins over the account', () => {
+    expect(krakenTradingMarket('PF_XBTUSD', 'spot')).toBe('futures')
+    expect(krakenTradingMarket('PI_XBTUSD', undefined)).toBe('futures')
+    expect(krakenTradingMarket('FI_XBTUSD_260925', 'spot')).toBe('futures')
+  })
+
+  it('krakenTradingMarket: a bare spot-shaped symbol falls back to the account', () => {
+    expect(krakenTradingMarket('XBTUSD', 'futures')).toBe('futures')
+    expect(krakenTradingMarket('XBTUSD', 'spot')).toBe('spot')
+    expect(krakenTradingMarket('XBTUSD', undefined)).toBe('spot')
+    expect(krakenTradingMarket(undefined, undefined)).toBe('spot')
   })
 })
 
