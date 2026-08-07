@@ -118,8 +118,10 @@ function mount(props: Record<string, unknown> = {}) {
   })
 }
 
+// Chips carry a trailing count ("Bots 1"), so match the leading label rather than
+// the whole text.
 const chip = (wrapper: Awaited<ReturnType<typeof mount>>, label: string) =>
-  wrapper.findAll('button.filter-chip').find((b) => b.text() === label)!
+  wrapper.findAll('button.filter-chip').find((b) => b.text().startsWith(label))!
 
 // Typed lookup rather than find('input'): the wiring rows above the picker carry
 // switches of their own, so "the first input" is no longer the search box.
