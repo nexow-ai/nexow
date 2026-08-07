@@ -49,3 +49,35 @@ describe('useOnboarding — markNewAccount', () => {
     })
   })
 })
+
+// Replaying from Settings promises "the tour" — so an account the robot already
+// interviewed must NOT be re-asked for a name it knows. Answers are kept and the
+// walkthrough starts directly; only an account with no recorded interview
+// (cleared storage, imported profile) meets the terminal first.
+describe('useOnboarding — restart (replay)', () => {
+  beforeEach(() => {
+    __resetPersistedStateBindingsForTests()
+    localStorage.clear()
+  })
+
+  it('keeps the answers and goes straight to the tour when a name is on record', async () => {
+    await withOnboarding((o) => {
+      o.setAnswer('name', 'Vincent')
+      o.setAnswer('color', '#10b981')
+      o.restart()
+      expect(o.phase.value).toBe('tour')
+      expect(o.stepIndex.value).toBe(0)
+      expect(o.answers.value.name).toBe('Vincent')
+      expect(o.answers.value.color).toBe('#10b981')
+    })
+  })
+
+  it('runs the interview first when there is no recorded name', async () => {
+    await withOnboarding((o) => {
+      // useState is shared across mounts within this file — start from a blank name.
+      o.setAnswer('name', '')
+      o.restart()
+      expect(o.phase.value).toBe('terminal')
+    })
+  })
+})

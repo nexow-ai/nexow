@@ -70,8 +70,11 @@ describe('OnboardingSpotlight', () => {
     expect(bubble?.getAttribute('aria-label')).toBeTruthy()
   })
 
+  // No shipped stop asks anymore, but the spotlight keeps the machinery — pin it
+  // with a synthetic asking stop so it still works the day a stop wants it back.
   it('holds Next until an asking stop has been answered', async () => {
-    const wrapper = await mountStop('library')
+    const askingStop = { ...stopById('library'), ask: ['charts', 'feeds', 'surprise'] as const }
+    const wrapper = await mountStop('library', { stop: askingStop })
     await new Promise(r => setTimeout(r, 30))
 
     const nextBtn = () => [...body().querySelectorAll('.tour-actions button')].at(-1) as HTMLButtonElement

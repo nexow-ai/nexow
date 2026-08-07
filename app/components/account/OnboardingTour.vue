@@ -305,6 +305,20 @@ const applied = computed<Applied[]>(() => {
   to { opacity: 1; transform: none; }
 }
 
+/* Phones: a full-screen backdrop-filter is one of the most expensive things a
+   mobile GPU can be asked for, and it re-runs behind every typewriter repaint.
+   A slightly darker plain veil reads the same and costs nothing. Content also
+   anchors to the BOTTOM there: that's where thumbs are, and it keeps the
+   terminal's composer next to the virtual keyboard instead of centred behind it. */
+@media (max-width: 640px) {
+  .ob-backdrop {
+    place-items: end center;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    background: rgb(4 6 12 / 82%);
+    backdrop-filter: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ob-backdrop,
   .ob-finale { animation: none; }

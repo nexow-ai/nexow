@@ -7,7 +7,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   COLOR_CHOICES,
-  COUNTRIES_LIMIT,
   TOUR_STOPS,
   emptyAnswers,
   isOnboardingAnswers,
@@ -123,9 +122,8 @@ describe('tour script', () => {
     expect(new Set(panels).size).toBe(panels.length)
   })
 
-  it('keeps the country suggestion list short enough for one chip row', () => {
-    expect(COUNTRIES_LIMIT).toBeGreaterThan(0)
-    expect(COUNTRIES_LIMIT).toBeLessThanOrEqual(6)
+  it('asks nothing at any stop — questions cut into the walkthrough', () => {
+    for (const stop of TOUR_STOPS) expect(stop.ask, stop.id).toBeUndefined()
   })
 })
 

@@ -60,10 +60,14 @@ export function useOnboarding() {
   }
   const show = start
 
-  /** Replay the whole thing on demand (Settings → General), answers and all. */
+  /** Replay on demand (Settings → General). The answers are KEPT: the button
+   *  promises "the tour", so someone the robot already interviewed goes straight
+   *  to the walkthrough, greeted by name — being re-asked for a name it already
+   *  knows read as a bug. Only an account with no recorded interview (cleared
+   *  storage, imported profile) meets the terminal first. */
   function restart() {
-    answers.value = emptyAnswers()
-    start()
+    if (answers.value.name) beginTour()
+    else start()
   }
 
   /** The interview is over — walk them around the app. */
