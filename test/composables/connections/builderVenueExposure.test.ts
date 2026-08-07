@@ -44,6 +44,7 @@ vi.mock('~/connections/connectionDocs', () => ({
 import { useConnections } from '~/composables/connections/useConnections'
 import { PROVIDERS } from '~/connections'
 import { getVenue } from '~/connections/connectionCatalog'
+import { listDocs } from '~/connections/connectionDocs'
 
 /** Every venue with a real adapter whose catalog kind is `service`, split by
  *  whether the ADAPTER (not the catalog) says it needs a credential. `custom_api`
@@ -180,5 +181,25 @@ describe('which venues reach the widget builder', () => {
     expect(binance).toBeTruthy()
     expect(binance!.capabilities?.data).toBe(true)
     expect(binance!.capabilities?.http).toBeFalsy()
+  })
+
+  // The universal fallback: the Public APIs directory's doc tree must reach the
+  // builder for ANY topic — the wordings that need it ("tide times", "ISS
+  // position") are exactly the ones no keyword list anticipates. Relevance gating
+  // still applies to every OTHER venue, so this must not open the floodgates.
+  it('always includes the public_apis doc tree, however unrelated the request', () => {
+    vi.mocked(listDocs).mockReturnValue([
+      'public_apis/PUBLIC_APIS.md',
+      'public_apis/categories/animals.md',
+      'binance/BINANCE.md'
+    ])
+    const docs = useConnections().connectedVenueDocs('tide times in lisbon tomorrow')
+    const publicApis = docs.find((d) => d.id === 'public_apis')
+    expect(publicApis, 'public_apis fell out of the doc index — the builder lost its fallback directory').toBeTruthy()
+    expect(publicApis!.paths).toContain('public_apis/PUBLIC_APIS.md')
+    expect(publicApis!.paths).toContain('public_apis/categories/animals.md')
+    // The gate still holds for everyone else: an unrelated prompt attaches no
+    // Binance tree just because Binance is keyless.
+    expect(docs.some((d) => d.id === 'binance'), 'relevance gating stopped filtering other venues').toBe(false)
   })
 })

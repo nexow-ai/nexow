@@ -7,5 +7,5 @@ export const nagerDate = openDataProvider({
   id: 'nager_date',
   name: 'Nager.Date',
   description:
-    'Public holidays API for 100+ countries. Keyless holiday calendars via ctx.data.http().'
+    'Public holidays API for 100+ countries. Keyless via ctx.data.http() against https://date.nager.at/api/v3/PublicHolidays/<year>/<ISO2> (also NextPublicHolidays/<ISO2>, LongWeekend/<year>/<ISO2>, AvailableCountries). counties: null means nationwide; filter types to "Public" for days off.'
 })

@@ -91,6 +91,28 @@ describe('connectionCatalog', () => {
     it('matches by venue id or name', () => {
       expect(venueMatchesQuery('oanda', 'build an OANDA fx panel')).toBe(true)
     })
+
+    // The open-data venues match by TOPIC, not by name — nobody types "open_meteo"
+    // when they want a weather widget. These keywords are what routes each domain's
+    // reference doc into the builder's context, so losing one silently reverts that
+    // domain to guessed endpoints.
+    it('routes topic wordings to the open-data venue that serves them', () => {
+      expect(venueMatchesQuery('open_meteo', 'weather in Madrid this week')).toBe(true)
+      expect(venueMatchesQuery('open_meteo', 'show the air quality near Tokyo')).toBe(true)
+      expect(venueMatchesQuery('frankfurter', 'convert usd to gbp at the latest exchange rate')).toBe(true)
+      expect(venueMatchesQuery('world_bank', 'gdp per capita by country')).toBe(true)
+      expect(venueMatchesQuery('usgs_earthquake', 'recent earthquakes on a map')).toBe(true)
+      expect(venueMatchesQuery('wikipedia', 'a wikipedia summary card')).toBe(true)
+      expect(venueMatchesQuery('nager_date', 'public holidays in Spain next year')).toBe(true)
+      expect(venueMatchesQuery('nominatim', 'geocode this address and pin it')).toBe(true)
+      expect(venueMatchesQuery('opensky', 'live flights over London')).toBe(true)
+    })
+
+    it('does not drag an open-data brief into an unrelated market request', () => {
+      expect(venueMatchesQuery('open_meteo', 'BTC candlestick chart with volume')).toBe(false)
+      expect(venueMatchesQuery('nager_date', 'BTC candlestick chart with volume')).toBe(false)
+      expect(venueMatchesQuery('opensky', 'BTC candlestick chart with volume')).toBe(false)
+    })
   })
 
   describe('connections panel tabs', () => {

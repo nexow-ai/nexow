@@ -4566,7 +4566,28 @@
       "logo": "open_meteo/open_meteo-icon.png",
       "bannerLogo": "open_meteo/open_meteo-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "open_meteo/OPEN_METEO.md"
+      ],
+      "keywords": [
+        "weather",
+        "forecast",
+        "forecasts",
+        "temperature",
+        "rain",
+        "precipitation",
+        "wind",
+        "snow",
+        "humidity",
+        "climate",
+        "meteo",
+        "uv",
+        "air quality",
+        "aqi",
+        "heatwave",
+        "sunrise",
+        "sunset"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://open-meteo.com/en/docs",
@@ -4600,7 +4621,23 @@
       "logo": "frankfurter/frankfurter-icon.png",
       "bannerLogo": "frankfurter/frankfurter-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "frankfurter/FRANKFURTER.md"
+      ],
+      "keywords": [
+        "exchange rate",
+        "exchange rates",
+        "currency",
+        "currencies",
+        "conversion",
+        "convert",
+        "ecb",
+        "eur",
+        "usd",
+        "gbp",
+        "jpy",
+        "fiat"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://www.frankfurter.app/docs/",
@@ -4633,7 +4670,24 @@
       "logo": "world_bank/world_bank-icon.png",
       "bannerLogo": "world_bank/world_bank-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "world_bank/WORLD_BANK.md"
+      ],
+      "keywords": [
+        "world bank",
+        "gdp",
+        "population",
+        "indicator",
+        "indicators",
+        "poverty",
+        "unemployment",
+        "inflation",
+        "life expectancy",
+        "literacy",
+        "emissions",
+        "co2",
+        "statistics"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation",
@@ -4667,7 +4721,20 @@
       "logo": "usgs_earthquake/usgs_earthquake-icon.png",
       "bannerLogo": "usgs_earthquake/usgs_earthquake-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "usgs_earthquake/USGS_EARTHQUAKE.md"
+      ],
+      "keywords": [
+        "earthquake",
+        "earthquakes",
+        "quake",
+        "quakes",
+        "seismic",
+        "magnitude",
+        "usgs",
+        "tremor",
+        "epicenter"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://earthquake.usgs.gov/fdsnws/event/1/",
@@ -4700,7 +4767,19 @@
       "logo": "wikipedia/wikipedia-icon.png",
       "bannerLogo": "wikipedia/wikipedia-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "wikipedia/WIKIPEDIA.md"
+      ],
+      "keywords": [
+        "wikipedia",
+        "wiki",
+        "encyclopedia",
+        "article",
+        "articles",
+        "on this day",
+        "biography",
+        "summary"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://www.mediawiki.org/wiki/Wikimedia_REST_API",
@@ -4733,7 +4812,19 @@
       "logo": "nager_date/nager_date-icon.png",
       "bannerLogo": "nager_date/nager_date-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "nager_date/NAGER_DATE.md"
+      ],
+      "keywords": [
+        "holiday",
+        "holidays",
+        "public holiday",
+        "public holidays",
+        "long weekend",
+        "bank holiday",
+        "workday",
+        "working day"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://date.nager.at/swagger/index.html",
@@ -4990,7 +5081,26 @@
       "logo": "nominatim/nominatim-icon.png",
       "bannerLogo": "nominatim/nominatim-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "nominatim/NOMINATIM.md"
+      ],
+      "keywords": [
+        "geocode",
+        "geocoding",
+        "address",
+        "addresses",
+        "location",
+        "coordinates",
+        "latitude",
+        "longitude",
+        "place",
+        "places",
+        "map",
+        "maps",
+        "city",
+        "postcode",
+        "zipcode"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://nominatim.org/release-docs/latest/api/Overview/",
@@ -5023,7 +5133,22 @@
       "logo": "opensky/opensky-icon.png",
       "bannerLogo": "opensky/opensky-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "opensky/OPENSKY.md"
+      ],
+      "keywords": [
+        "flight",
+        "flights",
+        "aircraft",
+        "plane",
+        "planes",
+        "aviation",
+        "adsb",
+        "airspace",
+        "airport",
+        "airports",
+        "callsign"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://openskynetwork.github.io/opensky-api/",
