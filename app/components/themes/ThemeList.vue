@@ -331,7 +331,7 @@ function themeMenu(theme: UserTheme) {
         <UTooltip :text="atCap ? t('themes.capReachedHint', { max: MAX_THEMES }) : t('themes.newTheme')">
           <UButton
             icon="i-lucide-plus"
-            size="xs"
+            size="3xs"
             color="neutral"
             variant="subtle"
             square

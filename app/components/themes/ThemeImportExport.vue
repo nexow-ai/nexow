@@ -165,15 +165,17 @@ function countInvalid(parsed: any): number {
 </script>
 
 <template>
-  <UButton
-    icon="i-lucide-arrow-down-up"
-    size="xs"
-    color="neutral"
-    variant="subtle"
-    square
-    :aria-label="t('themes.io.importExportTheme')"
-    @click="openExport()"
-  />
+  <UTooltip :text="t('themes.io.importExportTheme')">
+    <UButton
+      icon="i-lucide-arrow-down-up"
+      size="3xs"
+      color="neutral"
+      variant="subtle"
+      square
+      :aria-label="t('themes.io.importExportTheme')"
+      @click="openExport()"
+    />
+  </UTooltip>
 
   <UiModal v-model:open="ioOpen" :title="t('themes.io.importExportTheme')">
     <template #body>
