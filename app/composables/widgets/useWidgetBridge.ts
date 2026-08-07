@@ -34,6 +34,7 @@ import { canonicalVenueId } from '~/connections/connectionTypes'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
+import { useWidgetDataCalls } from '~/composables/widgets/useWidgetDataCalls'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useAuth } from '~/composables/account/useAuth'
@@ -376,9 +377,46 @@ export function useWidgetBridge(opts: {
   // otherwise it resolves to that venue's default connection.
   type AccountSelector = { provider?: string; connectionId?: string; account?: string }
 
+  // --- recording what this widget reads (profile data APIs) ------------------
+  //
+  // The venue a call resolves to is only known inside resolve()/resolveCapable()
+  // (it may be auto-selected from the symbol shape), while whether the call
+  // SUCCEEDED is only known when its response is posted. So the venue is stashed
+  // against the request id here and promoted in post(), which every branch of
+  // 'data:request' already funnels through — no per-branch bookkeeping.
+  //
+  // `reqId` absent means a subscription: it has no single response to wait for, so
+  // a resolved subscribe is recorded straight away.
+  type DataCallTrack = { reqId?: number; method: string; params?: unknown }
+
+  const dataCalls = useWidgetDataCalls()
+  const pendingDataCalls = new Map<number, { method: string; params: unknown; venueId: string }>()
+
+  function noteDataCall(track: DataCallTrack | undefined, venueId: string): void {
+    if (!track) return
+    if (typeof track.reqId !== 'number') {
+      dataCalls.record(opts.widgetId(), track.method, venueId, track.params)
+      return
+    }
+    // Bounded: a widget that resolves without ever answering (paused, torn down)
+    // must not grow this map for the tab's lifetime.
+    if (pendingDataCalls.size > 256) pendingDataCalls.clear()
+    pendingDataCalls.set(track.reqId, { method: track.method, params: track.params, venueId })
+  }
+
+  function settleDataCall(reqId: number, ok: boolean): void {
+    const entry = pendingDataCalls.get(reqId)
+    if (!entry) return
+    pendingDataCalls.delete(reqId)
+    if (ok) dataCalls.record(opts.widgetId(), entry.method, entry.venueId, entry.params)
+  }
+
   // Resolve a data request to its provider + the user's connection (if any). The
   // host holds the keys; the iframe only ever sees the resulting candles.
-  function resolve(params: DataParams): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
+  function resolve(
+    params: DataParams,
+    track?: DataCallTrack
+  ): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
     // Pass the connectedness probe so an omitted `provider` resolves to a venue the user
     // actually has. Without it the old shape heuristic sent AAPL / SPY / EURUSD to Binance
     // whatever they had connected, and the failure surfaced as "invalid symbol" — blaming the
@@ -408,12 +446,14 @@ export function useWidgetBridge(opts: {
     // rather than let empty credentials reach the venue and come back as a generic
     // "Missing <Venue> API key" 400 that reads like the venue rejected us.
     assertCredentialsAvailable(provider.name, conn)
+    noteDataCall(track, id)
     return { provider, conn }
   }
 
   function resolveCapable(
     params: AccountSelector | undefined,
-    capability: BrokerCapability
+    capability: BrokerCapability,
+    track?: DataCallTrack
   ): { provider: (typeof PROVIDERS)[string]; conn: ProviderConnection | null } {
     if (params?.provider) {
       const { provider, conn } = resolve({
@@ -421,7 +461,7 @@ export function useWidgetBridge(opts: {
         provider: params.provider,
         connectionId: params.connectionId,
         account: params.account
-      })
+      }, track)
       if (!provider[capability]) throw new Error(`${provider.name} does not support this operation`)
       return { provider, conn }
     }
@@ -434,6 +474,7 @@ export function useWidgetBridge(opts: {
         widgetConn.record(opts.widgetId(), { venueId: id })
         const conn = runtimeConnFor(id)
         assertCredentialsAvailable(provider.name, conn)
+        noteDataCall(track, id)
         return { provider, conn }
       }
     }
@@ -583,6 +624,11 @@ export function useWidgetBridge(opts: {
   }
 
   function post(msg: Record<string, unknown>) {
+    // One choke point for every data reply, which is what lets a call be recorded
+    // on SUCCESS without each branch of 'data:request' having to say so.
+    if (msg.type === 'data:response' && typeof msg.reqId === 'number') {
+      settleDataCall(msg.reqId, msg.error === undefined)
+    }
     opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
   }
 
@@ -1029,7 +1075,7 @@ export function useWidgetBridge(opts: {
         const params = m.params as DataParams
         connectionsReady()
           .then(() => {
-            const { provider, conn } = resolve(params)
+            const { provider, conn } = resolve(params, m)
             // Route history through the shared hub: coalesces concurrent identical
             // fetches and briefly TTL-caches, so N widgets on the same
             // (venue,symbol,interval) don't each hit the venue (SCALABILITY #33).
@@ -1042,10 +1088,10 @@ export function useWidgetBridge(opts: {
         connectionsReady()
           .then((): Promise<unknown> => {
             if (m.method === 'account') {
-              const { provider, conn } = resolveCapable(params, 'fetchAccount')
+              const { provider, conn } = resolveCapable(params, 'fetchAccount', m)
               return provider.fetchAccount!(conn)
             }
-            const { provider, conn } = resolveCapable(params, 'fetchPositions')
+            const { provider, conn } = resolveCapable(params, 'fetchPositions', m)
             return provider.fetchPositions!(conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -1058,7 +1104,7 @@ export function useWidgetBridge(opts: {
             // behind an explicit host-side confirmation (SCALABILITY_BACKLOG #6) before
             // any money moves; a decline surfaces as a normal error to the widget.
             if (m.method === 'order') {
-              const { provider, conn } = resolveCapable(params, 'placeOrder')
+              const { provider, conn } = resolveCapable(params, 'placeOrder', m)
               const p = params as OrderParams
               const proceed = await orderConfirm.requestOrderConfirm({
                 kind: 'order',
@@ -1073,7 +1119,7 @@ export function useWidgetBridge(opts: {
               if (!proceed) throw new Error('Order cancelled: not confirmed by the user')
               return provider.placeOrder!(p, conn)
             }
-            const { provider, conn } = resolveCapable(params, 'closePosition')
+            const { provider, conn } = resolveCapable(params, 'closePosition', m)
             const p = params as ClosePositionParams & { account?: string }
             const proceed = await orderConfirm.requestOrderConfirm({
               kind: 'closePosition',
@@ -1092,7 +1138,7 @@ export function useWidgetBridge(opts: {
         const params = m.params as QueryParams
         connectionsReady()
           .then((): Promise<unknown> => {
-            const { provider, conn } = resolveCapable(params, 'query')
+            const { provider, conn } = resolveCapable(params, 'query', m)
             return provider.query!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -1105,7 +1151,7 @@ export function useWidgetBridge(opts: {
         const params = m.params as ScrapeParams
         connectionsReady()
           .then((): Promise<unknown> => {
-            const { provider, conn } = resolveCapable(params, 'scrape')
+            const { provider, conn } = resolveCapable(params, 'scrape', m)
             return provider.scrape!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -1116,7 +1162,7 @@ export function useWidgetBridge(opts: {
         const params = m.params as SocialFeedParams
         connectionsReady()
           .then((): Promise<unknown> => {
-            const { provider, conn } = resolveCapable(params, 'fetchFeed')
+            const { provider, conn } = resolveCapable(params, 'fetchFeed', m)
             return provider.fetchFeed!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -1127,7 +1173,7 @@ export function useWidgetBridge(opts: {
         const params = m.params as OptionsChainParams
         connectionsReady()
           .then((): Promise<unknown> => {
-            const { provider, conn } = resolveCapable(params, 'fetchOptionsChain')
+            const { provider, conn } = resolveCapable(params, 'fetchOptionsChain', m)
             return provider.fetchOptionsChain!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -1138,7 +1184,7 @@ export function useWidgetBridge(opts: {
         const params = m.params as EconomicParams
         connectionsReady()
           .then((): Promise<unknown> => {
-            const { provider, conn } = resolveCapable(params, 'fetchEconomic')
+            const { provider, conn } = resolveCapable(params, 'fetchEconomic', m)
             return provider.fetchEconomic!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -1150,7 +1196,7 @@ export function useWidgetBridge(opts: {
         const params = m.params as VenueRestParams
         connectionsReady()
           .then((): Promise<unknown> => {
-            const { provider, conn } = resolveCapable(params, 'restGet')
+            const { provider, conn } = resolveCapable(params, 'restGet', m)
             return provider.restGet!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -1165,7 +1211,7 @@ export function useWidgetBridge(opts: {
         const params = m.params as CustomApiParams
         connectionsReady()
           .then((): Promise<unknown> => {
-            const { provider, conn } = resolveCapable(params, 'restCustomApi')
+            const { provider, conn } = resolveCapable(params, 'restCustomApi', m)
             return provider.restCustomApi!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
@@ -1182,7 +1228,7 @@ export function useWidgetBridge(opts: {
         const sel = m.params as AccountSelector | undefined
         connectionsReady()
           .then((): Promise<unknown> => {
-            const { provider, conn } = resolveCapable(sel, 'vectorSearch')
+            const { provider, conn } = resolveCapable(sel, 'vectorSearch', m)
             switch (method) {
               case 'collections':
                 return provider.listCollections!(conn)
@@ -1251,7 +1297,10 @@ export function useWidgetBridge(opts: {
       const subId = m.subId as number
       connectionsReady().then(() => {
         const params = m.params as DataParams
-        const { provider, conn } = resolve(params)
+        // No reqId: a subscription has no single response to succeed, so a resolved
+        // subscribe records immediately. dataSignature normalizes it to `history` —
+        // a published feed is polled at its ttl, never socketed.
+        const { provider, conn } = resolve(params, { method: 'subscribe', params })
         // Register the subscription, then open it through the shared hub — the first
         // subscriber for a (venue,connection,symbol,interval) opens ONE upstream
         // WS/poll and every later widget joins the fan-out, so a dashboard of
