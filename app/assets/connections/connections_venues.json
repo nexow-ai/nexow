@@ -1126,7 +1126,7 @@
       "bannerLogo": "polygon/polygon-banner.jpeg",
       "logoFit": "cover",
       "docs": [
-        "polygon/POLYGON.md"
+        "massive/MASSIVE.md"
       ],
       "links": {
         "apiKey": {

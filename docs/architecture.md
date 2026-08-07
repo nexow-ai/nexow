@@ -792,6 +792,7 @@ flowchart LR
 | [marketplace-payments.md](./marketplace-payments.md) | Sharing, listing pages, USDC checkout |
 | [PRIVACY.md](./PRIVACY.md) | User-facing data handling |
 | [SECURITY.md](./SECURITY.md) | BYOK, proxy hardening, v-html sinks |
+| [connectors.md](./connectors.md) | Connector/venue index: code layout, doc layers, full venue table |
 | [browser-direct-connectors.md](./browser-direct-connectors.md) | CORS-direct venue calls |
 | [web-embeds.md](./web-embeds.md) | Web elements: the iframe → server → remote-browser ladder |
 | [public-profile-rendering.md](./public-profile-rendering.md) | Hybrid SSR/SPA routing |
