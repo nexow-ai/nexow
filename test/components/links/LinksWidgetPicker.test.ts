@@ -50,7 +50,7 @@ describe('LinksWidgetPicker', () => {
 
   it('emits pick with the widget id when a card is clicked', async () => {
     const wrapper = await mount()
-    const card = wrapper.find('button[title="Ticker"]')
+    const card = wrapper.findAll('button.picker-tile').find((b) => b.text().includes('Ticker'))!
 
     await card.trigger('click')
 
@@ -62,6 +62,6 @@ describe('LinksWidgetPicker', () => {
     const wrapper = await mount()
 
     expect(wrapper.text()).toContain('No other widgets yet')
-    expect(wrapper.find('button[title]').exists()).toBe(false)
+    expect(wrapper.find('button.picker-tile').exists()).toBe(false)
   })
 })

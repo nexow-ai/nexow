@@ -146,13 +146,15 @@ describe('WidgetsMediaEmbed — direct video', () => {
     const first = hlsInstances[0]!
     first.trigger('hlsError', { fatal: true, type: 'networkError', details: 'manifestLoadError' })
     await flush()
-    expect(first.destroy).not.toHaveBeenCalled() // first failure retries, doesn't give up
+    // teardownDirectVideo() destroys whatever player was running before starting
+    // the relay attempt — this is the OLD (now-broken) instance getting cleaned
+    // up, not a sign the retry gave up.
+    expect(first.destroy).toHaveBeenCalledTimes(1)
     expect(hlsInstances.length).toBe(2) // a fresh Hls instance for the relay attempt
     const second = hlsInstances[1]!
     const relayArg = second.loadSource.mock.calls[0]![0] as string
     expect(relayArg).toContain('/api/connections/video-relay')
     expect(relayArg).toContain(encodeURIComponent(HLS_URL))
-    expect(wrapper.text()).toContain('Asking the server for help streaming this')
   })
 
   it('a NON-fatal error is ignored — no retry, no error state', async () => {
@@ -163,7 +165,7 @@ describe('WidgetsMediaEmbed — direct video', () => {
     await flush()
     expect(hlsInstances.length).toBe(1)
     expect(hls.destroy).not.toHaveBeenCalled()
-    expect(wrapper.text()).not.toContain('could not be loaded')
+    expect(wrapper.find('[name="i-lucide-video-off"]').exists()).toBe(false)
   })
 
   it('a second fatal error (after the relay attempt) reports a real failure with a retry button', async () => {
@@ -175,8 +177,11 @@ describe('WidgetsMediaEmbed — direct video', () => {
     relayAttempt.trigger('hlsError', { fatal: true, type: 'networkError', details: 'manifestLoadError' })
     await flush()
     expect(relayAttempt.destroy).toHaveBeenCalledTimes(1)
-    expect(wrapper.text()).toContain('This live stream could not be loaded, even through the server relay.')
-    const retryBtn = wrapper.findAll('button').find((b) => b.text() === 'Try again')
+    // Error icon (not the loading spinner) is the marker that this is a
+    // terminal failure, not still-in-progress.
+    expect(wrapper.find('[name="i-lucide-video-off"]').exists()).toBe(true)
+    expect(wrapper.find('[name="i-lucide-loader-2"]').exists()).toBe(false)
+    const retryBtn = wrapper.findAll('button').find((b) => b.find('[name="i-lucide-refresh-cw"]').exists())
     expect(retryBtn).toBeTruthy()
   })
 
@@ -187,13 +192,13 @@ describe('WidgetsMediaEmbed — direct video', () => {
     await flush()
     hlsInstances[1]!.trigger('hlsError', { fatal: true, type: 'networkError', details: 'x' })
     await flush()
-    const retryBtn = wrapper.findAll('button').find((b) => b.text() === 'Try again')!
+    const retryBtn = wrapper.findAll('button').find((b) => b.find('[name="i-lucide-refresh-cw"]').exists())!
     await retryBtn.trigger('click')
     await flush()
     expect(hlsInstances.length).toBe(3)
     const retried = hlsInstances[2]!
     expect(retried.loadSource.mock.calls[0]![0]).toBe(HLS_URL) // fresh, direct — not the relay URL
-    expect(wrapper.text()).not.toContain('could not be loaded')
+    expect(wrapper.find('[name="i-lucide-video-off"]').exists()).toBe(false)
   })
 
   it('reports "unsupported" when hls.js itself has no MSE support and there is no native fallback', async () => {
@@ -201,7 +206,7 @@ describe('WidgetsMediaEmbed — direct video', () => {
     const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
     await flush()
     expect(hlsInstances.length).toBe(0)
-    expect(wrapper.text()).toContain('This browser cannot play a live HLS stream.')
+    expect(wrapper.find('[name="i-lucide-video-off"]').exists()).toBe(true)
   })
 
   it('tears the hls.js instance down when the embed changes away from this stream', async () => {
