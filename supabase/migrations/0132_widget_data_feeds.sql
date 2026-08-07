@@ -442,6 +442,44 @@ $$;
 grant execute on function public.widget_data_feed_info(text) to anon, authenticated;
 
 /**
+ * The audience gate, callable by the endpoint route.
+ *
+ * private.can_read_widget_feed is not reachable over PostgREST (the `private`
+ * schema is not exposed), and the route evaluates the gate for an ARBITRARY
+ * viewer — the session it authenticated itself — not for auth.uid(). Hence a
+ * service-role wrapper that takes the viewer explicitly. p_viewer null means an
+ * anonymous caller, which only an 'everyone' feed admits.
+ */
+create or replace function public.can_read_widget_feed_public(p_lineage text, p_viewer uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select private.can_read_widget_feed(p_lineage, p_viewer);
+$$;
+
+revoke all on function public.can_read_widget_feed_public(text, uuid) from public, anon, authenticated;
+grant execute on function public.can_read_widget_feed_public(text, uuid) to service_role;
+
+/** Usage counter for the author's own reporting. Best-effort and never on the
+ *  critical path — a failure here must not cost the caller their response. */
+create or replace function public.bump_widget_data_hit(p_endpoint_id uuid, p_param_key text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.widget_data_cache
+     set hit_count = hit_count + 1
+   where endpoint_id = p_endpoint_id and param_key = p_param_key;
+$$;
+
+revoke all on function public.bump_widget_data_hit(uuid, text) from public, anon, authenticated;
+grant execute on function public.bump_widget_data_hit(uuid, text) to service_role;
+
+/**
  * Take the refresh lease for one (endpoint, params), atomically.
  *
  * THE bound on upstream traffic. Returns true to exactly one caller per ttl
