@@ -190,6 +190,45 @@ describe('resolveLinkPreview', () => {
     expect(called).toHaveLength(2)
   })
 
+  // normalizeWebEmbedUrl gates the URL we were GIVEN. With `redirect: 'follow'`
+  // nothing looked at where it went, so a public page that 302s inward was
+  // fetched and its <title>/og: tags came back to the caller — a reader for
+  // anything reachable from the deployment's egress, driven by a saved link.
+  it('does not follow a redirect into a private host', async () => {
+    const called: string[] = []
+    mockFetch((url) => {
+      called.push(url)
+      if (url === 'https://example.com/post') {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'http://169.254.169.254/latest/meta-data/' }
+        })
+      }
+      return html('<title>internal admin console</title>')
+    })
+
+    const preview = await resolveLinkPreview('https://example.com/post')
+    // Degrades to the bare record, exactly like any other uncooperative page.
+    expect(preview).toEqual({ url: 'https://example.com/post', provider: 'web' })
+    // The decisive assertion: the private hop was never requested at all.
+    expect(called).toEqual(['https://example.com/post'])
+  })
+
+  it('still follows an ordinary public redirect', async () => {
+    const called: string[] = []
+    mockFetch((url) => {
+      called.push(url)
+      if (url === 'https://bit.ly/xyz') {
+        return new Response(null, { status: 301, headers: { location: 'https://example.com/real' } })
+      }
+      return html('<meta property="og:title" content="A clip">')
+    })
+
+    const preview = await resolveLinkPreview('https://bit.ly/xyz')
+    expect(preview.title).toBe('A clip')
+    expect(called).toEqual(['https://bit.ly/xyz', 'https://example.com/real'])
+  })
+
   it('re-detects the provider behind a short link and records where it landed', async () => {
     mockFetch(() => {
       const res = html('<meta property="og:title" content="A clip">')
