@@ -98,21 +98,20 @@ changelog or version bump. Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`,
 `chore:`, …).
 
-On every push to `dev`, the **Release** GitHub Action:
+Branch roles (see `.releaserc.json`):
 
-1. treats any conventional commit as a **patch** (`0.7.0` → `0.7.1`),
-2. regenerates `CHANGELOG.md`, updates `package.json`, tags, and creates a
-   GitHub Release.
+- **`dev`** is a **prerelease** line. Every releasable push cuts
+  `0.8.5-dev.1`, `0.8.5-dev.2`, … and a GitHub **Pre-release**.
+- **`main`** is the **stable** line. A `stg` → `main` promote publishes the
+  matching stable version (`0.8.5`) as a full GitHub Release on the default
+  channel, then back-merges `main` into `dev` so both branches share the same
+  baseline. `package.json` / `CHANGELOG.md` conflicts during that back-merge
+  are resolved in CI by keeping `dev`'s package contents while adopting
+  `main`'s released version.
 
-Pushes to `main` only cut a release when `main` has releasable commits that are
-not already tagged (a normal `dev` → `stg` → `main` promote is usually a
-no-op), then back-merge `main` into `dev` so both branches share the same
-baseline. `package.json` / `CHANGELOG.md` conflicts during that back-merge are
-resolved in CI by keeping `dev`'s package contents while adopting `main`'s
-released version.
+While the product is pre-1.0, `BREAKING CHANGE:` / `feat!:` still bump the
+**minor** base; everything else bumps **patch**. Reserve `1.0.0` for the
+deliberate stable launch — remove the `breaking → minor` rule in
+`.releaserc.json` when you are ready to promote majors again.
 
-So the changelog always reflects the commit history — never edit `CHANGELOG.md`
-by hand. While the product is pre-1.0, `BREAKING CHANGE:` / `feat!:` still cut a
-**minor**; everything else cuts a **patch**. Reserve `1.0.0` for the deliberate
-stable launch — remove the `breaking → minor` rule in `.releaserc.json` when you
-are ready to promote majors again.
+Never edit `CHANGELOG.md` by hand.
