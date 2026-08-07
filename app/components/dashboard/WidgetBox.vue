@@ -79,7 +79,9 @@ const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
 
 // Jump to an off-screen link's other endpoint: switch workspace first if it's in a
 // different one, then focusWidget does the screen switch + highlight-ring + timer.
+const offScreenMenuOpen = ref(false)
 function jumpToLink(entry: OffScreenLinkEntry) {
+  offScreenMenuOpen.value = false
   if (!entry.otherDashboardId) return
   if (entry.otherWorkspaceId && entry.otherWorkspaceId !== activeWorkspaceId.value) {
     setActiveWorkspace(entry.otherWorkspaceId)
@@ -908,12 +910,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Off-screen link badge: this widget has an enabled Link whose other end isn't
          on this screen, so there's no line to draw — a small corner pill + jump menu
          instead. -->
-    <UPopover v-if="offScreenLinks?.length" mode="click">
+    <UPopover v-if="offScreenLinks?.length" v-model:open="offScreenMenuOpen">
       <UTooltip :text="t('links.linkedElsewhere')">
         <button
           type="button"
           class="off-screen-link-badge absolute right-1 top-1 z-30 flex items-center gap-0.5 rounded-full border border-primary/40 bg-default/90 px-1.5 py-0.5 text-[10px] font-medium text-primary shadow-sm"
-          @click.stop
         >
           <UIcon name="i-lucide-corner-up-right" class="size-3" />
           <span v-if="offScreenLinks.length > 1">{{ offScreenLinks.length }}</span>
