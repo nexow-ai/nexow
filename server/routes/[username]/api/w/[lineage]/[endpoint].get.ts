@@ -73,7 +73,7 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'x-ratelimit-limit', String(RATE_LIMIT))
   setResponseHeader(event, 'x-ratelimit-remaining', String(rl.remaining))
   if (!rl.allowed) {
-    setResponseHeader(event, 'retry-after', String(rl.retryAfter))
+    setResponseHeader(event, 'retry-after', rl.retryAfter)
     throw createError({ statusCode: 429, statusMessage: 'Too many requests' })
   }
 
@@ -142,9 +142,9 @@ export default defineEventHandler(async (event) => {
     const effectiveTtl = cached?.error ? Math.min(ttl, ERROR_TTL_SECONDS) : ttl
     const fresh = cached?.fetched_at != null && age < effectiveTtl
 
-    let payload = cached?.payload ?? null
-    let servedError = cached?.error ?? null
-    let fetchedAt = cached?.fetched_at ?? null
+    let payload: unknown = cached?.payload ?? null
+    let servedError: string | null = cached?.error ?? null
+    let fetchedAt: string | null = cached?.fetched_at ?? null
     let servedAge = age
 
     if (!fresh && (await takeRefreshLease(supabase, endpoint.id, key, effectiveTtl))) {
