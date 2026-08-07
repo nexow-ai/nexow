@@ -624,7 +624,19 @@ export function useWidgetBridge(opts: {
     try {
       if (typeof window === 'undefined' || typeof fetch !== 'function') return media
       const check = await postJson<WebEmbedCheckResponse>('/api/embeds/web/check', { url: media.url })
-      const url = typeof check.finalUrl === 'string' && check.finalUrl ? check.finalUrl : media.url
+      // The server followed the redirects for us, so `finalUrl` is a SECOND
+      // untrusted URL and has to clear the same gate the original did —
+      // otherwise a page that 302s to our own origin walks straight past
+      // resolveWebEmbed above and still gets an allow-same-origin frame. A
+      // refusal keeps the URL we already validated rather than failing the embed.
+      let url = media.url
+      if (typeof check.finalUrl === 'string' && check.finalUrl) {
+        try {
+          url = resolveWebEmbed(check.finalUrl, params).url
+        } catch {
+          url = media.url
+        }
+      }
       return {
         ...media,
         url,

@@ -12,7 +12,7 @@
 // does) still yields { url, provider } so the save always goes through. Only an
 // invalid or blocked URL throws.
 
-import { normalizeWebEmbedUrl } from './webEmbeds'
+import { fetchGuarded, normalizeWebEmbedUrl } from './webEmbeds'
 import { detectLinkProviderId } from '~/utils/community/linkProviders'
 
 export interface LinkPreview {
@@ -236,8 +236,14 @@ async function fetchOembed(endpoint: string, target: string): Promise<Omit<LinkP
 }
 
 async function fetchPagePreview(target: string): Promise<{ preview: Omit<LinkPreview, 'url' | 'provider'>, finalUrl: string } | null> {
-  const res = await fetch(target, {
-    redirect: 'follow',
+  // fetchGuarded, NOT `redirect: 'follow'`. normalizeWebEmbedUrl gates the URL we
+  // were GIVEN; with follow, nothing looks at where it goes. A public HTTPS page
+  // that 302s to an RFC1918 / link-local / loopback address was fetched, and this
+  // function hands the body's <title>, og:description and og:image back to the
+  // caller — turning a saved link into a reader for anything reachable from the
+  // deployment's egress. fetchGuarded re-runs the private-host gate on every hop,
+  // which is the same reason the web-embed service already uses it.
+  const { res, finalUrl } = await fetchGuarded(new URL(target), {
     signal: timeoutSignal(PAGE_TIMEOUT_MS),
     headers: {
       accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
@@ -248,7 +254,6 @@ async function fetchPagePreview(target: string): Promise<{ preview: Omit<LinkPre
   if (!res.ok) return null
   const contentType = res.headers.get('content-type') || ''
   if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) return null
-  const finalUrl = res.url || target
   return { preview: parseHtmlPreview(await readCapped(res, MAX_PAGE_BYTES), finalUrl), finalUrl }
 }
 

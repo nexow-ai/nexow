@@ -159,6 +159,36 @@ export default defineNuxtConfig({
     }
   },
   routeRules: {
+    // Baseline security headers on every response the worker serves.
+    //
+    // FRAMING. Nothing here is meant to be embedded by another site, and almost
+    // every destructive action in the app is one click behind a modal — the order
+    // confirmation, privacy-mode activation, revoke/remove in Devices and
+    // Security, wallet connect. Without frame-ancestors any page on the internet
+    // could stack an invisible copy of the app under its own UI and harvest those
+    // clicks. It is also the backstop for the web-embed rule in
+    // app/widgets/embedMedia.ts (isAppOrigin): a WEB_SANDBOX frame carries
+    // `allow-same-origin`, so an app-origin target would not be sandboxed from us
+    // at all. That is refused at the source; this makes the browser refuse it too.
+    // X-Frame-Options repeats it for anything that still predates CSP2.
+    //
+    // The CSP deliberately carries ONLY frame-ancestors. A srcdoc iframe INHERITS
+    // the embedding document's CSP, so a script-src/default-src here would be
+    // inherited by every widget sandbox (app/widgets/sandbox.ts ships its own,
+    // deliberately tighter policy in the srcdoc's own meta tag) and would break
+    // generated widget code. Sandbox policy belongs there, not here.
+    '/**': {
+      headers: {
+        'content-security-policy': "frame-ancestors 'none'",
+        'x-frame-options': 'DENY',
+        // Stop a text/plain or user-supplied upload being re-interpreted as HTML
+        // or script because a sniffer liked the look of its bytes.
+        'x-content-type-options': 'nosniff',
+        // Never leak a full path (which carries ids: ?w=, ?screen=, /r/<id>) to a
+        // third-party host in a Referer.
+        'referrer-policy': 'strict-origin-when-cross-origin'
+      }
+    },
     '/': { ssr: false },
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came

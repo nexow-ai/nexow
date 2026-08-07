@@ -102,6 +102,38 @@ function hostMatches(hostname: string, domains: string[]): boolean {
   return domains.some((domain) => host === domain || host.endsWith(`.${domain}`))
 }
 
+/**
+ * Refuse a web embed that points back at THIS app's own origin.
+ *
+ * WEB_SANDBOX carries `allow-same-origin` alongside `allow-scripts`, and the web
+ * embed renders in the HOST document (MediaEmbed.vue, a sibling of the widget's
+ * sandbox iframe — not inside it). For a third-party page that pairing is both
+ * correct and required: a real site needs its own origin to function at all, and
+ * being cross-origin is what keeps it away from us.
+ *
+ * Point it at our own origin and the pairing inverts. `allow-same-origin` on a
+ * same-origin document means the frame is not sandboxed away from us at all: it
+ * reaches `window.parent`, reads localStorage and IndexedDB (the sealed BYOK key,
+ * connection credentials, every synced doc and chat thread) and issues
+ * cookie-authenticated `fetch('/api/...')` calls as the signed-in user.
+ *
+ * That is a privilege escalation rather than a footgun because the URL is not
+ * always the account holder's own: `ctx.embed.web()` is callable from widget
+ * code, and widget code arrives from the marketplace, from the model, or from a
+ * collaborator on a shared live screen. None of those may climb out of
+ * `sandbox="allow-scripts"` into the host account, so the check lives here — in
+ * the one function that mints a WEB_SANDBOX frame — rather than at any single
+ * caller.
+ */
+function isAppOrigin(url: URL): boolean {
+  if (typeof window === 'undefined' || !window.location?.origin) return false
+  try {
+    return url.origin === new URL(window.location.origin).origin
+  } catch {
+    return false
+  }
+}
+
 function srgSsrVendorFrom(hostname: string): SrgSsrVendor | null {
   const host = hostname.toLowerCase()
   for (const [domain, vendor] of Object.entries(SRG_SSR_VENDOR_BY_DOMAIN)) {
@@ -440,6 +472,12 @@ export function tryResolveMediaEmbed(
 
 export function resolveWebEmbed(rawUrl: string, opts: { title?: string } = {}): IframeEmbeddedMedia {
   const url = parseUrl(rawUrl, 'web page URL')
+  // See isAppOrigin: a WEB_SANDBOX frame on our own origin is not a sandbox.
+  // Re-run this on any server-resolved final URL too — a redirect must not be
+  // able to land where the original URL was refused.
+  if (isAppOrigin(url)) {
+    throw new Error('Nexow itself cannot be embedded as a web page')
+  }
   return webPage(url, opts.title)
 }
 
