@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { binanceBaseUrl, signParams } from '~~/server/utils/binance'
+import type { ProviderConnection } from '~/connections/providers/lib/types'
 import {
   baseAssetOf,
   binanceDataMarket,
@@ -103,7 +104,13 @@ describe('binance helpers', () => {
 // account, so a `usdm` widget drew spot candles beside a futures position (and
 // a perp-only symbol 400'd). Data now follows the same market account/trading do.
 describe('binance chart market routing', () => {
-  const conn = (accountId?: string) => ({ providerId: 'binance', apiKey: 'k', meta: { accountId } })
+  // `meta` is Record<string, string>, so an absent accountId is an absent KEY,
+  // not an `undefined` value.
+  const conn = (accountId?: string): ProviderConnection => ({
+    providerId: 'binance',
+    apiKey: 'k',
+    meta: accountId === undefined ? {} : { accountId }
+  })
 
   it('defaults to spot with no connection (keyless public data)', () => {
     expect(binanceDataMarket({ symbol: 'BTCUSDT' })).toBe('spot')
