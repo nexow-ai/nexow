@@ -26,6 +26,18 @@ function mockFetch(impl: (url: string, init?: RequestInit) => Response | Promise
 
 const relay = (absoluteUrl: string) => `/api/connections/video-relay?u=${encodeURIComponent(absoluteUrl)}`
 
+/** Drain a ReadableStream into a single byte count, the way the route consumes it. */
+async function drain(body: ReadableStream<Uint8Array>): Promise<number> {
+  const reader = body.getReader()
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+  }
+  return total
+}
+
 afterEach(() => {
   globalThis.fetch = realFetch
   __resetOpenHttpCache()
@@ -126,6 +138,27 @@ describe('fetchHlsResource', () => {
     expect(res.kind).toBe('segment')
     expect(res.status).toBe(206)
     expect(res.contentRange).toBe('bytes 0-99/2000')
+  })
+
+  it('passes a real (tiny) octet-stream key file through untouched', async () => {
+    mockFetch(() => new Response(new Uint8Array(16), { status: 200, headers: { 'content-type': 'application/octet-stream' } }))
+    const res = await fetchHlsResource('https://stream.example.com/live/key.bin', null, relay)
+    expect(res.kind).toBe('segment')
+    expect(await drain(res.body!)).toBe(16)
+  })
+
+  it('caps octet-stream FAR tighter than a real video segment type — not usable as a general file relay', async () => {
+    const oversized = 65 * 1024 // over the 64KB octet-stream cap, well under the 32MB segment cap
+    mockFetch(() => new Response(new Uint8Array(oversized), { status: 200, headers: { 'content-type': 'application/octet-stream' } }))
+    const res = await fetchHlsResource('https://stream.example.com/live/not-a-key.bin', null, relay)
+    await expect(drain(res.body!)).rejects.toThrow(/too large/i)
+  })
+
+  it('allows the same size through for a real segment content-type', async () => {
+    const sameSize = 65 * 1024
+    mockFetch(() => new Response(new Uint8Array(sameSize), { status: 200, headers: { 'content-type': 'video/mp2t' } }))
+    const res = await fetchHlsResource('https://stream.example.com/live/seg-002.ts', null, relay)
+    expect(await drain(res.body!)).toBe(sameSize)
   })
 
   it('rejects a segment whose content-type is not an allowed HLS resource type', async () => {

@@ -106,6 +106,15 @@ const MAX_MANIFEST_BYTES = 1024 * 1024
 /** One HLS segment is a few seconds of video — a generous per-request cap, same
  *  reasoning as openStream.ts's MAX_STREAM_BYTES. */
 const MAX_SEGMENT_BYTES = 32 * 1024 * 1024
+/** `application/octet-stream` exists in SEGMENT_TYPES only to admit real AES-128
+ *  key files (exactly 16 bytes per the HLS spec) — and it's also what an upstream
+ *  with no Content-Type header defaults to below, so this is the widest-open type
+ *  this relay accepts. At MAX_SEGMENT_BYTES it doubles as an anonymous,
+ *  CORS-open, cache-friendly file relay for ANY large binary an attacker points
+ *  it at, unrelated to HLS entirely. A real key file is nowhere near this size,
+ *  so cap it far tighter — generous enough for an odd/padded key file, nowhere
+ *  near enough to be useful as a general-purpose relay. */
+const MAX_OCTET_STREAM_BYTES = 64 * 1024
 
 /** Wrap the upstream body so it errors out the moment more than `max` bytes have
  *  passed through — Content-Length is a hint (and absent on chunked responses), so
@@ -182,10 +191,12 @@ export async function fetchHlsResource(rawUrl: string, range: string | null, rel
       throw new OpenHttpError('That URL did not return a supported HLS resource type', 415)
     }
     if (!res.body) throw new OpenHttpError('The upstream returned no body', 502)
+    const normalizedType = contentType.split(';')[0]!.trim()
+    const maxBytes = normalizedType === 'application/octet-stream' ? MAX_OCTET_STREAM_BYTES : MAX_SEGMENT_BYTES
     return {
       kind: 'segment',
-      contentType: contentType.split(';')[0]!.trim(),
-      body: capStream(res.body, MAX_SEGMENT_BYTES),
+      contentType: normalizedType,
+      body: capStream(res.body, maxBytes),
       contentLength: res.headers.get('content-length'),
       contentRange: res.headers.get('content-range'),
       status: res.status
