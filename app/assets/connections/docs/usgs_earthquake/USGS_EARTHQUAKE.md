@@ -18,8 +18,15 @@ GET https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson
       [&latitude=<lat>&longitude=<lon>&maxradiuskm=500] [&orderby=time|magnitude] [&limit=200]
 ```
 
-`format=geojson` is required on the query API. `all_month` is large (~several MB) — prefer
-a tighter feed or a query with filters.
+`format=geojson` is required on the query API — without it the endpoint answers QuakeML
+**XML** with status 200, so `data` comes back `null` and only `text` is populated.
+
+**Mind the 512 KB response cap.** `ctx.data.http` truncates any body over 512 KB, and a
+truncated GeoJSON no longer parses — you get `status: 200` with `data: null`, which reads
+like "no earthquakes" but is really "too big". Measured 2026-08-07:
+`all_month` ≈ **7.5 MB (always fails)**, `4.5_month` ≈ 455 KB (barely fits — will break in
+an active month), `all_day` ≈ 197 KB, `2.5_day` ≈ 29 KB. Prefer a tighter feed, or the
+query API with `minmagnitude` + `limit`.
 
 ## Response shape (GeoJSON)
 
