@@ -139,6 +139,12 @@ export function useShareHost() {
     // widget while it's right here — a failed/slow capture just leaves the
     // listing on its placeholder card, never blocks the share.
     const thumbnail = await captureThumbnailFor(widget.id)
+    // What this widget actually reads. Hydrated first so a widget that hasn't
+    // re-run since the last reload still offers its recorded calls — the author
+    // may well build on one machine and publish from another.
+    const calls = useWidgetDataCalls()
+    await calls.hydrateFor(widget.id).catch(() => {})
+    const dataCalls = calls.listFor(widget.id)
     share({
       kind: 'widget',
       title,
@@ -150,7 +156,7 @@ export function useShareHost() {
       origin: entry.origin ?? null,
       versionCount: entry.versions.length,
       chatCount: entry.chat?.length ?? 0,
-      dataFeedEndpoints: feedEndpointsFor(entry.dataCalls ?? []),
+      dataFeedEndpoints: feedEndpointsFor(dataCalls),
       dataFeedLineageId: entry.lineage?.id,
       build: (scope: WidgetPublishScope) => {
         const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
