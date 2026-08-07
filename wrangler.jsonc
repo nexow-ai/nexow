@@ -42,9 +42,12 @@
     { "pattern": "x.nexow.ai", "custom_domain": true }
   ],
   "env": {
+    // Workers Free allows 5 cron triggers per account. Production keeps the
+    // bots/billing schedules; non-prod envs clear theirs so deploy doesn't fail.
     "dev": {
       "name": "nexow-dev",
       "workers_dev": true,
+      "triggers": { "crons": [] },
       "routes": [
         { "pattern": "x-dev.nexow.ai", "custom_domain": true }
       ]
@@ -52,6 +55,7 @@
     "stg": {
       "name": "nexow-stg",
       "workers_dev": true,
+      "triggers": { "crons": [] },
       "routes": [
         { "pattern": "x-stg.nexow.ai", "custom_domain": true }
       ]
