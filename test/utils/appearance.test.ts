@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
-import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, resolveSplashLoaderColors, resolveBootSplashColors, type AppearancePrefs } from '~/composables/settings/useAppearance'
+import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, requiredTier, resolveSplashLoaderColors, resolveBootSplashColors, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
 
 describe('sameLook', () => {
@@ -443,6 +443,29 @@ describe('presets', () => {
 
   it('the flagship Nexow preset IS the default look', () => {
     expect(sameLook(applyPreset('nexow'), defaultAppearance())).toBe(true)
+  })
+
+  it('every built-in template renders in full on the FREE tier', () => {
+    // The templates are the first thing a new account sees. One that quietly
+    // folds back (a gradient accent flattened, an aurora dropped) previews a
+    // look the account can't have, so the whole set stays inside the free
+    // feature envelope — see the header note in appearancePresets.ts.
+    for (const preset of PRESETS) {
+      expect([preset.id, requiredTier(applyPreset(preset.id))]).toEqual([preset.id, 'free'])
+    }
+  })
+
+  it('ships a wide set of templates with unique ids and labels', () => {
+    expect(PRESETS.length).toBeGreaterThanOrEqual(16)
+    expect(new Set(PRESETS.map(p => p.id)).size).toBe(PRESETS.length)
+    expect(new Set(PRESETS.map(p => p.label)).size).toBe(PRESETS.length)
+  })
+
+  it('gives each template a distinct look', () => {
+    // A template that resolves to the same pixels as another is a duplicate row
+    // in the picker, not a choice.
+    const looks = PRESETS.map(p => JSON.stringify(canonicalLook(applyPreset(p.id))))
+    expect(new Set(looks).size).toBe(PRESETS.length)
   })
 
   it('resolves an unknown id to the plain defaults', () => {

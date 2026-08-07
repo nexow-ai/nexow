@@ -46,7 +46,7 @@
     "customUnsaved": "Custom — unsaved",
     "duplicateSuffix": "{name} copy",
     "themeActions": "Actions for {name}",
-    "startingPoints": "Starting points",
+    "templates": "Templates",
     "cap": "{n} / {max}",
     "capReached": "Theme limit reached",
     "capReachedHint": "You can keep up to {max} themes. Delete one to make room.",

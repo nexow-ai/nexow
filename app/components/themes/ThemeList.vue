@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The theme library: built-in starting points (presets) + the user's themes
+// The theme library: built-in templates (presets) + the user's themes
 // (capped at MAX_THEMES) as a collapsible colour grid. Selecting a theme APPLIES
 // it — selection and "theme under edit" are the same thing — so switching away
 // from unsaved edits asks first (save / discard / cancel). Creating a theme
@@ -344,10 +344,10 @@ function themeMenu(theme: UserTheme) {
     </div>
 
     <div v-if="libraryOpen" class="flex flex-col gap-3">
-      <!-- Starting points (built-in presets) -->
+      <!-- Templates (built-in presets) -->
       <div class="flex flex-col gap-1.5">
         <p class="px-1 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-          {{ t('themes.startingPoints') }}
+          {{ t('themes.templates') }}
         </p>
         <ThemesThemeGrid
           :items="presetItems"

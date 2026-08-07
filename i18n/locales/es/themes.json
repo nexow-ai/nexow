@@ -46,7 +46,7 @@
     "customUnsaved": "Personalizado — sin guardar",
     "duplicateSuffix": "{name} copia",
     "themeActions": "Acciones para {name}",
-    "startingPoints": "Puntos de partida",
+    "templates": "Plantillas",
     "cap": "{n} / {max}",
     "capReached": "Límite de temas alcanzado",
     "capReachedHint": "Puedes guardar hasta {max} temas. Elimina uno para hacer sitio.",
