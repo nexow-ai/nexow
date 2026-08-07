@@ -73,8 +73,21 @@ export default defineNuxtPlugin(() => {
   watch(
     userId,
     (id) => {
-      if (id) void attach(id)
-      else detach()
+      // Collaboration is additive: if any of it fails to attach, the app must
+      // still boot with the user's own screens intact. A rejected promise here
+      // would surface as an unhandled rejection in whatever happened to be
+      // running, which is exactly the wrong blast radius for an optional feature.
+      if (id) {
+        attach(id).catch((err) => {
+          console.warn('[nexow] live collaboration unavailable this session', err)
+        })
+      } else {
+        try {
+          detach()
+        } catch (err) {
+          console.warn('[nexow] collab teardown', err)
+        }
+      }
     },
     { immediate: true }
   )

@@ -173,6 +173,12 @@ export function useScreenCollab() {
       owned.value = rows(payload.owned).map(asSession)
       joined.value = rows(payload.joined).map(asSession)
       loadedFor.value = uid
+    } catch (err) {
+      // Never throw out of a refresh. It runs from a boot plugin's watcher and
+      // from a modal open; an exception in either place would take down something
+      // that has nothing to do with collaboration. Not knowing what is live is a
+      // recoverable state — the next refresh tries again.
+      console.warn('[nexow] collab sessions refresh failed', err)
     } finally {
       loading.value = false
     }

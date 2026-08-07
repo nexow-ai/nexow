@@ -11,12 +11,21 @@
 // Two independent guarantees for the same property, because the cost of getting
 // it wrong is a foreign screen stuck in someone's own layout row forever.
 
-import { computed } from 'vue'
+import { computed, getCurrentInstance } from 'vue'
+import { useI18n } from '#imports'
 import { COLLAB_WORKSPACE_ID, type Dashboard, type Workspace } from '~/composables/widgets/useDashboards'
+import { getWidgetRecord } from '~/widgets/db'
 import { notify } from '~/utils/notify'
 
 export function useCollabWorkspace() {
-  const { t } = useI18n({ useScope: 'global' })
+  // Instance-safe translator, the useWebEmbedAccess pattern: this is reached from
+  // the collab client plugin's watcher and from the deep-link engine, neither of
+  // which is a component setup — and there vue-i18n's useI18n() throws "Must be
+  // called at the top of a `setup` function". The app has no component-local
+  // messages, so the global scope is identical either way.
+  const t = getCurrentInstance()
+    ? useI18n({ useScope: 'global' }).t
+    : (useNuxtApp().$i18n as { t: (key: string, named?: Record<string, unknown>) => string }).t
   const { workspaces, setActiveWorkspace } = useDashboards()
   const collab = useScreenCollab()
   const screens = useCollabScreens()
@@ -99,6 +108,44 @@ export function useCollabWorkspace() {
   }
 
   /**
+   * Copy a shared screen into the guest's OWN workspace.
+   *
+   * The generous move, and the growth loop: someone who just spent an hour
+   * building something with a friend gets to keep it. It costs nothing — the
+   * widgets are theirs to run — and it is the best possible moment to meet
+   * someone who might want to host a screen of their own.
+   *
+   * A copy, not a move: the session keeps running, and the new screen is an
+   * ordinary one with freshly-minted widget ids and no session tag.
+   */
+  async function saveCopy(sessionId: string): Promise<void> {
+    const source = joinedScreens.value.find((d) => d.collabId === sessionId)
+    if (!source) return
+    const { addDashboard, renameDashboard, placeCopy, setActiveWorkspace: activate } = useDashboards()
+
+    // Leave the synthetic workspace FIRST: addDashboard appends to whichever
+    // workspace is active, and appending an owned screen to "Shared" would put it
+    // somewhere that is never persisted.
+    const home = workspaces.value.find((w) => w.id !== COLLAB_WORKSPACE_ID)
+    if (!home) return
+    activate(home.id)
+
+    const screen = addDashboard()
+    renameDashboard(screen.id, source.name || t('collab.guest.workspaceTitle'))
+    for (const box of source.widgets) {
+      const rec = await getWidgetRecord(box.id)
+      if (!rec) continue
+      await placeCopy(box.title, rec.versions, rec.activeVersionId, undefined, box.id)
+    }
+    notify({
+      level: 'success',
+      kind: 'system',
+      source: 'collab',
+      title: t('collab.guest.copySaved', { name: source.name, workspace: home.name })
+    })
+  }
+
+  /**
    * Restore every accepted session after a reload.
    *
    * SERVER-DRIVEN, necessarily: a joined screen is in none of this account's
@@ -117,5 +164,5 @@ export function useCollabWorkspace() {
     }
   }
 
-  return { shared, joinedScreens, ensure, place, open, close, restore, remove }
+  return { shared, joinedScreens, ensure, place, open, close, restore, remove, saveCopy }
 }
