@@ -132,6 +132,41 @@ describe('detectHardcodedMapAssetUrl', () => {
     expect(detectHardcodedMapAssetUrl('')).toBe(false)
     expect(detectHardcodedMapAssetUrl('ctx.data.history({ provider: "binance" })')).toBe(false)
   })
+
+  it('does not false-positive on a comment echoing the forbidden pattern next to CORRECT code', () => {
+    // The system prompt tells the model, almost verbatim, "NEVER write
+    // L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png')" — a model
+    // that explains itself commonly echoes that exact string back as a
+    // "don't do X" comment right next to the correct call. That comment alone
+    // must never trip the detector on code that never actually made the call.
+    const code = [
+      "// Don't hard-code a tile host like L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png') — use ctx.map instead.",
+      'const tiles = L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution }).addTo(map);'
+    ].join('\n')
+    expect(detectHardcodedMapAssetUrl(code)).toBe(false)
+  })
+
+  it('does not false-positive on a block comment with the same warning', () => {
+    const code = [
+      '/* Avoid: echarts.registerMap("world", "https://cdn.example.com/world.geo.json") */',
+      'echarts.registerMap("world", geoJson);'
+    ].join('\n')
+    expect(detectHardcodedMapAssetUrl(code)).toBe(false)
+  })
+
+  it('still flags the real call when it sits right after an unrelated comment', () => {
+    const code = [
+      '// fetch the world outline once and cache it',
+      "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);"
+    ].join('\n')
+    expect(detectHardcodedMapAssetUrl(code)).toBe(true)
+  })
+
+  it('does not corrupt a URL string containing a double-slash while stripping comments', () => {
+    // A naive `//`-based comment stripper would treat the `//` inside the URL
+    // string itself as a comment start and eat the rest of the (offending) line.
+    expect(detectHardcodedMapAssetUrl("L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map)")).toBe(true)
+  })
 })
 
 describe('detectVectorMapLibraryUsage', () => {
@@ -143,6 +178,14 @@ describe('detectVectorMapLibraryUsage', () => {
   it('does not flag Leaflet or unrelated code', () => {
     expect(detectVectorMapLibraryUsage('L.map(mapDiv).setView([lat, lng], zoom)')).toBe(false)
     expect(detectVectorMapLibraryUsage('')).toBe(false)
+  })
+
+  it('does not false-positive on a comment warning against mapboxgl.Map next to correct Leaflet code', () => {
+    const code = [
+      '// Do NOT use new mapboxgl.Map(...) here — vector tiles are blocked by the sandbox CSP.',
+      'const map = L.map(mapDiv).setView([lat, lng], zoom);'
+    ].join('\n')
+    expect(detectVectorMapLibraryUsage(code)).toBe(false)
   })
 })
 
