@@ -62,6 +62,13 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).toContain('Comments, replies and mentions land here')
   })
 
+  it('switches to the Contacts tab and shows the empty invite surface', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Contacts').trigger('click')
+    expect(wrapper.text()).toContain('Your circle starts here')
+    expect(wrapper.text()).toContain('Add contact')
+  })
+
   it('keeps Requests and Saved out of the default Profile tab — they live in Inbox now', async () => {
     // accountTab is shared state — an earlier test may have left it on Inbox.
     useAccount().accountTab.value = 'profile'

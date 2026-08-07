@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The account side panel shell: header + Profile / Inbox / Reputation / Usage /
-// Store / Notices / Packs / Plans tab bar and the active tab body (mirrors
+// The account side panel shell: header + Profile / Inbox / Contacts / Reputation /
+// Usage / Store / Notices / Packs / Plans tab bar and the active tab body (mirrors
 // LibraryPanel). Store is the marketplace seller/buyer ledger. Security lives in
 // Settings.
 import { notify } from '~/utils/notify'
@@ -80,6 +80,7 @@ async function signOutBanked() {
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-circle-user' },
   { value: 'inbox', label: t('account.tabInbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value } },
+  { value: 'contacts', label: t('account.tabContacts'), icon: 'i-lucide-contact' },
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'store', label: t('account.tabStore'), icon: 'i-lucide-store' },
@@ -160,6 +161,7 @@ const tabItems = computed(() => [
       >
         <AccountProfileTab v-if="tab === 'profile'" />
         <AccountInboxTab v-else-if="tab === 'inbox'" />
+        <AccountContactsTab v-else-if="tab === 'contacts'" />
         <AccountReputationTab v-else-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <MarketplaceMyListings v-else-if="tab === 'store'" class="h-full" />

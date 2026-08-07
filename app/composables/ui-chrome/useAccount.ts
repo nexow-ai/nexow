@@ -1,11 +1,12 @@
 /** Tabs of the account side panel (AccountPanel). Profile is first — the same
  *  public self-surface the world sees, plus editing and board creation for the
  *  owner. Inbox groups the owner-only surfaces Profile used to carry (answerable
- *  notifications, connection requests, saved links) as subtabs. Reputation is
- *  the deep dive; Store is the marketplace seller/buyer ledger (listings,
- *  purchases, earnings); Notices is durable platform-notice history
- *  (useNoticeHistory over app/account/noticeDb). */
-export type AccountPanelTab = 'profile' | 'inbox' | 'reputation' | 'usage' | 'store' | 'notices' | 'tokenPacks' | 'plans'
+ *  notifications, connection requests, saved links) as subtabs. Contacts is the
+ *  private address book of friends grouped by friend tags. Reputation is the
+ *  deep dive; Store is the marketplace seller/buyer ledger (listings, purchases,
+ *  earnings); Notices is durable platform-notice history (useNoticeHistory over
+ *  app/account/noticeDb). */
+export type AccountPanelTab = 'profile' | 'inbox' | 'contacts' | 'reputation' | 'usage' | 'store' | 'notices' | 'tokenPacks' | 'plans'
 
 /** Inner sections of Account → Profile (boards add their own ids at runtime).
  *  'feed' is the legacy name of Posts — kept so older callers still land right. */
@@ -14,7 +15,7 @@ export type ProfileSection = 'feed'
 /** Subtabs of Account → Inbox. */
 export type InboxSection = 'inbox' | 'requests' | 'saved'
 
-const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'reputation', 'usage', 'store', 'notices', 'tokenPacks', 'plans']
+const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'contacts', 'reputation', 'usage', 'store', 'notices', 'tokenPacks', 'plans']
 
 /** Legacy `mine` deep links (`/?account=mine`, `/?marketplace=mine`) resolve to Store. */
 export function resolveAccountTab(value: string): AccountPanelTab | null {
