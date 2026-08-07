@@ -67,7 +67,7 @@
         "data_provider": "Proveedor de datos",
         "aggregator": "Agregador",
         "prop_trading_firm": "Firma de trading propietario",
-        "payments": "Pagos",
+        "payments": "Proveedor de pagos",
         "database": "Base de datos",
         "analytics": "Analítica",
         "messaging": "Mensajería",
@@ -84,7 +84,7 @@
         "open_data": "Datos abiertos",
         "knowledge_service": "Servicio de conocimiento",
         "news_service": "Servicio de noticias",
-        "observability": "Observabilidad",
+        "observability": "Servicio de observabilidad",
         "wallet": "Billetera"
       },
       "descriptions": {
