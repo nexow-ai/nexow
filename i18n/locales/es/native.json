@@ -8,7 +8,7 @@
       "button": "Instalar",
       "installed": "Nexow está instalado en este dispositivo.",
       "stepsIos": "En Safari, toca el botón Compartir y elige «Añadir a inicio».",
-      "stepsMenu": "Tu navegador no ofrece instalación con un toque: abre su menú y busca «Instalar app» o «Añadir a la pantalla de inicio»."
+      "stepsMenu": "Este navegador no instala con un toque: abre su menú y busca «Instalar app»."
     },
     "notifications": {
       "title": "Notificaciones",
