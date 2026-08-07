@@ -5424,6 +5424,2634 @@
           }
         ]
       }
+    },
+    {
+      "id": "grafana",
+      "name": "Grafana",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open observability platform for metrics, logs, and traces — pull Grafana dashboards and alert state into Nexow ops boards.",
+      "status": "coming_soon",
+      "logo": "grafana/grafana-icon.svg",
+      "bannerLogo": "grafana/grafana-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://grafana.com/",
+          "label": "Grafana"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://myorg.grafana.net"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Grafana API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "prometheus",
+      "name": "Prometheus",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open-source metrics and alerting toolkit — query PromQL time series for infrastructure and app health widgets.",
+      "status": "coming_soon",
+      "logo": "prometheus/prometheus-icon.svg",
+      "bannerLogo": "prometheus/prometheus-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://prometheus.io/",
+          "label": "Prometheus"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://prometheus.internal:9090"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Prometheus API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "datadog",
+      "name": "Datadog",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Cloud monitoring and security platform — stream infrastructure metrics, APM spans, and monitors into live operations widgets.",
+      "status": "coming_soon",
+      "logo": "datadog/datadog-icon.svg",
+      "bannerLogo": "datadog/datadog-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.datadoghq.com/",
+          "label": "Datadog"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Datadog API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your Datadog API secret"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Application error monitoring — surface crash rates, issue trends, and release health on your ops dashboards.",
+      "status": "coming_soon",
+      "logo": "sentry/sentry-icon.svg",
+      "bannerLogo": "sentry/sentry-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://sentry.io/",
+          "label": "Sentry"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Sentry API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pagerduty",
+      "name": "PagerDuty",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Incident response and on-call orchestration — show open incidents, services, and escalation status on a live ops board.",
+      "status": "coming_soon",
+      "logo": "pagerduty/pagerduty-icon.svg",
+      "bannerLogo": "pagerduty/pagerduty-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.pagerduty.com/",
+          "label": "PagerDuty"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your PagerDuty API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "databricks",
+      "name": "Databricks",
+      "kind": "db",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "sql",
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Lakehouse platform for analytics and AI — read curated tables and feature datasets into research and dashboard widgets.",
+      "status": "coming_soon",
+      "logo": "databricks/databricks-icon.svg",
+      "bannerLogo": "databricks/databricks-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.databricks.com/",
+          "label": "Databricks"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://dbc-xxxx.cloud.databricks.com"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Databricks API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "redshift",
+      "name": "Amazon Redshift",
+      "kind": "db",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "sql"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "AWS cloud data warehouse — query analytics marts and operational aggregates for dashboard and reporting widgets.",
+      "status": "coming_soon",
+      "logo": "redshift/redshift-icon.svg",
+      "bannerLogo": "redshift/redshift-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://aws.amazon.com/redshift/",
+          "label": "Amazon Redshift"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "host",
+            "label": "Host",
+            "type": "text",
+            "placeholder": "cluster.abc123.us-east-1.redshift.amazonaws.com"
+          },
+          {
+            "key": "port",
+            "label": "Port",
+            "type": "text",
+            "value": "5439"
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "dev"
+          },
+          {
+            "key": "user",
+            "label": "User",
+            "type": "text"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "type": "password"
+          }
+        ]
+      }
+    },
+    {
+      "id": "looker",
+      "name": "Looker",
+      "kind": "db",
+      "venue_type": "analytics",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "sdk"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Google Cloud BI platform — connect Looker explores and Looks so agents and widgets reuse governed business metrics.",
+      "status": "coming_soon",
+      "logo": "looker/looker-icon.svg",
+      "bannerLogo": "looker/looker-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://cloud.google.com/looker",
+          "label": "Looker"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://myorg.cloud.looker.com"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Looker API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "metabase",
+      "name": "Metabase",
+      "kind": "db",
+      "venue_type": "analytics",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Open-source business intelligence — pull saved questions and dashboards into Nexow for ops and product reporting.",
+      "status": "coming_soon",
+      "logo": "metabase/metabase-icon.svg",
+      "bannerLogo": "metabase/metabase-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.metabase.com/",
+          "label": "Metabase"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://metabase.internal"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Metabase API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "posthog",
+      "name": "PostHog",
+      "kind": "db",
+      "venue_type": "analytics",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Product analytics and feature flags — chart funnels, retention, and event trends alongside your market and ops boards.",
+      "status": "coming_soon",
+      "logo": "posthog/posthog-icon.svg",
+      "bannerLogo": "posthog/posthog-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://posthog.com/",
+          "label": "PostHog"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your PostHog API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "amplitude",
+      "name": "Amplitude",
+      "kind": "db",
+      "venue_type": "analytics",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Product analytics for growth teams — bring cohorts, conversion, and behavioral metrics into live dashboard widgets.",
+      "status": "coming_soon",
+      "logo": "amplitude/amplitude-icon.svg",
+      "bannerLogo": "amplitude/amplitude-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://amplitude.com/",
+          "label": "Amplitude"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Amplitude API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your Amplitude API secret"
+          }
+        ]
+      }
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "All-in-one workspace — sync pages, databases, and runbooks into knowledge-backed agents and ops dashboards.",
+      "status": "coming_soon",
+      "logo": "notion/notion-icon.svg",
+      "bannerLogo": "notion/notion-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.notion.com/",
+          "label": "Notion"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Notion API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "graphql",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Issue tracking built for product teams — surface cycles, priorities, and shipping velocity on operations boards.",
+      "status": "coming_soon",
+      "logo": "linear/linear-icon.svg",
+      "bannerLogo": "linear/linear-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://linear.app/",
+          "label": "Linear"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Linear API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "kind": "social",
+      "venue_type": "messaging",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Team messaging for ops workflows — read channels and threads so bots and agents can monitor and brief from Slack.",
+      "status": "coming_soon",
+      "logo": "slack/slack-icon.svg",
+      "bannerLogo": "slack/slack-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://slack.com/",
+          "label": "Slack"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Slack API key"
+          }
+        ]
+      },
+      "search": true
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "venue_type": "payments",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Payments infrastructure — chart revenue, charges, refunds, and subscription health on finance and ops dashboards.",
+      "status": "coming_soon",
+      "logo": "stripe/stripe-icon.svg",
+      "bannerLogo": "stripe/stripe-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://stripe.com/",
+          "label": "Stripe"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Stripe API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "adyen",
+      "name": "Adyen",
+      "venue_type": "payments",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Enterprise payment platform — chart authorization rates, settlement, and revenue across markets and channels.",
+      "status": "coming_soon",
+      "logo": "adyen/adyen-icon.svg",
+      "bannerLogo": "adyen/adyen-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.adyen.com/",
+          "label": "Adyen"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Adyen API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "paypal",
+      "name": "PayPal",
+      "venue_type": "payments",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Global payments network — surface payouts, balances, and transaction volume on ops and finance boards.",
+      "status": "coming_soon",
+      "logo": "paypal/paypal-icon.svg",
+      "bannerLogo": "paypal/paypal-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.paypal.com/",
+          "label": "PayPal"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your PayPal API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your PayPal API secret"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "wise",
+      "name": "Wise",
+      "venue_type": "payments",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Cross-border payments and multi-currency accounts — chart transfers, balances, and FX rates on finance widgets.",
+      "status": "coming_soon",
+      "logo": "wise/wise-icon.svg",
+      "bannerLogo": "wise/wise-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://wise.com/",
+          "label": "Wise"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Wise API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "revolut",
+      "name": "Revolut",
+      "venue_type": "payments",
+      "region": [
+        "EU",
+        "UK",
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Digital banking and multi-currency cards — track account balances, cards, and FX activity in live widgets.",
+      "status": "coming_soon",
+      "logo": "revolut/revolut-icon.svg",
+      "bannerLogo": "revolut/revolut-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.revolut.com/",
+          "label": "Revolut"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Revolut API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "plaid",
+      "name": "Plaid",
+      "venue_type": "payments",
+      "region": [
+        "US",
+        "EU",
+        "UK"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open banking connectivity — link bank and brokerage accounts so agents and widgets read balances and transactions.",
+      "status": "coming_soon",
+      "logo": "plaid/plaid-icon.svg",
+      "bannerLogo": "plaid/plaid-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://plaid.com/",
+          "label": "Plaid"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Plaid API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your Plaid API secret"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "fidelity",
+      "name": "Fidelity",
+      "venue_type": "broker",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp",
+        "bond"
+      ],
+      "notes": "Full-service broker and wealth platform — bring brokerage balances, positions, and activity into finance dashboards.",
+      "status": "coming_soon",
+      "logo": "fidelity/fidelity-icon.svg",
+      "bannerLogo": "fidelity/fidelity-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.fidelity.com/",
+          "label": "Fidelity"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Fidelity API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your Fidelity API secret"
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "etoro",
+      "name": "eToro",
+      "venue_type": "broker",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "commodities",
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "cfd",
+        "etp"
+      ],
+      "notes": "Social trading broker for stocks and crypto — connect account data for positions, P&L, and copy-trade context.",
+      "status": "coming_soon",
+      "logo": "etoro/etoro-icon.svg",
+      "bannerLogo": "etoro/etoro-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.etoro.com/",
+          "label": "eToro"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your eToro API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your eToro API secret"
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "tradier",
+      "name": "Tradier",
+      "venue_type": "broker",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp"
+      ],
+      "notes": "Brokerage API for equities and options — stream quotes, positions, and order state into trading dashboards.",
+      "status": "coming_soon",
+      "logo": "tradier/tradier-icon.svg",
+      "bannerLogo": "tradier/tradier-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.tradier.com/",
+          "label": "Tradier"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Tradier API key"
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "bloomberg",
+      "name": "Bloomberg",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income",
+        "fx",
+        "commodities",
+        "crypto",
+        "volatility"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "option",
+        "bond",
+        "etp"
+      ],
+      "notes": "Terminal-grade market data and news — stream prices, curves, and headlines into research and trading dashboards.",
+      "status": "coming_soon",
+      "logo": "bloomberg/bloomberg-icon.svg",
+      "bannerLogo": "bloomberg/bloomberg-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.bloomberg.com/professional/",
+          "label": "Bloomberg"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Bloomberg API key"
+          }
+        ]
+      },
+      "trading": false,
+      "news": true
+    },
+    {
+      "id": "tradingview",
+      "name": "TradingView",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "commodities",
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "cfd",
+        "etp"
+      ],
+      "notes": "Charts and market community data — pull symbols, watchlists, and alert context into Nexow research widgets.",
+      "status": "coming_soon",
+      "logo": "tradingview/tradingview-icon.svg",
+      "bannerLogo": "tradingview/tradingview-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.tradingview.com/",
+          "label": "TradingView"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your TradingView API key"
+          }
+        ]
+      },
+      "trading": false,
+      "news": true
+    },
+    {
+      "id": "morningstar",
+      "name": "Morningstar",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "etp",
+        "bond"
+      ],
+      "notes": "Investment research and fund ratings — pull equity/fund analytics, star ratings, and market commentary into research widgets.",
+      "status": "coming_soon",
+      "logo": "morningstar/morningstar-icon.svg",
+      "bannerLogo": "morningstar/morningstar-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.morningstar.com/",
+          "label": "Morningstar"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Morningstar API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "trezor",
+      "name": "Trezor",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "bitcoin",
+        "ethereum",
+        "solana",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon"
+      ],
+      "walletTypes": [
+        "hardware"
+      ],
+      "notes": "Hardware wallet for self-custody — watch Trezor public addresses for balances and activity without exposing keys to Nexow.",
+      "status": "coming_soon",
+      "logo": "trezor/trezor-icon.svg",
+      "bannerLogo": "trezor/trezor-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://trezor.io/",
+          "label": "Trezor"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address of a Trezor account"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rainbow",
+      "name": "Rainbow",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "zksync"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Ethereum wallet built for everyday DeFi — connect or paste addresses to track holdings and recent activity watch-only.",
+      "status": "coming_soon",
+      "logo": "rainbow/rainbow-icon.svg",
+      "bannerLogo": "rainbow/rainbow-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://rainbow.me/",
+          "label": "Rainbow"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exodus",
+      "name": "Exodus",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "bitcoin",
+        "ethereum",
+        "solana",
+        "base",
+        "polygon"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Multi-asset desktop and mobile wallet — surface portfolio balances and transfers on ops and research boards.",
+      "status": "coming_soon",
+      "logo": "exodus/exodus-icon.svg",
+      "bannerLogo": "exodus/exodus-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.exodus.com/",
+          "label": "Exodus"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rabby",
+      "name": "Rabby",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "gnosis",
+        "zksync",
+        "bnb"
+      ],
+      "walletTypes": [
+        "extension"
+      ],
+      "notes": "Multi-chain browser wallet focused on clear transaction previews — watch EVM addresses and token balances in Nexow.",
+      "status": "coming_soon",
+      "logo": "rabby/rabby-icon.svg",
+      "bannerLogo": "rabby/rabby-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://rabby.io/",
+          "label": "Rabby"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "safe",
+      "name": "Safe",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "gnosis",
+        "zksync"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Smart-account multisig wallet (formerly Gnosis Safe) — monitor Safe treasuries, owners, and on-chain activity.",
+      "status": "coming_soon",
+      "logo": "safe/safe-icon.svg",
+      "bannerLogo": "safe/safe-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://safe.global/",
+          "label": "Safe"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — Safe account address"
+          }
+        ]
+      }
+    },
+    {
+      "id": "argent",
+      "name": "Argent",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "starknet"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Smart wallet for Ethereum and Starknet — track Argent accounts for balances and activity without custodial keys.",
+      "status": "coming_soon",
+      "logo": "argent/argent-icon.svg",
+      "bannerLogo": "argent/argent-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.argent.xyz/",
+          "label": "Argent"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "keplr",
+      "name": "Keplr",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "cosmos",
+        "ethereum"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Cosmos ecosystem wallet — watch Keplr addresses across Cosmos chains for balances and staking-related activity.",
+      "status": "coming_soon",
+      "logo": "keplr/keplr-icon.svg",
+      "bannerLogo": "keplr/keplr-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.keplr.app/",
+          "label": "Keplr"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "cosmos1… — public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "solflare",
+      "name": "Solflare",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "solana"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Solana wallet for SOL and SPL tokens — connect or paste addresses to track holdings watch-only alongside Phantom.",
+      "status": "coming_soon",
+      "logo": "solflare/solflare-icon.svg",
+      "bannerLogo": "solflare/solflare-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://solflare.com/",
+          "label": "Solflare"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Base58 public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "backpack",
+      "name": "Backpack",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "solana",
+        "ethereum"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "xNFT wallet for Solana and Ethereum — monitor Backpack addresses for balances and recent on-chain activity.",
+      "status": "coming_soon",
+      "logo": "backpack/backpack-icon.svg",
+      "bannerLogo": "backpack/backpack-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://backpack.app/",
+          "label": "Backpack"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bitget_wallet",
+      "name": "Bitget Wallet",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "bitcoin",
+        "ethereum",
+        "solana",
+        "bnb",
+        "polygon",
+        "arbitrum",
+        "base"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Multi-chain Web3 wallet from Bitget — watch public addresses for native and token balances across supported networks.",
+      "status": "coming_soon",
+      "logo": "bitget_wallet/bitget_wallet-icon.svg",
+      "bannerLogo": "bitget_wallet/bitget_wallet-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://web3.bitget.com/",
+          "label": "Bitget Wallet"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reuters",
+      "name": "Reuters",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Global news wire — stream international headlines, markets coverage, and breaking stories into research and briefing widgets.",
+      "status": "coming_soon",
+      "logo": "reuters/reuters-icon.svg",
+      "bannerLogo": "reuters/reuters-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.reuters.com/",
+          "label": "Reuters"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Reuters API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ap_news",
+      "name": "Associated Press",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "US-based wire service — pull AP headlines and worldwide desk coverage for news dashboards and agent briefings.",
+      "status": "coming_soon",
+      "logo": "ap_news/ap_news-icon.svg",
+      "bannerLogo": "ap_news/ap_news-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://apnews.com/",
+          "label": "Associated Press"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Associated Press API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "afp",
+      "name": "AFP",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Agence France-Presse wire — bring French and international newswire headlines into agent research workflows.",
+      "status": "coming_soon",
+      "logo": "afp/afp-icon.svg",
+      "bannerLogo": "afp/afp-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.afp.com/",
+          "label": "AFP"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your AFP API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bbc",
+      "name": "BBC News",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "UK",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "UK public broadcaster — follow world, business, and regional BBC News sections in live research boards.",
+      "status": "coming_soon",
+      "logo": "bbc/bbc-icon.svg",
+      "bannerLogo": "bbc/bbc-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.bbc.com/news",
+          "label": "BBC News"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your BBC News API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cnn",
+      "name": "CNN",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Global cable and digital news network — surface top stories and topic feeds on ops and research canvases.",
+      "status": "coming_soon",
+      "logo": "cnn/cnn-icon.svg",
+      "bannerLogo": "cnn/cnn-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.cnn.com/",
+          "label": "CNN"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your CNN API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "al_jazeera",
+      "name": "Al Jazeera",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Doha-based international broadcaster — track Middle East and global coverage for multilingual news widgets.",
+      "status": "coming_soon",
+      "logo": "al_jazeera/al_jazeera-icon.svg",
+      "bannerLogo": "al_jazeera/al_jazeera-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.aljazeera.com/",
+          "label": "Al Jazeera"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Al Jazeera API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "deutsche_welle",
+      "name": "Deutsche Welle",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Germany's international broadcaster — follow DW world news and analysis across languages on your boards.",
+      "status": "coming_soon",
+      "logo": "deutsche_welle/deutsche_welle-icon.svg",
+      "bannerLogo": "deutsche_welle/deutsche_welle-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.dw.com/",
+          "label": "Deutsche Welle"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Deutsche Welle API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "france24",
+      "name": "France 24",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "French international 24-hour news channel — stream global and European headlines into live briefing widgets.",
+      "status": "coming_soon",
+      "logo": "france24/france24-icon.svg",
+      "bannerLogo": "france24/france24-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.france24.com/",
+          "label": "France 24"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your France 24 API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nhk",
+      "name": "NHK World",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Japan's public broadcaster international service — surface Asia-Pacific headlines and Japan desk coverage.",
+      "status": "coming_soon",
+      "logo": "nhk/nhk-icon.svg",
+      "bannerLogo": "nhk/nhk-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www3.nhk.or.jp/nhkworld/",
+          "label": "NHK World"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your NHK World API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nytimes",
+      "name": "The New York Times",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "US newspaper of record — pull top stories, business, and world coverage into research and morning-brief widgets.",
+      "status": "coming_soon",
+      "logo": "nytimes/nytimes-icon.svg",
+      "bannerLogo": "nytimes/nytimes-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.nytimes.com/",
+          "label": "The New York Times"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your The New York Times API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "financial_times",
+      "name": "Financial Times",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "UK",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Global business newspaper — stream markets, companies, and macro coverage into trading and research dashboards.",
+      "status": "coming_soon",
+      "logo": "financial_times/financial_times-icon.svg",
+      "bannerLogo": "financial_times/financial_times-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.ft.com/",
+          "label": "Financial Times"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Financial Times API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "scmp",
+      "name": "South China Morning Post",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Hong Kong English-language daily — follow Greater China and Asia news for regional research boards.",
+      "status": "coming_soon",
+      "logo": "scmp/scmp-icon.svg",
+      "bannerLogo": "scmp/scmp-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.scmp.com/",
+          "label": "South China Morning Post"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your South China Morning Post API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "el_pais",
+      "name": "El País",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Leading Spanish-language newspaper — track Spain, Latin America, and world coverage in news widgets.",
+      "status": "coming_soon",
+      "logo": "el_pais/el_pais-icon.svg",
+      "bannerLogo": "el_pais/el_pais-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://elpais.com/",
+          "label": "El País"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your El País API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "le_monde",
+      "name": "Le Monde",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "French newspaper of record — bring politics, economy, and international reporting into multilingual briefings.",
+      "status": "coming_soon",
+      "logo": "le_monde/le_monde-icon.svg",
+      "bannerLogo": "le_monde/le_monde-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.lemonde.fr/",
+          "label": "Le Monde"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Le Monde API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "times_of_india",
+      "name": "The Times of India",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "India's largest English daily — surface South Asia headlines and business coverage for regional news boards.",
+      "status": "coming_soon",
+      "logo": "times_of_india/times_of_india-icon.svg",
+      "bannerLogo": "times_of_india/times_of_india-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://timesofindia.indiatimes.com/",
+          "label": "The Times of India"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your The Times of India API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "folha",
+      "name": "Folha de S.Paulo",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Brazil newspaper of record — stream São Paulo and national politics, business, and culture coverage into research boards.",
+      "status": "coming_soon",
+      "logo": "folha/folha-icon.svg",
+      "bannerLogo": "folha/folha-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.folha.uol.com.br/",
+          "label": "Folha de S.Paulo"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Folha de S.Paulo API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "g1",
+      "name": "G1",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Globo's Brazilian news portal — pull national headlines, politics, and breaking stories for LatAm briefing widgets.",
+      "status": "coming_soon",
+      "logo": "g1/g1-icon.svg",
+      "bannerLogo": "g1/g1-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://g1.globo.com/",
+          "label": "G1"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your G1 API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "clarin",
+      "name": "Clarín",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Argentina's largest daily — follow Buenos Aires politics, economy, and regional coverage on news dashboards.",
+      "status": "coming_soon",
+      "logo": "clarin/clarin-icon.svg",
+      "bannerLogo": "clarin/clarin-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.clarin.com/",
+          "label": "Clarín"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Clarín API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "la_nacion",
+      "name": "La Nación",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Leading Argentine broadsheet — surface politics, markets, and international desks for Spanish-language research boards.",
+      "status": "coming_soon",
+      "logo": "la_nacion/la_nacion-icon.svg",
+      "bannerLogo": "la_nacion/la_nacion-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.lanacion.com.ar/",
+          "label": "La Nación"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your La Nación API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reforma",
+      "name": "Reforma",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Major Mexican newspaper — track Mexico City politics, business, and national news for LatAm widgets.",
+      "status": "coming_soon",
+      "logo": "reforma/reforma-icon.svg",
+      "bannerLogo": "reforma/reforma-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.reforma.com/",
+          "label": "Reforma"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Reforma API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "el_tiempo",
+      "name": "El Tiempo",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Colombia's leading daily — bring Bogotá politics, economy, and Andean regional coverage into news boards.",
+      "status": "coming_soon",
+      "logo": "el_tiempo/el_tiempo-icon.svg",
+      "bannerLogo": "el_tiempo/el_tiempo-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.eltiempo.com/",
+          "label": "El Tiempo"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your El Tiempo API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "emol",
+      "name": "Emol",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "El Mercurio's Chilean digital portal — follow Santiago politics, markets, and Southern Cone headlines.",
+      "status": "coming_soon",
+      "logo": "emol/emol-icon.svg",
+      "bannerLogo": "emol/emol-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.emol.com/",
+          "label": "Emol"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Emol API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "news24",
+      "name": "News24",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "South Africa's largest digital news site — stream national politics, business, and African desk coverage.",
+      "status": "coming_soon",
+      "logo": "news24/news24-icon.svg",
+      "bannerLogo": "news24/news24-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.news24.com/",
+          "label": "News24"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your News24 API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mail_guardian",
+      "name": "Mail & Guardian",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "South African investigative weekly — surface in-depth politics, society, and continental analysis.",
+      "status": "coming_soon",
+      "logo": "mail_guardian/mail_guardian-icon.svg",
+      "bannerLogo": "mail_guardian/mail_guardian-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://mg.co.za/",
+          "label": "Mail & Guardian"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Mail & Guardian API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "punch",
+      "name": "Punch",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Nigeria's widely read daily — pull Lagos politics, business, and West Africa headlines into research widgets.",
+      "status": "coming_soon",
+      "logo": "punch/punch-icon.svg",
+      "bannerLogo": "punch/punch-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://punchng.com/",
+          "label": "Punch"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Punch API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "premium_times",
+      "name": "Premium Times",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Nigerian investigative news outlet — follow accountability reporting and national politics for African boards.",
+      "status": "coming_soon",
+      "logo": "premium_times/premium_times-icon.svg",
+      "bannerLogo": "premium_times/premium_times-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.premiumtimesng.com/",
+          "label": "Premium Times"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Premium Times API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "daily_nation",
+      "name": "Daily Nation",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Kenya's flagship Nation Media daily — track East Africa politics, business, and regional breaking news.",
+      "status": "coming_soon",
+      "logo": "daily_nation/daily_nation-icon.svg",
+      "bannerLogo": "daily_nation/daily_nation-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://nation.africa/",
+          "label": "Daily Nation"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Daily Nation API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "al_ahram",
+      "name": "Al-Ahram",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Egypt's historic newspaper — bring Cairo politics, Middle East, and North Africa coverage into multilingual widgets.",
+      "status": "coming_soon",
+      "logo": "al_ahram/al_ahram-icon.svg",
+      "bannerLogo": "al_ahram/al_ahram-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://english.ahram.org.eg/",
+          "label": "Al-Ahram"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Al-Ahram API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "africanews",
+      "name": "Africanews",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Pan-African 24-hour news channel — stream continent-wide headlines and regional desks for research boards.",
+      "status": "coming_soon",
+      "logo": "africanews/africanews-icon.svg",
+      "bannerLogo": "africanews/africanews-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.africanews.com/",
+          "label": "Africanews"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Africanews API key"
+          }
+        ]
+      }
     }
   ]
 }

@@ -41,6 +41,8 @@
         "web_scraping": "Scraping web",
         "web_search": "Búsqueda web",
         "open_data": "Datos abiertos",
+        "observability": "Observabilidad",
+        "payments": "Pagos",
         "wallet_tracking": "Seguimiento de billetera"
       },
       "allAssetClasses": "Todas las clases",
@@ -65,7 +67,9 @@
         "data_provider": "Proveedor de datos",
         "aggregator": "Agregador",
         "prop_trading_firm": "Firma de trading propietario",
+        "payments": "Pagos",
         "database": "Base de datos",
+        "analytics": "Analítica",
         "messaging": "Mensajería",
         "social_network": "Red social",
         "video_platform": "Vídeo",
@@ -80,6 +84,7 @@
         "open_data": "Datos abiertos",
         "knowledge_service": "Servicio de conocimiento",
         "news_service": "Servicio de noticias",
+        "observability": "Observabilidad",
         "wallet": "Billetera"
       },
       "descriptions": {
@@ -97,6 +102,8 @@
           "web_scraping": "Rastrea y extrae contenido estructurado de sitios web para agentes y pipelines.",
           "web_search": "Consulta la web abierta y devuelve resultados o fragmentos de investigación para agentes.",
           "open_data": "Datos públicos de solo lectura — clima, FX, indicadores, catálogos y otras APIs abiertas.",
+          "observability": "Métricas de infraestructura, tasas de error, alertas e incidencias de una plataforma de monitorización.",
+          "payments": "Saldos, pagos, transacciones y liquidación de una plataforma de pagos o banca.",
           "wallet_tracking": "Saldos, tenencias y actividad en modo solo lectura para una dirección pública de billetera."
         },
         "assetClasses": {
@@ -127,7 +134,9 @@
           "prediction_exchange": "Mercado de contratos sobre eventos valorados por probabilidad.",
           "data_provider": "Feed de solo lectura para datos de mercado, referencia, noticias o macro.",
           "aggregator": "Capa de API unificada sobre varios venues o proveedores.",
+          "payments": "Plataformas de pagos, banca y movimiento de dinero leídas para saldos, transferencias y liquidación.",
           "database": "Conector para consultar datos propios SQL, documentales o vectoriales.",
+          "analytics": "Plataformas de business intelligence y analítica de producto consultadas por informes y métricas guardadas.",
           "messaging": "Plataforma de chat / mensajería leída mediante un token de bot (p. ej. Telegram).",
           "social_network": "Publicaciones y búsqueda en una red social pública (p. ej. X).",
           "video_platform": "Canales, subidas y búsqueda en una plataforma de vídeo (p. ej. YouTube).",
@@ -142,6 +151,7 @@
           "open_data": "Catálogos de datos abiertos y APIs estadísticas / de referencia gratuitas (gobierno, investigación, FX, festivos).",
           "knowledge_service": "APIs enciclopédicas o de bases de conocimiento para artículos, resúmenes y consultas de referencia.",
           "news_service": "APIs públicas de noticias y periodismo para titulares y búsqueda de artículos.",
+          "observability": "Plataformas de monitorización, métricas, seguimiento de errores e incidencias leídas mediante sus APIs.",
           "wallet": "Billetera cripto seguida en modo solo lectura a través de su dirección pública."
         },
         "connectivity": {
@@ -167,6 +177,7 @@
           "on_chain": "Sin jurisdicción: los datos viven en una blockchain pública."
         },
         "chains": {
+          "bitcoin": "Red principal de Bitcoin.",
           "ethereum": "Red principal de Ethereum.",
           "base": "Base: la L2 de Ethereum de Coinbase.",
           "arbitrum": "Arbitrum One: rollup L2 de Ethereum.",
@@ -174,7 +185,10 @@
           "polygon": "Polygon PoS.",
           "gnosis": "Gnosis Chain.",
           "zksync": "zkSync Era: rollup L2 de conocimiento cero.",
-          "solana": "Red principal de Solana."
+          "starknet": "Starknet: rollup L2 de conocimiento cero con su propio modelo de cuentas.",
+          "bnb": "BNB Smart Chain.",
+          "solana": "Red principal de Solana.",
+          "cosmos": "Cosmos Hub y las app-chains conectadas por IBC."
         },
         "walletTypes": {
           "extension": "Extensión del navegador que inyecta un proveedor al que la página puede pedir su dirección pública.",
@@ -205,6 +219,7 @@
         "on_chain": "En cadena"
       },
       "chains": {
+        "bitcoin": "Bitcoin",
         "ethereum": "Ethereum",
         "base": "Base",
         "arbitrum": "Arbitrum",
@@ -212,7 +227,10 @@
         "polygon": "Polygon",
         "gnosis": "Gnosis",
         "zksync": "zkSync Era",
-        "solana": "Solana"
+        "starknet": "Starknet",
+        "bnb": "BNB Smart Chain",
+        "solana": "Solana",
+        "cosmos": "Cosmos"
       },
       "walletTypes": {
         "extension": "Extensión",

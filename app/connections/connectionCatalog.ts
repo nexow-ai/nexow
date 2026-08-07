@@ -64,6 +64,8 @@ export type Capability =
   | 'web_scraping'
   | 'web_search'
   | 'open_data'
+  | 'observability'
+  | 'payments'
   | 'wallet_tracking'
 
 export type DbType = 'sql' | 'nosql' | 'vector'
@@ -161,6 +163,7 @@ export const CAPABILITIES: Capability[] = [
   'market_data',
   'economic_data',
   'news',
+  'payments',
   'db_sql',
   'db_nosql',
   'db_vector',
@@ -170,6 +173,7 @@ export const CAPABILITIES: Capability[] = [
   'web_scraping',
   'web_search',
   'open_data',
+  'observability',
   'wallet_tracking'
 ]
 
@@ -184,7 +188,8 @@ export const SERVICE_CAPABILITIES_SET = new Set<Capability>([
   'web_browser',
   'web_scraping',
   'web_search',
-  'open_data'
+  'open_data',
+  'observability'
 ])
 
 /** Capabilities exclusive to wallet venues (watch-only address tracking). */
@@ -267,6 +272,11 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
   web_scraping: { labelKey: 'connections.catalog.capabilities.web_scraping', class: 'bg-primary/15 text-primary' },
   web_search: { labelKey: 'connections.catalog.capabilities.web_search', class: 'bg-primary/15 text-primary' },
   open_data: { labelKey: 'connections.catalog.capabilities.open_data', class: 'bg-primary/15 text-primary' },
+  observability: {
+    labelKey: 'connections.catalog.capabilities.observability',
+    class: 'bg-primary/15 text-primary'
+  },
+  payments: { labelKey: 'connections.catalog.capabilities.payments', class: 'bg-success/15 text-success' },
   wallet_tracking: { labelKey: 'connections.catalog.capabilities.wallet_tracking', class: 'bg-success/15 text-success' }
 }
 
@@ -357,6 +367,7 @@ function deriveCapabilities(v: RawVenue): Capability[] {
     if (v.venue_type === 'open_data') return ['open_data']
     if (v.venue_type === 'knowledge_service') return ['open_data']
     if (v.venue_type === 'news_service') return ['news']
+    if (v.venue_type === 'observability') return ['observability']
     // Reuses 'open_data': from the catalog's point of view, a user-configured
     // bring-your-own API is another arbitrary/open data source, same badge as the
     // keyless open-data services above — even though (unlike those) it's keyed
@@ -365,6 +376,9 @@ function deriveCapabilities(v: RawVenue): Capability[] {
     return []
   }
   if (v.kind === 'wallet') return ['wallet_tracking']
+  // Payments venues live on the Finance tab but carry no market feed — money
+  // movement, not prices — so they get their own facet instead of `market_data`.
+  if (v.venue_type === 'payments') return ['payments']
   const caps: Capability[] = []
   if (v.trading) caps.push('trading')
   caps.push('market_data')
@@ -407,6 +421,8 @@ export const CAPABILITY_ICONS: Record<Capability, string> = {
   web_scraping: 'i-lucide-radar',
   web_search: 'i-lucide-scan-search',
   open_data: 'i-lucide-database-zap',
+  observability: 'i-lucide-activity',
+  payments: 'i-lucide-credit-card',
   wallet_tracking: 'i-lucide-wallet'
 }
 
@@ -437,6 +453,7 @@ export const CONNECTIVITY_ICONS: Record<string, string> = {
 }
 
 export const CHAIN_ICONS: Record<string, string> = {
+  bitcoin: 'i-lucide-bitcoin',
   ethereum: 'i-lucide-diamond',
   base: 'i-lucide-circle',
   arbitrum: 'i-lucide-triangle',
@@ -444,7 +461,10 @@ export const CHAIN_ICONS: Record<string, string> = {
   polygon: 'i-lucide-pentagon',
   gnosis: 'i-lucide-hexagon',
   zksync: 'i-lucide-shield-check',
-  solana: 'i-lucide-waves'
+  starknet: 'i-lucide-star',
+  bnb: 'i-lucide-square',
+  solana: 'i-lucide-waves',
+  cosmos: 'i-lucide-atom'
 }
 
 export const WALLET_TYPE_ICONS: Record<string, string> = {
@@ -471,6 +491,8 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   data_provider: 'i-lucide-line-chart',
   aggregator: 'i-lucide-network',
   database: 'i-lucide-database',
+  analytics: 'i-lucide-bar-chart-3',
+  payments: 'i-lucide-credit-card',
   messaging: 'i-lucide-send',
   social_network: 'i-lucide-at-sign',
   video_platform: 'i-lucide-play',
@@ -485,6 +507,7 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   open_data: 'i-lucide-database-zap',
   knowledge_service: 'i-lucide-book-open',
   news_service: 'i-lucide-newspaper',
+  observability: 'i-lucide-activity',
   wallet: 'i-lucide-wallet'
 }
 
@@ -497,8 +520,10 @@ const VENUE_TYPE_ORDER = [
   'data_provider',
   'aggregator',
   'prop_trading_firm',
+  'payments',
   'wallet',
   'database',
+  'analytics',
   'messaging',
   'social_network',
   'video_platform',
@@ -512,7 +537,8 @@ const VENUE_TYPE_ORDER = [
   'geo_service',
   'open_data',
   'knowledge_service',
-  'news_service'
+  'news_service',
+  'observability'
 ] as const
 
 export interface InstrumentType {
@@ -782,6 +808,7 @@ export interface WalletType {
 /** Chain names are brands, not snake_case ids — prettyLabel would render
  *  'zksync' as "Zksync" and 'optimism' as the chain's old name. */
 const CHAIN_LABELS: Record<string, string> = {
+  bitcoin: 'Bitcoin',
   ethereum: 'Ethereum',
   base: 'Base',
   arbitrum: 'Arbitrum',
@@ -789,7 +816,10 @@ const CHAIN_LABELS: Record<string, string> = {
   polygon: 'Polygon',
   gnosis: 'Gnosis',
   zksync: 'zkSync Era',
-  solana: 'Solana'
+  starknet: 'Starknet',
+  bnb: 'BNB Smart Chain',
+  solana: 'Solana',
+  cosmos: 'Cosmos'
 }
 
 export const CHAINS: Chain[] = Object.entries(chainVocab).map(([id, description]) => ({
@@ -912,13 +942,18 @@ const SERVICE_VENUE_TYPE_IDS = new Set([
   'geo_service',
   'open_data',
   'knowledge_service',
-  'news_service'
+  'news_service',
+  'observability'
 ])
+
+/** Provider types that belong to the Data tab — user-owned stores plus the BI /
+ *  product-analytics platforms queried the same way. */
+const DATA_VENUE_TYPE_IDS = new Set(['database', 'analytics'])
 
 /** Market venue types shown on the Finance tab (database → Data, socials → Socials, wallet → Wallets). */
 export const FINANCE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter(
   (vt) =>
-    vt.id !== 'database' &&
+    !DATA_VENUE_TYPE_IDS.has(vt.id) &&
     vt.id !== 'wallet' &&
     !SOCIAL_VENUE_TYPE_IDS.has(vt.id) &&
     !SERVICE_VENUE_TYPE_IDS.has(vt.id)
