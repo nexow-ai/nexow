@@ -86,6 +86,21 @@ watch(activeId, async (id) => {
   pillEls.get(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 })
 
+// A chrome-height rail has no room for a scrollbar, and a plain wheel doesn't move
+// a horizontal-only scroller — without this the overflow is unreachable on a mouse.
+// Only claims the event while the rail can still travel, so the panel body keeps
+// scrolling once the picker hits an end.
+function onPickerWheel(e: WheelEvent) {
+  const el = e.currentTarget as HTMLElement
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+  const max = el.scrollWidth - el.clientWidth
+  if (max <= 0 || !delta) return
+  const next = Math.min(max, Math.max(0, el.scrollLeft + delta))
+  if (next === el.scrollLeft) return
+  e.preventDefault()
+  el.scrollLeft = next
+}
+
 async function createAgent() {
   creating.value = true
   try {
@@ -359,7 +374,10 @@ const demoAgent = (() => {
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
         <UiPanelSubheader class="agents-picker-subheader gap-1.5">
-          <div class="rail-x flex min-w-0 flex-1 snap-x scroll-px-3 items-center gap-1 overflow-x-auto">
+          <div
+            class="rail-x flex min-w-0 flex-1 snap-x scroll-px-3 items-center gap-1 overflow-x-auto"
+            @wheel="onPickerWheel"
+          >
             <button
               v-for="a in agents"
               :key="a.id"
