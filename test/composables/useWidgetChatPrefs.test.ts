@@ -54,6 +54,48 @@ describe('useWidgetChatPrefs', () => {
   })
 })
 
+// The composer's Reasoning button: a plain on/off, not the old 3-way dial.
+// Each test uses its OWN widget id: the module-level useState singleton outlives
+// vi.resetModules() whenever localStorage is empty (hydrateEntry only overwrites
+// `all.value` when there's a saved blob to read), so reusing 'w1' here would pick
+// up whatever an unrelated test left behind on it.
+describe('toggleReasoning', () => {
+  it('turns reasoning off from the Balanced default', async () => {
+    const { prefs, toggleReasoning } = await freshPrefs('reason-off')
+    expect(prefs.value.reasoningLevel).toBe('balanced')
+    toggleReasoning()
+    expect(prefs.value.reasoningLevel).toBe('fast')
+  })
+
+  it('turns reasoning back on from Fast, landing on Balanced', async () => {
+    const { prefs, toggleReasoning } = await freshPrefs('reason-on')
+    toggleReasoning()
+    expect(prefs.value.reasoningLevel).toBe('fast')
+    toggleReasoning()
+    expect(prefs.value.reasoningLevel).toBe('balanced')
+  })
+
+  // Deep only exists today via old data (no UI writes it) — the button normalizes
+  // it to Balanced rather than preserving a choice nobody made through this control.
+  it('normalizes an explicit Deep to Balanced on the way back from off', async () => {
+    const { prefs, setReasoning, toggleReasoning } = await freshPrefs('reason-deep')
+    setReasoning('deep')
+    toggleReasoning()
+    expect(prefs.value.reasoningLevel).toBe('fast')
+    toggleReasoning()
+    expect(prefs.value.reasoningLevel).toBe('balanced')
+  })
+
+  it('leaves web search and pinned connections untouched', async () => {
+    const { prefs, toggle, toggleVenue, toggleReasoning } = await freshPrefs('reason-independent')
+    toggle('webSearch')
+    toggleVenue('binance')
+    toggleReasoning()
+    expect(prefs.value.webSearch).toBe(false)
+    expect(prefs.value.venueIds).toEqual(['binance'])
+  })
+})
+
 // Connections the user pinned to a widget's conversation, from the composer's
 // "+" → Connections picker. Order is pick order, so the chips don't reshuffle.
 describe('pinned connections', () => {

@@ -42,7 +42,7 @@ import { notify } from '~/utils/notify'
 const { t } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
 const { messages, sending, backgroundBuilding, error, history } = chat
-const { prefs, toggle, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
+const { prefs, toggle, toggleReasoning, toggleVenue } = useWidgetChatPrefs(() => props.widgetId)
 const attachments = useWidgetChatAttachments(() => props.widgetId)
 /** Files staged for the next turn (top-level so the template unwraps it). */
 const staged = attachments.staged
@@ -119,9 +119,27 @@ const jumpableVersionIds = computed(() => (
 const flashMessageId = ref<string | null>(null)
 let flashTimer: ReturnType<typeof setTimeout> | null = null
 
-// Anthropic's web_search server tool during a build.
+// Web: Anthropic's web_search server tool during a build. Reasoning: whether the
+// turn asks the model to think out loud at all — on shows it live in the pending
+// bubble and, once the turn settles, persists it onto the message (see
+// toggleReasoning in useWidgetChatPrefs for why that's the same switch).
 const toggleButtons = computed(() => [
-  { key: 'webSearch' as const, icon: 'i-lucide-globe', on: prefs.value.webSearch, label: t('widget.chat.toggles.web'), hint: t('widget.chat.toggles.webHint') }
+  {
+    key: 'webSearch' as const,
+    icon: 'i-lucide-globe',
+    on: prefs.value.webSearch,
+    label: t('widget.chat.toggles.web'),
+    hint: t('widget.chat.toggles.webHint'),
+    onClick: () => toggle('webSearch')
+  },
+  {
+    key: 'reasoning' as const,
+    icon: 'i-lucide-brain',
+    on: prefs.value.reasoningLevel !== 'fast',
+    label: t('widget.chat.toggles.reasoning'),
+    hint: t('widget.chat.toggles.reasoningHint'),
+    onClick: () => toggleReasoning()
+  }
 ])
 
 // ── the "+" menu: what this turn carries besides the text ──
@@ -1329,7 +1347,7 @@ async function likeBuild(m: WidgetChatMessage) {
                     :aria-pressed="b.on"
                     :aria-label="b.label"
                     :title="`${b.label} — ${b.hint}`"
-                    @click="toggle(b.key)"
+                    @click="b.onClick()"
                   >
                     <UIcon :name="b.icon" class="size-3.5" />
                     <span class="composer-toggle-label">{{ b.label }}</span>

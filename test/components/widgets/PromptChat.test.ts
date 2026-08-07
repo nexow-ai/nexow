@@ -33,6 +33,12 @@ const toggleVenue = vi.fn((id: string) => {
   const list = prefs.value.venueIds as string[]
   prefs.value = { ...prefs.value, venueIds: list.includes(id) ? list.filter((v) => v !== id) : [...list, id] }
 })
+const toggle = vi.fn((key: 'webSearch') => {
+  prefs.value = { ...prefs.value, [key]: !prefs.value[key] }
+})
+const toggleReasoning = vi.fn(() => {
+  prefs.value = { ...prefs.value, reasoningLevel: prefs.value.reasoningLevel === 'fast' ? 'balanced' : 'fast' }
+})
 const stagedAttachments = ref<any[]>([])
 const removeAttachment = vi.fn()
 
@@ -46,8 +52,9 @@ vi.mock('~/composables/account/useAuth', () => ({
 vi.mock('~/composables/widgets/useWidgetChatPrefs', () => ({
   useWidgetChatPrefs: vi.fn(() => ({
     prefs,
-    toggle: vi.fn(),
+    toggle,
     setReasoning: vi.fn(),
+    toggleReasoning,
     toggleVenue,
     clearVenues: vi.fn()
   }))
@@ -275,13 +282,40 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.text()).not.toContain('671ms')
   })
 
-  // The composer offers CONTEXT (files + connections) rather than a reasoning dial:
-  // how hard to think is a knob that cost a toolbar row for little gain, so it went.
-  it('offers the "+" context menu and no reasoning dial', async () => {
+  // The composer offers CONTEXT (files + connections) and a plain Reasoning on/off,
+  // rather than the old 3-way Fast/Balanced/Deep dial — how hard to think was a knob
+  // that cost a toolbar row for little gain, so only "show it or don't" survived.
+  it('offers the "+" context menu and a plain Reasoning toggle, not the old dial', async () => {
     const wrapper = await mount()
     expect(wrapper.find('button.composer-plus').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Reasoning"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Fast"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Balanced"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Deep"]').exists()).toBe(false)
+  })
+
+  describe('the Reasoning toggle', () => {
+    it('sits after Web in the toolbar', async () => {
+      const wrapper = await mount()
+      const labels = wrapper.findAll('.composer-toggle').map((b) => b.attributes('aria-label'))
+      expect(labels).toEqual(['Web', 'Reasoning'])
+    })
+
+    it('reflects off (Fast) and on (anything else) in its pressed state', async () => {
+      prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
+      const off = await mount()
+      expect(off.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('false')
+
+      prefs.value = { reasoningLevel: 'balanced', webSearch: false, venueIds: [] }
+      const on = await mount()
+      expect(on.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('true')
+    })
+
+    it('flips reasoning on click — the switch that also decides what lands in chat history', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Reasoning"]').trigger('click')
+      expect(toggleReasoning).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('chips the connections pinned to this conversation, and unpins one on click', async () => {
@@ -317,6 +351,7 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('.context-chip-x').exists()).toBe(false)
     expect(wrapper.find('button.composer-plus').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Web"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Reasoning"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
     // Tips and the textarea itself fold away — the stage + Stop stay.
     expect(wrapper.find('.composer-input--folded').exists()).toBe(true)
