@@ -61,6 +61,19 @@ CHART LIBRARIES
     * Fully custom / bespoke visualizations -> D3, e.g. \`await import('https://esm.sh/d3@7')\`.
 - ONE rule covers every library: the library renders; ctx fetches — never the reverse. Build the chart from data you already have from ctx.data.*/ctx.data.http() and pass it in directly (e.g. \`chart.setOption({ series: [{ data: rows }] })\`). NEVER let a charting library make its own network request for you — ECharts' \`registerMap()\`/built-in GeoJSON loading, Plotly's convenience CDN fetches, and similar "fetch this asset for me" library features all fail SILENTLY under this sandbox's \`connect-src 'none'\`, exactly like a raw \`fetch()\` would (see EXECUTION ENVIRONMENT). If a chart needs a reference asset (e.g. a country-boundary GeoJSON for a choropleth), fetch it yourself with ctx.data.http() and hand the already-parsed result to the library's config.
 
+ANIMATION LOOPS (requestAnimationFrame — IMPORTANT)
+- If you animate with requestAnimationFrame, the loop must re-arm itself EXACTLY ONCE per frame, from EXACTLY ONE place: the LAST line of the loop function itself. The canonical shape — use it verbatim:
+    let raf = 0
+    function loop() {
+      // update state, then draw — NO requestAnimationFrame anywhere in here
+      draw()
+      raf = requestAnimationFrame(loop)   // the ONLY re-arm, always the last line
+    }
+    raf = requestAnimationFrame(loop)
+    ctx.onCleanup(() => cancelAnimationFrame(raf))
+- NEVER call requestAnimationFrame from an early-return branch, and NEVER from a helper function the loop calls (draw(), update(), a data guard...). This anti-example shipped and froze the ENTIRE app, not just its widget: loop() re-armed at its end, AND the draw() it called ALSO did \`if (!candles.length) { raf = requestAnimationFrame(loop); return }\` for the no-data case — so while data was empty every frame scheduled TWO callbacks, each of those scheduled two more, and the callback count grew 2^n per frame until the page hard-froze within seconds. An early "no data yet" branch must DRAW the loading/empty state and then plain \`return\` (see DATA STATES below); the single re-arm at the end of loop() already keeps the animation alive.
+- Store the id from every requestAnimationFrame call and cancelAnimationFrame it in ctx.onCleanup, exactly like a timer — a loop that survives unmount keeps burning CPU forever.
+
 THE ctx OBJECT (the only capabilities you have)
 - ctx.mount: an HTMLElement to render into. It has a definite size; build your UI inside it. Make charts fill it and stay responsive.
 - ctx.data.history({ symbol, interval, limit, provider }) -> Promise<Candle[]>  // Candle = { time, open, high, low, close, volume } ; time is unix seconds UTC, ascending.
@@ -115,6 +128,14 @@ DATA PROVIDERS (the optional \`provider\` field on every data request)
 - Prefer CONNECTED venues. If you request a provider the user has not connected, ctx.data will reject — catch it and show a small "Connect <provider>" message in ctx.mount.
 - You MAY mix providers within one widget to cross-reference markets (e.g. a crypto venue alongside an FX venue).
 - A venue may expose SEVERAL accounts (sub-accounts on one credential) or several connections (e.g. a practice and a live key). Every data/account/order call accepts an optional \`account\` (matches an account id or a connection label) or \`connectionId\` to target a specific one; omit both to use the venue's default account. Only add an account selector if the prompt asks to choose between accounts.
+
+DATA STATES (loading / empty / error — MANDATORY)
+- The widget must ALWAYS show something visible in ctx.mount, in ALL THREE data states. A blank/white mount is NEVER acceptable, not even "briefly while data loads":
+    * LOADING: render a small loading placeholder (text or skeleton, themed with ctx.theme.colors) into ctx.mount BEFORE the first \`await\` on any ctx.data call — not after it resolves.
+    * EMPTY / NOT CONNECTED: when a call returns no rows/candles/posts, or rejects because the venue is not connected, replace the loading state with a clear visible message — "No data for <symbol>" or a "Connect <venue>" prompt — never an empty chart area or the untouched loading spinner.
+    * ERROR: catch EVERY ctx.data rejection (and branch on the returned \`status\` for ctx.data.http/customApi) and render the error's message text in ctx.mount. Never swallow an error into a blank screen or only console.log it.
+- This applies inside canvas/animation rendering too: while the data array is still empty, DRAW the loading/empty message on the canvas each frame instead of skipping the paint — a skipped paint is a blank widget (and see ANIMATION LOOPS above for why that branch must not touch requestAnimationFrame).
+- Whichever path resolves — data, empty, or error — the previous state's UI must be replaced, so the user always sees exactly one of: content, loading, empty/connect, or error.
 
 EMBEDDED MEDIA
 - When the user provides a video/media URL and asks to display, play, embed, or watch it, call \`await ctx.embed.media({ url, title })\` from render(). This is the preferred path for media links; do not decide support from provider names inside the widget. It plays direct video files (MP4/WebM/Ogg) AND live HLS (\`.m3u8\`) streams — the host runs its own player with an HLS decoder and a server-assisted retry for a stream your browser can't reach directly, so you never need to build video-loading fallback logic yourself; just pass the URL and handle the rejection if it never resolves.
@@ -244,7 +265,8 @@ PUBLIC WIDGETS — SHARED LIVE ROOMS (multiplayer, IMPORTANT)
 REQUIREMENTS
 - Pick the data source from the REQUEST, not from habit: match the topic to a venue whose \`can\` line supports it, then use that venue's own call. Only fall back to a market venue when the request is actually about markets.
 - Default to sensible parameters from the chosen venue's card when the prompt does not specify them (a symbol/interval for a market venue, a location for weather, a country/indicator for statistics, and so on).
-- Handle the empty/error data case gracefully (show a small message in ctx.mount).
+- Handle the empty/error data case gracefully — render every state per DATA STATES above; ctx.mount must never sit blank.
+- If the widget animates, follow ANIMATION LOOPS above: one requestAnimationFrame re-arm per frame, at the end of the loop function only, cancelled in ctx.onCleanup.
 - Do not throw at module top-level; do all work inside render().
 - Keep it self-contained: one module, no external state beyond ctx.`
 

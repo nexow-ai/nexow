@@ -352,9 +352,10 @@
         "image": "Image",
         "pdf": "PDF",
         "text": "Markdown or text",
+        "sheet": "Excel spreadsheet",
         "remove": "Remove {name}",
         "reject": {
-          "unsupported": "{name} isn't a supported file — attach an image, a PDF, or a text/markdown file.",
+          "unsupported": "{name} isn't a supported file — attach an image, a PDF, an Excel spreadsheet, or a text/markdown file.",
           "tooLarge": "{name} is too large to attach.",
           "tooMany": "{name} wasn't attached — a turn can carry 4 files.",
           "readFailed": "Couldn't read {name}."
@@ -500,6 +501,14 @@
         "Running `git blame` on the universe…"
       ],
       "follow": "Follow"
+    },
+    "smoke": {
+      "title": "This widget may not work for others",
+      "boot-error": "It failed to start when we ran it",
+      "runaway-loop": "Its animation loop runs away and can freeze the page",
+      "slow-frames": "Its animation is heavy enough to make the page stutter",
+      "blank-render": "It rendered nothing — readers would see an empty tile",
+      "runtime-error": "It logged an error while running"
     }
   }
 }

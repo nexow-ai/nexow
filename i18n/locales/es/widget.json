@@ -352,9 +352,10 @@
         "image": "Imagen",
         "pdf": "PDF",
         "text": "Markdown o texto",
+        "sheet": "Hoja de cálculo Excel",
         "remove": "Quitar {name}",
         "reject": {
-          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un PDF o un archivo de texto/markdown.",
+          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un PDF, una hoja de cálculo Excel o un archivo de texto/markdown.",
           "tooLarge": "{name} es demasiado grande para adjuntarlo.",
           "tooMany": "{name} no se adjuntó — un turno admite 4 archivos.",
           "readFailed": "No se pudo leer {name}."
@@ -500,6 +501,14 @@
         "Ejecutando `git blame` en el universo…"
       ],
       "follow": "Seguir"
+    },
+    "smoke": {
+      "title": "Puede que este widget no funcione para otros",
+      "boot-error": "No arrancó cuando lo ejecutamos",
+      "runaway-loop": "Su bucle de animación se desboca y puede congelar la página",
+      "slow-frames": "Su animación es tan pesada que la página se entrecorta",
+      "blank-render": "No mostró nada: los lectores verían una tarjeta vacía",
+      "runtime-error": "Registró un error mientras se ejecutaba"
     }
   }
 }

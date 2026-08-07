@@ -2577,6 +2577,10 @@ export interface Database {
         Args: { p_post_id: string; p_pinned: boolean }
         Returns: undefined
       }
+      community_backfill_widget_thumbnail: {
+        Args: { p_post_id: string; p_thumbnail: string }
+        Returns: boolean
+      }
       sync_push: {
         Args: {
           p_expected: number

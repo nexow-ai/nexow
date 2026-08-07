@@ -101,6 +101,25 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('interactive out of the box')
   })
 
+  it('mandates a single requestAnimationFrame re-arm per frame and cites the double-re-arm freeze', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ANIMATION LOOPS (requestAnimationFrame')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('EXACTLY ONCE per frame')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('the ONLY re-arm, always the last line')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('NEVER call requestAnimationFrame from an early-return branch')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('raf = requestAnimationFrame(loop); return }')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('2^n')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('cancelAnimationFrame it in ctx.onCleanup')
+  })
+
+  it('mandates visible loading, empty/connect, and error states — never a blank mount', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('DATA STATES (loading / empty / error — MANDATORY)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ALL THREE data states')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('BEFORE the first \`await\`')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('"Connect <venue>" prompt')
+    expect(WIDGET_CONTRACT_PROMPT).toContain("render the error's message text in ctx.mount")
+    expect(WIDGET_CONTRACT_PROMPT).toContain('a skipped paint is a blank widget')
+  })
+
   it('recommends a charting library per chart type and forbids library-owned network calls', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('lightweight-charts')
     expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/chart.js')

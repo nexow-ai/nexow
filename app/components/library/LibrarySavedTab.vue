@@ -21,6 +21,7 @@ import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedSta
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { smokeIssueKey, type SmokeVerdict } from '~/widgets/smokeTest'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -244,7 +245,10 @@ const { openAuth } = useAuthModal()
 
 const publishTarget = ref<LibraryEntry | null>(null)
 const publishOpen = ref(false)
-const thumbnailStage = ref<{ captureCode: (code: string) => Promise<string | null> } | null>(null)
+const thumbnailStage = ref<{
+  captureCode: (code: string) => Promise<string | null>
+  stage: (code: string) => Promise<{ thumbnail: string | null; verdict: SmokeVerdict }>
+} | null>(null)
 
 function openPublish(entry: LibraryEntry) {
   if (!requireAccount()) return
@@ -255,6 +259,23 @@ function openPublish(entry: LibraryEntry) {
 /** True when the parent version is the viewer's own — an update, not a remake. */
 const originIsMine = computed(() => isMine(publishTarget.value?.origin))
 
+/** Say what the pre-publish run found. A warning, never a refusal: the author may
+ *  be publishing a widget that needs a venue this check has no connection to, and
+ *  only they can tell that apart from a real defect. */
+function warnSmokeIssues(verdict: SmokeVerdict) {
+  const first = verdict.issues[0]
+  if (!first) return
+  notify({
+    level: 'warn',
+    kind: 'alert',
+    source: 'marketplace',
+    title: t('widget.smoke.title'),
+    description: [t(smokeIssueKey(first.code)), first.detail].filter(Boolean).join(' — '),
+    // The author is about to hand this to other people; give them time to read it.
+    duration: 12000
+  })
+}
+
 async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
@@ -264,7 +285,14 @@ async function onPublish(meta: ShareMeta) {
   // (most do — see LibraryRow), otherwise stage the widget off-screen just long
   // enough to capture one. Best-effort either way; a miss just leaves the listing
   // on its placeholder card.
-  const thumbnail = thumbnailFor(entry.id) ?? (code ? await thumbnailStage.value?.captureCode?.(code) ?? undefined : undefined)
+  // One off-screen run answers both questions: what the catalogue picture looks
+  // like, and whether the widget actually works. The run happens even when the
+  // library row already has a thumbnail — a publish is deliberate and rare, and a
+  // few seconds of verification is cheaper than shipping a widget that freezes
+  // every reader's app (which is exactly what shipped before this existed).
+  const staged = code ? await thumbnailStage.value?.stage?.(code) : null
+  const thumbnail = thumbnailFor(entry.id) ?? staged?.thumbnail ?? undefined
+  if (staged?.verdict && !staged.verdict.ok) warnSmokeIssues(staged.verdict)
   // Projected to exactly what the author chose to publish — the head alone or the
   // whole rail, with or without the conversation. What isn't ticked never leaves.
   const payload = publishWidgetArtifact(

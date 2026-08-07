@@ -112,16 +112,25 @@ const pointDir = computed<'left' | 'right'>(() => {
   return b.left + b.width / 2 >= p.left + bubbleSize.width / 2 ? 'right' : 'left'
 })
 
-/** Type `line` into the bubble, announcing it to assistive tech up front. */
+/** Type `line` into the bubble, announcing it to assistive tech up front.
+ *  Generation-guarded: a new speak() supersedes the one still typing (a chip
+ *  tapped mid-question starts the reply immediately), and the superseded loop
+ *  exits without touching `body` or `typing` again. */
+let speakGen = 0
 async function speak(line: string) {
+  const gen = ++speakGen
   spoken.value = line
   typing.value = true
   await typeInto(
     line,
     (partial) => { body.value = partial },
-    { speed: reduced ? 0 : 16, rushed: () => rushing.value, disposed: () => disposed }
+    {
+      speed: reduced ? 0 : 16,
+      rushed: () => rushing.value,
+      disposed: () => disposed || gen !== speakGen
+    }
   )
-  if (disposed) return
+  if (disposed || gen !== speakGen) return
   typing.value = false
 }
 
@@ -331,14 +340,15 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
         </p>
         <p class="sr-only" aria-live="polite">{{ spoken }}</p>
 
-        <!-- Stops that hand the mic back. -->
+        <!-- Stops that hand the mic back. Never disabled while the robot types:
+             a wall of dead chips under a slowly-typing question read as the tour
+             freezing. Tapping early just skips ahead to the reply. -->
         <div v-if="stop.ask && !picked" class="tour-choices">
           <button
             v-for="choice in stop.ask"
             :key="choice"
             type="button"
             class="tour-chip"
-            :disabled="typing"
             @click.stop="pick(choice)"
           >
             {{ t(`account.onboarding.tour.${stop.id}.choices.${choice}`) }}
@@ -470,6 +480,9 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
   border-bottom: none;
   padding-bottom: max(14px, env(safe-area-inset-bottom));
   box-shadow: 0 -18px 50px -20px rgb(0 0 0 / 70%);
+  /* The sheet's background is near-opaque anyway; the blur behind it was all
+     cost and no look on phone GPUs, re-running under every typed character. */
+  backdrop-filter: none;
   animation: tour-sheet-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
