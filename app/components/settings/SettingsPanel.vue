@@ -24,7 +24,19 @@ interface ShortcutRow {
 
 interface ShortcutGroupDisplay {
   title: string
+  icon: string
   items: ShortcutRow[]
+}
+
+// Mirrors the iconography already used for these concepts elsewhere in the
+// chrome (the Settings tab strip, the header tray, the Themes editor), so a
+// shortcut group reads as "the same Widgets" rather than introducing a new symbol.
+const GROUP_ICONS: Record<(typeof SHORTCUT_GROUPS)[number], string> = {
+  General: 'i-lucide-sliders-horizontal',
+  Widgets: 'i-lucide-box',
+  Screens: 'i-lucide-layout-dashboard',
+  Panels: 'i-lucide-panel-right',
+  Copilot: 'i-lucide-sparkles'
 }
 
 const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
@@ -45,7 +57,7 @@ const shortcutGroups = computed<ShortcutGroupDisplay[]>(() => {
       }
     }
 
-    if (items.length) groups.push({ title: t(`settings.shortcuts.groups.${groupName}`), items })
+    if (items.length) groups.push({ title: t(`settings.shortcuts.groups.${groupName}`), icon: GROUP_ICONS[groupName], items })
   }
 
   return groups
@@ -145,15 +157,16 @@ watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: 
 
         <!-- Shortcuts -->
         <div v-show="tab === 'shortcuts'" class="p-2">
-          <div v-for="group in shortcutGroups" :key="group.title" class="mb-3">
-            <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
+          <div v-for="group in shortcutGroups" :key="group.title" class="mb-4 last:mb-0">
+            <div class="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-medium text-muted">
+              <UIcon :name="group.icon" class="size-3.5 shrink-0" />
               {{ group.title }}
             </div>
-            <div class="flex flex-col">
+            <div class="divide-y divide-default overflow-hidden rounded-lg border border-default">
               <div
                 v-for="s in group.items"
                 :key="s.id"
-                class="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm text-highlighted"
+                class="flex items-center justify-between gap-2 px-2.5 py-2 text-sm text-highlighted transition-colors hover:bg-elevated/50"
               >
                 <span :class="{ 'text-muted': !s.configurable }">{{ s.label }}</span>
                 <span class="flex items-center gap-1">
@@ -173,7 +186,7 @@ watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: 
                   <button
                     v-if="s.configurable"
                     class="flex items-center gap-0.5 rounded px-1.5 py-0.5 transition-colors"
-                    :class="recording === s.id ? 'ring-2 ring-primary bg-elevated' : 'hover:bg-elevated'"
+                    :class="recording === s.id ? 'ring-2 ring-primary bg-elevated' : 'hover:bg-accented'"
                     @click="recording = s.id"
                   >
                     <template v-if="recording === s.id">
