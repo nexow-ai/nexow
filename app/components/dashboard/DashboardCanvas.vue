@@ -767,14 +767,14 @@ async function insertBoardMedia(kind: 'image' | 'video') {
 }
 
 const BOARD_MENU: { kind: BoardElementKind; icon: string }[] = [
+  { kind: 'image', icon: 'i-lucide-image' },
+  { kind: 'video', icon: 'i-lucide-video' },
   { kind: 'text', icon: 'i-lucide-type' },
   { kind: 'note', icon: 'i-lucide-sticky-note' },
   { kind: 'rect', icon: 'i-lucide-square' },
   { kind: 'ellipse', icon: 'i-lucide-circle' },
   { kind: 'line', icon: 'i-lucide-minus' },
-  { kind: 'arrow', icon: 'i-lucide-move-up-right' },
-  { kind: 'image', icon: 'i-lucide-image' },
-  { kind: 'video', icon: 'i-lucide-video' }
+  { kind: 'arrow', icon: 'i-lucide-move-up-right' }
 ]
 
 // Right-click context menu for the canvas.

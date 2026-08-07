@@ -80,13 +80,21 @@ function patch(p: Partial<Omit<BoardElement, 'id' | 'kind'>>, withSnapshot = tru
 // ---- Move / resize gesture --------------------------------------------------
 // Plain pointer-capture drag: no collision, no swap — annotations overlap by
 // design. beginGesture() on first real movement makes the whole drag one undo
-// step; per-frame writes skip the snapshot.
+// step; per-frame writes skip the snapshot. Media uses the same 8-edge resize
+// model as widgets (generous hit strips on every side/corner).
 const MIN_W_PX = 36
 const MIN_H_PX = 24
+const MIN_MEDIA_W_PX = 80
+const MIN_MEDIA_H_PX = 60
 const DRAG_THRESHOLD_PX = 3
+
+type BoardResizeEdge =
+  | 'top' | 'right' | 'bottom' | 'left'
+  | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
 interface Gesture {
   mode: 'move' | 'resize'
+  edge: BoardResizeEdge
   startX: number
   startY: number
   fx: number
@@ -124,10 +132,11 @@ function maxFy(): number {
   return canvas.allowYScroll.value && s.h ? Math.max(1, canvas.contentSize.value.h / s.h) : 1
 }
 
-function startGesture(e: PointerEvent, mode: Gesture['mode']) {
+function startGesture(e: PointerEvent, mode: Gesture['mode'], edge: BoardResizeEdge = 'bottom-right') {
   if (frozen.value || editing.value || e.button !== 0) return
   gesture = {
     mode,
+    edge,
     startX: e.clientX,
     startY: e.clientY,
     fx: props.element.fx,
@@ -151,7 +160,7 @@ function onRootPointerDown(e: PointerEvent) {
   dragMoved = false
   emit('select')
   const target = e.target as HTMLElement | null
-  if (target?.closest('[data-board-tool]')) return
+  if (target?.closest('[data-board-tool]') || target?.closest('[data-board-grip]')) return
   startGesture(e, 'move')
 }
 
@@ -160,10 +169,11 @@ function onRootClick() {
   startEdit()
 }
 
-function onResizePointerDown(e: PointerEvent) {
+function onResizePointerDown(e: PointerEvent, edge: BoardResizeEdge = 'bottom-right') {
   downWasSelected = false
+  dragMoved = false
   emit('select')
-  startGesture(e, 'resize')
+  startGesture(e, 'resize', edge)
 }
 
 function onPointerMove(e: PointerEvent) {
@@ -186,11 +196,29 @@ function onPointerMove(e: PointerEvent) {
       fy: clamp(gesture.fy + dy, 0, Math.max(0, maxFy() - props.element.fh))
     }
   } else {
-    const minFw = MIN_W_PX / s.w
-    const minFh = MIN_H_PX / s.h
+    const minFw = (isMedia.value ? MIN_MEDIA_W_PX : MIN_W_PX) / s.w
+    const minFh = (isMedia.value ? MIN_MEDIA_H_PX : MIN_H_PX) / s.h
+    const edge = gesture.edge
+    const movesLeft = edge === 'left' || edge === 'top-left' || edge === 'bottom-left'
+    const movesRight = edge === 'right' || edge === 'top-right' || edge === 'bottom-right'
+    const movesTop = edge === 'top' || edge === 'top-left' || edge === 'top-right'
+    const movesBottom = edge === 'bottom' || edge === 'bottom-left' || edge === 'bottom-right'
+
+    let left = gesture.fx
+    let top = gesture.fy
+    let right = gesture.fx + gesture.fw
+    let bottom = gesture.fy + gesture.fh
+
+    if (movesLeft) left = clamp(gesture.fx + dx, 0, right - minFw)
+    if (movesRight) right = clamp(gesture.fx + gesture.fw + dx, left + minFw, maxFx())
+    if (movesTop) top = clamp(gesture.fy + dy, 0, bottom - minFh)
+    if (movesBottom) bottom = clamp(gesture.fy + gesture.fh + dy, top + minFh, maxFy())
+
     pendingPatch = {
-      fw: clamp(gesture.fw + dx, minFw, Math.max(minFw, maxFx() - props.element.fx)),
-      fh: clamp(gesture.fh + dy, minFh, Math.max(minFh, maxFy() - props.element.fy))
+      fx: left,
+      fy: top,
+      fw: Math.max(minFw, right - left),
+      fh: Math.max(minFh, bottom - top)
     }
   }
   if (moveRaf == null) moveRaf = requestAnimationFrame(flushMove)
@@ -576,14 +604,173 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </template>
     </div>
 
-    <!-- SE resize grip -->
+    <!-- Media: widget-style edge + corner grips (wide hit strips, visible pills). -->
+    <template v-if="isMedia && selected && !frozen">
+      <div
+        data-board-grip
+        class="grip grip-h grip-always absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        :aria-label="t('widget.resizeTop')"
+        @pointerdown.stop="onResizePointerDown($event, 'top')"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
+        <span class="grip-pill grip-pill-h" />
+      </div>
+      <div
+        data-board-grip
+        class="grip grip-v grip-always absolute inset-y-0 right-0 z-20 flex w-4 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        :aria-label="t('widget.resizeRight')"
+        @pointerdown.stop="onResizePointerDown($event, 'right')"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
+        <span class="grip-pill grip-pill-v" />
+      </div>
+      <div
+        data-board-grip
+        class="grip grip-h grip-always absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="horizontal"
+        :aria-label="t('widget.resizeBottom')"
+        @pointerdown.stop="onResizePointerDown($event, 'bottom')"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
+        <span class="grip-pill grip-pill-h" />
+      </div>
+      <div
+        data-board-grip
+        class="grip grip-v grip-always absolute inset-y-0 left-0 z-20 flex w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        :aria-label="t('widget.resizeLeft')"
+        @pointerdown.stop="onResizePointerDown($event, 'left')"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
+        <span class="grip-pill grip-pill-v" />
+      </div>
+      <div
+        data-board-grip
+        class="grip grip-corner grip-always absolute left-0 top-0 z-30 size-6 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
+        @pointerdown.stop="onResizePointerDown($event, 'top-left')"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
+        <span class="grip-dot" />
+      </div>
+      <div
+        data-board-grip
+        class="grip grip-corner grip-always absolute right-0 top-0 z-30 size-6 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
+        @pointerdown.stop="onResizePointerDown($event, 'top-right')"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
+        <span class="grip-dot" />
+      </div>
+      <div
+        data-board-grip
+        class="grip grip-corner grip-always absolute bottom-0 left-0 z-30 size-6 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
+        @pointerdown.stop="onResizePointerDown($event, 'bottom-left')"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
+        <span class="grip-dot" />
+      </div>
+      <div
+        data-board-grip
+        class="grip grip-corner grip-always absolute bottom-0 right-0 z-30 size-6 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
+        @pointerdown.stop="onResizePointerDown($event, 'bottom-right')"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      >
+        <span class="grip-dot" />
+      </div>
+    </template>
+
+    <!-- Non-media: compact SE grip -->
     <div
-      v-if="selected && !frozen"
+      v-else-if="selected && !frozen"
+      data-board-grip
       class="absolute -bottom-1.5 -right-1.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-full border border-primary bg-elevated"
-      @pointerdown.stop="onResizePointerDown"
+      @pointerdown.stop="onResizePointerDown($event, 'bottom-right')"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
     />
   </div>
 </template>
+
+<style scoped>
+/* Same grip language as WidgetBox: wide hit strips, slim pills/dots that light
+   up under the pointer. Selected media always shows them (grip-always). */
+.grip-pill,
+.grip-dot {
+  display: block;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-text-dimmed) 55%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.grip-pill-h {
+  height: 3px;
+  width: 2rem;
+}
+
+.grip-pill-v {
+  width: 3px;
+  height: 2rem;
+}
+
+.grip-dot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 7px;
+  width: 7px;
+}
+
+.grip-always .grip-pill,
+.grip-always .grip-dot {
+  opacity: 0.55;
+}
+
+.grip:hover .grip-pill,
+.grip:hover .grip-dot {
+  opacity: 1;
+  background: var(--ui-primary);
+  transform: scale(1.15);
+}
+
+@media (pointer: coarse) {
+  .grip-pill,
+  .grip-dot {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grip-pill,
+  .grip-dot {
+    transition: none;
+  }
+
+  .grip:hover .grip-pill,
+  .grip:hover .grip-dot {
+    transform: none;
+  }
+}
+</style>
