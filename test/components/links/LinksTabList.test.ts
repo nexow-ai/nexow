@@ -379,13 +379,31 @@ describe('LinksTabList', () => {
       expect(wrapper.emitted('edit')).toBeUndefined()
     })
 
-    it('deletes a link', async () => {
+    // A Link owns AI-generated code and a version history, and nothing recovers it —
+    // so the X asks first. (An attachment, just below, is only a declaration and stays
+    // a single click.)
+    it('asks before deleting a link, and deletes it once confirmed', async () => {
       linksArr.value = [link({ id: 'L7' })]
       const wrapper = await mount()
 
       await wrapper.find('button[aria-label="Delete link"]').trigger('click')
+      expect(removeLink).not.toHaveBeenCalled()
+
+      wrapper.findComponent({ name: 'UiConfirmModal' }).vm.$emit('confirm')
+      await flushPromises()
 
       expect(removeLink).toHaveBeenCalledWith('L7')
+    })
+
+    it('keeps the link when the delete confirmation is dismissed', async () => {
+      linksArr.value = [link({ id: 'L7' })]
+      const wrapper = await mount()
+
+      await wrapper.find('button[aria-label="Delete link"]').trigger('click')
+      wrapper.findComponent({ name: 'UiConfirmModal' }).vm.$emit('update:open', false)
+      await flushPromises()
+
+      expect(removeLink).not.toHaveBeenCalled()
     })
 
     it('lists attachments for this widget alongside links', async () => {
