@@ -197,7 +197,7 @@ describe('CommunityPostCard — focus (asset modal)', () => {
     CommunityCommentThread: true
   }
 
-  it('lets the widget stage flex-grow instead of capping preview height', async () => {
+  it('fills a square preview stage instead of a tall hollow min-height', async () => {
     const wrapper = await mountSuspended(PostCard, {
       props: {
         post: post({
@@ -223,10 +223,12 @@ describe('CommunityPostCard — focus (asset modal)', () => {
 
     const preview = wrapper.find('community-widget-preview-stub')
     expect(preview.exists()).toBe(true)
-    expect(preview.classes()).toContain('flex-1')
-    expect(preview.classes()).toContain('min-h-[min(36rem,58vh)]')
+    expect(preview.classes()).toContain('size-full')
+    expect(preview.classes().some((c) => c.includes('min-h-['))).toBe(false)
     expect(preview.classes().some((c) => c.startsWith('h-[min('))).toBe(false)
+    expect(preview.element.parentElement?.classList.contains('aspect-square')).toBe(true)
     // Boolean stub attrs land as the empty string when true.
     expect(preview.attributes()).toHaveProperty('eager')
+    expect(preview.attributes()).toHaveProperty('compact')
   })
 })

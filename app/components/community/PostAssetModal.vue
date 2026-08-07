@@ -4,9 +4,9 @@
 // shares without an assetId). Listing-backed posts open MarketplaceAssetPage
 // instead so community and catalogue share one shell.
 //
-// Asset posts use a Marketplace-width scrollable dialog with a tall widget
-// stage (focus variant + eager preview). Text-only posts keep a content-
-// hugging dialog so they don't inherit a hollow stage.
+// Sized like an Explore tile: compact width, content-hugging height (theme
+// body is flex-1 — pin grow-0 so the dialog doesn't hollow out). The focus
+// PostCard fills a square preview stage inside.
 import type { PostCardPost } from '~/types/profileFeed'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -55,17 +55,16 @@ const hasAsset = computed(() => {
 })
 
 const modalUi = computed(() => {
-  if (hasAsset.value) {
-    return {
-      // Match the Marketplace listing shell width; scroll the body so a tall
-      // widget stage (≈58vh) still leaves room for chrome below.
-      content: 'max-w-4xl w-full p-0 gap-0 overflow-hidden sm:max-w-4xl',
-      body: 'max-h-[min(92vh,960px)] overflow-y-auto p-0'
-    }
-  }
+  // Default modal is already max-w-lg; keep asset posts in that band so a
+  // square preview reads as one tile. Explicit flex-none beats theme body
+  // flex-1, which was stretching the dialog to max-h and leaving a void
+  // under short chrome.
+  const shell = 'w-full max-w-md p-0 gap-0 overflow-hidden divide-y-0 sm:max-w-md'
+  const body = 'flex-none grow-0 overflow-y-auto p-0 max-h-[min(85dvh,40rem)]'
+  if (hasAsset.value) return { content: shell, body }
   return {
-    content: 'max-w-[min(96vw,40rem)] w-full p-0 gap-0 overflow-hidden sm:max-w-[min(96vw,40rem)]',
-    body: 'max-h-[min(80vh,720px)] overflow-y-auto p-0'
+    content: 'w-full max-w-sm p-0 gap-0 overflow-hidden divide-y-0 sm:max-w-sm',
+    body: 'flex-none grow-0 overflow-y-auto p-0 max-h-[min(80dvh,36rem)]'
   }
 })
 </script>

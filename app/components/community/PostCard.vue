@@ -7,7 +7,7 @@
 //     time, owner controls (pin/delete) behind `editable`.
 //   - Post permalink /p/<id>: variant="card", read-only (no `interactive`).
 //   - Explore / inbox asset modal: variant="focus" — chrome stays compact and
-//     the widget/media block flex-grows to fill the dialog stage.
+//     the widget/media block fills a square stage (same idea as Explore tiles).
 // Self-edit (1-hour window) follows the signed-in viewer, likes/reactions/
 // comments come from the injected interactions store, and widget artifacts
 // carry library/canvas imports with a jump back to the dashboard.
@@ -44,8 +44,7 @@ const props = withDefaults(defineProps<{
    * card = standalone rounded card (profile surfaces);
    * row = feed row;
    * focus = asset-first modal layout — chrome stays compact, widget/media fills
-   * the remaining height so Explore/inbox popups don't drown a short preview in
-   * empty modal space.
+   * a square stage so Explore/inbox popups match the tile (no hollow min-height).
    */
   variant?: 'card' | 'row' | 'focus'
   timeFormat?: 'absolute' | 'relative'
@@ -405,10 +404,10 @@ const rootClass = computed(() => {
     return ['border-b border-default px-3 py-3', cardThemeVars.value ? 'bg-default' : '']
   }
   if (isFocus.value) {
-    // Marketplace-width scrollable modal: chrome stays compact, the widget
-    // stage carries its own tall min-height (see CommunityWidgetPreview below).
+    // Compact modal chrome; the square preview stage sizes itself (see widget
+    // block below). No flex-1 height games — those hollowed the dialog.
     return [
-      'flex flex-col rounded-none border-0 bg-transparent p-3 sm:p-4',
+      'flex flex-col rounded-none border-0 bg-transparent p-2.5 sm:p-3',
       isPinned.value ? 'bg-primary/5' : ''
     ]
   }
@@ -828,14 +827,14 @@ function commentsLeave(el: Element) {
     <CommunityPostLinkCard
       v-if="linkArtifact"
       :artifact="linkArtifact"
-      :class="isFocus ? 'mt-2 min-h-0 flex-1' : 'mt-3'"
+      :class="isFocus ? 'mt-2' : 'mt-3'"
     />
 
     <div
       v-if="post.media.length"
       class="flex snap-x gap-2 overflow-x-auto"
       :class="[
-        isFocus ? 'mt-2 min-h-0 flex-1 pb-0' : 'mt-3 pb-1',
+        isFocus ? 'mt-2 pb-0' : 'mt-3 pb-1',
         post.media.length === 1 ? '' : 'scroll-px-1'
       ]"
       @wheel="onMediaWheel"
@@ -843,9 +842,9 @@ function commentsLeave(el: Element) {
       <figure
         v-for="(item, index) in post.media"
         :key="item.id"
-        class="min-w-full snap-start overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-default"
+        class="min-w-full snap-start overflow-hidden bg-default"
         :class="[
-          isFocus ? 'flex h-full min-h-0 items-center justify-center' : '',
+          isFocus ? 'rounded-md' : 'rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]',
           post.media.length === 1 ? '' : 'sm:min-w-[82%]'
         ]"
       >
@@ -853,15 +852,14 @@ function commentsLeave(el: Element) {
           v-if="item.media_type === 'image'"
           type="button"
           class="block w-full cursor-zoom-in"
-          :class="isFocus ? 'flex h-full max-h-full items-center justify-center' : ''"
           :aria-label="t('community.mediaViewer.open')"
           @click.stop="lightboxIndex = index"
         >
           <img
             :src="item.url"
             :alt="mediaAlt(item, index)"
-            class="w-full"
-            :class="isFocus ? 'max-h-full object-contain' : 'max-h-[520px] object-cover'"
+            class="w-full object-cover"
+            :class="isFocus ? 'max-h-[min(28rem,70vw)]' : 'max-h-[520px]'"
             loading="lazy"
           >
         </button>
@@ -869,7 +867,7 @@ function commentsLeave(el: Element) {
           v-else
           :src="item.url"
           class="w-full bg-black"
-          :class="isFocus ? 'max-h-full' : 'max-h-[520px]'"
+          :class="isFocus ? 'max-h-[min(28rem,70vw)]' : 'max-h-[520px]'"
           controls
           playsinline
         />
@@ -903,15 +901,21 @@ function commentsLeave(el: Element) {
       :artifact="post.artifact"
       :install-count="installCount"
       :seller="authorName"
-      :fill="isFocus"
     />
 
     <div
       v-if="widgetArtifact"
-      class="overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
-      :class="isFocus ? 'mt-2 flex min-h-0 flex-1 flex-col' : 'mt-3'"
+      class="overflow-hidden"
+      :class="isFocus
+        ? 'mt-2 rounded-md bg-elevated/35'
+        : 'mt-3 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]'"
     >
-      <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2">
+      <div
+        class="flex shrink-0 items-center gap-2 px-2.5 py-2"
+        :class="isFocus
+          ? 'bg-elevated/25'
+          : 'border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40'"
+      >
         <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
@@ -946,7 +950,8 @@ function commentsLeave(el: Element) {
       </div>
       <div
         v-if="connectorVenues.length || customSource"
-        class="flex shrink-0 flex-wrap items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20 px-2.5 py-1.5"
+        class="flex shrink-0 flex-wrap items-center gap-1 px-2.5 py-1.5"
+        :class="isFocus ? 'bg-elevated/15' : 'border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20'"
         :aria-label="t('widget.connections.title')"
       >
         <UTooltip
@@ -1005,7 +1010,7 @@ function commentsLeave(el: Element) {
       <div
         v-if="locked"
         class="flex flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
-        :class="isFocus ? 'min-h-0 flex-1' : ''"
+        :class="isFocus ? 'aspect-square' : ''"
       >
         <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
           <UIcon name="i-lucide-lock" class="size-5 text-primary" />
@@ -1034,13 +1039,18 @@ function commentsLeave(el: Element) {
           />
         </div>
       </div>
-      <CommunityWidgetPreview
-        v-else
-        :post-id="post.id"
-        :artifact="widgetArtifact"
-        :eager="isFocus"
-        :class="isFocus ? 'min-h-[min(36rem,58vh)] flex-1' : 'h-[min(360px,52vh)]'"
-      />
+      <!-- Aspect-square BOX (like MarketplaceAssetPage / Explore tiles); the
+           preview fills it with size-full. aspect-square on the preview itself
+           collapses against h-full when the parent has no intrinsic size. -->
+      <div v-else :class="isFocus ? 'aspect-square w-full' : ''">
+        <CommunityWidgetPreview
+          :post-id="post.id"
+          :artifact="widgetArtifact"
+          :eager="isFocus"
+          :compact="isFocus"
+          :class="isFocus ? 'size-full' : 'h-[min(360px,52vh)]'"
+        />
+      </div>
     </div>
 
     <!-- Paid listing: warning gate, then checkout. Mounted only for priced posts. -->
