@@ -2553,6 +2553,15 @@ export interface Database {
         Args: { p_session: string; p_profile: string; p_role: string }
         Returns: undefined
       }
+      set_collab_settings: {
+        Args: {
+          p_session: string
+          p_allow_edit?: boolean | null
+          p_guest_ai?: boolean | null
+          p_ai_budget?: number | null
+        }
+        Returns: undefined
+      }
       remove_collab_member: {
         Args: { p_session: string; p_profile: string }
         Returns: undefined

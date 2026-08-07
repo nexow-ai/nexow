@@ -650,6 +650,55 @@ $$;
 revoke all on function public.add_collab_member(uuid, uuid, uuid) from public;
 grant execute on function public.add_collab_member(uuid, uuid, uuid) to service_role;
 
+/**
+ * The owner's own knobs: the session-wide edit switch and the guest AI budget.
+ *
+ * Client-callable, unlike creating and inviting, because none of these can
+ * increase what the session costs — the budget only ever bounds the owner's OWN
+ * spending, and lowering it is something they should be able to do instantly
+ * when they see a number they don't like.
+ *
+ * Every argument is optional-by-null so the modal can send one changed field
+ * without having to know the current value of the others.
+ */
+create or replace function public.set_collab_settings(
+  p_session    uuid,
+  p_allow_edit boolean default null,
+  p_guest_ai   boolean default null,
+  p_ai_budget  bigint  default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then
+    raise exception 'notSignedIn' using errcode = '42501';
+  end if;
+  if p_ai_budget is not null and p_ai_budget < 0 then
+    raise exception 'generic' using errcode = '22023';
+  end if;
+
+  update public.screen_collab_sessions
+     set allow_edit        = coalesce(p_allow_edit, allow_edit),
+         guest_ai_enabled  = coalesce(p_guest_ai, guest_ai_enabled),
+         -- Capped well under any plausible balance: this is a session budget,
+         -- not a way to pre-authorise an entire account by accident.
+         ai_budget_credits = least(coalesce(p_ai_budget, ai_budget_credits), 1000000)
+   where id = p_session and owner_id = v_uid and status <> 'ended';
+
+  if not found then
+    raise exception 'notOwner' using errcode = '42501';
+  end if;
+end;
+$$;
+
+revoke all on function public.set_collab_settings(uuid, boolean, boolean, bigint) from public;
+grant execute on function public.set_collab_settings(uuid, boolean, boolean, bigint) to authenticated;
+
 /** Downgrade to viewer, or restore to editor. Cannot touch the owner's own row —
  *  an owner who demoted themselves would lock everyone out of a screen only they
  *  can end. */
