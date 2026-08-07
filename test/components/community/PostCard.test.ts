@@ -197,7 +197,7 @@ describe('CommunityPostCard — focus (asset modal)', () => {
     CommunityCommentThread: true
   }
 
-  it('fills a square preview stage instead of a tall hollow min-height', async () => {
+  it('matches the marketplace gallery: expandable square stage', async () => {
     const wrapper = await mountSuspended(PostCard, {
       props: {
         post: post({
@@ -225,10 +225,10 @@ describe('CommunityPostCard — focus (asset modal)', () => {
     expect(preview.exists()).toBe(true)
     expect(preview.classes()).toContain('size-full')
     expect(preview.classes().some((c) => c.includes('min-h-['))).toBe(false)
-    expect(preview.classes().some((c) => c.startsWith('h-[min('))).toBe(false)
     expect(preview.element.parentElement?.classList.contains('aspect-square')).toBe(true)
     // Boolean stub attrs land as the empty string when true.
     expect(preview.attributes()).toHaveProperty('eager')
     expect(preview.attributes()).toHaveProperty('compact')
+    expect(wrapper.find('button[aria-label]').exists()).toBe(true)
   })
 })

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Post-in-a-popup: fetch one post through the viewer's own session (RLS decides
 // visibility — restricted posts resolve for allowed viewers) and render it in
-// the asset-first CommunityPostAssetModal (widget/media fills the stage). Used
-// by the You-tab inbox ("Open post") and the activity tiles' quoted posts, so
-// neither has to leave its surface for the /p/<id> page.
+// the asset-first CommunityPostAssetModal (same shell as MarketplaceAssetPage).
+// Used by the You-tab inbox ("Open post") and the activity tiles' quoted posts,
+// so neither has to leave its surface for the /p/<id> page.
 //
 // Marketplace-backed widget/screen/workspace posts open the listing page instead
 // — same shell as clicking a catalogue card — so the community and marketplace
