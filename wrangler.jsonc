@@ -23,6 +23,8 @@
   "observability": {
     "enabled": true
   },
+  // Keep the *.<subdomain>.workers.dev URL as a fallback alongside custom domains.
+  "workers_dev": true,
   // Scheduled sweeps. Nitro's `scheduledTasks` wires a `scheduled()` handler that
   // runs the task(s) mapped to the firing cron expression, but because
   // nitro.cloudflare.deployConfig is false the deploy uses THIS file (not Nitro's
@@ -32,8 +34,7 @@
   "triggers": {
     "crons": ["* * * * *", "*/5 * * * *"]
   },
-  // Custom domains (Workers Custom Domains — Cloudflare manages DNS in the
-  // nexow.ai zone once that zone is active on this account):
+  // Custom domains (Workers Custom Domains):
   //   main → nexow      → x.nexow.ai
   //   stg  → nexow-stg  → x-stg.nexow.ai
   //   dev  → nexow-dev  → x-dev.nexow.ai
@@ -43,12 +44,14 @@
   "env": {
     "dev": {
       "name": "nexow-dev",
+      "workers_dev": true,
       "routes": [
         { "pattern": "x-dev.nexow.ai", "custom_domain": true }
       ]
     },
     "stg": {
       "name": "nexow-stg",
+      "workers_dev": true,
       "routes": [
         { "pattern": "x-stg.nexow.ai", "custom_domain": true }
       ]
