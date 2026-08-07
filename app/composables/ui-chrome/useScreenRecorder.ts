@@ -99,6 +99,9 @@ const elapsedMs = ref(0)
 const bytes = ref(0)
 const result = ref<RecordingResult | null>(null)
 const cameraLive = ref(false)
+/** A camera stream exists. Distinct from `cameraLive`, which is whether the bubble
+ *  is currently drawn — the HUD must not offer a toggle for a denied camera. */
+const cameraAvailable = ref(false)
 const micEnabled = ref(true)
 const tabAudioEnabled = ref(true)
 /** False when the chosen surface simply had no audio to give (a tab the user
@@ -238,6 +241,7 @@ function teardown() {
   recorder = null
   profile = null
   cameraLive.value = false
+  cameraAvailable.value = false
   cropped.value = false
   tabAudioAvailable.value = false
   micAvailable.value = false
@@ -584,9 +588,13 @@ export function useScreenRecorder() {
       micStream = micRequested.value ? await openMic() : null
       cameraStream = cameraRequested.value ? await openCamera() : null
       cameraLive.value = !!cameraStream
+      cameraAvailable.value = !!cameraStream
 
       // A device unplugged mid-take shouldn't wedge the compositor.
-      cameraStream?.getVideoTracks()[0]?.addEventListener('ended', () => { cameraLive.value = false })
+      cameraStream?.getVideoTracks()[0]?.addEventListener('ended', () => {
+        cameraLive.value = false
+        cameraAvailable.value = false
+      })
       micStream?.getAudioTracks()[0]?.addEventListener('ended', () => { micAvailable.value = false })
 
       // Tab audio is a checkbox in the picker the user may not have ticked, and
@@ -838,6 +846,7 @@ export function useScreenRecorder() {
     bytes,
     result,
     cameraLive,
+    cameraAvailable,
     micEnabled,
     micAvailable,
     tabAudioEnabled,

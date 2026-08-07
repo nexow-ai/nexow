@@ -346,6 +346,23 @@ describe('degrading instead of aborting', () => {
     // to throw the whole recording away.
     expect(api.state.value).toBe('recording')
     expect(api.cameraLive.value).toBe(false)
+    // …and the HUD hides its bubble controls, rather than offering a toggle that
+    // silently does nothing.
+    expect(api.cameraAvailable.value).toBe(false)
+    api.toggleCamera()
+    expect(api.cameraLive.value).toBe(false)
+  })
+
+  it('keeps the bubble toggleable when the camera did open', async () => {
+    const api = await mountRecorder()
+    await startWith(api, { camera: true })
+
+    expect(api.cameraAvailable.value).toBe(true)
+    expect(api.cameraLive.value).toBe(true)
+    api.toggleCamera()
+    expect(api.cameraLive.value).toBe(false)
+    api.toggleCamera()
+    expect(api.cameraLive.value).toBe(true)
   })
 
   it('keeps recording when the microphone is unavailable', async () => {

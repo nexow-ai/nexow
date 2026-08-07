@@ -121,7 +121,9 @@ onBeforeUnmount(() => {
             />
           </UTooltip>
 
-          <template v-if="recorder.cameraRequested.value">
+          <!-- Gated on a real stream, not on what was asked for: a denied camera
+               must not leave a toggle that does nothing. -->
+          <template v-if="recorder.cameraAvailable.value">
             <UTooltip :text="recorder.cameraLive.value ? t('capture.hud.hideCamera') : t('capture.hud.showCamera')">
               <UButton
                 :icon="recorder.cameraLive.value ? 'i-lucide-video' : 'i-lucide-video-off'"
