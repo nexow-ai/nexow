@@ -4,11 +4,22 @@
 // (after a 401 from platform mode).
 defineOptions({ inheritAttrs: false })
 
+// Emitted once the user has actually resolved the gate (picked platform mode, or
+// saved a working key) — hosts that gate a specific failed turn (PromptChat) use
+// this to retry it. PromptPanel's proactive banner ignores it: its own reactive
+// `needsAiGate` closes the gate as soon as `mode`/`hasKey` change.
+const emit = defineEmits<{ resolved: [] }>()
+
 const { setMode } = useApiKey()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 
 const keyModalOpen = ref(false)
+
+function usePlatform() {
+  setMode('platform')
+  emit('resolved')
+}
 </script>
 
 <template>
@@ -70,7 +81,7 @@ const keyModalOpen = ref(false)
                 <button
                   type="button"
                   class="gen-nudge-btn gen-nudge-btn--platform mt-1.5"
-                  @click="setMode('platform')"
+                  @click="usePlatform"
                 >
                   <UIcon name="i-lucide-zap" class="size-3.5" />
                   <span>{{ $t('widget.needKey.platformCta') }}</span>
@@ -95,7 +106,7 @@ const keyModalOpen = ref(false)
     </div>
     </div>
 
-    <WidgetsAnthropicKeyModal v-model:open="keyModalOpen" />
+    <WidgetsAnthropicKeyModal v-model:open="keyModalOpen" @saved="emit('resolved')" />
   </div>
 </template>
 

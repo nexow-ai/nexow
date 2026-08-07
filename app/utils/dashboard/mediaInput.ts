@@ -13,7 +13,18 @@ export const DASHBOARD_IMAGE_MIME_EXT: Record<string, string> = {
   'image/webp': 'webp'
 }
 
+export const DASHBOARD_VIDEO_MIME_EXT: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+  'video/ogg': 'ogv'
+}
+
 const DASHBOARD_IMAGE_EXTS = new Set([...Object.values(DASHBOARD_IMAGE_MIME_EXT), 'jpeg'])
+const DASHBOARD_VIDEO_EXTS = new Set([...Object.values(DASHBOARD_VIDEO_MIME_EXT), 'mov', 'm4v'])
+
+export const DASHBOARD_IMAGE_ACCEPT = Object.keys(DASHBOARD_IMAGE_MIME_EXT).join(',')
+export const DASHBOARD_VIDEO_ACCEPT = Object.keys(DASHBOARD_VIDEO_MIME_EXT).join(',')
 
 function listToArray<T>(value: ListLike<T> | null | undefined): T[] {
   return value ? Array.from(value) : []
@@ -34,10 +45,29 @@ export function dashboardImageFileExtension(file: FileLike): string {
   return 'png'
 }
 
+export function dashboardVideoFileExtension(file: FileLike): string {
+  const fromType = DASHBOARD_VIDEO_MIME_EXT[file.type]
+  if (fromType) return fromType
+  const fromName = nameExtension(file)
+  if (fromName) return fromName
+  return 'mp4'
+}
+
+export function dashboardMediaFileExtension(file: FileLike): string {
+  if (isDashboardVideoFile(file)) return dashboardVideoFileExtension(file)
+  return dashboardImageFileExtension(file)
+}
+
 export function isDashboardImageFile(file: FileLike): boolean {
   if (file.type.startsWith('image/')) return true
   const fromName = nameExtension(file)
   return !!fromName && DASHBOARD_IMAGE_EXTS.has(fromName)
+}
+
+export function isDashboardVideoFile(file: FileLike): boolean {
+  if (file.type.startsWith('video/')) return true
+  const fromName = nameExtension(file)
+  return !!fromName && DASHBOARD_VIDEO_EXTS.has(fromName)
 }
 
 export function clipboardImageFiles(data: { files?: ListLike<File> | null; items?: ListLike<ClipboardFileItem> | null } | null | undefined): File[] {

@@ -24,7 +24,10 @@ vi.mock('~/composables/widgets/useWidgetVersions', () => ({
     isModified,
     refresh,
     saveCode,
-    updateCurrent
+    updateCurrent,
+    // A compiled install may be run but not edited; the Code tab asks before it
+    // offers a save action. Ordinary widgets are editable.
+    readOnly: computed(() => false)
   }))
 }))
 

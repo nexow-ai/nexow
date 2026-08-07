@@ -1,11 +1,11 @@
 // Connection requests: the note-bearing ask that turns two strangers into
-// contacts. Sending is one RPC, answering is another, and accepting is what
+// friends. Sending is one RPC, answering is another, and accepting is what
 // makes both sides follow each other — after which can_dm() is true both ways
 // and the DM thread opens. The client never writes the table; every mutation
 // goes through the security-definer RPCs in 0091.
 //
 // Singleton (module-level refs) like useCommunityNotifications and
-// useCommunityContacts: the You tab's Requests list, the tab badge and the
+// useCommunityFriends: the You tab's Requests list, the tab badge and the
 // profile hero's Connect button all read one source, so accepting in one place
 // updates the button in the other. The owning component drives load/start/stop
 // over the panel's open state.
@@ -176,7 +176,7 @@ export function useConnectionRequests() {
   }
 
   /** Accept or decline. Accepting inserts BOTH follows server-side, so the pair
-   *  becomes contacts and DMs open in both directions — the caller only has to
+   *  becomes friends and DMs open in both directions — the caller only has to
    *  refresh whatever relation lists it renders. */
   async function respond(
     request: ConnectionRequest,

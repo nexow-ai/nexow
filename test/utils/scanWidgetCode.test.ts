@@ -1,0 +1,251 @@
+// @vitest-environment node
+//
+// Pure-logic tests for app/connections/scanWidgetCode.ts: the static heuristics
+// that flag generated widget code doomed to fail under the sandbox CSP (direct
+// network calls, a raw external image src) or that touch a cross-player /
+// consent-gated surface — ctx.usage.record, the public-widget ctx.room board,
+// and ctx.wallet proposals — which drive the header disclosure badge. No Nuxt
+// environment needed — the `~` alias still resolves (see vitest.config.ts).
+
+import { describe, it, expect } from 'vitest'
+import {
+  detectDirectNetworkCalls,
+  detectHardcodedMapAssetUrl,
+  detectRawExternalImageSrc,
+  detectRawExternalVideoSrc,
+  detectVectorMapLibraryUsage,
+  detectsRoomUsage,
+  detectsUsageRecording,
+  detectsWalletUsage,
+  scanWidgetCode
+} from '~/connections/scanWidgetCode'
+
+describe('detectDirectNetworkCalls', () => {
+  it('flags fetch/XHR/WebSocket/EventSource/sendBeacon', () => {
+    expect(detectDirectNetworkCalls("fetch('https://api.example.com')")).toEqual(['fetch()'])
+    expect(detectDirectNetworkCalls('new WebSocket(url)')).toEqual(['WebSocket()'])
+    expect(detectDirectNetworkCalls('navigator.sendBeacon(url, data)')).toEqual(['navigator.sendBeacon()'])
+  })
+
+  it('ignores a CDN import() and clean code', () => {
+    expect(detectDirectNetworkCalls("await import('https://esm.sh/lightweight-charts@4')")).toEqual([])
+    expect(detectDirectNetworkCalls('ctx.data.history({ provider: "binance" })')).toEqual([])
+    expect(detectDirectNetworkCalls('')).toEqual([])
+  })
+})
+
+describe('scanWidgetCode', () => {
+  it('collects explicit provider literals', () => {
+    const out = scanWidgetCode("ctx.data.history({ provider: 'binance' }); ctx.data.query({ provider: 'clickhouse' })")
+    expect(out.venueIds).toEqual(['binance', 'clickhouse'])
+    expect(out.custom).toBeNull()
+  })
+
+  it('flags a custom fetch and names its non-CDN host once', () => {
+    const out = scanWidgetCode("fetch('https://api.example.com/x'); fetch('https://api.example.com/y')")
+    expect(out.custom).toEqual({ hosts: ['api.example.com'] })
+  })
+
+  it('does not attribute a module CDN host as a custom data source', () => {
+    const out = scanWidgetCode("fetch('https://esm.sh/pkg'); fetch('https://api.example.com')")
+    expect(out.custom?.hosts).toEqual(['api.example.com'])
+  })
+})
+
+describe('detectRawExternalImageSrc', () => {
+  it('flags a literal external URL in a src attribute', () => {
+    expect(detectRawExternalImageSrc('el.innerHTML = \'<img src="https://photos.example.com/cat.jpg">\'')).toBe(true)
+  })
+
+  it('flags a literal external URL assigned to .src', () => {
+    expect(detectRawExternalImageSrc("img.src = 'https://photos.example.com/cat.jpg'")).toBe(true)
+  })
+
+  it('does not flag ctx.image(url) usage', () => {
+    expect(detectRawExternalImageSrc('img.src = ctx.image(url)')).toBe(false)
+    expect(detectRawExternalImageSrc('el.innerHTML = `<img src="${ctx.image(url)}">`')).toBe(false)
+  })
+
+  it('does not flag data:/blob: URLs', () => {
+    expect(detectRawExternalImageSrc('img.src = "data:image/png;base64,AAAA"')).toBe(false)
+    expect(detectRawExternalImageSrc('img.src = blobUrl')).toBe(false)
+  })
+
+  it('does not flag a host already allowed in img-src', () => {
+    expect(detectRawExternalImageSrc('img.src = "https://fonts.gstatic.com/x.woff2"')).toBe(false)
+  })
+
+  it('is false for empty code', () => {
+    expect(detectRawExternalImageSrc('')).toBe(false)
+  })
+})
+
+describe('detectRawExternalVideoSrc', () => {
+  it('flags a literal external URL in a <video>/<source> src attribute', () => {
+    expect(detectRawExternalVideoSrc('el.innerHTML = \'<video src="https://cdn.example.com/clip.mp4">\'')).toBe(true)
+    expect(detectRawExternalVideoSrc('el.innerHTML = \'<source src="https://cdn.example.com/clip.webm">\'')).toBe(true)
+  })
+
+  it('flags a literal external URL assigned to a video/player-named .src', () => {
+    expect(detectRawExternalVideoSrc("videoEl.src = 'https://cdn.example.com/clip.mp4'")).toBe(true)
+    expect(detectRawExternalVideoSrc("player.src = 'https://cdn.example.com/clip.mp4'")).toBe(true)
+  })
+
+  it('does not flag ctx.video(url) usage', () => {
+    expect(detectRawExternalVideoSrc('videoEl.src = ctx.video(url)')).toBe(false)
+    expect(detectRawExternalVideoSrc('el.innerHTML = `<video src="${ctx.video(url)}">`')).toBe(false)
+  })
+
+  it('does not flag an unrelated .src assignment (e.g. an <img>)', () => {
+    expect(detectRawExternalVideoSrc("img.src = 'https://photos.example.com/cat.jpg'")).toBe(false)
+  })
+
+  it('does not flag data:/blob: URLs or a host already allowed in media-src', () => {
+    expect(detectRawExternalVideoSrc('videoEl.src = "data:video/mp4;base64,AAAA"')).toBe(false)
+    expect(detectRawExternalVideoSrc('el.innerHTML = \'<video src="https://esm.sh/x.mp4">\'')).toBe(false)
+  })
+
+  it('is false for empty code', () => {
+    expect(detectRawExternalVideoSrc('')).toBe(false)
+  })
+})
+
+describe('detectHardcodedMapAssetUrl', () => {
+  it('flags a hard-coded tile host handed to L.tileLayer', () => {
+    expect(detectHardcodedMapAssetUrl("L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map)")).toBe(true)
+    expect(detectHardcodedMapAssetUrl('const t = L.tileLayer("https://api.mapbox.com/styles/v1/{z}/{x}/{y}", opts)')).toBe(true)
+  })
+
+  it('flags a GeoJSON URL string handed to registerMap instead of a parsed object', () => {
+    expect(detectHardcodedMapAssetUrl("echarts.registerMap('world', 'https://cdn.example.com/world.geo.json')")).toBe(true)
+  })
+
+  it('does not flag the blessed ctx.map.tileUrl() pattern', () => {
+    expect(detectHardcodedMapAssetUrl('L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution }).addTo(map)')).toBe(false)
+  })
+
+  it('does not flag registerMap with an already-parsed GeoJSON object', () => {
+    expect(detectHardcodedMapAssetUrl("echarts.registerMap('world', geoJson)")).toBe(false)
+  })
+
+  it('is false for empty or unrelated code', () => {
+    expect(detectHardcodedMapAssetUrl('')).toBe(false)
+    expect(detectHardcodedMapAssetUrl('ctx.data.history({ provider: "binance" })')).toBe(false)
+  })
+
+  it('does not false-positive on a comment echoing the forbidden pattern next to CORRECT code', () => {
+    // The system prompt tells the model, almost verbatim, "NEVER write
+    // L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png')" — a model
+    // that explains itself commonly echoes that exact string back as a
+    // "don't do X" comment right next to the correct call. That comment alone
+    // must never trip the detector on code that never actually made the call.
+    const code = [
+      "// Don't hard-code a tile host like L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png') — use ctx.map instead.",
+      'const tiles = L.tileLayer(ctx.map.tileUrl(), { attribution: ctx.map.attribution }).addTo(map);'
+    ].join('\n')
+    expect(detectHardcodedMapAssetUrl(code)).toBe(false)
+  })
+
+  it('does not false-positive on a block comment with the same warning', () => {
+    const code = [
+      '/* Avoid: echarts.registerMap("world", "https://cdn.example.com/world.geo.json") */',
+      'echarts.registerMap("world", geoJson);'
+    ].join('\n')
+    expect(detectHardcodedMapAssetUrl(code)).toBe(false)
+  })
+
+  it('still flags the real call when it sits right after an unrelated comment', () => {
+    const code = [
+      '// fetch the world outline once and cache it',
+      "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);"
+    ].join('\n')
+    expect(detectHardcodedMapAssetUrl(code)).toBe(true)
+  })
+
+  it('does not corrupt a URL string containing a double-slash while stripping comments', () => {
+    // A naive `//`-based comment stripper would treat the `//` inside the URL
+    // string itself as a comment start and eat the rest of the (offending) line.
+    expect(detectHardcodedMapAssetUrl("L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map)")).toBe(true)
+  })
+})
+
+describe('detectVectorMapLibraryUsage', () => {
+  it('flags a Mapbox GL / MapLibre GL map, whatever URL it is given', () => {
+    expect(detectVectorMapLibraryUsage("new mapboxgl.Map({ container: el, style: ctx.map.tileUrl() })")).toBe(true)
+    expect(detectVectorMapLibraryUsage("new maplibregl.Map({ container: el })")).toBe(true)
+  })
+
+  it('does not flag Leaflet or unrelated code', () => {
+    expect(detectVectorMapLibraryUsage('L.map(mapDiv).setView([lat, lng], zoom)')).toBe(false)
+    expect(detectVectorMapLibraryUsage('')).toBe(false)
+  })
+
+  it('does not false-positive on a comment warning against mapboxgl.Map next to correct Leaflet code', () => {
+    const code = [
+      '// Do NOT use new mapboxgl.Map(...) here — vector tiles are blocked by the sandbox CSP.',
+      'const map = L.map(mapDiv).setView([lat, lng], zoom);'
+    ].join('\n')
+    expect(detectVectorMapLibraryUsage(code)).toBe(false)
+  })
+})
+
+describe('detectsUsageRecording', () => {
+  it('flags a ctx.usage.record( call, with or without spacing', () => {
+    expect(detectsUsageRecording('await ctx.usage.record({ score })')).toBe(true)
+    expect(detectsUsageRecording('ctx.usage . record( data )')).toBe(true)
+  })
+
+  it('does not flag ctx.usage.list or unrelated code', () => {
+    expect(detectsUsageRecording('await ctx.usage.list({ limit: 10 })')).toBe(false)
+    expect(detectsUsageRecording('ctx.store.put("x", 1)')).toBe(false)
+    expect(detectsUsageRecording('')).toBe(false)
+  })
+})
+
+describe('detectsRoomUsage', () => {
+  it('flags any ctx.room member access, with or without spacing', () => {
+    expect(detectsRoomUsage("await ctx.room.put('score', 42)")).toBe(true)
+    expect(detectsRoomUsage('const rows = await ctx .room .list({ limit: 20 })')).toBe(true)
+  })
+
+  it('does not flag empty code or widgets that stay on private surfaces', () => {
+    expect(detectsRoomUsage('')).toBe(false)
+    expect(detectsRoomUsage('await ctx.store.put("x", 1); await ctx.usage.record({ score: 1 })')).toBe(false)
+  })
+
+  it('does not flag the word "room" without a ctx. prefix', () => {
+    expect(detectsRoomUsage('const room = {}; room.put = () => {}')).toBe(false)
+    expect(detectsRoomUsage('el.textContent = "join the room.lobby channel"')).toBe(false)
+  })
+
+  it('flags a ctx.room call inside a comment — detection is lexical by design', () => {
+    // Accepted tradeoff, same as detectsUsageRecording: the scan is a display
+    // heuristic feeding a disclosure badge, so over-disclosing on commented-out
+    // code is preferable to parsing JS to under-disclose.
+    expect(detectsRoomUsage('// ctx.room.put("score", 42) — re-enable later')).toBe(true)
+  })
+})
+
+describe('detectsWalletUsage', () => {
+  it('flags any ctx.wallet member access, with or without spacing', () => {
+    expect(detectsWalletUsage('const addr = await ctx.wallet.address()')).toBe(true)
+    expect(detectsWalletUsage("await ctx.wallet.proposeTransfer({ to, amountUsdc: 1.5, memo: 'tip' })")).toBe(true)
+    expect(detectsWalletUsage('await ctx . wallet . proposeTransfer(p)')).toBe(true)
+  })
+
+  it('does not flag empty code or widgets that stay on private surfaces', () => {
+    expect(detectsWalletUsage('')).toBe(false)
+    expect(detectsWalletUsage('await ctx.store.put("x", 1); await ctx.usage.record({ score: 1 })')).toBe(false)
+  })
+
+  it('does not flag the word "wallet" without a ctx. prefix', () => {
+    expect(detectsWalletUsage('const short = myWallet.address.slice(0, 4)')).toBe(false)
+    expect(detectsWalletUsage('el.textContent = "connect your wallet to continue"')).toBe(false)
+  })
+
+  it('flags a ctx.wallet call inside a comment — detection is lexical by design', () => {
+    // Same accepted tradeoff as detectsRoomUsage/detectsUsageRecording: the badge
+    // may over-disclose on dead code, never under-disclose on live code.
+    expect(detectsWalletUsage('/* ctx.wallet.proposeTransfer(p) */')).toBe(true)
+  })
+})

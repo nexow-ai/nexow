@@ -24,12 +24,19 @@ const posts = await ctx.data.feed({ provider: 'discord', channel: '1234567890123
 ```
 
 - A `channel` (or the connection's default) is **required** — Discord has no keyword
-  search over channel history, so `query` is ignored.
-- Each `SocialPost`: `author` = display name, `handle` = username, `metrics.likes` = the
-  sum of reaction counts, `media` = attachment URLs.
+  search over channel history, so `query` is ignored. With no channel at all the call
+  throws *"Pass a channel id to read from Discord"*.
+- Each `SocialPost`: `id` = message id, `author` = `global_name` (display name) falling back
+  to username, `handle` = username, `channel` = the numeric **channel id** (not a name —
+  the message payload carries no channel name), `text` = `content`, `createdAt` = unix
+  seconds, `metrics.likes` = the sum of all reaction counts, `media` = attachment URLs.
+- **`url` is never set.** A Discord message link needs the guild id, which the messages
+  payload does not carry — build your own link if you know the guild
+  (`https://discord.com/channels/<guildId>/<channelId>/<messageId>`).
 
 ## Limits
 
-- The messages endpoint caps a page at 100; the adapter clamps your `limit` to that.
+- `limit` defaults to **25**; the messages endpoint caps a page at 100, so the adapter
+  clamps your `limit` to that.
 - An empty feed usually means missing permissions in that channel (or the Message
   Content intent is off) — Discord returns messages with empty `content` without it.

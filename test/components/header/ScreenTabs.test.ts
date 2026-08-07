@@ -1,12 +1,28 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { nextTick } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+
+const { shareLiveScreen } = vi.hoisted(() => ({ shareLiveScreen: vi.fn() }))
+mockNuxtImport('useShareHost', () => () => ({
+  shareLiveScreen,
+  shareLiveWorkspace: vi.fn(),
+  shareCanvasWidget: vi.fn(),
+  share: vi.fn(),
+  close: vi.fn(),
+  open: { value: false },
+  request: { value: null },
+  originIsMine: () => false
+}))
 
 // ScreenTabs reads the shared useDashboards store. With a fresh in-memory
 // IndexedDB and no localStorage, the store boots to Screen 1–3 in Workspace 1.
 describe('ScreenTabs', () => {
+  beforeEach(() => {
+    shareLiveScreen.mockReset()
+  })
+
   it('renders a tab per dashboard and shows its name', async () => {
     const wrapper = await mountSuspended(ScreenTabs)
     // Each tab shows its screen name; the default store has three screens.
@@ -104,5 +120,69 @@ describe('ScreenTabs', () => {
 
     // With widgets present, the destructive ConfirmModal opens.
     expect(document.body.textContent).toContain('Close screen?')
+  })
+
+  // "Publish" on a screen tab must open THE marketplace/community dialog
+  // (ShareAssetModal via the host) — same path widgets and workspaces use.
+  // The old "Share publicly…" create door is gone so screens don't open a
+  // different modal under a publish-shaped label.
+  it('publishes a screen through the marketplace host, not the public-profile modal', async () => {
+    const { dashboards, addWidget } = useDashboards()
+    const target = dashboards.value[0]!
+    addWidget(target.id)
+
+    const wrapper = await mountSuspended(ScreenTabs)
+    const tabs = wrapper.findAll('div[draggable="true"]')
+    await tabs[0]!.trigger('contextmenu')
+
+    const labels = Array.from(document.body.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '')
+    expect(labels).toContain('Publish')
+    expect(labels.some((l) => l.includes('Share publicly'))).toBe(false)
+
+    const publishBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === 'Publish'
+    )
+    expect(publishBtn).toBeTruthy()
+    publishBtn!.click()
+    await nextTick()
+
+    expect(shareLiveScreen).toHaveBeenCalledWith(expect.objectContaining({ id: target.id }))
+    // Choosing Publish must not open the public-profile modal.
+    expect(document.body.textContent).not.toContain('Publish this screen')
+  })
+
+  // Three kinds of "sharing" now live on one menu, and the whole reason the
+  // live-collaboration feature is called "Collaborate" rather than "Share" is
+  // that these labels have to be tellable apart at a glance.
+  it('offers live collaboration under a label that cannot be confused with publishing', async () => {
+    const { dashboards, addWidget } = useDashboards()
+    addWidget(dashboards.value[0]!.id)
+
+    const wrapper = await mountSuspended(ScreenTabs)
+    const tabs = wrapper.findAll('div[draggable="true"]')
+    await tabs[0]!.trigger('contextmenu')
+
+    const labels = Array.from(document.body.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '')
+    expect(labels).toContain('Collaborate live…')
+    expect(labels).toContain('Publish')
+  })
+
+  it('opens the collaborate dialog for a free account instead of disabling the item', async () => {
+    // A disabled menu item answers nothing. The dialog it opens shows the
+    // feature and routes to the plans, so the click always goes somewhere.
+    const wrapper = await mountSuspended(ScreenTabs)
+    const tabs = wrapper.findAll('div[draggable="true"]')
+    await tabs[0]!.trigger('contextmenu')
+
+    const collabBtn = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Collaborate live…'
+    )
+    expect(collabBtn).toBeTruthy()
+    expect(collabBtn!.hasAttribute('disabled')).toBe(false)
+    collabBtn!.click()
+    await nextTick()
+    await nextTick()
+
+    expect(document.body.textContent).toContain('Collaborate on')
   })
 })

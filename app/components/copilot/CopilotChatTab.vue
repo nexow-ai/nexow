@@ -4,15 +4,17 @@
 // futuristic/vintage terminal skin. User turns are bubbles; assistant turns are the
 // event timeline (CopilotEventItem). The CRT skin (scanlines/phosphor/type-in) is
 // toggled from the panel header; a calm theme-following look is the alternative.
-import type { CopilotPart } from '~/copilot/copilotTypes'
-import { mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
+import type { CopilotMessage, CopilotPart } from '~/copilot/copilotTypes'
+import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
 import { COPILOT_MODELS, copilotContextLimit, copilotReasoningLevelLetter } from '~/copilot/copilotContract'
 import { formatDuration, formatTokens, totalTokens } from '~/codegen/usage'
 import { COPILOT_CHAT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { takePendingSkillPrompt } from '~/composables/copilot/useCopilotSkills'
+import { notify } from '~/utils/notify'
 
 const copilot = useCopilot()
-const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, sessionUsage } = copilot
+const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, sessionUsage, activeId } = copilot
 const { toggle, setReasoning, toggleControlsOpen } = useCopilotPrefs()
 const { kbdsFor } = useShortcutConfig()
 const { copilotCrt } = useCopilotPanel()
@@ -192,6 +194,87 @@ const turnMetaById = computed(() => {
   return out
 })
 
+// "Report a problem" / "Went well" — the same feedback row widget chat puts under
+// every settled assistant turn. Session-only liked state (a reload shows the
+// button unchecked again); the server unique constraint keeps a repeat click
+// from writing a duplicate.
+const reportModalOpen = ref(false)
+const reportTarget = ref<CopilotMessage | null>(null)
+const likedMessageIds = ref<Set<string>>(new Set())
+const likingMessageIds = ref<Set<string>>(new Set())
+
+function userTextBefore(assistantId: string): string {
+  const list = messages.value
+  const idx = list.findIndex((m) => m.id === assistantId)
+  if (idx < 0) return ''
+  for (let i = idx - 1; i >= 0; i--) {
+    const m = list[i]
+    if (m?.role === 'user') {
+      return (m.parts ?? [])
+        .filter((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')
+        .map((p) => p.text)
+        .join('\n')
+        .trim()
+    }
+  }
+  return ''
+}
+
+function thinkingText(m: CopilotMessage): string {
+  return (m.events ?? [])
+    .filter((e): e is Extract<NonNullable<CopilotMessage['events']>[number], { type: 'thinking' }> => e.type === 'thinking')
+    .map((e) => e.text)
+    .join('\n')
+    .trim()
+}
+
+/** Compact timeline for the report's debug blob — titles + status, not full tool I/O. */
+function eventsSummary(m: CopilotMessage): string {
+  const lines: string[] = []
+  for (const e of m.events ?? []) {
+    if (e.type === 'tool') lines.push(`[tool ${e.status}] ${e.title}`)
+    else if (e.type === 'search') lines.push(`[search ${e.status}] ${e.query ?? ''}`.trim())
+    else if (e.type === 'refusal') lines.push('[refusal]')
+    else if (e.type === 'error') lines.push(`[error] ${e.message}`)
+    else if (e.type === 'interrupted') lines.push('[interrupted]')
+    else if (e.type === 'auth_gate') lines.push('[auth_gate]')
+  }
+  return lines.join('\n')
+}
+
+const reportPrompt = computed(() => (reportTarget.value ? userTextBefore(reportTarget.value.id) : ''))
+const reportResponse = computed(() => (reportTarget.value ? assistantText(reportTarget.value) : ''))
+const reportThinking = computed(() => (reportTarget.value ? thinkingText(reportTarget.value) : ''))
+const reportEvents = computed(() => (reportTarget.value ? eventsSummary(reportTarget.value) : ''))
+
+function openReportModal(m: CopilotMessage) {
+  reportTarget.value = m
+  reportModalOpen.value = true
+}
+
+async function likeTurn(m: CopilotMessage) {
+  const conversationId = activeId.value
+  if (!conversationId || likedMessageIds.value.has(m.id) || likingMessageIds.value.has(m.id)) return
+  likingMessageIds.value = new Set(likingMessageIds.value).add(m.id)
+  try {
+    await $fetch('/api/copilot/like', {
+      method: 'POST',
+      body: { conversationId, messageId: m.id }
+    })
+    likedMessageIds.value = new Set(likedMessageIds.value).add(m.id)
+  } catch (err) {
+    notify({
+      level: 'error',
+      title: t('copilot.like.failed'),
+      description: err instanceof Error ? err.message : String(err)
+    })
+  } finally {
+    const next = new Set(likingMessageIds.value)
+    next.delete(m.id)
+    likingMessageIds.value = next
+  }
+}
+
 const CONTEXT_RING_R = 8
 const CONTEXT_RING_C = 2 * Math.PI * CONTEXT_RING_R
 
@@ -253,6 +336,11 @@ onMounted(() => {
   clockTimer = setInterval(() => {
     now.value = Date.now()
   }, 1000)
+  // A skill picked from the Skills tab hands its prompt here — this tab remounts
+  // fresh every time copilotTab switches back to 'chat' (keyed Transition in
+  // CopilotPanel.vue), so reading it on mount is enough; no watcher needed.
+  const prefill = takePendingSkillPrompt()
+  if (prefill) input.value = prefill
 })
 
 onBeforeUnmount(() => {
@@ -328,19 +416,55 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 <UIcon name="i-lucide-loader-2" class="size-3.5 animate-spin text-primary" />
                 <span class="font-mono">{{ $t('copilot.working') }}<span class="copilot-caret">▋</span></span>
               </div>
-              <!-- What this turn cost: wall-clock + tokens across every loop round -->
-              <p
-                v-if="turnMetaById[m.id]"
-                class="mt-1 inline-flex items-center gap-1 pl-7 font-mono text-[10px] tabular-nums text-dimmed"
+              <!-- What this turn cost, plus a way to say it went well or flag a
+                   problem. Shown once the turn has settled — never while still
+                   streaming (mirrors widget PromptChat). -->
+              <div
+                v-if="m.status !== 'running'"
+                class="mt-1 flex flex-wrap items-center gap-2 pl-7"
               >
-                <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
-                {{ turnMetaById[m.id] }}
-              </p>
+                <p
+                  v-if="turnMetaById[m.id]"
+                  class="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums text-dimmed"
+                >
+                  <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
+                  {{ turnMetaById[m.id] }}
+                </p>
+                <button
+                  type="button"
+                  class="like-turn-btn"
+                  :class="{ 'is-liked': likedMessageIds.has(m.id) }"
+                  :disabled="likedMessageIds.has(m.id) || likingMessageIds.has(m.id) || !activeId"
+                  @click="likeTurn(m)"
+                >
+                  <UIcon :name="likedMessageIds.has(m.id) ? 'i-lucide-check' : 'i-lucide-thumbs-up'" class="size-3" />
+                  {{ likedMessageIds.has(m.id) ? t('copilot.like.sentButton') : t('copilot.like.button') }}
+                </button>
+                <button
+                  type="button"
+                  class="report-turn-btn"
+                  :disabled="!activeId"
+                  @click="openReportModal(m)"
+                >
+                  <UIcon name="i-lucide-flag" class="size-3" />
+                  {{ t('copilot.report.button') }}
+                </button>
+              </div>
             </div>
           </div>
         </template>
       </div>
     </div>
+
+    <CopilotReportTurnModal
+      v-model:open="reportModalOpen"
+      :conversation-id="activeId ?? ''"
+      :message-id="reportTarget?.id ?? null"
+      :prompt="reportPrompt || null"
+      :response="reportResponse || null"
+      :thinking="reportThinking || null"
+      :events="reportEvents || null"
+    />
 
     <!-- Composer — drag the top edge to resize vertically -->
     <div class="group/composer relative shrink-0 border-t border-default px-3 pb-3 pt-3">
@@ -493,33 +617,37 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
         >
           <div v-if="copilotPrefs.controlsOpen" class="controls-panel flex flex-col gap-2 pt-1.5">
             <div class="flex flex-wrap items-center gap-1.5">
-              <button
+              <UTooltip
                 v-for="b in toolToggles"
                 :key="b.key"
-                type="button"
-                class="composer-toggle"
-                :class="{ 'composer-toggle-on': b.on }"
-                :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
-                :aria-pressed="b.on"
-                :aria-label="b.label"
-                :title="`${b.label} — ${b.hint}`"
-                @click="toggle(b.key)"
+                :text="`${b.label} — ${b.hint}`"
               >
-                <UIcon :name="b.icon" class="size-3.5" />
-                <span class="composer-toggle-label">{{ b.label }}</span>
-              </button>
-              <button
-                type="button"
-                class="composer-toggle"
-                :class="{ 'composer-toggle-on': copilotCrt }"
-                :aria-pressed="copilotCrt"
-                :aria-label="$t('copilot.crtMode')"
-                :title="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')"
-                @click="copilotCrt = !copilotCrt"
-              >
-                <UIcon name="i-lucide-scan-line" class="size-3.5" />
-                <span class="composer-toggle-label">{{ $t('copilot.crtMode') }}</span>
-              </button>
+                <button
+                  type="button"
+                  class="composer-toggle"
+                  :class="{ 'composer-toggle-on': b.on }"
+                  :disabled="b.key === 'tradingEnabled' && !copilotPrefs.connectorsEnabled"
+                  :aria-pressed="b.on"
+                  :aria-label="b.label"
+                  @click="toggle(b.key)"
+                >
+                  <UIcon :name="b.icon" class="size-3.5" />
+                  <span class="composer-toggle-label">{{ b.label }}</span>
+                </button>
+              </UTooltip>
+              <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')">
+                <button
+                  type="button"
+                  class="composer-toggle"
+                  :class="{ 'composer-toggle-on': copilotCrt }"
+                  :aria-pressed="copilotCrt"
+                  :aria-label="$t('copilot.crtMode')"
+                  @click="copilotCrt = !copilotCrt"
+                >
+                  <UIcon name="i-lucide-scan-line" class="size-3.5" />
+                  <span class="composer-toggle-label">{{ $t('copilot.crtMode') }}</span>
+                </button>
+              </UTooltip>
             </div>
 
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -790,5 +918,60 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
   padding-inline: 0.2rem;
   font-size: 8px;
   line-height: 1.15;
+}
+
+/* "Report a problem" — quiet by default; only reads as a warning affordance on
+   hover (mirrors widget PromptChat's report-build-btn). */
+.report-turn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.report-turn-btn:hover:not(:disabled) {
+  color: var(--ui-error);
+}
+
+.report-turn-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* "Went well" — the positive counterpart. */
+.like-turn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.like-turn-btn:hover:not(:disabled) {
+  color: var(--ui-primary);
+}
+
+.like-turn-btn.is-liked {
+  color: var(--ui-primary);
+}
+
+.like-turn-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.like-turn-btn.is-liked:disabled {
+  opacity: 1;
 }
 </style>

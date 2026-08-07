@@ -41,9 +41,22 @@ function conversation(id: string, title: string, texts: string[]): CopilotConver
     title,
     createdAt: 1,
     updatedAt: clock + 1,
-    messages: texts.map((text, i) => ({ id: `${id}-m${i}`, role: i % 2 ? 'assistant' : 'user', text })) as
-      CopilotConversation['messages']
+    // Real messages carry their text in `parts`; there is no `message.text`. The
+    // fixture used to invent one and cast the mismatch away, so these tests were
+    // merging a message shape the app never produces.
+    messages: texts.map((text, i) => ({
+      id: `${id}-m${i}`,
+      role: i % 2 ? 'assistant' : 'user',
+      parts: [{ type: 'text', text }]
+    })) as CopilotConversation['messages']
   }
+}
+
+/** The text a turn carries, read the way the app reads it. */
+function textOf(m: CopilotConversation['messages'][number]): string {
+  return (m.parts ?? [])
+    .map((p) => (p.type === 'text' ? p.text : ''))
+    .join('')
 }
 
 /** Appliers are fire-and-forget by design (never block a pull). */
@@ -81,14 +94,14 @@ describe('Copilot threads from another device', () => {
 
     await copilot.openConversation('c2')
     await flush()
-    const before = copilot.messages.value.map((m) => m.text)
+    const before = copilot.messages.value.map(textOf)
     expect(before).toEqual(['first'])
 
     // The phone answers in the same thread.
     applyRemoteRows([row('copilot', 'c2', conversation('c2', 'Shared thread', ['first', 'and a reply']))])
     await flush()
 
-    expect(copilot.messages.value.map((m) => m.text)).toEqual(['first', 'and a reply'])
+    expect(copilot.messages.value.map(textOf)).toEqual(['first', 'and a reply'])
   })
 
   it('a remote DELETE of the open thread leaves the transcript on screen', async () => {
@@ -107,7 +120,7 @@ describe('Copilot threads from another device', () => {
     // Dropped from History, but nothing the user is reading is destroyed — it just
     // becomes an unsaved working copy.
     expect(copilot.conversations.value.map((c) => c.id)).not.toContain('c3')
-    expect(copilot.messages.value.map((m) => m.text)).toEqual(['keep me'])
+    expect(copilot.messages.value.map(textOf)).toEqual(['keep me'])
   })
 })
 

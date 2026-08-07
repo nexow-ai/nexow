@@ -7,6 +7,8 @@ const emit = defineEmits<{ clear: [] }>()
 
 // Optional level filter — null shows everything.
 const filter = ref<'error' | 'warn' | null>(null)
+const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
 const shown = computed(() =>
   filter.value ? props.entries.filter((e) => e.level === filter.value) : props.entries
@@ -35,6 +37,22 @@ function levelClass(level: WidgetLogEntry['level']): string {
 function shortTime(ts: number): string {
   return new Date(ts).toLocaleTimeString()
 }
+
+function formatLine(e: WidgetLogEntry): string {
+  return `${shortTime(e.time)} [${e.level}] ${e.message}`
+}
+
+async function copyShown() {
+  if (!import.meta.client || !shown.value.length) return
+  try {
+    await navigator.clipboard.writeText(shown.value.map(formatLine).join('\n'))
+    copied.value = true
+    if (copiedTimer) clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => { copied.value = false }, 1600)
+  } catch {
+    /* clipboard unavailable — lines stay selectable on screen */
+  }
+}
 </script>
 
 <template>
@@ -52,16 +70,26 @@ function shortTime(ts: number): string {
         ]"
         @update:model-value="filter = $event as 'error' | 'warn' | null"
       />
-      <UButton
-        class="ml-auto"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        icon="i-lucide-trash-2"
-        :disabled="!entries.length"
-        :aria-label="$t('widget.logs.clear')"
-        @click="emit('clear')"
-      />
+      <div class="ml-auto flex items-center gap-0.5">
+        <UButton
+          size="xs"
+          :color="copied ? 'success' : 'neutral'"
+          variant="ghost"
+          :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+          :disabled="!shown.length"
+          :aria-label="$t('widget.logs.copy')"
+          @click="copyShown()"
+        />
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-trash-2"
+          :disabled="!entries.length"
+          :aria-label="$t('widget.logs.clear')"
+          @click="emit('clear')"
+        />
+      </div>
     </div>
 
     <!-- Log lines -->

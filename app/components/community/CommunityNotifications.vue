@@ -2,9 +2,9 @@
 // The notifications inbox (auth-only). Reads the shared singleton store; the panel
 // owns loading + realtime. Rows are actionable: like/comment/mention/reply open
 // the post (marking the row read on the way), follow opens the actor's profile
-// (in-panel peek on the dashboard), and a connection request opens Community →
-// You → Requests, where the note and the Accept/Decline buttons live. Each row
-// deletes on hover; the header can mark-all-read or clear the whole inbox
+// (in-panel peek on the dashboard), and a connection request opens Account →
+// Inbox → Requests, where the note and the Accept/Decline buttons live. Each
+// row deletes on hover; the header can mark-all-read or clear the whole inbox
 // (two-step confirm, no modal).
 import type { CommunityNotification } from '~/types/profileFeed'
 import { publicPostPath } from '~/utils/community/postUrl'
@@ -18,7 +18,8 @@ const { t } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
-const { openCommunityProfile, openYouSection } = useCommunity()
+const { openCommunityProfile } = useCommunity()
+const { openInboxSection } = useAccount()
 const modalPostId = ref<string | null>(null)
 
 function actorName(n: CommunityNotification): string {
@@ -30,13 +31,14 @@ function actionText(n: CommunityNotification): string {
 }
 
 function iconFor(type: CommunityNotification['type']): string {
-  if (type === 'like') return 'i-lucide-heart'
+  if (type === 'like' || type === 'comment_like') return 'i-lucide-heart'
   if (type === 'comment') return 'i-lucide-message-circle'
   if (type === 'reply') return 'i-lucide-reply'
   if (type === 'mention') return 'i-lucide-at-sign'
   if (type === 'install') return 'i-lucide-package-plus'
   if (type === 'connection_request') return 'i-lucide-user-round-plus'
   if (type === 'connection_accepted') return 'i-lucide-handshake'
+  if (type === 'collab_invite') return 'i-lucide-users'
   return 'i-lucide-user-plus'
 }
 
@@ -46,7 +48,15 @@ function iconFor(type: CommunityNotification['type']): string {
 function onRowClick(n: CommunityNotification) {
   void markOneRead(n)
   if (n.type === 'connection_request') {
-    openYouSection('requests')
+    openInboxSection('requests')
+    emit('close')
+    return
+  }
+  // A live-screen invite opens the screen itself. There is nothing to "answer" —
+  // access was granted when the invite was written; the notification is how you
+  // find it.
+  if (n.type === 'collab_invite' && n.collab_session_id) {
+    void useCollabWorkspace().open(n.collab_session_id)
     emit('close')
     return
   }

@@ -53,7 +53,7 @@ describe('POST /api/connections/twitter', () => {
     expect(url).toContain('max_results=10')
     expect(opts.method).toBe('GET')
     // The trimmed token is attached server-side as the Bearer credential.
-    expect(opts.headers.Authorization).toBe('Bearer TOKEN123')
+    expect(opts.headers!.Authorization).toBe('Bearer TOKEN123')
   })
 
   it('rejects a missing token with 400 and never calls upstream', async () => {

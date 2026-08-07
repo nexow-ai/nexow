@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The quiet, theme-aware take on the sign-in pitch — used in signed-out Account
 // tabs (narrow 320px panel). Accent-tinted icon tiles (one hue each, not gradient candy),
-// a live dot on shipped features, muted "Soon" on the roadmap. Motion is
-// restrained: a single staggered entrance + hover, nothing perpetually moving.
+// a live dot on every feature. Motion is restrained: a single staggered entrance
+// + hover, nothing perpetually moving.
 import { BENEFITS } from './benefits'
 
 withDefaults(defineProps<{ compact?: boolean, showCta?: boolean }>(), {
@@ -45,15 +45,15 @@ const { openAuth } = useAuthModal()
           <span class="text-[13px] font-semibold text-highlighted">{{ $t(`account.benefits.items.${b.key}.title`) }}</span>
           <p class="text-[11px] leading-snug text-dimmed">{{ $t(`account.benefits.items.${b.key}.desc`) }}</p>
         </div>
-        <span
-          v-if="b.status === 'live'"
-          class="status-badge status-badge--live"
-          :aria-label="$t('account.benefits.live')"
-          :title="$t('account.benefits.live')"
-        >
-          <span class="live-dot" />
-          {{ $t('account.benefits.live') }}
-        </span>
+        <UTooltip v-if="b.status === 'live'" :text="$t('account.benefits.live')">
+          <span
+            class="status-badge status-badge--live"
+            :aria-label="$t('account.benefits.live')"
+          >
+            <span class="live-dot" />
+            {{ $t('account.benefits.live') }}
+          </span>
+        </UTooltip>
         <span v-else class="status-badge status-badge--soon">
           {{ $t('account.benefits.soon') }}
         </span>

@@ -41,7 +41,7 @@ function tx(over: Record<string, unknown> = {}) {
 }
 
 let response: unknown
-const fetchMock = vi.fn(async () => ({
+const fetchMock = vi.fn(async (..._args: any[]) => ({
   ok: true,
   json: async () => ({ result: response })
 }))
@@ -96,7 +96,7 @@ describe('verifyUsdcPayment', () => {
         postTokenBalances: [{ accountIndex: 1, mint: OTHER_MINT, owner: SELLER, uiTokenAmount: { amount: '9000000000', decimals: 9 } }]
       }
     })
-    expect(await verify()).toEqual({ ok: false, reason: 'wrongMint' })
+    expect(await verify()).toMatchObject({ ok: false, reason: 'wrongMint' })
   })
 
   it('rejects USDC that reached somebody else', async () => {
@@ -110,11 +110,11 @@ describe('verifyUsdcPayment', () => {
         ]
       }
     })
-    expect(await verify()).toEqual({ ok: false, reason: 'wrongRecipient' })
+    expect(await verify()).toMatchObject({ ok: false, reason: 'wrongRecipient' })
   })
 
   it('rejects an underpayment', async () => {
-    expect(await verify(25)).toEqual({ ok: false, reason: 'underpaid' })
+    expect(await verify(25)).toMatchObject({ ok: false, reason: 'underpaid' })
   })
 
   it('reads the memo from a parsed spl-memo instruction when the logs are empty', async () => {

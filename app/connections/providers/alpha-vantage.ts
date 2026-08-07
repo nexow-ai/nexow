@@ -109,18 +109,43 @@ function avCheckError(res: Record<string, unknown>): void {
   if (errMsg) throw new Error(String(errMsg))
 }
 
+/** Whether an Alpha Vantage note is the "that's a premium feature" refusal
+ *  (rather than a rate limit). AV answers HTTP 200 with an `Information` note
+ *  in both cases, so the wording is the only signal. */
+export function avIsPremiumNote(message: string): boolean {
+  return /premium/i.test(message)
+}
+
 async function avCandles(conn: ProviderConnection, params: DataParams, limit: number): Promise<Candle[]> {
   const { fn, interval: avInterval } = avFunctionForInterval(params.interval)
-  const reqParams: Record<string, string | number> = {
-    symbol: (params.symbol || 'IBM').trim().toUpperCase(),
-    outputsize: limit > 100 ? 'full' : 'compact'
-  }
-  if (avInterval) reqParams.interval = avInterval
-  const res = (await avProxy(conn, fn, reqParams)) as Record<string, unknown>
-  avCheckError(res)
+  const symbol = (params.symbol || 'IBM').trim().toUpperCase()
   const seriesKey = avTimeSeriesKey(fn, avInterval)
-  const series = res[seriesKey] as Record<string, AvOhlcv> | undefined
-  const candles = mapAvCandles(series)
+
+  const request = async (outputsize: 'full' | 'compact'): Promise<Candle[]> => {
+    const reqParams: Record<string, string | number> = { symbol, outputsize }
+    if (avInterval) reqParams.interval = avInterval
+    const res = (await avProxy(conn, fn, reqParams)) as Record<string, unknown>
+    avCheckError(res)
+    return mapAvCandles(res[seriesKey] as Record<string, AvOhlcv> | undefined)
+  }
+
+  // `full` is a PREMIUM-only output size on Alpha Vantage. `limit` defaults to
+  // 300, so the plainest possible call — history() with no limit — asked for
+  // `full`, got AV's premium note, threw, and drew an EMPTY chart for every
+  // free-key user on their first widget. Fall back to `compact` (the most
+  // recent 100 bars) instead: fewer bars than asked for, but real ones.
+  const wantsFull = limit > 100
+  let candles: Candle[]
+  if (!wantsFull) {
+    candles = await request('compact')
+  } else {
+    try {
+      candles = await request('full')
+    } catch (err) {
+      if (!avIsPremiumNote(err instanceof Error ? err.message : String(err))) throw err
+      candles = await request('compact')
+    }
+  }
   return limit < candles.length ? candles.slice(-limit) : candles
 }
 

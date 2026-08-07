@@ -1,14 +1,14 @@
 {
   "schema": {
-    "purpose": "Venue catalog for the connections browser. Each venue lists its facets (asset_classes \u00d7 instrument_types + venue_type/region/connectivity) for filtering, plus connection metadata: status, logos, docs, trading (bool), and a declarative auth spec.",
+    "purpose": "Venue catalog for the connections browser. Each venue lists its facets (asset_classes × instrument_types + venue_type/region/connectivity) for filtering, plus connection metadata: status, logos, docs, trading (bool), and a declarative auth spec.",
     "fields": {
       "status": "'available' (a registry adapter exists and it is connectable) or 'coming_soon' (browsable only).",
       "logo": "Path under assets/connections/logos/ (flat or nested), or null (UI shows a monogram placeholder).",
       "bannerLogo": "Optional wide cover image for the venue detail header.",
-      "logoFit": "'cover' | 'contain' \u2014 how the list/avatar logo fills its tile.",
+      "logoFit": "'cover' | 'contain' — how the list/avatar logo fills its tile.",
       "docs": "Path(s) under assets/connections/docs/ to a short summary doc; the first is used as the codegen brief.",
       "links": "Optional outbound links: website (detail header), apiKey (add-connection form), officialDocs (documentation header). Each has url + label.",
-      "dbType": "'sql' | 'nosql' | 'vector' \u2014 database engine class for kind=db connectors.",
+      "dbType": "'sql' | 'nosql' | 'vector' — database engine class for kind=db connectors.",
       "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool).",
       "trading": "Whether the venue supports order execution (true) or is data-only (false).",
       "news": "Whether the venue exposes headlines, sentiment, or news-wire feeds (true)."
@@ -161,7 +161,7 @@
         "future",
         "etp"
       ],
-      "notes": "US equities, options and listed futures (plus index/ETF products). OAuth2 v3 API with a full simulated (paper) environment \u2014 charts, balances, positions and order routing.",
+      "notes": "US equities, options and listed futures (plus index/ETF products). OAuth2 v3 API with a full simulated (paper) environment — charts, balances, positions and order routing.",
       "status": "available",
       "logo": "tradestation/tradestation-icon.png",
       "bannerLogo": "tradestation/tradestation-banner.jpg",
@@ -364,7 +364,7 @@
         "spot",
         "cfd"
       ],
-      "notes": "Institutional-grade FX ECN with a transparent order book. Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account \u2014 keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
+      "notes": "Institutional-grade FX ECN with a transparent order book. Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser — but read the limits before you build on it: the public data host carries only FIVE instruments (eur-usd, usd-jpy, xau-usd, xti-usd, uk100), and all five are session-bound, so outside trading hours (weekends included) the ticker returns no content and the trade stream is silent. For a keyless feed that quotes around the clock, use LMAX Digital instead. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
       "status": "available",
       "logo": "lmax/lmax-icon.png",
       "bannerLogo": "lmax/lmax-banner.jpg",
@@ -433,7 +433,7 @@
       "instrument_types": [
         "spot"
       ],
-      "notes": "LMAX Group's institutional crypto spot exchange (BTC, ETH and more vs USD/EUR/GBP/JPY). Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser. Add an LMAX Account API key (client key id + secret) to trade and read your account \u2014 keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
+      "notes": "LMAX Group's institutional crypto spot exchange (BTC, ETH and more vs USD/EUR/GBP/JPY). Public market data (instruments, ticker, order book, live trade stream) is keyless and called straight from the browser, across ~35 crypto instruments that quote 24/7 — unlike the sister LMAX Exchange venue, whose session-bound FX feed goes quiet at weekends. Add an LMAX Account API key (client key id + secret) to trade and read your account — keyed calls go through the Nexow server, which signs the auth challenge so your secret stays off the wire (the browser-direct toggle is locked off, like Binance/Coinbase). No OHLC history over HTTP: live candles are synthesized from the trade stream, so charts build forward from connect time (true history is FIX-only).",
       "status": "available",
       "logo": "lmaxdigital/lmaxdigital-icon.jpg",
       "bannerLogo": "lmaxdigital/lmaxdigital-banner.png",
@@ -506,7 +506,7 @@
       "instrument_types": [
         "future"
       ],
-      "notes": "Low-latency futures execution and market data used by prop firms (Apex, TopstepTrader) and active futures traders. Connects over the R | Protocol API \u2014 Protocol Buffers over a secure WebSocket, routed through the Nexow server (Rithmic has no REST API). Historical candles, account, positions and trading; symbols are a futures root (ES) or dated contract (ESM5.CME). Needs a Rithmic-approved app and credentials; the test gateway carries no historical data.",
+      "notes": "Low-latency futures execution and market data used by prop firms (Apex, TopstepTrader) and active futures traders. Connects over the R | Protocol API — Protocol Buffers over a secure WebSocket, routed through the Nexow server (Rithmic has no REST API). Historical candles, account, positions and trading; symbols are a futures root (ES) or dated contract (ESM5.CME). Needs a Rithmic-approved app and credentials; the test gateway carries no historical data.",
       "status": "available",
       "logo": "rithmic/rithmic-icon.jpg",
       "bannerLogo": "rithmic/rithmic-banner.png",
@@ -593,7 +593,7 @@
       "instrument_types": [
         "spot"
       ],
-      "notes": "US-regulated spot crypto. CDP API key (key name + EC private key); live only \u2014 no sandbox.",
+      "notes": "US-regulated spot crypto. CDP API key (key name + EC private key); live only — no sandbox.",
       "status": "available",
       "logo": "coinbase/coinbase-icon.jpeg",
       "bannerLogo": "coinbase/coinbase-banner.jpg",
@@ -645,7 +645,7 @@
         "perpetual",
         "future"
       ],
-      "notes": "Spot plus Kraken Futures (perpetual + dated). Public market data (candles + live stream) is keyless on both; account and trading need an API key. Spot and Futures are separate platforms with separate keys \u2014 one connection can hold both. Futures has a demo (testnet) network; spot is live only.",
+      "notes": "Spot plus Kraken Futures (perpetual + dated). Public market data (candles + live stream) is keyless on both; account and trading need an API key. Spot and Futures are separate platforms with separate keys — one connection can hold both. Futures has a demo (testnet) network; spot is live only.",
       "status": "available",
       "logo": "kraken/kraken-icon.webp",
       "bannerLogo": "kraken/kraken-banner.png",
@@ -944,7 +944,7 @@
         "event_contract",
         "perpetual"
       ],
-      "notes": "CFTC-regulated event-contract exchange. Binary YES/NO markets priced in cents (the implied probability). Public market data \u2014 markets and candlesticks \u2014 is keyless; account and trading need an API key id plus its RSA private key. Live updates are polled off the candlesticks endpoint. Every call routes through the Nexow server (Kalshi's REST has no CORS and signs each private call with your RSA key). Has a demo (mock-funds) environment with its own account.",
+      "notes": "CFTC-regulated event-contract exchange. Binary YES/NO markets priced in cents (the implied probability). Public market data — markets and candlesticks — is keyless; account and trading need an API key id plus its RSA private key. Live updates are polled off the candlesticks endpoint. Every call routes through the Nexow server (Kalshi's REST has no CORS and signs each private call with your RSA key). Has a demo (mock-funds) environment with its own account.",
       "status": "available",
       "logo": "kalshi/kalshi-icon.png",
       "bannerLogo": "kalshi/kalshi-banner.jpg",
@@ -978,7 +978,7 @@
             "key": "secret",
             "label": "RSA private key",
             "type": "password",
-            "placeholder": "-----BEGIN RSA PRIVATE KEY----- \u2026 (PEM)"
+            "placeholder": "-----BEGIN RSA PRIVATE KEY----- … (PEM)"
           }
         ],
         "environments": [
@@ -1014,7 +1014,7 @@
       "instrument_types": [
         "event_contract"
       ],
-      "notes": "On-chain CLOB on Polygon \u2014 the largest prediction market by volume. Each market is a binary YES/NO outcome priced 0\u20131 (the implied probability). Public market data \u2014 price history and order book \u2014 is keyless and called straight from your browser (no key, no Nexow server). Add a public wallet address for a read-only portfolio view (positions, value, P&L). Order placement is not supported here: Polymarket orders are signed on-chain with your wallet's private key and need USDC/CTF allowances, so trade with Polymarket's own client. US access restricted.",
+      "notes": "On-chain CLOB on Polygon — the largest prediction market by volume. Each market is a binary YES/NO outcome priced 0–1 (the implied probability). Public market data — price history and order book — is keyless and called straight from your browser (no key, no Nexow server). Add a public wallet address for a read-only portfolio view (positions, value, P&L). Order placement is not supported here: Polymarket orders are signed on-chain with your wallet's private key and need USDC/CTF allowances, so trade with Polymarket's own client. US access restricted.",
       "status": "available",
       "logo": "polymarket/polymarket-icon.png",
       "bannerLogo": "polymarket/polymarket-banner.webp",
@@ -1042,7 +1042,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x\u2026 \u2014 public address, for read-only positions & value"
+            "placeholder": "0x… — public address, for read-only positions & value"
           }
         ]
       },
@@ -1126,7 +1126,7 @@
       "bannerLogo": "polygon/polygon-banner.jpeg",
       "logoFit": "cover",
       "docs": [
-        "polygon/POLYGON.md"
+        "massive/MASSIVE.md"
       ],
       "links": {
         "apiKey": {
@@ -1284,7 +1284,7 @@
         "future",
         "bond"
       ],
-      "notes": "Global macro and financial data API \u2014 economic indicators, government bonds, commodities, currencies, and stock market data for 196 countries.",
+      "notes": "Global macro and financial data API — economic indicators, government bonds, commodities, currencies, and stock market data for 196 countries.",
       "status": "available",
       "logo": "tradingeconomics/tradingeconomics-icon.png",
       "bannerLogo": "tradingeconomics/tradingeconomics-banner.png",
@@ -1332,7 +1332,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Relational SQL database \u2014 read your own signals, backtest results, or tables from a widget. Read-only.",
+      "notes": "Relational SQL database — read your own signals, backtest results, or tables from a widget. Read-only.",
       "status": "available",
       "logo": "postgres/postgres-icon.png",
       "bannerLogo": "postgres/postgres-banner.jpg",
@@ -1422,7 +1422,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Columnar OLAP database \u2014 store and query large tick/bar history at speed.",
+      "notes": "Columnar OLAP database — store and query large tick/bar history at speed.",
       "status": "available",
       "logo": "clickhouse/clickhouse-icon.jpeg",
       "bannerLogo": "clickhouse/clickhouse-banner.png",
@@ -1486,7 +1486,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Vector database \u2014 store embeddings + JSON payloads in your own collections and run similarity search from a widget with ctx.data.search({ collection, vector, provider: 'qdrant' }).",
+      "notes": "Vector database — store embeddings + JSON payloads in your own collections and run similarity search from a widget with ctx.data.search({ collection, vector, provider: 'qdrant' }).",
       "status": "available",
       "logo": "qdrant/qdrant-icon.png",
       "bannerLogo": "qdrant/qdrant-banner.png",
@@ -1554,7 +1554,9 @@
       "logo": "charles_schwab/charles_schwab-icon.png",
       "bannerLogo": "charles_schwab/charles_schwab-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "charles_schwab/CHARLES_SCHWAB.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://developer.schwab.com/",
@@ -1587,7 +1589,7 @@
             "key": "refreshToken",
             "label": "Refresh token",
             "type": "password",
-            "placeholder": "OAuth refresh token (valid 7 days \u2014 re-run your app's callback flow to renew)"
+            "placeholder": "OAuth refresh token (valid 7 days — re-run your app's callback flow to renew)"
           }
         ],
         "multiAccount": true
@@ -1621,7 +1623,9 @@
       "logo": "tastytrade/tastytrade-icon.png",
       "bannerLogo": "tastytrade/tastytrade-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "tastytrade/TASTYTRADE.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://developer.tastytrade.com/",
@@ -1688,7 +1692,9 @@
       "logo": "tradovate/tradovate-icon.png",
       "bannerLogo": "tradovate/tradovate-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "tradovate/TRADOVATE.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://api.tradovate.com/",
@@ -1724,13 +1730,13 @@
             "key": "cid",
             "label": "API key CID",
             "type": "text",
-            "placeholder": "Numeric CID from Tradovate \u2192 API Access"
+            "placeholder": "Numeric CID from Tradovate → API Access"
           },
           {
             "key": "sec",
             "label": "API secret",
             "type": "password",
-            "placeholder": "API secret from Tradovate \u2192 API Access"
+            "placeholder": "API secret from Tradovate → API Access"
           }
         ],
         "environments": [
@@ -1780,7 +1786,9 @@
       "logo": "saxo_bank/saxo_bank-icon.png",
       "bannerLogo": "saxo_bank/saxo_bank-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "saxo_bank/SAXO_BANK.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://www.developer.saxo/",
@@ -1843,7 +1851,9 @@
       "logo": "okx/okx-icon.png",
       "bannerLogo": "okx/okx-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "okx/OKX.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://www.okx.com/account/my-api",
@@ -1918,7 +1928,9 @@
       "logo": "bybit/bybit-icon.png",
       "bannerLogo": "bybit/bybit-banner.jpeg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "bybit/BYBIT.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://www.bybit.com/app/user/api-management",
@@ -1986,7 +1998,9 @@
       "logo": "kucoin/kucoin-icon.png",
       "bannerLogo": "kucoin/kucoin-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "kucoin/KUCOIN.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://www.kucoin.com/account/api",
@@ -2055,7 +2069,9 @@
       "logo": "finnhub/finnhub-icon.png",
       "bannerLogo": "finnhub/finnhub-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "finnhub/FINNHUB.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://finnhub.io/dashboard",
@@ -2109,7 +2125,9 @@
       "logo": "twelve_data/twelve_data-icon.png",
       "bannerLogo": "twelve_data/twelve_data-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "twelve_data/TWELVE_DATA.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://twelvedata.com/account/api-keys",
@@ -2168,7 +2186,9 @@
       "logo": "eodhd/eodhd-icon.png",
       "bannerLogo": "eodhd/eodhd-banner.jpeg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "eodhd/EODHD.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://eodhd.com/cp/settings",
@@ -2215,7 +2235,9 @@
       "logo": "snowflake/snowflake-icon.png",
       "bannerLogo": "snowflake/snowflake-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "snowflake/SNOWFLAKE.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.snowflake.com/en/developer-guide/drivers",
@@ -2284,7 +2306,9 @@
       "logo": "bigquery/bigquery-icon.png",
       "bannerLogo": "bigquery/bigquery-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "bigquery/BIGQUERY.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://cloud.google.com/bigquery/docs",
@@ -2339,7 +2363,9 @@
       "logo": "weaviate/weaviate-icon.jpeg",
       "bannerLogo": "weaviate/weaviate-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "weaviate/WEAVIATE.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://console.weaviate.cloud/",
@@ -2392,7 +2418,9 @@
       "logo": "pinecone/pinecone-icon.png",
       "bannerLogo": "pinecone/pinecone-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "pinecone/PINECONE.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://app.pinecone.io/",
@@ -2505,7 +2533,9 @@
       "logo": "milvus/milvus-icon.png",
       "bannerLogo": "milvus/milvus-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "milvus/MILVUS.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://milvus.io/docs",
@@ -2563,7 +2593,9 @@
       "logo": "mongodb/mongodb-icon.svg",
       "bannerLogo": "mongodb/mongodb-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "mongodb/MONGODB.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://www.mongodb.com/docs/",
@@ -2612,7 +2644,9 @@
       "logo": "mysql/mysql-icon.svg",
       "bannerLogo": "mysql/mysql-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "mysql/MYSQL.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://dev.mysql.com/doc/",
@@ -2693,7 +2727,9 @@
       "logo": "databento/databento-icon.png",
       "bannerLogo": "databento/databento-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "databento/DATABENTO.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://databento.com/portal/keys",
@@ -2741,7 +2777,9 @@
       "logo": "predictit/predictit-icon.png",
       "bannerLogo": "predictit/predictit-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "predictit/PREDICTIT.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://www.predictit.org/api/marketdata/all/",
@@ -2777,12 +2815,14 @@
         "perpetual",
         "option"
       ],
-      "notes": "Unified crypto exchange API layer. In Nexow v1 it serves keyless PUBLIC market data (candles) browser-side for CORS-open exchanges \u2014 trading and keyed calls belong to each exchange\u2019s dedicated connector.",
+      "notes": "Unified crypto exchange API layer. In Nexow v1 it serves keyless PUBLIC market data (candles) browser-side for CORS-open exchanges — trading and keyed calls belong to each exchange’s dedicated connector.",
       "status": "available",
       "logo": "ccxt/ccxt-icon.svg",
       "bannerLogo": "ccxt/ccxt-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "ccxt/CCXT.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.ccxt.com/",
@@ -2829,7 +2869,9 @@
       "logo": "dome/dome-icon.svg",
       "bannerLogo": "dome/dome-banner.jpeg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "dome/DOME.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://docs.domeapi.io/",
@@ -2882,7 +2924,9 @@
       "logo": "robinhood/robinhood-icon.svg",
       "bannerLogo": "robinhood/robinhood-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "robinhood/ROBINHOOD.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://robinhood.com/",
@@ -2981,7 +3025,9 @@
       "logo": "jupiter/jupiter-icon.png",
       "bannerLogo": "jupiter/jupiter-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "jupiter/JUPITER.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://dev.jup.ag/",
@@ -3029,7 +3075,9 @@
       "logo": "hyperliquid/hyperliquid-icon.webp",
       "bannerLogo": "hyperliquid/hyperliquid-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "hyperliquid/HYPERLIQUID.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api",
@@ -3076,7 +3124,9 @@
       "logo": "pancakeswap/pancakeswap-icon.png",
       "bannerLogo": "pancakeswap/pancakeswap-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "pancakeswap/PANCAKESWAP.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://developer.pancakeswap.finance/",
@@ -3114,7 +3164,9 @@
       "logo": "curve_finance/curve_finance-icon.png",
       "bannerLogo": "curve_finance/curve_finance-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "curve_finance/CURVE_FINANCE.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.curve.finance/",
@@ -3357,7 +3409,9 @@
       "logo": "browserbase/browserbase-icon.svg",
       "bannerLogo": "browserbase/browserbase-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "browserbase/BROWSERBASE.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://www.browserbase.com/dashboard",
@@ -3391,6 +3445,81 @@
       }
     },
     {
+      "id": "custom_api",
+      "name": "Custom API",
+      "kind": "service",
+      "venue_type": "custom_api_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Bring your own REST API. Point a widget at any base URL — with an optional header, bearer, or query-parameter API key — and read it with ctx.data.customApi({ path, params }). GET-only; the request never leaves the base URL you configure here.",
+      "status": "available",
+      "logo": null,
+      "docs": [
+        "custom_api/CUSTOM_API.md"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://api.example.com"
+          },
+          {
+            "key": "authType",
+            "label": "Authentication",
+            "type": "select",
+            "value": "none",
+            "options": [
+              {
+                "label": "None",
+                "value": "none"
+              },
+              {
+                "label": "Header",
+                "value": "header"
+              },
+              {
+                "label": "Bearer token",
+                "value": "bearer"
+              },
+              {
+                "label": "Query parameter",
+                "value": "query"
+              }
+            ]
+          },
+          {
+            "key": "authHeaderName",
+            "label": "Header name",
+            "type": "text",
+            "placeholder": "X-API-Key",
+            "optional": true
+          },
+          {
+            "key": "authQueryParam",
+            "label": "Query parameter name",
+            "type": "text",
+            "placeholder": "api_key",
+            "optional": true
+          },
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Optional — leave blank if the API needs no key",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
       "id": "browser_use",
       "name": "Browser Use",
       "kind": "service",
@@ -3408,7 +3537,9 @@
       "logo": "browser_use/browser_use-icon.png",
       "bannerLogo": "browser_use/browser_use-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "browser_use/BROWSER_USE.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.browser-use.com/",
@@ -3448,7 +3579,9 @@
       "logo": "steel/steel-icon.png",
       "bannerLogo": "steel/steel-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "steel/STEEL.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.steel.dev/",
@@ -3488,7 +3621,9 @@
       "logo": "browserless/browserless-icon.png",
       "bannerLogo": "browserless/browserless-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "browserless/BROWSERLESS.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.browserless.io/",
@@ -3523,12 +3658,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Cloud browser infrastructure for AI agents \u2014 persistent sessions, stealth, and automation APIs. Coming soon as a remote-browser provider.",
+      "notes": "Cloud browser infrastructure for AI agents — persistent sessions, stealth, and automation APIs. Coming soon as a remote-browser provider.",
       "status": "available",
       "logo": "anchor_browser/anchor_browser-icon.png",
       "bannerLogo": "anchor_browser/anchor_browser-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "anchor_browser/ANCHOR_BROWSER.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.anchorbrowser.io/",
@@ -3568,7 +3705,9 @@
       "logo": "firecrawl/firecrawl-icon.png",
       "bannerLogo": "firecrawl/firecrawl-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "firecrawl/FIRECRAWL.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://www.firecrawl.dev/app",
@@ -3607,12 +3746,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Actor platform for web scraping and automation \u2014 run store actors or your own crawlers via API. Coming soon for scheduled scrapes and agent tool calls.",
+      "notes": "Actor platform for web scraping and automation — run store actors or your own crawlers via API. Coming soon for scheduled scrapes and agent tool calls.",
       "status": "available",
       "logo": "apify/apify-icon.svg",
       "bannerLogo": "apify/apify-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "apify/APIFY.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://console.apify.com/account/integrations",
@@ -3656,7 +3797,9 @@
       "logo": "bright_data/bright_data-icon.png",
       "bannerLogo": "bright_data/bright_data-banner.jpg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "bright_data/BRIGHT_DATA.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.brightdata.com/",
@@ -3691,12 +3834,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "AI-native web search API built for agents \u2014 ranked results, snippets, and research answers. Coming soon for grounded research in widgets and copilots.",
+      "notes": "AI-native web search API built for agents — ranked results, snippets, and research answers. Coming soon for grounded research in widgets and copilots.",
       "status": "available",
       "logo": "tavily/tavily-icon.png",
       "bannerLogo": "tavily/tavily-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "tavily/TAVILY.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://app.tavily.com/home",
@@ -3792,7 +3937,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read a subreddit's hot posts or search site-wide via the Reddit listing API. Needs a free app Client ID + Secret from reddit.com/prefs/apps \u2014 Reddit no longer serves its public JSON listings to unauthenticated clients. Read from a widget with ctx.data.feed({ provider: 'reddit', channel: 'r/wallstreetbets' }) or ({ query: '...' }).",
+      "notes": "Read a subreddit's hot posts or search site-wide via the Reddit listing API. Needs a free app Client ID + Secret from reddit.com/prefs/apps — Reddit no longer serves its public JSON listings to unauthenticated clients. Read from a widget with ctx.data.feed({ provider: 'reddit', channel: 'r/wallstreetbets' }) or ({ query: '...' }).",
       "status": "available",
       "logo": "reddit/reddit-icon.svg",
       "logoFit": "cover",
@@ -3851,7 +3996,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read the front page, search stories, or follow a user's submissions via the Algolia HN Search API. Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'hackernews' }) or ({ query: '...' }).",
+      "notes": "Read the front page, search stories, or follow a user's submissions via the Algolia HN Search API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'hackernews' }) or ({ query: '...' }).",
       "status": "available",
       "logo": "hackernews/hackernews-icon.svg",
       "logoFit": "cover",
@@ -3888,7 +4033,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read the Discover feed or an account's posts via the public Bluesky AppView API. Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'bluesky' }) or ({ channel: 'handle.bsky.social' }). Keyword search needs an authenticated session, so it is not offered.",
+      "notes": "Read the Discover feed or an account's posts via the public Bluesky AppView API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'bluesky' }) or ({ channel: 'handle.bsky.social' }). Keyword search needs an authenticated session, so it is not offered.",
       "status": "available",
       "logo": "bluesky/bluesky-icon.svg",
       "logoFit": "cover",
@@ -3934,7 +4079,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read an instance's trending statuses, a hashtag, or one account's posts via the public Mastodon REST API (default instance mastodon.social). Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'mastodon', query: '#fintech' }) or ({ channel: '@user' }).",
+      "notes": "Read an instance's trending statuses, a hashtag, or one account's posts via the public Mastodon REST API (default instance mastodon.social). Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'mastodon', query: '#fintech' }) or ({ channel: '@user' }).",
       "status": "available",
       "logo": "mastodon/mastodon-icon.svg",
       "logoFit": "cover",
@@ -3980,7 +4125,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read an instance's hot posts, one community, or a keyword search via the public Lemmy API (default instance lemmy.world). Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'lemmy', channel: 'technology' }) or ({ query: '...' }).",
+      "notes": "Read an instance's hot posts, one community, or a keyword search via the public Lemmy API (default instance lemmy.world). Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'lemmy', channel: 'technology' }) or ({ query: '...' }).",
       "status": "available",
       "logo": "lemmy/lemmy-icon.svg",
       "logoFit": "cover",
@@ -4030,7 +4175,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Read the latest developer articles, one tag, or one author via the public Forem API. Keyless \u2014 no signup. Read from a widget with ctx.data.feed({ provider: 'devto', query: 'rust' }) or ({ channel: 'username' }). `query` is matched as a TAG \u2014 the public API has no full-text search.",
+      "notes": "Read the latest developer articles, one tag, or one author via the public Forem API. Keyless — no signup. Read from a widget with ctx.data.feed({ provider: 'devto', query: 'rust' }) or ({ channel: 'username' }). `query` is matched as a TAG — the public API has no full-text search.",
       "status": "available",
       "logo": "devto/devto-icon.svg",
       "logoFit": "cover",
@@ -4085,7 +4230,7 @@
         "extension",
         "mobile"
       ],
-      "notes": "Connect the MetaMask extension (or the MetaMask app\u2019s browser on mobile) \u2014 the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon, Gnosis, zkSync Era). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the MetaMask extension (or the MetaMask app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (Ethereum, Base, Arbitrum, OP Mainnet, Polygon, Gnosis, zkSync Era). Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "metamask/metamask-icon.svg",
       "bannerLogo": "metamask/metamask-banner.jpg",
@@ -4109,7 +4254,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x\u2026 \u2014 public address, tracked watch-only"
+            "placeholder": "0x… — public address, tracked watch-only"
           },
           {
             "key": "chain",
@@ -4174,7 +4319,7 @@
         "extension",
         "mobile"
       ],
-      "notes": "Connect the Phantom extension (or the Phantom app\u2019s browser on mobile) \u2014 the wallet approves sharing its public key, and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the Phantom extension (or the Phantom app’s browser on mobile) — the wallet approves sharing its public key, and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "phantom/phantom-icon.svg",
       "bannerLogo": "phantom/phantom-banner.jpg",
@@ -4228,7 +4373,7 @@
       "walletTypes": [
         "hardware"
       ],
-      "notes": "Watch a Ledger hardware wallet\u2019s EVM accounts by pasting their public addresses \u2014 native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). No device pairing, no keys, no signing; the Ledger itself never connects to Nexow.",
+      "notes": "Watch a Ledger hardware wallet’s EVM accounts by pasting their public addresses — native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). No device pairing, no keys, no signing; the Ledger itself never connects to Nexow.",
       "status": "available",
       "logo": "ledger/ledger-icon.svg",
       "bannerLogo": "ledger/ledger-banner.webp",
@@ -4252,7 +4397,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x\u2026 \u2014 public address of a Ledger EVM account"
+            "placeholder": "0x… — public address of a Ledger EVM account"
           },
           {
             "key": "chain",
@@ -4323,7 +4468,7 @@
         "extension",
         "mobile"
       ],
-      "notes": "Connect the Trust Wallet extension (or the app\u2019s browser on mobile) \u2014 the wallet approves sharing its public address, and Nexow tracks it watch-only on EVM chains: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. For Solana holdings use the Phantom connector. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the Trust Wallet extension (or the app’s browser on mobile) — the wallet approves sharing its public address, and Nexow tracks it watch-only on EVM chains: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. For Solana holdings use the Phantom connector. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "trust_wallet/trust_wallet-icon.svg",
       "bannerLogo": "trust_wallet/trust_wallet-banner.png",
@@ -4347,7 +4492,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x\u2026 \u2014 public address, tracked watch-only"
+            "placeholder": "0x… — public address, tracked watch-only"
           },
           {
             "key": "chain",
@@ -4418,7 +4563,7 @@
         "extension",
         "mobile"
       ],
-      "notes": "Connect the Coinbase Wallet extension (or the app\u2019s browser on mobile) \u2014 the self-custody wallet, separate from the Coinbase exchange. It approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
+      "notes": "Connect the Coinbase Wallet extension (or the app’s browser on mobile) — the self-custody wallet, separate from the Coinbase exchange. It approves sharing its public address, and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. Nexow never asks for signatures or transactions. Any address can also be pasted to watch.",
       "status": "available",
       "logo": "coinbase_wallet/coinbase_wallet-icon.png",
       "bannerLogo": "coinbase_wallet/coinbase_wallet-banner.png",
@@ -4442,7 +4587,7 @@
             "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x\u2026 \u2014 public address, tracked watch-only"
+            "placeholder": "0x… — public address, tracked watch-only"
           },
           {
             "key": "chain",
@@ -4500,12 +4645,33 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Free open-source weather API \u2014 forecasts, historical weather, and marine data. Fully keyless; no signup required. Ideal for dry-run widgets that need weather context.",
+      "notes": "Free open-source weather API — forecasts, historical weather, and marine data. Fully keyless; no signup required. Ideal for dry-run widgets that need weather context.",
       "status": "available",
       "logo": "open_meteo/open_meteo-icon.png",
       "bannerLogo": "open_meteo/open_meteo-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "open_meteo/OPEN_METEO.md"
+      ],
+      "keywords": [
+        "weather",
+        "forecast",
+        "forecasts",
+        "temperature",
+        "rain",
+        "precipitation",
+        "wind",
+        "snow",
+        "humidity",
+        "climate",
+        "meteo",
+        "uv",
+        "air quality",
+        "aqi",
+        "heatwave",
+        "sunrise",
+        "sunset"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://open-meteo.com/en/docs",
@@ -4534,12 +4700,28 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Free ECB foreign-exchange rates API (powered by the European Central Bank reference rates). Keyless \u2014 latest and historical FX pairs with no signup.",
+      "notes": "Free ECB foreign-exchange rates API (powered by the European Central Bank reference rates). Keyless — latest and historical FX pairs with no signup.",
       "status": "available",
       "logo": "frankfurter/frankfurter-icon.png",
       "bannerLogo": "frankfurter/frankfurter-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "frankfurter/FRANKFURTER.md"
+      ],
+      "keywords": [
+        "exchange rate",
+        "exchange rates",
+        "currency",
+        "currencies",
+        "conversion",
+        "convert",
+        "ecb",
+        "eur",
+        "usd",
+        "gbp",
+        "jpy",
+        "fiat"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://www.frankfurter.app/docs/",
@@ -4567,12 +4749,29 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "World Bank Open Data indicators API \u2014 GDP, population, poverty, and thousands of development statistics by country. Keyless public REST endpoints.",
+      "notes": "World Bank Open Data indicators API — GDP, population, poverty, and thousands of development statistics by country. Keyless public REST endpoints.",
       "status": "available",
       "logo": "world_bank/world_bank-icon.png",
       "bannerLogo": "world_bank/world_bank-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "world_bank/WORLD_BANK.md"
+      ],
+      "keywords": [
+        "world bank",
+        "gdp",
+        "population",
+        "indicator",
+        "indicators",
+        "poverty",
+        "unemployment",
+        "inflation",
+        "life expectancy",
+        "literacy",
+        "emissions",
+        "co2",
+        "statistics"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation",
@@ -4601,12 +4800,25 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "USGS Earthquake Hazards Program GeoJSON feeds \u2014 recent and significant earthquakes worldwide. Fully keyless public data.",
+      "notes": "USGS Earthquake Hazards Program GeoJSON feeds — recent and significant earthquakes worldwide. Fully keyless public data.",
       "status": "available",
       "logo": "usgs_earthquake/usgs_earthquake-icon.png",
       "bannerLogo": "usgs_earthquake/usgs_earthquake-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "usgs_earthquake/USGS_EARTHQUAKE.md"
+      ],
+      "keywords": [
+        "earthquake",
+        "earthquakes",
+        "quake",
+        "quakes",
+        "seismic",
+        "magnitude",
+        "usgs",
+        "tremor",
+        "epicenter"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://earthquake.usgs.gov/fdsnws/event/1/",
@@ -4639,7 +4851,19 @@
       "logo": "wikipedia/wikipedia-icon.png",
       "bannerLogo": "wikipedia/wikipedia-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "wikipedia/WIKIPEDIA.md"
+      ],
+      "keywords": [
+        "wikipedia",
+        "wiki",
+        "encyclopedia",
+        "article",
+        "articles",
+        "on this day",
+        "biography",
+        "summary"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://www.mediawiki.org/wiki/Wikimedia_REST_API",
@@ -4667,12 +4891,24 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Public holidays API covering 100+ countries. Keyless REST endpoints for holiday calendars \u2014 useful for market-hours and calendar widgets.",
+      "notes": "Public holidays API covering 100+ countries. Keyless REST endpoints for holiday calendars — useful for market-hours and calendar widgets.",
       "status": "available",
       "logo": "nager_date/nager_date-icon.png",
       "bannerLogo": "nager_date/nager_date-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "nager_date/NAGER_DATE.md"
+      ],
+      "keywords": [
+        "holiday",
+        "holidays",
+        "public holiday",
+        "public holidays",
+        "long weekend",
+        "bank holiday",
+        "workday",
+        "working day"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://date.nager.at/swagger/index.html",
@@ -4701,12 +4937,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Federal Reserve Economic Data (St. Louis Fed) \u2014 thousands of macro series (GDP, CPI, unemployment, rates). Free API key from the FRED site.",
+      "notes": "Federal Reserve Economic Data (St. Louis Fed) — thousands of macro series (GDP, CPI, unemployment, rates). Free API key from the FRED site.",
       "status": "available",
       "logo": "fred/fred-icon.png",
       "bannerLogo": "fred/fred-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "fred/FRED.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://fred.stlouisfed.org/docs/api/api_key.html",
@@ -4746,12 +4984,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "NASA Open APIs \u2014 Astronomy Picture of the Day, NEO, Earth imagery, and more. Free key; DEMO_KEY works for light testing.",
+      "notes": "NASA Open APIs — Astronomy Picture of the Day, NEO, Earth imagery, and more. Free key; DEMO_KEY works for light testing.",
       "status": "available",
       "logo": "nasa/nasa-icon.png",
       "bannerLogo": "nasa/nasa-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "nasa/NASA.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://api.nasa.gov/",
@@ -4795,7 +5035,9 @@
       "logo": "openaq/openaq-icon.png",
       "bannerLogo": "openaq/openaq-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "openaq/OPENAQ.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://explore.openaq.org/",
@@ -4835,12 +5077,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "The Guardian Open Platform \u2014 search articles and headlines across sections. Free developer key from the Open Platform site.",
+      "notes": "The Guardian Open Platform — search articles and headlines across sections. Free developer key from the Open Platform site.",
       "status": "available",
       "logo": "guardian/guardian-icon.png",
       "bannerLogo": "guardian/guardian-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "guardian/GUARDIAN.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://open-platform.theguardian.com/access/",
@@ -4880,12 +5124,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "US federal open-data catalog (CKAN) \u2014 search datasets across agencies. Free API key from api.data.gov.",
+      "notes": "The api.data.gov gateway — one free key authenticates dozens of federal APIs behind it (College Scorecard, NREL, FEC, Regulations.gov and more).",
       "status": "available",
       "logo": "data_gov/data_gov-icon.png",
       "bannerLogo": "data_gov/data_gov-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "data_gov/DATA_GOV.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://api.data.gov/signup/",
@@ -4924,12 +5170,31 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "OpenStreetMap Nominatim geocoding \u2014 forward and reverse lookup of places and addresses. Usage policy: identify with a valid User-Agent and keep to at most one request per second.",
+      "notes": "OpenStreetMap Nominatim geocoding — forward and reverse lookup of places and addresses. Usage policy: identify with a valid User-Agent and keep to at most one request per second.",
       "status": "available",
       "logo": "nominatim/nominatim-icon.png",
       "bannerLogo": "nominatim/nominatim-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "nominatim/NOMINATIM.md"
+      ],
+      "keywords": [
+        "geocode",
+        "geocoding",
+        "address",
+        "addresses",
+        "location",
+        "coordinates",
+        "latitude",
+        "longitude",
+        "place",
+        "places",
+        "map",
+        "maps",
+        "city",
+        "postcode",
+        "zipcode"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://nominatim.org/release-docs/latest/api/Overview/",
@@ -4957,12 +5222,27 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Live and historical ADS-B flight tracking from the OpenSky Network. Coming soon \u2014 anonymous access is rate-limited; authenticated access needs an OpenSky account.",
+      "notes": "Live ADS-B flight tracking from the OpenSky Network. Keyless: current state vectors come from https://opensky-network.org/api/states/all, read through the open-HTTP proxy — pass a lamin/lomin/lamax/lomax bounding box, since the unbounded world query is huge. Anonymous access is capped at roughly 400 requests/day at 10s resolution, so poll gently and cache. The venue serves no CORS headers for our origin, so it cannot be called browser-direct.",
       "status": "available",
       "logo": "opensky/opensky-icon.png",
       "bannerLogo": "opensky/opensky-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "opensky/OPENSKY.md"
+      ],
+      "keywords": [
+        "flight",
+        "flights",
+        "aircraft",
+        "plane",
+        "planes",
+        "aviation",
+        "adsb",
+        "airspace",
+        "airport",
+        "airports",
+        "callsign"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://openskynetwork.github.io/opensky-api/",
@@ -4990,7 +5270,7 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Directory of ~700 community-curated public data APIs that need no authentication \u2014 animals, books, calendars, geocoding, government, health, science, sports, transport, weather and more. Every listed API is keyless and reachable from widgets via ctx.data.http(); the per-category reference docs name them all. Sourced from the public-apis list; regenerate with scripts/generate-public-apis.mjs.",
+      "notes": "Directory of ~700 community-curated public data APIs that need no authentication — animals, books, calendars, geocoding, government, health, science, sports, transport, weather and more. Every listed API is keyless and reachable from widgets via ctx.data.http(); the per-category reference docs name them all. Sourced from the public-apis list; regenerate with scripts/generate-public-apis.mjs.",
       "status": "available",
       "logo": "public_apis/public_apis-icon.svg",
       "bannerLogo": "public_apis/public_apis-banner.svg",
@@ -5105,7 +5385,9 @@
       "logo": "strava/strava-icon.png",
       "bannerLogo": "strava/strava-banner.svg",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "strava/STRAVA.md"
+      ],
       "links": {
         "apiKey": {
           "url": "https://www.strava.com/settings/api",
@@ -5138,7 +5420,2635 @@
             "key": "refreshToken",
             "label": "Refresh Token",
             "type": "password",
-            "placeholder": "Filled by Authorize with Strava \u2014 or paste your own"
+            "placeholder": "Filled by Authorize with Strava — or paste your own"
+          }
+        ]
+      }
+    },
+    {
+      "id": "grafana",
+      "name": "Grafana",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open observability platform for metrics, logs, and traces — pull Grafana dashboards and alert state into Nexow ops boards.",
+      "status": "coming_soon",
+      "logo": "grafana/grafana-icon.svg",
+      "bannerLogo": "grafana/grafana-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://grafana.com/",
+          "label": "Grafana"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://myorg.grafana.net"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Grafana API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "prometheus",
+      "name": "Prometheus",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open-source metrics and alerting toolkit — query PromQL time series for infrastructure and app health widgets.",
+      "status": "coming_soon",
+      "logo": "prometheus/prometheus-icon.svg",
+      "bannerLogo": "prometheus/prometheus-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://prometheus.io/",
+          "label": "Prometheus"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://prometheus.internal:9090"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Prometheus API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "datadog",
+      "name": "Datadog",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Cloud monitoring and security platform — stream infrastructure metrics, APM spans, and monitors into live operations widgets.",
+      "status": "coming_soon",
+      "logo": "datadog/datadog-icon.svg",
+      "bannerLogo": "datadog/datadog-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.datadoghq.com/",
+          "label": "Datadog"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Datadog API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your Datadog API secret"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Application error monitoring — surface crash rates, issue trends, and release health on your ops dashboards.",
+      "status": "coming_soon",
+      "logo": "sentry/sentry-icon.svg",
+      "bannerLogo": "sentry/sentry-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://sentry.io/",
+          "label": "Sentry"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Sentry API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pagerduty",
+      "name": "PagerDuty",
+      "kind": "service",
+      "venue_type": "observability",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Incident response and on-call orchestration — show open incidents, services, and escalation status on a live ops board.",
+      "status": "coming_soon",
+      "logo": "pagerduty/pagerduty-icon.svg",
+      "bannerLogo": "pagerduty/pagerduty-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.pagerduty.com/",
+          "label": "PagerDuty"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your PagerDuty API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "databricks",
+      "name": "Databricks",
+      "kind": "db",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "sql",
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Lakehouse platform for analytics and AI — read curated tables and feature datasets into research and dashboard widgets.",
+      "status": "coming_soon",
+      "logo": "databricks/databricks-icon.svg",
+      "bannerLogo": "databricks/databricks-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.databricks.com/",
+          "label": "Databricks"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://dbc-xxxx.cloud.databricks.com"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Databricks API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "redshift",
+      "name": "Amazon Redshift",
+      "kind": "db",
+      "venue_type": "database",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "sql"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "AWS cloud data warehouse — query analytics marts and operational aggregates for dashboard and reporting widgets.",
+      "status": "coming_soon",
+      "logo": "redshift/redshift-icon.svg",
+      "bannerLogo": "redshift/redshift-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://aws.amazon.com/redshift/",
+          "label": "Amazon Redshift"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "host",
+            "label": "Host",
+            "type": "text",
+            "placeholder": "cluster.abc123.us-east-1.redshift.amazonaws.com"
+          },
+          {
+            "key": "port",
+            "label": "Port",
+            "type": "text",
+            "value": "5439"
+          },
+          {
+            "key": "database",
+            "label": "Database",
+            "type": "text",
+            "placeholder": "dev"
+          },
+          {
+            "key": "user",
+            "label": "User",
+            "type": "text"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "type": "password"
+          }
+        ]
+      }
+    },
+    {
+      "id": "looker",
+      "name": "Looker",
+      "kind": "db",
+      "venue_type": "analytics",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "sdk"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Google Cloud BI platform — connect Looker explores and Looks so agents and widgets reuse governed business metrics.",
+      "status": "coming_soon",
+      "logo": "looker/looker-icon.svg",
+      "bannerLogo": "looker/looker-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://cloud.google.com/looker",
+          "label": "Looker"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://myorg.cloud.looker.com"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Looker API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "metabase",
+      "name": "Metabase",
+      "kind": "db",
+      "venue_type": "analytics",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Open-source business intelligence — pull saved questions and dashboards into Nexow for ops and product reporting.",
+      "status": "coming_soon",
+      "logo": "metabase/metabase-icon.svg",
+      "bannerLogo": "metabase/metabase-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.metabase.com/",
+          "label": "Metabase"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Base URL",
+            "type": "text",
+            "placeholder": "https://metabase.internal"
+          },
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Paste your Metabase API token",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "posthog",
+      "name": "PostHog",
+      "kind": "db",
+      "venue_type": "analytics",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Product analytics and feature flags — chart funnels, retention, and event trends alongside your market and ops boards.",
+      "status": "coming_soon",
+      "logo": "posthog/posthog-icon.svg",
+      "bannerLogo": "posthog/posthog-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://posthog.com/",
+          "label": "PostHog"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your PostHog API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "amplitude",
+      "name": "Amplitude",
+      "kind": "db",
+      "venue_type": "analytics",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "dbType": "sql",
+      "notes": "Product analytics for growth teams — bring cohorts, conversion, and behavioral metrics into live dashboard widgets.",
+      "status": "coming_soon",
+      "logo": "amplitude/amplitude-icon.svg",
+      "bannerLogo": "amplitude/amplitude-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://amplitude.com/",
+          "label": "Amplitude"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Amplitude API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your Amplitude API secret"
+          }
+        ]
+      }
+    },
+    {
+      "id": "notion",
+      "name": "Notion",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "All-in-one workspace — sync pages, databases, and runbooks into knowledge-backed agents and ops dashboards.",
+      "status": "coming_soon",
+      "logo": "notion/notion-icon.svg",
+      "bannerLogo": "notion/notion-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.notion.com/",
+          "label": "Notion"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Notion API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "graphql",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Issue tracking built for product teams — surface cycles, priorities, and shipping velocity on operations boards.",
+      "status": "coming_soon",
+      "logo": "linear/linear-icon.svg",
+      "bannerLogo": "linear/linear-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://linear.app/",
+          "label": "Linear"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Linear API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "kind": "social",
+      "venue_type": "messaging",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Team messaging for ops workflows — read channels and threads so bots and agents can monitor and brief from Slack.",
+      "status": "coming_soon",
+      "logo": "slack/slack-icon.svg",
+      "bannerLogo": "slack/slack-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://slack.com/",
+          "label": "Slack"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Slack API key"
+          }
+        ]
+      },
+      "search": true
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "venue_type": "payments",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Payments infrastructure — chart revenue, charges, refunds, and subscription health on finance and ops dashboards.",
+      "status": "coming_soon",
+      "logo": "stripe/stripe-icon.svg",
+      "bannerLogo": "stripe/stripe-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://stripe.com/",
+          "label": "Stripe"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Stripe API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "adyen",
+      "name": "Adyen",
+      "venue_type": "payments",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Enterprise payment platform — chart authorization rates, settlement, and revenue across markets and channels.",
+      "status": "coming_soon",
+      "logo": "adyen/adyen-icon.svg",
+      "bannerLogo": "adyen/adyen-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.adyen.com/",
+          "label": "Adyen"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Adyen API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "paypal",
+      "name": "PayPal",
+      "venue_type": "payments",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Global payments network — surface payouts, balances, and transaction volume on ops and finance boards.",
+      "status": "coming_soon",
+      "logo": "paypal/paypal-icon.svg",
+      "bannerLogo": "paypal/paypal-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.paypal.com/",
+          "label": "PayPal"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your PayPal API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your PayPal API secret"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "wise",
+      "name": "Wise",
+      "venue_type": "payments",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Cross-border payments and multi-currency accounts — chart transfers, balances, and FX rates on finance widgets.",
+      "status": "coming_soon",
+      "logo": "wise/wise-icon.svg",
+      "bannerLogo": "wise/wise-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://wise.com/",
+          "label": "Wise"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Wise API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "revolut",
+      "name": "Revolut",
+      "venue_type": "payments",
+      "region": [
+        "EU",
+        "UK",
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Digital banking and multi-currency cards — track account balances, cards, and FX activity in live widgets.",
+      "status": "coming_soon",
+      "logo": "revolut/revolut-icon.svg",
+      "bannerLogo": "revolut/revolut-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.revolut.com/",
+          "label": "Revolut"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Revolut API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "plaid",
+      "name": "Plaid",
+      "venue_type": "payments",
+      "region": [
+        "US",
+        "EU",
+        "UK"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Open banking connectivity — link bank and brokerage accounts so agents and widgets read balances and transactions.",
+      "status": "coming_soon",
+      "logo": "plaid/plaid-icon.svg",
+      "bannerLogo": "plaid/plaid-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://plaid.com/",
+          "label": "Plaid"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Plaid API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your Plaid API secret"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "fidelity",
+      "name": "Fidelity",
+      "venue_type": "broker",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp",
+        "bond"
+      ],
+      "notes": "Full-service broker and wealth platform — bring brokerage balances, positions, and activity into finance dashboards.",
+      "status": "coming_soon",
+      "logo": "fidelity/fidelity-icon.svg",
+      "bannerLogo": "fidelity/fidelity-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.fidelity.com/",
+          "label": "Fidelity"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Fidelity API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your Fidelity API secret"
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "etoro",
+      "name": "eToro",
+      "venue_type": "broker",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "commodities",
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "cfd",
+        "etp"
+      ],
+      "notes": "Social trading broker for stocks and crypto — connect account data for positions, P&L, and copy-trade context.",
+      "status": "coming_soon",
+      "logo": "etoro/etoro-icon.svg",
+      "bannerLogo": "etoro/etoro-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.etoro.com/",
+          "label": "eToro"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your eToro API key"
+          },
+          {
+            "key": "secret",
+            "label": "API secret",
+            "type": "password",
+            "placeholder": "Paste your eToro API secret"
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "tradier",
+      "name": "Tradier",
+      "venue_type": "broker",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices"
+      ],
+      "instrument_types": [
+        "spot",
+        "option",
+        "etp"
+      ],
+      "notes": "Brokerage API for equities and options — stream quotes, positions, and order state into trading dashboards.",
+      "status": "coming_soon",
+      "logo": "tradier/tradier-icon.svg",
+      "bannerLogo": "tradier/tradier-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.tradier.com/",
+          "label": "Tradier"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Tradier API key"
+          }
+        ]
+      },
+      "trading": true
+    },
+    {
+      "id": "bloomberg",
+      "name": "Bloomberg",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income",
+        "fx",
+        "commodities",
+        "crypto",
+        "volatility"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "option",
+        "bond",
+        "etp"
+      ],
+      "notes": "Terminal-grade market data and news — stream prices, curves, and headlines into research and trading dashboards.",
+      "status": "coming_soon",
+      "logo": "bloomberg/bloomberg-icon.svg",
+      "bannerLogo": "bloomberg/bloomberg-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.bloomberg.com/professional/",
+          "label": "Bloomberg"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Bloomberg API key"
+          }
+        ]
+      },
+      "trading": false,
+      "news": true
+    },
+    {
+      "id": "tradingview",
+      "name": "TradingView",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fx",
+        "commodities",
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot",
+        "future",
+        "cfd",
+        "etp"
+      ],
+      "notes": "Charts and market community data — pull symbols, watchlists, and alert context into Nexow research widgets.",
+      "status": "coming_soon",
+      "logo": "tradingview/tradingview-icon.svg",
+      "bannerLogo": "tradingview/tradingview-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.tradingview.com/",
+          "label": "TradingView"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your TradingView API key"
+          }
+        ]
+      },
+      "trading": false,
+      "news": true
+    },
+    {
+      "id": "morningstar",
+      "name": "Morningstar",
+      "venue_type": "data_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "equities",
+        "indices",
+        "fixed_income"
+      ],
+      "instrument_types": [
+        "spot",
+        "etp",
+        "bond"
+      ],
+      "notes": "Investment research and fund ratings — pull equity/fund analytics, star ratings, and market commentary into research widgets.",
+      "status": "coming_soon",
+      "logo": "morningstar/morningstar-icon.svg",
+      "bannerLogo": "morningstar/morningstar-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.morningstar.com/",
+          "label": "Morningstar"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Morningstar API key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "id": "trezor",
+      "name": "Trezor",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "bitcoin",
+        "ethereum",
+        "solana",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon"
+      ],
+      "walletTypes": [
+        "hardware"
+      ],
+      "notes": "Hardware wallet for self-custody — watch Trezor public addresses for balances and activity without exposing keys to Nexow.",
+      "status": "coming_soon",
+      "logo": "trezor/trezor-icon.svg",
+      "bannerLogo": "trezor/trezor-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://trezor.io/",
+          "label": "Trezor"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address of a Trezor account"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rainbow",
+      "name": "Rainbow",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "zksync"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Ethereum wallet built for everyday DeFi — connect or paste addresses to track holdings and recent activity watch-only.",
+      "status": "coming_soon",
+      "logo": "rainbow/rainbow-icon.svg",
+      "bannerLogo": "rainbow/rainbow-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://rainbow.me/",
+          "label": "Rainbow"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exodus",
+      "name": "Exodus",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "bitcoin",
+        "ethereum",
+        "solana",
+        "base",
+        "polygon"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Multi-asset desktop and mobile wallet — surface portfolio balances and transfers on ops and research boards.",
+      "status": "coming_soon",
+      "logo": "exodus/exodus-icon.svg",
+      "bannerLogo": "exodus/exodus-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.exodus.com/",
+          "label": "Exodus"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rabby",
+      "name": "Rabby",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "gnosis",
+        "zksync",
+        "bnb"
+      ],
+      "walletTypes": [
+        "extension"
+      ],
+      "notes": "Multi-chain browser wallet focused on clear transaction previews — watch EVM addresses and token balances in Nexow.",
+      "status": "coming_soon",
+      "logo": "rabby/rabby-icon.svg",
+      "bannerLogo": "rabby/rabby-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://rabby.io/",
+          "label": "Rabby"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "safe",
+      "name": "Safe",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "base",
+        "arbitrum",
+        "optimism",
+        "polygon",
+        "gnosis",
+        "zksync"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Smart-account multisig wallet (formerly Gnosis Safe) — monitor Safe treasuries, owners, and on-chain activity.",
+      "status": "coming_soon",
+      "logo": "safe/safe-icon.svg",
+      "bannerLogo": "safe/safe-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://safe.global/",
+          "label": "Safe"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — Safe account address"
+          }
+        ]
+      }
+    },
+    {
+      "id": "argent",
+      "name": "Argent",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "ethereum",
+        "starknet"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Smart wallet for Ethereum and Starknet — track Argent accounts for balances and activity without custodial keys.",
+      "status": "coming_soon",
+      "logo": "argent/argent-icon.svg",
+      "bannerLogo": "argent/argent-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.argent.xyz/",
+          "label": "Argent"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "0x… — public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "keplr",
+      "name": "Keplr",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "cosmos",
+        "ethereum"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Cosmos ecosystem wallet — watch Keplr addresses across Cosmos chains for balances and staking-related activity.",
+      "status": "coming_soon",
+      "logo": "keplr/keplr-icon.svg",
+      "bannerLogo": "keplr/keplr-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.keplr.app/",
+          "label": "Keplr"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "cosmos1… — public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "solflare",
+      "name": "Solflare",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "solana"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Solana wallet for SOL and SPL tokens — connect or paste addresses to track holdings watch-only alongside Phantom.",
+      "status": "coming_soon",
+      "logo": "solflare/solflare-icon.svg",
+      "bannerLogo": "solflare/solflare-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://solflare.com/",
+          "label": "Solflare"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Base58 public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "backpack",
+      "name": "Backpack",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "solana",
+        "ethereum"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "xNFT wallet for Solana and Ethereum — monitor Backpack addresses for balances and recent on-chain activity.",
+      "status": "coming_soon",
+      "logo": "backpack/backpack-icon.svg",
+      "bannerLogo": "backpack/backpack-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://backpack.app/",
+          "label": "Backpack"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bitget_wallet",
+      "name": "Bitget Wallet",
+      "kind": "wallet",
+      "venue_type": "wallet",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "chains": [
+        "bitcoin",
+        "ethereum",
+        "solana",
+        "bnb",
+        "polygon",
+        "arbitrum",
+        "base"
+      ],
+      "walletTypes": [
+        "extension",
+        "mobile"
+      ],
+      "notes": "Multi-chain Web3 wallet from Bitget — watch public addresses for native and token balances across supported networks.",
+      "status": "coming_soon",
+      "logo": "bitget_wallet/bitget_wallet-icon.svg",
+      "bannerLogo": "bitget_wallet/bitget_wallet-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://web3.bitget.com/",
+          "label": "Bitget Wallet"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "walletAddress",
+            "label": "Wallet address",
+            "type": "text",
+            "placeholder": "Public address, tracked watch-only"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reuters",
+      "name": "Reuters",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Global news wire — stream international headlines, markets coverage, and breaking stories into research and briefing widgets.",
+      "status": "coming_soon",
+      "logo": "reuters/reuters-icon.svg",
+      "bannerLogo": "reuters/reuters-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.reuters.com/",
+          "label": "Reuters"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Reuters API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ap_news",
+      "name": "Associated Press",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "US-based wire service — pull AP headlines and worldwide desk coverage for news dashboards and agent briefings.",
+      "status": "coming_soon",
+      "logo": "ap_news/ap_news-icon.svg",
+      "bannerLogo": "ap_news/ap_news-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://apnews.com/",
+          "label": "Associated Press"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Associated Press API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "afp",
+      "name": "AFP",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Agence France-Presse wire — bring French and international newswire headlines into agent research workflows.",
+      "status": "coming_soon",
+      "logo": "afp/afp-icon.svg",
+      "bannerLogo": "afp/afp-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.afp.com/",
+          "label": "AFP"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your AFP API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bbc",
+      "name": "BBC News",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "UK",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "UK public broadcaster — follow world, business, and regional BBC News sections in live research boards.",
+      "status": "coming_soon",
+      "logo": "bbc/bbc-icon.svg",
+      "bannerLogo": "bbc/bbc-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.bbc.com/news",
+          "label": "BBC News"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your BBC News API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cnn",
+      "name": "CNN",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "US",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Global cable and digital news network — surface top stories and topic feeds on ops and research canvases.",
+      "status": "coming_soon",
+      "logo": "cnn/cnn-icon.svg",
+      "bannerLogo": "cnn/cnn-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.cnn.com/",
+          "label": "CNN"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your CNN API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "al_jazeera",
+      "name": "Al Jazeera",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Doha-based international broadcaster — track Middle East and global coverage for multilingual news widgets.",
+      "status": "coming_soon",
+      "logo": "al_jazeera/al_jazeera-icon.svg",
+      "bannerLogo": "al_jazeera/al_jazeera-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.aljazeera.com/",
+          "label": "Al Jazeera"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Al Jazeera API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "deutsche_welle",
+      "name": "Deutsche Welle",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Germany's international broadcaster — follow DW world news and analysis across languages on your boards.",
+      "status": "coming_soon",
+      "logo": "deutsche_welle/deutsche_welle-icon.svg",
+      "bannerLogo": "deutsche_welle/deutsche_welle-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.dw.com/",
+          "label": "Deutsche Welle"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Deutsche Welle API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "france24",
+      "name": "France 24",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "French international 24-hour news channel — stream global and European headlines into live briefing widgets.",
+      "status": "coming_soon",
+      "logo": "france24/france24-icon.svg",
+      "bannerLogo": "france24/france24-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.france24.com/",
+          "label": "France 24"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your France 24 API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nhk",
+      "name": "NHK World",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Japan's public broadcaster international service — surface Asia-Pacific headlines and Japan desk coverage.",
+      "status": "coming_soon",
+      "logo": "nhk/nhk-icon.svg",
+      "bannerLogo": "nhk/nhk-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www3.nhk.or.jp/nhkworld/",
+          "label": "NHK World"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your NHK World API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nytimes",
+      "name": "The New York Times",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "US"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "US newspaper of record — pull top stories, business, and world coverage into research and morning-brief widgets.",
+      "status": "coming_soon",
+      "logo": "nytimes/nytimes-icon.svg",
+      "bannerLogo": "nytimes/nytimes-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.nytimes.com/",
+          "label": "The New York Times"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your The New York Times API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "financial_times",
+      "name": "Financial Times",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "UK",
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Global business newspaper — stream markets, companies, and macro coverage into trading and research dashboards.",
+      "status": "coming_soon",
+      "logo": "financial_times/financial_times-icon.svg",
+      "bannerLogo": "financial_times/financial_times-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.ft.com/",
+          "label": "Financial Times"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Financial Times API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "scmp",
+      "name": "South China Morning Post",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Hong Kong English-language daily — follow Greater China and Asia news for regional research boards.",
+      "status": "coming_soon",
+      "logo": "scmp/scmp-icon.svg",
+      "bannerLogo": "scmp/scmp-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.scmp.com/",
+          "label": "South China Morning Post"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your South China Morning Post API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "el_pais",
+      "name": "El País",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Leading Spanish-language newspaper — track Spain, Latin America, and world coverage in news widgets.",
+      "status": "coming_soon",
+      "logo": "el_pais/el_pais-icon.svg",
+      "bannerLogo": "el_pais/el_pais-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://elpais.com/",
+          "label": "El País"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your El País API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "le_monde",
+      "name": "Le Monde",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "EU"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "French newspaper of record — bring politics, economy, and international reporting into multilingual briefings.",
+      "status": "coming_soon",
+      "logo": "le_monde/le_monde-icon.svg",
+      "bannerLogo": "le_monde/le_monde-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.lemonde.fr/",
+          "label": "Le Monde"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Le Monde API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "times_of_india",
+      "name": "The Times of India",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "India's largest English daily — surface South Asia headlines and business coverage for regional news boards.",
+      "status": "coming_soon",
+      "logo": "times_of_india/times_of_india-icon.svg",
+      "bannerLogo": "times_of_india/times_of_india-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://timesofindia.indiatimes.com/",
+          "label": "The Times of India"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your The Times of India API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "folha",
+      "name": "Folha de S.Paulo",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Brazil newspaper of record — stream São Paulo and national politics, business, and culture coverage into research boards.",
+      "status": "coming_soon",
+      "logo": "folha/folha-icon.svg",
+      "bannerLogo": "folha/folha-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.folha.uol.com.br/",
+          "label": "Folha de S.Paulo"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Folha de S.Paulo API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "g1",
+      "name": "G1",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Globo's Brazilian news portal — pull national headlines, politics, and breaking stories for LatAm briefing widgets.",
+      "status": "coming_soon",
+      "logo": "g1/g1-icon.svg",
+      "bannerLogo": "g1/g1-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://g1.globo.com/",
+          "label": "G1"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your G1 API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "clarin",
+      "name": "Clarín",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Argentina's largest daily — follow Buenos Aires politics, economy, and regional coverage on news dashboards.",
+      "status": "coming_soon",
+      "logo": "clarin/clarin-icon.svg",
+      "bannerLogo": "clarin/clarin-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.clarin.com/",
+          "label": "Clarín"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Clarín API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "la_nacion",
+      "name": "La Nación",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Leading Argentine broadsheet — surface politics, markets, and international desks for Spanish-language research boards.",
+      "status": "coming_soon",
+      "logo": "la_nacion/la_nacion-icon.svg",
+      "bannerLogo": "la_nacion/la_nacion-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.lanacion.com.ar/",
+          "label": "La Nación"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your La Nación API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reforma",
+      "name": "Reforma",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Major Mexican newspaper — track Mexico City politics, business, and national news for LatAm widgets.",
+      "status": "coming_soon",
+      "logo": "reforma/reforma-icon.svg",
+      "bannerLogo": "reforma/reforma-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.reforma.com/",
+          "label": "Reforma"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Reforma API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "el_tiempo",
+      "name": "El Tiempo",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Colombia's leading daily — bring Bogotá politics, economy, and Andean regional coverage into news boards.",
+      "status": "coming_soon",
+      "logo": "el_tiempo/el_tiempo-icon.svg",
+      "bannerLogo": "el_tiempo/el_tiempo-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.eltiempo.com/",
+          "label": "El Tiempo"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your El Tiempo API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "emol",
+      "name": "Emol",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "El Mercurio's Chilean digital portal — follow Santiago politics, markets, and Southern Cone headlines.",
+      "status": "coming_soon",
+      "logo": "emol/emol-icon.svg",
+      "bannerLogo": "emol/emol-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.emol.com/",
+          "label": "Emol"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Emol API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "news24",
+      "name": "News24",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "South Africa's largest digital news site — stream national politics, business, and African desk coverage.",
+      "status": "coming_soon",
+      "logo": "news24/news24-icon.svg",
+      "bannerLogo": "news24/news24-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.news24.com/",
+          "label": "News24"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your News24 API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mail_guardian",
+      "name": "Mail & Guardian",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "South African investigative weekly — surface in-depth politics, society, and continental analysis.",
+      "status": "coming_soon",
+      "logo": "mail_guardian/mail_guardian-icon.svg",
+      "bannerLogo": "mail_guardian/mail_guardian-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://mg.co.za/",
+          "label": "Mail & Guardian"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Mail & Guardian API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "punch",
+      "name": "Punch",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Nigeria's widely read daily — pull Lagos politics, business, and West Africa headlines into research widgets.",
+      "status": "coming_soon",
+      "logo": "punch/punch-icon.svg",
+      "bannerLogo": "punch/punch-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://punchng.com/",
+          "label": "Punch"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Punch API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "premium_times",
+      "name": "Premium Times",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Nigerian investigative news outlet — follow accountability reporting and national politics for African boards.",
+      "status": "coming_soon",
+      "logo": "premium_times/premium_times-icon.svg",
+      "bannerLogo": "premium_times/premium_times-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.premiumtimesng.com/",
+          "label": "Premium Times"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Premium Times API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "daily_nation",
+      "name": "Daily Nation",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Kenya's flagship Nation Media daily — track East Africa politics, business, and regional breaking news.",
+      "status": "coming_soon",
+      "logo": "daily_nation/daily_nation-icon.svg",
+      "bannerLogo": "daily_nation/daily_nation-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://nation.africa/",
+          "label": "Daily Nation"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Daily Nation API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "al_ahram",
+      "name": "Al-Ahram",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Egypt's historic newspaper — bring Cairo politics, Middle East, and North Africa coverage into multilingual widgets.",
+      "status": "coming_soon",
+      "logo": "al_ahram/al_ahram-icon.svg",
+      "bannerLogo": "al_ahram/al_ahram-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://english.ahram.org.eg/",
+          "label": "Al-Ahram"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Al-Ahram API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "africanews",
+      "name": "Africanews",
+      "kind": "service",
+      "venue_type": "news_service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Pan-African 24-hour news channel — stream continent-wide headlines and regional desks for research boards.",
+      "status": "coming_soon",
+      "logo": "africanews/africanews-icon.svg",
+      "bannerLogo": "africanews/africanews-banner.webp",
+      "logoFit": "cover",
+      "docs": [],
+      "links": {
+        "website": {
+          "url": "https://www.africanews.com/",
+          "label": "Africanews"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Paste your Africanews API key"
           }
         ]
       }

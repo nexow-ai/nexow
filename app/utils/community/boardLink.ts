@@ -10,41 +10,10 @@ import type { BoardLinkMeta } from '~/types/boards'
  *  `meta` blob, this keeps one runaway field from eating the cap. */
 const MAX_FIELD = 300
 
-// Only lucide is bundled (@iconify-json/lucide), so brands without a lucide
-// glyph borrow the closest neutral one rather than pulling the Iconify API in.
-const PROVIDER_ICONS: Record<string, string> = {
-  youtube: 'i-lucide-youtube',
-  tiktok: 'i-lucide-music',
-  instagram: 'i-lucide-instagram',
-  x: 'i-lucide-twitter',
-  facebook: 'i-lucide-facebook',
-  threads: 'i-lucide-at-sign',
-  linkedin: 'i-lucide-linkedin',
-  twitch: 'i-lucide-twitch',
-  github: 'i-lucide-github',
-  reddit: 'i-lucide-message-circle',
-  pinterest: 'i-lucide-image',
-  vimeo: 'i-lucide-video',
-  spotify: 'i-lucide-music',
-  soundcloud: 'i-lucide-music'
-}
-
-const PROVIDER_LABELS: Record<string, string> = {
-  youtube: 'YouTube',
-  tiktok: 'TikTok',
-  instagram: 'Instagram',
-  x: 'X',
-  facebook: 'Facebook',
-  threads: 'Threads',
-  linkedin: 'LinkedIn',
-  twitch: 'Twitch',
-  github: 'GitHub',
-  reddit: 'Reddit',
-  pinterest: 'Pinterest',
-  vimeo: 'Vimeo',
-  spotify: 'Spotify',
-  soundcloud: 'SoundCloud'
-}
+// Icons and labels come from the shared provider registry (linkProviders.ts) —
+// the same table the server unfurler detects with, so a tile can never disagree
+// with the snapshot that was stored for it.
+export { linkProviderIcon, linkProviderLabel } from '~/utils/community/linkProviders'
 
 function text(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -87,24 +56,8 @@ export function parseBoardLinkMeta(value: Json | null | undefined): BoardLinkMet
     ...(safeImageUrl(raw.thumbnailUrl) ? { thumbnailUrl: safeImageUrl(raw.thumbnailUrl)! } : {}),
     ...(text(raw.authorName) ? { authorName: text(raw.authorName)! } : {}),
     ...(text(raw.siteName) ? { siteName: text(raw.siteName)! } : {}),
+    ...(safeImageUrl(raw.iconUrl) ? { iconUrl: safeImageUrl(raw.iconUrl)! } : {}),
     ...(safeLinkUrl(raw.canonicalUrl) ? { canonicalUrl: safeLinkUrl(raw.canonicalUrl)! } : {})
-  }
-}
-
-export function linkProviderIcon(provider: string | undefined): string {
-  return PROVIDER_ICONS[provider ?? ''] ?? 'i-lucide-link'
-}
-
-/** Display name for the source: the known brand, else the site's own name, else
- *  the bare hostname. */
-export function linkProviderLabel(provider: string | undefined, url: string, siteName?: string): string {
-  const known = PROVIDER_LABELS[provider ?? '']
-  if (known) return known
-  if (siteName) return siteName
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return provider || 'Link'
   }
 }
 

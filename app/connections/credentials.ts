@@ -36,6 +36,25 @@ export class CredentialsUnavailableError extends Error {
   }
 }
 
+/**
+ * Thrown when a keyed venue has no connection on this device at all.
+ *
+ * Carries the venue id so a caller can do something better than surface the
+ * message — specifically, fall back to the widget author's published data feed
+ * (see useWidgetDataFeed). The message is unchanged from the bare Error this
+ * replaced, because it is what the widget, its logs and the agent reading them
+ * have always seen.
+ */
+export class ConnectRequiredError extends Error {
+  readonly venueId: string
+
+  constructor(venueId: string, venueName: string) {
+    super(`Connect ${venueName} to use this data`)
+    this.name = 'ConnectRequiredError'
+    this.venueId = venueId
+  }
+}
+
 /** Whether a resolved runtime connection is known to be missing its secrets. */
 export function credentialsUnavailable(conn: ProviderConnection | null | undefined): boolean {
   return conn?.credentialsUnavailable === true

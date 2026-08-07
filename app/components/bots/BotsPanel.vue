@@ -12,7 +12,7 @@
 // A bot's DELIVERY decides where its signals go: notify → this inbox, bus →
 // widgets. Condition processors default to notify; digests to bus.
 import { generateBot } from '~/composables/codegen/useBotAI'
-import { InsufficientCreditsError } from '~/codegen/credits'
+import { AiStreamInterruptedError, AiUnavailableError, InsufficientCreditsError } from '~/codegen/credits'
 import { defaultDeliveriesFor, normalizeDeliveries, validateSpec, type BotSpec, type Delivery } from '~/bots/contract'
 import { isCloudAccountProvider } from '~/bots/accountProviders'
 import { isCloudDbProvider } from '~/bots/dbProviders'
@@ -42,6 +42,7 @@ import BotStarterRecipes from './BotStarterRecipes.vue'
 import BotHub from './BotHub.vue'
 import BotGuidedForm from './BotGuidedForm.vue'
 import BotSpecPreview from './BotSpecPreview.vue'
+import BotHealthLine from './BotHealthLine.vue'
 import { summarizeBuilder } from '~/bots/summary'
 
 const auth = useAuth()
@@ -269,6 +270,10 @@ async function generate(fromVanish?: string) {
     // Platform mode out of credits: point to the top-up / upgrade path like the other
     // AI surfaces, instead of surfacing the raw "insufficient_credits" string.
     if (e instanceof InsufficientCreditsError) genError.value = t('bots.needCredits')
+    // The provider was down/busy, or the stream died before the model said anything.
+    // Both carry a machine code as their message ('ai_unavailable') — printing that
+    // verbatim tells the user nothing and reads like a crash.
+    else if (e instanceof AiUnavailableError || e instanceof AiStreamInterruptedError) genError.value = t('bots.aiUnavailable')
     else genError.value = e instanceof Error ? e.message : 'Generation failed'
     prompt.value = p
   } finally {
@@ -409,10 +414,31 @@ async function revealCreated(row: BotRow) {
 
 // --- per-bot actions ---
 const busyId = ref<string | null>(null)
+const resumingId = ref<string | null>(null)
 const runResult = ref<Record<string, RunResult>>({})
 
 async function toggle(c: BotRow) {
   try { await store.setEnabled(c.id, !c.enabled) } catch { /* refetch surfaces state */ }
+}
+
+/** Bring back a bot the executor auto-paused: clears its failure streak and the
+ *  backoff it had accumulated, and makes it due immediately (see useBots.update),
+ *  so the user sees whether their fix worked within a minute instead of hours. */
+async function resumeBot(c: BotRow) {
+  resumingId.value = c.id
+  try {
+    await store.resume(c.id)
+    toast.add({ title: t('bots.health.resumedToast', { title: c.title }), color: 'success', icon: 'i-lucide-play' })
+  } catch (e) {
+    toast.add({
+      title: t('bots.health.resumeFailed'),
+      description: e instanceof Error ? e.message : undefined,
+      color: 'error',
+      icon: 'i-lucide-triangle-alert'
+    })
+  } finally {
+    resumingId.value = null
+  }
 }
 async function run(c: BotRow) {
   busyId.value = c.id
@@ -508,10 +534,12 @@ async function onPublishBot(meta: ShareMeta) {
     subcategory: meta.subcategory,
     tags: meta.tags,
     connectors: [payload.source.provider],
+    listInMarketplace: true,
     shareToFeed: false,
     priceUsdc: meta.priceUsdc,
     sellerWallet: meta.sellerWallet,
-    media: meta.media
+    media: meta.media,
+    royaltyBps: meta.royaltyBps
   })
   if (error || !result) {
     toast.add({ title: t('marketplace.publish.failed'), icon: 'i-lucide-triangle-alert', color: 'error' })
@@ -884,10 +912,12 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     : c.id === builder.id ? 'border-primary/50 bg-primary/5' : 'border-default'"
                 >
                   <div class="flex items-start justify-between gap-2">
-                    <button type="button" class="min-w-0 text-left" :title="$t('bots.editBot')" @click="editBot(c)">
-                      <p class="truncate text-sm font-medium text-highlighted">{{ c.title }}</p>
-                      <p class="truncate font-mono text-[11px] text-muted">{{ rowSummary(c) }}</p>
-                    </button>
+                    <UTooltip :text="$t('bots.editBot')">
+                      <button type="button" class="min-w-0 text-left" @click="editBot(c)">
+                        <p class="truncate text-sm font-medium text-highlighted">{{ c.title }}</p>
+                        <p class="truncate font-mono text-[11px] text-muted">{{ rowSummary(c) }}</p>
+                      </button>
+                    </UTooltip>
                     <USwitch :model-value="c.enabled" size="xs" @update:model-value="toggle(c)" />
                   </div>
 
@@ -897,16 +927,26 @@ function fmtPayload(payload: Record<string, unknown>): string {
                     </UBadge>
                     <span class="shrink-0">{{ $t('bots.every') }} {{ c.schedule }}</span>
                     <span class="flex shrink-0 items-center gap-0.5">
-                      <UIcon
+                      <UTooltip
                         v-for="d in deliveriesOf(c)"
                         :key="d"
-                        :name="DELIVERY_ICON[d]"
-                        class="size-3"
-                        :title="$t('bots.mc.outputs.' + (d === 'notify' ? 'inbox' : d === 'bus' ? 'widgets' : d))"
-                      />
+                        :text="$t('bots.mc.outputs.' + (d === 'notify' ? 'inbox' : d === 'bus' ? 'widgets' : d))"
+                      >
+                        <UIcon
+                          :name="DELIVERY_ICON[d]"
+                          class="size-3"
+                        />
+                      </UTooltip>
                     </span>
                     <span v-if="c.last_run_at" class="ml-auto shrink-0">{{ relTime(c.last_run_at) }}</span>
                   </div>
+
+                  <!-- Health: why it's paused / retrying / overdue, and the fix. -->
+                  <BotHealthLine
+                    :bot="c"
+                    :resuming="resumingId === c.id"
+                    @resume="resumeBot(c)"
+                  />
 
                   <!-- Last run result -->
                   <div v-if="runResult[c.id]" class="rounded bg-elevated/50 p-1.5 text-[11px]">
@@ -916,28 +956,30 @@ function fmtPayload(payload: Record<string, unknown>): string {
                   </div>
 
                   <div class="flex items-center justify-end gap-1">
-                    <UButton
-                      :label="$t('bots.createMonitor')"
-                      icon="i-lucide-layout-dashboard"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      class="mr-auto"
-                      :title="$t('bots.createMonitorHint')"
-                      :loading="monitorBusyId === c.id"
-                      @click="createMonitor(c)"
-                    />
+                    <UTooltip :text="$t('bots.createMonitorHint')">
+                      <UButton
+                        :label="$t('bots.createMonitor')"
+                        icon="i-lucide-layout-dashboard"
+                        color="neutral"
+                        variant="ghost"
+                        size="xs"
+                        class="mr-auto"
+                        :loading="monitorBusyId === c.id"
+                        @click="createMonitor(c)"
+                      />
+                    </UTooltip>
                     <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" size="xs" square :aria-label="$t('bots.editBot')" @click="editBot(c)" />
-                    <UButton
-                      icon="i-lucide-upload"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      square
-                      :aria-label="$t('bots.publish')"
-                      :title="$t('bots.publish')"
-                      @click="publishBot(c)"
-                    />
+                    <UTooltip :text="$t('bots.publish')">
+                      <UButton
+                        icon="i-lucide-upload"
+                        color="neutral"
+                        variant="ghost"
+                        size="xs"
+                        square
+                        :aria-label="$t('bots.publish')"
+                        @click="publishBot(c)"
+                      />
+                    </UTooltip>
                     <UButton
                       :label="$t('bots.runNow')"
                       icon="i-lucide-play"

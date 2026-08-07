@@ -86,10 +86,33 @@ export function useSellerSetup() {
     open.value = false
   }
 
+  /** File a signature against this account. The one step both paths end in. */
+  async function record(address: string, signature: string): Promise<boolean> {
+    const { error: rpcError } = await supabase.rpc('accept_marketplace_terms', {
+      p_version: TERMS_VERSION,
+      p_wallet: address,
+      p_signature: signature
+    })
+    if (rpcError) {
+      error.value = 'failed'
+      return false
+    }
+    // Reload the profile so `accepted` and the prefilled payout address are true
+    // immediately, rather than after the next reload of the app.
+    await auth.loadProfile()
+    lastAccepted.value = address
+    open.value = false
+    return true
+  }
+
   /**
    * Connect (if needed), sign, record. Returns the accepted wallet, or null with
    * `error` set — a rejected popup is a normal outcome, not a failure to report
    * loudly.
+   *
+   * On a phone the middle step is not a call but a journey: the message goes to the
+   * Phantom app and this page stops existing, so `accept()` returns null having done
+   * its job, and `resumeFromLink()` finishes on the load that comes back.
    */
   async function accept(): Promise<string | null> {
     if (working.value) return null
@@ -100,27 +123,24 @@ export function useSellerSetup() {
     working.value = true
     error.value = null
     try {
+      // On a phone with no link yet this is trip one of two — the wallet will not sign
+      // anything without a session first. `resume: 'terms'` is what brings someone
+      // back to this dialog rather than to a page that has forgotten them.
+      if (!wallet.address.value && wallet.canLink.value) {
+        await wallet.linkConnect(undefined, 'terms')
+        return null
+      }
       const address = wallet.address.value ?? (await wallet.connect())
       if (!address) {
         error.value = wallet.installed.value ? 'rejected' : 'noWallet'
         return null
       }
-      const signature = await signMessageWithPhantom(termsMessage(address))
-      const { error: rpcError } = await supabase.rpc('accept_marketplace_terms', {
-        p_version: TERMS_VERSION,
-        p_wallet: address,
-        p_signature: signature
-      })
-      if (rpcError) {
-        error.value = 'failed'
+      if (wallet.canLink.value) {
+        await wallet.signMessageViaLink(termsMessage(address), address, TERMS_VERSION)
         return null
       }
-      // Reload the profile so `accepted` and the prefilled payout address are true
-      // immediately, rather than after the next reload of the app.
-      await auth.loadProfile()
-      lastAccepted.value = address
-      open.value = false
-      return address
+      const signature = await signMessageWithPhantom(termsMessage(address))
+      return (await record(address, signature)) ? address : null
     } catch (err) {
       error.value = err instanceof PayError
         ? (err.code === 'noWallet' || err.code === 'rejected' ? err.code : 'failed')
@@ -131,5 +151,55 @@ export function useSellerSetup() {
     }
   }
 
-  return { open, openSetup, close, accept, accepted, lastAccepted, payoutWallet, working, error }
+  /**
+   * Finish an acceptance that was signed in the Phantom app.
+   *
+   * The signature is over a message this app can reconstruct exactly (that is the
+   * whole point of `termsMessage` carrying no timestamp), and the intent remembers
+   * which address signed — so a cold page load has everything it needs to file it.
+   * The dialog reopens either way: someone who has just approved a signature is owed
+   * the outcome, whether it was recorded or refused.
+   */
+  async function resumeFromLink(): Promise<'none' | 'accepted' | 'failed' | 'connected'> {
+    // Trip one of two coming back: the wallet linked so that the terms COULD be
+    // signed. Reopen the dialog on the step that is now possible, rather than making
+    // someone find their way back to a price field they already filled in.
+    const linked = wallet.linkReturn.value
+    if (linked?.action === 'connect' && linked.intent?.resume === 'terms') {
+      wallet.linkReturn.value = null
+      error.value = linked.error === 'rejected' ? 'rejected' : linked.error ? 'failed' : null
+      open.value = true
+      return 'connected'
+    }
+
+    const returned = wallet.takeLinkReturn('terms')
+    if (!returned) return 'none'
+    const address = returned.intent?.wallet
+    if (returned.error || !returned.signature || !address) {
+      error.value = returned.error === 'rejected' ? 'rejected' : 'failed'
+      open.value = true
+      return 'failed'
+    }
+    working.value = true
+    try {
+      if (await record(address, returned.signature)) return 'accepted'
+      open.value = true
+      return 'failed'
+    } finally {
+      working.value = false
+    }
+  }
+
+  return {
+    open,
+    openSetup,
+    close,
+    accept,
+    resumeFromLink,
+    accepted,
+    lastAccepted,
+    payoutWallet,
+    working,
+    error
+  }
 }

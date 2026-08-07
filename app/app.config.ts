@@ -25,13 +25,15 @@ export default defineAppConfig({
       ]
     },
     // Stacking above UiModal (overlay z-[120] / content z-[130]):
-    //   popover/menu/tooltip → z-[140]
-    //   toaster              → z-[150]
+    //   popover/menu/tooltip/select → z-[140]
+    //   toaster                     → z-[150]
     // Nuxt UI's defaults sit far below the modal layer, so a menu opened from
     // inside a modal rendered BENEATH it (invisible; dismiss layer ate clicks —
     // found by the headless verify run on the Explore post modal's overflow
     // menu), and toasts from modal actions were covered by the modal itself.
-    // Menus close on outside interaction anyway, so a global raise is safe.
+    // The same trap hit USelect in ShareAssetModal (category "Monitoring" never
+    // appeared to open). Menus close on outside interaction anyway, so a global
+    // raise is safe.
     dropdownMenu: {
       slots: {
         content: 'z-[140]'
@@ -43,6 +45,16 @@ export default defineAppConfig({
       }
     },
     tooltip: {
+      slots: {
+        content: 'z-[140]'
+      }
+    },
+    select: {
+      slots: {
+        content: 'z-[140]'
+      }
+    },
+    selectMenu: {
       slots: {
         content: 'z-[140]'
       }

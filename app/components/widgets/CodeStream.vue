@@ -11,17 +11,24 @@ import { venueFromDocPath } from '~/codegen/activity'
 // is CodeStreamView, shared with the Copilot's build step so both surfaces show a
 // build the same way. This component is the STAGE around it: which widget's
 // stream to show, what the model is doing, and the references it pulled.
+//
+// The reasoning does NOT live here — it shows in the pending chat bubble instead
+// (WidgetsGenerationActivity's compact form), so it stays where the turn itself is,
+// rather than in a panel that only exists while the composer is grown open and
+// disappears the moment the reply settles. This stage renders only the code and the
+// references it pulled while writing it.
 const props = defineProps<{ widgetId: string }>()
 
-const { streamedCode, thinking, docReads, searches } = useWidgetGeneration(props.widgetId)
+const { t } = useI18n()
+const { streamedCode, docReads, searches, probes, agents } = useWidgetGeneration(props.widgetId)
 const { statusLabel, busy } = useGenerationStatus(props.widgetId)
 
 const lineCount = ref(0)
 const hasCode = computed(() => lineCount.value > 0)
 
-// ---- Pre-code state -------------------------------------------------------
-// Before write_widget starts streaming there is nothing to show but intent, so the
-// panel holds the reasoning + the references being read instead of an empty box.
+// ---- References being pulled + endpoint probes ------------------------------
+// Probes carry their `agent` tag: the verifier's run concurrently with the model's
+// prose round, and attributing them is what makes the second worker legible here.
 const chips = computed(() => [
   ...docReads.value.map((d) => ({
     key: `doc-${d.path}`,
@@ -34,8 +41,32 @@ const chips = computed(() => [
     done: s.done,
     icon: 'i-lucide-globe',
     label: s.query
+  })),
+  ...probes.value.map((p, i) => ({
+    key: `probe-${p.host}-${i}`,
+    done: p.done,
+    icon: 'i-lucide-radio-tower',
+    label: p.agent ? `${t('widget.activity.verifier')} · ${p.host}` : p.host
   }))
 ])
+
+// ---- Concurrent agent lanes (the verifier) ----------------------------------
+const agentLanes = computed(() =>
+  agents.value.map((a) => ({
+    key: `agent-${a.id}`,
+    working: a.state === 'working',
+    issues: a.issues ?? 0,
+    icon: a.state === 'working' ? 'i-lucide-loader-circle' : a.issues ? 'i-lucide-wrench' : 'i-lucide-shield-check',
+    label:
+      a.state === 'working'
+        ? a.count
+          ? t('widget.activity.verifierChecking', { count: a.count })
+          : t('widget.activity.verifierWorking')
+        : a.issues
+          ? t('widget.activity.verifierIssues', { count: a.issues })
+          : t('widget.activity.verifierClean')
+  }))
+)
 </script>
 
 <template>
@@ -57,24 +88,31 @@ const chips = computed(() => [
       </span>
     </div>
 
-    <!-- Reference reads / web searches, while they're happening. -->
-    <div v-if="chips.length" class="code-stream-chips">
+    <!-- Reference reads / web searches / endpoint probes, while they're happening,
+         and the concurrent agent lanes (the verifier) working alongside the model. -->
+    <div v-if="chips.length || agentLanes.length" class="code-stream-chips">
+      <span v-for="a in agentLanes" :key="a.key" class="code-stream-chip code-stream-chip--agent">
+        <UIcon
+          :name="a.icon"
+          :class="['size-2.5 shrink-0', a.working ? 'animate-spin text-primary' : a.issues ? 'text-warning' : 'text-success']"
+        />
+        <span class="cs-chip-label truncate">{{ a.label }}</span>
+      </span>
       <span v-for="c in chips" :key="c.key" class="code-stream-chip">
         <UIcon
           :name="c.done ? 'i-lucide-check' : 'i-lucide-loader-circle'"
           :class="['size-2.5 shrink-0', c.done ? 'text-success' : 'animate-spin text-primary']"
         />
         <UIcon :name="c.icon" class="size-2.5 shrink-0 opacity-70" />
-        <span class="max-w-28 truncate">{{ c.label }}</span>
+        <span class="cs-chip-label truncate">{{ c.label }}</span>
       </span>
     </div>
 
     <CodeStreamView :code="streamedCode" :busy="busy" @lines="lineCount = $event">
       <template #empty>
-        <p v-if="thinking" class="whitespace-pre-wrap">{{ thinking }}</p>
-        <p v-else class="code-stream-idle">
-          <span class="code-stream-dots"><i /><i /><i /></span>
-          {{ $t('widget.stream.waiting') }}
+        <p class="code-stream-idle">
+          <CodeStreamWaitingCube :size="14" />
+          <CodeStreamWaitingQuote />
         </p>
       </template>
     </CodeStreamView>
@@ -102,6 +140,9 @@ const chips = computed(() => [
     inset 0 1px 0 color-mix(in oklch, white 12%, transparent),
     0 12px 36px -18px color-mix(in oklch, var(--ui-primary) 60%, transparent);
   animation: code-stream-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* Sized by its host (the grown composer), which can be a maximized widget or a
+     box dragged down to a few rows — every strip below is free to shrink. */
+  container: code-stream / inline-size;
 }
 
 /* The mirror of the vanish: the pane condenses INTO place instead of shredding. */
@@ -151,6 +192,8 @@ const chips = computed(() => [
 
 .code-stream-chip {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 0.2rem;
   border-radius: 9999px;
@@ -162,51 +205,44 @@ const chips = computed(() => [
   color: var(--ui-text-muted);
 }
 
+/* An agent lane reads as a WORKER, not a reference — slightly stronger border so
+   the verifier is visible as a second participant of the build at a glance. */
+.code-stream-chip--agent {
+  border-color: color-mix(in oklch, var(--ui-primary) 35%, var(--ui-border));
+  color: var(--ui-text-highlighted);
+}
+
+/* Wide stage: room for the whole query. Narrow: clip it rather than let one chip
+   own the row. */
+.cs-chip-label {
+  max-width: 7rem;
+}
+
+@container code-stream (min-width: 30rem) {
+  .cs-chip-label {
+    max-width: 16rem;
+  }
+}
+
+/* Nothing written yet: hold the middle of the window rather than sitting in its top
+   corner, where the pane reads as a failed render instead of a wait. Scoped to this
+   stage — the same window in the Copilot fills its empty slot with prose. */
+.code-stream :deep(.code-stream-pre) {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
 .code-stream-idle {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   color: var(--ui-text-dimmed);
 }
 
-.code-stream-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.code-stream-dots i {
-  display: block;
-  height: 3px;
-  width: 3px;
-  border-radius: 9999px;
-  background: var(--ui-primary);
-  animation: cs-dots 1.1s ease-in-out infinite;
-}
-
-.code-stream-dots i:nth-child(2) {
-  animation-delay: 150ms;
-}
-
-.code-stream-dots i:nth-child(3) {
-  animation-delay: 300ms;
-}
-
-@keyframes cs-dots {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: translateY(0);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .code-stream,
-  .code-stream-dots i {
+  .code-stream {
     animation: none;
   }
 }

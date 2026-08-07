@@ -43,9 +43,14 @@ export function useOnboarding() {
   const stop = computed(() => TOUR_STOPS[stepIndex.value] ?? null)
 
   /** Called by the signup flows (email sign-up, OAuth claim-username) right after
-   *  the account is created. */
+   *  the account is created. Unconditional on purpose: `seen` here still reflects
+   *  whichever account was loaded BEFORE this one rehydrates (stale, or another
+   *  account entirely if one was already signed in), so it is not a trustworthy
+   *  gate at this point — OnboardingTour.vue re-checks the freshly-rehydrated
+   *  `seen` once bootState reaches 'ready' for the new account, which is the
+   *  correct place to skip an already-onboarded account. */
   function markNewAccount() {
-    if (!seen.value) pendingNewAccount.value = true
+    pendingNewAccount.value = true
   }
 
   /** Open the interview. `show()` is kept as the legacy alias. */
@@ -55,10 +60,14 @@ export function useOnboarding() {
   }
   const show = start
 
-  /** Replay the whole thing on demand (Settings → General), answers and all. */
+  /** Replay on demand (Settings → General). The answers are KEPT: the button
+   *  promises "the tour", so someone the robot already interviewed goes straight
+   *  to the walkthrough, greeted by name — being re-asked for a name it already
+   *  knows read as a bug. Only an account with no recorded interview (cleared
+   *  storage, imported profile) meets the terminal first. */
   function restart() {
-    answers.value = emptyAnswers()
-    start()
+    if (answers.value.name) beginTour()
+    else start()
   }
 
   /** The interview is over — walk them around the app. */

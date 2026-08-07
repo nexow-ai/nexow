@@ -4,12 +4,14 @@
 // post opens on its permalink instead.
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { friendTagLabel } from '~/utils/community/friendTags'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
 } from '~/composables/account/useProfilePostInteractions'
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
+import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -20,18 +22,26 @@ const router = useRouter()
 
 const feed = useCommunityFeed()
 const scope = ref<FeedScope>('discover')
-const view = ref<FeedView>('all')
+/** List page: neither mosaic nor Reels is active until the user navigates. */
+const view = ref<FeedView | null>(null)
+const contentKinds = ref<ContentKindFilter[]>([])
+const filteredItems = computed(() => filterByContentKinds(feed.items.value, contentKinds.value))
 const focusedPost = ref<string | null>(null)
 
 const pagePostIds = computed(() => feed.items.value.map((item) => item.id))
 provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
 
 const emptyText = computed(() => {
-  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
+  if (feed.friendTag.value) {
+    return t('community.friendTags.emptyFeed', {
+      tag: friendTagLabel(feed.friendTag.value, t)
+    })
+  }
+  if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
-  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
-  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
+  if (contentKinds.value.length && !filteredItems.value.length && feed.items.value.length) {
+    return t('community.filters.emptyKinds')
+  }
   return t('community.feed.emptyDiscover')
 })
 
@@ -77,13 +87,22 @@ watch(isPhone, (phone) => {
 })
 
 function onFilterChange(next: FeedView) {
-  view.value = next
   focusedPost.value = null
   if (next === 'explore') {
     void navigateTo('/community')
     return
   }
-  void feed.setFilter(next)
+  void navigateTo({ path: '/community', query: { view: 'reels' } })
+}
+
+function onContentKindsChange(next: ContentKindFilter[]) {
+  contentKinds.value = next
+  focusedPost.value = null
+}
+
+function onFriendTagChange(next: string | null) {
+  focusedPost.value = null
+  void feed.setFriendTag(next)
 }
 
 function onOpenPost(post: CommunityFeedItem) {
@@ -105,7 +124,7 @@ async function onFollow(post: CommunityFeedItem) {
 }
 
 onMounted(() => {
-  void feed.loadInitial(scope.value, view.value === 'explore' ? 'all' : view.value)
+  void feed.loadInitial(scope.value, 'all')
   feed.startRealtime()
 })
 
@@ -116,7 +135,7 @@ watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => 
     return
   }
   focusedPost.value = null
-  void feed.loadInitial(currentScope, feed.filter.value)
+  void feed.loadInitial(currentScope, 'all')
 })
 
 watch(scope, () => {
@@ -177,13 +196,20 @@ useHead(() => ({
             v-model="scope"
             class="pb-1"
           />
+          <CommunityFriendTagFilter
+            v-if="auth.isAuthenticated.value && scope === 'friends'"
+            :model-value="feed.friendTag.value"
+            @update:model-value="onFriendTagChange"
+          />
           <CommunityFeedFilters
             :model-value="view"
+            :kinds="contentKinds"
             @update:model-value="onFilterChange"
+            @update:kinds="onContentKindsChange"
           />
         </div>
         <CommunityFeed
-          :items="feed.items.value"
+          :items="filteredItems"
           :loading="feed.loading.value"
           :loading-more="feed.loadingMore.value"
           :done="feed.done.value"

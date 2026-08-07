@@ -24,8 +24,16 @@ export const ORIGIN = 'http://localhost:3000'
 export const UA = 'nexow-live-verification/0.1 (connector endpoint check; contact: dev@nexow.ai)'
 
 /** Per-test network posture: generous timeout for slow venues, one retry for
- *  pure-network flake. Passed as the vitest options object per `it`. */
-export const NET = { timeout: 15_000, retry: 1 } as const
+ *  pure-network flake. Passed as the vitest options object per `it`.
+ *
+ *  The budget is deliberately far above any healthy response time. Several of
+ *  these venues are volunteer-run or free-tier and COLD-START: Frankfurter has
+ *  been measured at ~13s on the first hit and ~70ms warm. At a 15s timeout that
+ *  reads as "the ECB rates connector is broken" when the venue is perfectly
+ *  fine — a false alarm, which is the one failure mode this suite cannot afford
+ *  if we want a red run to mean a connector genuinely stopped working. Retries
+ *  do not rescue it either: the retry can land on another cold worker. */
+export const NET = { timeout: 45_000, retry: 2 } as const
 
 export interface LiveResponse {
   status: number
@@ -47,6 +55,32 @@ export async function liveGet(
   const headers: Record<string, string> = { 'user-agent': UA, ...(opts.headers ?? {}) }
   if (opts.origin !== false) headers.origin = ORIGIN
   const res = await fetch(url, { headers, redirect: 'follow' })
+  const acao = res.headers.get('access-control-allow-origin')
+  const text = await res.text()
+  let json: unknown = text
+  try {
+    json = JSON.parse(text)
+  } catch {
+    // non-JSON body (error pages, plain-text 401s) stays as text
+  }
+  return { status: res.status, acao, json }
+}
+
+/** POST a live endpoint the way a browser would. Some keyless venues take their
+ *  read parameters in a JSON body rather than a query string (Hyperliquid's
+ *  `/info` is the whole API), so a GET-only helper cannot reach them at all. */
+export async function livePost(
+  url: string,
+  body: unknown,
+  opts: { origin?: boolean; headers?: Record<string, string> } = {}
+): Promise<LiveResponse> {
+  const headers: Record<string, string> = {
+    'user-agent': UA,
+    'content-type': 'application/json',
+    ...(opts.headers ?? {})
+  }
+  if (opts.origin !== false) headers.origin = ORIGIN
+  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'follow' })
   const acao = res.headers.get('access-control-allow-origin')
   const text = await res.text()
   let json: unknown = text

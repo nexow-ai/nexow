@@ -113,7 +113,7 @@ describe('useWidgetVersions', () => {
   })
 
   it('isModified ignores the pristine starter template before any version exists', async () => {
-    mockGetRecord.mockResolvedValue(null)
+    mockGetRecord.mockResolvedValue(undefined)
     const v = useWidgetVersions(() => 'w-1')
     await v.refresh()
 

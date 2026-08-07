@@ -3,7 +3,38 @@
     "title": "Account",
     "close": "Close account",
     "moreActions": "Account options",
+    "tabProfile": "Profile",
+    "tabInbox": "Inbox",
+    "tabContacts": "Contacts",
     "tabReputation": "Reputation",
+    "contacts": {
+      "heading": "{count} contacts",
+      "subheading": "Private tags only you can see — Friend, Family, Work and more.",
+      "untagged": "Untagged",
+      "friendsGroup": "Friends",
+      "emptyTitle": "Your circle starts here",
+      "emptyBody": "Connect with friends and family, then tag them so your feed stays personal.",
+      "shareProfile": "Share my profile",
+      "shareFallback": "Join me on Nexow",
+      "needUsername": "Claim a username on your profile first so people can find you.",
+      "addPlaceholder": "Username or email",
+      "addAction": "Add contact",
+      "addHint": "Username sends a connection request. Email opens an invite with your profile link.",
+      "cancel": "Cancel",
+      "inviteSubject": "Connect with me on Nexow",
+      "inviteBody": "I'd like to connect with you on Nexow — here's my profile: {url}",
+      "inviteOpened": "Invite draft opened in your mail app.",
+      "queryTooShort": "Enter at least 2 characters.",
+      "notFound": "No one found for “{query}”.",
+      "thatsYou": "That's you — try someone else's username.",
+      "alreadyFriend": "You're already connected with {name}.",
+      "noMatch": "No contacts in this tag yet."
+    },
+    "profileTab": {
+      "signedOutTitle": "Your profile",
+      "signedOutBody": "Sign in to see your profile, posts and interactions.",
+      "signIn": "Sign in"
+    },
     "reputation": {
       "pointsLabel": "Reputation",
       "pts": "pts",
@@ -66,9 +97,9 @@
         },
         "innerCircle": {
           "title": "Inner circle",
-          "desc": "Mutual follows become contacts — your trusted circle on Nexow.",
-          "how": "Follow people who follow you back. Bronze at {bronze}, silver at {silver}, gold at {gold} contacts.",
-          "why": "Contacts are your people — closer connections and stronger community roots."
+          "desc": "Mutual follows become friends — your trusted circle on Nexow.",
+          "how": "Follow people who follow you back. Bronze at {bronze}, silver at {silver}, gold at {gold} friends.",
+          "why": "Friends are your people — closer connections and stronger community roots."
         },
         "architect": {
           "title": "Architect",
@@ -111,6 +142,18 @@
           "desc": "You're generous with likes — celebrating other people's work.",
           "how": "Like posts you enjoy. Bronze at {bronze}, silver at {silver}, gold at {gold} likes given.",
           "why": "Supportive energy makes the community warmer, and every like still adds points."
+        },
+        "greenLight": {
+          "title": "Green light",
+          "desc": "You're marking widget builds that landed cleanly in chat.",
+          "how": "Tap Went well under a build reply that worked. Bronze at {bronze}, silver at {silver}, gold at {gold} build likes.",
+          "why": "Positive build signals help train what good looks like — and they count toward reputation."
+        },
+        "buildFlagger": {
+          "title": "Build flagger",
+          "desc": "You're flagging widget builds that went wrong in chat.",
+          "how": "Use Report build under a broken reply. Bronze at {bronze}, silver at {silver}, gold at {gold} build reports.",
+          "why": "Honest failure reports make codegen better for everyone — stewardship that pays in reputation."
         },
         "emojiSommelier": {
           "title": "Emoji sommelier",
@@ -198,8 +241,8 @@
         },
         "dynasty": {
           "title": "Dynasty",
-          "desc": "A rare medal for an enormous mutual-contact network.",
-          "how": "Forge {threshold} contacts — past gold Inner circle.",
+          "desc": "A rare medal for an enormous circle of friends.",
+          "how": "Forge {threshold} friends — past gold Inner circle.",
           "why": "Your circle is a court — rare social capital on Nexow."
         },
         "warden": {
@@ -225,6 +268,66 @@
           "desc": "A rare medal for opening a web of DM conversations.",
           "how": "Start {threshold} DM threads — past gold Pen pal.",
           "why": "Every inbox seems to lead here — rare connector status."
+        },
+        "tagClose": {
+          "title": "Friend",
+          "desc": "The friends you'd actually text on a Saturday.",
+          "how": "Open a friend's profile and tag them Friend. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "Tags are private notes only you can see, and they let you filter the feed down to the people who matter most."
+        },
+        "tagFamily": {
+          "title": "Family",
+          "desc": "The friends you've filed under family.",
+          "how": "Tag friends Family from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "A Family filter turns a noisy feed into the handful of updates you'd never want to miss."
+        },
+        "tagWork": {
+          "title": "Colleague",
+          "desc": "The friends you've filed under work.",
+          "how": "Tag friends Work from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "Keeping work separate is what lets you read it when you want to — and skip it when you don't."
+        },
+        "tagTeam": {
+          "title": "Teammate",
+          "desc": "The friends you build alongside.",
+          "how": "Tag friends Team from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "A team filter is the fastest way to catch what the people you ship with are posting."
+        },
+        "tagSchool": {
+          "title": "Classmate",
+          "desc": "The friends you know from studying.",
+          "how": "Tag friends School from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "Old cohorts scatter. A tag keeps them findable long after the course ended."
+        },
+        "tagMentor": {
+          "title": "Mentor",
+          "desc": "The friends you learn from.",
+          "how": "Tag friends Mentor from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "Naming who you learn from makes it easy to go back and read them properly."
+        },
+        "tagFavorite": {
+          "title": "Favourites",
+          "desc": "The friends you never want to scroll past.",
+          "how": "Tag friends Favourite from their profile. Bronze at {bronze}, silver at {silver}, gold at {gold}.",
+          "why": "A favourites filter is your feed on the days you only have five minutes."
+        },
+        "tagPartner": {
+          "title": "Plus one",
+          "desc": "A rare medal for tagging your partner.",
+          "how": "Tag {threshold} friend as Partner. One person, one medal — no tiers here.",
+          "why": "Some relationships aren't a leaderboard. This one just quietly counts."
+        },
+        "tagLove": {
+          "title": "In love",
+          "desc": "A rare medal for tagging the person you love.",
+          "how": "Tag {threshold} friend as Love. One person, one medal — no tiers here.",
+          "why": "Some labels are quieter than a feed. This one just sits with you."
+        },
+        "rolodex": {
+          "title": "Rolodex",
+          "desc": "A rare medal for an address book with real range.",
+          "how": "Use {threshold} different friend tags at least once each.",
+          "why": "Breadth, not depth: it means you actually sort the people you know instead of lumping them together."
         }
       },
       "rare": "Rare",
@@ -264,9 +367,27 @@
         "emptyLegacy": "New unlocks will appear here. Badges you already had before this log started stay on the wall above.",
         "loading": "Loading your unlocks…",
         "upNext": "Up next"
+      },
+      "since": "Since {date}",
+      "sinceUnknown": "Earned before the badge log started",
+      "grid": {
+        "search": "Search badges",
+        "open": "Open your badges",
+        "all": "All",
+        "earned": "Earned",
+        "locked": "Locked",
+        "empty": "No badges match that.",
+        "clearFilters": "Show every badge",
+        "ladder": "Tiers",
+        "reach": "Reach {n}",
+        "earlier": "Earned earlier",
+        "notEarnedYet": "Not earned yet",
+        "expand": "Tap to read what it means and since when.",
+        "collapse": "Tap to close."
       }
     },
     "tabUsage": "Usage",
+    "tabStore": "Store",
     "tabNotices": "Notices",
     "tabTokenPacks": "Packs",
     "tabPlans": "Plans",
@@ -337,7 +458,7 @@
       "unnamed": "Unnamed",
       "tabs": {
         "conversations": "Chats",
-        "contacts": "Contacts",
+        "friends": "Friends",
         "followers": "Followers",
         "following": "Following"
       },
@@ -353,8 +474,8 @@
       "sent": "Sent",
       "empty": "No messages yet. Say hello!",
       "emptyConversations": "No conversations yet",
-      "emptyConversationsHint": "Open Contacts, Followers or Following to start a chat.",
-      "emptyContacts": "No contacts yet. When you and someone follow each other, they become a contact you can chat with.",
+      "emptyConversationsHint": "Open Friends, Followers or Following to start a chat.",
+      "emptyFriends": "No friends yet. When you and someone follow each other, they become a friend you can chat with.",
       "emptyFollowers": "No followers yet.",
       "emptyFollowing": "You're not following anyone yet.",
       "emptyBlocked": "You haven't blocked anyone.",
@@ -398,7 +519,7 @@
       },
       "follow": "Follow",
       "unfollow": "Unfollow",
-      "removeContact": "Remove contact",
+      "removeFriend": "Remove friend",
       "block": "Block",
       "unblock": "Unblock",
       "blocked": "Blocked",
@@ -425,7 +546,7 @@
       "lastActiveOn": "Active {date}",
       "lastActiveUnknown": "Last active unknown",
       "stats": {
-        "contacts": "Contacts",
+        "friends": "Friends",
         "followers": "Followers",
         "likes": "Likes",
         "posts": "Posts",
@@ -452,6 +573,10 @@
         "credits": {
           "title": "10,000 free AI credits",
           "desc": "Generate widgets, links and agents — no API key of your own needed."
+        },
+        "signupCredits": {
+          "title": "100,000 FREE CREDITS",
+          "desc": "for opening an account."
         },
         "sync": {
           "title": "Sync every device",
@@ -485,6 +610,7 @@
       "subheading": "Start free. Upgrade as you grow.",
       "subheading2": "Cancel anytime.",
       "tabPlans": "Plans",
+      "tabPacks": "Packs",
       "tabBilling": "Billing",
       "billing": {
         "monthly": "Monthly",
@@ -685,23 +811,13 @@
         "qColor": "Now pick a favourite colour and I'll repaint the whole app around it. Tap one, or type a name or a hex code.",
         "colorUnknown": "Hmm, that one's not in my paint box. Try a name like \"teal\", or a hex code like #10b981.",
         "replyColor": "Repainting … done. Look around — that colour is yours now, everywhere.",
-        "qCountry": "Where are you running this from? Start typing and I'll find it.",
-        "replyCountry": "{flag} {country} — nice. That flag now rides on your profile.",
-        "replyCountrySkipped": "Fair enough, I'll keep that to myself.",
         "qLanguage": "Which language should I speak?",
         "replyLanguage": "Switched. I'll keep going in this one.",
-        "qSpoken": "Any others you speak? Pick as many as you like — I'll remember for later.",
-        "replySpoken": "{n} more noted. Impressive.",
-        "replySpokenNone": "Noted — keeping it simple.",
-        "noneSpoken": "That's all",
-        "spokenDone": "That's me",
         "outro": "All set, {name}. Want me to show you around? It takes about a minute and I'll open things as we go.",
         "tourCta": "Show me around",
         "exploreCta": "I'll explore myself",
         "phName": "type your name and hit enter",
         "phColor": "teal, #10b981, …",
-        "phCountry": "start typing a country",
-        "skipCountry": "Rather not say",
         "status": {
           "booting": "booting",
           "listening": "listening",
@@ -924,9 +1040,11 @@
         "tabs": {
           "posts": "Posts",
           "widgets": "Widgets",
+          "dashboards": "Dashboards",
           "boards": "Boards",
           "replies": "Replies",
-          "likes": "Likes"
+          "likes": "Likes",
+          "activity": "Activity"
         },
         "emptyPosts": "No posts yet.",
         "emptyWidgets": "No shared widgets yet.",
@@ -960,6 +1078,14 @@
       "theme": "Profile theme",
       "themeHint": "Applied on your public profile page",
       "themePreview": "Live preview",
+      "showcase": {
+        "title": "Badges on profile",
+        "label": "Profile badges",
+        "hint": "Pick up to {max} earned badges to show on your public profile.",
+        "empty": "Earn badges in Reputation, then pick which ones to show here.",
+        "openReputation": "Open Reputation",
+        "showing": "{n} / {max} showing"
+      },
       "avatar": "Profile picture",
       "banner": "Banner",
       "change": "Change",
@@ -988,17 +1114,21 @@
         "followFailed": "Could not update follow.",
         "relation": {
           "self": "You",
-          "contact": "Contact",
+          "friend": "Friend",
           "follower": "Follower",
           "following": "Following"
         }
       },
       "react": "React",
       "reactWith": "React with {emoji}",
+      "reactMore": "More reactions",
       "reactFailed": "Could not update reaction",
       "comment": "Comment",
       "sendSticker": "Send {name} sticker",
       "viewersOnline": "{count} online | {count} online",
+      "liveHere": "{count} here · react | {count} here · react",
+      "liveReact": "React here",
+      "liveSignIn": "Sign in to react",
       "contextMenu": {
         "title": "Leave your mark",
         "copyLink": "Copy profile link"
@@ -1348,6 +1478,7 @@
       },
       "progress": "Moving your data — keep this tab open…",
       "steps": {
+        "collab": "Closing your live shared screens",
         "flush": "Delivering your latest changes",
         "secrets": "Fetching your encrypted keys",
         "snapshot": "Saving a recovery snapshot",

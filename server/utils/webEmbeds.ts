@@ -26,6 +26,16 @@ export interface WebEmbedRemoteBrowserResult {
   viewerUrl: string
   provider?: string
   expiresAt?: string
+  /**
+   * The provider's session id, when the provider is one we can hang up on.
+   *
+   * A remote browser is billed by the hour and the plan caps how many can run at
+   * once, so the client is expected to hand it back (see releaseRemoteBrowser)
+   * the moment the widget closes or points somewhere else — rather than leaving
+   * a real Chrome idling until `timeout` expires. Absent for the generic
+   * browser-agent provider, which owns its own lifecycle.
+   */
+  sessionId?: string
 }
 
 export interface RemoteBrowserViewport {
@@ -80,18 +90,82 @@ function isPrivateIpv4(hostname: string): boolean {
   )
 }
 
+/**
+ * Expand an IPv6 literal (brackets already stripped) to its eight hextets, or
+ * null if it isn't one. A trailing dotted-quad (`::ffff:127.0.0.1`) is folded
+ * into the last two hextets first, which is also the form the URL parser hands
+ * back after normalising (`::ffff:7f00:1`).
+ */
+function ipv6Hextets(hostname: string): number[] | null {
+  if (!hostname.includes(':')) return null
+  let text = hostname
+  const dotted = text.match(/(\d{1,3}(?:\.\d{1,3}){3})$/)
+  if (dotted) {
+    const quad = ipv4Parts(dotted[1]!)
+    if (!quad) return null
+    const high = ((quad[0]! << 8) | quad[1]!).toString(16)
+    const low = ((quad[2]! << 8) | quad[3]!).toString(16)
+    text = `${text.slice(0, dotted.index)}${high}:${low}`
+  }
+  const halves = text.split('::')
+  if (halves.length > 2) return null
+  const head = halves[0] ? halves[0].split(':').filter(Boolean) : []
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':').filter(Boolean) : []
+  const groups = halves.length === 2
+    ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail]
+    : head
+  if (groups.length !== 8) return null
+  const hextets = groups.map((group) => (/^[0-9a-f]{1,4}$/.test(group) ? Number.parseInt(group, 16) : NaN))
+  return hextets.every((n) => Number.isInteger(n)) ? hextets : null
+}
+
+/**
+ * The IPv6 half of the private-host gate.
+ *
+ * Prefix STRING tests can't do this job: `URL.hostname` keeps the brackets, so
+ * `startsWith('fd')` never matches `[fd00::1]`, and an IPv4-mapped loopback
+ * arrives normalised as `::ffff:7f00:1` — which looks nothing like `127.0.0.1`
+ * but routes there. Both were reachable before this parsed the address.
+ */
+function isPrivateIpv6(hostname: string): boolean {
+  const hextets = ipv6Hextets(hostname)
+  if (!hextets) return false
+  const first = hextets[0]!
+  if ((first & 0xfe00) === 0xfc00) return true // fc00::/7  unique local
+  if ((first & 0xffc0) === 0xfe80) return true // fe80::/10 link local
+  if ((first & 0xffc0) === 0xfec0) return true // fec0::/10 site local (deprecated, still private)
+
+  // Everything else here is an `::`-prefixed form: the unspecified address,
+  // loopback, and the two IPv4 embeddings.
+  const zeroPrefix = hextets.slice(0, 5).every((h) => h === 0)
+  if (!zeroPrefix) return false
+  if (hextets[5] !== 0 && hextets[5] !== 0xffff) return false
+  const [high, low] = [hextets[6]!, hextets[7]!]
+  if (high === 0 && (low === 0 || low === 1)) return true // :: and ::1
+  return isPrivateIpv4(`${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`)
+}
+
 function isBlockedHostname(hostname: string): boolean {
   const host = hostname.toLowerCase()
+  // URL.hostname keeps the brackets on an IPv6 literal; strip them once here so
+  // every test below sees the address rather than "[fd00::1]".
+  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
   return (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    host === '[::1]' ||
-    host === '::1' ||
-    (host.includes(':') && (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:'))) ||
-    isPrivateIpv4(host)
+    bare === 'localhost' ||
+    bare.endsWith('.localhost') ||
+    bare.endsWith('.local') ||
+    bare.endsWith('.internal') ||
+    isPrivateIpv4(bare) ||
+    isPrivateIpv6(bare)
   )
+}
+
+/** Every rule a URL must pass before we will fetch it — first hop or redirect. */
+function assertEmbeddableUrl(url: URL): void {
+  if (url.protocol !== 'https:') throw safeError('Only HTTPS web page URLs are supported')
+  if (url.username || url.password) throw safeError('Credentials are not allowed in web page URLs')
+  if (url.port && url.port !== '443') throw safeError('Custom ports are not allowed in web page URLs')
+  if (isBlockedHostname(url.hostname)) throw safeError('Local or private hosts cannot be embedded')
 }
 
 export function normalizeWebEmbedUrl(rawUrl: unknown): URL {
@@ -103,11 +177,55 @@ export function normalizeWebEmbedUrl(rawUrl: unknown): URL {
   } catch {
     throw safeError('Web page URL is not valid')
   }
-  if (url.protocol !== 'https:') throw safeError('Only HTTPS web page URLs are supported')
-  if (url.username || url.password) throw safeError('Credentials are not allowed in web page URLs')
-  if (url.port && url.port !== '443') throw safeError('Custom ports are not allowed in web page URLs')
-  if (isBlockedHostname(url.hostname)) throw safeError('Local or private hosts cannot be embedded')
+  assertEmbeddableUrl(url)
   return url
+}
+
+const MAX_EMBED_REDIRECTS = 5
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
+/**
+ * fetch() that re-runs the private-host gate on EVERY hop.
+ *
+ * `redirect: 'follow'` hands the whole gate to the first URL and nothing looks
+ * again: a public HTTPS page that 302s to `http://169.254.169.254/latest/meta-data/`
+ * or to an RFC1918 address was followed, and for the server preview that private
+ * host's body came back to the caller as `html`. Following by hand is the only
+ * way to see the destinations.
+ *
+ * Returns the final URL alongside the response — with manual redirects `res.url`
+ * is the last URL we asked for, so callers must not fall back to the first one.
+ */
+export async function fetchGuarded(
+  url: URL,
+  init: RequestInit
+): Promise<{ res: Response, finalUrl: string }> {
+  let current = url
+  for (let hop = 0; hop <= MAX_EMBED_REDIRECTS; hop++) {
+    const res = await fetch(current.toString(), { ...init, redirect: 'manual' })
+    // Defensively: this helper decides where to go next, it does not classify
+    // upstream failures. A response whose header access throws must fall through
+    // as "not a redirect" and be handled by the caller, exactly as it was before
+    // redirects were followed by hand.
+    let location: string | null = null
+    try {
+      location = res.headers.get('location')
+    } catch {
+      return { res, finalUrl: current.toString() }
+    }
+    if (!REDIRECT_STATUSES.has(res.status) || !location) {
+      return { res, finalUrl: res.url || current.toString() }
+    }
+    let next: URL
+    try {
+      next = new URL(location, current)
+    } catch {
+      throw safeError('This site redirected somewhere Nexow could not read')
+    }
+    assertEmbeddableUrl(next)
+    current = next
+  }
+  throw safeError('This site redirected too many times')
 }
 
 function frameAncestorDirectives(csp: string | null | undefined): string[][] {
@@ -235,8 +353,14 @@ function hasFramePolicySignal(res: Response): boolean {
   return !!xFrameOptions || frameAncestorDirectives(contentSecurityPolicy).length > 0
 }
 
-function detectFrameBlockFromResponse(res: Response, targetUrl: string, ancestorOrigin: string): WebEmbedBlock | null {
-  const finalUrl = res.url || targetUrl
+function detectFrameBlockFromResponse(
+  res: Response,
+  targetUrl: string,
+  // Passed in rather than read off `res.url`: redirects are followed by hand, so
+  // the response only knows the LAST hop we asked for.
+  finalUrl: string,
+  ancestorOrigin: string
+): WebEmbedBlock | null {
   const { contentSecurityPolicy, xFrameOptions } = framePolicyHeaders(res)
   return detectFrameBlock({
     targetUrl,
@@ -247,10 +371,12 @@ function detectFrameBlockFromResponse(res: Response, targetUrl: string, ancestor
   })
 }
 
-async function fetchWebEmbedCheck(url: URL, method: 'HEAD' | 'GET'): Promise<Response> {
-  return await fetch(url.toString(), {
+async function fetchWebEmbedCheck(
+  url: URL,
+  method: 'HEAD' | 'GET'
+): Promise<{ res: Response, finalUrl: string }> {
+  return await fetchGuarded(url, {
     method,
-    redirect: 'follow',
     signal: timeoutSignal(CHECK_TIMEOUT_MS),
     headers: {
       Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
@@ -261,12 +387,12 @@ async function fetchWebEmbedCheck(url: URL, method: 'HEAD' | 'GET'): Promise<Res
 
 export async function checkWebEmbed(rawUrl: unknown, ancestorOrigin: string): Promise<WebEmbedCheckResult> {
   const url = normalizeWebEmbedUrl(rawUrl)
-  let res: Response
+  let probe: { res: Response, finalUrl: string }
   try {
-    res = await fetchWebEmbedCheck(url, 'HEAD')
+    probe = await fetchWebEmbedCheck(url, 'HEAD')
   } catch {
     try {
-      res = await fetchWebEmbedCheck(url, 'GET')
+      probe = await fetchWebEmbedCheck(url, 'GET')
     } catch {
       return {
         url: url.toString(),
@@ -280,13 +406,14 @@ export async function checkWebEmbed(rawUrl: unknown, ancestorOrigin: string): Pr
     }
   }
 
-  let finalUrl = res.url || url.toString()
-  let block = detectFrameBlockFromResponse(res, url.toString(), ancestorOrigin)
+  const { res } = probe
+  let finalUrl = probe.finalUrl
+  let block = detectFrameBlockFromResponse(res, url.toString(), finalUrl, ancestorOrigin)
   if (!block && !hasFramePolicySignal(res)) {
     try {
-      const getRes = await fetchWebEmbedCheck(url, 'GET')
-      finalUrl = getRes.url || finalUrl
-      block = detectFrameBlockFromResponse(getRes, url.toString(), ancestorOrigin)
+      const getProbe = await fetchWebEmbedCheck(url, 'GET')
+      finalUrl = getProbe.finalUrl
+      block = detectFrameBlockFromResponse(getProbe.res, url.toString(), finalUrl, ancestorOrigin)
     } catch {
       // HEAD succeeded and did not expose a frame policy. Keep that result rather
       // than marking the site blocked just because the secondary probe failed.
@@ -371,9 +498,8 @@ async function readTextWithLimit(res: Response, maxBytes: number): Promise<{ tex
 
 export async function fetchServerEmbed(rawUrl: unknown): Promise<WebEmbedServerResult> {
   const url = normalizeWebEmbedUrl(rawUrl)
-  const res = await fetch(url.toString(), {
+  const { res, finalUrl } = await fetchGuarded(url, {
     method: 'GET',
-    redirect: 'follow',
     signal: timeoutSignal(SERVER_FETCH_TIMEOUT_MS),
     headers: { Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1' }
   })
@@ -382,9 +508,9 @@ export async function fetchServerEmbed(rawUrl: unknown): Promise<WebEmbedServerR
   if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) {
     throw safeError('Server preview only supports HTML pages')
   }
-  const finalUrl = res.url || url.toString()
   const { text, truncated } = await readTextWithLimit(res, SERVER_EMBED_MAX_BYTES)
   if (truncated) throw safeError('Server preview is too large for static mode. Use remote browser instead.')
+  // `finalUrl` comes from fetchGuarded — the last hop it actually validated.
   return {
     url: url.toString(),
     finalUrl,
@@ -536,8 +662,12 @@ function parseWebDriverSessionId(data: unknown): string {
   return sessionId
 }
 
-async function releaseBrowserbaseSession(sessionId: string, apiKey: string): Promise<void> {
-  await fetch(browserbaseApiUrl(`/sessions/${encodeURIComponent(sessionId)}`), {
+/** Ask Browserbase to end a session. Never throws — every caller is already on a
+ *  path where nothing better can be done (an error unwind, or a widget being torn
+ *  down), and the session's own `timeout` is the backstop. Returns whether the
+ *  provider actually confirmed it, so a caller that reports back can be honest. */
+async function releaseBrowserbaseSession(sessionId: string, apiKey: string): Promise<boolean> {
+  const res = await fetch(browserbaseApiUrl(`/sessions/${encodeURIComponent(sessionId)}`), {
     method: 'POST',
     signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
     headers: {
@@ -546,7 +676,8 @@ async function releaseBrowserbaseSession(sessionId: string, apiKey: string): Pro
       'x-bb-api-key': apiKey
     },
     body: JSON.stringify({ status: 'REQUEST_RELEASE' })
-  }).catch(() => undefined)
+  }).catch(() => null)
+  return !!res?.ok
 }
 
 async function createBrowserbaseSession(
@@ -642,7 +773,8 @@ async function startBrowserbaseEmbed(
       url: url.toString(),
       viewerUrl: browserbaseViewerUrl(viewerUrl),
       provider: 'browserbase',
-      expiresAt: session.expiresAt
+      expiresAt: session.expiresAt,
+      sessionId: session.id
     }
   } catch (err) {
     if (session?.id) await releaseBrowserbaseSession(session.id, apiKey)
@@ -707,4 +839,29 @@ export async function startRemoteBrowserEmbed(
     expiresAt: optionalString((data as Record<string, unknown> | null)?.expiresAt) ??
       optionalString((data as Record<string, unknown> | null)?.expires_at)
   }
+}
+
+/** Browserbase session ids are opaque, but they are ids — not paths. Anything
+ *  else is refused before it can be interpolated into a provider URL. */
+const BROWSERBASE_SESSION_ID_RE = /^[A-Za-z0-9_-]{8,128}$/
+
+export function normalizeRemoteBrowserSessionId(raw: unknown): string {
+  const id = typeof raw === 'string' ? raw.trim() : ''
+  if (!BROWSERBASE_SESSION_ID_RE.test(id)) throw safeError('Invalid remote browser session id')
+  return id
+}
+
+/**
+ * Hand a remote browser back before its timeout expires.
+ *
+ * Best-effort on purpose: this runs on widget teardown, so a failure here must
+ * never surface as an error the user has to deal with — the session's own
+ * `timeout` is the backstop. Returns whether the provider confirmed the release,
+ * so the answer means "it's gone", not "we sent something".
+ */
+export async function releaseRemoteBrowser(rawSessionId: unknown, config: RemoteBrowserConfig): Promise<boolean> {
+  const sessionId = normalizeRemoteBrowserSessionId(rawSessionId)
+  const apiKey = optionalString(config.browserbaseApiKey)
+  if (!apiKey) return false
+  return await releaseBrowserbaseSession(sessionId, apiKey)
 }

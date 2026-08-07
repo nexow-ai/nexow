@@ -20,16 +20,24 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion } from '~/widgets/db'
-import { WIDGET_CHAT_SYSTEM, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
+import { WIDGET_CHAT_SYSTEM, lintWidgetCode, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode } from '../../app/codegen/sanitize'
 import { venueFromDocPath } from '../../app/codegen/activity'
+import {
+  formatProbeFailure,
+  formatProbeResult,
+  probeHostLabel,
+  unprobedHttpUrls,
+  writeWidgetToolResult
+} from '../../app/codegen/probe'
+import { openHttpFetch } from './openHttp'
 import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
 import { newId } from '../../app/widgets/db/prune'
 import { WIDGET_CHILD_SEP } from '../../app/sync/docTypes'
 import { loadServerDoc } from './connectionDocs'
-import { openCreditGateForUser, estimateTokens } from './billing/credits'
+import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
 import { CODEGEN_TIMEOUT_MS, chatInputChars } from './requestGuards'
 
 type Db = SupabaseClient<Database>
@@ -67,7 +75,18 @@ export const BUILD_LEASE_MS = CODEGEN_TIMEOUT_MS + 60_000
 /** Insert the job row for a starting chat build turn ('running', route-held lease). */
 export async function createBuildJob(
   db: Db,
-  input: { userId: string; widgetId: string; payload: WidgetBuildPayload; turnId?: string | null }
+  input: {
+    userId: string
+    widgetId: string
+    payload: WidgetBuildPayload
+    turnId?: string | null
+    /** Set when the turn was sent on someone else's live shared screen: the job
+     *  belongs to the sender (their widget, their thread) but is billed to the
+     *  session owner. Without it a rescued build would bill the guest — who may
+     *  have no credits at all — and die at the gate instead of finishing. */
+    payerId?: string | null
+    collabSessionId?: string | null
+  }
 ): Promise<string | null> {
   const { data, error } = await db
     .from('widget_build_jobs')
@@ -79,6 +98,8 @@ export async function createBuildJob(
       // The turn's idempotency key: lets the client cancel BY TURN (it does not know the
       // job id) and lets the persist path recognize a turn it already recorded.
       turn_id: input.turnId ?? null,
+      payer_id: input.payerId ?? null,
+      collab_session_id: input.collabSessionId ?? null,
       lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
     })
     .select('id')
@@ -297,8 +318,19 @@ export async function persistBuildResult(
   // never fired (silent TCP death, device sleep), leaving the row 'running' until its
   // lease expired and the sweep re-ran the whole turn. De-duping "only the user turn" was
   // not enough, because the give-away is the ASSISTANT side. The turn id makes it explicit.
+  //
+  // `!m.retryable` matters: the client stamps a failed/interrupted turn's own stub
+  // assistant message with the SAME turnId and `retryable: true` before it can know a
+  // detached rescue is still in flight (see useWidgetChat.ts's send() catch racing
+  // useWidgetBuildJobs' async mirror refresh). Treating that stub as "already persisted"
+  // silently discarded the real, successful rescue result underneath it — the job still
+  // flipped to 'done', but nothing durable ever got the real answer. No genuinely-settled
+  // turn (ask-only or built, with or without lint warnings) ever sets `retryable`, so this
+  // stays a clean discriminator between "really done" and "a client gave up on this turn."
   if (args.turnId) {
-    const already = (record.chat ?? []).some((m) => m.turnId === args.turnId && m.role === 'assistant')
+    const already = (record.chat ?? []).some(
+      (m) => m.turnId === args.turnId && m.role === 'assistant' && !m.retryable
+    )
     if (already) {
       const built = (record.chat ?? []).find((m) => m.turnId === args.turnId && m.versionId)
       return { versionId: built?.versionId ?? null }
@@ -338,8 +370,19 @@ export async function persistBuildResult(
     })
   }
 
-  const last = (record.chat ?? [])[(record.chat ?? []).length - 1]
-  if (args.userText && (!last || last.role !== 'user' || last.content !== args.userText)) {
+  // Was "is the LAST message this user turn" — safe only while a rescue only ever ran
+  // against a thread still ending on the user turn. Now that the idempotency check above
+  // can see past a poisoned retryable stub, that stub (an assistant message) can be the
+  // last one, so the old check would re-append a duplicate user turn underneath it. Scan
+  // by turnId instead wherever we have one; keep the old positional check as the fallback
+  // for the (theoretical) turnId-less caller.
+  const hasUserTurn = args.turnId
+    ? (record.chat ?? []).some((m) => m.turnId === args.turnId && m.role === 'user')
+    : (() => {
+        const last = (record.chat ?? [])[(record.chat ?? []).length - 1]
+        return !!last && last.role === 'user' && last.content === args.userText
+      })()
+  if (args.userText && !hasUserTurn) {
     chatDoc({ id: newId(), role: 'user', content: args.userText, ...(args.turnId ? { turnId: args.turnId } : {}) })
   }
   const { content, options } = parseAssistantOptions(args.text)
@@ -408,6 +451,72 @@ export async function persistBuildResult(
 }
 
 /**
+ * Finish a generation whose LLM call has already resolved: settle the credit gate,
+ * reject a genuinely empty turn (nothing to persist), persist the result, and mark
+ * the job done.
+ *
+ * Extracted from runBuildJob's own success/catch tail so the sweep's detached re-run
+ * and the route's bounded "finish it here instead of throwing the work away and
+ * waiting for the next sweep tick" path (see generate.post.ts's cancel() handler) share
+ * ONE implementation — including the turn-id idempotency guarantee in persistBuildResult.
+ * `gate.finish` is idempotent (safe to call more than once; only the first call settles
+ * anything), so the caller's own catch calling it again after this rethrows is harmless.
+ */
+export async function finishGenerationResult(
+  db: Db,
+  gate: CreditGate,
+  job: { id: string; user_id: string; widget_id: string; turn_id?: string | null; payer_id?: string | null },
+  args: {
+    label: string
+    userText: string
+    model?: string
+    turnId?: string | null
+    text: string
+    code: string | null
+    thinking: string
+    actions: WidgetChatAction[]
+    usage: TokenUsage
+    outChars: number
+    durationMs: number
+  }
+): Promise<{ versionId: string | null }> {
+  try {
+    await gate.finish({ usage: args.usage, outChars: args.outChars, label: args.label })
+
+    // NOTHING came back — no prose, no code. Recording that as a finished build writes
+    // a blank assistant turn into the durable thread and marks the job done, so every
+    // device hydrates an empty bubble that nothing will ever repair: the sweep only
+    // rescues jobs that are queued or whose lease expired. Throw instead, so this
+    // attempt is retried and, if it keeps coming back empty, ends as a stated failure
+    // the user can retry from the chat.
+    if (!args.text.trim() && !args.code) {
+      throw new Error('the model produced no reply and no widget code')
+    }
+
+    const { versionId } = await persistBuildResult(db, {
+      userId: job.user_id,
+      widgetId: job.widget_id,
+      // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
+      // as already recorded and appends nothing (rather than a duplicate version + reply).
+      turnId: job.turn_id ?? args.turnId ?? null,
+      model: args.model ?? DEFAULT_CODEGEN_MODEL,
+      userText: args.userText,
+      text: args.text,
+      code: args.code ? sanitizeCode(args.code) : null,
+      thinking: args.thinking,
+      actions: args.actions,
+      usage: totalTokens(args.usage) > 0 ? args.usage : null,
+      durationMs: args.durationMs
+    })
+    await markJobDone(db, job.id, versionId)
+    return { versionId }
+  } catch (err) {
+    await gate.finish({ usage: args.usage, outChars: args.outChars, label: args.label })
+    throw err
+  }
+}
+
+/**
  * Re-run one detached job end-to-end: credit gate → the same chat tool loop the
  * route runs → persist the result into user_docs → job 'done'. Throws on failure;
  * the sweep decides between requeue and terminal error by attempt count.
@@ -464,11 +573,15 @@ async function runBuildJob(
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
 
-  const gate = await openCreditGateForUser(job.user_id, {
+  // Bill whoever paid for the live turn, not whoever owns the job row — see
+  // createBuildJob's `payerId`.
+  const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
     model,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
-    rounds: maxRounds,
+    // +1: the verifier may spend one automatic in-turn repair round (mirror of
+    // the generate route).
+    rounds: maxRounds + 1,
     kind: 'widget',
     route: 'task:widgets:build'
   })
@@ -485,6 +598,10 @@ async function runBuildJob(
     }
   }
 
+  // Mirrors the generate route: probe bookkeeping so write_widget flags any
+  // ctx.data.http() endpoint the code ships unverified (once per turn).
+  const probedUrls: string[] = []
+  let probeWarned = false
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
@@ -492,7 +609,22 @@ async function runBuildJob(
         capturedCode = code
         if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
       }
-      return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+      const unprobed = unprobedHttpUrls(code, probedUrls)
+      const result = writeWidgetToolResult(unprobed, probeWarned)
+      if (unprobed.length) probeWarned = true
+      return result
+    }
+    if (name === 'probe_url') {
+      // Same fetch path (and SSRF rules) as the runtime ctx.data.http() proxy — see
+      // the generate route's executor, which this mirrors for detached re-runs.
+      const url = String((input as { url?: unknown })?.url ?? '')
+      probedUrls.push(url)
+      try {
+        const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
+        return formatProbeResult(res)
+      } catch (err) {
+        return formatProbeFailure(err)
+      }
     }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
@@ -523,6 +655,10 @@ async function runBuildJob(
       tools: WIDGET_CHAT_TOOLS,
       maxRounds,
       executeTool,
+      // The verifier runs on rescued builds too — a detached turn's code deserves
+      // the same lint + endpoint probes + one repair round the live route gets.
+      // Headless: no stream to carry agent events, so onAgent stays unwired.
+      verify: { lint: (code) => lintWidgetCode(code) },
       signal: ac.signal,
       onDelta: (delta) => { outChars += delta.length },
       onThinking: (delta) => { thinking += delta },
@@ -532,32 +668,32 @@ async function runBuildJob(
           const path = String((input as { path?: unknown })?.path ?? '')
           actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
         }
+        if (name === 'probe_url') {
+          const url = String((input as { url?: unknown })?.url ?? '')
+          actions.push({ kind: 'probe', detail: probeHostLabel(url), done: false })
+        }
       },
       onToolEnd: ({ name }) => {
         if (name === 'get_venue_doc') finishAction('connector')
+        if (name === 'probe_url') finishAction('probe')
       },
       onSearchStart: ({ query }) => actions.push({ kind: 'web-search', detail: query, done: false }),
       onSearchResult: ({ results, error }) => finishAction('web-search', { results: error ? [] : results }),
       onUsage: (u) => { usage = addUsage(usage, u) }
     })
-    await gate.finish({ usage, outChars, label })
-
-    const { versionId } = await persistBuildResult(db, {
-      userId: job.user_id,
-      widgetId: job.widget_id,
-      // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
-      // as already recorded and appends nothing (rather than a duplicate version + reply).
-      turnId: job.turn_id ?? payload.turnId ?? null,
-      model: payload.model ?? DEFAULT_CODEGEN_MODEL,
+    await finishGenerationResult(db, gate, job, {
+      label,
       userText: (payload.userText ?? '').trim(),
+      model: payload.model ?? DEFAULT_CODEGEN_MODEL,
+      turnId: payload.turnId,
       text,
-      code: capturedCode ? sanitizeCode(capturedCode) : null,
+      code: capturedCode,
       thinking,
       actions,
-      usage: totalTokens(usage) > 0 ? usage : null,
+      usage,
+      outChars,
       durationMs: Date.now() - startedAt
     })
-    await markJobDone(db, job.id, versionId)
   } catch (err) {
     await gate.finish({ usage, outChars, label })
     throw err

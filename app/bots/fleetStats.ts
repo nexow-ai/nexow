@@ -6,13 +6,20 @@
 // DOM-free glue that folds both into the numbers the UI renders, so it stays
 // unit-testable (test/bots/fleetStats.test.ts) with no I/O.
 
+import { countNeedsAttention } from './health'
+
 /** The subset of a bot row the stat bar needs (kept local so this module doesn't
- *  depend on the Supabase-typed composable and stays a pure leaf). */
+ *  depend on the Supabase-typed composable and stays a pure leaf). The health
+ *  fields are optional so a caller projecting an older row still type-checks. */
 export interface FleetBot {
   enabled: boolean
   /** ISO timestamp of the bot's next due run (server-authoritative). */
   next_run_at: string | null
   last_status: string | null
+  last_run_at?: string | null
+  lease_until?: string | null
+  consecutive_failures?: number | null
+  pause_reason?: string | null
 }
 
 /** The exact 24h counters the composable fetches via HEAD count queries. */
@@ -24,6 +31,9 @@ export interface FleetCounts {
 
 export interface FleetStats {
   activeBots: number
+  /** Bots the user should look at — auto-paused, retrying, or overdue. The one
+   *  number in the strip that is a call to action rather than a statistic. */
+  needsAttention: number
   runs24h: number
   signals24h: number
   /** Share of the last 24h runs that errored, as a 0–100 percentage. */
@@ -55,6 +65,7 @@ export function deriveFleetStats(bots: FleetBot[], counts: FleetCounts, nowMs: n
   const heartbeatAt = nextHeartbeatAt(bots)
   return {
     activeBots,
+    needsAttention: countNeedsAttention(bots, nowMs),
     runs24h: counts.runs24h,
     signals24h: counts.signals24h,
     errorRatePct,

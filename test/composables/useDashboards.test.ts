@@ -14,7 +14,7 @@ vi.mock('~/widgets/db', () => ({
   restoreWidgetFromRecycle: vi.fn(async () => {})
 }))
 
-import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, type PersistedState } from '~/composables/widgets/useDashboards'
+import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, loadWindowView, type PersistedState } from '~/composables/widgets/useDashboards'
 import { createWidgetRecord } from '~/widgets/db'
 import { useLayoutChoreography } from '~/composables/widgets/useLayoutChoreography'
 
@@ -49,7 +49,7 @@ describe('useDashboards', () => {
     const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    expect(activeDashboard.value.id).toBe(d.id)
+    expect(activeDashboard.value!.id).toBe(d.id)
     // addWidget returns the new widget's id (null when refused), so a caller can
     // address the box it just made.
     const newId = addWidget()
@@ -66,11 +66,36 @@ describe('useDashboards', () => {
     expect(w.title).toBe('Widget 1')
   })
 
+  it('addWidget numbers the placeholder from the highest existing one, not the count', () => {
+    const { addDashboard, addWidget, removeWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const second = addWidget(d.id)!
+    addWidget(d.id)
+    expect(d.widgets.map((w) => w.title)).toEqual(['Widget 1', 'Widget 2', 'Widget 3'])
+
+    // Deleting from the middle used to make the count hand out "Widget 3" twice.
+    removeWidget(d.id, second)
+    addWidget(d.id)
+    expect(d.widgets.map((w) => w.title)).toEqual(['Widget 1', 'Widget 3', 'Widget 4'])
+  })
+
+  it('addWidget ignores user-renamed widgets when numbering the next placeholder', () => {
+    const { addDashboard, addWidget, updateWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const first = addWidget(d.id)!
+    updateWidget(d.id, first, { title: 'BTC Price Chart' })
+    addWidget(d.id)
+    expect(d.widgets.map((w) => w.title)).toEqual(['BTC Price Chart', 'Widget 1'])
+  })
+
   it('addWidget honors a size preset for content-shaped slots', () => {
     const { addDashboard, addWidget, activeDashboard, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
-    expect(activeDashboard.value.id).toBe(d.id)
+    expect(activeDashboard.value!.id).toBe(d.id)
     expect(addWidget(d.id, { size: 'card' })).toBe(d.widgets[0]!.id)
     const w = d.widgets[0]!
     expect(w.fw).toBeCloseTo(0.28)
@@ -319,6 +344,48 @@ describe('useDashboards', () => {
     expect(applyAutoLayout('auto', d.id)).toBe(0)
   })
 
+  it('applyAutoLayout includes board elements (images, videos, notes…) with widgets', () => {
+    const { addDashboard, addWidget, addBoardElement, applyAutoLayout, arrangeWidgets, setCanvasSize }
+      = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const imgId = addBoardElement({ kind: 'image', src: 'https://cdn.example/a.png' }, d.id)!
+    const vidId = addBoardElement({ kind: 'video', src: 'https://cdn.example/b.mp4' }, d.id)!
+    const noteId = addBoardElement({ kind: 'note' }, d.id)!
+    const [w] = d.widgets
+    arrangeWidgets([{ id: w!.id, fx: 0.05, fy: 0.05, fw: 0.3, fh: 0.3 }], d.id)
+    // Scatter board elements so Arrange has something to do.
+    for (const [id, fx, fy] of [[imgId, 0.4, 0.1], [vidId, 0.5, 0.4], [noteId, 0.7, 0.6]] as const) {
+      const el = d.boardElements!.find((e) => e.id === id)!
+      Object.assign(el, { fx, fy, fw: 0.2, fh: 0.2 })
+    }
+
+    const moved = applyAutoLayout('grid', d.id)
+    expect(moved).toBe(4) // 1 widget + 3 board elements
+    const all = [w!, ...d.boardElements!]
+    for (const box of all) {
+      expect(box.fx).toBeGreaterThanOrEqual(-1e-9)
+      expect(box.fy).toBeGreaterThanOrEqual(-1e-9)
+      expect(box.fx + box.fw).toBeLessThanOrEqual(1 + 1e-6)
+      expect(box.fy + box.fh).toBeLessThanOrEqual(1 + 1e-6)
+    }
+    const area = all.reduce((s, x) => s + x.fw * x.fh, 0)
+    expect(area).toBeGreaterThan(0.98)
+    expect(area).toBeLessThan(1.03)
+
+    // Locked board elements stay put and act as obstacles.
+    const img = d.boardElements!.find((e) => e.id === imgId)!
+    const pinned = { fx: 0, fy: 0, fw: 0.25, fh: 1 }
+    Object.assign(img, { ...pinned, locked: true })
+    for (const el of d.boardElements!) {
+      if (el.id !== imgId) Object.assign(el, { fx: 0.4, fy: 0.4, fw: 0.2, fh: 0.2 })
+    }
+    Object.assign(w!, { fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.2 })
+    expect(applyAutoLayout('auto', d.id)).toBeGreaterThan(0)
+    expect(img).toMatchObject(pinned)
+  })
+
   it('swapBoxes trades the full rects of two free widgets (reflow arrange)', () => {
     const { addDashboard, addWidget, arrangeWidgets, swapBoxes, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
@@ -340,6 +407,77 @@ describe('useDashboards', () => {
     b!.locked = true
     swapBoxes(d.id, a!.id, b!.id)
     expect(a).toMatchObject({ fx: 0.6, fy: 0.5, fw: 0.4, fh: 0.3 })
+  })
+
+  it('makeRoomFor keeps the dropped box put and shoves what it landed on aside', () => {
+    const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    // 'a' has just been dragged 100px into 'b' (the free drag lets it overlap).
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 },
+        { id: b!.id, fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 }
+      ],
+      d.id
+    )
+    makeRoomFor(d.id, a!.id)
+
+    // The drop stands exactly where the user released it…
+    expect(a).toMatchObject({ fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 })
+    // …and its neighbour moved off it, keeping its size.
+    expect(b!.fx * 1000).toBeCloseTo(499, 5)
+    expect(b!.fw).toBe(0.3)
+    expect(d.handArranged).toBe(true)
+  })
+
+  it('makeRoomFor never displaces a locked neighbour — the drop slides instead', () => {
+    const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0.2, fy: 0, fw: 0.3, fh: 0.25 },
+        { id: b!.id, fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 }
+      ],
+      d.id
+    )
+    b!.locked = true
+    makeRoomFor(d.id, a!.id)
+
+    expect(b).toMatchObject({ fx: 0.4, fy: 0, fw: 0.3, fh: 0.25 })
+    // Neither may be shoved, so the dropped box takes the nearest free spot.
+    expect(a!.fx + a!.fw).toBeLessThanOrEqual(0.4 + 1e-6)
+  })
+
+  it('makeRoomFor is a no-op on a locked screen and on a layout already clean', () => {
+    const { addDashboard, addWidget, arrangeWidgets, makeRoomFor, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0, fy: 0, fw: 0.3, fh: 0.25 },
+        { id: b!.id, fx: 0.5, fy: 0, fw: 0.3, fh: 0.25 }
+      ],
+      d.id
+    )
+    makeRoomFor(d.id, a!.id)
+    expect(b).toMatchObject({ fx: 0.5, fy: 0, fw: 0.3, fh: 0.25 })
+
+    // Overlapping, but the screen is locked: nothing rearranges.
+    b!.fx = 0.2
+    d.locked = true
+    makeRoomFor(d.id, a!.id)
+    expect(b!.fx).toBe(0.2)
   })
 
   // ---- Phone layout ---------------------------------------------------------
@@ -438,6 +576,54 @@ describe('useDashboards', () => {
     const c = d.widgets[2]!
     swapMobileOrder(d.id, a!.id, c!.id)
     expect(d.mobileOrder).toEqual([b!.id, c!.id, a!.id])
+  })
+
+  // Board media inserted on a phone is content on that screen, so it holds a
+  // slot in the stack like any box — otherwise the first swap between two
+  // widgets would write a mobileOrder without it and shove every photo to the
+  // bottom of the column.
+  it('keeps board media in the phone stack when two widgets swap around it', () => {
+    const { addDashboard, addWidget, addBoardElement, arrangeWidgets, swapMobileOrder, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0, fy: 0, fw: 0.5, fh: 0.3 },
+        { id: b!.id, fx: 0, fy: 0.7, fw: 0.5, fh: 0.3 }
+      ],
+      d.id
+    )
+    // The photo sits BETWEEN the two widgets on the canvas.
+    const photoId = addBoardElement({ kind: 'image', at: { x: 250, y: 400 }, src: 'https://x/y.png' }, d.id)!
+    const el = d.boardElements![0]!
+    const desk = { fx: el.fx, fy: el.fy, fw: el.fw, fh: el.fh }
+
+    swapMobileOrder(d.id, a!.id, b!.id)
+
+    expect(d.mobileOrder).toEqual([b!.id, photoId, a!.id])
+    // …and the annotation's canvas geometry is untouched, like every desktop rect.
+    expect(el).toMatchObject(desk)
+  })
+
+  it('swaps a widget with a stacked board element, and refuses a decorative one', () => {
+    const { addDashboard, addWidget, addBoardElement, swapMobileOrder, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const w = d.widgets[0]!
+    const photoId = addBoardElement({ kind: 'image', at: { x: 500, y: 700 }, src: 'https://x/y.png' }, d.id)!
+    const arrowId = addBoardElement({ kind: 'arrow', at: { x: 500, y: 750 } }, d.id)!
+
+    swapMobileOrder(d.id, w.id, photoId)
+    expect(d.mobileOrder).toEqual([photoId, w.id])
+
+    // A bare arrow never joins the stack, so it is not a swap partner either.
+    const before = [...d.mobileOrder!]
+    swapMobileOrder(d.id, w.id, arrowId)
+    expect(d.mobileOrder).toEqual(before)
   })
 
   it('addImageWidget creates a widget record backed by the image URL', async () => {
@@ -1134,5 +1320,119 @@ describe('useDashboards — orphan recovery refuses to run on a stale layout', (
     // point here is that it got PAST the cloud guard and reached the library sweep
     // rather than short-circuiting on hydration state.
     await expect(api.recoverOrphanWidgets()).resolves.toBe(0)
+  })
+})
+
+// Whiteboard annotation layer: elements are NOT widgets — they live in the
+// screen's boardElements array, overlap freely and never touch widget records.
+describe('useDashboards — board elements', () => {
+  it('addBoardElement drops an element centred on the given point', () => {
+    const { addDashboard, addBoardElement, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const recordCallsBefore = vi.mocked(createWidgetRecord).mock.calls.length
+    const id = addBoardElement({ kind: 'rect', at: { x: 500, y: 400 } }, d.id)
+    expect(id).toBeTruthy()
+    const el = d.boardElements![0]!
+    expect(el.id).toBe(id)
+    expect(el.kind).toBe('rect')
+    // Centred: fx + fw/2 = 0.5 of the canvas.
+    expect(el.fx + el.fw / 2).toBeCloseTo(0.5)
+    expect(el.fy + el.fh / 2).toBeCloseTo(0.5)
+    // No widget record was created — it is not a widget.
+    expect(d.widgets.length).toBe(0)
+    expect(vi.mocked(createWidgetRecord).mock.calls.length).toBe(recordCallsBefore)
+  })
+
+  it('updateBoardElement patches styles and refuses on a locked element (except unlock)', () => {
+    const { addDashboard, addBoardElement, updateBoardElement, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const id = addBoardElement({ kind: 'text' }, d.id)!
+    updateBoardElement(d.id, id, { content: 'hello', above: true })
+    const el = d.boardElements![0]!
+    expect(el.content).toBe('hello')
+    expect(el.above).toBe(true)
+    updateBoardElement(d.id, id, { locked: true })
+    // Locked: a style patch is refused…
+    updateBoardElement(d.id, id, { content: 'ignored' })
+    expect(el.content).toBe('hello')
+    // …but unlocking still goes through.
+    updateBoardElement(d.id, id, { locked: false })
+    expect(el.locked).toBe(false)
+  })
+
+  it('removeBoardElement deletes the element and respects screen/element locks', () => {
+    const { addDashboard, addBoardElement, removeBoardElement, updateBoardElement, toggleLock, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const a = addBoardElement({ kind: 'note' }, d.id)!
+    const b = addBoardElement({ kind: 'arrow' }, d.id)!
+    updateBoardElement(d.id, b, { locked: true })
+    removeBoardElement(d.id, b)
+    expect(d.boardElements!.map((e) => e.id)).toEqual([a, b])
+    toggleLock(d.id)
+    removeBoardElement(d.id, a)
+    expect(d.boardElements!.length).toBe(2)
+    toggleLock(d.id)
+    removeBoardElement(d.id, a)
+    expect(d.boardElements!.map((e) => e.id)).toEqual([b])
+  })
+
+  it('addBoardElement refuses on a locked screen', () => {
+    const { addDashboard, addBoardElement, toggleLock, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    toggleLock(d.id)
+    expect(addBoardElement({ kind: 'line' }, d.id)).toBeNull()
+    expect(d.boardElements ?? []).toEqual([])
+  })
+
+  it('addBoardElement stores a media src for image/video kinds', () => {
+    const { addDashboard, addBoardElement, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const id = addBoardElement({ kind: 'image', src: 'https://cdn.example/pic.png' }, d.id)
+    expect(id).toBeTruthy()
+    expect(d.boardElements![0]).toMatchObject({
+      id,
+      kind: 'image',
+      src: 'https://cdn.example/pic.png'
+    })
+  })
+})
+
+
+// A reload of the SAME tab already worked via sessionStorage (WINDOW_VIEW_KEY); the gap
+// was a brand-new tab/window or a PWA relaunch, which starts with an empty sessionStorage
+// and used to always land on the first workspace/screen. loadWindowView is a pure
+// function, so these test it directly rather than fighting the module-singleton `view`
+// useState (already initialized by earlier tests in this file).
+describe('loadWindowView — device-durable last-active fallback', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    localStorage.clear()
+  })
+
+  it('falls back to the last-active workspace/screen from localStorage when this window has no session view', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    localStorage.setItem('nexow-active-screen', JSON.stringify({ 'ws-2': 'screen-5' }))
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: 'ws-2', activeScreen: { 'ws-2': 'screen-5' } })
+  })
+
+  it('prefers this window\'s own sessionStorage view over the durable fallback', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    sessionStorage.setItem('nexow-window-view', JSON.stringify({ activeWorkspaceId: 'ws-1', activeScreen: {} }))
+    expect(loadWindowView().activeWorkspaceId).toBe('ws-1')
+  })
+
+  it('defaults to a fresh view when neither session nor durable storage has anything', () => {
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: null, activeScreen: {} })
+  })
+
+  it('ignores a corrupt durable screen map instead of throwing', () => {
+    localStorage.setItem('nexow-active-workspace', 'ws-2')
+    localStorage.setItem('nexow-active-screen', '{not json')
+    expect(loadWindowView()).toEqual({ activeWorkspaceId: null, activeScreen: {} })
   })
 })

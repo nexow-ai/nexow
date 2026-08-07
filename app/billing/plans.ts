@@ -16,6 +16,14 @@ import { creditsForUsd, DEFAULT_CREDIT_MARGIN_PCT } from './pricing'
 export type PlanKey = 'free' | 'supporter' | 'sponsor' | 'partner'
 export type BillingInterval = 'monthly' | 'yearly'
 
+const PLAN_KEYS: readonly PlanKey[] = ['free', 'supporter', 'sponsor', 'partner']
+
+/** Coerce an unknown plan string (API / IndexedDB) to a valid PlanKey. */
+export function normalizePlanKey(value: string | null | undefined): PlanKey {
+  if (value && (PLAN_KEYS as readonly string[]).includes(value)) return value as PlanKey
+  return 'free'
+}
+
 /** One-time signup bonus. MUST match the constant in the 0018_credits.sql signup
  *  trigger (grant_signup_credits → 10000) — this one grant is a fixed promo, not
  *  price-derived, so it stays a hand-set constant mirrored in SQL. */

@@ -14,7 +14,11 @@ Intrinio is a **data-only** provider (no trading). All endpoints share a single 
 | **CORS**        | `Access-Control-Allow-Origin: *` (browser-direct capable) |
 | **Errors**      | HTTP status codes (401 invalid key, 404 unknown security) with a JSON `{ error, message }` body |
 
-Because Intrinio sends permissive CORS and the key rides as a query param (no custom headers), it works either through the Nexow proxy (default) or **browser-direct** — the same flag-gated transport as OANDA / Alpaca / Alpha Vantage (`localStorage['nexow:intrinio-direct'] = '1'`).
+Because Intrinio sends permissive CORS and the key rides as a query param (no custom headers), it works either through the Nexow proxy (default) or **browser-direct** — the same flag-gated transport as OANDA / Alpaca / Alpha Vantage (`localStorage['nexow:intrinio-direct'] = '1'`). The proxy only forwards paths under `/securities/`; anything else is rejected with "Invalid Intrinio path".
+
+## What a widget can actually call
+
+**Only `ctx.data.history()` / `ctx.data.subscribe()`.** The adapter implements no `restGet`, so there is **no `ctx.data.venueGet()`** for this venue — the realtime-price endpoint below (and the rest of Intrinio's API) is documented for reference, not reachable from generated widget code.
 
 ## Symbol format
 
@@ -70,17 +74,18 @@ GET /securities/{identifier}/prices/intervals?interval_size=1h&page_size=300&api
 
 Response: `{ intervals: [{ time, open, high, low, close, volume, average, change }], next_page }`. Rows are returned **most-recent-first**.
 
-### Realtime price
+### Realtime price (reference only — not wired)
 
 ```
 GET /securities/{identifier}/prices/realtime?api_key=KEY
 ```
 
-Response includes `last_price`, `last_time`, `bid_price`, `ask_price`, etc. Real-time access depends on your subscription tier (delayed otherwise).
+Response includes `last_price`, `last_time`, `bid_price`, `ask_price`, etc. Real-time access depends on your subscription tier (delayed otherwise). The Nexow adapter never calls this endpoint and offers no way for a widget to reach it.
 
 ## Nexow adapter notes
 
-- The adapter maps both `stock_prices[]` (EOD) and `intervals[]` (intraday) rows onto the common Candle shape, reading time from `date` / `time` and OHLCV directly, then sorting ascending for charting.
+- The adapter maps both `stock_prices[]` (EOD) and `intervals[]` (intraday) rows onto the common Candle shape, reading time from `date` / `time` / `open_time` and OHLCV from either the bare (`open`) or suffixed (`open_price`, `close_price`, `last_price`) field names — Intrinio has shifted these across versions, so the mapper reads tolerantly.
+- `history()` clamps `limit` to 1…10000 and passes it straight through as `page_size` (single page — no `next_page` following).
 - `validate()` reads one daily bar for `AAPL`; an invalid key returns HTTP 401, surfaced as a human-readable error.
 - Live updates use polling (`pollingSubscribe`): ~15s for intraday intervals, ~60s for EOD bars.
 - Scope is **data only** — no account, positions, or trading methods.

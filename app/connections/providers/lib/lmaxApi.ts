@@ -10,11 +10,12 @@
 //     synthesizes candles from the TICKER trade stream and `fetchHistory` returns a
 //     single seed bar — the chart builds forward from connect time.
 //   - ACCOUNT API (keyed: client_key_id + secret): trading + account/positions.
-//     By DEFAULT these route through the Nitro proxy (/api/connections/lmax), which
-//     HMAC-signs the auth challenge server-side (secret off the wire). With the
-//     per-venue browser-direct flag on (nexow:lmax-direct / nexow:lmax-digital-direct)
-//     the browser signs with Web Crypto and calls LMAX directly — both hosts are
-//     CORS `*`. Auth mints a short-lived bearer token (cached, refreshed on 401).
+//     ALWAYS routed through the Nitro proxy (/api/connections/lmax), which HMAC-signs
+//     the auth challenge server-side so the secret stays off the wire. There is no
+//     browser-direct path for keyed LMAX calls and no `DIRECT_FLAG_KEYS` entry for
+//     either LMAX venue — signing in the browser would expose the raw secret to
+//     browser-reachable JS, the same reason Binance/Coinbase are proxy-only.
+//     Auth mints a short-lived bearer token (cached, refreshed on 401).
 //
 // instrument_id is a lowercase, hyphenated slug ('eur-usd', 'btc-usd'); the human
 // `symbol` field is the slash form ('EUR/USD', 'BTC/USD'). All numbers are strings.
@@ -184,32 +185,112 @@ export function wsTickerPrice(msg: unknown, instrumentId: string): number | unde
 const TICKER_TTL_MS = 1500
 const tickerCache = new Map<string, { at: number; promise: Promise<LmaxTicker> }>()
 
-/** Fetch a single ticker snapshot, coalescing same-instrument bursts. */
+/**
+ * An LMAX public-data failure the caller must SAY OUT LOUD rather than retry.
+ *
+ * THE BUG THIS EXISTS FOR. LMAX answers a ticker whose trading session is CLOSED
+ * with `204 No Content` — an empty body, no error. Everything downstream then
+ * degraded silently: `$fetch` resolved with nothing, `seedCandlesFromTicker` found
+ * no price and returned `[]`, `lmaxHistory` treated that like any other blip, and
+ * the TICKER WebSocket (which is the ONLY source of LMAX candles — the venue has
+ * no OHLC endpoint) pushed nothing either. So an LMAX Exchange chart opened on a
+ * weekend or outside FX hours sat permanently blank with no message at all, which
+ * reads as "this keyless connector is broken" rather than "the market is shut".
+ * LMAX Exchange is the venue where this bites hardest: its public-data host lists
+ * just five instruments and they are all session-bound (FX / metals / index /
+ * oil), whereas LMAX Digital's crypto book quotes 24/7.
+ *
+ * `terminal` marks the states where waiting cannot help — a closed session or an
+ * instrument the host does not carry — so `lmaxHistory` re-throws them into the
+ * widget instead of returning an empty series, while genuine transients (429,
+ * network) still degrade to "the stream will backfill".
+ */
+export interface LmaxDataError extends Error {
+  /** Retrying will not fix this — report it to the user. */
+  terminal?: boolean
+  /** The trading session is closed (204 No Content), as opposed to a bad symbol. */
+  sessionClosed?: boolean
+}
+
+function lmaxTerminalError(message: string, sessionClosed = false): LmaxDataError {
+  const err = new Error(message) as LmaxDataError
+  err.terminal = true
+  if (sessionClosed) err.sessionClosed = true
+  return err
+}
+
+/** Whether an error is one retrying cannot fix (see LmaxDataError). */
+export function isLmaxTerminal(err: unknown): boolean {
+  return !!(err as LmaxDataError | null)?.terminal
+}
+
+/** The message shown when a ticker's session is closed. Names the instrument so a
+ *  multi-chart screen says WHICH market is shut. */
+export function lmaxClosedMessage(instrumentId: string): string {
+  return `LMAX is not quoting ${instrumentId} right now — the trading session is closed. Prices resume when the market reopens (LMAX Digital crypto instruments quote 24/7).`
+}
+
+/** One row of `/v1/instruments` — the authoritative list of what a public-data
+ *  host actually carries (LMAX Exchange carries only five; see LmaxDataError). */
+export interface LmaxInstrument {
+  instrument_id?: string
+  symbol?: string
+  asset_class?: string
+  ticker_enabled?: boolean
+}
+
+/** The keyless instrument-catalog URL for a public-data host. Pure, so tests can
+ *  assert the venue's declared `spec.symbolExamples` are instruments it really
+ *  serves — a stale example 404s and the model dutifully charts nothing. */
+export function lmaxInstrumentsUrl(host: string): string {
+  return `${host}/v1/instruments`
+}
+
+/** Fetch a single ticker snapshot, coalescing same-instrument bursts. Resolves
+ *  only with a ticker that actually carries a price; a closed session (204) and an
+ *  unknown instrument (404) both reject as terminal errors (see LmaxDataError). */
 export function lmaxFetchTicker(host: string, instrumentId: string): Promise<LmaxTicker> {
   const key = `${host}|${instrumentId}`
   const now = Date.now()
   const hit = tickerCache.get(key)
   if (hit && now - hit.at < TICKER_TTL_MS) return hit.promise
-  const promise = $fetch<LmaxTicker>(`${host}/v1/ticker/${encodeURIComponent(instrumentId)}`).catch((err: unknown) => {
-    tickerCache.delete(key)
-    const e = err as { status?: number; statusCode?: number; data?: { message?: string }; message?: string }
-    const status = e.status ?? e.statusCode
-    if (status === 429) throw new Error('LMAX rate limit reached (1 request/second) — retrying shortly.')
-    throw new Error(e.data?.message || e.message || `LMAX has no instrument ${instrumentId}`)
-  })
+  // `.raw` so the 204 is visible: the parsed body of a closed-session ticker is
+  // indistinguishable from a parse miss, but the status code is unambiguous.
+  const promise = $fetch
+    .raw<LmaxTicker>(`${host}/v1/ticker/${encodeURIComponent(instrumentId)}`)
+    .then((res) => {
+      if (res.status === 204 || !res._data) throw lmaxTerminalError(lmaxClosedMessage(instrumentId), true)
+      return res._data
+    })
+    .catch((err: unknown) => {
+      tickerCache.delete(key)
+      if (isLmaxTerminal(err)) throw err
+      const e = err as { status?: number; statusCode?: number; data?: { message?: string }; message?: string }
+      const status = e.status ?? e.statusCode
+      if (status === 429) throw new Error('LMAX rate limit reached (1 request/second) — retrying shortly.')
+      if (status === 404) {
+        throw lmaxTerminalError(
+          `LMAX does not carry "${instrumentId}" on its public data host — check the instrument id against /v1/instruments.`
+        )
+      }
+      throw new Error(e.data?.message || e.message || `LMAX ticker request failed for ${instrumentId}`)
+    })
   tickerCache.set(key, { at: now, promise })
   return promise
 }
 
-/** A single best-effort seed bar from the current ticker. Swallows transient
- *  errors (rate limit / outage) to an empty series — the live stream backfills. */
+/** A single best-effort seed bar from the current ticker. Transient errors (rate
+ *  limit / outage) degrade to an empty series — the live stream backfills — but a
+ *  terminal one (closed session, unknown instrument) is re-thrown, because nothing
+ *  will ever backfill it and a blank chart is not an honest rendering of it. */
 async function lmaxHistory(host: string, defaultSymbol: string, params: DataParams): Promise<Candle[]> {
   const instrumentId = lmaxInstrumentId(params.symbol, defaultSymbol)
   const intervalSec = lmaxIntervalSeconds(params.interval)
   try {
     const ticker = await lmaxFetchTicker(host, instrumentId)
     return seedCandlesFromTicker(ticker, intervalSec, Math.floor(Date.now() / 1000))
-  } catch {
+  } catch (err) {
+    if (isLmaxTerminal(err)) throw err
     return []
   }
 }
@@ -234,6 +315,9 @@ function lmaxSubscribe(
 
   // Seed the first bar from the ticker snapshot so the chart isn't empty before the
   // first trade arrives (best-effort; ignored if the keyless REST read is rate-limited).
+  // A TERMINAL seed failure is reported instead: the TICKER stream is LMAX's only
+  // candle source, so a closed session or an instrument the host doesn't carry means
+  // no bar will ever arrive — say so rather than stream silence (see LmaxDataError).
   lmaxFetchTicker(host, instrumentId)
     .then((t) => {
       const seed = seedCandlesFromTicker(t, intervalSec, Math.floor(Date.now() / 1000))[0]
@@ -242,7 +326,9 @@ function lmaxSubscribe(
         cb({ ...seed })
       }
     })
-    .catch(() => {})
+    .catch((err: unknown) => {
+      if (!stopped && isLmaxTerminal(err)) onError?.((err as Error).message)
+    })
 
   const scheduleReconnect = () => {
     if (stopped || reconnectTimer) return

@@ -45,6 +45,7 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'fullscreen', icon: 'i-lucide-maximize', category: 'chrome' },
   { id: 'panelButtons', icon: 'i-lucide-layout-panel-left', category: 'panels' },
   { id: 'screenshot', icon: 'i-lucide-camera', category: 'chrome' },
+  { id: 'screenRecording', icon: 'i-lucide-circle-dot', category: 'chrome' },
   { id: 'community', icon: 'i-lucide-share-2', category: 'community' },
   { id: 'agents', icon: 'i-lucide-brain', category: 'agents' },
   { id: 'multiSelect', icon: 'i-lucide-square-mouse-pointer', category: 'widgets' },
@@ -132,17 +133,15 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'agentDeploySnapshot', icon: 'i-lucide-package-check', category: 'agents' }
 ] as const
 
-/** Delay before the first tip after the workspace becomes ready. */
-export const TIP_FIRST_INTERVAL_MS = 1 * 60 * 1000
-/** Inclusive lower bound for the random gap between subsequent tips. */
-export const TIP_INTERVAL_MIN_MS = 1 * 60 * 1000
-/** Inclusive upper bound for the random gap between subsequent tips. */
-export const TIP_INTERVAL_MAX_MS = 5 * 60 * 1000
+/** One minute in ms — the unit of the escalating tip schedule. */
+export const TIP_MINUTE_MS = 60 * 1000
 
-/** Random delay in [TIP_INTERVAL_MIN_MS, TIP_INTERVAL_MAX_MS]. */
-export function nextTipIntervalMs(): number {
-  const span = TIP_INTERVAL_MAX_MS - TIP_INTERVAL_MIN_MS
-  return TIP_INTERVAL_MIN_MS + Math.random() * span
+/**
+ * Delay before tip `n` (1-based): n minutes.
+ * First tip after 1 min, second after 2 more, third after 3 more, …
+ */
+export function tipIntervalMs(n: number): number {
+  return Math.max(1, Math.floor(n)) * TIP_MINUTE_MS
 }
 
 export const TIP_TOAST_DURATION_MS = 10_000

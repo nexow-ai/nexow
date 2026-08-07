@@ -30,6 +30,10 @@ export interface CopilotSession {
   usage: Ref<TokenUsage>
   /** Reasoning dial captured when the last turn was sent (restored on reopen). */
   reasoningLevel?: CopilotReasoningLevel
+  /** AI-generated title for this conversation (from its opening message), once it
+   *  resolves — persistSession prefers this over the raw first-line truncation. Unset
+   *  while the naming call is in flight or hasn't been tried yet. */
+  aiTitle?: string
   /** Non-null while a turn is in flight; abort() cancels just this conversation. */
   controller: AbortController | null
   /** Set when the conversation is being deleted so its in-flight run's final persist
@@ -115,9 +119,25 @@ export function markStopped(id: string): void {
   runningIds.delete(id)
 }
 
+/**
+ * Abort every in-flight run but KEEP the conversations — App Lock's hook.
+ *
+ * Not resetSessions(): a lock must stop the app acting on the user's behalf, not
+ * throw away what they were working on. Each run's own catch tests `signal.aborted`,
+ * keeps the partial assistant turn, marks it done and persists it, so this is the
+ * Stop button pressed on every conversation at once. Nothing resumes on unlock —
+ * the truncated turn is there to read, re-send or regenerate.
+ *
+ * No `rev` bump: the registry is unchanged and each session's own refs carry the
+ * status change to the UI.
+ */
+export function abortAllRuns(): void {
+  for (const s of registry.values()) s.controller?.abort()
+}
+
 /** Abort every in-flight run and clear the whole registry (account switch / logout). */
 export function resetSessions(): void {
-  for (const s of registry.values()) s.controller?.abort()
+  abortAllRuns()
   registry.clear()
   runningIds.clear()
   rev.value++

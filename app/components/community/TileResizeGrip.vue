@@ -84,21 +84,22 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <button
-    type="button"
-    class="tile-grip flex size-6 cursor-nwse-resize touch-none items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition-opacity"
-    :class="active ? 'tile-grip--active' : ''"
-    :aria-label="t('community.explore.resizeTile')"
-    :title="t('community.explore.resizeTileHint')"
-    @pointerdown.stop.prevent="onPointerDown"
-    @pointermove="onPointerMove"
-    @pointerup="onPointerUp"
-    @pointercancel="onPointerCancel"
-    @keydown="onKeydown"
-    @click.stop.prevent
-  >
-    <UIcon name="i-lucide-move-diagonal-2" class="size-3.5" />
-  </button>
+  <UTooltip :text="t('community.explore.resizeTileHint')">
+    <button
+      type="button"
+      class="tile-grip flex size-6 cursor-nwse-resize touch-none items-center justify-center rounded-md bg-black/55 text-white backdrop-blur-sm transition-opacity"
+      :class="active ? 'tile-grip--active' : ''"
+      :aria-label="t('community.explore.resizeTile')"
+      @pointerdown.stop.prevent="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerCancel"
+      @keydown="onKeydown"
+      @click.stop.prevent
+    >
+      <UIcon name="i-lucide-move-diagonal-2" class="size-3.5" />
+    </button>
+  </UTooltip>
 </template>
 
 <style scoped>

@@ -28,10 +28,25 @@ export type ActivityPhase =
 /** A single phase transition the loop can announce (subset of ActivityPhase). */
 export type ActivityLoopPhase = 'thinking' | 'reading-docs' | 'writing' | 'repairing'
 
+/** One concurrent worker of a build (today: the verifier that lints + probes the
+ *  written module while the model finishes its prose). `id` names the lane;
+ *  `count` is how many endpoints a working verifier is probing; `issues` is what
+ *  a finished one found (0 = clean). Rendered as an agent lane in the builder tab. */
+export interface AgentActivity {
+  id: string
+  state: 'working' | 'done'
+  count?: number
+  issues?: number
+}
+
 export type ActivityEvent =
   | { t: 'phase'; phase: ActivityPhase }
   | { t: 'thinking'; d: string }
-  | { t: 'tool'; name: string; input?: string; done?: boolean }
+  // `agent` attributes a tool run to a concurrent lane (e.g. the verifier's own
+  // probes) — absent means the main builder, which keeps old streams parsing.
+  | { t: 'tool'; name: string; input?: string; done?: boolean; agent?: string }
+  // A concurrent build agent changed state (see AgentActivity).
+  | ({ t: 'agent' } & AgentActivity)
   // A web_search server-tool call: the `start` record carries the query; the `done`
   // record carries the results (or an error). Emitted by the platform proxy so the
   // browser records the same web searches BYOK mode observes from the SDK directly.
@@ -44,6 +59,17 @@ export type ActivityEvent =
   // in the record body; JSON.stringify escapes its newlines/braces so it can never
   // be mistaken for the surrounding code text or another marker.
   | { t: 'widget'; code: string }
+  // The stream reached its natural end. Emitted LAST on every successful platform
+  // response so the browser can tell "the model finished" from "the connection died
+  // before it said anything" — see the `error` record below for why that mattered.
+  | { t: 'done' }
+  // A terminal upstream failure that happened AFTER the response headers went out.
+  // Streaming routes answer 200 the moment they open the stream, so from then on an
+  // HTTP status can no longer be sent: erroring the stream instead produced a
+  // truncated (often ZERO-byte) 200, which every client read as a successful empty
+  // answer — a blank chat bubble with no error and no Retry. The mapped error
+  // therefore rides IN BAND and the client re-types it (see aiErrorFromFrame).
+  | { t: 'error'; status: number; code?: string; message?: string; balance?: number }
 
 /** ASCII record separator — distinct from USAGE_MARKER ('\x1f') and TURN_RESET ('\f'). */
 export const ACTIVITY_MARKER = '\x1e'

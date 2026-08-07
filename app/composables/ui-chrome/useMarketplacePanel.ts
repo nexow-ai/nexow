@@ -6,8 +6,8 @@
 export function useMarketplacePanel() {
   const marketplaceOpen = usePersistedBooleanState('nexow-marketplace-open')
   // Which tab the catalogue should show. Not persisted — it exists so another
-  // surface can send someone to the RIGHT shelf ("browse themes", "see my sales")
-  // instead of dropping them on Widgets and making them hunt.
+  // surface can send someone to the RIGHT shelf ("browse themes") instead of
+  // dropping them on Widgets and making them hunt.
   const marketplaceTab = useState<string | null>('nexow-marketplace-tab', () => null)
   // The shelf the catalogue is ACTUALLY showing, mirrored out of the component so
   // the URL can read it (`/?marketplace=theme`). Distinct from `marketplaceTab`,

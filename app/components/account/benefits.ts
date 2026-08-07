@@ -18,6 +18,7 @@ export const BENEFITS: BenefitMeta[] = [
   { key: 'community', icon: 'i-lucide-globe', accent: '#5b8cff', status: 'live' },
   { key: 'marketplace', icon: 'i-lucide-store', accent: '#38bdf8', status: 'live' },
   { key: 'bots', icon: 'i-lucide-bot', accent: '#2dd4bf', status: 'live' },
-  { key: 'strategies', icon: 'i-lucide-radio-tower', accent: '#6d8bff', status: 'soon' },
-  { key: 'rewards', icon: 'i-lucide-trophy', accent: '#f6c25a', status: 'soon' }
+  { key: 'strategies', icon: 'i-lucide-radio-tower', accent: '#6d8bff', status: 'live' },
+  { key: 'rewards', icon: 'i-lucide-trophy', accent: '#f6c25a', status: 'live' },
+  { key: 'signupCredits', icon: 'i-lucide-gift', accent: '#34d399', status: 'live' }
 ]

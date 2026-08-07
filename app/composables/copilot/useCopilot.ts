@@ -18,11 +18,18 @@ import { getWidgetState } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useCopilotToolDeps } from '~/composables/copilot/useCopilotToolDeps'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, zeroUsage, type TokenUsage } from '~/codegen/usage'
-import { InsufficientCreditsError, AuthRequiredError, AiUnavailableError, isProviderOutOfFunds } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AiUnavailableError,
+  AuthRequiredError,
+  InsufficientCreditsError,
+  isProviderOutOfFunds
+} from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { notify } from '~/utils/notify'
@@ -273,7 +280,9 @@ export function useCopilot() {
     if (!import.meta.client || session.discarded || session.messages.value.length === 0) return
     const firstUser = session.messages.value.find((m) => m.role === 'user')
     const titleSrc = firstUser?.parts?.find((p): p is Extract<CopilotPart, { type: 'text' }> => p.type === 'text')?.text
-    const title = (titleSrc?.trim() || t('copilot.untitled')).slice(0, 60)
+    // The AI-named title (see requestConversationTitle) wins once it lands; until then
+    // — or if naming failed — the raw first-line truncation keeps the row readable.
+    const title = session.aiTitle?.trim() || (titleSrc?.trim() || t('copilot.untitled')).slice(0, 60)
     const now = Date.now()
     const existing = conversations.value.find((c) => c.id === session.id)
     const conv: CopilotConversation = {
@@ -287,6 +296,27 @@ export function useCopilot() {
     }
     await saveConversation(conv)
     conversations.value = [conv, ...conversations.value.filter((c) => c.id !== conv.id)]
+  }
+
+  /**
+   * Name a conversation from its opening message. Reuses the exact same
+   * `generateTitle()` service already used to auto-name widgets and links (fast
+   * model, refusal-proof fallback, its own credit accounting) — no bespoke Copilot
+   * naming path. Deliberately fire-and-forget: the caller doesn't await this, so a
+   * slow or failed naming call can never delay the turn it's naming. Resolves into
+   * `session.aiTitle`, which persistSession prefers over the raw truncation the next
+   * time it runs (called again here to flush the new title immediately rather than
+   * waiting for the next 600ms-debounced persist).
+   */
+  function requestConversationTitle(session: CopilotSession, prompt: string) {
+    generateTitle(prompt)
+      .then((title) => {
+        const clean = title.trim()
+        if (!clean || session.discarded) return
+        session.aiTitle = clean
+        void persistSession(session)
+      })
+      .catch(() => {})
   }
 
   /** A conversation loaded from storage whose last assistant turn never settled — the
@@ -522,8 +552,51 @@ export function useCopilot() {
     }
   }
 
-  /** Submit the composer: text + any staged attachments, then run the agent loop. */
+  /**
+   * Submit the composer: text + any staged attachments, then run the agent loop.
+   *
+   * TOTAL BY CONTRACT. The panel calls this from an event handler with no catch, and a
+   * turn is bracketed by a `streaming` session status that gates the composer — so a
+   * rejection escaping here is a Copilot that is locked with nothing on screen to say
+   * why. runSend owns per-turn recovery; this owns the guarantee that SOMETHING always
+   * settles, including for the pre-flight work that runs before the turn exists.
+   */
   async function send(text: string) {
+    // What the turn bound itself to, reported back the moment both exist. NOT re-read
+    // from activeSession() here: the run deliberately captures its session up front so
+    // it keeps streaming into its own transcript when the user opens another thread
+    // mid-run — and re-reading would settle whichever thread happens to be on screen.
+    // Also not captured before the call: activeSession() CREATES a session, and send()
+    // no-ops on empty input, which would leave an empty tab behind.
+    let bound: { session: CopilotSession, assistantId: string } | null = null
+    try {
+      await runSend(text, (b) => { bound = b })
+    } catch (err) {
+      console.error('[nexow] copilot turn failed outside its own error handling', err)
+      notify({ level: 'error', title: t('copilot.sendError') })
+    } finally {
+      // The composer is gated on the RUN REGISTRY, not on the session status — so a
+      // leaked `runningIds` entry is the thing that locks the panel, and it is only
+      // cleared by the inner finally, which a throw before that try never reaches.
+      // Two more ways the same throw surfaces, depending on exactly where it landed:
+      // a bubble left spinning, and a session left 'streaming'. Checked independently
+      // because the setup between them is not atomic — a turn that settled normally
+      // is none of the three, so this can never clobber a real done/error result.
+      const b = bound as { session: CopilotSession, assistantId: string } | null
+      const turn = b ? b.session.messages.value.find((m) => m.id === b.assistantId) : undefined
+      const stuck = !!b && (isRunning(b.session.id) || turn?.status === 'running' || b.session.status.value === 'streaming')
+      if (b && stuck) {
+        markStopped(b.session.id)
+        b.session.status.value = 'error'
+        if (turn && turn.status === 'running') {
+          turn.status = 'error'
+          turn.events?.push({ id: copilotUid(), type: 'error', message: t('copilot.streamInterruptedInline') })
+        }
+      }
+    }
+  }
+
+  async function runSend(text: string, onBind: (b: { session: CopilotSession, assistantId: string }) => void) {
     const body = text.trim()
     // isStreaming here is the VIEW: it blocks a second send into the SAME conversation
     // while it's running. To run another in parallel the user opens a New chat first.
@@ -534,14 +607,45 @@ export function useCopilot() {
     // another thread mid-run, this one keeps streaming into its own transcript.
     const session = activeSession()
 
-    await whenHydrated()
-    await ensurePlatformAiWhenSignedIn()
+    // Pre-flight, tolerated rather than required. Both read storage — the second also
+    // re-reads the account vault — so on a flaky connection either can reject, and a
+    // rejection HERE happened before the user's message was appended: they tapped send
+    // and nothing whatsoever occurred. No bubble, no error, no spinner, their text gone
+    // from the composer. Whatever these two would have refreshed is already in memory
+    // from boot, so the turn goes out on that.
+    try {
+      await whenHydrated()
+      await ensurePlatformAiWhenSignedIn()
+    } catch (err) {
+      console.warn('[nexow] copilot AI-mode pre-flight failed — sending with the loaded settings', err)
+    }
 
     const parts: CopilotPart[] = [
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
       ...(body ? [{ type: 'text', text: body } as CopilotPart] : [])
     ]
     const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now() }
+    // True only on the conversation's very first user turn — checked BEFORE userMsg is
+    // appended below, so it can only ever be true once per session's lifetime (every
+    // later send sees its own prior user message and skips this).
+    const isFirstTurn = !!body && !session.messages.value.some((m) => m.role === 'user')
+
+    // Stamp a matching quick-reply on the most recent unanswered ask so the pick
+    // stays checked in the timeline after this turn.
+    if (body) {
+      outer: for (let mi = session.messages.value.length - 1; mi >= 0; mi--) {
+        const msg = session.messages.value[mi]!
+        if (msg.role !== 'assistant' || !msg.events?.length) continue
+        for (let ei = msg.events.length - 1; ei >= 0; ei--) {
+          const ev = msg.events[ei]!
+          if (ev.type !== 'tool' || !ev.ask?.options?.length || ev.ask.selected) continue
+          if (ev.ask.options.includes(body)) {
+            ev.ask = { ...ev.ask, selected: body }
+          }
+          break outer
+        }
+      }
+    }
 
     // Platform mode needs a session; private/BYOK mode needs the user's key.
     const needsAuthGate =
@@ -556,15 +660,20 @@ export function useCopilot() {
 
     const assistantMsg: CopilotMessage = { id: copilotUid(), role: 'assistant', events: [], status: 'running', createdAt: Date.now() }
     session.messages.value = [...session.messages.value, userMsg, assistantMsg]
+    // Both halves the outer guarantee needs now exist: which conversation this turn
+    // owns, and which bubble in it. Reported HERE — the FIRST line after the spinner
+    // is on screen — so every statement from this point on is covered. The gap between
+    // painting a spinner and reaching the run's own try is exactly where a freeze hides.
+    onBind({ session, assistantId: assistantMsg.id })
     clearPending()
     session.status.value = 'streaming'
     session.reasoningLevel = copilotPrefs.value.reasoningLevel
     // Persist the user turn immediately so the conversation is in History from the
     // first message — even if it's still building when the user walks away from it.
     void persistSession(session)
-
-    const history = buildHistory(session.messages.value.filter((m) => m.id !== assistantMsg.id))
-    const { onEvent, onProgress } = makeEventSink(session, assistantMsg.id)
+    // Name the chat from its opening message — fire-and-forget, in parallel with the
+    // turn itself (see requestConversationTitle) rather than blocking it.
+    if (isFirstTurn) requestConversationTitle(session, body)
 
     const controller = new AbortController()
     session.controller = controller
@@ -575,7 +684,24 @@ export function useCopilot() {
     const startedAt = Date.now()
     await toolDeps.ensureConnectionsLoaded().catch(() => {})
 
+    /** Append an event to THIS turn's message (the timeline the UI paints). */
+    const pushEvent = (event: CopilotEvent) =>
+      session.messages.value.find((m) => m.id === assistantMsg.id)?.events?.push(event)
+    /** Mark the turn failed with one explanatory line. */
+    const failTurn = (message: string) => {
+      pushEvent({ id: copilotUid(), type: 'error', message })
+      setAssistantStatus(session, assistantMsg.id, 'error')
+      session.status.value = 'error'
+    }
+
     try {
+      // INSIDE the try on purpose. Both used to run after `status = 'streaming'` and
+      // before it, so a throw from either (buildHistory walks every prior turn's
+      // content, including attachments) escaped send() with the session pinned to
+      // 'streaming' and the assistant message pinned to 'running' — a Copilot frozen
+      // mid-thought with nothing on screen to explain it and no way back but a reload.
+      const history = buildHistory(session.messages.value.filter((m) => m.id !== assistantMsg.id))
+      const { onEvent, onProgress } = makeEventSink(session, assistantMsg.id)
       // Private mode → browser-direct with the user's key; platform mode → the
       // credit-gated Nexow proxy adapter. Both satisfy the same loop client contract.
       const client = mode.value === 'platform'
@@ -610,19 +736,25 @@ export function useCopilot() {
         maxRounds: COPILOT_MAX_ROUNDS,
         signal: controller.signal
       })
-      setAssistantStatus(session, assistantMsg.id, 'done')
-      session.status.value = 'ready'
+      // The loop finished — but "finished" is not the same as "answered". A turn that
+      // emitted no event at all produced nothing to read, and marking it done painted a
+      // blank COPILOT block the user could neither understand nor retry. That happens
+      // when the stream dies before the first token; the transport raises it in platform
+      // mode, and this covers the BYOK path (and any future silent early return).
+      const produced = session.messages.value.find((m) => m.id === assistantMsg.id)?.events?.length ?? 0
+      if (!produced) {
+        failTurn(t('copilot.streamInterruptedInline'))
+      } else {
+        setAssistantStatus(session, assistantMsg.id, 'done')
+        session.status.value = 'ready'
+      }
     } catch (err) {
-      const pushEvent = (event: CopilotEvent) =>
-        session.messages.value.find((m) => m.id === assistantMsg.id)?.events?.push(event)
       if (controller.signal.aborted) {
         setAssistantStatus(session, assistantMsg.id, 'done')
         session.status.value = 'ready'
       } else if (err instanceof InsufficientCreditsError) {
         // Platform mode, out of credits: point to the top-up / upgrade path.
-        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.needCreditsInline') })
-        setAssistantStatus(session, assistantMsg.id, 'error')
-        session.status.value = 'error'
+        failTurn(t('copilot.needCreditsInline'))
       } else if (err instanceof AuthRequiredError) {
         pushEvent({ id: copilotUid(), type: 'auth_gate' })
         setAssistantStatus(session, assistantMsg.id, 'error')
@@ -630,22 +762,18 @@ export function useCopilot() {
       } else if (isProviderOutOfFunds(err)) {
         // BYOK mode: the key is the USER's, so their own Anthropic account is empty.
         // Here the provider is right — just say it in words, not as a raw 400 blob.
-        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.ownKeyOutOfCreditsInline') })
-        setAssistantStatus(session, assistantMsg.id, 'error')
-        session.status.value = 'error'
+        failTurn(t('copilot.ownKeyOutOfCreditsInline'))
       } else if (err instanceof AiUnavailableError) {
         // The PROVIDER is down / out of funds / rate-limiting — not the user's problem
         // and not their credits (nothing was charged). Say so plainly instead of
         // relaying "your credit balance is too low", which means the operator's account.
-        const key = err.rateLimited ? 'copilot.aiRateLimitedInline' : 'copilot.aiUnavailableInline'
-        pushEvent({ id: copilotUid(), type: 'error', message: t(key) })
-        setAssistantStatus(session, assistantMsg.id, 'error')
-        session.status.value = 'error'
+        failTurn(t(err.rateLimited ? 'copilot.aiRateLimitedInline' : 'copilot.aiUnavailableInline'))
+      } else if (err instanceof AiStreamInterruptedError) {
+        // The stream ended before the answer did. Nothing was charged and there is
+        // nothing to fix — say that instead of leaking 'ai_stream_interrupted'.
+        failTurn(t('copilot.streamInterruptedInline'))
       } else {
-        const msg = err instanceof Error ? err.message : String(err)
-        pushEvent({ id: copilotUid(), type: 'error', message: t('copilot.error', { msg }) })
-        setAssistantStatus(session, assistantMsg.id, 'error')
-        session.status.value = 'error'
+        failTurn(t('copilot.error', { msg: err instanceof Error ? err.message : String(err) }))
       }
     } finally {
       session.controller = null
@@ -658,6 +786,14 @@ export function useCopilot() {
       if (turn) {
         turn.durationMs = Date.now() - startedAt
         if (usage.inputTokens + usage.outputTokens > 0) turn.usage = usage
+        // Last-resort settle. Every branch above already resolves the turn, but a throw
+        // from anywhere unforeseen (or a future edit) must not be able to leave it
+        // 'running': that is a spinner that never stops, a composer that stays locked
+        // behind isStreaming, and no error anywhere to say why. Keyed on the turn still
+        // being running right now, so it cannot clobber a real done/error status.
+        if (turn.status === 'running') {
+          failTurn(t('copilot.streamInterruptedInline'))
+        }
       }
       if (usage.inputTokens + usage.outputTokens > 0) {
         session.usage.value = addUsage(session.usage.value, usage)

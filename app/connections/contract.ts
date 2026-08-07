@@ -392,6 +392,49 @@ export interface EconomicRow {
 }
 
 /**
+ * A scrape request against a connected SCRAPING venue (kind=service, e.g.
+ * Firecrawl). Unlike ctx.data.http() — which sends no credentials and is for a
+ * public, KEYLESS endpoint — this reaches an arbitrary page THROUGH the venue's
+ * own service, which does the actual fetch of `url` (rendering JS, following
+ * redirects, running an anti-bot browser…) and hands back already-scraped
+ * content. Present only on venues whose adapter implements `scrape`; that
+ * presence is the capability marker, same as `query`/`vectorSearch`.
+ */
+export interface ScrapeParams {
+  /** The page to scrape. Must be a full https:// URL. */
+  url: string
+  /** Which connected scraping venue to use (e.g. 'firecrawl'). Omit to use the
+   *  only connected scraping-capable venue. */
+  provider?: string
+  /** Output formats to return. Defaults to ['markdown'] when omitted — that
+   *  covers the common case (read the page's text) without pulling raw HTML a
+   *  widget almost never needs. */
+  formats?: ('markdown' | 'html' | 'links')[]
+  /** Strip navigation/ads/boilerplate and return only the page's main content.
+   *  Defaults to true — noisy chrome is rarely what a widget wants to render. */
+  onlyMainContent?: boolean
+  connectionId?: string
+  account?: string
+}
+
+/** Normalized result of a scrape request. Only the fields matching the
+ *  requested `formats` are populated. */
+export interface ScrapeResult {
+  provider: string
+  /** The final URL scraped, after any redirect. */
+  url: string
+  title?: string
+  description?: string
+  /** Present when 'markdown' was requested (the default). */
+  markdown?: string
+  /** Present only when 'html' was explicitly requested. */
+  html?: string
+  /** Present only when 'links' was explicitly requested — every link found on
+   *  the page, absolute-resolved. */
+  links?: string[]
+}
+
+/**
  * A raw read-only GET against a connected venue's REST API — the long-tail escape
  * hatch for venue features that have no typed ctx.data call (news, fundamentals,
  * snapshots, reference listings…). The host attaches the connection's key and the
@@ -408,6 +451,30 @@ export interface VenueRestParams {
   /** Venue REST path, e.g. '/v2/reference/news'. Must be on the venue's allow-list. */
   path: string
   /** Query parameters appended to the request (the key is attached by the host). */
+  params?: Record<string, string | number | boolean>
+}
+
+/**
+ * A GET against a user-configured "custom API" connection (venue id 'custom_api') —
+ * the bring-your-own-API escape hatch for data sources outside the curated catalog.
+ * `path` is relative to the CONNECTION's own base URL (set once in the connect
+ * form, not something generated code chooses), and the host attaches whatever
+ * header/bearer/query auth that connection was configured with. Same shape as
+ * VenueRestParams by design (provider/connectionId/account/path/params), but the
+ * host has no idea what this arbitrary endpoint returns, so the result is
+ * HttpResult ({status,data,text}) rather than raw passthrough JSON.
+ */
+export interface CustomApiParams {
+  /** Always 'custom_api' — kept explicit (rather than defaulted) so a widget with
+   *  several custom API connections must say which one it means. */
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Path relative to the connection's base URL, e.g. '/v1/items'. Must start with
+   *  '/' and stay under the connection's configured host — the host enforces this,
+   *  a widget cannot escape to a different origin via '..' or an absolute URL. */
+  path: string
+  /** Query parameters appended to the request. */
   params?: Record<string, string | number | boolean>
 }
 
@@ -464,6 +531,11 @@ export interface WidgetDataApi {
   /** Raw read-only GET on a connected venue's REST API (key attached host-side);
    *  returns the venue's raw JSON. See VenueRestParams. */
   venueGet(params: VenueRestParams): Promise<unknown>
+  /** Scrape a web page through a connected SCRAPING venue (e.g. Firecrawl); the
+   *  venue's own service fetches the target, not the host. See ScrapeParams. */
+  scrape(params: ScrapeParams): Promise<ScrapeResult>
+  /** GET a path against a user-configured "custom API" connection. See CustomApiParams. */
+  customApi(params: CustomApiParams): Promise<HttpResult>
   /** GET a public, keyless HTTP API and return the parsed body. See HttpParams. */
   http(params: HttpParams): Promise<HttpResult>
 }

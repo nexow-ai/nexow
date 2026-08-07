@@ -116,10 +116,6 @@ watch(
 
   </div>
 
-  <!-- Host-side consent gate for broker actions requested by untrusted widget code
-       (SCALABILITY_BACKLOG #6). Mounted once; renders in host chrome, not any iframe. -->
-  <WidgetsOrderConfirmHost />
-
   <!-- The share dialog for things that live on the canvas rather than in a panel:
        a widget box, a screen tab, a workspace square. Mounted once — those surfaces
        are transient and numerous, so they hand a request to this host instead of

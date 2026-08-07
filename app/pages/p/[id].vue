@@ -35,7 +35,7 @@ const { data, pending } = postSnapshot
 // The anonymous snapshot only ever serves public posts (its service-role query
 // filters to visibility = 'public'). When it comes back empty for a signed-in
 // viewer, retry through their own Supabase session: RLS knows whether they
-// follow / are a contact of the author, so restricted permalinks still resolve.
+// follow / are a friend of the author, so restricted permalinks still resolve.
 const supabase = useSupabaseClient<Database>()
 const restricted = ref<PublicPostSnapshot | null>(null)
 
@@ -194,6 +194,7 @@ useHead(() => ({
           variant="card"
           time-format="relative"
           interactive
+          @delete="void navigateTo('/community')"
         />
         <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
           <CommunityShareMenu

@@ -105,11 +105,43 @@ const TIF_MAP: Record<string, string> = {
   CLO: 'CLO'
 }
 
+/** Futures symbols are @-prefixed roots (`@ES`) — see `spec.symbolFormat`. The
+ *  distinction matters for TradeAction: futures accept only BUY/SELL, while
+ *  equities have the separate SELLSHORT/BUYTOCOVER pair. */
+export function tradestationIsFutures(symbol: string): boolean {
+  return tradestationSymbol(symbol).startsWith('@')
+}
+
+/**
+ * Resolve the TradeStation `TradeAction` for a signed order.
+ *
+ * THE BUG THIS REPLACES. This was `units > 0 ? 'BUY' : 'SELL'`, so a negative
+ * order on an equity ALWAYS submitted SELL — and on TradeStation, SELL can only
+ * dispose of shares you already hold. Opening a short requires SELLSHORT, so
+ * `ctx.data.order({ symbol: 'AAPL', units: -10 })` on a flat account could never
+ * open a short: TradeStation rejected it. (`closePosition` was already correct,
+ * using BUYTOCOVER — only the OPEN path was broken.)
+ *
+ * `existingLongUnits` is the long quantity currently held; a SELL may only
+ * reduce that, and anything beyond it has to be a SELLSHORT.
+ */
+export function tradestationTradeAction(units: number, symbol: string, existingLongUnits = 0): string {
+  if (units > 0) return 'BUY'
+  // Futures have no short-specific action — SELL both opens and closes.
+  if (tradestationIsFutures(symbol)) return 'SELL'
+  return existingLongUnits >= Math.abs(units) ? 'SELL' : 'SELLSHORT'
+}
+
 /** Build a TradeStation order-execution request from the widget's OrderParams.
- *  `Quantity` is the absolute size (a string); direction rides in `TradeAction`
- *  (BUY for positive units, SELL for negative — equity `SELLSHORT`/`BUYTOCOVER`
- *  are handled by closePosition). Throws on zero units or a priceless limit. */
-export function tradestationOrderRequest(params: OrderParams, accountId: string): Record<string, unknown> {
+ *  `Quantity` is the absolute size (a string); direction rides in `TradeAction`,
+ *  resolved by `tradestationTradeAction` (pass `existingLongUnits` so a sell
+ *  that isn't covered by a held long becomes SELLSHORT rather than a rejected
+ *  SELL). Throws on zero units or a priceless limit. */
+export function tradestationOrderRequest(
+  params: OrderParams,
+  accountId: string,
+  existingLongUnits = 0
+): Record<string, unknown> {
   if (!Number.isFinite(params.units) || params.units === 0) throw new Error('Order units must be non-zero')
   const isLimit = params.type === 'limit'
   if (isLimit && !params.price) throw new Error('Limit orders require a price')
@@ -118,7 +150,7 @@ export function tradestationOrderRequest(params: OrderParams, accountId: string)
     Symbol: tradestationSymbol(params.symbol),
     Quantity: String(Math.abs(Math.trunc(params.units))),
     OrderType: isLimit ? 'Limit' : 'Market',
-    TradeAction: params.units > 0 ? 'BUY' : 'SELL',
+    TradeAction: tradestationTradeAction(params.units, params.symbol, existingLongUnits),
     TimeInForce: { Duration: TIF_MAP[(params.tif || (isLimit ? 'GTC' : 'DAY')).toUpperCase()] ?? (isLimit ? 'GTC' : 'DAY') },
     Route: 'Intelligent'
   }
@@ -332,7 +364,17 @@ export const tradestation: MarketProvider = {
   async placeOrder(params, conn) {
     if (!conn) throw new Error('Connect TradeStation to trade')
     const accountId = tradestationAccountId(conn)
-    const order = tradestationOrderRequest(params, accountId)
+    // A negative EQUITY order is SELL only insofar as it disposes of a long we
+    // actually hold; beyond that it is a SELLSHORT (see tradestationTradeAction).
+    // Only that case needs the position read — buys and futures never do.
+    let existingLongUnits = 0
+    if (params.units < 0 && !tradestationIsFutures(params.symbol)) {
+      const symbol = tradestationSymbol(params.symbol)
+      const positions = await this.fetchPositions!(conn)
+      const long = positions.find((p) => p.symbol === symbol && p.units > 0)
+      existingLongUnits = long ? long.units : 0
+    }
+    const order = tradestationOrderRequest(params, accountId, existingLongUnits)
     const res = (await tradestationFetch(conn, {
       method: 'POST',
       path: '/v3/orderexecution/orders',

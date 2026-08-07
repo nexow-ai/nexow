@@ -8,6 +8,7 @@ export function usePanelBehaviorMenuItems() {
     panelSwitcher,
     panelOverlay,
     panelResizable,
+    panelSameSize,
     switcherActive,
     switcherLocked,
     overlayActive,
@@ -38,6 +39,13 @@ export function usePanelBehaviorMenuItems() {
       type: 'checkbox' as const,
       checked: panelResizable.value,
       onSelect: () => { panelResizable.value = !panelResizable.value }
+    },
+    {
+      label: t('settings.appearance.panels.sameSize'),
+      icon: 'i-lucide-columns-2',
+      type: 'checkbox' as const,
+      checked: panelSameSize.value,
+      onSelect: () => { panelSameSize.value = !panelSameSize.value }
     }
   ])
 

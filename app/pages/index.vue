@@ -16,7 +16,7 @@ watch(bootState, (state) => {
 }, { immediate: true })
 
 useHead({
-  title: 'Nexow'
+  title: 'X by Nexow'
 })
 </script>
 

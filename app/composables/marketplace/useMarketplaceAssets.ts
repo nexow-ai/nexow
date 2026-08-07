@@ -30,6 +30,15 @@ export interface CatalogueAsset {
   tags: unknown
   connectors: unknown
   installCount: number
+  /** People who opened the listing (0103). Interest and adoption are different
+   *  signals; a card that showed only the second said nothing about the first. */
+  viewCount: number
+  /** Listings that forked this one's lineage — "others built on this". */
+  forkCount: number
+  /** Likes and comments on the listing's backing post: the same social layer the
+   *  community sees, summarised on the card. */
+  likeCount: number
+  commentCount: number
   publishedAt: string
   authorId: string | null
   authorUsername: string | null
@@ -38,6 +47,9 @@ export interface CatalogueAsset {
   originAuthorUsername: string
   isRemake: boolean
   lineageSize: number
+  /** The widget lineage this listing publishes, when it has one. Cards key their
+   *  live fork counter on it. */
+  lineageId: string | null
   preview: unknown
   postId: string | null
   /** 0 for a free listing; otherwise what installing it costs in USDC. */
@@ -59,6 +71,9 @@ export interface AssetDetail extends CatalogueAsset {
   /** The author retracted THIS version. It still opens — somebody's link points at
    *  it, and they may already own it — but the page says so. */
   unlisted: boolean
+  /** The lineage this one forked off, when the payload records a fork edge (the
+   *  lineage it publishes, `lineageId`, comes with every catalogue row). */
+  forkedFromLineageId: string | null
 }
 
 export interface BrowseOptions {
@@ -87,7 +102,30 @@ export interface MyListing {
   unlisted: boolean
   publishedAt: string
   salesCount: number
+  /** What the seller actually received — the sale price minus any royalty this
+   *  listing owed upstream. */
   earnedUsdc: number
+  /** The cut this listing takes from other people's remakes of it (basis points).
+   *  Frozen at publication. */
+  royaltyBps: number
+}
+
+/** One settled royalty payment to the caller, from a sale of someone else's remake. */
+export interface RoyaltyReceipt {
+  orderId: string
+  assetId: string
+  title: string
+  kind: AssetKind
+  /** What the caller received from that sale. */
+  amountUsdc: number
+  /** The rate it was collected at (basis points). */
+  bps: number
+  /** How far up the lineage the caller sat from the listing that sold: 1 = its parent. */
+  depth: number
+  /** Who sold it. */
+  sellerUsername: string
+  paidAt: string | null
+  txSignature: string | null
 }
 
 /** One of the caller's purchases. */
@@ -133,6 +171,10 @@ export function useMarketplaceAssets() {
       tags: row.tags,
       connectors: row.connectors,
       installCount: row.install_count,
+      viewCount: row.view_count ?? 0,
+      forkCount: row.fork_count ?? 0,
+      likeCount: row.like_count ?? 0,
+      commentCount: row.comment_count ?? 0,
       publishedAt: row.published_at,
       authorId: row.author_id,
       authorUsername: row.author_username,
@@ -141,6 +183,7 @@ export function useMarketplaceAssets() {
       originAuthorUsername: row.origin_author_username,
       isRemake: row.is_remake,
       lineageSize: row.lineage_size,
+      lineageId: row.lineage_id ?? null,
       preview: row.preview,
       postId: row.post_id,
       priceUsdc: Number(row.price_usdc ?? 0),
@@ -179,6 +222,12 @@ export function useMarketplaceAssets() {
       connectors: row.connectors,
       media: parseAssetMedia(row.media),
       installCount: row.install_count,
+      viewCount: row.view_count ?? 0,
+      forkCount: row.fork_count ?? 0,
+      // The detail RPC answers about the listing, not its backing post — the page
+      // renders the real comment thread rather than a count, so these stay at zero.
+      likeCount: 0,
+      commentCount: 0,
       publishedAt: row.published_at,
       unlisted: row.unlisted === true,
       authorId: row.author_id,
@@ -189,6 +238,8 @@ export function useMarketplaceAssets() {
       originAuthorUsername: row.origin_author_username,
       isRemake: row.is_remake,
       lineageSize: row.lineage_size,
+      lineageId: row.lineage_id ?? null,
+      forkedFromLineageId: row.forked_from_lineage_id ?? null,
       preview: row.preview,
       postId: row.post_id,
       priceUsdc: Number(row.price_usdc ?? 0),
@@ -229,8 +280,8 @@ export function useMarketplaceAssets() {
   /** Everything the caller has published, with sales and earnings per listing. */
   async function myListings(): Promise<MyListing[]> {
     const { data, error } = await supabase.rpc('marketplace_my_listings')
-    if (error || !data) return []
-    return data.map((row) => ({
+    if (error) throw error
+    return (data ?? []).map((row) => ({
       assetId: row.asset_id,
       kind: row.kind as AssetKind,
       rootId: row.root_id,
@@ -243,15 +294,16 @@ export function useMarketplaceAssets() {
       unlisted: row.unlisted,
       publishedAt: row.published_at,
       salesCount: Number(row.sales_count ?? 0),
-      earnedUsdc: Number(row.earned_usdc ?? 0)
+      earnedUsdc: Number(row.earned_usdc ?? 0),
+      royaltyBps: Number(row.royalty_bps ?? 0)
     }))
   }
 
   /** Everything the caller has bought (settled and still-open orders). */
   async function myPurchases(): Promise<MyPurchase[]> {
     const { data, error } = await supabase.rpc('marketplace_my_purchases')
-    if (error || !data) return []
-    return data.map((row) => ({
+    if (error) throw error
+    return (data ?? []).map((row) => ({
       orderId: row.order_id,
       assetId: row.asset_id,
       rootId: row.root_id,
@@ -264,6 +316,37 @@ export function useMarketplaceAssets() {
       createdAt: row.created_at,
       paidAt: row.paid_at
     }))
+  }
+
+  /**
+   * Settled ROYALTY income: what other people's remakes of the caller's work have
+   * paid them. Separate from `myListings` because it is not income from a listing the
+   * caller owns — it arrives from sales of somebody else's.
+   *
+   * The total comes from its own RPC rather than from summing the rows: the list is
+   * capped at 200, and a total summed from a capped list is a total that quietly
+   * becomes wrong for exactly the authors it matters most to.
+   */
+  async function myRoyalties(): Promise<{ rows: RoyaltyReceipt[]; total: number }> {
+    const [list, total] = await Promise.all([
+      supabase.rpc('marketplace_royalties_earned'),
+      supabase.rpc('marketplace_royalties_total')
+    ])
+    if (list.error) throw list.error
+    if (total.error) throw total.error
+    const rows = (list.data ?? []).map((row) => ({
+      orderId: row.order_id,
+      assetId: row.asset_id,
+      title: row.title,
+      kind: row.kind as AssetKind,
+      amountUsdc: Number(row.amount_usdc ?? 0),
+      bps: Number(row.bps ?? 0),
+      depth: Number(row.depth ?? 0),
+      sellerUsername: row.seller_username ?? '',
+      paidAt: row.paid_at,
+      txSignature: row.tx_signature
+    }))
+    return { rows, total: Number(total.data ?? 0) }
   }
 
   /**
@@ -326,6 +409,7 @@ export function useMarketplaceAssets() {
     history,
     myListings,
     myPurchases,
+    myRoyalties,
     updateListing
   }
 }

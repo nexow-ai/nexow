@@ -81,7 +81,9 @@
         "overlayHint": "Panels float over the dashboard instead of resizing it.",
         "overlayLocked": "Locked on small screens, and while too many panels are open — close some or enable one panel at a time.",
         "resizable": "Resizable panels",
-        "resizableHint": "Drag a panel's edge to change its width."
+        "resizableHint": "Drag a panel's edge to change its width.",
+        "sameSize": "Same size panels",
+        "sameSizeHint": "Resizing one panel applies that width to every panel."
       },
       "canvas": {
         "title": "Canvas",
@@ -169,11 +171,11 @@
         "hint": "Occasional tips while you work. Each tip has an Understood button, or you can turn them off from the tip itself.",
         "reactivate": "Tips are off. Turn them back on to see helpful hints again."
       },
-      "install": {
-        "title": "Install app",
-        "hint": "Install Nexow on your device for quick access from the home screen or taskbar.",
-        "button": "Install",
-        "installed": "Nexow is installed on this device."
+      "urlSync": {
+        "title": "Address bar",
+        "enabled": "Show my location in the URL",
+        "hint": "The address bar mirrors where you are (?w=…&screen=…, open panels), so it is always ready to copy and share.",
+        "hintOff": "The address bar stays clean. Shared links you open still work — their parameters are just removed afterwards."
       },
       "ai": {
         "title": "AI provider",

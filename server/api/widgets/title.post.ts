@@ -3,7 +3,7 @@
 // the task is trivial compared to codegen.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, sanitizeTitle } from '../../../app/codegen/titleContract'
+import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, resolveWidgetTitle } from '../../../app/codegen/titleContract'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
@@ -69,6 +69,8 @@ export default defineEventHandler(async (event) => {
     .join('')
 
   // Usage rides along so the client can record the (small) title spend in the
-  // account's token-usage history.
-  return { title: sanitizeTitle(text), usage: usageFromMessage(message) ?? undefined }
+  // account's token-usage history. The title falls back to the prompt's own words
+  // when the model answered with a refusal instead of a name — the route's job is
+  // to return something nameable, never a sentence about why it can't.
+  return { title: resolveWidgetTitle(text, prompt), usage: usageFromMessage(message) ?? undefined }
 })

@@ -117,7 +117,9 @@ describe('fxcm provider', () => {
     })
     expect(result).toMatchObject({
       provider: 'fxcm',
-      status: 'filled',
+      // Ack only — FXCM returns an orderId with no executed size or price, so
+      // claiming 'filled' would make a venue-rejected order look successful.
+      status: 'pending',
       orderId: '42',
       instrument: 'EUR/USD',
       units: 10000
@@ -155,4 +157,61 @@ describe('fxcm provider', () => {
     routeProxy({ positions: { response: { executed: false, error: 'Session expired' } } })
     await expect(fxcm.fetchPositions!(conn)).rejects.toThrow('Session expired')
   })
+
+  // close_all_for_symbol flattens BOTH legs, so honouring `side` has to go
+  // per-trade — otherwise closing the long on a hedged book silently closed the
+  // short too, an unrequested trade.
+  it('closes only the requested side, per-trade, leaving the other leg open', async () => {
+    const { fxcm } = await import('~/connections/providers/fxcm')
+    routeProxy({
+      positions: {
+        response: { executed: true },
+        open_positions: [
+          { tradeId: 'T1', currency: 'EUR/USD', isBuy: true, amountK: 10, open: 1.1 },
+          { tradeId: 'T2', currency: 'EUR/USD', isBuy: false, amountK: 4, open: 1.2 }
+        ]
+      },
+      write: { response: { executed: true } }
+    })
+
+    const res = await fxcm.closePosition!({ symbol: 'EUR/USD', side: 'long' }, conn)
+
+    const closeAll = fetchMock.mock.calls.find((c) => c[1].body.path === '/trading/close_all_for_symbol')
+    expect(closeAll, 'a sided close must NOT use close_all_for_symbol').toBeUndefined()
+    const perTrade = fetchMock.mock.calls.filter((c) => c[1].body.path === '/trading/close_trade')
+    expect(perTrade).toHaveLength(1)
+    expect(perTrade[0]![1].body.params).toMatchObject({ trade_id: 'T1', amount: 10 })
+    expect(res).toMatchObject({ provider: 'fxcm', status: 'pending', instrument: 'EUR/USD', units: 10000 })
+  })
+
+  it('closes the whole symbol with close_all_for_symbol when no side is given', async () => {
+    const { fxcm } = await import('~/connections/providers/fxcm')
+    routeProxy({
+      positions: {
+        response: { executed: true },
+        open_positions: [{ tradeId: 'T1', currency: 'EUR/USD', isBuy: true, amountK: 10, open: 1.1 }]
+      },
+      write: { response: { executed: true } }
+    })
+
+    await fxcm.closePosition!({ symbol: 'EUR/USD' }, conn)
+    expect(fetchMock.mock.calls.some((c) => c[1].body.path === '/trading/close_all_for_symbol')).toBe(true)
+    expect(fetchMock.mock.calls.some((c) => c[1].body.path === '/trading/close_trade')).toBe(false)
+  })
+
+  it('reports unknown rather than trading when the requested side is not open', async () => {
+    const { fxcm } = await import('~/connections/providers/fxcm')
+    routeProxy({
+      positions: {
+        response: { executed: true },
+        open_positions: [{ tradeId: 'T1', currency: 'EUR/USD', isBuy: true, amountK: 10, open: 1.1 }]
+      },
+      write: { response: { executed: true } }
+    })
+
+    const res = await fxcm.closePosition!({ symbol: 'EUR/USD', side: 'short' }, conn)
+    expect(res).toMatchObject({ status: 'unknown', units: 0 })
+    expect(fetchMock.mock.calls.some((c) => c[1].body.path.startsWith('/trading/close'))).toBe(false)
+  })
+
 })

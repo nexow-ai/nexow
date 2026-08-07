@@ -81,7 +81,9 @@
         "overlayHint": "Los paneles flotan sobre el Dashboard en lugar de redimensionarlo.",
         "overlayLocked": "Bloqueado en pantallas pequeñas y mientras hay demasiados paneles abiertos — cierra algunos o activa un panel a la vez.",
         "resizable": "Paneles redimensionables",
-        "resizableHint": "Arrastra el borde de un panel para cambiar su ancho."
+        "resizableHint": "Arrastra el borde de un panel para cambiar su ancho.",
+        "sameSize": "Paneles del mismo tamaño",
+        "sameSizeHint": "Al redimensionar un panel, ese ancho se aplica a todos."
       },
       "canvas": {
         "title": "Lienzo",
@@ -169,11 +171,11 @@
         "hint": "Consejos ocasionales mientras trabajas. Cada uno tiene un botón Entendido, o puedes desactivarlos desde el propio consejo.",
         "reactivate": "Los consejos están desactivados. Actívalos de nuevo para ver ayudas útiles."
       },
-      "install": {
-        "title": "Instalar aplicación",
-        "hint": "Instala Nexow en tu dispositivo para acceder rápido desde la pantalla de inicio o la barra de tareas.",
-        "button": "Instalar",
-        "installed": "Nexow está instalado en este dispositivo."
+      "urlSync": {
+        "title": "Barra de direcciones",
+        "enabled": "Mostrar mi ubicación en la URL",
+        "hint": "La barra de direcciones refleja dónde estás (?w=…&screen=…, paneles abiertos), lista para copiar y compartir en cualquier momento.",
+        "hintOff": "La barra de direcciones se mantiene limpia. Los enlaces compartidos que abras siguen funcionando — sus parámetros simplemente se eliminan después."
       },
       "ai": {
         "title": "Proveedor de IA",

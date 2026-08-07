@@ -54,13 +54,13 @@
       "workspaceSidebar": "Workspace sidebar",
       "empty": "Toolbar — right-click to show actions",
       "layouts": {
-        "hint": "Reorders and resizes every widget to fill the screen.",
+        "hint": "Reorders and resizes every canvas item — widgets, images, videos, and more — to fill the screen.",
         "auto": "Auto",
         "autoHint": "Balanced rows that keep your sizes",
         "grid": "Grid",
         "gridHint": "Equal tiles",
         "focus": "Focus",
-        "focusHint": "One hero widget, the rest beside it",
+        "focusHint": "One hero item, the rest beside it",
         "columns": "Columns",
         "columnsHint": "Side by side, full height",
         "rows": "Rows",
@@ -178,6 +178,64 @@
     "errors": {
       "unsupported": "Screen capture is not supported on this device or browser.",
       "failed": "Could not capture the screen."
+    }
+  },
+  "capture": {
+    "toolbar": {
+      "tooltip": "Capture dashboard",
+      "stop": "Stop recording — {time}"
+    },
+    "options": {
+      "screenshot": "Screenshot",
+      "screenshotHint": "A still of the dashboard, croppable before you save.",
+      "record": "Record video",
+      "recordHint": "Record the dashboard until you stop, up to 10 minutes.",
+      "recordUnsupported": "Screen recording needs a desktop browser.",
+      "includeLabel": "Include in the recording",
+      "camera": "Camera bubble",
+      "noCamera": "No camera on this device",
+      "mic": "Microphone",
+      "noMic": "No microphone on this device",
+      "tabAudio": "Tab audio"
+    },
+    "hud": {
+      "label": "Recording controls",
+      "pause": "Pause",
+      "resume": "Resume",
+      "stop": "Stop recording",
+      "muteMic": "Mute microphone",
+      "unmuteMic": "Unmute microphone",
+      "muteTab": "Mute tab audio",
+      "unmuteTab": "Unmute tab audio",
+      "showCamera": "Show camera bubble",
+      "hideCamera": "Hide camera bubble",
+      "moveCamera": "Move camera bubble"
+    },
+    "review": {
+      "title": "Recording ready",
+      "save": "Save",
+      "publish": "Publish",
+      "share": "Share",
+      "shareTitle": "Nexow recording",
+      "discard": "Discard",
+      "saved": "Recording saved.",
+      "downloaded": "Recording downloaded.",
+      "tooLargeToPublish": "Too large to publish — {max} maximum. You can still save or share it.",
+      "wasHidden": "This tab was in the background during the recording, so some of the video may be frozen."
+    },
+    "errors": {
+      "unsupported": "Screen recording is not supported on this device or browser.",
+      "noCodec": "This browser can't record video.",
+      "failed": "Could not start the recording.",
+      "empty": "The recording came out empty.",
+      "blankSource": "The shared source isn't sending any picture — the recording may come out blank.",
+      "saveFailed": "Could not save the recording.",
+      "cameraDenied": "Camera access was denied — recording the screen only.",
+      "cameraUnavailable": "The camera is unavailable — recording the screen only.",
+      "micUnavailable": "The microphone is unavailable — recording without it.",
+      "limitReached": "Recording limit reached — stopping and keeping what was captured.",
+      "limitNearDuration": "Approaching the 10 minute limit.",
+      "limitNearSize": "Approaching the maximum recording size."
     }
   }
 }

@@ -41,13 +41,18 @@ GET https://<instance>/api/v1/accounts/lookup?acct=<acct>       → account id
 GET https://<instance>/api/v1/accounts/<id>/statuses?limit=<n>&exclude_replies=true
 ```
 
+- **`query` wins over `channel`.** The account path runs only when a `channel` is set *and*
+  no `query` is — passing both gives you the hashtag timeline. Pass exactly one.
 - Status bodies arrive as HTML; the adapter strips tags/entities to plain text.
 - A boost maps to the **boosted** status's text/author (keyed by the outer status id).
-- Each `SocialPost`: `handle` = `acct` (bare for local, `user@instance` for remote),
-  `metrics` = favourites/replies/boosts, `media` = attachment previews.
+- Each `SocialPost`: `id` = the status id, `author` = `display_name` (falling back to
+  username), `handle` = `acct` (bare for local, `user@instance` for remote), `url` = the
+  status's own `url` on its origin instance, `metrics` = favourites/replies/boosts,
+  `media` = attachment previews.
+- Never populated for Mastodon: `channel`.
 
 ## Limits
 
-- A timeline page caps at 40 statuses.
+- `limit` defaults to **20** and caps at **40** statuses per page.
 - Some instances also gate `/trends` or hashtag reads — the connect-time check catches
   that; pick another instance (mastodon.social works).

@@ -1,7 +1,7 @@
-export type CopilotTab = 'chat' | 'history' | 'prompts'
+export type CopilotTab = 'chat' | 'history' | 'skills'
 
 export function isCopilotTab(s: string): s is CopilotTab {
-  return s === 'chat' || s === 'history' || s === 'prompts'
+  return s === 'chat' || s === 'history' || s === 'skills'
 }
 
 /** Sparkles — panel chrome, header toggle, widget context menus. */

@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, nextTick } from 'vue'
-import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
+import { __resetPersistedStateBindingsForTests, reloadPersistedJsonState } from '~/composables/ui-chrome/usePersistedState'
 
 describe('usePersistedBooleanState', () => {
   beforeEach(() => {
@@ -142,6 +142,61 @@ describe('usePersistedJsonState', () => {
 
     const wrapper = await mountSuspended(Probe)
     expect(wrapper.text()).toBe('0-0')
+  })
+})
+
+describe('reloadPersistedJsonState', () => {
+  beforeEach(() => {
+    __resetPersistedStateBindingsForTests()
+    localStorage.clear()
+  })
+
+  // The account-switch case this exists for: rehydrateWorkspace re-reads storage
+  // after importBundle has already rewritten it for the newly-adopted account, but
+  // the in-memory useState singleton still holds the OUTGOING account's value until
+  // something re-reads it.
+  it('replaces the in-memory value with what storage holds now', async () => {
+    const Probe = defineComponent({
+      setup() {
+        const val = usePersistedJsonState<{ n: number }>('nexow-test-json-reload', () => ({ n: 0 }))
+        function reload() {
+          reloadPersistedJsonState('nexow-test-json-reload', () => ({ n: 0 }))
+        }
+        return { val, reload }
+      },
+      template: '<button @click="reload">{{ val.n }}</button>'
+    })
+
+    const wrapper = await mountSuspended(Probe)
+    expect(wrapper.text()).toBe('0')
+
+    // Simulate a different account's data landing in storage before the reload runs.
+    localStorage.setItem('nexow-test-json-reload', JSON.stringify({ n: 7 }))
+    await wrapper.find('button').trigger('click')
+    await nextTick()
+    expect(wrapper.text()).toBe('7')
+  })
+
+  it('falls back to the default when the stored value fails validation', async () => {
+    const isGood = (v: unknown): v is { n: number } =>
+      typeof v === 'object' && v !== null && typeof (v as { n?: unknown }).n === 'number'
+
+    const Probe = defineComponent({
+      setup() {
+        const val = usePersistedJsonState<{ n: number }>('nexow-test-json-reload-2', () => ({ n: 1 }), isGood)
+        function reload() {
+          reloadPersistedJsonState('nexow-test-json-reload-2', () => ({ n: 1 }), isGood)
+        }
+        return { val, reload }
+      },
+      template: '<button @click="reload">{{ val.n }}</button>'
+    })
+
+    const wrapper = await mountSuspended(Probe)
+    localStorage.setItem('nexow-test-json-reload-2', JSON.stringify({ bad: true }))
+    await wrapper.find('button').trigger('click')
+    await nextTick()
+    expect(wrapper.text()).toBe('1')
   })
 })
 

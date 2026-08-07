@@ -39,3 +39,22 @@ export function formatRelativeTime(
   }
   return new Date(then).toLocaleDateString(options.locale)
 }
+
+/**
+ * The other direction: how long UNTIL something. Coarse on purpose — a countdown
+ * to a scheduled run is a reassurance ("4m 30s"), not a stopwatch.
+ *
+ * @param ms       milliseconds remaining, or null when nothing is scheduled
+ * @param dueLabel what to say once the moment has passed (i18n'd by the caller)
+ */
+export function formatCountdown(ms: number | null, dueLabel: string): string {
+  if (ms === null) return '—'
+  if (ms <= 0) return dueLabel
+  const s = Math.round(ms / 1000)
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  if (h > 0) return `${h}h ${m}m`
+  if (m > 0) return `${m}m ${String(sec).padStart(2, '0')}s`
+  return `${sec}s`
+}

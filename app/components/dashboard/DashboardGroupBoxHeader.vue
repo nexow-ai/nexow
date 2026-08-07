@@ -66,6 +66,8 @@ onBeforeUnmount(() => {
       <!-- Data connections across the group's members, as logos before the title;
            hover one for its account / status detail. -->
       <WidgetsConnectionsIcons :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
+      <WidgetsPublicBadge :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
+      <WidgetsUsageBadge :widgets="members.map((m) => ({ id: m.id, title: m.title }))" />
 
       <!-- Tabs Join: the header IS the editable widget tabs (click to switch,
            double-click to rename). Group / mosaic: one named header. -->

@@ -93,7 +93,8 @@ const reasoningOpen = ref(true)
           v-if="event.ask?.options?.length"
           class="mt-1.5"
           :options="event.ask.options"
-          :label="t('copilot.answer')"
+          :selected="event.ask.selected"
+          :label="event.ask.selected ? t('copilot.chose') : t('copilot.answer')"
           :disabled="isStreaming"
           @select="answer"
         />

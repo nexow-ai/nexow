@@ -19,7 +19,7 @@ const { openAuth } = useAuthModal()
 async function onPublish(meta: ShareMeta) {
   const current = request.value
   if (!current) return
-  const { payload, connectors } = current.build()
+  const { payload, connectors } = current.build(meta.scope)
 
   const { result, error } = await publish({
     kind: current.kind,
@@ -30,11 +30,27 @@ async function onPublish(meta: ShareMeta) {
     tags: meta.tags,
     connectors,
     parentAssetId: current.origin?.assetId ?? null,
+    sourcePostId: current.origin?.sourcePostId ?? null,
     body: meta.body,
+    listInMarketplace: meta.listInMarketplace,
     shareToFeed: meta.shareToFeed,
+    feedVisibility: meta.feedVisibility,
     priceUsdc: meta.priceUsdc,
     sellerWallet: meta.sellerWallet,
-    media: meta.media
+    media: meta.media,
+    royaltyBps: meta.royaltyBps,
+    // Only when the author ticked it AND the widget has a lineage to key it on:
+    // a feed keyed on nothing could never be resolved by an installed copy.
+    ...(meta.dataFeed && current.dataFeedLineageId
+      ? {
+          dataFeed: {
+            lineageId: current.dataFeedLineageId,
+            audience: meta.dataFeed.audience,
+            ttlSeconds: meta.dataFeed.ttlSeconds,
+            endpoints: meta.dataFeed.endpoints
+          }
+        }
+      : {})
   })
 
   if (error || !result) {
@@ -78,6 +94,9 @@ async function onPublish(meta: ShareMeta) {
     :origin-is-mine="host.originIsMine(request.origin)"
     :saved-wallet="savedWallet"
     :publishing="publishing"
+    :version-count="request.versionCount ?? 0"
+    :chat-count="request.chatCount ?? 0"
+    :data-feed-endpoints="request.dataFeedEndpoints ?? []"
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
   />

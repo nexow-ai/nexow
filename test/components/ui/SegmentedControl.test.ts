@@ -4,10 +4,14 @@ import SegmentedControl from '~/components/ui/SegmentedControl.vue'
 
 // A representative item set mirroring the log-filter usage: the first item has
 // a `null` value (the "All" option) to prove null is a real, selectable value.
+//
+// `as const` on the colours is load-bearing: SegmentedItem types `color` as
+// ButtonProps['color'], a union of literals, and without it these widen to `string`
+// and the whole array stops matching the prop.
 const items = [
-  { value: null, label: 'All', color: 'primary' },
-  { value: 'error', label: 'Errors', color: 'error' },
-  { value: 'warn', label: 'Warnings', color: 'warning' }
+  { value: null, label: 'All', color: 'primary' as const },
+  { value: 'error', label: 'Errors', color: 'error' as const },
+  { value: 'warn', label: 'Warnings', color: 'warning' as const }
 ]
 
 describe('SegmentedControl', () => {
@@ -57,22 +61,35 @@ describe('SegmentedControl', () => {
     expect(b.findAll('button')).toHaveLength(items.length)
   })
 
-  it('renders icon-only fill tabs with aria-labels when labels do not fit', async () => {
+  it('keeps the selected fill-tab label when others fall back to icons', async () => {
     const fillItems = [
       { value: 'a', label: 'Alpha', icon: 'i-lucide-a' },
       { value: 'b', label: 'Beta', icon: 'i-lucide-b' }
     ]
     const wrapper = await mountSuspended(SegmentedControl, {
-      props: { modelValue: 'a', items: fillItems, fill: true }
+      props: { modelValue: 'a', items: fillItems, fill: true },
+      attachTo: document.body
     })
-    const root = wrapper.find('.w-full')
-    const buttons = root.findAll('button').filter(
+    const root = wrapper.find('.w-full').element as HTMLElement
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 120 })
+    for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
+      Object.defineProperty(mirrored, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ width: 90, height: 24, top: 0, left: 0, right: 90, bottom: 24, x: 0, y: 0, toJSON: () => {} })
+      })
+    }
+    await wrapper.setProps({ items: [...fillItems] })
+    await wrapper.vm.$nextTick()
+
+    const buttons = wrapper.findAll('button').filter(
       b => !b.element.closest('[aria-hidden="true"]')
     )
     expect(buttons).toHaveLength(fillItems.length)
-    expect(buttons[0]!.attributes('aria-label')).toBe('Alpha')
+    // Selected tab keeps its readable name; the rest stay icon-only.
+    expect(buttons[0]!.text()).toContain('Alpha')
+    expect(buttons[1]!.text()).not.toContain('Beta')
     expect(buttons[1]!.attributes('aria-label')).toBe('Beta')
-    expect(wrapper.find('.w-full').exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it('shows fill tab labels without tooltips when the row is wide enough', async () => {
@@ -99,6 +116,67 @@ describe('SegmentedControl', () => {
     expect(wrapper.text()).toContain('Alpha')
     expect(wrapper.text()).toContain('Beta')
     expect(wrapper.findAll('button[aria-label="Alpha"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})
+
+// A profile carries a dozen tabs and a side panel can be dragged down to 240px.
+// Dividing the row equally there leaves ~18px per tab — icons colliding, nothing
+// tappable — so past a floor the row stops sharing its width and scrolls instead.
+describe('SegmentedControl — more tabs than the row can hold', () => {
+  const manyTabs = Array.from({ length: 12 }, (_, i) => ({
+    value: `t${i}`,
+    label: `Tab ${i}`,
+    icon: 'i-lucide-box'
+  }))
+
+  /** Mount at a pinned row width, with labels too wide to fit their slot. */
+  async function mountAt(width: number) {
+    const wrapper = await mountSuspended(SegmentedControl, {
+      props: { modelValue: 't0', items: manyTabs, fill: true },
+      attachTo: document.body
+    })
+    const root = wrapper.find('.w-full').element as HTMLElement
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: width })
+    for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
+      Object.defineProperty(mirrored, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ width: 90, height: 24, top: 0, left: 0, right: 90, bottom: 24, x: 0, y: 0, toJSON: () => {} })
+      })
+    }
+    // Re-run the measurement now that the row has a size: one tick for the
+    // measurement, one more for the layout it decides on.
+    await wrapper.setProps({ items: [...manyTabs] })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await wrapper.vm.$nextTick()
+    // An unselected tab's slot — the selected one keeps its label and claims
+    // natural width, so the rail/equal-share rules live on the others.
+    const slot = (wrapper.find('button[aria-label="Tab 1"]').element as HTMLElement)
+      .parentElement as HTMLElement
+    return { wrapper, root, slot }
+  }
+
+  it('scrolls, keeping every tab at a tap target, in a 260px row', async () => {
+    const { wrapper, root, slot } = await mountAt(260)
+
+    expect(root.className).toContain('overflow-x-auto')
+    expect(slot.className).toContain('min-w-8')
+    expect(slot.className).not.toContain('flex-1')
+    // All twelve stay reachable — the row scrolls, it does not drop any.
+    const visible = wrapper.findAll('button[aria-label^="Tab "]')
+      .filter(b => !b.element.closest('[aria-hidden="true"]'))
+    expect(visible).toHaveLength(manyTabs.length)
+    // Selected tab still spells its name out while the rest are icon-only.
+    expect(visible[0]!.text()).toContain('Tab 0')
+    expect(visible[1]!.text()).not.toContain('Tab 1')
+    wrapper.unmount()
+  })
+
+  it('goes back to sharing the width once the row is wide enough', async () => {
+    const { wrapper, root, slot } = await mountAt(900)
+
+    expect(root.className).not.toContain('overflow-x-auto')
+    expect(slot.className).toContain('flex-1')
     wrapper.unmount()
   })
 })

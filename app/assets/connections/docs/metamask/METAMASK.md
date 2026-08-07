@@ -8,6 +8,10 @@ Chains: `all` (aggregate every supported network — same-symbol holdings merge 
 values sum), or one of `ethereum` (default), `base`, `arbitrum`, `optimism`,
 `polygon`, `gnosis`, `zksync` — the `chain` stored on the connection.
 
+With `all`, per-chain reads are settled independently: if some Blockscout instances
+are down the result is **partial and silent** (only a total failure of every chain
+throws). Don't present an `all` total as authoritative to the cent.
+
 ## Surfaces (always pass `provider: 'metamask'`)
 
 - `ctx.data.account({ provider: 'metamask' })` → `AccountSummary`
@@ -23,9 +27,11 @@ On-chain data has **no cost basis**, so the fields are repurposed honestly:
 | Field | Meaning here |
 | --- | --- |
 | `account.currency` | always `'USD'` |
-| `account.balance` | USD value of the **native coin only** (ETH / POL / xDAI) |
-| `account.nav` | USD value of the **whole portfolio** (native + priced ERC-20s) |
+| `account.balance` | USD value of the **single largest native-coin row** (ETH / POL / xDAI). With `chain: 'all'` this is **not** the sum of every chain's native coin: same-symbol ETH merges across chains, but POL and xDAI stay separate rows and only the biggest one is reported. Use `nav` for the portfolio total, and don't label `balance` "cash" |
+| `account.nav` | USD value of the **whole portfolio** (native + priced ERC-20s; NFT rows contribute 0) |
 | `account.unrealizedPL` / `realizedPL` | **always 0** — never render as "break-even"; omit P/L UI |
+| `account.marginUsed` / `marginAvailable` | **always 0** |
+| `account.openPositionCount` / `openTradeCount` | both the holdings count (identical) |
 | `position.units` | token amount held |
 | `position.averagePrice` | **current** USD price (NOT entry price) |
 | `position.marginUsed` | USD value of the holding (its portfolio weight) |

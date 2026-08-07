@@ -27,9 +27,9 @@ US access is restricted by Polymarket.
 
 | API | Base URL | Used for |
 | --- | --- | --- |
-| Gamma | `https://gamma-api.polymarket.com` | market metadata; resolve a slug → outcome token ids |
-| CLOB | `https://clob.polymarket.com` | `/prices-history` (the chart series), `/book` |
-| Data | `https://data-api.polymarket.com` | `/positions`, `/value` for a wallet address |
+| Gamma | `https://gamma-api.polymarket.com` | `GET /markets` — market metadata; resolve a slug / condition id → outcome token ids |
+| CLOB | `https://clob.polymarket.com` | `GET /prices-history` — the chart series (the only CLOB endpoint the adapter calls) |
+| Data | `https://data-api.polymarket.com` | `GET /positions`, `GET /value` for a wallet address |
 
 ## Symbols
 
@@ -38,16 +38,25 @@ default):
 
 | You type | Means |
 | --- | --- |
-| `will-it-rain-in-nyc-today` | the market's **Yes** outcome (default) |
-| `will-it-rain-in-nyc-today:No` | the **No** outcome (label match) |
-| `presidential-election-winner-2024#1` | outcome **index 1** |
+| `will-china-invade-taiwan-before-2027` | the market's **Yes** outcome (default) |
+| `will-china-invade-taiwan-before-2027:No` | the **No** outcome (label match) |
+| `will-the-us-invade-iran-before-2027:Yes` | explicit **Yes** |
+| `will-china-invade-taiwan-before-2027#1` | outcome **index 1** |
 | `0x1fad…772be:Yes` | a **0x condition id** + outcome |
 | `980224…996227` | a raw **CLOB token id** (already a specific outcome) |
 
+> **Slugs rot.** Prediction markets settle and disappear, and an unresolvable slug throws
+> `No Polymarket market found for "…"`. Never invent one from memory — take it from the
+> user, or from a held position's `symbol` (`slug:Outcome`) — and render a clear error
+> state. The examples above are the ones the adapter's own spec pins and the live test
+> suite re-verifies.
+
 The slug is the trailing part of a market's Polymarket URL. A token id is a long all-digit
-ERC-1155 asset id and pins the outcome by itself (no selector). Slugs and condition ids are
-resolved through Gamma (`GET /markets?slug=…` / `?condition_ids=0x…`), whose
-`clobTokenIds` / `outcomes` arrays pair each outcome label with its token id.
+ERC-1155 asset id (16+ digits) and pins the outcome by itself (no selector). Slugs and
+condition ids are resolved through Gamma (`GET /markets?slug=…` / `?condition_ids=0x…`),
+whose `clobTokenIds` / `outcomes` arrays pair each outcome label with its token id; a
+resolution is cached for 5 minutes. A text selector that matches no outcome label (and
+isn't `yes`/`no`) throws with the market's real outcome list.
 
 ## Candles — `GET /prices-history`
 
@@ -57,10 +66,13 @@ GET https://clob.polymarket.com/prices-history?market={tokenId}&startTs={unixSec
 ```
 
 `fidelity` is the sampling resolution **in minutes**; the Nexow interval maps onto it
-(`1m`→1, `1h`→60, `1d`→1440, `1w`→10080, …). The window (`startTs`/`endTs`) is sized to the
-requested bar count. Each `{t,p}` point becomes a flat candle (`open=high=low=close=p`,
-`time=t` in unix seconds); there is no per-point volume. Live updates **poll** the same
-endpoint for the latest point (prediction prices move slowly; no signed WebSocket needed).
+(`1m`→1, `5m`→5, `15m`→15, `30m`→30, `1h`→60, `4h`→240, `1d`→1440, `1w`→10080 — an
+unrecognised interval defaults to `1h`). The window (`startTs`/`endTs`) is sized to the
+requested bar count; `history()` clamps `limit` to 1…1000. Each `{t,p}` point becomes a
+flat candle (`open=high=low=close=p`, `time=t` in unix seconds, **`volume` always 0**) —
+so candlestick/volume renderings are meaningless here; draw a line. Live updates **poll**
+the same endpoint for the latest point (~15s under 1h fidelity, ~30s at or above it; no
+signed WebSocket needed).
 
 ## Read-only portfolio — Data API (by wallet address)
 
@@ -69,12 +81,25 @@ GET https://data-api.polymarket.com/value?user={0xAddress}      → [ { "user", 
 GET https://data-api.polymarket.com/positions?user={0xAddress}  → [ { asset, conditionId, size, avgPrice, curPrice, currentValue, cashPnl, realizedPnl, title, slug, outcome, … }, … ]
 ```
 
-- **Account** maps `value` to balance/NAV (the Data API exposes the value of the held
-  positions, not a separate USDC cash balance), `cashPnl` summed to unrealized P&L and
-  `realizedPnl` to realized P&L.
-- **Positions** are always **long** an outcome (a "short" is just holding the opposite
-  outcome). Each is re-charted as `slug:outcome`. `size` is the share count, `avgPrice` the
-  entry probability, `currentValue` the capital at work.
+Normalized field semantics (`ctx.data.account()` / `ctx.data.positions()`), currency `USDC`:
+
+| Field | Meaning here |
+| --- | --- |
+| `account.balance` **and** `account.nav` | both the `/value` figure — the Data API exposes the value OF the held positions, not a separate USDC cash balance, so the two are identical |
+| `account.unrealizedPL` | summed `cashPnl` across open positions |
+| `account.realizedPL` | summed `realizedPnl` across open positions |
+| `account.marginUsed` / `marginAvailable` | **always 0** — no margin concept |
+| `account.openPositionCount` **and** `openTradeCount` | both the open-position count |
+| `position.symbol` | `slug:Outcome` (re-chartable with `history()`), falling back to the raw token id when the slug/outcome is missing |
+| `position.units` | `size` — the share count |
+| `position.side` | `'long'` (or `'flat'`); a "short" is just holding the opposite outcome |
+| `position.averagePrice` | `avgPrice` — the **entry** probability (0–1), unlike the wallet venues |
+| `position.unrealizedPL` | `cashPnl` — the open P&L |
+| `position.realizedPL` | `realizedPnl` |
+| `position.marginUsed` | `currentValue` — the capital at work |
+
+Zero-`size` rows are filtered out of both calls.
 
 The address is a **public** identifier — it can read any account's positions and value, and
-holds no signing power.
+holds no signing power. Charts need no connection at all; only the portfolio calls do
+(they throw "Add your Polymarket wallet address…" when the connection has none).

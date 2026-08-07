@@ -30,15 +30,18 @@ import {
   readDeepLink,
   resolveNamed,
   sameQuery,
+  stripDeepLink,
   writeDeepLink,
   type DeepLinkQuery,
   type SurfaceKey
 } from '~/deeplink/params'
 import { getVenue, isConnectionsTab, tabForVenue } from '~/connections/connectionCatalog'
-import { isAccountTab } from '~/composables/ui-chrome/useAccount'
+import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
+import { COLLAB_WORKSPACE_ID } from '~/composables/widgets/useDashboards'
+import { notify } from '~/utils/notify'
 import { ASSET_KINDS } from '~/marketplace/assetTypes'
 import type { CommunityOpenTarget } from '~/composables/ui-chrome/useCommunity'
 
@@ -93,7 +96,13 @@ export function useDeepLinks() {
       isOpen: () => account.accountOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (account.accountOpen.value = false)
-        if (isAccountTab(sub)) account.openAccountTab(sub)
+        // Legacy: Packs used to be its own Account tab; it now lives under Plans.
+        if (sub === 'tokenPacks') {
+          account.openPlansSection('packs')
+          return
+        }
+        const tab = resolveAccountTab(sub)
+        if (tab) account.openAccountTab(tab)
         else account.accountOpen.value = true
       },
       readSub: () => account.accountTab.value
@@ -105,6 +114,12 @@ export function useDeepLinks() {
       isOpen: () => community.communityOpen.value,
       setOpen: (open, sub) => {
         if (!open) return community.closeCommunity()
+        // Legacy: Community → You moved to Account → Profile.
+        if (sub === 'you') {
+          community.closeCommunity()
+          account.openAccountTab('profile')
+          return
+        }
         if (sub) community.openCommunityTab(sub as CommunityOpenTarget)
         else community.communityOpen.value = true
       },
@@ -115,7 +130,13 @@ export function useDeepLinks() {
       isOpen: () => marketplace.marketplaceOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (marketplace.marketplaceOpen.value = false)
-        const shelf = sub === 'mine' || (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
+        // Legacy: Marketplace → Mine moved to Account → Store.
+        if (sub === 'mine' || sub === 'store') {
+          marketplace.marketplaceOpen.value = false
+          account.openAccountTab('store')
+          return
+        }
+        const shelf = (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
         marketplace.openMarketplace(shelf || undefined)
       },
       readSub: () => marketplace.marketplaceKind.value
@@ -248,6 +269,11 @@ export function useDeepLinks() {
     }
 
     if (wanted.market) marketplace.openMarketItem(wanted.market)
+    // A live shared screen. Resolved ASYNCHRONOUSLY on purpose: the session list
+    // and the projection arrive several round trips after boot, so this cannot be
+    // part of the synchronous "is the target here yet" answer below. It reports
+    // its own failure as a card on the canvas rather than a silent no-op.
+    if (wanted.collab) void openCollabSession(wanted.collab)
     if (wanted.search !== undefined) marketplace.marketplaceQuery.value = wanted.search
 
     applyIntents(wanted.intents)
@@ -331,6 +357,9 @@ export function useDeepLinks() {
       workspace: workspace ? nameParam(workspace.name) : null,
       screen: screen ? nameParam(screen.name) : null,
       market: marketplace.marketItemId.value,
+      // Written only while a shared screen is the active one, so switching back to
+      // your own workspace drops the key and restores ?w=&screen=.
+      collab: activeCollabSession(),
       // Only while the catalogue is actually open: a stale `?q=` on a closed panel
       // would be a search nobody is running.
       search: marketplace.marketplaceOpen.value ? marketplace.marketplaceQuery.value : null
@@ -338,6 +367,33 @@ export function useDeepLinks() {
   }
 
   return { surfaces, applyQuery, applyLayout, nextQuery }
+}
+
+/**
+ * Open one live session by id.
+ *
+ * Not part of `applyLayout`'s pending-loop: joining is a network round trip, and
+ * an unresolvable id is an ANSWER ("that session has ended", "you're not
+ * invited") rather than a link still waiting for state to hydrate.
+ */
+async function openCollabSession(sessionId: string): Promise<void> {
+  const shared = useCollabWorkspace()
+  const opened = await shared.open(sessionId)
+  if (opened) return
+  const { t } = useNuxtApp().$i18n as { t: (k: string) => string }
+  notify({
+    level: 'warn',
+    kind: 'system',
+    source: 'collab',
+    title: t('collab.invite.noAccess')
+  })
+}
+
+/** The session id of the currently-active screen, if it is a shared one. */
+function activeCollabSession(): string | null {
+  const { activeWorkspace, activeDashboard } = useDashboards()
+  if (activeWorkspace.value?.id !== COLLAB_WORKSPACE_ID) return null
+  return activeDashboard.value?.collabId ?? null
 }
 
 /**
@@ -351,9 +407,30 @@ export function useDeepLinks() {
  */
 export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Router) {
   const links = useDeepLinks()
+  // Settings → General: with URL sync off the writer scrubs this module's keys
+  // instead of mirroring state into them. Links are still applied on arrival —
+  // the setting governs what the address bar shows, not what a link does.
+  const { urlSync } = useUrlBehavior()
 
   let applying = true
   const startedAt = Date.now()
+
+  // The query this binding last pushed. The history watcher below compares against
+  // it so our own replace() — which of course changes the URL — is not mistaken for
+  // the user pressing Back.
+  let lastWritten: DeepLinkQuery | null = null
+
+  // With URL sync off nothing else re-runs the writer once a link has been
+  // applied — app state may not change at all — so the scrub happens explicitly
+  // whenever the URL stops being authoritative (after boot, after a popstate).
+  const scrubIfDisabled = () => {
+    if (urlSync.value) return
+    if (route.path !== '/') return
+    const next = stripDeepLink(route.query)
+    if (sameQuery(route.query, next)) return
+    lastWritten = next
+    router.replace({ query: next as Record<string, string> }).catch(() => {})
+  }
 
   // The link, applied now and re-applied while the workspace it names has not
   // arrived. `stop` is called from inside the watcher, so it is declared first.
@@ -362,6 +439,7 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
     applying = false
     stopHydrateWatch?.()
     stopHydrateWatch = null
+    scrubIfDisabled()
   }
 
   const pending = links.applyQuery(route.query)
@@ -383,15 +461,12 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
     if (import.meta.client) setTimeout(settle, HYDRATE_GRACE_MS)
   }
 
-  // The query this binding last pushed. The history watcher below compares against
-  // it so our own replace() — which of course changes the URL — is not mistaken for
-  // the user pressing Back.
-  let lastWritten: DeepLinkQuery | null = null
-
   // state → URL. Deliberately not `immediate`: the first run would fire while the
-  // link is still being applied.
+  // link is still being applied. Reading `urlSync` inside the getter makes the
+  // toggle live: turning it off strips the keys at once, turning it on writes the
+  // current state back.
   watch(
-    () => links.nextQuery(route.query),
+    () => (urlSync.value ? links.nextQuery(route.query) : stripDeepLink(route.query)),
     (next) => {
       if (applying) return
       // Off the dashboard the app chrome isn't mounted, so its state says nothing
@@ -419,6 +494,7 @@ export function bindDeepLinks(route: RouteLocationNormalizedLoaded, router: Rout
       // immediately undo what the popstate just applied.
       void nextTick(() => {
         applying = false
+        scrubIfDisabled()
       })
     }
   )

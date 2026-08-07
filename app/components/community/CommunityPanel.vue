@@ -2,23 +2,27 @@
 // The Community side panel: a tabbed social surface.
 //  - Discover:  global latest feed (public, browsable signed-out); a scope pill
 //               narrows it to followed authors for signed-in viewers
-//  - You:       the viewer's own profile (sign-in prompt when anonymous)
+//  - Chat:      community rooms — a single global Main room everyone can post
+//               in, plus public rooms anyone can browse/join and invite-only
+//               private rooms. Distinct from 1:1/group DMs, which stay in the
+//               floating dock (useMessagesPopup) and are untouched by this tab.
 //  - DAO:       Nexow DAO placeholder
-// People/post search lives in a popover off the tab row (was the People tab);
-// Messages and notifications live in the floating dock popups. Per-action auth:
-// reads are public, actions call openAuth.
+// The viewer's own profile lives in Account → Profile (legacy ?community=you
+// deep links still land there). People/post search lives in a popover off the
+// tab row (was the People tab); Messages and notifications live in the floating
+// dock popups. Per-action auth: reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
+import { friendTagLabel } from '~/utils/community/friendTags'
+import { publicPostPath } from '~/utils/community/postUrl'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
+import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
 
-type CommunityTab = 'discover' | 'you' | 'dao'
+type CommunityTab = 'discover' | 'chat' | 'dao'
 
 const { communityOpen, communityActiveTab, communityUrlTab, communityExpanded, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek } = useCommunity()
-// The Widgets filter chip links out to the Marketplace panel (the browsable
-// widget catalogue) instead of filtering the feed in place.
-const { openMarketplace } = useMarketplacePanel()
 // DMs and notifications live in the floating dock popups now — old
 // ?tab=messages / ?tab=inbox deep links (and openCommunityTab callers) are
 // routed there.
@@ -29,7 +33,25 @@ const panelInfo = usePanelInfoMenu('community')
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const feed = useCommunityFeed()
+const chatRooms = useChatRooms()
 const { t } = useI18n({ useScope: 'global' })
+
+// Loaded/kept live here (not by ChatTab itself) so the Chat tab's unread chip
+// stays fresh even while another tab is open — same reason useCommunityFriends
+// is owned by AccountPanel rather than the Messages tab it feeds.
+watch(
+  () => [communityOpen.value, auth.isAuthenticated.value] as const,
+  ([open, authed]) => {
+    if (!import.meta.client) return
+    if (open && authed) {
+      void chatRooms.load()
+      chatRooms.startRealtime()
+    } else {
+      chatRooms.stopRealtime()
+    }
+  },
+  { immediate: true }
+)
 
 // Likes/reactions/comments run through the shared interactions store the post
 // cards inject — writes are auth-gated there (signed-out taps open the modal).
@@ -53,7 +75,7 @@ async function onFollow(post: CommunityFeedItem) {
 const tab = ref<CommunityTab>('discover')
 // People/post search popover anchored to the tab row (used to be a tab).
 const searchOpen = ref(false)
-// Everyone / contacts / following, a toggle inside the feed (following used to
+// Everyone / friends / following, a toggle inside the feed (following used to
 // be a separate tab). Sticky while the panel lives; signed-out users only get
 // 'discover'.
 const scope = ref<FeedScope>('discover')
@@ -92,6 +114,9 @@ onBeforeUnmount(() => {
 // server filter — selecting it resets the RPC filter to 'all'. Declared before
 // the deep-link reader below so a shared/returned URL can restore them.
 const view = ref<FeedView>('explore')
+/** Multi-select content kinds; empty = show every post. */
+const contentKinds = ref<ContentKindFilter[]>([])
+const filteredItems = computed(() => filterByContentKinds(feed.items.value, contentKinds.value))
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
 
@@ -107,20 +132,43 @@ const exploreFocus = ref<string | null>(null)
 // The pre-bare-key form (/?panel=community&tab=…) is still read.
 const route = useRoute()
 const router = useRouter()
-const URL_TABS: readonly CommunityTab[] = ['discover', 'you', 'dao']
-const URL_VIEWS: readonly FeedView[] = ['explore', 'all', 'image', 'video', 'widget']
+// Settings → General "URL sync": `view`/`post` are written HERE (not by the
+// deep-link engine), so this writer honours the same switch the engine does.
+const { urlSync } = useUrlBehavior()
+// /?community=chat&room=<id> (also reached from the public /r/<id> page's
+// "Open"/"Join" buttons) opens straight into that room instead of Main.
+// Read-only here — ChatTab owns clearing/consuming the request.
+const requestedRoomId = computed(() => (tab.value === 'chat' && route.query.room) ? String(route.query.room) : null)
+const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao']
+const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
+// Legacy exclusive-filter deep links land on the mosaic with that kind selected.
+const LEGACY_VIEW_KINDS: Record<string, ContentKindFilter> = {
+  image: 'image',
+  video: 'video',
+  widget: 'widget'
+}
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
 // the following scope of the Discover feed under the same `tab` param. 'people'
 // stopped being a tab too: those links land on Discover with the search popover
-// open.
+// open. 'contacts' is what the friends scope was called before mutual follows
+// were named friends: links already out there still land where they meant to.
 function applyRequestedTab(requested: string) {
   closeProfilePeek()
+  // Legacy: Community → You moved to Account → Profile.
+  if (requested === 'you') {
+    useAccount().openAccountTab('profile')
+    closeCommunity()
+    return
+  }
   if ((URL_TABS as readonly string[]).includes(requested)) {
     tab.value = requested as CommunityTab
-  } else if (requested === 'following' || requested === 'contacts') {
+  } else if (requested === 'following' || requested === 'friends') {
     tab.value = 'discover'
     scope.value = requested
+  } else if (requested === 'contacts') {
+    tab.value = 'discover'
+    scope.value = 'friends'
   } else if (requested === 'people') {
     tab.value = 'discover'
     searchOpen.value = true
@@ -144,7 +192,13 @@ if (import.meta.client && linkedCommunity.value !== null) {
   communityOpen.value = true
   applyRequestedTab(linkedCommunity.value)
   const requestedView = String(route.query.view ?? '')
-  if ((URL_VIEWS as readonly string[]).includes(requestedView)) view.value = requestedView as FeedView
+  if ((URL_VIEWS as readonly string[]).includes(requestedView)) {
+    view.value = requestedView as FeedView
+  } else if (requestedView === 'all' || requestedView in LEGACY_VIEW_KINDS) {
+    view.value = 'explore'
+    const kind = LEGACY_VIEW_KINDS[requestedView]
+    if (kind) contentKinds.value = [kind]
+  }
   const requestedPost = String(route.query.post ?? '')
   if (requestedPost && view.value === 'explore') exploreFocus.value = requestedPost
 }
@@ -166,18 +220,18 @@ watch(urlTab, (current) => {
 }, { immediate: true })
 
 watch(
-  () => [communityOpen.value, route.path, view.value, exploreFocus.value] as const,
-  ([open, path, currentView, focusedPost]) => {
+  () => [communityOpen.value, route.path, view.value, exploreFocus.value, urlSync.value] as const,
+  ([open, path, currentView, focusedPost, sync]) => {
     if (!import.meta.client) return
     if (path !== '/') {
       if (open) closeCommunity()
       return
     }
-    const feedTab = tab.value === 'discover'
+    const mirror = sync && open && tab.value === 'discover'
     // 'explore' is the default view → only non-default views hit the URL; the
     // Explore anchor only makes sense while the mosaic view is active.
-    const nextView = open && feedTab && currentView !== 'explore' ? currentView : undefined
-    const nextPost = open && feedTab && currentView === 'explore' && focusedPost ? focusedPost : undefined
+    const nextView = mirror && currentView !== 'explore' ? currentView : undefined
+    const nextPost = mirror && currentView === 'explore' && focusedPost ? focusedPost : undefined
     const query = { ...route.query }
     if ((query.view ?? undefined) === nextView && (query.post ?? undefined) === nextPost) return
     if (nextView) query.view = nextView
@@ -222,31 +276,55 @@ function onClearTag() {
 
 const tabItems = computed(() => [
   { value: 'discover' as const, label: t('community.tabs.discover'), icon: 'i-lucide-compass' },
-  { value: 'you' as const, label: t('community.tabs.you'), icon: 'i-lucide-circle-user' },
+  {
+    value: 'chat' as const,
+    label: t('community.tabs.rooms'),
+    icon: 'i-lucide-message-circle',
+    chip: { show: chatRooms.unreadRoomCount.value > 0 }
+  },
   { value: 'dao' as const, label: t('community.tabs.dao'), icon: 'i-lucide-landmark' }
 ])
 
 const emptyText = computed(() => {
+  if (view.value === 'reels') return t('community.explore.reelsEmpty')
   if (feed.tag.value) return t('community.feed.emptyTag')
-  if (feed.mode.value === 'contacts') return t('community.feed.emptyContacts')
+  if (feed.friendTag.value) {
+    return t('community.friendTags.emptyFeed', {
+      tag: friendTagLabel(feed.friendTag.value, t)
+    })
+  }
+  if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (feed.filter.value === 'image') return t('community.feed.emptyImages')
-  if (feed.filter.value === 'video') return t('community.feed.emptyVideos')
-  if (feed.filter.value === 'widget') return t('community.feed.emptyWidgets')
+  if (contentKinds.value.length && !filteredItems.value.length && feed.items.value.length) {
+    return t('community.filters.emptyKinds')
+  }
   return t('community.feed.emptyDiscover')
 })
+
+function onFriendTagChange(next: string | null) {
+  exploreFocus.value = null
+  void feed.setFriendTag(next)
+}
 
 function onFilterChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
-  if (next === 'explore') {
-    if (feed.filter.value !== 'all') void feed.setFilter('all')
-    return
-  }
-  void feed.setFilter(next)
+  if (feed.filter.value !== 'all') void feed.setFilter('all')
+}
+
+function onContentKindsChange(next: ContentKindFilter[]) {
+  contentKinds.value = next
+  exploreFocus.value = null
 }
 
 const exploreActive = computed(() => view.value === 'explore')
+const reelsActive = computed(() => view.value === 'reels')
+
+/** Reels holds no modal/permalink opinion of its own — comment taps always
+ *  land on the full post permalink, same as the mosaic's mobile behavior. */
+function onReelsOpenPost(post: CommunityFeedItem) {
+  void navigateTo({ path: publicPostPath(post.id), query: { from: 'discover' } })
+}
 
 // Switching scope reloads the feed — close an open Explore post modal so it
 // can't anchor on a post outside the new window.
@@ -270,9 +348,8 @@ watch(
       feed.stopRealtime()
       return
     }
-    // Keep the active content view's server filter across reloads (scope
-    // switches, URL-restored views) — loadInitial defaults it back to 'all'.
-    void feed.loadInitial(currentScope as FeedMode, view.value === 'explore' ? 'all' : view.value)
+    // Discover views filter client-side; the RPC always loads the unfiltered feed.
+    void feed.loadInitial(currentScope as FeedMode, 'all')
     feed.startRealtime()
   },
   { immediate: true }
@@ -393,7 +470,13 @@ watch(
             />
           </div>
           <div class="min-h-0 flex-1 overflow-y-auto">
-            <AccountPublicProfile :key="profilePeekHandle" :username="profilePeekHandle" panel />
+            <!-- The same surface the public page renders, at panel scale — a
+                 peeked profile and its /<username> page must not disagree. -->
+            <AccountProfileSurface
+              :key="profilePeekHandle"
+              :username="profilePeekHandle"
+              variant="panel"
+            />
           </div>
         </div>
 
@@ -425,20 +508,26 @@ watch(
               @click="onClearTag"
             />
           </div>
-          <!-- Feed scope: everyone / contacts / following (signed-in only), on
+          <!-- Feed scope: everyone / friends / following (signed-in only), on
                top of whatever content view is selected below. -->
           <CommunityFeedScope v-if="auth.isAuthenticated.value" v-model="scope" />
+          <!-- Friends scope only: narrow to Friends / Family / Work / … -->
+          <CommunityFriendTagFilter
+            v-if="auth.isAuthenticated.value && scope === 'friends'"
+            :model-value="feed.friendTag.value"
+            @update:model-value="onFriendTagChange"
+          />
           <CommunityFeedFilters
             :model-value="view"
-            widgets-link-out
+            :kinds="contentKinds"
             @update:model-value="onFilterChange"
-            @open-widgets="openMarketplace()"
+            @update:kinds="onContentKindsChange"
           />
           <div class="relative min-h-0 flex-1">
             <CommunityExploreGrid
               v-if="exploreActive"
               v-model:focused="exploreFocus"
-              :items="feed.items.value"
+              :items="filteredItems"
               :loading="feed.loading.value"
               :loading-more="feed.loadingMore.value"
               :done="feed.done.value"
@@ -446,9 +535,21 @@ watch(
               @load-more="feed.loadMore()"
               @follow="onFollow"
             />
+            <CommunityExploreReelsView
+              v-else-if="reelsActive"
+              :items="filteredItems"
+              :loading="feed.loading.value"
+              :loading-more="feed.loadingMore.value"
+              :done="feed.done.value"
+              :empty-text="emptyText"
+              @load-more="feed.loadMore()"
+              @follow="onFollow"
+              @open-post="onReelsOpenPost"
+              @close="onFilterChange('explore')"
+            />
             <CommunityFeed
               v-else
-              :items="feed.items.value"
+              :items="filteredItems"
               :loading="feed.loading.value"
               :loading-more="feed.loadingMore.value"
               :done="feed.done.value"
@@ -487,7 +588,7 @@ watch(
           </div>
         </div>
 
-        <CommunityYouTab v-else-if="tab === 'you'" />
+        <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" />
         <CommunityDaoTab v-else />
         </div>
         </Transition>

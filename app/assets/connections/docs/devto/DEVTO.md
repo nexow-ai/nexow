@@ -37,13 +37,17 @@ GET https://dev.to/api/articles?per_page=<n>&username=<user>
 > `#` stripped) and matched as a tag. `query: 'rust'` works; `query: 'how do I use
 > rust traits'` will not match anything.
 
-- Each `SocialPost`: `text` = title + description + hashtags, `channel` = the first
-  tag, `handle` = author username, `metrics.likes` = public reactions,
-  `metrics.replies` = comments, `media[0]` = the cover image.
+- **Precedence:** `query` (tag) wins over `channel` (author), which wins over the latest
+  feed. There is no "this author's posts about this tag" — pass at most one.
+- Each `SocialPost`: `id` = the article id, `author` = the user's display name (falling
+  back to username), `handle` = author username, `channel` = `#<first tag>`,
+  `text` = title + `\n\n` + description + `\n\n` + `#tag` list, `createdAt` =
+  `published_at`, `url` = the dev.to article URL, `metrics.likes` = public reactions,
+  `metrics.replies` = comments, `media[0]` = the cover image (often `null` — guard it).
 
 ## Limits
 
-- A page caps at 100 articles (`per_page`).
+- `limit` defaults to **25** and caps at **100** articles (`per_page`).
 - Unauthenticated reads are rate-limited per IP; the proxy's short cache absorbs
   dashboard-scale polling.
 - Only published, public articles are visible.

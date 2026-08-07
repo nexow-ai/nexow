@@ -6,10 +6,10 @@ import { makeCopilotExecutor, copilotClientTools, type CopilotToolDeps } from '~
 // given test exercises; resolveCapable checks `provider[capability]` truthiness, so a
 // present method both declares the capability and does the work.
 function makeDeps(over: Partial<CopilotToolDeps> = {}) {
-  const query = vi.fn(async () => ({ columns: ['n'], rowCount: 1, rows: [{ n: 42 }] }))
+  const query = vi.fn(async (..._args: any[]) => ({ columns: ['n'], rowCount: 1, rows: [{ n: 42 }] }))
   const fetchHistory = vi.fn(async () => [{ time: 1, open: 1, high: 2, low: 0.5, close: 1.5 }, { time: 2, open: 1.5, high: 2, low: 1, close: 1.8 }])
-  const placeOrder = vi.fn(async () => ({ status: 'FILLED', units: 100, instrument: 'EUR_USD', price: 1.1 }))
-  const closePosition = vi.fn(async () => ({ status: 'CLOSED', units: 100, instrument: 'EUR_USD' }))
+  const placeOrder = vi.fn(async (..._args: any[]) => ({ status: 'FILLED', units: 100, instrument: 'EUR_USD', price: 1.1 }))
+  const closePosition = vi.fn(async (..._args: any[]) => ({ status: 'CLOSED', units: 100, instrument: 'EUR_USD' }))
 
   const providers = {
     clickhouse: { id: 'clickhouse', name: 'ClickHouse', query },
@@ -19,9 +19,9 @@ function makeDeps(over: Partial<CopilotToolDeps> = {}) {
 
   const deps: CopilotToolDeps = {
     providerInfo: () => [
-      { id: 'clickhouse', name: 'ClickHouse', connected: true, capabilities: { data: false, account: false, trading: false, query: true, vector: false, social: false } },
-      { id: 'oanda', name: 'OANDA', connected: true, capabilities: { data: true, account: true, trading: true, query: false, vector: false, social: false } },
-      { id: 'qdrant', name: 'Qdrant', connected: false, capabilities: { data: false, account: false, trading: false, query: false, vector: true, social: false } }
+      { id: 'clickhouse', name: 'ClickHouse', connected: true, capabilities: { data: false, account: false, trading: false, query: true, vector: false, social: false, options: false, economy: false, rest: false } },
+      { id: 'oanda', name: 'OANDA', connected: true, capabilities: { data: true, account: true, trading: true, query: false, vector: false, social: false, options: false, economy: false, rest: false } },
+      { id: 'qdrant', name: 'Qdrant', connected: false, capabilities: { data: false, account: false, trading: false, query: false, vector: true, social: false, options: false, economy: false, rest: false } }
     ],
     runtimeConnFor: () => ({ id: 'conn', venueId: 'x' }) as unknown as ReturnType<CopilotToolDeps['runtimeConnFor']>,
     providers,
@@ -118,7 +118,7 @@ describe('makeCopilotExecutor dispatch', () => {
   })
 
   it('create_widget delegates to the generation dep', async () => {
-    const createWidget = vi.fn(async () => ({ id: 'w9', title: 'BTC vs ETH' }))
+    const createWidget = vi.fn(async (..._args: any[]) => ({ id: 'w9', title: 'BTC vs ETH' }))
     const { deps } = makeDeps({ createWidget })
     const exec = makeCopilotExecutor(deps)
     const res = await exec('create_widget', { prompt: '  chart BTC vs ETH  ', title: '  BTC board  ' }, 'u1')
@@ -231,7 +231,7 @@ describe('makeCopilotExecutor dispatch', () => {
   })
 
   it('create_widget rejects an empty prompt before adding anything', async () => {
-    const createWidget = vi.fn(async () => ({ id: 'w9', title: 'Should not happen' }))
+    const createWidget = vi.fn(async (..._args: any[]) => ({ id: 'w9', title: 'Should not happen' }))
     const { deps } = makeDeps({ createWidget })
     const exec = makeCopilotExecutor(deps)
     const res = await exec('create_widget', { prompt: '   ' }, 'u1')
@@ -241,7 +241,7 @@ describe('makeCopilotExecutor dispatch', () => {
   })
 
   it('create_widget forwards a valid size preset and drops an unknown one', async () => {
-    const createWidget = vi.fn(async () => ({ id: 'w9', title: 'Kanban' }))
+    const createWidget = vi.fn(async (..._args: any[]) => ({ id: 'w9', title: 'Kanban' }))
     const { deps } = makeDeps({ createWidget })
     const exec = makeCopilotExecutor(deps)
     await exec('create_widget', { prompt: 'a kanban board', size: 'hero' }, 'u1')

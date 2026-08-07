@@ -9,7 +9,8 @@
 //   what does it LOOK like    the gallery (screenshots, a demo clip) then the live
 //                             preview — a widget actually runs here
 //   what IS it                title, kind, category · subcategory, description, tags
-//   what does it COST         the price, and one button that either buys or installs
+//   what does it COST         the price, and Save / Fork (paid listings open the
+//                             purchase gate before checkout)
 //   who MADE it               avatar, name, @handle, their words, a link to them,
 //                             and — on a paid listing — the wallet the money goes to
 //   can I TRUST it            version, lineage, installs, and the payout address
@@ -37,22 +38,45 @@ import { absoluteMarketLink } from '~/deeplink/params'
 import { explorerAddressUrl, formatUsdc, shortAddress } from '~/marketplace/usdc'
 import { PROVIDERS } from '~/connections'
 import type { WidgetArtifact } from '~/types/profileFeed'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
 
 const { t } = useI18n({ useScope: 'global' })
 const { item, loading, missing, refresh, close } = useMarketItem()
+const { openMarketItem } = useMarketplacePanel()
 const { installOrPrice } = useAssetInstall()
 const { userId } = useAuth()
 const wallet = useSolanaWallet()
 
 const busy = ref(false)
+const gateOpen = ref(false)
 const checkoutOpen = ref(false)
+const pendingTarget = ref<'canvas' | 'library'>('canvas')
 const historyOpen = ref(false)
-/** Index into the gallery. -1 = the live preview tile is selected. */
-const shot = ref(0)
+/** The "what forked from this" sheet. */
+const lineageOpen = ref(false)
 
-watch(() => item.value?.assetId, () => {
-  shot.value = item.value?.media.length ? 0 : -1
-})
+// Every listing has a backing post (0103), so the page can host the very same
+// reaction bar the feed uses. ReactionBar reads its store from an injection, so the
+// page has to PROVIDE one scoped to this listing's post — without this the bar
+// renders inert and silently drops every tap.
+const postIds = computed(() => (item.value?.postId ? [item.value.postId] : []))
+provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(postIds))
+
+/** The shape ReactionBar mutates in place (it bumps like_count optimistically). */
+const interactionPost = reactive({ id: '', like_count: 0 })
+watch(() => item.value?.postId, (postId) => { interactionPost.id = postId ?? '' }, { immediate: true })
+
+/** Follow a link out of the activity feed to another listing. */
+function onOpenAsset(assetId: string) {
+  if (assetId !== item.value?.assetId) openMarketItem(assetId)
+}
+/** Index into the gallery. -1 = the live preview tile is selected. */
+const shot = ref(-1)
+/** Live widget stage: large square by default; the corner control folds it down. */
+const previewExpanded = ref(true)
 
 const open = computed(() => !!item.value || loading.value || missing.value)
 
@@ -87,6 +111,14 @@ const themePreview = computed(() =>
 const hasLivePreview = computed(
   () => !!widgetPreview.value || !!screenPreview.value || !!workspacePreview.value || !!themePreview.value
 )
+
+watch(() => item.value?.assetId, () => {
+  // Prefer the running widget when there is one — screenshots are the fallback
+  // strip, not the opening view. Otherwise a listing with a cover shot looked
+  // like the live preview was broken.
+  shot.value = hasLivePreview.value ? -1 : (item.value?.media.length ? 0 : -1)
+  previewExpanded.value = true
+})
 
 const gallery = computed<AssetMedia[]>(() => item.value?.media ?? [])
 const shown = computed<AssetMedia | null>(() => (shot.value >= 0 ? (gallery.value[shot.value] ?? null) : null))
@@ -136,9 +168,9 @@ async function install(target: 'canvas' | 'library') {
   busy.value = true
   try {
     const { kind: installed, payment } = await installOrPrice(current.assetId, target)
-    // The server says this one has to be bought — that's the checkout, not a failure.
+    // The server says this one has to be bought — warning gate, then checkout.
     if (payment) {
-      checkoutOpen.value = true
+      openPurchaseGate(target)
       return
     }
     if (!installed) throw new Error('unavailable')
@@ -158,18 +190,64 @@ function installedTitle(installed: AssetKind, target: 'canvas' | 'library'): str
   return target === 'canvas' ? t('community.artifact.deployed') : t('community.artifact.added')
 }
 
-function buy() {
+function openPurchaseGate(target: 'canvas' | 'library' = 'canvas') {
   if (!userId.value) {
     notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
     return
   }
+  pendingTarget.value = target
+  gateOpen.value = true
+}
+
+function continueToCheckout() {
+  gateOpen.value = false
   checkoutOpen.value = true
 }
 
-/** Settled: nobody pays 20 USDC to then hunt for an Add button. */
+function onAction(target: 'canvas' | 'library') {
+  if (locked.value) openPurchaseGate(target)
+  else void install(target)
+}
+
+// Coming back from the Phantom app on a phone.
+//
+// A deep-link payment leaves this browser entirely and returns as a COLD LOAD on
+// `/?market=<asset>`, so nothing about "a purchase was in progress" survives except
+// the reply in the query string — which the return plugin has already decrypted and
+// banked as a receipt. Reopening the checkout is therefore all that is left to do:
+// it re-quotes the same order, finds that receipt and settles it. Somebody who has
+// just approved a payment must land on the thing they bought, not on a page that
+// looks exactly as it did before they paid.
+watch(
+  () => wallet.linkReturn.value,
+  (returned) => {
+    if (!returned) return
+    // A payment coming back, or trip one of two: a phone that had never linked has to
+    // connect before Phantom will sign anything, and `resume` is what says that
+    // connection was on its way to a purchase. Anything else belongs to another
+    // surface and is left alone.
+    const mine = returned.action === 'pay'
+      || (returned.action === 'connect' && returned.intent?.resume === 'pay')
+    if (!mine) return
+    wallet.linkReturn.value = null
+    if (returned.error) {
+      // A dismissed approval sheet is a normal outcome, not a failure to shout about.
+      notify({
+        level: returned.error === 'rejected' ? 'info' : 'error',
+        title: t(`marketplace.buy.errors.${returned.error}`, t('marketplace.buy.errors.failed'))
+      })
+      return
+    }
+    checkoutOpen.value = true
+  },
+  { immediate: true }
+)
+
+/** Settled: land it where they asked (Save vs Fork). */
 async function onPurchased() {
   await refresh()
-  await install(isSingleTarget.value ? 'library' : 'canvas')
+  const target = pendingTarget.value ?? (isSingleTarget.value ? 'library' : 'canvas')
+  await install(target)
 }
 
 const copied = ref(false)
@@ -188,7 +266,7 @@ async function copyLink() {
 
 // Escape closes the page. Captured, so it wins over anything beneath it.
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && open.value && !checkoutOpen.value && !historyOpen.value) {
+  if (e.key === 'Escape' && open.value && !gateOpen.value && !checkoutOpen.value && !historyOpen.value) {
     e.stopPropagation()
     close()
   }
@@ -273,7 +351,7 @@ onBeforeUnmount(() => {
                   v-if="shown.type === 'image'"
                   :src="shown.url"
                   :alt="shown.caption ?? item.title"
-                  class="max-h-[22rem] w-full bg-black/5 object-contain"
+                  class="max-h-[min(36rem,58vh)] w-full bg-black/5 object-contain"
                 >
                 <iframe
                   v-else-if="shownEmbed"
@@ -287,7 +365,7 @@ onBeforeUnmount(() => {
                 <video
                   v-else
                   :src="shown.url"
-                  class="max-h-[22rem] w-full bg-black object-contain"
+                  class="max-h-[min(36rem,58vh)] w-full bg-black object-contain"
                   controls
                   playsinline
                 />
@@ -297,14 +375,46 @@ onBeforeUnmount(() => {
                 >{{ shown.caption }}</p>
               </template>
 
-              <!-- Otherwise the live preview — a widget really runs here. -->
+              <!-- Otherwise the live preview — a widget really runs here.
+                   The stage is a sized square BOX; the preview fills it with
+                   h-full. Putting aspect-square on CommunityWidgetPreview itself
+                   fought its own h-full against an unsized parent and collapsed
+                   the iframe to zero height (widgets looked like they never
+                   loaded). -->
               <template v-else>
-                <CommunityWidgetPreview
+                <div
                   v-if="widgetPreview"
-                  :post-id="`${item.assetId}:page`"
-                  :artifact="widgetPreview"
-                  class="h-[20rem] w-full"
-                />
+                  class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
+                  :class="previewExpanded ? 'max-w-[min(100%,72vh)]' : 'max-w-[min(100%,28vh)]'"
+                >
+                  <div class="aspect-square w-full">
+                    <CommunityWidgetPreview
+                      :post-id="`${item.assetId}:page`"
+                      :artifact="widgetPreview"
+                      compact
+                      eager
+                      class="size-full"
+                    />
+                  </div>
+                  <UTooltip
+                    :text="previewExpanded
+                      ? t('marketplace.item.minimizePreview')
+                      : t('marketplace.item.expandPreview')"
+                  >
+                    <UButton
+                      :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+                      color="neutral"
+                      variant="soft"
+                      size="xs"
+                      square
+                      class="absolute right-2 top-2 z-10 shadow-sm"
+                      :aria-label="previewExpanded
+                        ? t('marketplace.item.minimizePreview')
+                        : t('marketplace.item.expandPreview')"
+                      @click="previewExpanded = !previewExpanded"
+                    />
+                  </UTooltip>
+                </div>
                 <div v-else-if="screenPreview" class="p-2">
                   <MarketplaceLayoutPreview :boxes="screenPreview.boxes" />
                 </div>
@@ -330,7 +440,7 @@ onBeforeUnmount(() => {
               <!-- The paywall, stated on the artwork rather than hidden. -->
               <div
                 v-if="locked"
-                class="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
+                class="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
               >
                 <UIcon name="i-lucide-lock" class="size-3" />
                 {{ t('marketplace.item.lockedBadge') }}
@@ -393,35 +503,32 @@ onBeforeUnmount(() => {
 
             <!-- One decision, one button. -->
             <div class="flex shrink-0 flex-col items-end gap-1.5">
-              <p class="text-xl font-semibold tabular-nums text-highlighted">
+              <p class="flex items-center gap-1.5 text-xl font-semibold tabular-nums text-highlighted">
+                <!-- The chain a price settles on belongs next to the price, not
+                     three paragraphs down in the payout note. -->
+                <UiSolanaMark v-if="item.priceUsdc > 0" :size="16" />
                 {{ item.priceUsdc > 0 ? formatUsdc(item.priceUsdc) : t('marketplace.free') }}
               </p>
-              <UButton
-                v-if="locked"
-                :label="t('marketplace.buyFor', { price: formatUsdc(item.priceUsdc) })"
-                icon="i-lucide-coins"
-                color="primary"
-                :disabled="busy"
-                @click="buy"
-              />
-              <div v-else class="flex gap-1.5">
+              <div class="flex gap-1.5">
                 <UButton
                   v-if="!isSingleTarget"
                   :label="t('community.artifact.add')"
-                  icon="i-lucide-library"
+                  icon="i-lucide-bookmark"
                   color="neutral"
                   variant="soft"
                   size="sm"
                   :loading="busy"
-                  @click="install('library')"
+                  :disabled="busy"
+                  @click="onAction('library')"
                 />
                 <UButton
                   :label="isSingleTarget ? t('marketplace.item.install') : t('community.artifact.addToCanvas')"
-                  icon="i-lucide-plus"
+                  :icon="isSingleTarget ? 'i-lucide-bookmark' : 'i-lucide-git-fork'"
                   color="primary"
                   size="sm"
                   :loading="busy"
-                  @click="install(isSingleTarget ? 'library' : 'canvas')"
+                  :disabled="busy"
+                  @click="onAction(isSingleTarget ? 'library' : 'canvas')"
                 />
               </div>
               <p v-if="item.priceUsdc > 0 && item.owned" class="text-[10px] text-dimmed">
@@ -510,7 +617,7 @@ onBeforeUnmount(() => {
             v-if="item.priceUsdc > 0 && item.sellerWallet"
             class="flex items-start gap-2 rounded-lg border border-default bg-elevated/30 p-2.5"
           >
-            <UIcon name="i-lucide-wallet" class="mt-0.5 size-4 shrink-0 text-muted" />
+            <UiSolanaMark class="mt-1" :size="15" />
             <div class="min-w-0 flex-1 text-[11px] leading-4 text-muted">
               <p>{{ t('marketplace.item.paysTo', { name: authorName }) }}</p>
               <p class="truncate font-mono text-dimmed">{{ shortAddress(item.sellerWallet, 8, 8) }}</p>
@@ -538,19 +645,86 @@ onBeforeUnmount(() => {
               v{{ item.version }}
               <span v-if="item.lineageSize > 1">/{{ item.lineageSize }}</span>
             </button>
-            <span v-if="item.installCount">{{ t('community.artifact.installs', { n: item.installCount }) }}</span>
+            <!-- Interest and adoption are different signals, and presence is a third
+                 kind of fact again — see MarketplaceAssetLiveRow. -->
+            <MarketplaceAssetLiveRow :asset-id="item.assetId" />
             <span v-if="publishedOn">{{ t('marketplace.item.published', { date: publishedOn }) }}</span>
+          </div>
+
+          <!-- ---- Where this widget came from, and who built on it ---------- -->
+          <!-- The strongest thing a listing can say is not how many installed it but
+               that someone took it further. Both facts are lineage-only, so they are
+               absent for kinds that have no lineage rather than shown as zero. -->
+          <div
+            v-if="item.forkedFromLineageId || item.forkCount"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px]"
+          >
+            <span v-if="item.forkedFromLineageId" class="inline-flex items-center gap-1 text-dimmed">
+              <UIcon name="i-lucide-git-fork" class="size-3 text-primary/70" />
+              {{ t('marketplace.item.isFork') }}
+            </span>
+            <button
+              v-if="item.forkCount"
+              type="button"
+              class="inline-flex items-center gap-1 font-semibold text-primary transition-opacity hover:opacity-80"
+              @click="lineageOpen = true"
+            >
+              <UIcon name="i-lucide-git-branch" class="size-3" />
+              {{ t('marketplace.item.forkCount', { n: item.forkCount }) }}
+            </button>
+          </div>
+
+          <!-- ---- What people are saying ------------------------------------ -->
+          <!-- Every listing has a backing post (0103), so every listing — free or
+               paid — has the same likes, comments and emoji reactions the feed has.
+               Before, a priced listing had no way to react to it at all. -->
+          <div v-if="item.postId" class="border-t border-default pt-2.5">
+            <CommunityReactionBar
+              :post="interactionPost"
+              :comment-count="null"
+              size="xs"
+              show-chips
+            />
+          </div>
+
+          <!-- ---- The room -------------------------------------------------- -->
+          <!-- Ephemeral: presence, emoji and talk while people are here together.
+               The durable half of "say something" is the reaction bar + comments
+               above; this is the part that is only worth anything live. -->
+          <MarketplaceAssetLiveRoom :asset-id="item.assetId" class="mt-2.5" />
+
+          <!-- ---- This widget's life ---------------------------------------- -->
+          <div v-if="item.lineageId" class="border-t border-default pt-2.5">
+            <p class="mb-1 text-[11px] font-semibold text-muted">{{ t('marketplace.item.activity') }}</p>
+            <MarketplaceActivityFeed dense :lineage-id="item.lineageId" :limit="12" @open="onOpenAsset" />
           </div>
         </div>
       </div>
     </div>
   </Teleport>
 
+  <MarketplaceLineageSheet
+    v-model:open="lineageOpen"
+    :lineage-id="item?.lineageId ?? null"
+    :current-asset-id="item?.assetId ?? null"
+    @open="onOpenAsset"
+  />
+
   <MarketplaceAssetHistory
     v-model:open="historyOpen"
     :asset-id="item?.assetId ?? null"
     :kind="item?.kind ?? 'widget'"
     :current-asset-id="item?.assetId ?? null"
+  />
+
+  <MarketplacePurchaseGateModal
+    v-model:open="gateOpen"
+    :kind="item?.kind ?? 'widget'"
+    :title="item?.title ?? ''"
+    :seller="authorName"
+    :price-usdc="item?.priceUsdc ?? 0"
+    :intent="pendingTarget"
+    @continue="continueToCheckout"
   />
 
   <MarketplaceCheckoutModal

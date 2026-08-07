@@ -20,6 +20,7 @@ import type { ActivityPhase } from '~/codegen/activity'
 // WidgetRecord and ride the cloud snapshot); re-export so existing importers of
 // '~/composables/codegen/useWidgetGeneration' keep working unchanged.
 import type { WidgetChatMessage, WidgetChatAction } from '~/widgets/db'
+import { clearAutoRepair } from '~/widgets/autoRepair'
 
 export type { WidgetChatMessage, WidgetChatAction }
 
@@ -33,6 +34,26 @@ export interface WidgetDocRead {
 export interface WidgetSearch {
   query: string
   done: boolean
+}
+
+/** One endpoint probe (probe_url) the model ran this turn, for the live chips. */
+export interface WidgetProbe {
+  /** The probed URL's host — enough to say "tested api.open-meteo.com". */
+  host: string
+  done: boolean
+  /** The concurrent agent that ran this probe ('verifier'); absent = the builder. */
+  agent?: string
+}
+
+/** One concurrent build agent's lane (today: the verifier that lints + probes the
+ *  written module while the model finishes its prose), for the agent chips. */
+export interface WidgetAgentLane {
+  id: string
+  state: 'working' | 'done'
+  /** Endpoints a working verifier is probing. */
+  count?: number
+  /** Problems a finished verifier found (0 = clean → the build ships as-is). */
+  issues?: number
 }
 
 export interface WidgetGeneration {
@@ -52,8 +73,22 @@ export interface WidgetGeneration {
   docReads: Ref<WidgetDocRead[]>
   /** Web searches the model ran this run (web_search server tool), for chips. */
   searches: Ref<WidgetSearch[]>
+  /** Endpoint probes the model ran this run (probe_url), for chips. */
+  probes: Ref<WidgetProbe[]>
+  /** Concurrent build agents working this run (the verifier), for the agent lanes. */
+  agents: Ref<WidgetAgentLane[]>
   /** The creator chat thread for this widget (turn-based, connection-aware). */
   chatMessages: Ref<WidgetChatMessage[]>
+  /** The turn currently in flight (its idempotency key), or null.
+   *
+   *  SHARED for the same reason `generating` is. It used to be a local variable inside
+   *  useWidgetChat, i.e. per COMPOSABLE INSTANCE — and a successful build flips the box to
+   *  the running-widget view, which unmounts the prompt panel and disposes that instance.
+   *  Coming back mid-run gave Stop a null turn id, so it could no longer tell the server the
+   *  cancel was deliberate: the route saw a bare stream cancel (indistinguishable from a tab
+   *  close), requeued the job, and the sweep re-ran the turn the user had just stopped —
+   *  which also re-mirrored the build and locked the composer again. */
+  activeTurnId: Ref<string | null>
 }
 
 // In-flight generation controllers, keyed by widget id, so a run can be cancelled
@@ -95,7 +130,10 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
     thinking: useState<string>(`nexow-widget-thinking-${widgetId}`, () => ''),
     docReads: useState<WidgetDocRead[]>(`nexow-widget-docreads-${widgetId}`, () => []),
     searches: useState<WidgetSearch[]>(`nexow-widget-searches-${widgetId}`, () => []),
-    chatMessages: useState<WidgetChatMessage[]>(`nexow-widget-chat-${widgetId}`, () => [])
+    probes: useState<WidgetProbe[]>(`nexow-widget-probes-${widgetId}`, () => []),
+    agents: useState<WidgetAgentLane[]>(`nexow-widget-agents-${widgetId}`, () => []),
+    chatMessages: useState<WidgetChatMessage[]>(`nexow-widget-chat-${widgetId}`, () => []),
+    activeTurnId: useState<string | null>(`nexow-widget-turn-${widgetId}`, () => null)
   }
 }
 
@@ -108,6 +146,8 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
 export function clearWidgetGeneration(widgetId: string): void {
   // Cancel any in-flight generation so a removed widget's request stops streaming.
   abortWidgetGeneration(widgetId)
+  // Drop the auto-repair bookkeeping too — a removed widget must never fire one.
+  clearAutoRepair(widgetId)
   const g = useWidgetGeneration(widgetId)
   g.generating.value = false
   g.streamedCode.value = ''
@@ -117,5 +157,8 @@ export function clearWidgetGeneration(widgetId: string): void {
   g.thinking.value = ''
   g.docReads.value = []
   g.searches.value = []
+  g.probes.value = []
+  g.agents.value = []
   g.chatMessages.value = []
+  g.activeTurnId.value = null
 }

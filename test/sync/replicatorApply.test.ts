@@ -198,12 +198,13 @@ describe('applyRemoteRows', () => {
   // LEGACY collections. Since the workspace_layouts cutover, public.workspace_layouts is
   // the authoritative layout home; 'workspaces'/'screen' rows are pre-cutover data, still
   // WRITTEN today by the first-boot legacy migration (shred.bundleToDocs) and by
-  // privacy-mode deactivation. They refresh the warm-boot mirror — which is what
-  // startLayoutSync seeds a missing cloud row from — but they must NEVER be adopted into
-  // the live canvas: doing so fed a stale pre-cutover tree into useDashboards, which then
-  // pushed it straight into the authoritative row and reset the layout ACCOUNT-WIDE. One
-  // device finishing a privacy→cloud move was enough to wipe everyone's canvas.
-  it('workspaces/screen rows rewrite the mirror but are NOT adopted into the live canvas', () => {
+  // privacy-mode deactivation. They SEED an absent warm-boot mirror — which is what
+  // startLayoutSync seeds a missing cloud row from — but they must NEVER overwrite an
+  // existing one, and never be adopted into the live canvas: the legacy assembly is
+  // frozen at cutover time, and either path fed that ancient tree into useDashboards,
+  // which then pushed it straight into the authoritative row and reset the layout
+  // ACCOUNT-WIDE (deleted widgets resurrecting on every boot).
+  it('workspaces/screen rows seed an absent mirror, never overwrite, never adopt', () => {
     const blobs: unknown[] = []
     registerWorkspacesAdopter((blob) => blobs.push(blob))
 
@@ -223,12 +224,14 @@ describe('applyRemoteRows', () => {
     // The canvas is left alone — adoption now comes only from workspace_layouts.
     expect(blobs).toEqual([])
 
-    // A screen-only change still re-assembles the mirror against the cached tree.
+    // A later legacy change must NOT touch the now-existing mirror: post-cutover the
+    // authoritative home (layoutSync.cacheLocally) owns this key, and rewriting it
+    // from the frozen legacy rows is what handed every fresh boot an ancient tree.
     applyRemoteRows([row('screen', 'd1', { ...screen, name: 'Renamed' }, { updatedAt: iso(3) })])
     const mirrored = JSON.parse(localStorage.getItem(WORKSPACES_KEY)!) as {
       workspaces: { dashboards: { name: string }[] }[]
     }
-    expect(mirrored.workspaces[0]!.dashboards[0]!.name).toBe('Renamed')
+    expect(mirrored.workspaces[0]!.dashboards[0]!.name).toBe('Screen 1')
     expect(blobs).toEqual([])
   })
 

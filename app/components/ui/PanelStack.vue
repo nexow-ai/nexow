@@ -19,13 +19,14 @@ defineProps<{
       ? 'chrome-panel-stack--overlay fixed top-7 bottom-0 right-0 z-[70] h-auto'
       : 'relative z-[70] h-full'"
   >
-    <AccountPanel />
-    <CommunityPanel />
-    <MarketplacePanel />
-    <CopilotPanel />
+    <!-- Same order as PANEL_ACTIONS (strip left → right). -->
     <LibraryPanel />
     <BotsPanel />
     <AgentsPanel />
+    <CopilotPanel />
+    <AccountPanel />
+    <CommunityPanel />
+    <MarketplacePanel />
     <ConnectionsPanel />
     <ThemesPanel />
     <SettingsPanel />

@@ -285,6 +285,12 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
     }
 
     // end_turn / max_tokens / stop_sequence — the assistant is done.
+    if (msg.stop_reason === 'max_tokens' && !content.some((b) => b.type === 'text' && (b.text ?? '').trim())) {
+      // The whole output budget went to thinking/tool blocks and the turn carries no
+      // answer at all. Silently returning here painted a turn that "thinks" then goes
+      // blank; surface it as an error the UI can show and the user can retry.
+      throw new Error('The model ran out of output tokens before writing an answer. Add credits or lower the reasoning depth, then retry.')
+    }
     return
   }
 }

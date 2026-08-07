@@ -199,7 +199,7 @@ describe('postgres adapter transport', () => {
   })
 
   it('validate() requires host + database before any network call', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<(...args: any[]) => any>()
     ;(globalThis as Record<string, unknown>).$fetch = fetchMock
     await expect(postgres.validate!({ apiKey: 'pw', meta: {} })).rejects.toThrow(/host/i)
     await expect(postgres.validate!({ apiKey: 'pw', meta: { host: 'localhost' } })).rejects.toThrow(/database/i)
@@ -207,7 +207,7 @@ describe('postgres adapter transport', () => {
   })
 
   it('query() forwards the connection meta + password to the proxy', async () => {
-    const fetchMock = vi.fn(async () => ({ columns: ['n'], rows: [{ n: 1 }], rowCount: 1 }))
+    const fetchMock = vi.fn(async (..._args: any[]) => ({ columns: ['n'], rows: [{ n: 1 }], rowCount: 1 }))
     ;(globalThis as Record<string, unknown>).$fetch = fetchMock
     const conn = {
       providerId: 'postgres',

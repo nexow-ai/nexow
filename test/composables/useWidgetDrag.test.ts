@@ -275,19 +275,18 @@ describe('useWidgetDrag', () => {
     expect(spies.onUpdate).not.toHaveBeenCalled()
   })
 
-  it('does not move past a blocking sibling but can still slide along its edge', async () => {
-    // A sibling occupying the right half: dragging right is blocked on x, but the
-    // y move alone is still allowed (slide along the neighbour's edge).
+  it('drags straight over a sibling — neighbours are not walls', async () => {
+    // A sibling occupying the right half. The box travels into it anyway: the
+    // overlap a drop creates is resolved on release (swap / make room), not by
+    // refusing the move.
     const sibling = { id: 's-2', fx: 0.5, fy: 0, fw: 0.5, fh: 1 } as never
     const { api, spies } = await mountDrag({ siblings: () => [sibling] })
 
     api().start(pointerDown({ clientX: 0, clientY: 0 }), 'drag')
-    // Try to move fully into the sibling (far right) and down.
     fireMove(600, 80)
     await flushFrame()
 
-    // The x move is clamped to a 1px merged-border overlap and the y move still applies.
-    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 301 / 1000, fy: 80 / 800 })
+    expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 600 / 1000, fy: 80 / 800 })
   })
 
   it('magnetizes a tiny edge gap into a 1px merged-border overlap', async () => {
@@ -301,6 +300,112 @@ describe('useWidgetDrag', () => {
     await flushFrame()
 
     expect(spies.onUpdate).toHaveBeenCalledWith({ fx: 301 / 1000 })
+  })
+
+  describe('free-canvas drop resolution', () => {
+    // Distinct widget id per test group: earlier tests deliberately leave a drag
+    // un-released, and their leaked window listeners clear the shared swap state.
+    const freeOpts = {
+      widgetId: () => 'f-a',
+      px: () => ({ x: 0, y: 0, w: 200, h: 200 }),
+      siblings: () => [
+        { id: 'f-a', fx: 0, fy: 0, fw: 0.2, fh: 0.25 },
+        { id: 'f-b', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.25 }
+      ] as never,
+      // Client coords are canvas content coords in this harness.
+      toContentPoint: (x: number, y: number) => ({ x, y })
+    }
+
+    it('releasing the pointer over another box restores the origin and swaps', async () => {
+      const onSwap = vi.fn()
+      const onArrange = vi.fn()
+      const { api, spies } = await mountDrag({ ...freeOpts, onSwap, onArrange })
+
+      api().start(pointerDown({ clientX: 10, clientY: 10 }), 'drag')
+      // Land the pointer inside f-b's rect (500..700 x 400..600).
+      fireMove(560, 460)
+      await flushFrame()
+      // The box itself tracked the pointer on the way there.
+      expect(spies.onUpdate).toHaveBeenLastCalledWith({ fx: 550 / 1000, fy: 450 / 800 })
+
+      fireUp()
+
+      // Put back where the gesture started, THEN traded — a swap has to read the
+      // rects the pair had before the drag carried one of them across the screen.
+      expect(spies.onUpdate).toHaveBeenLastCalledWith({ fx: 0, fy: 0 })
+      expect(onSwap).toHaveBeenCalledWith('f-b')
+      expect(onArrange).not.toHaveBeenCalled()
+    })
+
+    it('releasing on open canvas keeps the spot and asks the host to make room', async () => {
+      const onSwap = vi.fn()
+      const onArrange = vi.fn()
+      const { api, spies } = await mountDrag({ ...freeOpts, widgetId: () => 'f-c', onSwap, onArrange })
+
+      api().start(pointerDown({ clientX: 10, clientY: 10 }), 'drag')
+      fireMove(310, 110) // nowhere near f-b
+      await flushFrame()
+      fireUp()
+
+      expect(onSwap).not.toHaveBeenCalled()
+      expect(onArrange).toHaveBeenCalledTimes(1)
+      // The drop stands exactly where it was released.
+      expect(spies.onUpdate).toHaveBeenLastCalledWith({ fx: 300 / 1000, fy: 100 / 800 })
+    })
+
+    it('a click that never moved settles nothing', async () => {
+      const onSwap = vi.fn()
+      const onArrange = vi.fn()
+      const { api } = await mountDrag({ ...freeOpts, widgetId: () => 'f-d', onSwap, onArrange })
+
+      api().start(pointerDown({ clientX: 10, clientY: 10 }), 'drag')
+      fireUp()
+
+      expect(onSwap).not.toHaveBeenCalled()
+      expect(onArrange).not.toHaveBeenCalled()
+    })
+
+    it('a locked box is never offered as a swap partner', async () => {
+      const onSwap = vi.fn()
+      const onArrange = vi.fn()
+      const { api } = await mountDrag({
+        ...freeOpts,
+        widgetId: () => 'f-lock',
+        siblings: () => [{ id: 'f-b', fx: 0.5, fy: 0.5, fw: 0.2, fh: 0.25, locked: true }] as never,
+        onSwap,
+        onArrange
+      })
+
+      api().start(pointerDown({ clientX: 10, clientY: 10 }), 'drag')
+      fireMove(560, 460) // squarely inside the locked box
+      await flushFrame()
+      fireUp()
+
+      // It falls through to the ordinary drop instead of a swap the store'd refuse.
+      expect(onSwap).not.toHaveBeenCalled()
+      expect(onArrange).toHaveBeenCalledTimes(1)
+    })
+
+    it('a teleport drop wins: no sibling claims it and nothing is rearranged', async () => {
+      const onSwap = vi.fn()
+      const onArrange = vi.fn()
+      const teleport = {
+        begin: vi.fn(),
+        move: vi.fn(),
+        hovering: () => true,
+        drop: () => true,
+        cancel: vi.fn()
+      }
+      const { api } = await mountDrag({ ...freeOpts, widgetId: () => 'f-e', onSwap, onArrange, teleport })
+
+      api().start(pointerDown({ clientX: 10, clientY: 10 }), 'drag')
+      fireMove(560, 460) // over f-b, but parked on a screen tab
+      await flushFrame()
+      fireUp()
+
+      expect(onSwap).not.toHaveBeenCalled()
+      expect(onArrange).not.toHaveBeenCalled()
+    })
   })
 
   describe('cancel (long-press takeover)', () => {

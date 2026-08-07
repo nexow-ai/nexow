@@ -27,6 +27,8 @@ On-chain data has **no cost basis**, so the fields are repurposed honestly:
 | `account.balance` | USD value of **SOL only** |
 | `account.nav` | USD value of the **whole portfolio** (SOL + priced SPL tokens) |
 | `account.unrealizedPL` / `realizedPL` | **always 0** — never render as "break-even"; omit P/L UI |
+| `account.marginUsed` / `marginAvailable` | **always 0** |
+| `account.openPositionCount` / `openTradeCount` | both the holdings count (identical) |
 | `position.units` | token amount held (uiAmount) |
 | `position.averagePrice` | **current** USD price (NOT entry price) |
 | `position.marginUsed` | USD value of the holding (its portfolio weight) |
@@ -34,8 +36,12 @@ On-chain data has **no cost basis**, so the fields are repurposed honestly:
 
 Positions are the **largest 50 by USD value**. SPL tokens Jupiter can name get their
 ticker (`USDC`, `JUP`, …); unknown mints surface as a shortened mint (`Ab3f…9kQz`)
-with price/value 0 rather than being hidden. Frozen token accounts (a scam-token
-trait) are dropped. SOL is priced via the wrapped-SOL mint.
+with price/value 0 rather than being hidden — though since they sort last, a heavily
+dusted wallet can still lose them to the 50-row cap. Frozen token accounts (a
+scam-token trait) and zero balances are dropped. SOL is priced via the wrapped-SOL
+mint; if Jupiter's price lookup fails the holdings still return, just unpriced
+(price/`usd` 0, so `nav` under-reports) — treat a 0 `nav` with non-empty positions
+as "prices unavailable", not "empty wallet".
 
 ## Multiple wallets
 

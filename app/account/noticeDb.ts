@@ -64,13 +64,17 @@ export async function putNoticeEvents(events: NoticeEvent[]): Promise<void> {
   await tx.done
 }
 
-/** Every notice, newest first (optionally capped to the most recent N). */
+/** Every notice, newest first (optionally capped to the most recent N).
+ *  Always hard-capped at MAX_NOTICE_EVENTS so privacy and cloud reads match —
+ *  a caller asking for more than the store keeps still only gets the store's
+ *  ceiling (same formula as ~/sync/cloudDb.getNoticeEvents). */
 export async function getNoticeEvents(limit?: number): Promise<NoticeEvent[]> {
   if (isCloudMode()) return cloud.getNoticeEvents(limit)
   const database = await getDb()
   const events: NoticeEvent[] = await database.getAllFromIndex(NOTICE_STORE, 'at')
   events.reverse()
-  return limit && events.length > limit ? events.slice(0, limit) : events
+  const cap = Math.min(limit ?? MAX_NOTICE_EVENTS, MAX_NOTICE_EVENTS)
+  return events.length > cap ? events.slice(0, cap) : events
 }
 
 /** Forget the whole notice history (the Notices tab's clear button). */

@@ -4,23 +4,14 @@
 // deriveFleetStats() (app/bots/fleetStats.ts); the host owns the data + the 1s
 // ticker that advances the next-heartbeat countdown.
 import type { FleetStats } from '~/bots/fleetStats'
+import { formatCountdown } from '~/utils/relativeTime'
 
 const props = defineProps<{ stats: FleetStats }>()
 const { t } = useI18n({ useScope: 'global' })
 
 /** Human countdown to the next heartbeat: '—' when nothing is scheduled, 'due'
  *  once overdue, else a coarse h/m/s. */
-function fmtCountdown(ms: number | null): string {
-  if (ms === null) return '—'
-  if (ms <= 0) return t('bots.mc.due')
-  const s = Math.round(ms / 1000)
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  if (h > 0) return `${h}h ${m}m`
-  if (m > 0) return `${m}m ${String(sec).padStart(2, '0')}s`
-  return `${sec}s`
-}
+const fmtCountdown = (ms: number | null) => formatCountdown(ms, t('bots.mc.due'))
 
 const errorRateLabel = computed(() => {
   const p = props.stats.errorRatePct
@@ -75,6 +66,17 @@ const hasErrors = computed(() => props.stats.errorRatePct > 0)
         <span class="kpi-label">{{ t('bots.mc.kpi.errorRate') }}</span>
       </div>
       <span class="kpi-value" :class="hasErrors ? 'text-error' : ''">{{ errorRateLabel }}</span>
+    </div>
+
+    <!-- Bots that need the user: auto-paused, retrying, or overdue. Only appears
+         when there is something to act on — a permanent "0" would be noise, and
+         the strip's job is to make a real one impossible to miss. -->
+    <div v-if="stats.needsAttention > 0" class="kpi border-warning/50 bg-warning/5">
+      <div class="flex items-center gap-1.5">
+        <UIcon name="i-lucide-heart-pulse" class="size-3.5 text-warning" />
+        <span class="kpi-label">{{ t('bots.mc.kpi.attention') }}</span>
+      </div>
+      <span class="kpi-value text-warning">{{ stats.needsAttention }}</span>
     </div>
 
     <!-- Countdown to the next scheduled heartbeat. -->

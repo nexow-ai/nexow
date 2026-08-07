@@ -33,14 +33,28 @@ const toggleVenue = vi.fn((id: string) => {
   const list = prefs.value.venueIds as string[]
   prefs.value = { ...prefs.value, venueIds: list.includes(id) ? list.filter((v) => v !== id) : [...list, id] }
 })
+const toggle = vi.fn((key: 'webSearch') => {
+  prefs.value = { ...prefs.value, [key]: !prefs.value[key] }
+})
+const toggleReasoning = vi.fn(() => {
+  prefs.value = { ...prefs.value, reasoningLevel: prefs.value.reasoningLevel === 'fast' ? 'balanced' : 'fast' }
+})
 const stagedAttachments = ref<any[]>([])
 const removeAttachment = vi.fn()
+
+// Who is looking. The rail's jump is gated on the viewer owning the thread, which is
+// decided by comparing the signed-in id against each version's commit-time stamp.
+const userId = ref<string | null>('me')
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: vi.fn(() => ({ userId }))
+}))
 
 vi.mock('~/composables/widgets/useWidgetChatPrefs', () => ({
   useWidgetChatPrefs: vi.fn(() => ({
     prefs,
-    toggle: vi.fn(),
+    toggle,
     setReasoning: vi.fn(),
+    toggleReasoning,
     toggleVenue,
     clearVenues: vi.fn()
   }))
@@ -55,6 +69,16 @@ vi.mock('~/composables/widgets/useWidgetChatAttachments', async (importOriginal)
     clear: vi.fn()
   }))
 }))
+
+const { notifyMock } = vi.hoisted(() => ({ notifyMock: vi.fn() }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
+
+// "Went well" — the like button POSTs straight to $fetch (no modal), so it's
+// stubbed globally the same way ReportBuildModal.test.ts stubs it for the report send.
+const likeFetch = vi.fn(async (_url: string, _init?: { body: Record<string, unknown> }) => ({ ok: true }))
 
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
   useWidgetChat: vi.fn(() => ({
@@ -94,8 +118,28 @@ const stubs = {
   // The live build stage (tested on its own in CodeStream.test.ts) — stubbed to a
   // findable marker so this suite can assert WHEN the composer shows it.
   WidgetsCodeStream: { template: '<div class="code-stage-stub" />' },
-  WidgetsVersionHistory: true,
-  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' }
+  // The version timeline (tested on its own in VersionRail.test.ts) — a findable
+  // marker here so this suite can assert WHEN the rail is shown, what the host feeds
+  // it, and how the host answers each of its two clicks. The jumpable ids are
+  // published into the DOM because deciding them (account + thread) is the HOST's
+  // job, and that decision is what this suite is here to pin down.
+  WidgetsVersionRail: {
+    props: ['history', 'activeVersionId', 'jumpableIds'],
+    emits: ['select', 'jump'],
+    template: `<div class="version-rail-stub" :data-jumpable="(jumpableIds || []).join(',')">
+      <button class="rail-select" @click="$emit('select', history[0].id)" />
+      <button class="rail-jump" @click="$emit('jump', history[0].id)" />
+    </div>`
+  },
+  WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
+  // The real modal touches IndexedDB (getVersionLogs) the moment it opens — stubbed
+  // here to a findable marker so this suite can assert what the host feeds it
+  // without a fake IDB. Tested on its own in ReportBuildModal.test.ts.
+  WidgetsReportBuildModal: {
+    name: 'WidgetsReportBuildModal',
+    props: ['open', 'widgetId', 'messageId', 'turnId', 'versionId', 'prompt', 'code', 'response', 'thinking'],
+    template: '<div class="report-build-modal-stub" />'
+  }
 }
 
 beforeEach(() => {
@@ -108,8 +152,12 @@ beforeEach(() => {
   isFirstPrompt.value = false
   prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
   stagedAttachments.value = []
+  userId.value = 'me'
   vi.clearAllMocks()
   generateTitle.mockResolvedValue('BTC Candles')
+  likeFetch.mockReset()
+  likeFetch.mockResolvedValue({ ok: true })
+  vi.stubGlobal('$fetch', likeFetch)
 })
 
 async function mount(props: Record<string, unknown> = {}) {
@@ -205,13 +253,69 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
   })
 
-  // The composer offers CONTEXT (files + connections) rather than a reasoning dial:
-  // how hard to think is a knob that cost a toolbar row for little gain, so it went.
-  it('offers the "+" context menu and no reasoning dial', async () => {
+  // A turn the stream cut off before the model said anything used to settle as an
+  // ordinary, successful assistant message — rendering as a BLANK bubble with a
+  // duration under it. Nothing explained it and nothing offered a way out.
+  it('explains a turn that came back empty, instead of rendering a blank bubble', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'Build it' },
+      { id: 'a1', role: 'assistant', content: '', error: true, retryable: true, emptyReply: true }
+    ]
+    const wrapper = await mount()
+    const errorCard = wrapper.find('.border-error\\/40')
+    expect(errorCard.exists()).toBe(true)
+    expect(errorCard.text()).toContain('The reply never arrived')
+    // …and it is recoverable (retryable ⇒ the menu offers Retry), which a blank
+    // bubble never was.
+    await errorCard.trigger('contextmenu', { clientX: 40, clientY: 60 })
+    expect(wrapper.find('[data-testid="message-context-menu"]').exists()).toBe(true)
+  })
+
+  it('never prices a failed turn — no duration/token line under an error card', async () => {
+    // turnMetaById skips errored turns; the blank bubble's "671ms" was the tell that
+    // the empty turn had been settled as a SUCCESS.
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'Build it' },
+      { id: 'a1', role: 'assistant', content: '', error: true, retryable: true, emptyReply: true, durationMs: 671 }
+    ]
+    const wrapper = await mount()
+    expect(wrapper.text()).not.toContain('671ms')
+  })
+
+  // The composer offers CONTEXT (files + connections) and a plain Reasoning on/off,
+  // rather than the old 3-way Fast/Balanced/Deep dial — how hard to think was a knob
+  // that cost a toolbar row for little gain, so only "show it or don't" survived.
+  it('offers the "+" context menu and a plain Reasoning toggle, not the old dial', async () => {
     const wrapper = await mount()
     expect(wrapper.find('button.composer-plus').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Reasoning"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Fast"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Balanced"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Deep"]').exists()).toBe(false)
+  })
+
+  describe('the Reasoning toggle', () => {
+    it('sits after Web in the toolbar', async () => {
+      const wrapper = await mount()
+      const labels = wrapper.findAll('.composer-toggle').map((b) => b.attributes('aria-label'))
+      expect(labels).toEqual(['Web', 'Reasoning'])
+    })
+
+    it('reflects off (Fast) and on (anything else) in its pressed state', async () => {
+      prefs.value = { reasoningLevel: 'fast', webSearch: false, venueIds: [] }
+      const off = await mount()
+      expect(off.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('false')
+
+      prefs.value = { reasoningLevel: 'balanced', webSearch: false, venueIds: [] }
+      const on = await mount()
+      expect(on.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('true')
+    })
+
+    it('flips reasoning on click — the switch that also decides what lands in chat history', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Reasoning"]').trigger('click')
+      expect(toggleReasoning).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('chips the connections pinned to this conversation, and unpins one on click', async () => {
@@ -247,10 +351,12 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('.context-chip-x').exists()).toBe(false)
     expect(wrapper.find('button.composer-plus').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Web"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Reasoning"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
-    // Tips and the textarea itself fold away — generating spinner + Stop stay.
+    // Tips and the textarea itself fold away — the stage + Stop stay.
     expect(wrapper.find('.composer-input--folded').exists()).toBe(true)
-    expect(wrapper.find('.composer-generating').exists()).toBe(true)
+    // No second busy mark down here: the stage above carries the live status.
+    expect(wrapper.text()).not.toContain('Crafting')
     expect(wrapper.text()).not.toContain('Design a trend analysis dashboard')
   })
 
@@ -319,6 +425,168 @@ describe('WidgetsPromptChat', () => {
     const wrapper = await mount()
     expect(wrapper.text()).not.toContain('3.2s')
   })
+
+  // ---- "Went well" ----------------------------------------------------------
+  describe('like build button', () => {
+    it('shows a "Went well" button on a turn that built a version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(true)
+    })
+
+    it('hides the button on a turn that built no version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Which symbol?', options: ['BTC', 'ETH'] }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(false)
+    })
+
+    it('hides the button while a reply is still streaming', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'streaming…', pending: true, builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(false)
+    })
+
+    it('sends this turn\'s ids and flips to a disabled "Thanks!" state on success', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.like-build-btn').trigger('click')
+      await new Promise((r) => setTimeout(r))
+
+      expect(likeFetch).toHaveBeenCalledWith('/api/widgets/like', {
+        method: 'POST',
+        body: { widgetId: 'w1', messageId: 'a1', turnId: 't1', versionId: 'v1' }
+      })
+      const btn = wrapper.find('button.like-build-btn')
+      expect(btn.attributes('disabled')).toBeDefined()
+      expect(btn.text()).toContain('Thanks!')
+    })
+
+    it('leaves the button clickable and notifies on failure, without marking it liked', async () => {
+      likeFetch.mockRejectedValueOnce(new Error('network down'))
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.like-build-btn').trigger('click')
+      await new Promise((r) => setTimeout(r))
+
+      expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
+      const btn = wrapper.find('button.like-build-btn')
+      expect(btn.attributes('disabled')).toBeUndefined()
+      expect(btn.text()).not.toContain('Thanks!')
+    })
+  })
+
+  // ---- "Report this build" ------------------------------------------------
+  describe('report build button', () => {
+    function reportModal(wrapper: Awaited<ReturnType<typeof mount>>) {
+      return wrapper.findComponent({ name: 'WidgetsReportBuildModal' })
+    }
+
+    it('shows a Report button under every settled assistant turn', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'done' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(true)
+    })
+
+    it('hides the Report button while a reply is still streaming', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'streaming…', pending: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(false)
+    })
+
+    it('hides the Report button on the sign-in gate — there is no build yet to report', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: '', error: true, authRequired: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(false)
+    })
+
+    it('still offers Report on a retryable error card — that is exactly when a user wants to flag it', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Failed to fetch', error: true, retryable: true }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.report-build-btn').exists()).toBe(true)
+    })
+
+    it('opens the modal with this turn\'s ids and the built version\'s prompt/code', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'built it',
+          thinking: 'reasoned about it',
+          turnId: 't1',
+          builtVersion: true,
+          versionId: 'v1'
+        }
+      ]
+      history.value = [{ id: 'v1', prompt: 'chart', code: 'export default {}', createdAt: 1 }]
+      const wrapper = await mount()
+
+      const modal = reportModal(wrapper)
+      expect(modal.props('open')).toBe(false)
+
+      await wrapper.find('button.report-build-btn').trigger('click')
+
+      expect(modal.props()).toMatchObject({
+        open: true,
+        widgetId: 'w1',
+        messageId: 'a1',
+        turnId: 't1',
+        versionId: 'v1',
+        prompt: 'chart',
+        code: 'export default {}',
+        response: 'built it',
+        thinking: 'reasoned about it'
+      })
+    })
+
+    it('opens the modal with null prompt/code when the turn built no version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Failed to fetch', error: true, retryable: true }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.report-build-btn').trigger('click')
+
+      expect(reportModal(wrapper).props()).toMatchObject({
+        open: true,
+        versionId: null,
+        prompt: null,
+        code: null,
+        response: 'Failed to fetch'
+      })
+    })
+  })
+
   // ---- The composer while a turn runs ------------------------------------
   // It used to fold away to the bare Stop row, hiding the build. It now GROWS
   // into the live code stage instead; these lock in the direction of travel.
@@ -362,5 +630,320 @@ describe('WidgetsPromptChat', () => {
     await nextTick()
     await nextTick()
     expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
+  })
+
+  // THE LOCKOUT. Send/Stop used to swap on `sending` while the INPUT was disabled by the
+  // wider `busy` — so a mirrored background build (a job left 'running' by a failed ack, a
+  // dead worker, another device) rendered a disabled Send over a dead textarea: nothing to
+  // type into, and nothing to press. The user could not stop the build or start a new turn
+  // until the tab was reloaded.
+  it('offers Stop — not a dead Send — while a detached build holds the composer', async () => {
+    const wrapper = await mount()
+    backgroundBuilding.value = true
+    await nextTick()
+    await nextTick()
+
+    expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Send"]').exists()).toBe(false)
+
+    await wrapper.find('[aria-label="Stop"]').trigger('click')
+    expect(stop).toHaveBeenCalled()
+  })
+
+  // Auto-titling is cosmetic and fire-and-forget, but `naming` used to be part of `busy`
+  // and is cleared only by that promise settling. A title request whose socket died left
+  // the composer disabled for the rest of the session — with no Stop, because `sending`
+  // was false. It only runs on a widget's FIRST message, which is where the builder was
+  // reported to freeze.
+  it('never lets a hung auto-title lock the composer', async () => {
+    isFirstPrompt.value = true
+    // A title request that never comes back.
+    generateTitle.mockImplementation(() => new Promise(() => {}) as never)
+    const wrapper = await mount({ widgetTitle: 'Widget 1' })
+    await submit(wrapper, 'btc candlestick chart')
+    await nextTick()
+
+    expect(generateTitle).toHaveBeenCalled()
+    // The turn itself is over (`sending` is false), so the composer is the user's again.
+    expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('.composer-input--folded').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Send"]').exists()).toBe(true)
+  })
+
+  // send() has guards that refuse a turn before appending anything (a read-only compiled
+  // copy, a job already running). The draft is cleared up front, so those refusals used to
+  // eat the user's message: no bubble, no error, no text — indistinguishable from a freeze.
+  it('gives the typed message back when the turn is refused before it starts', async () => {
+    send.mockResolvedValue(null as never)
+    const wrapper = await mount()
+    await submit(wrapper, 'a chart of nothing')
+    await nextTick()
+
+    expect(send).toHaveBeenCalledWith('a chart of nothing')
+    expect(wrapper.find('textarea').element.value).toBe('a chart of nothing')
+  })
+
+  // The stage used to be a fixed slice of the panel: the code was there, but you
+  // couldn't give it more room (or less) without waiting for the build to end.
+  it('keeps the resize handle live mid-build and resizes the stage with it', async () => {
+    const wrapper = await mount()
+    const box = () => wrapper.find('.composer-box')
+    const height = () =>
+      Number.parseFloat(box().attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+
+    sending.value = true
+    await nextTick()
+    await nextTick()
+
+    const handle = wrapper.find('[role="separator"]')
+    expect(handle.exists()).toBe(true)
+    expect(handle.attributes('aria-label')).toBe('Resize build view')
+
+    const before = height()
+    await handle.trigger('pointerdown', { clientY: 300 })
+    // Dragging DOWN pushes the stage back to a glance. (Up is what gives it more
+    // room, but a headless panel measures 0 tall, so the stage opens already at its
+    // ceiling and only has slack downwards.)
+    window.dispatchEvent(new PointerEvent('pointermove', { clientY: 340 }))
+    await nextTick()
+    expect(height()).toBe(before - 40)
+
+    window.dispatchEvent(new PointerEvent('pointerup', { clientY: 340 }))
+    await nextTick()
+
+    // Resizing the stage must not resize the prompt box the run settles back into.
+    sending.value = false
+    await nextTick()
+    await nextTick()
+    expect(height()).toBe(160)
+  })
+
+  // ---- A widget box is resized by hand, down to a few rows ------------------
+  // The composer's height is a durable preference and the panel's is whatever the
+  // user dragged the box to, so the two have to negotiate: a 160px prompt in a 190px
+  // panel used to leave the conversation with no room at all — the thread the
+  // composer exists to continue was pushed off screen by the composer itself.
+  describe('in a box too short for its own composer', () => {
+    /** jsdom measures every element as zero-height, and every clamp here is keyed to
+     *  the panel's measured height — so a short box has to be faked. */
+    function withPanelHeight(px: number) {
+      const proto = HTMLElement.prototype as unknown as Record<string, unknown>
+      const original = Object.getOwnPropertyDescriptor(proto, 'clientHeight')
+      Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => px })
+      return () => {
+        if (original) Object.defineProperty(proto, 'clientHeight', original)
+        else delete proto.clientHeight
+      }
+    }
+
+    const heightOf = (wrapper: any) =>
+      Number.parseFloat(wrapper.find('.composer-box').attributes('style')!.match(/height:\s*([\d.]+)px/)![1]!)
+
+    it('caps the resting composer so the conversation keeps its floor', async () => {
+      const restore = withPanelHeight(190)
+      try {
+        const wrapper = await mount()
+        // 45% of the panel — not the 160px resting default, which was most of it.
+        expect(heightOf(wrapper)).toBe(86)
+      } finally {
+        restore()
+      }
+    })
+
+    // The stage used to take "everything but 92px", i.e. ~80% of any normal panel —
+    // a mostly empty pane (nothing is written for the first seconds) on top of two
+    // surviving lines of conversation.
+    it('gives the build stage half the panel, not all of it', async () => {
+      const restore = withPanelHeight(430)
+      try {
+        const wrapper = await mount()
+        sending.value = true
+        await nextTick()
+        await nextTick()
+
+        expect(heightOf(wrapper)).toBe(215)
+      } finally {
+        restore()
+      }
+    })
+
+    // Caught in the running app: dragged narrow, the toolbar wraps its controls onto
+    // two or three lines and becomes taller than the whole panel. The composer sized
+    // itself from that (toolbar + a line of text) and hung out through the bottom of
+    // the widget, send button and all.
+    it('never grows past the panel, even when the toolbar alone is taller than it', async () => {
+      const proto = HTMLElement.prototype as unknown as Record<string, unknown>
+      const originalOffset = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')
+      Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 104 })
+      const restore = withPanelHeight(116)
+      try {
+        const wrapper = await mount()
+        // 116 − 48 for the thread. NOT 148 (the wrapped toolbar plus a line of text).
+        expect(heightOf(wrapper)).toBe(68)
+      } finally {
+        restore()
+        if (originalOffset) Object.defineProperty(proto, 'offsetHeight', originalOffset)
+        else delete proto.offsetHeight
+      }
+    })
+
+    it('keeps the build stage inside the box it is running in', async () => {
+      const restore = withPanelHeight(190)
+      try {
+        const wrapper = await mount()
+        sending.value = true
+        await nextTick()
+        await nextTick()
+
+        expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
+        expect(heightOf(wrapper)).toBeLessThanOrEqual(142)
+      } finally {
+        restore()
+      }
+    })
+  })
+
+  // The composer grows into the build stage, which carries the status, the reasoning,
+  // the reference chips and the code. The bubble showing the same run a second time —
+  // clipped differently, scrolling separately — read as two runs at once.
+  it('leaves the running turn’s detail to the stage and keeps the bubble to one line', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', content: 'chart' },
+      { id: 'a1', role: 'assistant', content: '', pending: true }
+    ]
+    sending.value = true
+    const wrapper = await mount()
+
+    const activity = wrapper.find('widgets-generation-activity-stub')
+    expect(activity.exists()).toBe(true)
+    expect(activity.attributes('compact')).toBeDefined()
+    expect(wrapper.find('.code-stage-stub').exists()).toBe(true)
+  })
+
+  // ---- Version timeline ---------------------------------------------------
+  // The version record lives in a per-instance ref that starts EMPTY, and this
+  // panel's instance is not the one PromptPanel refreshes. Without a read on mount
+  // the rail was invisible on every widget you had already built — it only appeared
+  // after a build or a store ping filled `history` later in the session.
+  it('reads the version history on mount, not just when a build lands', async () => {
+    await mount()
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it('shows the version rail only once the widget has versions', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.version-rail-stub').exists()).toBe(false)
+
+    history.value = [{ id: 'v1', prompt: 'chart', code: '', createdAt: 1 }]
+    await nextTick()
+    expect(wrapper.find('.version-rail-stub').exists()).toBe(true)
+  })
+
+  // Picking a version LOADS its code and leaves the user in the conversation —
+  // browsing history shouldn't cost them their place in the thread.
+  it('restores the picked version without flipping to the widget view', async () => {
+    restore.mockResolvedValue(true as never)
+    record.value = { activeVersionId: 'v2' }
+    history.value = [
+      { id: 'v2', prompt: 'newer', code: '', createdAt: 2 },
+      { id: 'v1', prompt: 'older', code: '', createdAt: 1 }
+    ]
+    const wrapper = await mount()
+
+    // The stub emits the FIRST entry's id, so aim it at a non-active version.
+    history.value = [{ id: 'v1', prompt: 'older', code: '', createdAt: 1 }]
+    await nextTick()
+    await wrapper.find('.rail-select').trigger('click')
+    await nextTick()
+
+    expect(restore).toHaveBeenCalledWith('v1')
+  })
+
+  it('ignores a click on the version that is already loaded', async () => {
+    record.value = { activeVersionId: 'v1' }
+    history.value = [{ id: 'v1', prompt: 'only', code: '', createdAt: 1 }]
+    const wrapper = await mount()
+
+    await wrapper.find('.rail-select').trigger('click')
+    await nextTick()
+
+    expect(restore).not.toHaveBeenCalled()
+  })
+
+  // ---- Jumping from the rail back into the conversation --------------------
+  // The rail may only offer a jump it can honour: the viewer has to own the thread,
+  // and the turn that produced the version has to still be in it.
+  it('marks a version jumpable only when this thread built it', async () => {
+    messages.value = [
+      { id: 'm1', role: 'user', content: 'chart' },
+      { id: 'm2', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v2' }
+    ]
+    history.value = [
+      { id: 'v2', prompt: 'chart', code: '', createdAt: 2 },
+      // Never built here — no message carries it (pruned thread / installed copy).
+      { id: 'v1', prompt: 'older', code: '', createdAt: 1 }
+    ]
+    const wrapper = await mount()
+
+    expect(wrapper.find('.version-rail-stub').attributes('data-jumpable')).toBe('v2')
+  })
+
+  // An installed widget arrives carrying someone else's versions and never their
+  // chat, so nothing in this thread can be the turn that built them.
+  it('offers no jump when the history was committed by another account', async () => {
+    messages.value = [{ id: 'm2', role: 'assistant', content: 'built it', versionId: 'v2' }]
+    history.value = [
+      { id: 'v2', prompt: 'chart', code: '', createdAt: 2, provenance: { origin: 'ai', authorId: 'someone-else' } }
+    ]
+    const wrapper = await mount()
+
+    expect(wrapper.find('.version-rail-stub').attributes('data-jumpable')).toBe('')
+  })
+
+  // Versions with no stamp at all predate provenance or were committed with no
+  // account (privacy mode, signed out) — local either way, so they stay the user's.
+  it('still offers the jump for unattributed versions', async () => {
+    userId.value = null
+    messages.value = [{ id: 'm2', role: 'assistant', content: 'built it', versionId: 'v2' }]
+    history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
+    const wrapper = await mount()
+
+    expect(wrapper.find('.version-rail-stub').attributes('data-jumpable')).toBe('v2')
+  })
+
+  // The jump answers "show me this version" in the CONVERSATION. Loading the code is
+  // the other answer, and it belongs to the "Built …" chip on the message it lands
+  // you at — swapping the running widget out here would be an unasked-for side effect.
+  it('flashes the build message on a jump without loading the version', async () => {
+    record.value = { activeVersionId: 'v1' }
+    messages.value = [
+      { id: 'm1', role: 'user', content: 'chart' },
+      { id: 'm2', role: 'assistant', content: 'built it', builtVersion: true, versionId: 'v2' }
+    ]
+    history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
+    const wrapper = await mount()
+
+    await wrapper.find('.rail-jump').trigger('click')
+    await nextTick()
+    await nextTick()
+
+    expect(restore).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-message-id="m2"]').classes()).toContain('message-flash')
+    expect(wrapper.find('[data-message-id="m1"]').classes()).not.toContain('message-flash')
+  })
+
+  // The rail only offers a jump it believes in, but the thread can change under it —
+  // a version whose message has gone still has to do something useful.
+  it('falls back to loading the version when its build message is gone', async () => {
+    restore.mockResolvedValue(true as never)
+    record.value = { activeVersionId: 'v1' }
+    messages.value = []
+    history.value = [{ id: 'v2', prompt: 'chart', code: '', createdAt: 2 }]
+    const wrapper = await mount()
+
+    await wrapper.find('.rail-jump').trigger('click')
+    await nextTick()
+
+    expect(restore).toHaveBeenCalledWith('v2')
   })
 })

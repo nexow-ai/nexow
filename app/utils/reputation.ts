@@ -1,3 +1,5 @@
+import { FRIEND_TAGS, friendTagStyle, type FriendTag } from '~/utils/community/friendTags'
+
 // Reputation scoring: pure math over a snapshot of the user's Nexow activity.
 // GitHub-achievements-style: each achievement has three tiers (bronze → silver
 // → gold thresholds on one stat), plus one-shot rare and legendary medals with
@@ -6,14 +8,34 @@
 // from data the user can already read — private to the owner (a server-side
 // public version can layer on later without changing these shapes).
 
-export interface ReputationStats {
+/**
+ * One count per friend tag: how many friends the owner filed under it.
+ * Derived from the tag registry so a new tag cannot be added without deciding
+ * what it means for reputation — the key appears here, and every construction
+ * site stops compiling until it is filled in.
+ */
+export type FriendTagStats = Record<`${FriendTag}Tags`, number>
+
+/** The stat key a tag's badge reads. */
+export function friendTagStatKey(tag: FriendTag): keyof FriendTagStats {
+  return `${tag}Tags`
+}
+
+/** The achievement id a tag's badge uses — also its i18n leaf. */
+export function friendTagBadgeId(tag: FriendTag): string {
+  return `tag${tag.charAt(0).toUpperCase()}${tag.slice(1)}`
+}
+
+export interface ReputationStats extends FriendTagStats {
+  /** Distinct tags the owner has used at least once (breadth, not depth). */
+  tagKindsUsed: number
   posts: number
   likesReceived: number
   commentsReceived: number
   commentsWritten: number
   followers: number
   following: number
-  contacts: number
+  friends: number
   widgetsBuilt: number
   assetsPublished: number
   installsReceived: number
@@ -22,6 +44,10 @@ export interface ReputationStats {
   likesGiven: number
   reactionsGiven: number
   reportsFiled: number
+  /** "Went well" thumbs-ups on widget chat build turns. */
+  buildLikesGiven: number
+  /** "Report build" flags filed from widget chat build turns. */
+  buildReportsFiled: number
   /** Posts created between 00:00–04:59 UTC. */
   nightPosts: number
   dmThreads: number
@@ -39,6 +65,45 @@ export interface AchievementDef {
   tiers: readonly [number, number, number]
 }
 
+/**
+ * Thresholds per friend tag, scaled to how many people that relationship
+ * plausibly covers — a gold "Family" at thirty would be nonsense, and a gold
+ * "Friend" at three would be free.
+ *
+ * `partner` and `love` are deliberately absent: each is a one-person
+ * relationship, so they are single-threshold RARE medals below rather than
+ * three-tier badges. Tiers must strictly increase, and "gold: three partners"
+ * is not a ladder this app should be drawing.
+ *
+ * A tag with no entry here simply has no tiered badge. Adding a tag to the
+ * registry still forces a decision, because ReputationStats gains its key and
+ * every construction site stops compiling.
+ */
+const FRIEND_TAG_TIERS: Partial<Record<FriendTag, readonly [number, number, number]>> = {
+  close: [1, 10, 30],
+  family: [1, 5, 15],
+  work: [1, 10, 30],
+  team: [1, 8, 25],
+  school: [1, 5, 20],
+  mentor: [1, 3, 10],
+  favorite: [1, 5, 15]
+}
+
+/** Each tag's badge wears the tag's own icon, so a gold Work badge and a Work
+ *  chip on a friend are visibly the same thing. */
+function friendTagAchievements(): AchievementDef[] {
+  return FRIEND_TAGS.flatMap((tag) => {
+    const tiers = FRIEND_TAG_TIERS[tag]
+    if (!tiers) return []
+    return [{
+      id: friendTagBadgeId(tag),
+      icon: friendTagStyle(tag).icon,
+      stat: friendTagStatKey(tag),
+      tiers
+    }]
+  })
+}
+
 // Ids are i18n leaves: account.reputation.achievements.<id>.{title,desc}.
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'pioneer', icon: 'i-lucide-rocket', stat: 'accountAgeDays', tiers: [1, 30, 365] },
@@ -48,7 +113,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'hypeTrain', icon: 'i-lucide-megaphone', stat: 'commentsReceived', tiers: [10, 100, 500] },
   { id: 'magnet', icon: 'i-lucide-users', stat: 'followers', tiers: [5, 25, 100] },
   { id: 'socialButterfly', icon: 'i-lucide-sparkles', stat: 'following', tiers: [10, 50, 200] },
-  { id: 'innerCircle', icon: 'i-lucide-handshake', stat: 'contacts', tiers: [3, 10, 25] },
+  { id: 'innerCircle', icon: 'i-lucide-handshake', stat: 'friends', tiers: [3, 10, 25] },
   { id: 'architect', icon: 'i-lucide-blocks', stat: 'widgetsBuilt', tiers: [1, 10, 50] },
   { id: 'shipwright', icon: 'i-lucide-package', stat: 'assetsPublished', tiers: [1, 5, 20] },
   { id: 'sensation', icon: 'i-lucide-flame', stat: 'installsReceived', tiers: [10, 100, 1000] },
@@ -57,8 +122,14 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'bugHunter', icon: 'i-lucide-bug', stat: 'reportsFiled', tiers: [1, 5, 25] },
   { id: 'cheerleader', icon: 'i-lucide-party-popper', stat: 'likesGiven', tiers: [25, 250, 1000] },
   { id: 'emojiSommelier', icon: 'i-lucide-smile-plus', stat: 'reactionsGiven', tiers: [10, 100, 500] },
+  // Widget chat build feedback — the "Went well" / "Report build" row under
+  // settled assistant turns in PromptChat. Separate from community likes/reports
+  // so Cheerleader and Bug hunter stay about the feed, not codegen QA.
+  { id: 'greenLight', icon: 'i-lucide-thumbs-up', stat: 'buildLikesGiven', tiers: [1, 10, 50] },
+  { id: 'buildFlagger', icon: 'i-lucide-flag', stat: 'buildReportsFiled', tiers: [1, 5, 25] },
   { id: 'nightOwl', icon: 'i-lucide-moon', stat: 'nightPosts', tiers: [1, 15, 75] },
-  { id: 'penPal', icon: 'i-lucide-mail', stat: 'dmThreads', tiers: [1, 10, 40] }
+  { id: 'penPal', icon: 'i-lucide-mail', stat: 'dmThreads', tiers: [1, 10, 40] },
+  ...friendTagAchievements()
 ] as const
 
 /** Single-threshold prestige medal (rare or legendary). */
@@ -81,11 +152,20 @@ export const RARE_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'catalyst', icon: 'i-lucide-zap', stat: 'commentsReceived', threshold: 5000 },
   { id: 'foundry', icon: 'i-lucide-factory', stat: 'assetsPublished', threshold: 100 },
   { id: 'pantheon', icon: 'i-lucide-landmark', stat: 'boards', threshold: 75 },
-  { id: 'dynasty', icon: 'i-lucide-gem', stat: 'contacts', threshold: 100 },
+  { id: 'dynasty', icon: 'i-lucide-gem', stat: 'friends', threshold: 100 },
   { id: 'warden', icon: 'i-lucide-shield-check', stat: 'reportsFiled', threshold: 100 },
   { id: 'benefactor', icon: 'i-lucide-hand-heart', stat: 'likesGiven', threshold: 10000 },
   { id: 'midnightSun', icon: 'i-lucide-moon-star', stat: 'nightPosts', threshold: 500 },
-  { id: 'nexus', icon: 'i-lucide-radio-tower', stat: 'dmThreads', threshold: 200 }
+  { id: 'nexus', icon: 'i-lucide-radio-tower', stat: 'dmThreads', threshold: 200 },
+  // A partner / love tag is one person, so each is one medal rather than a ladder.
+  { id: 'tagPartner', icon: 'i-lucide-handshake', stat: 'partnerTags', threshold: 1 },
+  { id: 'tagLove', icon: 'i-lucide-heart', stat: 'loveTags', threshold: 1 },
+  // Breadth across the tag set. The threshold is a LITERAL, not FRIEND_TAGS.length:
+  // tying it to the registry would un-earn the medal for everyone the day a ninth
+  // tag ships, and an earned badge must never be taken back.
+  // An address-card glyph, deliberately: the badge is about keeping a filing
+  // system, which is what a rolodex is — nothing to do with the friend relation.
+  { id: 'rolodex', icon: 'i-lucide-contact-round', stat: 'tagKindsUsed', threshold: 8 }
 ] as const
 
 // One-shot ultra prestige medals: no tiers, just an outrageous bar.
@@ -98,7 +178,13 @@ export const LEGENDARY_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'overmind', icon: 'i-lucide-brain-circuit', stat: 'bots', threshold: 50 }
 ] as const
 
-/** Raw-activity weights (points per unit). nightPosts is badge-only (subset of posts). */
+/**
+ * Raw-activity weights (points per unit). nightPosts is badge-only (subset of
+ * posts). Friend tags are badge-only too, and on purpose: a tag is a private
+ * label the owner applies for free, so paying per unit would make points a
+ * reward for relabelling your address book. The tier bonuses are enough — and
+ * they are bounded by having the friends in the first place.
+ */
 const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   posts: 5,
   likesReceived: 2,
@@ -106,7 +192,7 @@ const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   commentsWritten: 1,
   followers: 3,
   following: 1,
-  contacts: 2,
+  friends: 2,
   widgetsBuilt: 5,
   assetsPublished: 25,
   installsReceived: 10,
@@ -115,6 +201,11 @@ const POINT_WEIGHTS: Partial<Record<keyof ReputationStats, number>> = {
   likesGiven: 1,
   reactionsGiven: 1,
   reportsFiled: 10,
+  // Build likes are one-click but version-unique and rate-capped, so they pay
+  // a little more than a feed like. Build reports take a written message — same
+  // weight as community reports.
+  buildLikesGiven: 2,
+  buildReportsFiled: 10,
   dmThreads: 5
 }
 

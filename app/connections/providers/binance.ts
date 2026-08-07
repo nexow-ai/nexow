@@ -156,11 +156,44 @@ function normalizeInterval(interval?: string): string {
   return interval && interval.trim() ? interval.trim() : '1h'
 }
 
-async function binanceHistory(params: DataParams): Promise<Candle[]> {
+/**
+ * Which market a DATA request charts from.
+ *
+ * THE BUG THIS REPLACES. `fetchHistory`/`subscribe` ignored the connection
+ * entirely (`_conn`) and hardcoded the SPOT host, so a widget targeting the
+ * `usdm` futures account still charted spot: a perp-only symbol 400'd, and a
+ * dual-listed one silently drew spot candles beside a futures position. Account
+ * and trading DID branch on market, so the same widget disagreed with itself.
+ *
+ * An explicit `params.account` wins; otherwise the connection's own account
+ * decides. With no connection at all (public keyless data) this is spot, which
+ * is the honest default and the pre-existing behaviour.
+ */
+export function binanceDataMarket(params: DataParams, conn?: ProviderConnection | null): BinanceMarket {
+  return marketForAccount(params.account ?? conn?.meta?.accountId)
+}
+
+/** Public REST kline host per market. Charts always read LIVE public data, even
+ *  for a testnet connection — testnet books are thin/synthetic and would draw a
+ *  chart that looks nothing like the market being papered against. */
+export function binanceKlineUrl(market: BinanceMarket, symbol: string, interval: string, limit: number): string {
+  return market === 'futures'
+    ? `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+    : `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+}
+
+/** Public WebSocket kline stream host per market (lowercased symbol). */
+export function binanceStreamUrl(market: BinanceMarket, symbol: string, interval: string): string {
+  return market === 'futures'
+    ? `wss://fstream.binance.com/ws/${symbol}@kline_${interval}`
+    : `wss://stream.binance.com:9443/ws/${symbol}@kline_${interval}`
+}
+
+async function binanceHistory(params: DataParams, conn?: ProviderConnection | null): Promise<Candle[]> {
   const symbol = normalizeSymbol(params.symbol)
   const interval = normalizeInterval(params.interval)
   const limit = Math.min(Math.max(params.limit ?? 300, 1), 1000)
-  const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+  const url = binanceKlineUrl(binanceDataMarket(params, conn), symbol, interval, limit)
   const res = await fetch(url)
   if (!res.ok) throw new Error(`Market data error ${res.status} for ${symbol}`)
   const rows = (await res.json()) as unknown[][]
@@ -178,10 +211,14 @@ async function binanceHistory(params: DataParams): Promise<Candle[]> {
  *  socket; without reconnection the chart silently freezes. We reconnect on
  *  close/error with capped exponential backoff (reset on a successful open) and a
  *  `stopped` flag so teardown halts reconnection. */
-function binanceSubscribe(params: DataParams, cb: (candle: Candle) => void): () => void {
+function binanceSubscribe(
+  params: DataParams,
+  conn: ProviderConnection | null | undefined,
+  cb: (candle: Candle) => void
+): () => void {
   const symbol = normalizeSymbol(params.symbol).toLowerCase()
   const interval = normalizeInterval(params.interval)
-  const url = `wss://stream.binance.com:9443/ws/${symbol}@kline_${interval}`
+  const url = binanceStreamUrl(binanceDataMarket(params, conn), symbol, interval)
 
   let ws: WebSocket | null = null
   let stopped = false
@@ -389,8 +426,10 @@ export const binance: MarketProvider = {
     }
     return { environment, accounts }
   },
-  fetchHistory: (params) => binanceHistory(params),
-  subscribe: (params, _conn, cb) => binanceSubscribe(params, cb),
+  // `conn` is threaded through so the chart follows the targeted market
+  // (spot vs usdm futures) — see binanceDataMarket.
+  fetchHistory: (params, conn) => binanceHistory(params, conn),
+  subscribe: (params, conn, cb) => binanceSubscribe(params, conn, cb),
   async fetchAccount(conn) {
     if (!conn) throw new Error('Connect Binance to read account data')
     const market = marketForAccount(conn.meta?.accountId)

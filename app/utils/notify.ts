@@ -58,6 +58,12 @@ export function registerNotifySink(sink: Sink): void {
   _sink = sink
 }
 
+/** Drop the identical-title throttle. Tests call this so a prior case's notice
+ *  cannot swallow the next case's for 8s; production never needs it. */
+export function clearNotifyThrottle(): void {
+  _lastShown.clear()
+}
+
 /** Surface a notice: always logs; routes to the UI when a sink is registered. */
 export function notify(n: AppNotice): void {
   const line = `[nexow] ${n.title}${n.description ? ` — ${n.description}` : ''}`

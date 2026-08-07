@@ -36,7 +36,12 @@ vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => cfgState.runtimeConfig
 }))
 
-// Billing gate pulls in #supabase/server; stub it so node tests stay offline.
+// Billing gate pulls in #supabase/server; stub both so node tests stay offline.
+// Auth now runs in the route BEFORE the stream opens (so anonymous callers still
+// get a real HTTP 401); the gate itself is mocked and never calls serverSupabaseUser.
+vi.mock('#supabase/server', () => ({
+  serverSupabaseUser: vi.fn(async () => ({ sub: 'test-user' }))
+}))
 vi.mock('~~/server/utils/billing/credits', () => ({
   estimateTokens: (chars: number) => Math.ceil(Math.max(0, chars) / 3.5),
   openCreditGate: vi.fn(async (_event: unknown, opts: { maxTokens: number }) => ({
@@ -47,6 +52,20 @@ vi.mock('~~/server/utils/billing/credits', () => ({
     finish: vi.fn(async () => {})
   }))
 }))
+
+// Durable-build bookkeeping — stubbed so the disconnect-handling tests below exercise
+// ONLY the route's own dispatch logic (which branch runs, with what arguments), not
+// widgetBuildJobs.ts's internals (covered by test/server/widgetBuildJobs.test.ts).
+const jobFns = vi.hoisted(() => ({
+  createBuildJob: vi.fn(async () => 'job-1'),
+  finishGenerationResult: vi.fn(async () => ({ versionId: 'v1' })),
+  jobWasCancelled: vi.fn(async () => false),
+  markJobError: vi.fn(async () => {}),
+  requeueJob: vi.fn(async () => {}),
+  requeueTimeoutOnce: vi.fn(async () => {})
+}))
+vi.mock('~~/server/utils/widgetBuildJobs', () => jobFns)
+vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
 
 // ---- Anthropic SDK mock -----------------------------------------------------
 // Captures the most recent constructor args and stream() call so tests can make
@@ -136,6 +155,13 @@ beforeEach(() => {
   })
   setHeaderMock.mockClear()
   delete process.env.ANTHROPIC_API_KEY
+  delete process.env.NEXOW_DETACH_WIDGET_BUILD
+  jobFns.createBuildJob.mockClear().mockResolvedValue('job-1')
+  jobFns.finishGenerationResult.mockClear().mockResolvedValue({ versionId: 'v1' })
+  jobFns.jobWasCancelled.mockClear().mockResolvedValue(false)
+  jobFns.markJobError.mockClear().mockResolvedValue(undefined)
+  jobFns.requeueJob.mockClear().mockResolvedValue(undefined)
+  jobFns.requeueTimeoutOnce.mockClear().mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -162,6 +188,14 @@ async function drain(stream: ReadableStream): Promise<string> {
 // through untouched (a couple of tests still assert on them).
 function codeChannel(raw: string): string {
   return drainActivity(raw).text
+}
+
+/** The other half of the wire: the activity records themselves, in order. The
+ *  terminal `done` / `error` records ride here too — they are how a stream says how
+ *  it ENDED, which is the only thing that distinguishes a finished turn from a
+ *  connection that died before the model said a word. */
+function records(raw: string) {
+  return drainActivity(raw).events
 }
 
 const fakeEvent = () => ({}) as unknown
@@ -218,7 +252,7 @@ describe('POST /api/widgets/generate', () => {
     const args = streamState.streamArgs as {
       model: string
       system: { type: string; text: string; cache_control: { type: string } }[]
-      messages: { role: string; content: string }[]
+      messages: { role: string; content: { type: string; text: string; cache_control?: unknown }[] }[]
     }
     expect(args.model).toBe('claude-sonnet-4-6')
     // System is a cache-controlled content block (prompt caching, #37).
@@ -226,9 +260,13 @@ describe('POST /api/widgets/generate', () => {
       { type: 'text', text: WIDGET_CONTRACT_PROMPT, cache_control: { type: 'ephemeral' } }
     ])
     expect(args.messages[0]!.role).toBe('user')
-    // buildGenerationPrompt output: provider capability card + the new request.
-    expect(args.messages[0]!.content).toContain('oanda (OANDA) — CONNECTED')
-    expect(args.messages[0]!.content).toContain('a candlestick chart for ETH')
+    // buildGenerationPrompt output: provider capability card + the new request. The
+    // single user message is wrapped into a content-block array with a cache
+    // breakpoint on its last (only) block — see withCacheBreakpoint in widgetToolLoop.ts.
+    const promptText = args.messages[0]!.content[0]!.text
+    expect(promptText).toContain('oanda (OANDA) — CONNECTED')
+    expect(promptText).toContain('a candlestick chart for ETH')
+    expect(args.messages[0]!.content[0]!.cache_control).toEqual({ type: 'ephemeral' })
 
     // The deltas emitted by the stream reached the consumer in order (once the
     // interleaved activity records — e.g. the phase:writing marker — are stripped).
@@ -248,13 +286,14 @@ describe('POST /api/widgets/generate', () => {
 
     const args = streamState.streamArgs as {
       tools?: { name: string }[]
-      messages: { content: string }[]
+      messages: { content: { type: string; text: string }[] }[]
     }
     // The retrieval tool is offered...
     expect(args.tools?.map((t) => t.name)).toContain('get_venue_doc')
     // ...and the available paths are listed in the prompt for the model to pick.
-    expect(args.messages[0]!.content).toContain('Available reference docs')
-    expect(args.messages[0]!.content).toContain('oanda/v20/endpoints/Order.md')
+    const promptText = args.messages[0]!.content[0]!.text
+    expect(promptText).toContain('Available reference docs')
+    expect(promptText).toContain('oanda/v20/endpoints/Order.md')
     // No tool was actually called (mock returns no tool_use), so the code streams
     // straight through with no turn-reset marker.
     expect(codeChannel(streamed)).toBe('export async function render(){}')
@@ -335,11 +374,15 @@ describe('POST /api/widgets/generate', () => {
     expect(codeChannel(streamed)).toContain('Built your OANDA chart.')
   })
 
-  it('does NOT offer tools when no docIndex is sent', async () => {
+  it('offers ONLY the probe tool when no docIndex is sent (no doc retrieval to expose)', async () => {
     bodyToReturn = { prompt: 'a plain chart' }
     streamState.deltas = ['code']
     await drain(await handler(fakeEvent()))
-    expect((streamState.streamArgs as { tools?: unknown }).tools).toBeUndefined()
+    // Endpoint verification must reach even a doc-less generation — an unverified
+    // ctx.data.http() URL is the top cause of dead widgets — but with no docs
+    // advertised there is nothing for get_venue_doc to read, so it stays out.
+    const tools = (streamState.streamArgs as { tools?: { name: string }[] }).tools
+    expect(tools?.map((t) => t.name)).toEqual(['probe_url'])
   })
 
   it('falls back to ANTHROPIC_API_KEY env when runtimeConfig has none', async () => {
@@ -350,14 +393,253 @@ describe('POST /api/widgets/generate', () => {
     expect(streamState.ctorArgs).toMatchObject({ apiKey: 'sk-env-key' })
   })
 
-  it('surfaces an Anthropic failure as a stream error', async () => {
+  it('surfaces an Anthropic failure as a terminal error record, not a truncated stream', async () => {
+    // The route answered 200 the moment it opened this stream, so its status is spent.
+    // Erroring the stream here reported NOTHING to the browser — it just stopped the
+    // body, and a body that stops with zero bytes is indistinguishable from a
+    // successful empty generation. That is exactly how an overloaded upstream became a
+    // blank assistant bubble with no error and no Retry. The failure has to be ON the
+    // wire, and the stream then has to close normally so the frame is delivered.
     streamFn.mockImplementationOnce(() => ({
       on() {
         return this
       },
       finalMessage: () => Promise.reject(new Error('upstream boom'))
     }))
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const result = await handler(fakeEvent())
-    await expect(drain(result)).rejects.toThrow('upstream boom')
+    const raw = await drain(result)
+    spy.mockRestore()
+
+    expect(records(raw)).toContainEqual({ t: 'error', status: 500, message: 'upstream boom' })
+    // …and never the clean-finish marker, which is what tells the client it can trust
+    // an empty body.
+    expect(records(raw)).not.toContainEqual({ t: 'done' })
+  })
+
+  it('marks a successful stream done, so an empty one is provably a broken one', async () => {
+    streamState.deltas = ['export async function render() {}']
+    const raw = await drain(await handler(fakeEvent()))
+    expect(records(raw).at(-1)).toEqual({ t: 'done' })
+  })
+
+  it('flushes a phase ping before the credit gate resolves, so headers are not blocked on the ledger', async () => {
+    // The bug this locks: credit-gate + createBuildJob ran before the stream was
+    // returned, so a slow reserve left the browser waiting on headers until
+    // AI_STREAM_OPEN_MS fired with "the reply never arrived" and no job to rescue.
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    let releaseGate!: () => void
+    const gateHeld = new Promise<void>((r) => { releaseGate = r })
+    vi.mocked(openCreditGate).mockImplementationOnce(async (_event, opts: { maxTokens: number }) => {
+      await gateHeld
+      return {
+        userId: 'test-user',
+        holdId: 'test-hold',
+        granted: 999_999,
+        cappedMaxTokens: opts.maxTokens,
+        finish: vi.fn(async () => {})
+      }
+    })
+
+    streamState.deltas = ['export async function render() {}']
+    const stream = await handler(fakeEvent())
+    const reader = stream.getReader()
+    // First chunk must arrive while the gate is still held — that's the open ping.
+    const first = await reader.read()
+    expect(first.done).toBe(false)
+    const firstText = new TextDecoder().decode(first.value as Uint8Array)
+    expect(records(firstText)).toContainEqual({ t: 'phase', phase: 'thinking' })
+    // Gate has not resolved yet — the model must not have been called.
+    expect(streamFn).not.toHaveBeenCalled()
+
+    releaseGate()
+    // Drain the rest so the handler settles cleanly.
+    for (;;) {
+      const { done } = await reader.read()
+      if (done) break
+    }
+    expect(streamFn).toHaveBeenCalled()
+  })
+
+  it('surfaces an in-stream credit-gate 402 as an error frame (status is already spent)', async () => {
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    vi.mocked(openCreditGate).mockRejectedValueOnce(
+      createError({
+        statusCode: 402,
+        statusMessage: 'insufficient_credits',
+        data: { error: 'insufficient_credits', balance: 12 }
+      })
+    )
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const raw = await drain(await handler(fakeEvent()))
+    spy.mockRestore()
+
+    expect(records(raw)).toContainEqual({
+      t: 'error',
+      status: 402,
+      code: 'insufficient_credits',
+      balance: 12
+    })
+    expect(records(raw)).not.toContainEqual({ t: 'done' })
+    // Never reached the model.
+    expect(streamFn).not.toHaveBeenCalled()
+  })
+
+  it('rejects with 401 before opening the stream when there is no session', async () => {
+    const { serverSupabaseUser } = await import('#supabase/server')
+    vi.mocked(serverSupabaseUser).mockResolvedValueOnce(null)
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 401 })
+    expect(streamFn).not.toHaveBeenCalled()
+  })
+})
+
+// A durable-build chat body: `messages` + `widgetId` is what makes the route open a
+// widget_build_jobs row at all — one-shot generation (no widgetId) never reaches any
+// of the branches below.
+const chatBodyWithWidget = () => ({
+  messages: [{ role: 'user', content: 'a BTC chart' }],
+  widgetId: 'w1',
+  userText: 'a BTC chart',
+  turnId: 'turn-1',
+  label: 'a BTC chart'
+})
+
+/** A fake H3Event whose waitUntil captures the detached promise(s) `cancel()` hands
+ *  it, so tests can await them instead of racing real background work. */
+function fakeEventCapturingWaitUntil() {
+  const tasks: Promise<unknown>[] = []
+  return { event: { waitUntil: (p: Promise<unknown>) => { tasks.push(p) } } as unknown, tasks }
+}
+
+/** Hold the Anthropic call open until the test decides to resolve it — lets a test
+ *  fire cancel() while the generation is still genuinely in flight. */
+function hangFinalMessage(): (result: unknown) => void {
+  let resolve!: (result: unknown) => void
+  streamState.finalMessage = vi.fn(() => new Promise((r) => { resolve = r }))
+  return (result: unknown) => resolve(result)
+}
+
+/**
+ * Credit gate + createBuildJob now run inside start() after the stream is returned.
+ * Pull the first chunk (the phase ping) so those awaits have resolved before a test
+ * fires cancel() — otherwise cancel races the insert and sees no jobId.
+ */
+async function awaitStreamOpen(stream: ReadableStream): Promise<void> {
+  const reader = stream.getReader()
+  await reader.read()
+  reader.releaseLock()
+}
+
+describe('POST /api/widgets/generate — disconnect handling (durable chat builds)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('an early disconnect still aborts and hands the job to the sweep (unchanged)', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    hangFinalMessage() // never resolved — irrelevant to this branch, which doesn't await it
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+
+    const result = await handler(event)
+    await awaitStreamOpen(result)
+    // Elapsed time since request start is near-zero here — nowhere near
+    // DETACH_MAX_REMAINING_MS of CODEGEN_TIMEOUT_MS's budget, so this is the ordinary
+    // "disconnected early" case.
+    await result.cancel('client went away')
+    await Promise.all(tasks)
+
+    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
+  })
+
+  it('a late disconnect within the detach window finishes and persists instead of throwing the work away', async () => {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    const resolveFinal = hangFinalMessage()
+    // The loop's returned text comes from accumulated onDelta calls (registered
+    // synchronously when messages.stream() is called), not from finalMessage()'s
+    // content — so this must be set before handler() drives that call.
+    streamState.deltas = ['Built it.']
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+
+    const result = await handler(event)
+    await awaitStreamOpen(result)
+    // Advance well past CODEGEN_TIMEOUT_MS - DETACH_MAX_REMAINING_MS, so the
+    // disconnect lands inside the detach-eligible window.
+    vi.advanceTimersByTime(110_000)
+    await result.cancel('client went away')
+    // The generation was still genuinely in flight when the disconnect happened —
+    // it was NOT aborted, and resolves normally afterward.
+    resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'Built it.' }] })
+    await Promise.all(tasks)
+
+    expect(jobFns.finishGenerationResult).toHaveBeenCalledTimes(1)
+    expect(jobFns.finishGenerationResult).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ id: 'job-1', widget_id: 'w1', turn_id: 'turn-1' }),
+      expect.objectContaining({ text: 'Built it.', turnId: 'turn-1', userText: 'a BTC chart' })
+    )
+    expect(jobFns.requeueJob).not.toHaveBeenCalled()
+    expect(jobFns.markJobError).not.toHaveBeenCalled()
+  })
+
+  it('an explicit Stop is honored even inside the detach window — nothing is persisted', async () => {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    jobFns.jobWasCancelled.mockResolvedValue(true) // the client already called /api/widgets/cancel
+    const resolveFinal = hangFinalMessage()
+    streamState.deltas = ['ignored']
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+
+    const result = await handler(event)
+    await awaitStreamOpen(result)
+    vi.advanceTimersByTime(110_000)
+    await result.cancel('client went away')
+    resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
+    await Promise.all(tasks)
+
+    expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
+    // A deliberate Stop is retracted, not rescued — it must not go back to the sweep.
+    expect(jobFns.requeueJob).not.toHaveBeenCalled()
+  })
+
+  it('falls back to requeuing for the sweep when the detached finish itself fails', async () => {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    jobFns.finishGenerationResult.mockRejectedValueOnce(new Error('persist failed'))
+    const resolveFinal = hangFinalMessage()
+    streamState.deltas = ['Built it.']
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handler(event)
+    await awaitStreamOpen(result)
+    vi.advanceTimersByTime(110_000)
+    await result.cancel('client went away')
+    resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'Built it.' }] })
+    await Promise.all(tasks)
+    spy.mockRestore()
+
+    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+  })
+
+  it('the NEXOW_DETACH_WIDGET_BUILD=0 escape hatch falls back to the old abort+requeue behavior', async () => {
+    process.env.NEXOW_DETACH_WIDGET_BUILD = '0'
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    const resolveFinal = hangFinalMessage()
+    streamState.deltas = ['ignored']
+    const { event, tasks } = fakeEventCapturingWaitUntil()
+
+    const result = await handler(event)
+    await awaitStreamOpen(result)
+    vi.advanceTimersByTime(110_000) // inside the window — the flag alone must suppress detaching
+    await result.cancel('client went away')
+    resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
+    await Promise.all(tasks)
+
+    expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
+    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 })

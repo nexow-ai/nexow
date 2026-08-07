@@ -65,6 +65,25 @@ let _reconciled = false
  *  rather than by rev (see migration 0062 for why rev cannot do it). */
 const _origin = `${Math.random().toString(36).slice(2, 10)}:${Date.now().toString(36)}`
 
+/**
+ * Key-order-insensitive serialization, for every "did the content change?"
+ * comparison in this module. Postgres jsonb does not preserve key order, so a
+ * blob adopted from the row NEVER matches the same tree serialized client-side
+ * with plain JSON.stringify — every adopting tab then believed it held a local
+ * change and pushed a spurious rev. Worse than churn: a tab that adopted before
+ * a peer's deletion re-pushed its (semantically identical, textually different)
+ * pre-deletion tree on its next flush, beating the deletion's CAS — the
+ * deleted-widgets-resurrect loop. Pushes still send the blob as-is; only the
+ * equality guard canonicalizes.
+ */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v as Record<string, unknown>).sort().map((k) => [k, (v as Record<string, unknown>)[k]]))
+      : v
+  )
+}
+
 /** Refresh the warm-boot cache from a cloud-adopted blob without echoing the
  *  write into the settings mirror machinery. */
 function cacheLocally(blob: WorkspacesBlob): void {
@@ -91,7 +110,7 @@ function adoptRemote(row: { layout?: unknown; rev?: number | null }): void {
   // Tracking it lets this device overwrite the corrupt row and heal the account.
   _rev = Number(row.rev ?? _rev)
   if (!usableLayout(layout)) return
-  _lastPushedJson = JSON.stringify(layout)
+  _lastPushedJson = canonical(layout)
   cacheLocally(layout)
   _adopt?.(layout)
 }
@@ -238,7 +257,7 @@ export function queueLayoutPush(blob: WorkspacesBlob): void {
   // and publishing it would spread that damage to every device. The canvas keeps
   // whatever it has; the RPC enforces the same rule server-side for older clients.
   if (!usableLayout(blob)) return
-  if (JSON.stringify(blob) === _lastPushedJson) return
+  if (canonical(blob) === _lastPushedJson) return
   _pending = blob
   if (_pushTimer) clearTimeout(_pushTimer)
   _pushTimer = setTimeout(() => {
@@ -291,7 +310,7 @@ export async function flushLayoutPush(): Promise<LayoutPushOutcome> {
 
   if (result.won) {
     _rev = Number(result.rev ?? _rev + 1)
-    _lastPushedJson = JSON.stringify(blob)
+    _lastPushedJson = canonical(blob)
     // Keep the warm-boot cache in step with the row this tab just authored. The
     // canvas persist path already wrote it, but pushes that DIDN'T come through it
     // (privacy-mode deactivation publishing the carried-out layout after a reconcile
@@ -307,9 +326,9 @@ export async function flushLayoutPush(): Promise<LayoutPushOutcome> {
   // realtime echo arrives, re-pushes it under a stale expected rev, and loses to the
   // original write. Nothing diverged; adopt the rev quietly instead of the warn +
   // retry churn (which used to bump revs and re-fan the storage event).
-  if (JSON.stringify(result.layout) === JSON.stringify(blob)) {
+  if (canonical(result.layout) === canonical(blob)) {
     _rev = Number(result.rev ?? _rev)
-    _lastPushedJson = JSON.stringify(blob)
+    _lastPushedJson = canonical(blob)
     if (_pending === blob) _pending = null
     return 'pushed'
   }
@@ -323,6 +342,26 @@ export async function flushLayoutPush(): Promise<LayoutPushOutcome> {
   return 'adopted'
 }
 
+/** One read of the account's authoritative layout row. Exposed so the boot can
+ *  START this fetch while hydrateFromCloud's paged pull is still on the wire
+ *  (workspace_layouts is independent of user_docs) and hand the in-flight
+ *  promise to startLayoutSync — which still ADOPTS/SEEDS only after hydration,
+ *  in its original order. Never rejects: failures come back as `error`, and
+ *  land on the same read-only reconcile-retry path a direct fetch failure does.
+ *  Slight staleness from the early read self-heals — the realtime join's gap
+ *  recovery re-reads the row, and higher-rev events win over the adopted copy. */
+export async function fetchLayoutRowOnce(
+  uid: string
+): Promise<{ data: { layout?: unknown; rev?: number | null } | null; error: { message: string } | null }> {
+  const client = syncClient()
+  if (!client) return { data: null, error: { message: 'sync client unavailable' } }
+  try {
+    return await client.from(TABLE).select('layout, rev').eq('user_id', uid).maybeSingle()
+  } catch (e) {
+    return { data: null, error: { message: e instanceof Error ? e.message : String(e) } }
+  }
+}
+
 /**
  * Start the layout sync for a signed-in cloud user: reconcile once (remote
  * wins; an absent row is seeded from the device cache) and go live on
@@ -334,7 +373,10 @@ export async function startLayoutSync(
   adopt: (blob: WorkspacesBlob) => void,
   /** Fresh-canvas factory, used instead of the device cache when the cache
    *  belongs to another account (see WORKSPACES_OWNER_KEY). */
-  makeDefault?: () => WorkspacesBlob
+  makeDefault?: () => WorkspacesBlob,
+  /** An already-in-flight fetchLayoutRowOnce(uid) started by the boot to
+   *  overlap this round-trip with cloud hydration. Absent → fetch here. */
+  prefetched?: ReturnType<typeof fetchLayoutRowOnce>
 ): Promise<void> {
   stopLayoutSync()
   if (!uid) return
@@ -345,11 +387,7 @@ export async function startLayoutSync(
   const client = syncClient()
   if (!client) return
 
-  const { data, error } = await client
-    .from(TABLE)
-    .select('layout, rev')
-    .eq('user_id', uid)
-    .maybeSingle()
+  const { data, error } = await (prefetched ?? fetchLayoutRowOnce(uid))
   if (!error && data) {
     _reconciled = true
     adoptRemote(data)
@@ -479,6 +517,15 @@ function ensureLayoutChannelAlive(uid: string): void {
   _channel = null
   if (old && client) void client.removeChannel(old)
   subscribeLayoutChannel(uid)
+}
+
+/** Whether the direct workspace_layouts sync is live (signed-in cloud mode).
+ *  Cross-tab layout adoption keys off this: while the sync runs, sibling tabs
+ *  converge through the rev-guarded realtime channel, and the raw localStorage
+ *  `storage` event — which carries no recency information — must not be an
+ *  adoption source (see the listener in useDashboards). */
+export function isLayoutSyncActive(): boolean {
+  return !!_uid
 }
 
 /** Stop syncing (sign-out, account switch, move to privacy mode). Pending

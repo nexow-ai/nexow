@@ -36,14 +36,18 @@ import {
 } from '~/utils/security/appLock'
 import { resetVaultSecretsCache } from '~/sync/vaultCache'
 import { hubLock, hubUnlock } from '~/connections/dataHub'
+import { abortAllRuns } from '~/copilot/copilotSessions'
+import { abortAllAgentRuns } from '~/agents/runControllers'
 
 /**
- * Blank the places decrypted secrets outlive their cache: useApiKey holds the BYOK
- * key in a module ref, useConnections holds credential maps in its store, and the
- * data hub holds open venue streams. Emptying the vault caches touches none of them
- * — all three were filled while unlocked and none re-read until something asks.
- * Locking without this leaves the keys one `useApiKey().apiKey` away, and venue
- * sockets streaming, in a tab that is supposedly sealed.
+ * Blank the places decrypted secrets outlive their cache, and stop everything still
+ * acting on the user's behalf: useApiKey holds the BYOK key in a module ref,
+ * useConnections holds credential maps in its store, the data hub holds open venue
+ * streams, and the two agentic loops (Copilot turns, agent Test runs) keep streaming
+ * to the model provider and calling tools. Emptying the vault caches touches none of
+ * them — all were filled or started while unlocked and none re-check until asked.
+ * Locking without this leaves the keys one `useApiKey().apiKey` away, venue sockets
+ * streaming, and tool calls landing, in a tab that is supposedly sealed.
  *
  * Synchronous on purpose. An earlier version awaited `useConnections()
  * .reloadFromStorage()` and cleared nothing in either mode: privacy-mode listings
@@ -52,11 +56,16 @@ import { hubLock, hubUnlock } from '~/connections/dataHub'
  * back over by design. stripCredentialsForLock() rewrites the store directly.
  */
 function dropPlaintextConsumers(): void {
-  // hubLock first: it's the only one that stops network traffic, and the only one
-  // with no Nuxt dependency. The composables below can throw when this runs outside
-  // a Nuxt context (the BroadcastChannel handler), and a lock that failed to close
-  // its venue sockets is the worst of the three failures to inherit.
+  // These three first: they're what stops NETWORK traffic and outbound actions, and
+  // the only ones with no Nuxt dependency. The composables below can throw when this
+  // runs outside a Nuxt context (the BroadcastChannel handler), and a lock that left
+  // its venue sockets or a tool loop running is the worst failure to inherit.
   hubLock()
+  // Abort, not pause — see abortAllRuns/abortAllAgentRuns. Both keep the partial
+  // turn, so this costs a truncation, not the user's work, and neither resumes on
+  // unlock. Nothing to mirror in rehydrateAfterUnlock.
+  abortAllRuns()
+  abortAllAgentRuns()
   try {
     useApiKey().reloadFromStorage()
     useConnections().stripCredentialsForLock()
@@ -79,6 +88,10 @@ async function rehydrateAfterUnlock(): Promise<void> {
   try {
     useApiKey().reloadFromStorage()
     await useConnections().reloadFromStorage()
+    // TOKEN_REFRESHED / registerActive while locked could not re-seal (writers
+    // fail fast). Catch the banked switcher copy up to the live session before
+    // any account switch can replay a consumed refresh token.
+    await useAccounts().syncActiveSession()
     // Only after the store holds real credentials again: a stream reopened earlier
     // would race the reload and could re-resolve against a credential-less listing.
     hubUnlock()

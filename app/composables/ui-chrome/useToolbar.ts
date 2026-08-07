@@ -38,12 +38,20 @@ export const TOOLBAR_ACTIONS: ToolbarActionDef[] = [
 const STORAGE_KEY = 'nexow-toolbar-hidden'
 let _initialized = false
 
+// Actions that start hidden on a fresh install (everything else defaults to
+// visible). The stored map below records a *flip from default*, not raw
+// hidden state, so toggling one of these back on works the same way as any
+// other action.
+const DEFAULT_HIDDEN = new Set<string>(['cloud-sync'])
+
 export function useToolbar() {
   // Whole tray under the header — toggled from the header context menu.
   const trayVisible = usePersistedBooleanState(TRAY_VISIBLE_KEY, true)
 
-  // Map of hidden action ids → true. Default empty = every action visible, so a
-  // fresh install shows the full toolbar.
+  // Map of action ids → true where the user has flipped that action away from
+  // its default visibility. Default empty = every action uses its built-in
+  // default (visible, except DEFAULT_HIDDEN), so a fresh install shows the
+  // standard toolbar.
   const hidden = useState<Record<string, boolean>>(STORAGE_KEY, () => ({}))
 
   if (import.meta.client && !_initialized) {
@@ -61,11 +69,13 @@ export function useToolbar() {
   }
 
   function isVisible(id: string): boolean {
-    return !hidden.value[id]
+    const defaultVisible = !DEFAULT_HIDDEN.has(id)
+    return hidden.value[id] ? !defaultVisible : defaultVisible
   }
 
-  // Toggle a single action's visibility. We replace the object (rather than
-  // mutate a key) so the watch fires and any deleted keys don't linger.
+  // Toggle a single action's visibility away from (or back to) its default.
+  // We replace the object (rather than mutate a key) so the watch fires and
+  // any deleted keys don't linger.
   function toggle(id: string) {
     const next = { ...hidden.value }
     if (next[id]) delete next[id]

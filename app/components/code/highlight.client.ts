@@ -1,19 +1,16 @@
 // Runtime syntax highlighting for the widget editor. Shiki turns source into
 // theme-coloured `<span>`s matching Nuxt UI ProsePre (material-theme-lighter /
 // material-theme-palenight). Client-only — see highlight.client.ts header.
+//
+// Every shiki package is dynamically imported inside getHighlighter(), the same
+// lazy-only-on-first-use pattern app/connections/providers/ccxt.ts uses: this
+// module is reachable from the permanently-mounted Copilot panel (via
+// MarkdownBody → renderMarkdown.client) and from CodeBlock (used across
+// widgets/links/copilot), so a static import here would load ~8 language
+// grammars + 2 themes for every session regardless of whether anything is ever
+// highlighted.
 
-import { createHighlighterCore, type HighlighterCore } from 'shiki/core'
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
-import langBash from '@shikijs/langs/bash'
-import langCss from '@shikijs/langs/css'
-import langHtml from '@shikijs/langs/html'
-import langJavaScript from '@shikijs/langs/javascript'
-import langJson from '@shikijs/langs/json'
-import langMarkdown from '@shikijs/langs/markdown'
-import langTypeScript from '@shikijs/langs/typescript'
-import langVue from '@shikijs/langs/vue'
-import themeDark from '@shikijs/themes/material-theme-palenight'
-import themeLight from '@shikijs/themes/material-theme-lighter'
+import type { HighlighterCore } from 'shiki/core'
 
 const THEMES = { light: 'material-theme-lighter', dark: 'material-theme-palenight' } as const
 
@@ -37,23 +34,52 @@ const LOADED_LANGS = new Set([
 
 let highlighterPromise: Promise<HighlighterCore> | null = null
 
+async function loadHighlighter(): Promise<HighlighterCore> {
+  const [
+    { createHighlighterCore },
+    { createJavaScriptRegexEngine },
+    { default: langJavaScript },
+    { default: langTypeScript },
+    { default: langVue },
+    { default: langJson },
+    { default: langHtml },
+    { default: langCss },
+    { default: langBash },
+    { default: langMarkdown },
+    { default: themeLight },
+    { default: themeDark }
+  ] = await Promise.all([
+    import('shiki/core'),
+    import('shiki/engine/javascript'),
+    import('@shikijs/langs/javascript'),
+    import('@shikijs/langs/typescript'),
+    import('@shikijs/langs/vue'),
+    import('@shikijs/langs/json'),
+    import('@shikijs/langs/html'),
+    import('@shikijs/langs/css'),
+    import('@shikijs/langs/bash'),
+    import('@shikijs/langs/markdown'),
+    import('@shikijs/themes/material-theme-lighter'),
+    import('@shikijs/themes/material-theme-palenight')
+  ])
+  return createHighlighterCore({
+    themes: [themeLight, themeDark],
+    langs: [
+      langJavaScript,
+      langTypeScript,
+      langVue,
+      langJson,
+      langHtml,
+      langCss,
+      langBash,
+      langMarkdown
+    ],
+    engine: createJavaScriptRegexEngine()
+  })
+}
+
 function getHighlighter(): Promise<HighlighterCore> {
-  if (!highlighterPromise) {
-    highlighterPromise = createHighlighterCore({
-      themes: [themeLight, themeDark],
-      langs: [
-        langJavaScript,
-        langTypeScript,
-        langVue,
-        langJson,
-        langHtml,
-        langCss,
-        langBash,
-        langMarkdown
-      ],
-      engine: createJavaScriptRegexEngine()
-    })
-  }
+  if (!highlighterPromise) highlighterPromise = loadHighlighter()
   return highlighterPromise
 }
 

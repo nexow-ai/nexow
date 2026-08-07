@@ -1,0 +1,151 @@
+// One message bubble, shared by the 1:1 and the group thread. It promises three
+// things: emoji art is painted bare (no slab), links inside a body become real
+// anchors while the surrounding text keeps its shape, and the corner shaping is
+// driven by the caller's run flags so a burst of messages reads as one column.
+// The author label is group-only, and image previews have to tell the thread
+// when they land (the list grows after layout has settled).
+
+import { describe, it, expect } from 'vitest'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import MessagesBubble from '~/components/account/MessagesBubble.vue'
+import type { BubbleContent } from '~/utils/community/chatRows'
+
+function content(over: Partial<BubbleContent> = {}): BubbleContent {
+  return { jumbo: null, segments: [], images: [], ...over }
+}
+
+function text(value: string): BubbleContent {
+  return content({ segments: [{ type: 'text', value }] })
+}
+
+describe('AccountMessagesBubble', () => {
+  it('paints emoji art bare — no bubble slab around it', async () => {
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: { content: content({ jumbo: '🚀🌕' }), mine: false, tail: true, mid: false }
+    })
+    const sticker = wrapper.find('.dm-sticker')
+    expect(sticker.exists()).toBe(true)
+    expect(sticker.text()).toBe('🚀🌕')
+    expect(wrapper.find('.dm-bubble').exists()).toBe(false)
+  })
+
+  it('linkifies link segments and leaves the surrounding text intact', async () => {
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: {
+        content: content({
+          segments: [
+            { type: 'text', value: 'see ' },
+            { type: 'link', value: 'https://nexow.ai/docs' },
+            { type: 'text', value: ' now' }
+          ]
+        }),
+        mine: false,
+        tail: true,
+        mid: false
+      }
+    })
+    const link = wrapper.find('a')
+    expect(link.attributes('href')).toBe('https://nexow.ai/docs')
+    expect(link.attributes('target')).toBe('_blank')
+    // An untrusted body must never hand the opener window over.
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(wrapper.text()).toContain('see')
+    expect(wrapper.text()).toContain('now')
+  })
+
+  it('renders a plain body with no anchors at all', async () => {
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: { content: text('just words'), mine: false, tail: true, mid: false }
+    })
+    expect(wrapper.text()).toContain('just words')
+    expect(wrapper.findAll('a')).toHaveLength(0)
+  })
+
+  it('shapes the corners from the run flags, not from who sent it', async () => {
+    // Last line of the viewer's own run.
+    const tail = await mountSuspended(MessagesBubble, {
+      props: { content: text('a'), mine: true, tail: true, mid: false }
+    })
+    const tailClasses = tail.find('.dm-bubble').classes()
+    expect(tailClasses).toContain('dm-bubble-me')
+    expect(tailClasses).toContain('dm-bubble-tail')
+    expect(tailClasses).not.toContain('dm-bubble-mid')
+
+    // A line continuing someone else's run: neither first nor last.
+    const mid = await mountSuspended(MessagesBubble, {
+      props: { content: text('b'), mine: false, tail: false, mid: true }
+    })
+    const midClasses = mid.find('.dm-bubble').classes()
+    expect(midClasses).toContain('dm-bubble-them')
+    expect(midClasses).toContain('dm-bubble-mid')
+    expect(midClasses).not.toContain('dm-bubble-tail')
+  })
+
+  it('only animates the lines that landed while the thread was open', async () => {
+    const still = await mountSuspended(MessagesBubble, {
+      props: { content: text('history'), mine: false, tail: true, mid: false }
+    })
+    expect(still.find('.dm-bubble').classes()).not.toContain('dm-bubble-in')
+
+    const fresh = await mountSuspended(MessagesBubble, {
+      props: { content: text('new'), mine: false, tail: true, mid: false, animate: true }
+    })
+    expect(fresh.find('.dm-bubble').classes()).toContain('dm-bubble-in')
+
+    // Sticker art animates too, on its own element.
+    const sticker = await mountSuspended(MessagesBubble, {
+      props: { content: content({ jumbo: '🎉' }), mine: false, tail: true, mid: false, animate: true }
+    })
+    expect(sticker.find('.dm-sticker').classes()).toContain('dm-bubble-in')
+  })
+
+  it('labels the author only when the caller asks for it', async () => {
+    const unlabelled = await mountSuspended(MessagesBubble, {
+      props: { content: text('hi'), mine: false, tail: true, mid: false }
+    })
+    expect(unlabelled.text()).toBe('hi')
+
+    const labelled = await mountSuspended(MessagesBubble, {
+      props: { content: text('hi'), mine: false, tail: false, mid: false, authorName: 'Ada' }
+    })
+    expect(labelled.text()).toContain('Ada')
+    expect(labelled.text()).toContain('hi')
+  })
+
+  it('previews images, links each to itself and reports when one lands', async () => {
+    const wrapper = await mountSuspended(MessagesBubble, {
+      props: {
+        content: content({ images: ['https://cdn.test/a.png', 'https://cdn.test/b.jpg'] }),
+        mine: false,
+        tail: true,
+        mid: false
+      }
+    })
+    const imgs = wrapper.findAll('img')
+    expect(imgs.map((i) => i.attributes('src'))).toEqual(['https://cdn.test/a.png', 'https://cdn.test/b.jpg'])
+    expect(wrapper.findAll('a').map((a) => a.attributes('href'))).toEqual([
+      'https://cdn.test/a.png',
+      'https://cdn.test/b.jpg'
+    ])
+    // Images load lazily and out of band — the thread re-runs follow() on this.
+    await imgs[0]!.trigger('load')
+    expect(wrapper.emitted('media-load')).toHaveLength(1)
+  })
+
+  it('spaces an image from the text above it, but not when it is the whole message', async () => {
+    const alone = await mountSuspended(MessagesBubble, {
+      props: { content: content({ images: ['https://cdn.test/a.png'] }), mine: true, tail: true, mid: false }
+    })
+    expect(alone.find('a').classes()).not.toContain('mt-1.5')
+
+    const withText = await mountSuspended(MessagesBubble, {
+      props: {
+        content: content({ segments: [{ type: 'text', value: 'look' }], images: ['https://cdn.test/a.png'] }),
+        mine: true,
+        tail: true,
+        mid: false
+      }
+    })
+    expect(withText.find('a').classes()).toContain('mt-1.5')
+  })
+})

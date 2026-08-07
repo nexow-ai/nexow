@@ -1,0 +1,358 @@
+<script setup lang="ts">
+// Public profile page. The profile itself — hero, tabs (Posts / Widgets /
+// Activity / Dashboards / Boards / Replies / Likes) and every action on it —
+// is AccountProfileSurface, the same component the Community panel renders for
+// your own profile and for a peeked one. What stays here is what only a PAGE
+// has: the SSR snapshot, the page chrome, the profile theme, SEO, the deep-link
+// (?tab= / ?board=) mirror, and the live room (floating reactions, cursors,
+// presence) overlaying it all.
+import { notify } from '~/utils/notify'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
+import { publicProfileBoardsUrl, publicProfileUrl } from '~/utils/profile/publicUrl'
+import { asProfileTab, type ProfileTab } from '~/utils/profile/tabs'
+import type { PublicProfileSnapshot } from '~/types/profileFeed'
+
+const route = useRoute()
+const { t } = useI18n({ useScope: 'global' })
+const auth = useAuth()
+const { openAuth } = useAuthModal()
+const username = computed(() => String(route.params.username ?? '').replace(/^@/, '').toLowerCase())
+const profileSnapshot = import.meta.server
+  ? await useAsyncData(
+      () => `public-profile:${username.value}`,
+      () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
+      { watch: [username] }
+    )
+  : useAsyncData(
+      () => `public-profile:${username.value}`,
+      () => $fetch<PublicProfileSnapshot>(`/api/public-profile/${username.value}`),
+      { lazy: true, watch: [username] }
+    )
+const { data, pending } = profileSnapshot
+
+const ssrProfile = computed(() => data.value?.profile ?? null)
+const profileLoading = computed(() => pending.value && !data.value)
+
+// Live profile row: seeds from SSR, then patches on `profiles` UPDATE so metadata
+// + theme changes stream in without a reload.
+const { profile: liveProfile } = useProfileRealtime(ssrProfile)
+const profile = computed(() => liveProfile.value ?? ssrProfile.value)
+
+useProfilePageTheme(() => profile.value
+  ? { profile_theme: profile.value.profile_theme, profile_theme_preset: profile.value.profile_theme_preset }
+  : null)
+
+// --- tabs ------------------------------------------------------------------
+const tab = ref<ProfileTab>('posts')
+const activeBoardId = ref<string | null>(null)
+
+const publicBoards = computed(() => data.value?.boards ?? [])
+const featuredBoardId = computed(() =>
+  publicBoards.value.find((entry) => entry.board.is_featured)?.board.id ?? null
+)
+
+function boardIdFromQuery(query: Record<string, unknown>): string | null {
+  const raw = query.board ?? query.boardId
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return typeof value === 'string' && value.length ? value : null
+}
+
+const router = useRouter()
+let queryBootstrapped = false
+let applyingQuery = false
+let syncingQuery = false
+
+function syncProfileQuery() {
+  if (!import.meta.client || syncingQuery) return
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key === 'tab' || key === 'board' || key === 'boardId') continue
+    if (typeof value === 'string') next[key] = value
+  }
+  // Default tab is posts — omit it from the URL. Boards always carry the board id
+  // when known so shared links stay accurate.
+  if (tab.value !== 'posts') next.tab = tab.value
+  if (tab.value === 'boards' && activeBoardId.value) next.board = activeBoardId.value
+
+  const prevTab = typeof route.query.tab === 'string' ? route.query.tab : undefined
+  const prevBoard = typeof route.query.board === 'string'
+    ? route.query.board
+    : typeof route.query.boardId === 'string' ? route.query.boardId : undefined
+  if (prevTab === next.tab && prevBoard === next.board) return
+
+  syncingQuery = true
+  void router.replace({ query: next }).finally(() => { syncingQuery = false })
+}
+
+// Apply ?tab= / ?board= once boards+profile are known. When ?tab is absent and a
+// featured board exists, open Boards so the featured board is discoverable from
+// a bare profile URL.
+function applyProfileQuery(opts?: { force?: boolean }) {
+  applyingQuery = true
+  try {
+    const boards = publicBoards.value
+    const queryTab = asProfileTab(route.query.tab)
+    const queryBoard = boardIdFromQuery(route.query as Record<string, unknown>)
+
+    if (queryTab === 'boards' && !boards.length) {
+      tab.value = 'posts'
+      activeBoardId.value = null
+    } else if (queryTab && (queryTab !== 'boards' || boards.length)) {
+      tab.value = queryTab
+    } else if (!queryBootstrapped && !queryTab && featuredBoardId.value && boards.length) {
+      tab.value = 'boards'
+    }
+
+    if (boards.length) {
+      const preferred = queryBoard ?? (opts?.force ? null : activeBoardId.value)
+      activeBoardId.value = preferred && boards.some((entry) => entry.board.id === preferred)
+        ? preferred
+        : featuredBoardId.value ?? boards[0]?.board.id ?? null
+    } else {
+      activeBoardId.value = null
+    }
+  } finally {
+    applyingQuery = false
+    // Wait for the snapshot to resolve so a featured board that arrives with
+    // the async payload still becomes the default tab (not the empty first tick).
+    if (data.value != null) queryBootstrapped = true
+  }
+  if (queryBootstrapped) syncProfileQuery()
+}
+
+watch(username, () => {
+  queryBootstrapped = false
+  tab.value = 'posts'
+  activeBoardId.value = null
+})
+
+watch(publicBoards, (boards) => {
+  if (tab.value === 'boards' && !boards.length) tab.value = 'posts'
+  applyProfileQuery()
+}, { immediate: true })
+
+watch(() => [route.query.tab, route.query.board, route.query.boardId] as const, () => {
+  if (syncingQuery) return
+  applyProfileQuery({ force: true })
+})
+
+watch([tab, activeBoardId], () => {
+  if (!queryBootstrapped || applyingQuery) return
+  syncProfileQuery()
+})
+
+// --- live room --------------------------------------------------------------
+const liveRoom = useProfileLiveRoom(() => profile.value?.id ?? null)
+const {
+  floatingEvents,
+  remoteCursors,
+  viewerCount,
+  sendReaction,
+  sendSticker,
+  broadcastCursor
+} = liveRoom
+
+// The shared overlay's render contract (~/utils/liveCursor) keys people by `id`;
+// the profile room's wire format has always called it `userId` and renaming that
+// would stop deployed clients from rendering each other. So the adaptation lives
+// here, at the boundary, rather than in either of the two things being joined.
+const liveCursors = computed(() => remoteCursors.value.map((c) => ({ ...c, id: c.userId })))
+
+function onPagePointerMove(event: PointerEvent) {
+  if (!profile.value?.id) return
+  const target = event.currentTarget as HTMLElement
+  const rect = target.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  broadcastCursor(
+    (event.clientX - rect.left) / rect.width,
+    (event.clientY - rect.top) / rect.height
+  )
+}
+
+function onLiveReaction(emoji: string) {
+  sendReaction(emoji, Math.random() * 0.8 + 0.1, Math.random() * 0.5 + 0.2)
+}
+
+function onLiveSticker(stickerId: string) {
+  sendSticker(stickerId, Math.random() * 0.8 + 0.1, Math.random() * 0.5 + 0.2)
+}
+
+// Right-click context menu: react / drop a sticker exactly where the visitor
+// clicked. Drop coords are normalized against the page rect.
+const menuOpen = ref(false)
+const menuX = ref(0)
+const menuY = ref(0)
+const dropX = ref(0.5)
+const dropY = ref(0.5)
+
+function onPageContextMenu(event: MouseEvent) {
+  if (!profile.value?.id) return
+  const target = event.currentTarget as HTMLElement
+  const rect = target.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  event.preventDefault()
+  dropX.value = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+  dropY.value = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
+  menuX.value = event.clientX
+  menuY.value = event.clientY
+  menuOpen.value = true
+}
+
+function onMenuReaction(emoji: string) {
+  sendReaction(emoji, dropX.value, dropY.value)
+}
+
+function onMenuSticker(stickerId: string) {
+  sendSticker(stickerId, dropX.value, dropY.value)
+}
+
+// --- share / SEO ------------------------------------------------------------
+const publicUrl = computed(() => {
+  const handle = profile.value?.username
+  if (!handle) return ''
+  if (tab.value === 'boards' && activeBoardId.value) {
+    return publicProfileBoardsUrl(handle, activeBoardId.value)
+  }
+  return publicProfileUrl(handle)
+})
+
+async function copyProfileLink() {
+  if (!publicUrl.value || !navigator?.clipboard) return
+  await navigator.clipboard.writeText(publicUrl.value)
+  notify({ level: 'success', title: t('account.profile.publicLinkCopied') })
+}
+
+// Message accompanying the link when sharing to WhatsApp/Telegram/… (context
+// menu + hero share; the hero builds its own identical copy).
+const shareText = computed(() => {
+  const p = profile.value
+  if (!p) return ''
+  const name = p.display_name || p.username || ''
+  return t('community.share.profileTitle', { name: p.username ? `${name} (@${p.username})` : name })
+})
+
+const title = computed(() => {
+  if (!profile.value) return username.value ? `@${username.value}` : 'Profile'
+  const name = profile.value.display_name || profile.value.username
+  return `${name} (@${profile.value.username})`
+})
+const headerTitle = computed(() => {
+  if (!profile.value) return username.value ? `@${username.value}` : 'Profile'
+  return profile.value.display_name || `@${profile.value.username}`
+})
+const description = computed(() =>
+  profile.value?.description || 'Follow this Nexow user public feed.'
+)
+
+useHead(() => ({
+  title: title.value,
+  meta: [
+    { name: 'description', content: description.value },
+    { property: 'og:title', content: title.value },
+    { property: 'og:description', content: description.value },
+    ...(publicUrl.value ? [{ property: 'og:url', content: publicUrl.value }] : []),
+    ...(profile.value?.avatar_url ? [{ property: 'og:image', content: profile.value.avatar_url }] : [])
+  ]
+}))
+</script>
+
+<template>
+  <main
+    id="public-profile-page"
+    class="relative flex h-dvh flex-col bg-default text-default"
+    @pointermove="onPagePointerMove"
+    @contextmenu="onPageContextMenu"
+  >
+    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <UButton
+          to="/"
+          icon="i-lucide-layout-dashboard"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          class="shrink-0 font-medium"
+          :aria-label="t('community.publicPage.dashboard')"
+        >
+          <span class="hidden sm:inline">{{ t('community.publicPage.dashboard') }}</span>
+        </UButton>
+        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
+        <div class="flex min-w-0 items-center gap-2">
+          <UiNexowMarkIcon size="sm" class="shrink-0 text-highlighted" />
+          <h1 class="truncate text-sm font-semibold text-highlighted">{{ headerTitle }}</h1>
+        </div>
+      </div>
+
+      <div class="hidden min-w-0 justify-center md:flex">
+        <div class="w-full max-w-2xl">
+          <CommunityPeopleQuickSearch />
+        </div>
+      </div>
+
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <UButton
+          to="/community"
+          :icon="COMMUNITY_ICON"
+          color="neutral"
+          variant="soft"
+          size="xs"
+        >
+          <span class="hidden sm:inline">{{ t('community.publicPage.title') }}</span>
+        </UButton>
+        <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
+        <UButton
+          v-else
+          icon="i-lucide-user-plus"
+          color="primary"
+          variant="solid"
+          size="xs"
+          @click="openAuth('email')"
+        >
+          {{ t('account.profile.signUp') }}
+        </UButton>
+      </div>
+    </header>
+
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <div class="mx-auto w-full max-w-2xl pb-24">
+        <AccountProfileSurface
+          :username="username"
+          :profile="profile"
+          :snapshot="data"
+          managed
+          :loading="profileLoading"
+          :tab="tab"
+          :board-id="activeBoardId"
+          @update:tab="tab = $event"
+          @update:board-id="activeBoardId = $event"
+        />
+      </div>
+    </div>
+
+    <AccountProfileLiveReactions :events="floatingEvents" />
+    <UiLiveCursors :cursors="liveCursors" />
+    <AccountProfileLiveBar
+      :viewer-count="viewerCount"
+      @reaction="onLiveReaction"
+      @sticker="onLiveSticker"
+    />
+    <AccountProfileContextMenu
+      :open="menuOpen"
+      :x="menuX"
+      :y="menuY"
+      :viewer-count="viewerCount"
+      :share-url="publicUrl"
+      :share-text="shareText"
+      @close="menuOpen = false"
+      @reaction="onMenuReaction"
+      @sticker="onMenuSticker"
+      @copy-link="copyProfileLink"
+    />
+
+    <!-- Save-to-board picker: PostCard requests via useBoardPicker; must be
+         mounted on this surface the same way Community / feed pages do. -->
+    <CommunityBoardPickerModal />
+
+    <AccountAuthModal />
+  </main>
+</template>

@@ -35,7 +35,7 @@ const tab = ref<EditorTab>('general')
 const tabItems = computed(() => [
   { value: 'general', label: t('themes.editor.tabs.general'), icon: 'i-lucide-sliders-horizontal' },
   { value: 'canvas', label: t('themes.editor.tabs.canvas'), icon: 'i-lucide-layout-dashboard' },
-  { value: 'widgets', label: t('themes.editor.tabs.widgets'), icon: 'i-lucide-layout-grid' },
+  { value: 'widgets', label: t('themes.editor.tabs.widgets'), icon: 'i-lucide-box' },
   { value: 'panels', label: t('themes.editor.tabs.panels'), icon: 'i-lucide-panel-right' },
   { value: 'loader', label: t('themes.editor.tabs.loader'), icon: 'i-lucide-loader-circle' },
   { value: 'modal', label: t('themes.editor.tabs.modal'), icon: 'i-lucide-app-window' },

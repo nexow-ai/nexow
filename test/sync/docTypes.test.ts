@@ -18,9 +18,8 @@ describe('isSettingsDocKey', () => {
       'nexow-panel-button-labels',
       'nexow-toolbar-hidden',
       'nexow-toolbar-tray-visible',
-      // Both: '-pos' is the live key (the ring's { edge, pos }), '-offset' the
-      // pre-ring one, kept only so its old docs drain.
-      'nexow-toolbar-pos',
+      // Legacy pre-ring key only — drains old cloud docs. Live position
+      // (nexow-toolbar-pos) is device-local; see the device-local case below.
       'nexow-toolbar-offset',
       'nexow-header-autohide',
       'nexow-resize-neighbors',
@@ -34,7 +33,8 @@ describe('isSettingsDocKey', () => {
       'nexow-copilot-tabs',
       'nexow-onboarding-seen',
       'nexow-onboarding-answers',
-      'nexow-tips-enabled'
+      'nexow-tips-enabled',
+      'nexow-url-sync'
     ]) {
       expect(isSettingsDocKey(k), k).toBe(true)
       expect(SETTINGS_DOC_KEYS.has(k), k).toBe(true)
@@ -50,6 +50,7 @@ describe('isSettingsDocKey', () => {
       'nexow-panels-switcher',
       'nexow-panels-overlay',
       'nexow-panels-resizable',
+      'nexow-panels-same-size',
       'nexow-workspace-rail-autohide',
       'nexow-dock-items',
       'nexow-dock-pos',
@@ -81,6 +82,8 @@ describe('isSettingsDocKey', () => {
       'nexow-workspace-rail-open',
       'nexow-panels-width',
       'nexow-window-view',
+      // toolbar tray edge — phone bottom vs desktop panel border
+      'nexow-toolbar-pos',
       // ephemeral chrome / bookkeeping
       'nexow-splash',
       'nexow-library-dragging',

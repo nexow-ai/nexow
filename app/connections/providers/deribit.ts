@@ -27,6 +27,7 @@ import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
+import { resolveInterval } from './lib/intervals'
 
 // ---------------------------------------------------------------------------
 // Pure mappers (browser-safe, no key material).
@@ -66,7 +67,8 @@ const RESOLUTION_MAP: Record<string, string> = {
 }
 
 export function deribitResolution(interval?: string): string {
-  return RESOLUTION_MAP[(interval || '1h').trim()] ?? '60'
+  // Unsupported intervals used to silently become 60 (1h) — see lib/intervals.
+  return resolveInterval(interval, RESOLUTION_MAP, '1h', 'Deribit')
 }
 
 /** Duration of a Deribit resolution in seconds (used to span the history window). */

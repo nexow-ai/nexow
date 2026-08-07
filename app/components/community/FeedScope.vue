@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The Discover feed's scope pill: everyone / contacts (mutual follows) /
+// The Discover feed's scope pill: everyone / friends (mutual follows) /
 // following. Signed-in only — callers hide it for anonymous viewers.
 import type { FeedScope } from '~/composables/community/useCommunityFeed'
 
@@ -10,7 +10,7 @@ const { t } = useI18n({ useScope: 'global' })
 
 const SCOPES = [
   { value: 'discover', icon: 'i-lucide-globe', labelKey: 'community.feed.scopeEveryone' },
-  { value: 'contacts', icon: 'i-lucide-users', labelKey: 'community.tabs.contacts' },
+  { value: 'friends', icon: 'i-lucide-users', labelKey: 'community.tabs.friends' },
   { value: 'following', icon: 'i-lucide-orbit', labelKey: 'community.tabs.following' }
 ] as const satisfies readonly { value: FeedScope, icon: string, labelKey: string }[]
 </script>

@@ -45,7 +45,7 @@ import { setBootState } from '~/composables/account/useAppBoot'
 import { signOutAndClean } from '~/accounts/logout'
 import { rehydrateWorkspace } from '~/composables/account/rehydrateWorkspace'
 import { cancelWorkspacesPersist, createDefaultState } from '~/composables/widgets/useDashboards'
-import { sealSecret, openSecret } from '~/utils/security/deviceVault'
+import { sealSecret, openSecret, VaultLockedError } from '~/utils/security/deviceVault'
 import type { SessionTokens } from '~/composables/account/useAuth'
 import {
   listAccounts,
@@ -60,6 +60,7 @@ import {
   type StoredAccount
 } from '~/accounts/db'
 import { fetchAccountCardStats } from '~/accounts/cardStats'
+import { normalizePlanKey } from '~/billing/plans'
 
 /**
  * Restart the authoritative workspace_layouts reconcile + Realtime subscribe for the
@@ -258,6 +259,10 @@ async function sealSession(userId: string, tokens: SessionTokens): Promise<void>
   try {
     await setSealedSession(userId, await sealSecret(JSON.stringify(tokens)))
   } catch (e) {
+    // Expected while App Lock holds the vault — writers fail fast by design
+    // (see deviceVault). The live Supabase session is fine; rehydrateAfterUnlock
+    // re-seals via syncActiveSession once the PIN lands.
+    if (e instanceof VaultLockedError) return
     console.warn('[nexow] could not persist session for account switching', e)
   }
 }
@@ -272,9 +277,18 @@ async function openSession(userId: string): Promise<SessionTokens | null> {
   }
 }
 
+/** The auth surface, or null when the client is absent OR incomplete. Guarding `.auth`
+ *  and not just the client matters because most callers here are reached from
+ *  fire-and-forget watchers: a TypeError inside one of those escapes as an unhandled
+ *  rejection rather than surfacing at a call site anyone is awaiting. */
+function authOf(): SupabaseClient['auth'] | null {
+  return _client?.auth ?? null
+}
+
 async function currentTokens(): Promise<SessionTokens | null> {
-  if (!_client) return null
-  const { data } = await _client.auth.getSession()
+  const auth = authOf()
+  if (!auth) return null
+  const { data } = await auth.getSession()
   const s = data.session
   if (!s?.access_token || !s?.refresh_token) return null
   return { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at }
@@ -345,8 +359,8 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   const existing = _accounts.value.find((a) => a.userId === id)
-  // Contacts are only readable for the live session — cache them here so parked
-  // accounts still show a contacts count on the switcher card.
+  // Friends / plan are only readable for the live session — cache them here so
+  // parked accounts still show a friends count and tier mark on the switcher.
   let stats = existing?.stats
   if (_client) {
     try {
@@ -356,6 +370,11 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
       console.warn('[nexow] could not refresh account card stats', e)
     }
   }
+  const credits = useCredits()
+  if (!credits.loaded.value) await credits.load()
+  const planKey = credits.loaded.value
+    ? normalizePlanKey(credits.plan.value)
+    : (existing?.planKey ?? 'free')
   await putAccount({
     userId: id,
     email: user?.email ?? null,
@@ -363,7 +382,8 @@ async function registerActive(user: AuthClaims | null, profile?: ProfileMeta | n
     displayName: profile?.display_name ?? null,
     avatarUrl: profile?.avatar_url ?? null,
     lastActiveAt: Date.now(),
-    stats
+    stats,
+    planKey
   })
   await setActiveUserId(id)
   await refresh()
@@ -425,7 +445,9 @@ async function snapshotCurrent(userId: string): Promise<void> {
  * means the sealed copy is correct even if the event is missed.)
  */
 async function activateSession(userId: string, tokens: SessionTokens): Promise<void> {
-  const { data, error } = await _client!.auth.setSession({
+  const auth = authOf()
+  if (!auth) throw new Error('Session could not be restored')
+  const { data, error } = await auth.setSession({
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token
   })
@@ -690,6 +712,8 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
   const tokens = await currentTokens()
   if (tokens) await sealSession(id, tokens)
   const existing = _accounts.value.find((a) => a.userId === id)
+  const credits = useCredits()
+  if (!credits.loaded.value) await credits.load()
   await putAccount({
     userId: id,
     email: user?.email ?? null,
@@ -697,7 +721,10 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
     displayName: existing?.displayName ?? null,
     avatarUrl: existing?.avatarUrl ?? null,
     lastActiveAt: Date.now(),
-    stats: existing?.stats
+    stats: existing?.stats,
+    planKey: credits.loaded.value
+      ? normalizePlanKey(credits.plan.value)
+      : (existing?.planKey ?? 'free')
   })
   await setActiveUserId(id)
   const label = labelFor(user ? { username: null, displayName: null, email: user.email ?? null } : null)

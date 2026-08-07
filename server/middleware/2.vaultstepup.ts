@@ -46,12 +46,26 @@ export default defineEventHandler(async (event) => {
   // Already at aal2 — nothing to check, and no reason to read the policy.
   if (hasClearedSecondFactor(user)) return
 
-  const guard = await cachedSecurityPolicy(serviceRoleClient(), userId)
+  const supabase = serviceRoleClient()
+  const guard = await cachedSecurityPolicy(supabase, userId)
   if (!guard?.policy.requireMfaForVault) return
+
+  // Refusing is settled by this point; the only question left is what to TELL the
+  // caller. Spending a recovery code removes the factor while this guard stays
+  // armed, which leaves a session that is asked to "verify your authenticator app"
+  // when the account no longer has one — a dead end that reads like a bug. One
+  // admin lookup (on an already-terminal path, never on a hot one) tells the two
+  // situations apart: step up with the factor you have, or set a new one up.
+  const { data: factors, error } = await supabase.auth.admin.mfa.listFactors({ userId })
+  // Unreadable factor list: assume the ordinary case rather than telling someone
+  // who still has their authenticator to throw it away and enrol again.
+  const enrolled = error ? true : !!factors?.factors?.some((f) => f.status === 'verified')
 
   throw createError({
     statusCode: 403,
-    statusMessage: 'Verify your authenticator app to unlock your stored keys',
-    data: { stepUp: 'mfa' }
+    statusMessage: enrolled
+      ? 'Verify your authenticator app to unlock your stored keys'
+      : 'Set two-factor authentication up again to unlock your stored keys',
+    data: { stepUp: enrolled ? 'mfa' : 'enrol' }
   })
 })

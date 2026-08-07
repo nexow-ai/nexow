@@ -33,6 +33,7 @@ const board = (id: string, title: string): ProfileBoard => ({
   visibility: 'public',
   position: 0,
   cover_url: null,
+  is_featured: false,
   created_at: '2026-07-01T00:00:00Z',
   updated_at: '2026-07-01T00:00:00Z'
 })
@@ -47,7 +48,10 @@ mockNuxtImport('useProfileBoards', () => () => ({
   boards,
   loading: ref(false)
 }))
-vi.mock('~/utils/notify', () => ({ notify: notifyMock }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
 
 // The page renders inline (only modals teleport to document.body), so drive it
 // through the wrapper rather than the document.

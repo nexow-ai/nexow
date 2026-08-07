@@ -35,35 +35,72 @@ function snapAxis(px: number, unitPx: number, gapPx: number, max: number): TileA
   return clampAxis((px + gapPx) / (unitPx + gapPx), max)
 }
 
-/** Snap a dragged tile size to the nearest span, capped at `max` tracks/axis. */
+/**
+ * Snap a dragged tile size to the nearest span, capped at `max` tracks/axis.
+ *
+ * `maxY` exists because a grid can be narrower than it is tall: the marketplace
+ * shelf drops to one or two columns in a narrow panel, where a card must still be
+ * allowed to grow DOWNWARDS. Omit it and both axes share `max`, which is what the
+ * square Explore mosaic wants.
+ */
 export function snapSpan(
   widthPx: number,
   heightPx: number,
   unit: TileUnit,
   gapPx = 0,
-  max: number = MAX_TILE_SPAN
+  max: number = MAX_TILE_SPAN,
+  maxY: number = max
 ): TileSpan {
   return {
     x: snapAxis(widthPx, unit.w, gapPx, max),
-    y: snapAxis(heightPx, unit.h, gapPx, max)
+    y: snapAxis(heightPx, unit.h, gapPx, maxY)
   }
 }
 
+/** Tap-cycle ladder for the Explore mosaic — mixes squares and rectangles so
+ *  every allowed span (1×1 … 3×3, minus 3×1) is a tap away without dragging. */
+const SIZE_LADDER: readonly TileSpan[] = [
+  { x: 1, y: 1 },
+  { x: 1, y: 2 },
+  { x: 2, y: 1 },
+  { x: 2, y: 2 },
+  { x: 1, y: 3 },
+  { x: 2, y: 3 },
+  { x: 3, y: 2 },
+  { x: 3, y: 3 }
+]
+
 /**
- * The next size when the grip is TAPPED rather than dragged: small → medium →
- * large → small, square at every stop.
+ * The next size when the grip is TAPPED rather than dragged.
  *
  * Dragging alone can't reach every size: the grip of a tile in the last column
  * (or the last visible row) sits against the window edge, and growing needs
  * half a track of pointer travel that simply isn't there. Tapping cycles
- * regardless of where the tile sits, so minimum and maximum are always at most
- * two taps away.
+ * regardless of where the tile sits.
+ *
+ * When both axes share a 3-track cap, the cycle walks the mixed SIZE_LADDER.
+ * In a one-column grid (maxX=1) it becomes a HEIGHT cycle (1×1 → 1×2 → 1×3).
  */
-export function nextTileSize(span: TileSpan, max: number = MAX_TILE_SPAN): TileSpan {
-  const cap = Math.max(1, Math.round(max))
-  const current = Math.max(span.x, span.y)
-  const next = current >= cap ? 1 : current + 1
-  return { x: clampAxis(next, cap), y: clampAxis(next, cap) }
+export function nextTileSize(
+  span: TileSpan,
+  max: number = MAX_TILE_SPAN,
+  maxY: number = max
+): TileSpan {
+  const maxX = Math.max(1, Math.round(max))
+  const maxHeight = Math.max(1, Math.round(maxY))
+
+  // Narrow shelf: only height can grow — keep the old height-only ladder.
+  if (maxX === 1 && maxHeight > 1) {
+    const next = span.y >= maxHeight ? 1 : span.y + 1
+    return { x: 1, y: clampAxis(next, maxHeight) }
+  }
+
+  const ladder = SIZE_LADDER.filter((s) => s.x <= maxX && s.y <= maxHeight)
+  if (!ladder.length) return { x: 1, y: 1 }
+
+  const idx = ladder.findIndex((s) => s.x === span.x && s.y === span.y)
+  if (idx < 0) return ladder[0]!
+  return ladder[(idx + 1) % ladder.length]!
 }
 
 /** Nudge one axis a track at a time — keyboard resizing on the focused grip. */
@@ -71,11 +108,12 @@ export function stepSpan(
   span: TileSpan,
   dx: number,
   dy: number,
-  max: number = MAX_TILE_SPAN
+  max: number = MAX_TILE_SPAN,
+  maxY: number = max
 ): TileSpan {
   return {
     x: clampAxis(span.x + dx, max),
-    y: clampAxis(span.y + dy, max)
+    y: clampAxis(span.y + dy, maxY)
   }
 }
 

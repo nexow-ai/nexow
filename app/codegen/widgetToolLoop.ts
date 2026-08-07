@@ -10,7 +10,8 @@
 
 import { cachedSystem, normalizeEffort, normalizeThinking } from './config'
 import { usageFromMessage, type TokenUsage } from './usage'
-import type { ActivityLoopPhase } from './activity'
+import type { ActivityLoopPhase, AgentActivity } from './activity'
+import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
@@ -44,6 +45,42 @@ export const WIDGET_DOC_TOOLS: ToolDef[] = [
   }
 ]
 
+/** The endpoint-verification tool: GET a public keyless https endpoint through the
+ *  SAME server proxy ctx.data.http() uses at runtime, mid-generation, so the model
+ *  can confirm an endpoint exists and read its real response shape before writing
+ *  code that depends on it. Result formatting lives in codegen/probe.ts (shared by
+ *  all three executors). */
+export const PROBE_URL_TOOL: ToolDef = {
+  name: 'probe_url',
+  description:
+    'Fetch (GET) a public keyless https endpoint RIGHT NOW, through the same server proxy ' +
+    'ctx.data.http() uses at runtime, and see the real HTTP status plus response body (truncated). ' +
+    'Use it while building to verify any endpoint you have not already confirmed in this ' +
+    'conversation and to read the REAL response shape before writing parsing code — never ship ' +
+    'a URL written from memory unprobed. Same rules as ctx.data.http(): https only, credentials ' +
+    'are never attached (do not probe authenticated venue APIs), a non-2xx status is returned, ' +
+    'not thrown. The result is for YOU during this build; the widget itself must still call ' +
+    'ctx.data.http({ url }) at runtime.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      url: { type: 'string', description: 'The absolute https URL to fetch.' },
+      as: {
+        type: 'string',
+        enum: ['json', 'text'],
+        description: "How to read the body (default 'json'; JSON parse failures fall back to raw text)."
+      }
+    },
+    required: ['url']
+  }
+}
+
+/** One-shot generation toolset: reference docs (when any are indexed) + the probe.
+ *  Shared by the Nitro route and the BYOK client so the two modes can't drift. */
+export function widgetGenerationTools(hasDocs: boolean): ToolDef[] {
+  return hasDocs ? [...WIDGET_DOC_TOOLS, PROBE_URL_TOOL] : [PROBE_URL_TOOL]
+}
+
 /** The tool the CHAT loop calls to create or replace the widget's code. Separating
  *  the module source from the assistant's prose (which stays natural language) is
  *  what lets the creator be a conversation: the model asks/answers in text and emits
@@ -65,9 +102,9 @@ export const WRITE_WIDGET_TOOL: ToolDef = {
   }
 }
 
-/** Chat-mode toolset: read references on demand AND write the widget via a tool so
- *  prose and code stay on separate channels. */
-export const WIDGET_CHAT_TOOLS: ToolDef[] = [...WIDGET_DOC_TOOLS, WRITE_WIDGET_TOOL]
+/** Chat-mode toolset: read references and probe endpoints on demand AND write the
+ *  widget via a tool so prose and code stay on separate channels. */
+export const WIDGET_CHAT_TOOLS: ToolDef[] = [...WIDGET_DOC_TOOLS, PROBE_URL_TOOL, WRITE_WIDGET_TOOL]
 
 /** An Anthropic server tool spec (executed by Anthropic, not by our executor). */
 export interface ServerToolSpec {
@@ -155,6 +192,21 @@ export interface WidgetToolLoopOptions {
   tools: ToolDef[]
   /** Resolve a tool call to a string result fed back to the model. */
   executeTool: (name: string, input: Record<string, unknown>) => Promise<string>
+  /** The VERIFIER agent (chat mode): as soon as write_widget lands, lint the module
+   *  and probe its unverified ctx.data.http() endpoints — concurrently with the
+   *  model writing its prose — then spend up to `maxRepairRounds` automatic extra
+   *  rounds fixing what was found, still inside this same turn. The verifier's own
+   *  probes run through `executeTool('probe_url', …)`, so all three executors serve
+   *  it identically. It never rejects a build: an internal failure verifies clean. */
+  verify?: {
+    /** Static check of the written module (e.g. lintWidgetCode); [] when clean. */
+    lint?: (code: string) => string[]
+    /** Extra repair rounds the verifier may spend (default 1). */
+    maxRepairRounds?: number
+  }
+  /** A concurrent build agent (the verifier) changed state — for the agent lanes
+   *  the builder tab renders alongside the main activity feed. */
+  onAgent?: (ev: AgentActivity) => void
   /** Each text delta of the CURRENT assistant turn, streamed live. */
   onDelta: (delta: string) => void
   /** Each summarized-thinking delta, so the UI can show live reasoning instead of a
@@ -162,10 +214,11 @@ export interface WidgetToolLoopOptions {
   onThinking?: (delta: string) => void
   /** A coarse phase transition (thinking / reading-docs / writing / repairing). */
   onPhase?: (phase: ActivityLoopPhase) => void
-  /** A get_venue_doc call is about to run (before executeTool). */
-  onToolStart?: (info: { name: string; input: Record<string, unknown> }) => void
-  /** A get_venue_doc call finished (after executeTool resolves/throws). */
-  onToolEnd?: (info: { name: string; input: Record<string, unknown> }) => void
+  /** A tool call is about to run (before executeTool). `agent` attributes it to a
+   *  concurrent lane ('verifier'); absent = the main builder. */
+  onToolStart?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
+  /** A tool call finished (after executeTool resolves/throws). */
+  onToolEnd?: (info: { name: string; input: Record<string, unknown>; agent?: string }) => void
   /** The model kicked off a web_search server-tool call (query known). */
   onSearchStart?: (info: { toolUseId: string; query?: string }) => void
   /** A web_search returned (or errored) — results for the recorded action list. */
@@ -207,6 +260,33 @@ function parseSearchResults(block: ContentBlock): { results: WidgetSearchResult[
     }
   }
   return { results }
+}
+
+/**
+ * Mark the last content block of the last message with an ephemeral cache breakpoint,
+ * returning a NEW array — `messages` itself is left untouched so later `.push()`es
+ * aren't tainted by a marker that belongs to this one request.
+ *
+ * Only the system prompt was cached before this (see cachedSystem in config.ts), so
+ * every round of every tool loop — and every retry of the same turn — re-sent and
+ * re-billed the ENTIRE growing conversation at full price and full latency. A
+ * breakpoint here lets round 2+ of this turn's loop reuse round 1's already-processed
+ * prefix, and lets the next chat turn reuse this one's cache (within the ~5 min
+ * ephemeral TTL) instead of reprocessing the whole thread from scratch.
+ */
+function withCacheBreakpoint(messages: MessageParam[]): MessageParam[] {
+  if (!messages.length) return messages
+  const last = messages[messages.length - 1]!
+  const blocks: unknown[] =
+    typeof last.content === 'string'
+      ? [{ type: 'text', text: last.content }]
+      : Array.isArray(last.content)
+        ? [...last.content]
+        : [last.content]
+  if (!blocks.length) return messages
+  const lastBlock = blocks[blocks.length - 1] as Record<string, unknown>
+  blocks[blocks.length - 1] = { ...lastBlock, cache_control: { type: 'ephemeral' } }
+  return [...messages.slice(0, -1), { ...last, content: blocks }]
 }
 
 /** Surface any web searches performed this turn (server_tool_use start + result
@@ -257,11 +337,77 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
   const tools = opts.serverTools?.length ? [...opts.serverTools, ...opts.tools] : opts.tools
   const searchesEmitted = new Set<string>()
 
-  for (let round = 0; round < maxRounds; round++) {
-    // Stop before opening another turn if the consumer went away or we timed out.
-    if (opts.signal?.aborted) throw new Error('Generation aborted')
-    if (round > 0) opts.onTurnBoundary?.()
+  // ── Verifier bookkeeping ──────────────────────────────────────────────────
+  // Every probe_url URL dispatched this turn — the model's own probes AND the
+  // verifier's — so the verifier never re-probes what was already checked.
+  const probed: string[] = []
+  // The latest write_widget module, and the one the in-flight verification covers.
+  let writtenCode: string | null = null
+  let verifiedCode: string | null = null
+  let verifyRun: Promise<string[]> | null = null
 
+  /** Lint + probe one written module. Started (never awaited) the moment a
+   *  write_widget lands, so it overlaps the model's next round; the repair phase
+   *  below is the only consumer. A re-written module supersedes the run in flight —
+   *  the stale run stays silent (no 'done' event) and its result is discarded. */
+  const startVerification = (code: string): void => {
+    verifiedCode = code
+    verifyRun = (async () => {
+      const issues: string[] = []
+      try {
+        issues.push(...(opts.verify?.lint?.(code) ?? []))
+        const targets = unprobedHttpUrls(code, probed).slice(0, MAX_VERIFY_PROBES)
+        opts.onAgent?.({ id: 'verifier', state: 'working', count: targets.length })
+        if (targets.length) {
+          probed.push(...targets)
+          const verdicts = await Promise.all(
+            targets.map(async (url) => {
+              const input = { url }
+              opts.onToolStart?.({ name: 'probe_url', input, agent: 'verifier' })
+              let out: string
+              try {
+                out = await opts.executeTool('probe_url', input)
+              } catch (e) {
+                out = `Probe failed before reaching the API: ${e instanceof Error ? e.message : String(e)}`
+              }
+              opts.onToolEnd?.({ name: 'probe_url', input, agent: 'verifier' })
+              return probeIssue(url, out)
+            })
+          )
+          issues.push(...verdicts.filter((v): v is string => !!v))
+        }
+      } catch {
+        // The verifier must never break a build — an internal failure verifies clean.
+      }
+      // A newer write_widget superseded this run mid-flight: its verdict is stale.
+      if (verifiedCode === code) opts.onAgent?.({ id: 'verifier', state: 'done', issues: issues.length })
+      return issues
+    })()
+  }
+
+  /** Execute one tool call and shape its tool_result. Shared by the round runner's
+   *  parallel dispatch below. */
+  const executeOne = async (tu: ContentBlock): Promise<{ type: 'tool_result'; tool_use_id?: string; content: string }> => {
+    const name = tu.name ?? ''
+    const input = (tu.input ?? {}) as Record<string, unknown>
+    if (name === 'probe_url' && typeof input.url === 'string') probed.push(input.url)
+    if (name === 'write_widget' && typeof input.code === 'string' && input.code.trim()) writtenCode = input.code
+    opts.onToolStart?.({ name, input })
+    let out: string
+    try {
+      out = await opts.executeTool(name, input)
+    } catch (e) {
+      out = `Error reading doc: ${e instanceof Error ? e.message : String(e)}`
+    }
+    opts.onToolEnd?.({ name, input })
+    return { type: 'tool_result' as const, tool_use_id: tu.id, content: out }
+  }
+
+  /** One model round: stream a turn, surface its activity, and — on a tool turn —
+   *  execute every call CONCURRENTLY and append the results. `repair` rounds keep
+   *  the previous prose when the model answers with tools alone, and replace it
+   *  (via onTurnBoundary, deferred to the first delta) when it writes new text. */
+  const runRound = async (repair = false): Promise<'tools' | 'pause' | 'final'> => {
     // Model-aware: Haiku 4.5 takes a fixed thinking budget and rejects `effort`.
     const thinking = normalizeThinking(opts.thinking, opts.model)
     const effort = normalizeEffort(opts.effort, opts.model)
@@ -273,7 +419,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
         ...(effort ? { output_config: { effort } } : {}),
         // Cache the static contract prefix so rounds 2..N of the loop reuse it.
         system: cachedSystem(opts.system),
-        messages,
+        // Cache the growing conversation too — see withCacheBreakpoint.
+        messages: withCacheBreakpoint(messages),
         ...(tools.length ? { tools } : {})
       },
       opts.signal ? { signal: opts.signal } : undefined
@@ -288,7 +435,14 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       opts.onThinking?.(delta)
     })
     stream.on('text', (delta) => {
-      if (!sawText) { sawText = true; opts.onPhase?.('writing') }
+      if (!sawText) {
+        sawText = true
+        opts.onPhase?.('writing')
+        // A repair round that writes new prose REPLACES the settled turn's — the
+        // boundary is deferred to here so a tools-only repair keeps it instead of
+        // blanking the assistant message.
+        if (repair) opts.onTurnBoundary?.()
+      }
       turnText += delta
       opts.onDelta(delta)
     })
@@ -303,7 +457,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
     const msg = await stream.finalMessage()
     const turnUsage = usageFromMessage(msg)
     if (turnUsage) opts.onUsage?.(turnUsage)
-    lastTurnText = turnText
+    // A tools-only repair round leaves the settled prose in place.
+    if (turnText || !repair) lastTurnText = turnText
 
     const content = Array.isArray(msg.content) ? msg.content : []
     // Surface any web searches this turn ran (server tool — resolves in-turn).
@@ -315,33 +470,54 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions): Promise<st
       // content to resume (no user turn — the API detects the trailing server tool).
       if (msg.stop_reason === 'pause_turn') {
         messages.push({ role: 'assistant', content })
-        continue
+        return 'pause'
       }
-      return turnText // final turn — pure code / answer
+      return 'final' // final turn — pure code / answer
     }
 
     // Tool turn: echo the assistant content (thinking + server results + tool_use)
-    // back, then the tool results, and continue.
+    // back, then the tool results, and continue. The calls are independent reads
+    // (doc fetches, endpoint probes), so they run CONCURRENTLY — a round asking for
+    // three probes costs one probe's latency, not three. Result order mirrors the
+    // tool_use block order either way.
     opts.onPhase?.('reading-docs')
     messages.push({ role: 'assistant', content })
-    const results = []
-    for (const tu of toolUses) {
-      const name = tu.name ?? ''
-      const input = (tu.input ?? {}) as Record<string, unknown>
-      opts.onToolStart?.({ name, input })
-      let out: string
-      try {
-        out = await opts.executeTool(name, input)
-      } catch (e) {
-        out = `Error reading doc: ${e instanceof Error ? e.message : String(e)}`
-      }
-      opts.onToolEnd?.({ name, input })
-      results.push({ type: 'tool_result' as const, tool_use_id: tu.id, content: out })
-    }
+    const results = await Promise.all(toolUses.map(executeOne))
     messages.push({ role: 'user', content: results })
+    // A fresh write_widget arms (or re-arms) the verifier, which then runs
+    // concurrently with the model's next round — usually its prose summary.
+    if (opts.verify && writtenCode && writtenCode !== verifiedCode) startVerification(writtenCode)
+    return 'tools'
   }
 
-  // Ran out of rounds still wanting tools — return whatever the last turn produced
-  // rather than nothing, so the caller can lint/repair it.
+  for (let round = 0; round < maxRounds; round++) {
+    // Stop before opening another turn if the consumer went away or we timed out.
+    if (opts.signal?.aborted) throw new Error('Generation aborted')
+    if (round > 0) opts.onTurnBoundary?.()
+    const r = await runRound()
+    if (r === 'final') break
+  }
+
+  // ── Verifier settlement + automatic in-turn repair ────────────────────────
+  // Await the verdict (usually already settled — it overlapped the prose round).
+  // Real problems buy up to maxRepairRounds extra rounds NOW, while the build's
+  // full context is hot, instead of shipping broken and waiting for the runtime
+  // auto-repair to spend a whole new turn on it.
+  if (opts.verify && verifyRun) {
+    const maxRepairs = opts.verify.maxRepairRounds ?? 1
+    for (let repair = 0; verifyRun; repair++) {
+      const issues = await verifyRun
+      verifyRun = null
+      if (!issues.length || repair >= maxRepairs || opts.signal?.aborted) break
+      opts.onPhase?.('repairing')
+      messages.push({ role: 'user', content: buildVerifierRepairPrompt(issues) })
+      // The round's write_widget (if any) re-arms verifyRun, which the next
+      // iteration settles; a text-only answer leaves it null and ends the loop.
+      await runRound(true)
+    }
+  }
+
+  // Rounds exhausted (or the loop broke on the final turn): return the last text —
+  // never nothing, so the caller can still lint/repair what was produced.
   return lastTurnText
 }

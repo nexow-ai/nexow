@@ -40,9 +40,15 @@ const db = vi.hoisted(() => ({
     user_security_policy: [] as Row[],
     user_security_events: [] as Row[],
     user_mfa_recovery_codes: [] as Row[]
-  } as Record<string, Row[]>,
+  },
   seq: 0
 }))
+
+/** Concrete keys rather than Record<string, Row[]>: under
+ *  noUncheckedIndexedAccess a string index is `Row[] | undefined`, which would put
+ *  a `?.` or a `!` on every assertion in this file. The dynamic lookups inside the
+ *  fake client cast to this at their single boundary instead. */
+type TableName = keyof typeof db.tables
 
 /** The account's factors, as the GoTrue admin API would report them. */
 const mfaState = vi.hoisted(() => ({
@@ -52,6 +58,14 @@ const mfaState = vi.hoisted(() => ({
 
 const authState = vi.hoisted(() => ({
   user: { sub: 'user-1', aal: 'aal2', session_id: 'sess-a' } as Record<string, unknown> | null
+}))
+
+/** Stands in for the cluster-wide counter (migration 0100) so the recovery route's
+ *  real budget path runs here rather than silently falling back in-process. */
+const rateState = vi.hoisted(() => ({
+  buckets: new Map<string, { count: number; resetAt: number }>(),
+  pruned: 0,
+  fail: false
 }))
 
 vi.mock('#supabase/server', () => ({
@@ -95,7 +109,10 @@ vi.mock('~~/server/utils/supabaseService', () => {
       return this
     }
 
-    private rows(): Row[] { return db.tables[this.table] ?? (db.tables[this.table] = []) }
+    private rows(): Row[] {
+      const name = this.table as TableName
+      return db.tables[name] ?? (db.tables[name] = [])
+    }
 
     private matches(row: Row): boolean {
       return this.filters.every((f) => {
@@ -153,7 +170,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
         }
         case 'delete': {
           const hit = rows.filter((r) => this.matches(r))
-          db.tables[this.table] = rows.filter((r) => !hit.includes(r))
+          db.tables[this.table as TableName] = rows.filter((r) => !hit.includes(r))
           return this.selected ? this.shape(hit) : { data: null, error: null }
         }
       }
@@ -170,8 +187,36 @@ vi.mock('~~/server/utils/supabaseService', () => {
 
   const NOW = '2026-07-29T10:00:00.000Z'
 
+  /** The same fixed-window arithmetic hit_rate_limit() does in SQL. */
+  function hitBucket(args: Record<string, unknown> | undefined) {
+    const bucket = String(args?.p_bucket)
+    const limit = Number(args?.p_limit)
+    const windowMs = Number(args?.p_window_ms)
+    const now = Date.now()
+    const entry = rateState.buckets.get(bucket)
+    const fresh = !entry || now >= entry.resetAt
+    const next = fresh
+      ? { count: 1, resetAt: now + windowMs }
+      : { count: Math.min(entry.count + 1, limit + 1), resetAt: entry.resetAt }
+    rateState.buckets.set(bucket, next)
+    return {
+      data: [{
+        allowed: next.count <= limit,
+        remaining: Math.max(0, limit - next.count),
+        reset_at: new Date(next.resetAt).toISOString()
+      }],
+      error: null
+    }
+  }
+
   return {
     serviceRoleClient: () => ({
+      rpc: async (fn: string, args?: Record<string, unknown>) => {
+        if (rateState.fail) return { data: null, error: { message: 'connection reset' } }
+        if (fn === 'prune_rate_limits') { rateState.pruned += 1; return { data: 0, error: null } }
+        if (fn === 'hit_rate_limit') return hitBucket(args)
+        throw new Error(`unexpected rpc ${fn}`)
+      },
       from: (table: string) => ({
         select: (cols?: string, opts?: { count?: string; head?: boolean }) =>
           new Query(table, 'select').select(cols, opts),
@@ -252,13 +297,16 @@ function setPlan(plan: string, status = 'active') {
 }
 
 beforeEach(() => {
-  for (const key of Object.keys(db.tables)) db.tables[key] = []
+  for (const key of Object.keys(db.tables) as TableName[]) db.tables[key] = []
   db.seq = 0
   db.tables.profiles.push({ id: 'user-1', storage_mode: 'cloud' })
   setPlan('free', null as unknown as string)
   authState.user = { sub: 'user-1', aal: 'aal2', session_id: 'sess-a' }
   mfaState.factors = [{ id: 'factor-1', status: 'verified', friendly_name: 'Nexow' }]
   mfaState.deleted = []
+  rateState.buckets.clear()
+  rateState.pruned = 0
+  rateState.fail = false
   bodyToReturn = undefined
 })
 
@@ -509,6 +557,32 @@ describe('recovery codes', () => {
     // Distinguishing them would tell an attacker which guess was once real.
     expect(spent.statusCode).toBe(wrong.statusCode)
     expect(spent.statusMessage).toBe(wrong.statusMessage)
+  })
+
+  it('counts guesses in the SHARED store, so the budget does not multiply by instance', async () => {
+    await post(generateCodes, {})
+    for (let i = 0; i < 10; i++) {
+      await post(spendCode, { code: 'ABCDEFGHJK' }).catch(() => {})
+    }
+    // Eleventh guess in the window: refused before the table is even consulted.
+    await expect(post(spendCode, { code: 'ABCDEFGHJK' })).rejects.toMatchObject({
+      statusCode: 429,
+      data: { retryAfter: expect.any(Number) }
+    })
+    expect(rateState.buckets.get('mfa-recover:user-1')?.count).toBe(11)
+  })
+
+  it('keeps a ceiling even when the shared store is unreachable', async () => {
+    // Failing open on the DB would be a free 10 guesses per outage; failing closed
+    // would lock people out of recovery during one. The fallback does neither.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await post(generateCodes, {})
+    rateState.fail = true
+    for (let i = 0; i < 10; i++) {
+      await post(spendCode, { code: 'ABCDEFGHJK' }).catch(() => {})
+    }
+    await expect(post(spendCode, { code: 'ABCDEFGHJK' })).rejects.toMatchObject({ statusCode: 429 })
+    warn.mockRestore()
   })
 })
 

@@ -7,11 +7,14 @@
 
 import { describe, it, expect } from 'vitest'
 import {
+  COLLAB_KEY,
   DEEP_LINK_KEYS,
   INTENT_KEYS,
   PANEL_KEYS,
   POPUP_KEYS,
+  absoluteCollabLink,
   absoluteMarketLink,
+  collabLink,
   hasKey,
   isIntentKey,
   isPanelKey,
@@ -25,6 +28,7 @@ import {
   sameQuery,
   screenLink,
   slugify,
+  stripDeepLink,
   surfaceLink,
   writeDeepLink
 } from '~/deeplink/params'
@@ -190,6 +194,54 @@ describe('the catalogue search', () => {
   })
 })
 
+// A live session is a PLACE, so `?collab=` behaves like `?w=` and not like
+// `?widget=`: it round-trips, it survives a rewrite, and it is never fired-and-
+// forgotten. Getting that classification wrong would strip the key on the first
+// state change and drop the guest back onto their own workspace mid-session.
+describe('live collaboration links', () => {
+  it('reads the session id', () => {
+    expect(readDeepLink({ collab: 'sess-1' }).collab).toBe('sess-1')
+    expect(readDeepLink({}).collab).toBeUndefined()
+  })
+
+  it('round-trips through the writer', () => {
+    expect(writeDeepLink({}, { surfaces: {}, collab: 'sess-1' })[COLLAB_KEY]).toBe('sess-1')
+  })
+
+  it('drops the key when the guest leaves, rather than writing a blank', () => {
+    const next = writeDeepLink({ collab: 'sess-1' }, { surfaces: {}, collab: null })
+    expect(next.collab).toBeUndefined()
+  })
+
+  it('leaves the key alone when the caller says nothing about it', () => {
+    // The sync engine only hands over surfaces it owns; a context where the collab
+    // store isn't mounted must not silently delete an active session's key.
+    expect(writeDeepLink({ collab: 'sess-1' }, { surfaces: {} }).collab).toBe('sess-1')
+  })
+
+  it('is a place, not an intent — the writer never strips it on its own', () => {
+    const next = writeDeepLink({ collab: 'sess-1', widget: 'Chart' }, { surfaces: {} })
+    expect(next.widget).toBeUndefined()
+    expect(next.collab).toBe('sess-1')
+    expect(INTENT_KEYS as readonly string[]).not.toContain(COLLAB_KEY)
+  })
+
+  it('survives "hide my location" — the session id is the guest\'s only way back in', () => {
+    // Owned by this module (so the writer manages it), yet exempt from the scrub:
+    // every other key names state the app can re-derive, but a scrubbed session id
+    // is unrecoverable — a refresh would drop the guest out of the live session.
+    expect(DEEP_LINK_KEYS).toContain(COLLAB_KEY)
+    expect(stripDeepLink({ collab: 'sess-1', w: 'Forex', utm_source: 'x' }))
+      .toEqual({ collab: 'sess-1', utm_source: 'x' })
+  })
+
+  it('builds a link an owner can paste', () => {
+    expect(collabLink('sess-1')).toBe('/?collab=sess-1')
+    expect(collabLink('a/b?c')).toBe('/?collab=a%2Fb%3Fc')
+    expect(absoluteCollabLink('sess-1', 'https://nexow.ai/')).toBe('https://nexow.ai/?collab=sess-1')
+  })
+})
+
 describe('names in links', () => {
   it('folds case, spacing and punctuation into one comparable slug', () => {
     expect(slugify('Forex Screen')).toBe('forex-screen')
@@ -268,6 +320,36 @@ describe('building links to share', () => {
     const state = readDeepLink(query)
     expect(state.workspace).toBe('Crypto Desk')
     expect(state.screen).toBe('Oanda')
+  })
+})
+
+// What the writer pushes when URL sync is turned off in Settings: every owned key
+// gone, everything foreign untouched.
+describe('stripping a link', () => {
+  it('removes every key the module owns, including the legacy pair and intents', () => {
+    const next = stripDeepLink({
+      w: 'Forex',
+      screen: 'Oanda',
+      marketplace: 'widget',
+      q: 'binance',
+      market: 'abc-123',
+      widget: 'Chart',
+      panel: 'settings',
+      tab: 'general'
+    })
+    expect(Object.keys(next)).toHaveLength(0)
+  })
+
+  it('leaves parameters it does not own strictly alone', () => {
+    const next = stripDeepLink({ w: 'Forex', code: 'oauth-abc', utm_source: 'newsletter' })
+    expect(next.code).toBe('oauth-abc')
+    expect(next.utm_source).toBe('newsletter')
+    expect('w' in next).toBe(false)
+  })
+
+  it('does nothing to a query that is already clean', () => {
+    expect(sameQuery(stripDeepLink({ code: 'x' }), { code: 'x' })).toBe(true)
+    expect(sameQuery(stripDeepLink({}), {})).toBe(true)
   })
 })
 

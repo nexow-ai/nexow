@@ -45,6 +45,9 @@
       <span></span><span></span><span></span>
     </div>
     <div class="nexow-splash__percent" aria-hidden="true">0%</div>
+    <!-- Rotating boot-status line: one plausible step first, then a shuffled
+         mix of real work and deadpan filler (see STATUS_LINES below). -->
+    <div class="nexow-splash__status" aria-hidden="true"></div>
   </div>
   <!-- First-run cookie consent (browser-only SPA shell). Fixed under the loader cluster;
        hidden once `nexow-cookie-consent` is set. The splash plugin waits for acceptance
@@ -62,6 +65,10 @@
     position: fixed;
     inset: 0;
     z-index: 2147483000;
+    /* The auth modal locks <body> with pointer-events:none while open (reka-ui
+       modal lock); without this override the first-run cookie Accept button
+       inherits the lock and dead-clicks, leaving the splash stuck at 88%. */
+    pointer-events: auto;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -326,6 +333,21 @@
     text-align: center;
   }
   html.dark .nexow-splash__percent { color: rgba(255, 255, 255, 0.72); }
+  .nexow-splash__status {
+    min-height: 17px;
+    max-width: min(320px, calc(100vw - 48px));
+    color: rgba(24, 24, 27, 0.45);
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: 0.01em;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 1;
+    transition: opacity 0.25s ease;
+  }
+  html.dark .nexow-splash__status { color: rgba(255, 255, 255, 0.48); }
+  .nexow-splash__status--swap { opacity: 0; }
   .nexow-splash__consent {
     position: fixed;
     left: 50%;
@@ -407,6 +429,7 @@
   @media (prefers-reduced-motion: reduce) {
     #nexow-splash { transition: opacity 0.2s linear; }
     .nexow-splash__field { display: none; }
+    .nexow-splash__status { transition: none; }
     .nexow-splash__ring-fill,
     .nexow-splash__bar-fill { transition: none; }
     /* The decorative loops go entirely; the progress readout still updates. */
@@ -743,15 +766,29 @@
     }
 
     let retainInDom = false
+    let dropTimer = 0
+    // Wall-clock guards for the finishing phase. The rAF easing below needs ~30
+    // frames to reach 100% — on a page whose main thread is saturated (heavy
+    // widgets booting under the splash) those frames can arrive SECONDS apart,
+    // which left the overlay parked at 80-something percent for minutes while
+    // the app underneath was already alive. Real time, not frame count, decides
+    // when the finish is over.
+    let finishStartedAt = 0
+    let finishFailsafe = 0
 
     const exitSplash = () => {
       if (phase === 'exiting' || phase === 'done' || phase === 'dismissed') return
+      clearTimeout(finishFailsafe)
       phase = 'exiting'
       splash.classList.add('nexow-splash--hide')
       splash.setAttribute('aria-busy', 'false')
 
+      // Guard on 'exiting': nexowSplashRestore can run before this settles (sign-in
+      // right after the wall reveal), and an unguarded drop would then remove the
+      // splash mid-restore. Restore also clears the timer; the transitionend below
+      // may still fire from the restore's fade-in, so the phase check covers both.
       const drop = () => {
-        if (phase === 'done' || phase === 'dismissed') return
+        if (phase !== 'exiting') return
         stopField?.()
         if (retainInDom) {
           phase = 'dismissed'
@@ -764,7 +801,7 @@
       splash.addEventListener('transitionend', (event) => {
         if (event.target === splash && event.propertyName === 'opacity') drop()
       }, { once: true })
-      setTimeout(drop, 800)
+      dropTimer = setTimeout(drop, 800)
     }
 
     const tick = (now) => {
@@ -775,6 +812,11 @@
       if (phase === 'loading') {
         if (target < 88) {
           target += elapsed * (target < 55 ? 0.026 : 0.009)
+        } else if (target < 98) {
+          // The real boot (auth + cloud hydration) is still settling. Keep
+          // crawling ~1%/s instead of parking dead at 88 — a frozen bar reads
+          // as a hang even when the app is a round-trip away from ready.
+          target += elapsed * 0.0012
         }
         const rate = prefersReducedMotion ? 1 : 0.07
         current += (target - current) * rate
@@ -783,6 +825,9 @@
         const rate = prefersReducedMotion ? 1 : 0.24
         current += (target - current) * rate
         if (current >= 99.5) current = 100
+        // Starved rAF: frames are arriving too slowly for the easing to land —
+        // snap to 100 on real time instead of waiting out ~30 more frames.
+        if (finishStartedAt && now - finishStartedAt > 700) current = 100
       }
 
       render(current)
@@ -813,12 +858,20 @@
       if (phase !== 'loading') return
       retainInDom = !!opts?.retain
       phase = 'finishing'
+      finishStartedAt = performance.now()
+      // Even if no rAF frame ever runs again (fully wedged main thread), the
+      // overlay must still leave: a timer callback is all the exit needs.
+      clearTimeout(finishFailsafe)
+      finishFailsafe = setTimeout(exitSplash, 1500)
       splash.classList.add('nexow-splash--finishing', 'nexow-splash--reveal')
       ensureTick()
     }
 
     window.nexowSplashRestore = () => {
       if (phase === 'done') return
+      clearTimeout(dropTimer)
+      clearTimeout(finishFailsafe)
+      finishStartedAt = 0
       phase = 'loading'
       current = 0
       target = 0
@@ -892,6 +945,206 @@
         consent.hidden = true
         window.dispatchEvent(new Event(CONSENT_EVENT))
       })
+    }
+
+    // ── Rotating status line ──────────────────────────────────────────────────
+    // The first line is always the plausible one; the rest shuffle each boot so
+    // the deadpan filler lands in a different order every time. Purely cosmetic:
+    // nothing here reads real boot state beyond `phase`.
+    const STATUS_LINES = {
+      en: [
+        'Initializing widgets…',
+        'Optimizing the window…',
+        'Reticulating splines…',
+        'Waking up the bots…',
+        'Negotiating with the API…',
+        'Untangling websockets…',
+        'Warming up the cache…',
+        'Aligning the candles…',
+        'Counting your pixels…',
+        'Convincing the cloud to cooperate…',
+        'Teaching the bots table manners…',
+        'Downloading more RAM…',
+        'Double-checking the decimals…',
+        'Confirming that green means up…',
+        'Herding widgets into position…',
+        'Calibrating dark mode…',
+        'Synchronizing clocks nobody reads…',
+        'Polishing the dashboard…',
+        'Asking the markets how they feel…',
+        'Pretending this is harder than it is…',
+        'Rotating the logs…',
+        'Sorting the zeros from the ones…',
+        'Recharging the moving averages…',
+        'Locating the any key…',
+        'Dusting off the order book…',
+        'Persuading pixels to line up…',
+        'Rehearsing the fade-in…',
+        'Watering the server farm…',
+        'Confirming the cloud is just someone else’s computer…',
+        'Refilling the progress bar…',
+        'Consulting the whitepaper…',
+        'Blaming the network…',
+        'Measuring twice, rendering once…',
+        'Compressing the silence…',
+        'Practicing the 100% face…',
+        'Stretching the websockets before the run…',
+        'Reading the terms nobody reads…',
+        'Encrypting the encryption…',
+        'Asking the bots to act natural…',
+        'Preheating the charts to 200°C…',
+        'Looking busy…',
+        'Shuffling these very messages…',
+        'Verifying gravity still works…',
+        'Charging the flux capacitor…',
+        'Counting to 88 by hand…',
+        'Waxing the candlesticks…',
+        'Renaming final_v2_FINAL…',
+        'Clearing the other cache…',
+        'Turning it off and on again…',
+        'Bribing the garbage collector…',
+        'Unfolding the yield curve…',
+        'Petting the watchdog…',
+        'Debating tabs versus spaces…',
+        'Centering a div…',
+        'Escaping the quotes…',
+        'Quietly deleting the console.logs…',
+        'Recounting the satoshis…',
+        'Knitting a sweater for the cold wallet…',
+        'Ironing the wrinkles out of the charts…',
+        'Waking the on-call developer…',
+        'Assembling the dashboard without the manual…',
+        'Untangling the blockchain…',
+        'Checking if anyone reads these…',
+        'Greasing the scroll wheel…',
+        'Polishing each pixel individually…',
+        'Filing a ticket about the ticket system…',
+        'Converting coffee into code…',
+        'Reversing the entropy…',
+        'Aligning the stars (and the divs)…',
+        'Normalizing the vibes…',
+        'Rounding up stray semicolons…',
+        'Buffering the buffer…',
+        'Indexing the index…',
+        'Negotiating a better latency…',
+        'Stress-testing the loading bar…',
+        'Teaching the AI humility…',
+        'Consulting the rubber duck…',
+        'Drawing the rest of the owl…',
+        'Updating the update updater…',
+        'Checking the market is still open somewhere…',
+        'Escorting bugs off the premises…'
+      ],
+      es: [
+        'Inicializando widgets…',
+        'Optimizando la ventana…',
+        'Reticulando splines…',
+        'Despertando a los bots…',
+        'Negociando con la API…',
+        'Desenredando websockets…',
+        'Calentando la caché…',
+        'Alineando las velas…',
+        'Contando tus píxeles…',
+        'Convenciendo a la nube de cooperar…',
+        'Enseñando modales a los bots…',
+        'Descargando más RAM…',
+        'Revisando los decimales dos veces…',
+        'Confirmando que el verde es subida…',
+        'Pastoreando widgets a su sitio…',
+        'Calibrando el modo oscuro…',
+        'Sincronizando relojes que nadie mira…',
+        'Puliendo el panel…',
+        'Preguntando a los mercados cómo se sienten…',
+        'Fingiendo que esto es más difícil de lo que es…',
+        'Rotando los logs…',
+        'Separando los ceros de los unos…',
+        'Recargando las medias móviles…',
+        'Buscando la tecla «cualquiera»…',
+        'Quitando el polvo al libro de órdenes…',
+        'Persuadiendo a los píxeles para que se alineen…',
+        'Ensayando el fundido de entrada…',
+        'Regando la granja de servidores…',
+        'Confirmando que la nube es el ordenador de otro…',
+        'Rellenando la barra de progreso…',
+        'Consultando el whitepaper…',
+        'Echando la culpa a la red…',
+        'Midiendo dos veces, renderizando una…',
+        'Comprimiendo el silencio…',
+        'Practicando la cara del 100 %…',
+        'Estirando los websockets antes de correr…',
+        'Leyendo los términos que nadie lee…',
+        'Cifrando el cifrado…',
+        'Pidiendo a los bots que disimulen…',
+        'Precalentando los gráficos a 200 °C…',
+        'Aparentando estar ocupados…',
+        'Barajando estos mismos mensajes…',
+        'Verificando que la gravedad siga funcionando…',
+        'Cargando el condensador de fluzo…',
+        'Contando hasta 88 a mano…',
+        'Encerando las velas japonesas…',
+        'Renombrando final_v2_DEFINITIVO…',
+        'Borrando la otra caché…',
+        'Apagando y encendiendo otra vez…',
+        'Sobornando al recolector de basura…',
+        'Desplegando la curva de rendimiento…',
+        'Acariciando al watchdog…',
+        'Debatiendo tabs contra espacios…',
+        'Centrando un div…',
+        'Escapando las comillas…',
+        'Borrando los console.log con disimulo…',
+        'Recontando los satoshis…',
+        'Tejiendo un jersey para la cartera fría…',
+        'Planchando las arrugas de los gráficos…',
+        'Despertando al desarrollador de guardia…',
+        'Montando el panel sin el manual…',
+        'Desenredando la blockchain…',
+        'Comprobando si alguien lee esto…',
+        'Engrasando la rueda del ratón…',
+        'Puliendo cada píxel por separado…',
+        'Abriendo un ticket sobre el sistema de tickets…',
+        'Convirtiendo café en código…',
+        'Revirtiendo la entropía…',
+        'Alineando los astros (y los divs)…',
+        'Normalizando las vibras…',
+        'Reuniendo los puntos y comas sueltos…',
+        'Almacenando el búfer en el búfer…',
+        'Indexando el índice…',
+        'Negociando una latencia mejor…',
+        'Sometiendo la barra de carga a pruebas de estrés…',
+        'Enseñando humildad a la IA…',
+        'Consultando al patito de goma…',
+        'Dibujando el resto del búho…',
+        'Actualizando el actualizador de actualizaciones…',
+        'Comprobando que algún mercado siga abierto…',
+        'Escoltando a los bugs a la salida…'
+      ]
+    }
+    const statusEl = splash.querySelector('.nexow-splash__status')
+    if (statusEl) {
+      const lines = STATUS_LINES[readLocale() === 'es' ? 'es' : 'en']
+      const order = lines.slice(1)
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[order[i], order[j]] = [order[j], order[i]]
+      }
+      order.unshift(lines[0])
+      let statusIdx = 0
+      statusEl.textContent = order[0]
+      const statusTimer = setInterval(() => {
+        // Splash gone for good — stop. 'dismissed' (wall) idles instead: a
+        // post-wall sign-in restores the splash and the rotation picks back up.
+        if (phase === 'done') {
+          clearInterval(statusTimer)
+          return
+        }
+        if (phase !== 'loading') return
+        statusIdx = (statusIdx + 1) % order.length
+        statusEl.classList.add('nexow-splash__status--swap')
+        setTimeout(() => {
+          statusEl.textContent = order[statusIdx]
+          statusEl.classList.remove('nexow-splash__status--swap')
+        }, 250)
+      }, 3500)
     }
   })()
 </script>

@@ -30,36 +30,39 @@ onMounted(revealActive)
     :aria-label="$t('copilot.threads.label')"
   >
     <div ref="stripEl" class="copilot-tabs-strip flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto">
-      <div
+      <UTooltip
         v-for="tab in tabs"
         :key="tab.id"
-        class="copilot-tab group/tab"
-        :class="{ 'copilot-tab--active': tab.active }"
-        :data-active="tab.active"
-        :title="tab.title"
+        :text="tab.title"
       >
-        <button
-          type="button"
-          class="copilot-tab-open"
-          :aria-current="tab.active ? 'true' : undefined"
-          @click="copilot.openConversation(tab.id)"
-          @auxclick.middle.prevent="copilot.closeThreadTab(tab.id)"
+        <div
+          class="copilot-tab group/tab"
+          :class="{ 'copilot-tab--active': tab.active }"
+          :data-active="tab.active"
         >
-          <span v-if="tab.running" class="relative flex size-1.5 shrink-0" :aria-label="$t('copilot.running')">
-            <span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
-            <span class="relative inline-flex size-1.5 rounded-full bg-primary" />
-          </span>
-          <span class="copilot-tab-label">{{ tab.title }}</span>
-        </button>
-        <button
-          type="button"
-          class="copilot-tab-close"
-          :aria-label="t('copilot.threads.close', { name: tab.title })"
-          @click.stop="copilot.closeThreadTab(tab.id)"
-        >
-          <UIcon name="i-lucide-x" class="size-3" />
-        </button>
-      </div>
+          <button
+            type="button"
+            class="copilot-tab-open"
+            :aria-current="tab.active ? 'true' : undefined"
+            @click="copilot.openConversation(tab.id)"
+            @auxclick.middle.prevent="copilot.closeThreadTab(tab.id)"
+          >
+            <span v-if="tab.running" class="relative flex size-1.5 shrink-0" :aria-label="$t('copilot.running')">
+              <span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
+              <span class="relative inline-flex size-1.5 rounded-full bg-primary" />
+            </span>
+            <span class="copilot-tab-label">{{ tab.title }}</span>
+          </button>
+          <button
+            type="button"
+            class="copilot-tab-close"
+            :aria-label="t('copilot.threads.close', { name: tab.title })"
+            @click.stop="copilot.closeThreadTab(tab.id)"
+          >
+            <UIcon name="i-lucide-x" class="size-3" />
+          </button>
+        </div>
+      </UTooltip>
     </div>
 
     <UTooltip :text="$t('copilot.newChat')">

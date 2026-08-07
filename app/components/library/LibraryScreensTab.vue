@@ -19,6 +19,7 @@ const { installScreen } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
+const { listClass } = useLibraryLayout()
 
 const busy = ref<string | null>(null)
 
@@ -92,7 +93,10 @@ async function onPublish(meta: ShareMeta) {
     connectors: detectPayloadConnectors([entry.screen]),
     parentAssetId: entry.origin?.assetId ?? null,
     body: meta.body,
+    listInMarketplace: meta.listInMarketplace,
     shareToFeed: meta.shareToFeed,
+    feedVisibility: meta.feedVisibility,
+    royaltyBps: meta.royaltyBps,
     priceUsdc: meta.priceUsdc,
     sellerWallet: meta.sellerWallet,
     media: meta.media
@@ -144,22 +148,23 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
     <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
       {{ t('library.screens.onWorkspace', { name: activeWorkspace.name, count: liveScreens.length }) }}
     </div>
-    <div class="flex flex-col gap-1">
+    <div :class="listClass">
       <LibraryRow
         v-for="screen in liveScreens"
         :key="screen.id"
         :draggable="false"
+        icon="i-lucide-layout-dashboard"
         :title="screen.name"
-        :subtitle="t('library.screens.widgetCount', { n: screen.total }, screen.total)"
+        :meta="t('library.screens.widgetCount', { n: screen.total }, screen.total)"
       >
         <template #actions>
           <UButton
             icon="i-lucide-crosshair"
             color="neutral"
             variant="ghost"
-            size="xs"
+            size="3xs"
             square
-            class="opacity-0 transition-opacity group-hover:opacity-100"
+            class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
             :aria-label="t('library.screens.goToScreen')"
             @click="setActive(screen.id)"
           />
@@ -168,7 +173,7 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
               icon="i-lucide-bookmark-plus"
               color="neutral"
               variant="soft"
-              size="xs"
+              size="3xs"
               square
               :loading="busy === `save:${screen.id}`"
               :disabled="!!busy || !screen.total"
@@ -191,69 +196,77 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
       body-key="library.welcome.savedScreens.body"
       hint-key="library.welcome.savedScreens.hint"
     />
-    <div v-else class="flex flex-col gap-2">
-      <div
+    <div v-else :class="listClass">
+      <LibraryRow
         v-for="entry in screenLibrary"
         :key="entry.id"
-        class="overflow-hidden rounded-lg border border-default"
+        :draggable="false"
+        :title="entry.title"
+        :meta="subtitleOf(entry)"
+        @rename="renameScreenEntry(entry.id, $event)"
       >
-        <MarketplaceLayoutPreview :boxes="screenBoxes(entry.screen)" class="border-0 border-b border-default" />
-        <div class="p-2">
-          <LibraryRow
-            :draggable="false"
-            :title="entry.title"
-            :subtitle="subtitleOf(entry)"
-            class="!border-0 !px-0 !py-0"
-            @rename="renameScreenEntry(entry.id, $event)"
-          >
-            <template #actions>
-              <UTooltip v-if="entry.origin" :text="t('library.screens.publishedVersion', { version: entry.origin.version })">
-                <span class="rounded-full bg-elevated px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted">
-                  v{{ entry.origin.version }}
-                </span>
-              </UTooltip>
-              <UButton
-                icon="i-lucide-trash-2"
-                color="error"
-                variant="ghost"
-                size="xs"
-                square
-                class="opacity-0 transition-opacity group-hover:opacity-100"
-                :aria-label="t('library.screens.delete')"
-                @click="pendingDelete = entry"
-              />
-              <UTooltip :text="t('library.screens.publish')">
-                <UButton
-                  icon="i-lucide-upload"
-                  color="neutral"
-                  variant="soft"
-                  size="xs"
-                  square
-                  :disabled="!!busy"
-                  :aria-label="t('library.screens.publish')"
-                  @click="openPublish(entry)"
-                />
-              </UTooltip>
-              <UTooltip :text="t('library.screens.addToCanvas')">
-                <UButton
-                  icon="i-lucide-plus"
-                  color="primary"
-                  variant="soft"
-                  size="xs"
-                  square
-                  :loading="busy === `add:${entry.id}`"
-                  :disabled="!!busy"
-                  :aria-label="t('library.screens.addToCanvas')"
-                  @click="addToCanvas(entry)"
-                />
-              </UTooltip>
-            </template>
-          </LibraryRow>
-          <p v-if="entry.origin" class="mt-1 truncate text-[10px] text-dimmed">
+        <!-- A screen's preview IS its wireframe: the catalogue never downloads the
+             code a live render would need (see MarketplaceLayoutPreview). Dense in
+             the 28px box — at that size widget titles are noise — and titled in the
+             popover the box opens. -->
+        <template #thumb>
+          <MarketplaceLayoutPreview :boxes="screenBoxes(entry.screen)" dense class="rounded-none border-0 bg-transparent" />
+        </template>
+        <template #preview>
+          <MarketplaceLayoutPreview :boxes="screenBoxes(entry.screen)" class="rounded-none border-0" />
+        </template>
+        <!-- Where this screen came from, and which published version it is. A
+             published entry is the one thing here that is not purely local, so it
+             keeps its provenance on the line rather than behind the preview. -->
+        <template v-if="entry.origin" #meta>
+          <span class="min-w-0 shrink truncate text-[11px] text-dimmed">
             {{ t('library.screens.origin', { name: entry.origin.originAuthorUsername || entry.origin.authorUsername }) }}
-          </p>
-        </div>
-      </div>
+          </span>
+          <UTooltip :text="t('library.screens.publishedVersion', { version: entry.origin.version })">
+            <span class="shrink-0 rounded bg-elevated px-1 text-[10px] font-semibold tabular-nums text-muted">
+              v{{ entry.origin.version }}
+            </span>
+          </UTooltip>
+        </template>
+        <template #actions>
+          <UButton
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="ghost"
+            size="3xs"
+            square
+            class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+            :aria-label="t('library.screens.delete')"
+            @click="pendingDelete = entry"
+          />
+          <UTooltip :text="t('library.screens.publish')">
+            <UButton
+              icon="i-lucide-upload"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              square
+              class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+              :disabled="!!busy"
+              :aria-label="t('library.screens.publish')"
+              @click="openPublish(entry)"
+            />
+          </UTooltip>
+          <UTooltip :text="t('library.screens.addToCanvas')">
+            <UButton
+              icon="i-lucide-plus"
+              color="primary"
+              variant="soft"
+              size="3xs"
+              square
+              :loading="busy === `add:${entry.id}`"
+              :disabled="!!busy"
+              :aria-label="t('library.screens.addToCanvas')"
+              @click="addToCanvas(entry)"
+            />
+          </UTooltip>
+        </template>
+      </LibraryRow>
     </div>
   </template>
 

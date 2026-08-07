@@ -18,6 +18,7 @@
     "catalog": {
       "search": "Search connectors",
       "clearSearch": "Clear search",
+      "filters": "Filters",
       "capability": "Capability",
       "assetClass": "Asset class",
       "instrumentType": "Instrument type",
@@ -40,6 +41,8 @@
         "web_scraping": "Web scraping",
         "web_search": "Web search",
         "open_data": "Open data",
+        "observability": "Observability",
+        "payments": "Payments",
         "wallet_tracking": "Wallet tracking"
       },
       "allAssetClasses": "All asset classes",
@@ -54,6 +57,8 @@
       "connectedAccount": "Connected account",
       "noResults": "No connectors match",
       "noResultsHint": "Nothing fits these filters — loosen them or clear and browse again.",
+      "otherTabs": "In other tabs",
+      "noResultsTab": "No connectors match in this tab.",
       "venueTypes": {
         "broker": "Broker",
         "exchange": "Exchange",
@@ -62,7 +67,9 @@
         "data_provider": "Data provider",
         "aggregator": "Aggregator",
         "prop_trading_firm": "Proprietary trading firm",
+        "payments": "Payments provider",
         "database": "Database",
+        "analytics": "Analytics",
         "messaging": "Messaging",
         "social_network": "Social network",
         "video_platform": "Video",
@@ -77,6 +84,7 @@
         "open_data": "Open data",
         "knowledge_service": "Knowledge service",
         "news_service": "News service",
+        "observability": "Observability service",
         "wallet": "Wallet"
       },
       "descriptions": {
@@ -94,6 +102,8 @@
           "web_scraping": "Crawl and extract structured content from websites for agents and pipelines.",
           "web_search": "Query the open web and return ranked results or research snippets for agents.",
           "open_data": "Free read-only public data — weather, FX, indicators, catalogs, and other open APIs.",
+          "observability": "Infrastructure metrics, error rates, alerts, and incidents from a monitoring platform.",
+          "payments": "Balances, payouts, transactions, and settlement from a payments or banking platform.",
           "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
         },
         "assetClasses": {
@@ -124,7 +134,9 @@
           "prediction_exchange": "Marketplace for event-outcome contracts priced by probability.",
           "data_provider": "Read-only market, reference, fundamental, news, or macro data feed.",
           "aggregator": "Unified API layer across multiple underlying venues or providers.",
+          "payments": "Payments, banking, and money-movement platforms read for balances, transfers, and settlement.",
           "database": "Connector for querying user-owned SQL, document, or vector data.",
+          "analytics": "Business-intelligence and product-analytics platforms queried for saved reports and metrics.",
           "messaging": "Chat / messaging platform read through a bot token (e.g. Telegram).",
           "social_network": "Public social network posts and search (e.g. X).",
           "video_platform": "Video platform channels, uploads, and search (e.g. YouTube).",
@@ -139,6 +151,7 @@
           "open_data": "Public open-data catalogs and free statistical / reference APIs (government, research, FX, holidays).",
           "knowledge_service": "Encyclopedic or knowledge-base APIs for articles, summaries, and reference lookups.",
           "news_service": "Public news and journalism APIs for headlines and article search.",
+          "observability": "Monitoring, metrics, error-tracking, and incident platforms read through their APIs.",
           "wallet": "Crypto wallet tracked watch-only through its public address."
         },
         "connectivity": {
@@ -164,6 +177,7 @@
           "on_chain": "Not bound to a jurisdiction — the data lives on a public blockchain."
         },
         "chains": {
+          "bitcoin": "Bitcoin mainnet.",
           "ethereum": "Ethereum mainnet.",
           "base": "Base — Coinbase's Ethereum L2.",
           "arbitrum": "Arbitrum One — Ethereum L2 rollup.",
@@ -171,7 +185,10 @@
           "polygon": "Polygon PoS.",
           "gnosis": "Gnosis Chain.",
           "zksync": "zkSync Era — zero-knowledge L2 rollup.",
-          "solana": "Solana mainnet."
+          "starknet": "Starknet — zero-knowledge L2 rollup with its own account model.",
+          "bnb": "BNB Smart Chain.",
+          "solana": "Solana mainnet.",
+          "cosmos": "Cosmos Hub and the IBC-connected app-chains."
         },
         "walletTypes": {
           "extension": "Browser extension that injects a provider the page can ask for its public address.",
@@ -202,6 +219,7 @@
         "on_chain": "On-chain"
       },
       "chains": {
+        "bitcoin": "Bitcoin",
         "ethereum": "Ethereum",
         "base": "Base",
         "arbitrum": "Arbitrum",
@@ -209,7 +227,10 @@
         "polygon": "Polygon",
         "gnosis": "Gnosis",
         "zksync": "zkSync Era",
-        "solana": "Solana"
+        "starknet": "Starknet",
+        "bnb": "BNB Smart Chain",
+        "solana": "Solana",
+        "cosmos": "Cosmos"
       },
       "walletTypes": {
         "extension": "Extension",

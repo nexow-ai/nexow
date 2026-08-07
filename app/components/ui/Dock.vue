@@ -10,7 +10,10 @@ import { notify } from '~/utils/notify'
 // range, panel rules, item visibility); this renders the pill, forwards the
 // drag pointer events and hosts the right-click customize menu. It sits UNDER
 // the side panels: the panel stack (z-[70]) floats above its z-[35], and in
-// push mode useDock stops the travel at the open panel strip's left edge.
+// push mode useDock stops the travel at the open panel strip's left edge. The
+// Messages / Notifications cards teleport to <body> at z-[90] so they can slide
+// over that strip when the pill is pinned left — never clipped by the panel
+// border or the left screen edge.
 //
 // Messages are decoupled from the Community panel — the bubble toggles the
 // floating popup and shows on every page for signed-in users, so a DM is never
@@ -26,7 +29,8 @@ const { t } = useI18n({ useScope: 'global' })
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { messagesOpen, toggleMessages } = useMessagesPopup()
 const { notificationsOpen, toggleNotifications } = useNotificationsPopup()
-const contacts = useCommunityContacts()
+const friends = useCommunityFriends()
+const friendTags = useFriendTags()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
 const reputation = useReputation()
@@ -39,9 +43,9 @@ const { haptic } = useHaptics()
 const menu = useScopedOverlayContextMenu('dock')
 
 // Sit above the fast-action toolbar when it docks to the window floor (same
-// 1.75rem chrome bar as HeaderToolbarDock); otherwise keep the usual 12px gap.
+// 1.5rem chrome bar as HeaderToolbarDock); otherwise keep the usual 12px gap.
 const DOCK_BOTTOM_GAP = 12
-const TOOLBAR_BAR_SIZE = 28
+const TOOLBAR_BAR_SIZE = 24
 const dockBottom = computed(() =>
   toolbarEdge.value === 'bottom' && toolbarTrayVisible.value
     ? TOOLBAR_BAR_SIZE + DOCK_BOTTOM_GAP
@@ -57,7 +61,7 @@ const visible = computed(() =>
   auth.isAuthenticated.value && dockVisible.value && bootState.value === 'ready'
 )
 const onDashboard = computed(() => route.path === '/')
-const messagesUnread = computed(() => contacts.totalUnread.value + dmGroups.unreadGroupCount.value)
+const messagesUnread = computed(() => friends.totalUnread.value + dmGroups.unreadGroupCount.value)
 
 // Likes, comments and follows land while the app just sits open, and each
 // moves a badge stat. Re-snapshot shortly after an arrival — one pending
@@ -110,8 +114,8 @@ watch(
   (authed) => {
     if (!import.meta.client) return
     if (authed) {
-      void contacts.loadUnread()
-      contacts.startRealtime()
+      void friends.loadUnread()
+      friends.startRealtime()
       void dmGroups.load()
       dmGroups.startRealtime()
       void notifications.load()
@@ -120,7 +124,7 @@ watch(
       // only when a reputation surface happens to load (see useReputation).
       loadReputationWhenReady()
     } else {
-      contacts.stopRealtime()
+      friends.stopRealtime()
       dmGroups.stopRealtime()
       notifications.stopRealtime()
       messagesOpen.value = false
@@ -134,6 +138,19 @@ watch(
     }
   },
   { immediate: true }
+)
+
+// Friend tags are private notes about other people, so they follow the ACCOUNT,
+// not the session: switching accounts without a reload must not leave one
+// person's "Family" chips hanging off another's friends. The dock is the one
+// component always mounted, so the rebind is wired here rather than in any of
+// the surfaces that happen to render chips.
+watch(
+  () => auth.userId.value,
+  () => {
+    if (!import.meta.client) return
+    void friendTags.rebind()
+  }
 )
 
 // Opt-in OS toasts (hidden-tab only): a rise in DM unread, or a genuinely new
@@ -435,7 +452,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     <button
       type="button"
       data-dock-puck
-      class="absolute right-1 top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
+      class="absolute right-[3px] top-1/2 grid -translate-y-1/2 place-items-center rounded-full text-highlighted transition-[opacity,background-color] hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none"
       :class="[buttonSize, collapsed
         ? 'opacity-100 delay-150 duration-200'
         : 'pointer-events-none opacity-0 duration-100']"

@@ -19,6 +19,7 @@ import { useDock, useDockVisibility } from '~/composables/ui-chrome/useDock'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 import { useWorkspaceRail } from '~/composables/ui-chrome/useWorkspaceRail'
 import { useToolbarPosition } from '~/composables/ui-chrome/useToolbarPosition'
+import { isSettingsDocKey } from '~/sync/docTypes'
 
 let clock = 0
 
@@ -50,6 +51,7 @@ beforeEach(() => {
   useState('nexow-panels-switcher').value = true
   useState('nexow-panels-overlay').value = false
   useState('nexow-panels-resizable').value = true
+  useState('nexow-panels-same-size').value = false
   useState('nexow-workspace-rail-autohide').value = false
   useState('nexow-toolbar-edge').value = 'right'
   useState('nexow-toolbar-pos').value = 0.5
@@ -85,22 +87,33 @@ describe('a peer\'s chrome preference takes effect live', () => {
       settingsRow('nexow-panels-switcher', 'false'),
       settingsRow('nexow-panels-overlay', 'true'),
       settingsRow('nexow-panels-resizable', 'false'),
+      settingsRow('nexow-panels-same-size', 'true'),
       settingsRow('nexow-workspace-rail-autohide', 'true')
     ])
 
     expect(panels.panelSwitcher.value).toBe(false)
     expect(panels.panelOverlay.value).toBe(true)
     expect(panels.panelResizable.value).toBe(false)
+    expect(panels.panelSameSize.value).toBe(true)
     expect(rail.railAutoHide.value).toBe(true)
   })
 
-  it('applies the toolbar tray position — the key the inventory used to miss', () => {
+  it('leaves the toolbar tray position alone — it is device-local geometry', () => {
     const tray = useToolbarPosition()
+    // Seed a device-local spot a peer must not yank.
+    tray.edge.value = 'right'
+    tray.pos.value = 0.5
+    localStorage.setItem('nexow-toolbar-pos', JSON.stringify({ edge: 'right', pos: 0.5 }))
 
+    expect(isSettingsDocKey('nexow-toolbar-pos')).toBe(false)
     applyRemoteRows([settingsRow('nexow-toolbar-pos', JSON.stringify({ edge: 'bottom', pos: 0.2 }))])
 
-    expect(tray.edge.value).toBe('bottom')
-    expect(tray.pos.value).toBeCloseTo(0.2)
+    expect(tray.edge.value).toBe('right')
+    expect(tray.pos.value).toBeCloseTo(0.5)
+    expect(JSON.parse(localStorage.getItem('nexow-toolbar-pos') ?? '{}')).toEqual({
+      edge: 'right',
+      pos: 0.5
+    })
   })
 
   it('leaves the dock alone when the batch carries no dock key', () => {

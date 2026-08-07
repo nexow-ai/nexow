@@ -15,7 +15,7 @@ const newChatKbds = computed(() => kbdsFor('copilot-new-chat'))
 const tabItems = computed(() => [
   { value: 'chat', label: t('copilot.tabChat'), icon: 'i-lucide-message-circle' },
   { value: 'history', label: t('copilot.tabHistory'), icon: 'i-lucide-history' },
-  { value: 'prompts', label: t('copilot.tabPrompts'), icon: 'i-lucide-scroll-text' }
+  { value: 'skills', label: t('copilot.tabSkills'), icon: 'i-lucide-scroll-text' }
 ])
 </script>
 
@@ -75,12 +75,7 @@ const tabItems = computed(() => [
           <div :key="copilotTab" class="h-full overflow-hidden">
             <CopilotChatTab v-if="copilotTab === 'chat'" />
             <CopilotHistoryTab v-else-if="copilotTab === 'history'" />
-            <CopilotPlaceholderTab
-              v-else
-              icon="i-lucide-scroll-text"
-              title-key="copilot.tabPromptsComingSoon"
-              body-key="copilot.tabPromptsComingSoonDesc"
-            />
+            <CopilotSkillsTab v-else />
           </div>
         </Transition>
       </div>

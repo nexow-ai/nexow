@@ -24,13 +24,20 @@ const posts = await ctx.data.feed({ provider: 'youtube', channel: 'UCYO_jab_esuF
 ```
 
 - Both paths use `search.list` with `type=video&order=date`.
-- Each `SocialPost`: `id` = videoId, `author`/`channel` = channel title, `text` = video
-  title + description, `url` = `https://www.youtube.com/watch?v=<id>`, `media[0]` = the
-  best thumbnail.
+- **`query` wins.** If both `query` and `channel` are passed, the keyword search runs and
+  the channel is ignored — pass exactly one. With neither, the call throws
+  *"Pass a query or a channel id (UC...) to read from YouTube"*.
+- Each `SocialPost`: `id` = videoId, `author`/`channel` = channel **title**, `handle` = the
+  channel **id** (`UC...`, not an `@handle`), `text` = the video **title only** — the
+  snippet description is NOT mapped, `url` = `https://www.youtube.com/watch?v=<id>`,
+  `media[0]` = the best available thumbnail (high → medium → default).
+- Never populated for YouTube: `metrics` — `search.list` returns no view/like counts, and
+  this connector exposes no other call, so a widget cannot show them.
 
 ## Limits
 
 - `search.list` costs **100 quota units per call** against the default 10,000/day —
   budget polling accordingly (a widget refreshing each minute burns the day's quota in
   ~100 minutes).
-- `maxResults` caps at 50; the adapter clamps your `limit` to that.
+- `limit` defaults to **10**; `maxResults` caps at 50, so the adapter clamps your `limit`
+  to that.

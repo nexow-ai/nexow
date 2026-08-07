@@ -104,6 +104,102 @@ export function memoMatchesOrder(memo: string | null | undefined, orderId: strin
   return memo.includes(orderMemo(orderId))
 }
 
+// ---------------------------------------------------------------------------------
+// The split
+// ---------------------------------------------------------------------------------
+
+/** Highest royalty an author may attach to what they publish (basis points). */
+export const MAX_ROYALTY_BPS = 3000
+
+/** Most legs one payment may carry (mirrors marketplace_royalty_chain's cap plus the
+ *  seller). Bounded because every leg costs transaction bytes and can cost the buyer
+ *  an account rent. */
+export const MAX_PAYOUT_LEGS = 5
+
+/**
+ * One recipient of one payment, exactly as create_marketplace_order quoted it.
+ *
+ * The client never computes a split — it renders and pays one. The amounts come from
+ * the server, the verifier re-reads them from the same rows, and the buyer's single
+ * transaction has to satisfy every leg or the order does not settle.
+ */
+export interface PayoutLeg {
+  /** 'seller' is the remainder; 'royalty' is an upstream author's claim. */
+  kind: 'seller' | 'royalty'
+  wallet: string
+  /** Display name of the recipient (may be empty for an account with no username). */
+  username: string
+  amountUsdc: number
+  /** Basis points this leg represents. 0 for the seller — it is a remainder, not a rate. */
+  bps: number
+  /** Distance up the lineage: 1 is the immediate parent. 0 for the seller. */
+  depth: number
+}
+
+/** Percent, for display: 1000 bps → 10. */
+export function bpsToPercent(bps: number): number {
+  return Math.round((bps / 100) * 100) / 100
+}
+
+export function percentToBps(percent: number): number {
+  return Math.max(0, Math.min(MAX_ROYALTY_BPS, Math.round(percent * 100)))
+}
+
+/**
+ * Read the `payouts` array off an order quote, dropping anything unusable.
+ *
+ * Defensive because this is the one place a malformed or truncated quote could turn
+ * into a transaction that pays the wrong person (or nobody). A leg without a valid
+ * address or a positive amount is not a leg, and a quote that survives with no seller
+ * leg at all is rejected by the caller rather than silently paid.
+ */
+export function parsePayouts(value: unknown): PayoutLeg[] {
+  if (!Array.isArray(value)) return []
+  const out: PayoutLeg[] = []
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') continue
+    const r = raw as Record<string, unknown>
+    const kind = r.kind === 'royalty' ? 'royalty' : r.kind === 'seller' ? 'seller' : null
+    const wallet = typeof r.wallet === 'string' ? r.wallet.trim() : ''
+    const amountUsdc = Number(r.amountUsdc ?? 0)
+    if (!kind || !isSolanaAddress(wallet)) continue
+    if (!Number.isFinite(amountUsdc) || amountUsdc <= 0) continue
+    out.push({
+      kind,
+      wallet,
+      username: typeof r.username === 'string' ? r.username : '',
+      amountUsdc: Math.round(amountUsdc * 100) / 100,
+      bps: Number.isFinite(Number(r.bps)) ? Number(r.bps) : 0,
+      depth: Number.isFinite(Number(r.depth)) ? Number(r.depth) : 0
+    })
+    if (out.length >= MAX_PAYOUT_LEGS) break
+  }
+  return out
+}
+
+/**
+ * COMBINE legs that pay the same address, in base units.
+ *
+ * Two recipients can legitimately share a wallet — the same person publishing under
+ * one payout address at two points in a lineage, or an author who is also an ancestor
+ * through a different branch. On chain those are one balance, so a verifier checking
+ * each leg separately against "how much did this address gain" would count the same
+ * credit twice and pass a payment that was short. Folding first is what makes the
+ * check mean what it says.
+ */
+export function mergeLegsByWallet(legs: PayoutLeg[]): { wallet: string; units: bigint }[] {
+  const byWallet = new Map<string, bigint>()
+  for (const leg of legs) {
+    byWallet.set(leg.wallet, (byWallet.get(leg.wallet) ?? 0n) + toBaseUnits(leg.amountUsdc))
+  }
+  return [...byWallet].map(([wallet, units]) => ({ wallet, units }))
+}
+
+/** Total of every leg, in base units — what the buyer actually spends. */
+export function payoutTotalUnits(legs: PayoutLeg[]): bigint {
+  return legs.reduce((sum, leg) => sum + toBaseUnits(leg.amountUsdc), 0n)
+}
+
 /** Solana explorer link for a settled payment (cluster query only off mainnet). */
 export function explorerTxUrl(signature: string, cluster: 'mainnet-beta' | 'devnet' = 'mainnet-beta'): string {
   const suffix = cluster === 'mainnet-beta' ? '' : `?cluster=${cluster}`

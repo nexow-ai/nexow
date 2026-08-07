@@ -85,14 +85,23 @@ export default defineNuxtPlugin((nuxtApp) => {
     }
     const token = ++paintToken
     surfaceReady = false
+    const settle = () => {
+      if (token !== paintToken) return
+      if (!isSettledBoot(bootState.value)) return
+      surfaceReady = true
+      finish()
+    }
+    // rAF never fires in a hidden tab, so a boot completing in the background
+    // kept the splash at its cap until the tab was next focused. No paint can
+    // happen while hidden (and none is needed) — settle on a timer instead, so
+    // a background-loaded tab is already dressed when it's brought forward.
+    if (document.visibilityState === 'hidden') {
+      setTimeout(settle, 250)
+      return
+    }
     void nextTick(() => {
       requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (token !== paintToken) return
-          if (!isSettledBoot(bootState.value)) return
-          surfaceReady = true
-          finish()
-        })
+        requestAnimationFrame(settle)
       })
     })
   }
@@ -136,7 +145,13 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Shell gate: Vue has mounted. The settled-surface paint is scheduled separately
   // when bootState lands on ready/wall/error — suspense often fires against the
   // empty pending placeholder, which is not a surface we can fade into.
+  // Hidden tabs get a timer instead of rAF (frozen while backgrounded — the
+  // 10s safety net was the only thing ending a background boot's splash).
   nuxtApp.hook('app:suspense:resolve', () => {
+    if (document.visibilityState === 'hidden') {
+      setTimeout(markShellReady, 250)
+      return
+    }
     requestAnimationFrame(() => requestAnimationFrame(markShellReady))
   })
 

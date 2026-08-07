@@ -1,8 +1,8 @@
 import { effectScope } from 'vue'
 import {
+  getLibrary,
   getWidgetRecord,
   createWidgetRecord,
-  isDraftEntry,
   setWidgetChat,
   type LibraryEntry,
   type WidgetChatMessage,
@@ -15,7 +15,9 @@ import {
   contentExtents,
   dropGeometry,
   fillGaps,
+  makeRoom,
   MIN_PX,
+  nearestFreeRect,
   nextSlotGeometry,
   orderFlowItems,
   presetSlotGeometry,
@@ -25,14 +27,20 @@ import {
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
+import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
+import type { PublicCommit } from '~/widgets/history'
 import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { cloudHydrated, registerWorkspacesAdopter } from '~/sync/replicator'
+import { queueCollabPush, type CollabScreenNode } from '~/sync/collabLayoutSync'
+import { registerCollabAdopter } from '~/sync/collabAdopt'
+import { collabProjectedWidgetIds } from '~/sync/collabRouting'
 import { isCloudMode } from '~/sync/mode'
-import { queueLayoutPush } from '~/sync/layoutSync'
+import { isLayoutSyncActive, queueLayoutPush } from '~/sync/layoutSync'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
 import { realtimeSyncEnabled } from '~/sync/realtimePref'
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
@@ -40,6 +48,7 @@ import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoH
 import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { boardElementDefaults, boardElementHasContent, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
 
@@ -76,6 +85,17 @@ export interface Widget {
   // content up/down via the context-menu zoom controls; the geometry/box size is
   // unchanged. Stepped + clamped in WidgetBox, applied in WidgetRuntime.
   contentZoom?: number
+  // Collapsed to an app-icon-sized square on the canvas: the body is unmounted
+  // (so the sandbox stops working) and only an icon + title show. A single click
+  // restores it to `tileRestore` — its size before collapsing — NOT to full
+  // screen; maximizing stays a deliberate double-click on the header.
+  //
+  // Persisted, unlike `maximized`: a tidied screen should still be tidy after a
+  // reload.
+  tiled?: boolean
+  // Canvas fractions to restore when the tile is opened. Written when collapsing
+  // so the widget returns to exactly the size it had.
+  tileRestore?: { fw: number; fh: number }
   // When set, this widget is a member of the Group with this id; it renders
   // inside the group box (not free on the canvas). See the geometry note above.
   groupId?: string
@@ -118,6 +138,9 @@ export interface Dashboard {
   // Widget groups on this screen. Optional so older persisted payloads (which
   // predate groups) load unchanged.
   groups?: Group[]
+  // Whiteboard annotations (text, notes, shapes, lines) in their own layer over
+  // or under the widgets. Optional for the same backward-compat reason.
+  boardElements?: BoardElement[]
   // When locked, the dashboard is read-only: no drag, resize, add or remove.
   locked?: boolean
   // When set, the canvas can grow (and scroll) past the viewport on that axis so
@@ -138,7 +161,27 @@ export interface Dashboard {
   // Cleared by an explicit compose (the toolbar's Arrange, or asking the Copilot
   // to arrange), which is the user handing the layout back.
   handArranged?: boolean
+  // ---- live collaboration (migration 0129) --------------------------------
+  // The session projecting this screen. When set, this screen's GEOMETRY is
+  // authoritative in `screen_collab_layout`, not in the workspace blob — see
+  // contentBlob, which emits a geometry-free pointer for an owned one and drops
+  // a joined one entirely.
+  collabId?: string
+  // This account owns the session. The owner keeps a pointer node in their own
+  // durable tree (so the screen survives a reload and reaches their other
+  // devices); a guest's node is ephemeral and never persisted.
+  collabOwned?: boolean
 }
+
+/**
+ * The synthetic workspace holding screens other people have shared with us.
+ *
+ * A REAL entry in the reactive tree — so the rail, the workspace pane and the
+ * header need no special case — but never persisted: contentBlob drops it by id.
+ * That is what keeps a workspace the guest does not own, cannot rename and cannot
+ * reorder out of their own durable layout row.
+ */
+export const COLLAB_WORKSPACE_ID = 'collab:shared'
 
 /**
  * A Workspace is a named collection of screens (dashboards) with its own active
@@ -160,6 +203,16 @@ export interface Workspace {
 // (LEGACY_DASHBOARDS_KEY) is migrated into a single workspace on first load.
 const STORAGE_KEY = 'nexow:workspaces:v1'
 const LEGACY_DASHBOARDS_KEY = 'nexow:dashboards:v2'
+
+// Device-durable "last used" pointers, mirrored from `view` (see loadWindowView below).
+// WINDOW_VIEW_KEY (sessionStorage) only survives THIS tab's own reloads; these two live
+// in localStorage so a brand-new tab/window, or a PWA relaunch (fresh sessionStorage
+// either way), resumes on the same workspace/screen instead of always landing on the
+// first one. Replicated as settings docs (SETTINGS_DOC_KEYS) so a signed-in device opens
+// where another device left off — same "opens where you left off" contract as
+// nexow-copilot-active, and likewise not live-applied to an already-open window.
+const LAST_ACTIVE_WORKSPACE_KEY = 'nexow-active-workspace'
+const LAST_ACTIVE_SCREEN_KEY = 'nexow-active-screen'
 
 // Ensures the localStorage persistence watcher is registered only once,
 // no matter how many components call useDashboards().
@@ -194,9 +247,19 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 11)
 }
 
-/** The placeholder name a freshly-added widget gets (e.g. "Widget 3"). */
-function defaultWidgetTitle(index: number): string {
-  return `Widget ${index}`
+/**
+ * The placeholder name a freshly-added widget gets (e.g. "Widget 3"), held only
+ * until the first prompt names it. Derived from the highest existing number
+ * rather than the widget count — as nextGroupTitle already does — so deleting a
+ * box in the middle can't hand the same number out to two widgets.
+ */
+function defaultWidgetTitle(d: Dashboard): string {
+  let max = 0
+  for (const w of d.widgets) {
+    const m = /^Widget (\d+)$/.exec(w.title.trim())
+    if (m) max = Math.max(max, Number(m[1]))
+  }
+  return `Widget ${max + 1}`
 }
 
 /**
@@ -366,6 +429,20 @@ export function loadWindowView(): WindowView {
         }
       }
     } catch {
+      /* fall through to the device-durable fallback below */
+    }
+    // No view for THIS window yet — a brand-new tab/window, or a PWA relaunch (fresh
+    // sessionStorage either way). Fall back to wherever this device was last left
+    // instead of always landing on the first workspace/screen.
+    try {
+      const workspaceId = localStorage.getItem(LAST_ACTIVE_WORKSPACE_KEY)
+      const screenRaw = localStorage.getItem(LAST_ACTIVE_SCREEN_KEY)
+      const activeScreen = screenRaw ? (JSON.parse(screenRaw) as unknown) : {}
+      return {
+        activeWorkspaceId: workspaceId || null,
+        activeScreen: activeScreen && typeof activeScreen === 'object' ? activeScreen as Record<string, string> : {}
+      }
+    } catch {
       /* fall through to a fresh view */
     }
   }
@@ -381,8 +458,35 @@ export function loadWindowView(): WindowView {
 function contentBlob(state: PersistedState): { schemaVersion?: number; workspaces: Omit<Workspace, 'activeDashboardId'>[] } {
   return {
     schemaVersion: state.schemaVersion,
-    workspaces: state.workspaces.map(({ activeDashboardId: _drop, ...ws }) => ws)
+    workspaces: state.workspaces
+      // Screens shared WITH us live in a synthetic workspace that is not ours to
+      // keep. Dropping it here is why leaving every session leaves no empty
+      // workspace behind.
+      .filter((ws) => ws.id !== COLLAB_WORKSPACE_ID)
+      .map(({ activeDashboardId: _drop, ...ws }) => ({
+      ...ws,
+      dashboards: ws.dashboards
+        // A screen someone else shared with us is EPHEMERAL. Keeping it out of
+        // the durable tree is what guarantees leaving a session leaves no
+        // phantom screen behind, and that a guest's own layout row never
+        // contains a foreign screen id. Structural, not procedural.
+        .filter((d) => !d.collabId || d.collabOwned)
+        // The OWNER keeps a POINTER: enough to re-bind the screen after a reload
+        // and on their other devices, with no geometry at all. Shipping the
+        // widgets here too would create a second authority for the same screen
+        // and a CAS race between two tables.
+        .map((d) => (d.collabId
+          ? { id: d.id, name: d.name, collabId: d.collabId, collabOwned: true, widgets: [] }
+          : d))
+    }))
   }
+}
+
+/** The node a live session's row carries: the screen minus the local-only tags
+ *  that say which session it belongs to. */
+function collabNodeOf(d: Dashboard) {
+  const { collabId: _id, collabOwned: _owned, ...node } = d
+  return node
 }
 
 /**
@@ -568,6 +672,12 @@ export function useDashboards() {
         view,
         (v) => {
           try { sessionStorage.setItem(WINDOW_VIEW_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ }
+          // Mirror the device-durable "last used" pointers too (see loadWindowView)
+          // so the NEXT window/tab/PWA relaunch on this device resumes here.
+          try {
+            if (v.activeWorkspaceId) localStorage.setItem(LAST_ACTIVE_WORKSPACE_KEY, v.activeWorkspaceId)
+            localStorage.setItem(LAST_ACTIVE_SCREEN_KEY, JSON.stringify(v.activeScreen))
+          } catch { /* storage unavailable */ }
         },
         { deep: true }
       )
@@ -635,8 +745,45 @@ export function useDashboards() {
   // Carry a widget's rendered preview onto its fresh copies (deploy/drag) so the
   // new on-canvas row shows the same image without waiting for a re-capture.
   const { copyThumbnailTo } = useWidgetThumbnails()
-  const { snapshot, beginGesture, endGesture, undo, redo, canUndo, canRedo, resetUndo, isGesturing } =
-    useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
+  const {
+    snapshot: _snapshot,
+    beginGesture,
+    endGesture,
+    undo,
+    redo,
+    canUndo: _canUndo,
+    canRedo: _canRedo,
+    resetUndo,
+    isGesturing
+  } = useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
+
+  /**
+   * UNDO IS OFF ON A LIVE SHARED SCREEN.
+   *
+   * Undoing your own move after a collaborator moved the same box has no coherent
+   * meaning against a blob CAS — you would be re-asserting a state neither of you
+   * is in — and adoptBlob's resetUndo() fires on every peer edit anyway, so the
+   * stack would be empty most of the time regardless. Refusing honestly beats a
+   * button that silently does the wrong thing.
+   *
+   * Only the ACTIVE screen matters: undo on your own screens keeps working while a
+   * different screen is live.
+   *
+   * `beginGesture` is deliberately NOT disabled. It owns `isGesturing()`, which
+   * gates the layout-push hold and the parking of peer edits that arrive mid-drag
+   * — the two things a shared screen needs MOST during a gesture. Only the undo
+   * snapshot is skipped.
+   */
+  const collabActive = computed(() => {
+    const ws = persisted.value.workspaces.find((w) => w.id === activeWorkspaceId.value)
+    return !!ws?.dashboards.find((d) => d.id === ws.activeDashboardId)?.collabId
+  })
+  const snapshot: typeof _snapshot = (...args) => {
+    if (collabActive.value) return
+    return _snapshot(...args)
+  }
+  const canUndo = computed(() => !collabActive.value && _canUndo.value)
+  const canRedo = computed(() => !collabActive.value && _canRedo.value)
 
   // Persist on any change (client only), registered a single time. Debounced
   // (200ms trailing) so a drag/resize burst collapses into one write instead of
@@ -668,6 +815,19 @@ export function useDashboards() {
       // that never saw it, under a rev layoutSync has already advanced past. The
       // gesture-settled hook below re-arms the flush, so the final state always lands.
       if (!isGesturing()) queueLayoutPush(blob)
+      // SECOND SINK: each live shared screen pushes its own CAS'd node to
+      // screen_collab_layout, because the blob above deliberately carries only a
+      // pointer for it. Same `!isGesturing()` gate, for the same two reasons — a
+      // multi-second drag must not burn a rev + fan-out per debounce window, and
+      // must not overwrite a peer's newer row with a tree that never saw it. The
+      // gesture-settled hook re-arms this flush, so the final state always lands.
+      if (!isGesturing()) {
+        for (const ws of persisted.value.workspaces) {
+          for (const d of ws.dashboards) {
+            if (d.collabId) queueCollabPush(d.collabId, collabNodeOf(d))
+          }
+        }
+      }
       // Other tabs adopt this via the `storage` event below; also nudge the realtime
       // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
       notifyLocalChange()
@@ -714,6 +874,10 @@ export function useDashboards() {
     // `view` untouched, so a peer's edits arrive without yanking this window to
     // another screen; the active-pointer getters re-validate against the new list.
     let pendingAdoption: PersistedState | null = null
+    // Peer edits to a shared screen that landed mid-gesture, keyed by session.
+    // Parked rather than applied, then replayed with this gesture's own frames
+    // overlaid — see the settle hook below.
+    const pendingCollabAdoption = new Map<string, Dashboard>()
 
     const adoptBlob = (incoming: PersistedState) => {
       if (JSON.stringify(contentBlob(incoming)) === JSON.stringify(contentBlob(persisted.value))) return
@@ -735,6 +899,20 @@ export function useDashboards() {
       if (parked) {
         adoptBlob(overlayGestureFrames(parked, persisted.value, baseSnap))
       }
+      // Peer edits to a shared screen that arrived mid-drag. Replayed through the
+      // same overlay so the peer's change and this user's drag both survive: wrap
+      // the one screen into a one-workspace tree, overlay the frames this gesture
+      // actually moved, unwrap. An id the peer deleted is simply not restored —
+      // a delete beats a move, which is overlayGestureFrames' own rule.
+      for (const [sessionId, node] of pendingCollabAdoption) {
+        const target = findByCollabId(sessionId)
+        if (!target) continue
+        const wrapped = { workspaces: [{ id: 'x', name: 'x', activeDashboardId: node.id, dashboards: [node] }] } as PersistedState
+        const merged = overlayGestureFrames(wrapped, persisted.value, baseSnap)
+        const screen = merged.workspaces[0]?.dashboards[0]
+        if (screen) spliceDashboard(target.id, screen)
+      }
+      pendingCollabAdoption.clear()
       // The persist debounce may have fired (and been refused) while the gesture was
       // held — re-arm it so the settled state always reaches disk and the cloud.
       if (_persistTimer) clearTimeout(_persistTimer)
@@ -751,6 +929,16 @@ export function useDashboards() {
       // Live cross-tab layout adoption is a Realtime-sync feature; skip while it's off
       // (the tab still keeps its own edits, just doesn't auto-adopt another tab's).
       if (!realtimeSyncEnabled()) return
+      // Signed-in cloud mode: sibling tabs converge through the workspace_layouts
+      // realtime channel, whose rows carry a rev (stale ones are dropped). This raw
+      // storage event has NO recency information — a tab stuck holding an old tree
+      // (a gesture whose dragend never fired keeps rewriting the mirror on every
+      // persist tick) would force every sibling onto that old tree, and the siblings
+      // would then push it cloud-ward under fresh revs: deleted widgets resurrected
+      // account-wide, tab-vs-tab layout ping-pong. Only the rev-guarded channel may
+      // adopt here; the storage path remains for privacy mode / signed-out tabs,
+      // where no cloud channel exists.
+      if (isLayoutSyncActive()) return
       try {
         adoptOrDefer(normalize(JSON.parse(e.newValue)))
       } catch {
@@ -770,6 +958,52 @@ export function useDashboards() {
         /* ignore an unreadable remote payload */
       }
     })
+
+    // A LIVE SHARED SCREEN arrives on its own channel and replaces ONE dashboard
+    // node — a splice, not the root-replacing adoptBlob, because the rest of the
+    // tree belongs to this account and has nothing to do with the session.
+    //
+    // Deliberately does NOT resetUndo(): adoptBlob does, and firing that on every
+    // peer edit would make undo useless on every OTHER screen too. (Undo on the
+    // shared screen itself is disabled — see `snapshot`.)
+    registerCollabAdopter((sessionId, node) => {
+      const target = findByCollabId(sessionId)
+      if (!target) return
+      const next = {
+        ...(structuredClone(node) as CollabScreenNode),
+        // The local id and tags are OURS: the projection carries the owner's
+        // screen id, and overwriting a guest's would orphan the node in their
+        // own tree.
+        id: target.id,
+        collabId: sessionId,
+        ...(target.collabOwned ? { collabOwned: true } : {})
+      } as Dashboard
+      if (JSON.stringify(collabNodeOf(target)) === JSON.stringify(node)) return
+      if (isGesturing()) {
+        pendingCollabAdoption.set(sessionId, next)
+        return
+      }
+      spliceDashboard(target.id, next)
+    })
+  }
+
+  /** The screen bound to a live session, if this tree holds one. */
+  function findByCollabId(sessionId: string): Dashboard | undefined {
+    for (const ws of persisted.value.workspaces) {
+      for (const d of ws.dashboards) if (d.collabId === sessionId) return d
+    }
+    return undefined
+  }
+
+  /** Replace one dashboard node in place, preserving its position in the tree. */
+  function spliceDashboard(dashboardId: string, next: Dashboard): void {
+    for (const ws of persisted.value.workspaces) {
+      const i = ws.dashboards.findIndex((d) => d.id === dashboardId)
+      if (i >= 0) {
+        ws.dashboards[i] = next
+        return
+      }
+    }
   }
 
   const activeIndex = computed(() =>
@@ -949,7 +1183,7 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return null
     snapshot()
-    const title = defaultWidgetTitle(d.widgets.length + 1)
+    const title = defaultWidgetTitle(d)
     const geom = opts?.size
       ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: avoidTinySlot() })
       : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
@@ -1032,10 +1266,11 @@ export function useDashboards() {
 
   /**
    * The toolbar's layout tool: re-arrange the whole screen into a balanced,
-   * gapless composition. Every top-level box (free widget or group) is re-ordered
-   * in reading order and re-sized to fill the canvas edge to edge; group members
-   * follow their box for free (their fractions are group-relative). Individually
-   * locked boxes stay exactly where they are and the rest are packed around them.
+   * gapless composition. Every top-level box (free widget, group, or board
+   * element — images, videos, notes, shapes…) is re-ordered in reading order
+   * and re-sized to fill the canvas edge to edge; group members follow their
+   * box for free (their fractions are group-relative). Individually locked
+   * boxes stay exactly where they are and the rest are packed around them.
    * One undo step, no cascade. Returns how many boxes actually moved.
    */
   function applyAutoLayout(
@@ -1047,18 +1282,25 @@ export function useDashboards() {
     if (!d || d.locked) return 0
     const free = d.widgets.filter((w) => !w.groupId)
     const groups = d.groups ?? []
+    const board = d.boardElements ?? []
     const boxes: LayoutBox[] = [
-      ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked, hidden: w.hidden })),
-      ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked }))
+      // A tiled widget is pinned like a locked one: it's an app-icon square, and
+      // the arranger would inflate it to MIN_PX like any other box, quietly
+      // undoing the collapse. It still acts as an obstacle, so nothing lands
+      // on top of it.
+      ...free.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked || w.tiled, hidden: w.hidden })),
+      ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked })),
+      ...board.map((e) => ({ id: e.id, fx: e.fx, fy: e.fy, fw: e.fw, fh: e.fh, locked: e.locked }))
     ]
     // The toolbar tool refuses a one-box screen (arranging it would just inflate a
     // single card the user sized by hand). The Copilot's tidy WANTS that: a screen
     // whose only widget it just generated should be filled by it, not framed by gaps.
     if (boxes.length < (opts?.single ? 1 : 2)) return 0
 
-    const byId = new Map<string, Widget | Group>()
+    const byId = new Map<string, Widget | Group | BoardElement>()
     for (const w of free) byId.set(w.id, w)
     for (const g of groups) byId.set(g.id, g)
+    for (const e of board) byId.set(e.id, e)
 
     const same = (a: FracGeom, p: FracGeom) =>
       Math.abs(a.fx - p.fx) < 1e-4 && Math.abs(a.fy - p.fy) < 1e-4
@@ -1110,11 +1352,92 @@ export function useDashboards() {
     Object.assign(b, tmp)
   }
 
-  /** Canvas-level boxes (free widgets + groups) in current phone-stack order. */
+  /**
+   * Settle the free canvas after a drag drop: `boxId` KEEPS the spot the user
+   * released it on, and every box it landed on top of is shoved out of the way,
+   * the push cascading outward (see makeRoom).
+   *
+   * This is the other half of what makes the canvas drag free. The gesture itself
+   * stopped treating neighbours as walls — you can carry a widget straight across
+   * the screen — which means a drop routinely lands on occupied ground; this is
+   * where that overlap is resolved, once, on release. Individually locked boxes
+   * are pinned: a lock means "nothing rearranges this", including someone else's
+   * drop. When the canvas is too packed to shove (or the only escape route is
+   * through a locked box), only the dropped box moves, to the nearest free spot.
+   *
+   * `prefer` is the axis the drop travelled along, so a widget pushed sideways
+   * pushes its row-mates sideways rather than dropping one out of the row to save
+   * a handful of pixels.
+   */
+  function makeRoomFor(dashboardId: string, boxId: string, prefer: 'x' | 'y' | null = null) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const b = bounds()
+    if (!b.w || !b.h) return
+    const screen = resizeScreenBounds(b, { allowX: !!d.allowXScroll, allowY: !!d.allowYScroll })
+    const before = topLevelGeom(d).map((it) => ({
+      id: it.id,
+      x: it.fx * b.w,
+      y: it.fy * b.h,
+      w: it.fw * b.w,
+      h: it.fh * b.h
+    }))
+    const groups = d.groups ?? []
+    const immovable = [
+      ...d.widgets.filter((w) => !w.groupId && w.locked),
+      ...groups.filter((g) => g.locked)
+    ].map((x) => x.id)
+
+    let result = makeRoom(before, boxId, screen, { merge: BORDER_MERGE_PX, immovable, prefer })
+    if (!result) {
+      const slid = nearestFreeRect(before, boxId, screen, { merge: BORDER_MERGE_PX })
+      // Nowhere on the canvas fits it: leave the drop as it landed rather than
+      // yanking the widget somewhere the user didn't aim.
+      if (!slid) return
+      result = new Map([[boxId, slid]])
+    }
+
+    const origin = new Map(before.map((r) => [r.id, r]))
+    const moved: string[] = []
+    for (const [id, r] of result) {
+      const was = origin.get(id)
+      if (!was || (Math.abs(was.x - r.x) < 0.5 && Math.abs(was.y - r.y) < 0.5)) continue
+      const frac = { fx: r.x / b.w, fy: r.y / b.h }
+      const w = d.widgets.find((x) => x.id === id && !x.groupId)
+      if (w) {
+        Object.assign(w, frac)
+        moved.push(id)
+        continue
+      }
+      const g = groups.find((x) => x.id === id)
+      if (g) {
+        Object.assign(g, frac)
+        moved.push(id)
+      }
+    }
+    if (!moved.length) return
+    // No-op inside the drag gesture that called this (it already snapshotted);
+    // a programmatic caller still gets its own undo entry.
+    snapshot()
+    d.handArranged = true
+    // The dropped box was placed by hand — only the boxes it displaced should
+    // read as "the screen rearranging itself" around it.
+    markArranging(moved.filter((id) => id !== boxId))
+  }
+
+  /** Every box that takes a slot in the phone stack — free widgets, groups, and
+   *  the board elements that carry content (photos, videos, notes; see
+   *  boardElementHasContent) — in current stack order. Annotations belong in this
+   *  list even though nothing drags them there: leave them out and the first swap
+   *  writes a mobileOrder without them, which sends every photo on the screen to
+   *  the bottom of the stack. */
   function mobileStack(d: Dashboard): string[] {
     const items = [
       ...d.widgets.filter((w) => !w.groupId).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh })),
-      ...(d.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }))
+      ...(d.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh })),
+      ...(d.boardElements ?? [])
+        .filter(boardElementHasContent)
+        .map((el) => ({ id: el.id, fx: el.fx, fy: el.fy, fw: el.fw, fh: el.fh }))
     ]
     return orderFlowItems(items, d.mobileOrder).map((it) => it.id)
   }
@@ -1131,8 +1454,13 @@ export function useDashboards() {
     if (aId === bId) return
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
-    const find = (id: string): Widget | Group | undefined =>
-      d.widgets.find((w) => w.id === id && !w.groupId) ?? (d.groups ?? []).find((g) => g.id === id)
+    // A stacked board element is a swap partner like any other box — on a phone
+    // it is just another card in the column, so dropping a widget on it has to
+    // trade slots rather than quietly do nothing.
+    const find = (id: string): Widget | Group | BoardElement | undefined =>
+      d.widgets.find((w) => w.id === id && !w.groupId)
+      ?? (d.groups ?? []).find((g) => g.id === id)
+      ?? (d.boardElements ?? []).find((el) => el.id === id && boardElementHasContent(el))
     const a = find(aId)
     const b = find(bId)
     if (!a || !b || a.locked || b.locked) return
@@ -1183,6 +1511,94 @@ export function useDashboards() {
     return true
   }
 
+  /**
+   * Give an EMPTY widget already on the canvas its first version straight from a
+   * pre-built code module — no AI turn, no new widget: the empty-hero's photo /
+   * camera / embed tiles (EmptyHero.vue) use this so their widget id and geometry
+   * stay the one already placed, unlike addImageWidget which always drops a fresh
+   * widget. Mirrors addImageWidget/createScreenWithWidgets' "record written
+   * directly" pattern. Returns false when the dashboard is locked, the widget
+   * can't be found, or it already has a version (never clobber a widget mid-build).
+   */
+  async function applyStarterCode(
+    widgetId: string,
+    input: { code: string; prompt: string; title?: string },
+    dashboardId?: string
+  ): Promise<boolean> {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return false
+    const w = d.widgets.find((widget) => widget.id === widgetId)
+    if (!w) return false
+    const existing = await getWidgetRecord(widgetId)
+    if (existing?.versions.length) return false
+    snapshot()
+    const version: WidgetVersion = {
+      id: uid(),
+      prompt: input.prompt,
+      code: input.code,
+      createdAt: Date.now()
+    }
+    await createWidgetRecord(widgetId, [version], version.id)
+    if (input.title) w.title = input.title
+    return true
+  }
+
+  /**
+   * Drop a whiteboard board element (text, sticky note, shape, line…) on the
+   * screen. NOT a widget: it joins the screen's annotation layer, overlaps
+   * freely (no collision) and paints under or above the widget boxes. Centred
+   * on `at` when given, else on the canvas centre. Returns the new id.
+   */
+  function addBoardElement(
+    input: { kind: BoardElementKind; at?: { x: number; y: number }; src?: string },
+    dashboardId?: string
+  ): string | null {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return null
+    snapshot()
+    const b = bounds()
+    const size = BOARD_ELEMENT_SIZES[input.kind]
+    const at = input.at ?? { x: b.w / 2, y: b.h / 2 }
+    const el: BoardElement = {
+      id: uid(),
+      ...boardElementDefaults(input.kind),
+      ...dropGeometry(at, b, size),
+      ...(input.src ? { src: input.src } : {})
+    }
+    ;(d.boardElements ??= []).push(el)
+    return el.id
+  }
+
+  /**
+   * Patch a board element. Gesture-driven geometry writes pass
+   * `withSnapshot: false` (the drag start already snapshotted via beginGesture)
+   * so undo lands on whole gestures, not per-frame steps; likewise per-keystroke
+   * content edits, so typing doesn't flood the undo stack.
+   */
+  function updateBoardElement(
+    dashboardId: string,
+    elementId: string,
+    patch: Partial<Omit<BoardElement, 'id' | 'kind'>>,
+    opts: { withSnapshot?: boolean } = {}
+  ) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const el = (d.boardElements ?? []).find((e) => e.id === elementId)
+    if (!el || (el.locked && patch.locked === undefined)) return
+    if (opts.withSnapshot !== false) snapshot()
+    Object.assign(el, patch)
+  }
+
+  function removeBoardElement(dashboardId: string, elementId: string) {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return
+    const list = d.boardElements ?? []
+    const idx = list.findIndex((e) => e.id === elementId)
+    if (idx === -1 || list[idx]!.locked) return
+    snapshot()
+    list.splice(idx, 1)
+  }
+
   // The saved-group library: archive a group's config on close, before its member
   // widget records are deleted. (Widget archiving + the recycle bin — recycleAndArchive
   // / restoreMissingRecords — live in useRecycleBin, wired above.)
@@ -1210,6 +1626,33 @@ export function useDashboards() {
   }
 
   /**
+   * The conversation THIS user already has for a widget lineage, if any.
+   *
+   * The library is per-account and local, so everything in it is the holder's own
+   * work — which is what makes this safe: it can only ever return a thread the user
+   * typed themselves. Matching is by lineage id, the one identity that survives the
+   * publish → install round trip (widget ids and version ids are both re-minted).
+   *
+   * Returns undefined for a widget with no lineage, and for one whose archive holds
+   * no thread — the common case for someone else's widget, which never had one here.
+   */
+  async function ownChatForLineage(lineage?: WidgetLineage): Promise<WidgetChatMessage[] | undefined> {
+    if (!import.meta.client || !lineage?.id) return undefined
+    try {
+      const entries = await getLibrary()
+      // Newest archive wins: it is the furthest the conversation got.
+      const match = entries
+        .filter((e) => e.lineage?.id === lineage.id && e.chat?.length)
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+      return match?.chat
+    } catch {
+      // A library read failing must never block an install — the widget still works,
+      // it just arrives without the thread.
+      return undefined
+    }
+  }
+
+  /**
    * Place a fresh copy on the active screen. Writes the cloned record FIRST
    * (WidgetBox reads its code on mount), then drops it at `at` or the next slot.
    */
@@ -1219,22 +1662,38 @@ export function useDashboards() {
     activeVersionId: string | null,
     at?: { x: number; y: number },
     fromThumbId?: string,
-    /** Restore this conversation onto the new widget. ONLY for resuming an archived
-     *  DRAFT (a thread with no build yet) — a genuine copy must never inherit the
-     *  source's conversation, which is exactly why createWidgetRecord drops it. */
+    /** Restore this conversation onto the new widget. For the owner's own archive
+     *  coming back (a resumed draft, or a library entry redeployed), and for the one
+     *  case where someone else's thread may travel: a widget whose author explicitly
+     *  chose to publish the conversation with it. Never inferred — createWidgetRecord
+     *  still drops chat, and a payload without `scope.chat` carries none. */
     resumeChat?: WidgetChatMessage[],
     /** Discovery metadata describing the copied code (carried, unlike the chat). */
-    meta?: WidgetMeta
+    meta?: WidgetMeta,
+    /** The source's identity — a copy is the same widget somewhere else, so it keeps
+     *  the lineage even though this instance's id is freshly minted. */
+    lineage?: WidgetLineage,
+    /** Commits that predate this copy (metadata only — see ~/widgets/history). */
+    ancestry?: PublicCommit[],
+    /** Provenance of the copied code (marketplace install / feed import) — carried on
+     *  the live record so a later archive + republish keeps the lineage. */
+    origin?: AssetOrigin
   ) {
     const d = activeDashboard.value
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
-    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta)
+    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin)
     // Resuming a draft: the conversation IS the payload, so write it explicitly.
     // View.vue then finds a chat with no code and opens the thread rather than the
     // welcome hero, so the user picks the build up where they left off.
-    if (resumeChat?.length) await setWidgetChat(newId, resumeChat)
+    //
+    // Reinstalling a widget you built: the thread is not in the payload — it never
+    // travels — but it may still be in YOUR OWN archive, and the lineage id is what
+    // finds it. Without this, installing your own published widget on a new device
+    // handed you the code with the conversation that produced it apparently gone.
+    const chat = resumeChat?.length ? resumeChat : await ownChatForLineage(lineage)
+    if (chat?.length) await setWidgetChat(newId, chat)
     // Clone the source's rendered preview onto the copy so its panel row shows an
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
@@ -1247,8 +1706,30 @@ export function useDashboards() {
    *  entry (an archived conversation with no build yet), resume that conversation on
    *  a fresh widget so a widget closed mid-chat can be picked back up. */
   async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
-    const resumeChat = isDraftEntry(entry) ? entry.chat : undefined
-    await placeCopy(entry.title, entry.versions, entry.activeVersionId, at, entry.id, resumeChat, entry.meta)
+    // A library entry is THIS user's own archived widget, so redeploying it brings
+    // back the conversation as well as the code — not only for a draft, which is all
+    // it used to restore. Closing a widget and putting it back handed you the code
+    // with the thread that produced it silently dropped: the owner lost their own
+    // history to an ordinary round trip.
+    //
+    // The trade-off is deliberate: deploying one entry twice yields two widgets that
+    // start from the same thread and then diverge. That is the owner's own text in
+    // both copies, which is a far smaller harm than destroying it. It stays limited
+    // to the LIBRARY path — an installed or community-added widget carries no chat to
+    // inherit, because publishing never puts one on the wire.
+    const resumeChat = entry.chat?.length ? entry.chat : undefined
+    await placeCopy(
+      entry.title,
+      entry.versions,
+      entry.activeVersionId,
+      at,
+      entry.id,
+      resumeChat,
+      entry.meta,
+      entry.lineage,
+      entry.ancestry,
+      entry.origin
+    )
   }
 
   /**
@@ -1257,10 +1738,36 @@ export function useDashboards() {
    * local library), so its panel row re-captures a preview on first codegen.
    */
   async function deployWidgetArtifact(
-    artifact: { title: string; versions: WidgetVersion[]; activeVersionId: string | null; meta?: WidgetMeta },
-    at?: { x: number; y: number }
+    artifact: {
+      title: string
+      versions: WidgetVersion[]
+      activeVersionId: string | null
+      meta?: WidgetMeta
+      /** The published widget's identity + the commits that predate this copy. Both
+       *  are carried onto the record so the added widget shows the whole history it
+       *  came with, and stays traceable to the lineage it belongs to. */
+      lineage?: WidgetLineage
+      ancestry?: PublicCommit[]
+      /** The build conversation, when the author published one with it. */
+      chat?: WidgetChatMessage[]
+    },
+    at?: { x: number; y: number },
+    /** How this copy arrived, stamped onto the carried lineage. */
+    install?: LineageInstall,
+    origin?: AssetOrigin
   ) {
-    await placeCopy(artifact.title, artifact.versions, artifact.activeVersionId, at, undefined, undefined, artifact.meta)
+    await placeCopy(
+      artifact.title,
+      artifact.versions,
+      artifact.activeVersionId,
+      at,
+      undefined,
+      artifact.chat,
+      artifact.meta,
+      artifact.lineage && install ? copiedLineage(artifact.lineage, install) : artifact.lineage,
+      artifact.ancestry,
+      origin
+    )
   }
 
   /**
@@ -1357,6 +1864,20 @@ export function useDashboards() {
       if (isGesturing()) return 0
       const { ensureLayoutFresh } = await import('~/sync/layoutSync')
       if (!(await ensureLayoutFresh())) return 0
+      // A LIVE SHARED SCREEN'S geometry lives in screen_collab_layout, and the
+      // pointer node in the tree above carries `widgets: []`. Without the two
+      // steps below, every widget on every shared screen looks unplaced —
+      // opening the Library would archive and tombstone the lot, and replicate
+      // that back to everyone in the session. Same rule as the account layout:
+      // a read we could not complete means DO NOTHING.
+      const { ensureCollabLayoutFresh } = await import('~/sync/collabLayoutSync')
+      const live = new Set<string>()
+      for (const ws of workspaces.value) {
+        for (const d of ws.dashboards) if (d.collabId) live.add(d.collabId)
+      }
+      for (const sessionId of live) {
+        if (!(await ensureCollabLayoutFresh(sessionId))) return 0
+      }
     }
     const placed = new Set<string>()
     for (const ws of workspaces.value) {
@@ -1364,6 +1885,9 @@ export function useDashboards() {
         for (const w of d.widgets) placed.add(w.id)
       }
     }
+    // Anything a live session is projecting is PLACED — it is just placed on a
+    // screen whose geometry this tree deliberately does not carry.
+    for (const id of collabProjectedWidgetIds()) placed.add(id)
     return useWidgetLibrary().recoverOrphans(placed)
   }
 
@@ -1874,10 +2398,15 @@ export function useDashboards() {
     moveDashboard,
     addWidget,
     addImageWidget,
+    applyStarterCode,
+    addBoardElement,
+    updateBoardElement,
+    removeBoardElement,
     arrangeWidgets,
     applyAutoLayout,
     tidyLayout,
     swapBoxes,
+    makeRoomFor,
     swapMobileOrder,
     setMobileHeight,
     removeWidget,

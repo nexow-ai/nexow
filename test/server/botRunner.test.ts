@@ -15,7 +15,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 
 const executeBotMock = vi.hoisted(() => vi.fn())
-const writeSinkRowsMock = vi.hoisted(() => vi.fn(async () => 1))
+const writeSinkRowsMock = vi.hoisted(() => vi.fn(async (..._args: any[]) => 1))
 
 // botSink is loaded for real (toSinkRows stays honest), and it imports `pg` — whose
 // CJS/ESM interop blows up under vitest. Stub the driver; nothing here connects.
@@ -227,5 +227,170 @@ describe('runAndPersistBot — webhook delivery', () => {
     expect(signalInserts(captures)).toHaveLength(0)
     // The invalid sink is loud in the run record instead.
     expect(runInsert(captures).logs.some((l) => l.level === 'error' && l.message.includes('webhook'))).toBe(true)
+  })
+
+  it('stops posting when it runs out of budget, and says how many it dropped', async () => {
+    // Fifty signals × a slow endpoint would hold the whole sweep. The cap is fine;
+    // a SILENT cap is not — a truncated delivery must not read as a clean run.
+    const many = { ...OUTCOME, signals: Array.from({ length: 5 }, (_, i) => ({ topic: `t${i}`, payload: {} })) }
+    const post = (async () => {
+      // Burn the entire budget on the first request.
+      await new Promise((r) => setTimeout(r, runner.WEBHOOK_BUDGET_MS + 5))
+      return new Response('ok')
+    }) as typeof fetch
+    const logs = await runner.deliverToWebhook(
+      { id: 'bot-1', title: 'My bot', webhook_sink: { url: 'https://example.com/hook' } } as never,
+      many,
+      5,
+      post
+    )
+    const dropped = logs.find((l) => l.message.includes('not sent'))
+    expect(dropped?.level).toBe('error')
+    expect(dropped?.message).toContain('4 not sent')
+  })
+})
+
+// ── the claim + failure policy ───────────────────────────────────────────────
+// The reason bots stopped running twice, and the reason a broken one stops
+// hammering a dead endpoint forever.
+
+/** The bots-table UPDATE the runner settles with. */
+const botUpdate = (captures: Capture[]) =>
+  captures.find((c) => c.table === 'bots' && c.op === 'update')?.value as Record<string, unknown>
+
+const healthyRow = (over: Record<string, unknown> = {}) => ({
+  id: 'bot-1',
+  user_id: 'user-1',
+  title: 'BTC watch',
+  spec: {},
+  state: {},
+  schedule: '15m',
+  delivery: ['bus'],
+  enabled: true,
+  consecutive_failures: 0,
+  ...over
+}) as never
+
+describe('runAndPersistBot — claim release + failure policy', () => {
+  it('releases the claim on every settle', async () => {
+    // The lease is what stops the next minute's sweep re-running this bot; leaving
+    // it set would idle the bot until it expired.
+    const captures: Capture[] = []
+    await runner.runAndPersistBot(fakeSupabase(captures), healthyRow(), 1_700_000_000_000)
+    expect(botUpdate(captures)).toMatchObject({ lease_until: null, attempts: 0 })
+  })
+
+  it('stamps last_ok_at and clears the streak after a good run', async () => {
+    const captures: Capture[] = []
+    await runner.runAndPersistBot(fakeSupabase(captures), healthyRow({ consecutive_failures: 4 }), 1_000)
+    const update = botUpdate(captures)
+    expect(update.consecutive_failures).toBe(0)
+    expect(typeof update.last_ok_at).toBe('string')
+  })
+
+  it('grows the streak and backs the schedule off after a failure', async () => {
+    executeBotMock.mockResolvedValue({ ...OUTCOME, status: 'error', error: 'venue down', signals: [], nextRunMs: 900_000 })
+    const captures: Capture[] = []
+    const now = 1_700_000_000_000
+    await runner.runAndPersistBot(fakeSupabase(captures), healthyRow({ consecutive_failures: 2 }), now)
+    const update = botUpdate(captures)
+    expect(update.consecutive_failures).toBe(3)
+    // Third consecutive failure of a 15m bot → 4× the interval, not 15m.
+    expect(Date.parse(String(update.next_run_at)) - now).toBe(60 * 60_000)
+    expect(update.enabled).toBeUndefined()
+  })
+
+  it('pauses the bot and announces it once the streak hits the limit', async () => {
+    executeBotMock.mockResolvedValue({ ...OUTCOME, status: 'error', error: 'symbol delisted', signals: [], nextRunMs: 900_000 })
+    const captures: Capture[] = []
+    const res = await runner.runAndPersistBot(fakeSupabase(captures), healthyRow({ consecutive_failures: 9 }), 1_000)
+
+    expect(res.autoPaused).toBe(true)
+    expect(botUpdate(captures)).toMatchObject({ enabled: false, pause_reason: 'failing' })
+    // A bot that quietly stops is the worst outcome of the feature, so the pause
+    // lands in the alert inbox regardless of how the bot's own delivery is wired.
+    const announced = signalInserts(captures)
+      .map((c) => c.value as { topic?: string; delivery?: string })
+      .find((v) => v.topic === 'bot.paused')
+    expect(announced?.delivery).toBe('notify')
+    // …and the run record explains itself.
+    expect(runInsert(captures).logs.some((l) => l.message.includes('paused after 10'))).toBe(true)
+  })
+
+  it('does not re-pause (or re-announce) a bot the user is testing while paused', async () => {
+    // "Run now" on an already-paused bot is how a user checks their fix. A failed
+    // test must not fire another "your bot was paused" alert.
+    executeBotMock.mockResolvedValue({ ...OUTCOME, status: 'error', error: 'still broken', signals: [], nextRunMs: 900_000 })
+    const captures: Capture[] = []
+    const res = await runner.runAndPersistBot(
+      fakeSupabase(captures),
+      healthyRow({ enabled: false, consecutive_failures: 12 }),
+      1_000
+    )
+    expect(res.autoPaused).toBe(false)
+    expect(botUpdate(captures).pause_reason).toBeUndefined()
+    expect(signalInserts(captures).map((c) => (c.value as { topic?: string }).topic)).not.toContain('bot.paused')
+  })
+})
+
+describe('claimBot', () => {
+  /** Records the filters a claim applies and answers with `rows`. */
+  function claimClient(rows: unknown[] | null) {
+    const filters: [string, unknown][] = []
+    let payload: unknown = null
+    const api: Record<string, unknown> = {
+      update: (value: unknown) => { payload = value; return api },
+      eq: (col: string, v: unknown) => { filters.push(['eq:' + col, v]); return api },
+      lte: (col: string, v: unknown) => { filters.push(['lte:' + col, v]); return api },
+      lt: (col: string, v: unknown) => { filters.push(['lt:' + col, v]); return api },
+      is: (col: string, v: unknown) => { filters.push(['is:' + col, v]); return api },
+      select: async () => ({ data: rows, error: rows ? null : { message: 'lost' } })
+    }
+    return { client: { from: () => api } as never, filters, payload: () => payload as Record<string, unknown> }
+  }
+
+  const NOW_ISO = '2026-08-02T12:00:00.000Z'
+
+  it('takes the lease and bumps attempts when the row is unleased', async () => {
+    const { client, filters, payload } = claimClient([{ id: 'bot-1', attempts: 1 }])
+    const attempts = await runner.claimBot(client, { id: 'bot-1', lease_until: null, attempts: 0 } as never, {
+      nowIso: NOW_ISO,
+      requireDue: true
+    })
+    expect(attempts).toBe(1)
+    expect(payload().attempts).toBe(1)
+    expect(typeof payload().lease_until).toBe('string')
+    // The sweep's claim re-asserts due-ness, so a bot paused or rescheduled between
+    // the SELECT and here is not claimed.
+    expect(filters).toContainEqual(['eq:enabled', true])
+    expect(filters).toContainEqual(['lte:next_run_at', NOW_ISO])
+    // "still unleased" is asserted as a plain IS NULL — PostgREST rejects .or() on
+    // UPDATE (42703), which is how the widgets:build claim silently never fired.
+    expect(filters).toContainEqual(['is:lease_until', null])
+  })
+
+  it('re-asserts the EXPIRED branch when the row was leased', async () => {
+    const { client, filters } = claimClient([{ id: 'bot-1', attempts: 3 }])
+    await runner.claimBot(
+      client,
+      { id: 'bot-1', lease_until: '2026-08-02T11:58:00.000Z', attempts: 2 } as never,
+      { nowIso: NOW_ISO, requireDue: true }
+    )
+    expect(filters).toContainEqual(['lt:lease_until', NOW_ISO])
+    expect(filters).not.toContainEqual(['is:lease_until', null])
+  })
+
+  it('lets a manual run claim a bot that is paused or not due', async () => {
+    const { client, filters } = claimClient([{ id: 'bot-1', attempts: 1 }])
+    await runner.claimBot(client, { id: 'bot-1', lease_until: null, attempts: 0 } as never, { nowIso: NOW_ISO })
+    expect(filters).not.toContainEqual(['eq:enabled', true])
+    expect(filters.some(([k]) => k === 'lte:next_run_at')).toBe(false)
+  })
+
+  it('returns null when another runner won the race', async () => {
+    const { client } = claimClient([])
+    expect(
+      await runner.claimBot(client, { id: 'bot-1', lease_until: null, attempts: 0 } as never, { nowIso: NOW_ISO })
+    ).toBeNull()
   })
 })

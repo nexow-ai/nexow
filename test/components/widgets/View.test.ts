@@ -4,6 +4,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetView from '~/components/widgets/View.vue'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
+import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
 
 // Keep the IndexedDB-backed composables light + deterministic (mirrors the
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
@@ -24,7 +25,7 @@ vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   }))
 }))
 
-const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true }
+const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true, WidgetsEmbedEditor: true }
 const widget = { id: 'wv1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 
 beforeEach(() => {
@@ -61,6 +62,28 @@ describe('WidgetView', () => {
     expect(wrapper.text()).toContain('Build anything you imagine!')
   })
 
+  // The composer's own overlays — the "+" attach/connections menu, a dropdown, a
+  // dialog — are PORTALLED to <body>, so a pointerdown in one of them is genuinely
+  // outside the widget body. Folding the builder away on that click made the
+  // connections picker unreachable on a widget with nothing in it yet, which is
+  // precisely the widget you open it to set up.
+  it('keeps the builder open when the click lands in one of its portalled menus', async () => {
+    const wrapper = await mount({ widget: { ...widget, id: 'empty3' } })
+    await wrapper.find('button').trigger('click')
+    expect(useWidgetView().get('empty3')).toBe('prompt')
+
+    const portal = document.createElement('div')
+    portal.setAttribute('data-reka-popper-content-wrapper', '')
+    const row = document.createElement('button')
+    portal.appendChild(row)
+    document.body.appendChild(portal)
+    row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    expect(useWidgetView().get('empty3')).toBe('prompt')
+    portal.remove()
+  })
+
   it('renders the runtime when active code exists', async () => {
     activeCode.value = 'export function render(){}'
     const wrapper = await mount({ widget: { ...widget, id: 'coded1' } })
@@ -75,7 +98,9 @@ describe('WidgetView', () => {
       props: { widget: { type: Object, required: true } },
       setup(p) {
         provideWidgetsActive(computed(() => false))
-        return () => h(WidgetView, { widget: p.widget })
+        // `type: Object` gives `p.widget` the shapeless `Record<string, any>`, which
+        // does not satisfy WidgetView's own prop type.
+        return () => h(WidgetView, { widget: p.widget as never })
       }
     })
     const wrapper = await mountSuspended(Pane, {
@@ -85,5 +110,61 @@ describe('WidgetView', () => {
     // The heavy iframe runtime is replaced by a placeholder; no empty hero.
     expect(wrapper.findComponent({ name: 'WidgetsRuntime' }).exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Build anything you imagine!')
+  })
+
+  // Double-click to maximize belongs to the header bar alone (covered in
+  // DashboardWidgetBoxHeader's own test). The body must stay out of it: a
+  // widget generates its own UI and may want double-click for itself, and a
+  // stray double-click while reading one shouldn't throw it fullscreen.
+  it('does not maximize on dblclick in Builder (prompt) mode', async () => {
+    useWidgetView().set('prompt-dbl', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'prompt-dbl' } })
+    const panel = wrapper.find('widgets-prompt-panel-stub')
+    expect(panel.exists()).toBe(true)
+
+    await panel.trigger('dblclick')
+    expect(wrapper.emitted('requestMaximize')).toBeFalsy()
+  })
+
+  // A widget the "Insert website" tile wrote is a fixed module around one URL, so
+  // "Edit widget" on it means "show me a different site". Sending it to the prompt
+  // composer put a language model between the user and a field they typed
+  // themselves — slow, billed, and free to come back different.
+  it('edits the URL, not the code, on a website widget', async () => {
+    activeCode.value = embedWidgetCode({ url: 'https://example.com/' })
+    useWidgetView().set('embed1', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'embed1' } })
+
+    expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(true)
+    expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(false)
+  })
+
+  // The whole point of routing by code shape rather than by a flag on the widget:
+  // a generated widget that happens to embed a site has logic a URL field cannot
+  // express, and must keep its builder.
+  it('still opens the builder for a generated widget that embeds a site', async () => {
+    activeCode.value = `export async function render(ctx) {
+  await ctx.embed.web({ url: 'https://example.com/', title: 'Example' });
+}
+`
+    useWidgetView().set('embed2', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'embed2' } })
+
+    expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(false)
+    expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(true)
+  })
+
+  // Turning a website widget into something else is still allowed — it just has to
+  // be asked for.
+  it('hands a website widget to the builder on request', async () => {
+    activeCode.value = embedWidgetCode({ url: 'https://example.com/' })
+    useWidgetView().set('embed3', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'embed3' } })
+
+    await wrapper.findComponent({ name: 'WidgetsEmbedEditor' }).vm.$emit('open-builder')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(true)
+    expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(false)
   })
 })

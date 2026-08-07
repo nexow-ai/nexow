@@ -1,5 +1,6 @@
 // Every settled Copilot turn shows what it cost — wall-clock across the WHOLE tool
 // loop plus the tokens it spent — so the reasoning dial carries a visible price tag.
+// Settled turns also carry "Went well" / "Report a problem", mirrored from widget chat.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, computed } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
@@ -9,6 +10,7 @@ import { zeroUsage } from '~/codegen/usage'
 const messages = ref<any[]>([])
 const status = ref('ready')
 const pending = ref<any[]>([])
+const activeId = ref<string | null>('conv-1')
 
 // Hoisted so the assertions and the component share one set of spies.
 const api = vi.hoisted(() => ({
@@ -17,11 +19,22 @@ const api = vi.hoisted(() => ({
   stop: vi.fn()
 }))
 
+const { notifyMock, likeFetch } = vi.hoisted(() => ({
+  notifyMock: vi.fn(),
+  likeFetch: vi.fn(async (_url: string, _init?: { body: Record<string, unknown> }) => ({ ok: true }))
+}))
+
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
+
 vi.mock('~/composables/copilot/useCopilot', () => ({
   useCopilot: () => ({
     messages,
     status,
     pending,
+    activeId,
     isEmpty: computed(() => messages.value.length === 0),
     isStreaming: computed(() => status.value === 'streaming'),
     model: ref('claude-opus-4-8'),
@@ -66,6 +79,11 @@ const stubs = {
   },
   CopilotAttachment: true,
   CopilotEventItem: { props: ['event', 'active'], template: '<div class="event" />' },
+  CopilotReportTurnModal: {
+    name: 'CopilotReportTurnModal',
+    props: ['open', 'conversationId', 'messageId', 'prompt', 'response', 'thinking', 'events'],
+    template: '<div class="report-turn-modal-stub" />'
+  },
   // Mirrors the real composer: v-model plus a vanishAndSubmit() that emits `vanish`.
   CommonPlaceholdersAndVanishInput: {
     props: ['modelValue'],
@@ -107,8 +125,13 @@ beforeEach(() => {
   messages.value = []
   pending.value = []
   status.value = 'ready'
+  activeId.value = 'conv-1'
   api.send.mockClear()
   api.regenerate.mockClear()
+  notifyMock.mockClear()
+  likeFetch.mockReset()
+  likeFetch.mockResolvedValue({ ok: true })
+  vi.stubGlobal('$fetch', likeFetch)
 })
 
 // A failed turn leaves the conversation in 'error' — settled, nothing in flight. The
@@ -171,5 +194,89 @@ describe('CopilotChatTab turn cost', () => {
   it('shows the time alone on a turn that spent no tokens — no stray separator', async () => {
     messages.value = [assistant({ durationMs: 800 })]
     expect(metaLine(await mount())).toBe('800ms')
+  })
+})
+
+describe('CopilotChatTab like / report buttons', () => {
+  function reportModal(wrapper: Awaited<ReturnType<typeof mount>>) {
+    return wrapper.findComponent({ name: 'CopilotReportTurnModal' })
+  }
+
+  it('shows Went well and Report under a settled assistant turn', async () => {
+    messages.value = [assistant()]
+    const wrapper = await mount()
+    expect(wrapper.find('button.like-turn-btn').exists()).toBe(true)
+    expect(wrapper.find('button.report-turn-btn').exists()).toBe(true)
+  })
+
+  it('hides both buttons while the turn is still running', async () => {
+    messages.value = [assistant({ status: 'running' })]
+    const wrapper = await mount()
+    expect(wrapper.find('button.like-turn-btn').exists()).toBe(false)
+    expect(wrapper.find('button.report-turn-btn').exists()).toBe(false)
+  })
+
+  it('still offers both on a turn that errored — that is when a user wants to flag it', async () => {
+    messages.value = [assistant({ status: 'error' })]
+    const wrapper = await mount()
+    expect(wrapper.find('button.like-turn-btn').exists()).toBe(true)
+    expect(wrapper.find('button.report-turn-btn').exists()).toBe(true)
+  })
+
+  it('sends this turn\'s ids and flips to a disabled Thanks! state on success', async () => {
+    messages.value = [assistant()]
+    const wrapper = await mount()
+
+    await wrapper.find('button.like-turn-btn').trigger('click')
+    await new Promise((r) => setTimeout(r))
+
+    expect(likeFetch).toHaveBeenCalledWith('/api/copilot/like', {
+      method: 'POST',
+      body: { conversationId: 'conv-1', messageId: 'a1' }
+    })
+    const btn = wrapper.find('button.like-turn-btn')
+    expect(btn.attributes('disabled')).toBeDefined()
+    expect(btn.text()).toContain('Thanks!')
+  })
+
+  it('leaves the button clickable and notifies on failure, without marking it liked', async () => {
+    likeFetch.mockRejectedValueOnce(new Error('network down'))
+    messages.value = [assistant()]
+    const wrapper = await mount()
+
+    await wrapper.find('button.like-turn-btn').trigger('click')
+    await new Promise((r) => setTimeout(r))
+
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
+    const btn = wrapper.find('button.like-turn-btn')
+    expect(btn.attributes('disabled')).toBeUndefined()
+    expect(btn.text()).not.toContain('Thanks!')
+  })
+
+  it('opens the report modal with this turn\'s conversation details', async () => {
+    messages.value = [
+      { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'what moved markets?' }] },
+      assistant({
+        events: [
+          { id: 't1', type: 'thinking', text: 'checking headlines', done: true },
+          { id: 's1', type: 'search', useId: 'u', query: 'markets today', status: 'done', startedAt: 1 },
+          { id: 'e1', type: 'text', text: 'Here is a summary.', done: true }
+        ]
+      })
+    ]
+    const wrapper = await mount()
+
+    expect(reportModal(wrapper).props('open')).toBe(false)
+    await wrapper.find('button.report-turn-btn').trigger('click')
+
+    expect(reportModal(wrapper).props()).toMatchObject({
+      open: true,
+      conversationId: 'conv-1',
+      messageId: 'a1',
+      prompt: 'what moved markets?',
+      response: 'Here is a summary.',
+      thinking: 'checking headlines',
+      events: '[search done] markets today'
+    })
   })
 })

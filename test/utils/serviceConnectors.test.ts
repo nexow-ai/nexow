@@ -92,7 +92,9 @@ describe('service connector registry contract', () => {
 
   it('refuses the candle surface: fetchHistory throws the not-market-data error', () => {
     for (const p of all) {
-      expect(() => p.fetchHistory({} as never, null)).toThrow(/ctx\.data\.http/)
+      // Open-data venues point at ctx.data.http(); scrape venues (Firecrawl) at
+      // ctx.data.scrape() — both refuse history()/subscribe().
+      expect(() => p.fetchHistory({} as never, null)).toThrow(/ctx\.data\.(http|scrape)/)
     }
   })
 
@@ -100,7 +102,7 @@ describe('service connector registry contract', () => {
     for (const p of all) {
       let message = ''
       const off = p.subscribe({} as never, null, () => {}, (m) => { message = m })
-      expect(message).toMatch(/ctx\.data\.http/)
+      expect(message).toMatch(/ctx\.data\.(http|scrape)/)
       expect(typeof off).toBe('function')
       expect(() => off()).not.toThrow()
     }

@@ -109,4 +109,6 @@ export function isNoticeEvent(value: unknown): value is NoticeEvent {
     && typeof e.at === 'number'
     && typeof e.title === 'string'
     && typeof e.level === 'string'
+    && typeof e.kind === 'string'
+    && typeof e.source === 'string'
 }

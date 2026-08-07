@@ -253,12 +253,7 @@ function confirmClear() {
             :class="accountSwitchOpen ? 'bg-elevated' : ''"
             :aria-label="t('account.switcher.openSwitcher', { name: accountName })"
           >
-            <span class="relative">
-              <UAvatar :src="accountAvatarUrl" :alt="accountName" size="2xs" />
-              <span
-                class="pointer-events-none absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full bg-success ring-1 ring-default"
-              />
-            </span>
+            <UAvatar :src="accountAvatarUrl" :alt="accountName" size="2xs" />
           </button>
 
           <template #content>

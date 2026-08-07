@@ -10,6 +10,7 @@
 
 import { getAllThumbnails, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail, getWidgetRecord, type WidgetVersion } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useWidgetEmbeds } from '~/composables/widgets/useWidgetEmbeds'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
@@ -81,6 +82,7 @@ export function useWidgetThumbnails() {
   // the same id space as `thumbnails` (widget id or library-entry id).
   const freshThumbnails = useState<Record<string, number>>('nexow-fresh-thumbnails', () => ({}))
   const capture = useWidgetCapture()
+  const { embedUrlFor } = useWidgetEmbeds()
 
   /** Flag an id as freshly-updated for FRESH_MS, then auto-clear it (unless it was
    *  re-marked in the meantime). Drives the row pulse. */
@@ -187,6 +189,15 @@ export function useWidgetThumbnails() {
     }
     // Let the freshly-booted widget render its content (data fetches, chart paint).
     await delay(settleMs)
+    // A widget showing a host-level embed has nothing to photograph: the site is
+    // painted OVER the sandbox and the rasterizer runs inside it, so the capture
+    // would be a white rectangle. Drop any earlier one for the same reason — it
+    // is that stale blank the panel used to show — and let the panel render the
+    // site instead (see useWidgetEmbeds / LibrarySitePreview).
+    if (embedUrlFor(widgetId)) {
+      await removeThumbnail(widgetId)
+      return null
+    }
     // Size the capture so the iframe rasterizes at most a THUMB_MAX_EDGE-ish image:
     // a small pixelRatio keeps the in-iframe canvas tiny, which is what prevents
     // the freeze on large/complex widgets.

@@ -3,7 +3,7 @@
 // viewer sent (withdrawable).
 //
 // The behaviour worth pinning: an incoming card shows the whole ask, because
-// that IS the decision; accepting replaces it with the "now a contact" row that
+// that IS the decision; accepting replaces it with the "now a friend" row that
 // carries the Message button, because the conversation is the point of
 // accepting; and declining is silent.
 
@@ -142,7 +142,7 @@ describe('CommunityConnectionRequests', () => {
     })
     // The ask is gone; the payoff row is what's left.
     expect(wrapper.text()).not.toContain('wants to connect')
-    expect(wrapper.text()).toContain('is now a contact')
+    expect(wrapper.text()).toContain('is now a friend')
 
     const message = wrapper.findAll('button').find((button) => button.text().includes('Message'))
     expect(message).toBeTruthy()
@@ -167,9 +167,9 @@ describe('CommunityConnectionRequests', () => {
       fn: 'respond_connection_request',
       args: { p_request: 'in-1', p_accept: false }
     })
-    // Declining is quiet: no "now a contact" row, no leftover card.
+    // Declining is quiet: no "now a friend" row, no leftover card.
     expect(wrapper.text()).not.toContain('wants to connect')
-    expect(wrapper.text()).not.toContain('is now a contact')
+    expect(wrapper.text()).not.toContain('is now a friend')
   })
 
   it('lists sent asks separately and withdraws them', async () => {

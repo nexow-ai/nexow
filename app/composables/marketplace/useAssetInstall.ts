@@ -9,6 +9,9 @@
 // One undo snapshot per install, so "add this workspace" is a single Ctrl+Z.
 
 import { createWidgetRecord, newId, saveToLibrary, type WidgetVersion } from '~/widgets/db'
+import { hashWidgetCode } from '~/widgets/db/codeHash'
+import { copiedLineage, type LineageInstall } from '~/widgets/lineage'
+import { ancestryForInstall, parsePublicHistory } from '~/widgets/history'
 import { addLink, addLinkVersion, setLinkEnabled } from '~/widgets/db/linkDb'
 import {
   originFromInstall,
@@ -33,17 +36,39 @@ export function useAssetInstall() {
   const { workspaces, activeWorkspace, setActive, setActiveWorkspace, snapshot, deployWidgetArtifact } = useDashboards()
 
   /** Write the code records + links a built screen needs, before it is displayed. */
-  async function materialize(build: ScreenBuild) {
+  async function materialize(build: ScreenBuild, install: LineageInstall) {
     for (const record of build.records) {
+      // The published commit record, newest last. The head commit describes the code
+      // that actually travelled, so the materialised version is stamped with ITS
+      // attribution — the author, the model, the content hash — instead of arriving
+      // authorless. Everything older becomes ancestry: real commits by real people
+      // whose code did not travel, which the rail still shows.
+      const history = parsePublicHistory(record.history)
+      const head = history[history.length - 1]
       const version: WidgetVersion = {
         id: newId(),
         // Installed code has no prompt — the author's prompts never travel. The
         // title stands in so the version list reads as something.
         prompt: record.title,
         code: record.code,
-        createdAt: Date.now()
+        createdAt: head?.createdAt ?? Date.now(),
+        provenance: {
+          origin: head?.origin ?? 'import',
+          ...(head?.authorId ? { authorId: head.authorId } : {}),
+          ...(head?.authorUsername ? { authorUsername: head.authorUsername } : {}),
+          ...(head?.model ? { model: head.model } : {}),
+          ...(head?.fork ? { fork: true } : {}),
+          codeHash: hashWidgetCode(record.code)
+        }
       }
-      await createWidgetRecord(record.widgetId, [version], version.id)
+      await createWidgetRecord(
+        record.widgetId,
+        [version],
+        version.id,
+        undefined,
+        record.lineage ? copiedLineage(record.lineage, install) : undefined,
+        ancestryForInstall(history, [version])
+      )
     }
     for (const pending of build.links) {
       const link = await addLink({
@@ -64,7 +89,7 @@ export function useAssetInstall() {
    */
   async function installScreen(
     payload: ScreenPayload,
-    opts?: { workspaceId?: string; activate?: boolean }
+    opts?: { workspaceId?: string; activate?: boolean; install?: LineageInstall }
   ): Promise<string | null> {
     const target = opts?.workspaceId
       ? workspaces.value.find((w) => w.id === opts.workspaceId)
@@ -79,7 +104,7 @@ export function useAssetInstall() {
     if (!build.dashboard.widgets.length) return null
 
     snapshot()
-    await materialize(build)
+    await materialize(build, opts?.install ?? { source: 'library', at: Date.now() })
     target.dashboards.push(build.dashboard)
     if (opts?.activate !== false && target.id === activeWorkspace.value.id) {
       setActive(build.dashboard.id)
@@ -93,13 +118,14 @@ export function useAssetInstall() {
    */
   async function installWorkspace(
     payload: Pick<WorkspaceArtifact, 'title' | 'icon' | 'screens'>,
-    opts?: { activate?: boolean }
+    opts?: { activate?: boolean; install?: LineageInstall }
   ): Promise<string | null> {
     const builds = buildScreens(payload.screens, newId)
     if (!builds.length) return null
 
     snapshot()
-    for (const build of builds) await materialize(build)
+    const install = opts?.install ?? { source: 'library' as const, at: Date.now() }
+    for (const build of builds) await materialize(build, install)
 
     const workspace: Workspace = {
       id: newId(),
@@ -116,6 +142,7 @@ export function useAssetInstall() {
   // ---- Installing straight from the marketplace ------------------------------
 
   const { fetchForInstallOrPrice } = useMarketplaceAssets()
+  const { notifyMissingConnectors } = useMissingConnectorNotice()
   const { addScreenEntry } = useScreenLibrary()
   const { addWorkspaceEntry } = useWorkspaceLibrary()
   const { loadLibrary } = useWidgetLibrary()
@@ -162,17 +189,41 @@ export function useAssetInstall() {
     result: NonNullable<Awaited<ReturnType<typeof fetchForInstallOrPrice>>['result']>,
     target: 'canvas' | 'library'
   ): Promise<AssetKind | null> {
-    const origin = originFromInstall(result, Date.now())
+    const at = Date.now()
+    const origin = originFromInstall(result, at)
     const meta = { description: result.description, category: result.category, tags: result.tags }
+    // How this copy arrived, recorded on the lineage it carries: the marketplace, the
+    // published version, and who published it. The lineage id itself is NOT re-minted
+    // — an install is the same widget in a new place, not a new widget.
+    const install: LineageInstall = {
+      source: 'marketplace',
+      at,
+      assetId: result.assetId,
+      assetVersion: result.version,
+      rootAssetId: result.rootId,
+      ...(result.authorId ? { authorId: result.authorId } : {}),
+      ...(result.authorUsername ? { authorUsername: result.authorUsername } : {})
+    }
 
     if (result.kind === 'widget') {
       const artifact = result.payload as WidgetArtifact
+      const input = libraryInputFromArtifact(artifact)
       if (target === 'canvas') {
-        await deployWidgetArtifact(artifact)
+        // The origin rides the live record itself, so archiving the widget later
+        // snapshots a stamped library entry and republishing keeps the lineage.
+        await deployWidgetArtifact(input, undefined, install, origin)
       } else {
-        await saveToLibrary({ ...libraryInputFromArtifact(artifact), origin })
+        await saveToLibrary({
+          ...input,
+          origin,
+          ...(input.lineage ? { lineage: copiedLineage(input.lineage, install) } : {})
+        })
         await loadLibrary()
       }
+      // The install succeeded; whether it can reach its DATA is a separate answer,
+      // and one the user would otherwise have to guess from an empty frame.
+      // Fire-and-forget: a failure to notice must not fail the install.
+      void notifyMissingConnectors(artifact.connectors)
       return 'widget'
     }
 
@@ -227,14 +278,14 @@ export function useAssetInstall() {
     if (result.kind === 'screen') {
       const artifact = parseScreenArtifact(result.payload)
       if (!artifact) return null
-      if (target === 'canvas' && !(await installScreen(artifact))) return null
+      if (target === 'canvas' && !(await installScreen(artifact, { install }))) return null
       await addScreenEntry({ title: artifact.title || result.title, screen: artifact, meta, origin })
       return 'screen'
     }
 
     const artifact = parseWorkspaceArtifact(result.payload)
     if (!artifact) return null
-    if (target === 'canvas' && !(await installWorkspace(artifact))) return null
+    if (target === 'canvas' && !(await installWorkspace(artifact, { install }))) return null
     await addWorkspaceEntry({
       title: artifact.title || result.title,
       ...(artifact.icon ? { icon: artifact.icon } : {}),

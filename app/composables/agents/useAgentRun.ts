@@ -25,6 +25,7 @@ import {
 } from '~/agents/runContract'
 import { AGENT_DEPLOY_MAX_ROUNDS, noGrants, normalizeToolGrants, type AgentToolsConfig } from '~/agents/deployContract'
 import { agentClientTools, agentServerTools, makeAgentExecutor } from '~/agents/agentTools'
+import { abortAgentRun, clearAgentRunController, setAgentRunController } from '~/agents/runControllers'
 import { runCopilotAgentLoop, type AnthropicLike, type LoopEvent } from '~/copilot/copilotAgentLoop'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { makeCopilotExecutor } from '~/copilot/copilotTools'
@@ -33,7 +34,12 @@ import { useAgentMemory } from '~/composables/agents/useAgentMemory'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, totalTokens, zeroUsage } from '~/codegen/usage'
-import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
+import {
+  AiStreamInterruptedError,
+  AiUnavailableError,
+  AuthRequiredError,
+  InsufficientCreditsError
+} from '~/codegen/credits'
 import { recordUsage } from '~/composables/account/useUsage'
 import { useCredits } from '~/composables/account/useCredits'
 import { isCloudMode } from '~/sync/mode'
@@ -44,9 +50,8 @@ export type AgentRunStatus = 'idle' | 'streaming' | 'error'
 /** Cap on a tool result stored in the timeline / test-run record. */
 const EVENT_RESULT_MAX_CHARS = 1000
 
-/** Per-agent AbortControllers. Kept at module scope (not in useState) because an
- *  AbortController is neither serializable nor something to make reactive. */
-const controllers = new Map<string, AbortController>()
+// Per-agent AbortControllers live in ~/agents/runControllers so App Lock can stop
+// every run without importing this module (and with it the whole agent runtime).
 
 function uid(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -145,13 +150,49 @@ export function useAgentRun() {
     }
   }
 
-  /** Send a user turn and stream the agent's reply through the tool loop. No-op
-   *  while already streaming or when the text is blank. */
+  /**
+   * Send a user turn and stream the agent's reply through the tool loop. No-op while
+   * already streaming or when the text is blank.
+   *
+   * TOTAL BY CONTRACT — see runTurn for why. The chat calls this from an event handler
+   * with no catch, and the whole turn is bracketed by a 'streaming' status that gates
+   * the composer, so a rejection escaping here is a permanently locked panel.
+   */
   async function send(agent: Agent, text: string): Promise<void> {
+    try {
+      await runTurn(agent, text)
+    } catch (err) {
+      console.error('[nexow] agent turn failed outside its own error handling', err)
+    } finally {
+      // Last-resort settle. runTurn owns a ~90-line setup block that runs AFTER the
+      // status flips to 'streaming' and BEFORE its own try: a throw in there (a spec
+      // that won't resolve a model or a tool config) left the agent pinned to
+      // 'streaming' forever — an empty bubble, a spinner that never stops, a composer
+      // that refuses the next message, and nothing on screen to say why.
+      if (statusFor(agent.id) === 'streaming') {
+        const list = messagesFor(agent.id)
+        const last = list[list.length - 1]
+        if (last?.role === 'assistant' && !last.content) {
+          setMessages(agent.id, list.map((m) => (
+            m.id === last.id ? { ...m, content: t('agents.run.aiUnavailableInline'), error: true } : m
+          )))
+        }
+        setStatus(agent.id, 'error')
+      }
+    }
+  }
+
+  async function runTurn(agent: Agent, text: string): Promise<void> {
     const body = text.trim()
     if (!body || statusFor(agent.id) === 'streaming') return
 
-    await whenHydrated()
+    // Tolerated, not required: it reads storage, and rejecting here — before the user's
+    // message is even appended — meant they tapped send and nothing at all happened.
+    try {
+      await whenHydrated()
+    } catch (err) {
+      console.warn('[nexow] agent run key-hydration failed — sending with the loaded settings', err)
+    }
     if (mode.value === 'private' && !hasKey.value) {
       // Surface the missing-key state inline as a failed assistant turn so the
       // (real) chat still feels responsive and points at the fix.
@@ -188,7 +229,7 @@ export function useAgentRun() {
     const cfg = agentRunToolsConfig(agent)
     const memoryOn = !!agent.spec.harness.memory?.enabled
     const controller = new AbortController()
-    controllers.set(agent.id, controller)
+    setAgentRunController(agent.id, controller)
 
     // ── LoopEvent → timeline sink (mutate live event objects in place; Vue deep
     // reactivity keeps delta painting cheap). ──
@@ -325,6 +366,12 @@ export function useAgentRun() {
       } else if (err instanceof AuthRequiredError) {
         paint(t('agents.run.needAuthInline'), true)
         setStatus(agent.id, 'error')
+      } else if (err instanceof AiUnavailableError || err instanceof AiStreamInterruptedError) {
+        // The provider is down / rate-limiting, or the stream died before the answer
+        // began. Nothing was charged and there is nothing for the user to fix — say
+        // that, rather than painting a raw 'ai_unavailable' / 'ai_stream_interrupted'.
+        paint(t('agents.run.aiUnavailableInline'), true)
+        setStatus(agent.id, 'error')
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         paint(t('agents.run.error', { msg }), true)
@@ -343,13 +390,13 @@ export function useAgentRun() {
         void recordUsage({ kind: 'agent', mode: mode.value, model, label: body, usage })
       }
     } finally {
-      controllers.delete(agent.id)
+      clearAgentRunController(agent.id)
     }
   }
 
   /** Cancel the in-flight turn for one agent. */
   function stop(id: string): void {
-    controllers.get(id)?.abort()
+    abortAgentRun(id)
   }
 
   /** Wipe an agent's transcript (and cancel any in-flight turn). */

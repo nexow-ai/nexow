@@ -4,12 +4,15 @@
 
 import { describe, it, expect } from 'vitest'
 import { nextTick } from 'vue'
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ConnectionsCatalog from '~/components/connections/ConnectionsCatalog.vue'
 import { filterCatalog, type ConnectionsTab } from '~/connections/connectionCatalog'
 
-type Wrapper = Awaited<ReturnType<typeof mountSuspended>>
+// VueWrapper, not `Awaited<ReturnType<typeof mountSuspended>>`: mountSuspended is
+// generic, so naming it without a type argument resolves the wrapper to `any` and
+// every findAll callback below silently becomes an implicit-any parameter.
+type Wrapper = VueWrapper
 
 async function mount(tab: ConnectionsTab): Promise<Wrapper> {
   const wrapper = await mountSuspended(ConnectionsCatalog, { props: { tab } })
@@ -121,21 +124,22 @@ describe('catalog secondary facets', () => {
     expect(wrapper.text()).toContain('Phantom')
   })
 
-  it('narrows wallets to the hardware one by type', async () => {
+  it('narrows wallets to the hardware ones by type', async () => {
     const wrapper = await mount('wallets')
     await clickFacetChip(wrapper, 'Wallet type', 'Hardware')
-    expect(venueCount(wrapper)).toBe(1)
+    expect(venueCount(wrapper)).toBe(2)
     expect(wrapper.text()).toContain('Ledger')
+    expect(wrapper.text()).toContain('Trezor')
   })
 
   it('disables the chips an impossible combination would leave empty', async () => {
     const wrapper = await mount('wallets')
     await clickFacetChip(wrapper, 'Wallet type', 'Hardware')
-    // No hardware wallet reaches Solana, so that chip must go disabled rather
+    // No hardware wallet reaches Cosmos, so that chip must go disabled rather
     // than letting the user click into an empty list.
     const network = group(wrapper, 'Network')!
-    const solana = network.findAll('button').find((b) => b.text().trim() === 'Solana')
-    expect(solana!.attributes('disabled')).toBeDefined()
+    const cosmos = network.findAll('button').find((b) => b.text().trim() === 'Cosmos')
+    expect(cosmos!.attributes('disabled')).toBeDefined()
     const ethereum = network.findAll('button').find((b) => b.text().trim() === 'Ethereum')
     expect(ethereum!.attributes('disabled')).toBeUndefined()
   })

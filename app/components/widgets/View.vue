@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, effectScope, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
+import type { WidgetLogEntry } from '~/widgets/db'
+import { claimAutoRepair } from '~/widgets/autoRepair'
+import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -10,6 +13,7 @@ import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { getWidgetRecord } from '~/widgets/db'
+import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 import { onStoreChange } from '~/utils/persistence/crossTab'
 
@@ -24,9 +28,8 @@ const props = withDefaults(
     isLocked?: boolean
     dashboardLocked?: boolean
     maximized?: boolean
-    siblings?: Widget[]
   }>(),
-  { isLocked: false, dashboardLocked: false, maximized: false, siblings: () => [] }
+  { isLocked: false, dashboardLocked: false, maximized: false }
 )
 
 const emit = defineEmits<{
@@ -101,7 +104,35 @@ watch(
 
 // Console output / runtime errors streamed up from WidgetRuntime, buffered + each
 // version's history persisted to IndexedDB.
-const { logs, onLog, clearLogs, flushLogs, hydrateFor } = useWidgetLogs()
+const { logs, activeVersionId, onLog, clearLogs, flushLogs, hydrateFor } = useWidgetLogs()
+
+// RUNTIME AUTO-REPAIR. A crash in the version an AI build JUST produced fires one
+// automatic chat repair turn — the runtime host is the only place that can do
+// this, because a successful build flips the box to this view and unmounts the
+// prompt panel (and its chat instance) right before the crash would surface.
+// claimAutoRepair() is the whole entitlement: once per version, 45s window,
+// versions built by an auto turn ineligible (no chains). The chat machinery is
+// heavy, so it is built lazily inside a detached scope only when a claim
+// succeeds, under runWithContext (a bridge log event has no Nuxt context of its
+// own), and torn down when the turn settles.
+const nuxtApp = useNuxtApp()
+function handleLog(entry: WidgetLogEntry): void {
+  onLog(entry)
+  if (entry.level !== 'error') return
+  const versionId = activeVersionId.value
+  const message = entry.message?.trim()
+  if (!versionId || !message) return
+  if (!claimAutoRepair(props.widget.id, versionId)) return
+  void nuxtApp.runWithContext(async () => {
+    const scope = effectScope(true)
+    try {
+      const chat = scope.run(() => useWidgetChat(() => props.widget.id))
+      await chat?.autoRepair(message)
+    } finally {
+      scope.stop()
+    }
+  }).catch((err) => console.warn('[nexow] widget auto-repair turn failed', err))
+}
 
 async function loadCode() {
   // Persist the outgoing version's buffered logs before switching away.
@@ -254,10 +285,20 @@ watch(
   }
 )
 
+// Overlays this panel opens are PORTALLED to <body> — a Nuxt UI popover, dropdown or
+// dialog lands under [data-reka-popper-content-wrapper], outside the widget body. So
+// "the pointer went down outside this widget" was true of the composer's own "+" menu,
+// and on a widget with no code and no conversation yet that folded the builder back to
+// the welcome hero the moment you reached for the attach/connections menu — i.e. the
+// picker was unreachable on exactly the widgets it exists to set up.
+const PORTALLED_SURFACE =
+  '[data-reka-popper-content-wrapper], [data-dismissable-layer], [role="dialog"], [role="menu"], [role="listbox"]'
+
 function onDocumentPointerDown(e: PointerEvent) {
   if (linkPick.sourceId.value || selection.selecting.value) return
   const target = e.target
   if (!(target instanceof Node)) return
+  if (target instanceof Element && target.closest(PORTALLED_SURFACE)) return
   const root = document.querySelector(`[data-widget-body="${props.widget.id}"]`)
   if (root?.contains(target)) return
   maybeRestoreWelcome()
@@ -266,6 +307,41 @@ function onDocumentPointerDown(e: PointerEvent) {
 function openPromptFromWelcome() {
   view.set(props.widget.id, 'prompt')
   emit('focus')
+}
+
+// ---- Website widgets edit their URL, not their code ----
+// A widget the "Insert website" tile wrote is a fixed module around one URL, so
+// "Edit widget" on it means "show me a different site" — the builder would put a
+// language model between the user and a field they typed themselves. Routing the
+// SAME prompt view here (rather than giving the menu a second entry) keeps every
+// existing door — context menu, header button, the toggle-edit shortcut, a
+// group's fan-out — landing on the right editor.
+const embedTarget = computed(() => readEmbedWidget(activeCode.value))
+// Escape hatch: someone who wants to turn their website widget into something
+// else asks for the builder explicitly, and gets it until they leave edit mode.
+const forceBuilder = ref(false)
+const editingEmbed = computed(() => !!embedTarget.value && !forceBuilder.value)
+
+watch(viewMode, (mode) => {
+  if (mode !== 'prompt') forceBuilder.value = false
+})
+
+function openBuilderFromEmbed() {
+  forceBuilder.value = true
+  emit('focus')
+}
+
+// The empty-hero's photo/camera/embed tiles write a starter version straight
+// onto this (already codeless) widget via the dashboards store — bypassing the
+// AI codegen flow entirely, so neither the `revision` watcher nor the prompt
+// panel's `generated` emit fires for it. Mirror what they do after a version
+// lands: reload the code, show it, and refresh the library snapshot + preview
+// exactly like a saved AI generation would.
+async function onEmptyHeroApplied() {
+  await loadCode()
+  view.set(props.widget.id, 'ui')
+  emit('focus')
+  void refreshLibraryAndPreview()
 }
 
 onMounted(() => {
@@ -339,6 +415,12 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
   }
 }
 
+// Double-click to maximize lives on the header bar only (see
+// DashboardWidgetBoxHeader). The body used to claim it too — the iframe
+// forwarded every dblclick and the Builder panel had its own handler — which
+// meant a widget could never use double-click for its own UI, and a stray
+// double-click while reading one would throw it fullscreen.
+
 onMounted(() => registerHandler(props.widget.id, handleShortcutAction))
 onBeforeUnmount(() => unregisterHandler(props.widget.id))
 watch(
@@ -353,19 +435,27 @@ watch(
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
   <div class="relative min-h-0 flex-1" :data-widget-body="widget.id">
+    <WidgetsEmbedEditor
+      v-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
+      class="widget-body-panel"
+      :widget-id="widget.id"
+      :embed="embedTarget"
+      @saved="onGenerated({ savedVersion: true })"
+      @cancel="view.set(widget.id, 'ui')"
+      @open-builder="openBuilderFromEmbed"
+      @rename="emit('update', { title: $event })"
+    />
     <WidgetsPromptPanel
-      v-if="viewMode === 'prompt' && !isLocked"
+      v-else-if="viewMode === 'prompt' && !isLocked"
       class="widget-body-panel"
       :widget-id="widget.id"
       :widget-title="widget.title"
       :logs="logs"
-      :siblings="siblings"
       :link-target-id="linkTargetId"
       @generated="onGenerated"
       @rename="emit('update', { title: $event })"
       @clear-logs="clearLogs"
       @link-consumed="linkTargetId = undefined"
-      @link-generated="view.set(widget.id, 'ui')"
     />
     <WidgetsRuntime
       v-else-if="activeCode && widgetsActive"
@@ -374,11 +464,11 @@ watch(
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
       :paused="!widgetVisible"
+      :title="widget.title"
       @contextmenu="emit('contextmenu', $event)"
-      @dblclick="emit('requestMaximize')"
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"
-      @log="onLog"
+      @log="handleLog"
     />
     <!-- Off-screen workspace: keep the box/layout but don't mount the live iframe.
          Only briefly visible during the workspace slide before it activates. -->
@@ -388,15 +478,17 @@ watch(
     >
       <UIcon name="i-lucide-layout-dashboard" class="size-5 opacity-30" />
     </div>
-    <button
+    <!-- Empty widget: the hero owns its own starter tiles, so it must NOT sit
+         inside a click-through wrapper button — nested buttons are invalid and a
+         tile click would bubble straight into the prompt composer. -->
+    <WidgetsEmptyHero
       v-else
+      class="widget-body-panel"
+      :widget-id="widget.id"
       :disabled="isLocked"
-      class="group/empty widget-body-panel flex h-full w-full flex-col items-stretch justify-center overflow-hidden border-0 bg-transparent p-0 text-left transition-colors enabled:cursor-pointer disabled:cursor-default"
-      :aria-label="isLocked ? $t('widget.locked') : $t('widget.emptyHeroCta')"
-      @click="openPromptFromWelcome"
-    >
-      <WidgetsEmptyHero :disabled="isLocked" />
-    </button>
+      @create-prompt="openPromptFromWelcome"
+      @applied="onEmptyHeroApplied"
+    />
   </div>
 </template>
 

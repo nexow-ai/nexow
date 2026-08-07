@@ -114,6 +114,28 @@ describe('bybitOrderParams', () => {
     expect(() => bybitOrderParams({ symbol: 'BTCUSDT', units: 0 })).toThrow(/non-zero/)
     expect(() => bybitOrderParams({ symbol: 'BTCUSDT', units: 1, type: 'limit' })).toThrow(/price/)
   })
+
+  it('routes a PERP symbol to category linear, with no marketUnit (spot-only field)', () => {
+    expect(bybitOrderParams({ symbol: 'BTCPERP', units: 0.5 })).toEqual({
+      category: 'linear',
+      symbol: 'BTCPERP',
+      side: 'Buy',
+      orderType: 'Market',
+      qty: '0.5'
+    })
+  })
+
+  it('carries category through to a linear limit order', () => {
+    expect(bybitOrderParams({ symbol: 'btc-perp', units: -1, type: 'limit', price: 50000 })).toEqual({
+      category: 'linear',
+      symbol: 'BTCPERP',
+      side: 'Sell',
+      orderType: 'Limit',
+      qty: '1',
+      price: '50000',
+      timeInForce: 'GTC'
+    })
+  })
 })
 
 describe('mapBybitOrderResult', () => {

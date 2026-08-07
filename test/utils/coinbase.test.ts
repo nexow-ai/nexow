@@ -72,9 +72,10 @@ describe('coinbase mappers', () => {
   it('maps intervals to granularity enum + period seconds', () => {
     expect(coinbaseGranularity('1h')).toEqual({ gran: 'ONE_HOUR', seconds: 3600 })
     expect(coinbaseGranularity('1m')).toEqual({ gran: 'ONE_MINUTE', seconds: 60 })
-    // Unknown / missing interval falls back to ONE_HOUR.
-    expect(coinbaseGranularity('nope')).toEqual({ gran: 'ONE_HOUR', seconds: 3600 })
+    // A MISSING interval means "use the default" — still ONE_HOUR.
     expect(coinbaseGranularity(undefined)).toEqual({ gran: 'ONE_HOUR', seconds: 3600 })
+    // An UNSUPPORTED one throws rather than charting the wrong resolution.
+    expect(() => coinbaseGranularity('nope')).toThrow(/does not support the 'nope' interval/)
   })
 
   it('sorts newest-first candles ascending and drops non-finite rows', () => {

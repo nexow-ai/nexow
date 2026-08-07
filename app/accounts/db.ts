@@ -19,15 +19,16 @@ import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite } from '~/utils/persistence/safeStorage'
 import { isSealed, resealToActive, type SealedValue } from '~/utils/security/deviceVault'
 import type { BackupBundle } from '~/backup'
+import type { PlanKey } from '~/billing/plans'
 
 /** Social + reputation counts cached on the switcher card.
- *  Contacts and reputation need a live session to refresh; parked accounts
+ *  Friends and reputation need a live session to refresh; parked accounts
  *  keep the last value written while that account was active on this device. */
 export interface StoredAccountStats {
   posts: number
   followers: number
   likes: number
-  contacts: number
+  friends: number
   reputation: number
 }
 
@@ -41,6 +42,12 @@ export interface StoredAccount {
   lastActiveAt: number
   /** Last-known social counts for the card grid. Optional — older rows omit it. */
   stats?: StoredAccountStats
+  /**
+   * Billing plan (`free` / `supporter` / `sponsor` / `partner`) cached while
+   * this account was live. `credit_accounts` is owner-RLS, so parked rows keep
+   * the last value rather than re-fetching under another session.
+   */
+  planKey?: PlanKey
 }
 
 /** A per-account snapshot of this device's local workspace. `bundle` is the same
@@ -104,13 +111,43 @@ function db(): Promise<IDBPDatabase> {
   return dbPromise
 }
 
+/**
+ * Read a stored row, accepting the shape written before mutual follows were
+ * renamed from "contacts" to friends.
+ *
+ * The count only refreshes while an account is LIVE on this device, so a parked
+ * account's card would otherwise read 0 friends until the next time someone
+ * signs into it — which, for an account parked here, may be never. Reading the
+ * legacy key costs one property lookup and the row corrects itself on its next
+ * write.
+ */
+function hydrate(row: StoredAccount): StoredAccount
+function hydrate(row: StoredAccount | undefined): StoredAccount | undefined
+function hydrate(row: StoredAccount | undefined): StoredAccount | undefined {
+  const stats = row?.stats as (StoredAccountStats & { contacts?: number }) | undefined
+  if (!row || !stats) return row
+  const hasLegacy = 'contacts' in stats
+  // Current shape and nothing to strip — return the row as-is.
+  if (typeof stats.friends === 'number' && !hasLegacy) return row
+  const { contacts, ...rest } = stats
+  return {
+    ...row,
+    stats: {
+      ...rest,
+      friends: typeof rest.friends === 'number' ? rest.friends : (contacts ?? 0)
+    }
+  }
+}
+
 export async function listAccounts(): Promise<StoredAccount[]> {
   const rows = (await (await db()).getAll(ACCOUNTS_STORE)) as StoredAccount[]
-  return rows.sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  return rows
+    .map((row) => hydrate(row))
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
 }
 
 export async function getAccount(userId: string): Promise<StoredAccount | undefined> {
-  return (await (await db()).get(ACCOUNTS_STORE, userId)) as StoredAccount | undefined
+  return hydrate((await (await db()).get(ACCOUNTS_STORE, userId)) as StoredAccount | undefined)
 }
 
 export async function putAccount(row: StoredAccount): Promise<void> {

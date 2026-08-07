@@ -173,7 +173,17 @@ function writeWorkspacesMirror(): WorkspacesBlob | null {
       // A null blob means "the legacy collections have nothing to say", which is not the
       // same as "this user has no layout" — so it must be a no-op, never a delete. The
       // authoritative home owns this key's lifecycle now (layoutSync.cacheLocally).
-      if (blob) safeLocalSet(WORKSPACES_MIRROR_KEY, JSON.stringify(blob))
+      //
+      // And SEED-ONLY, never overwrite: for an account with pre-cutover rows, the legacy
+      // assembly is frozen at cutover time. Rewriting an EXISTING warm-boot cache with it
+      // (every hydration and every delta pull touching a legacy row used to) hands the
+      // next boot an ancient tree, which the boot then pushes back into the authoritative
+      // row under a fresh rev — long-deleted widgets resurrecting account-wide, current
+      // screens clobbered. An absent key (fresh device, pre-cutover first boot) is the
+      // one case the legacy assembly is FOR: the seed the first layout row cuts over from.
+      if (blob && !localStorage.getItem(WORKSPACES_MIRROR_KEY)) {
+        safeLocalSet(WORKSPACES_MIRROR_KEY, JSON.stringify(blob))
+      }
     } catch {
       /* mirror write best-effort — the cache is authoritative in cloud mode */
     }
@@ -185,6 +195,10 @@ function writeSettingsMirror(): void {
   if (typeof localStorage === 'undefined') return
   const cloudKeys = new Map<string, string>()
   for (const [key, doc] of cacheEntries<{ v?: unknown }>('settings')) {
+    // Only durable inventory keys — leftover cloud rows for keys that left the
+    // inventory (e.g. nexow-toolbar-pos, now device-local) must not clobber the
+    // device's own value. Unknown future keys stay inert until this build knows them.
+    if (!isSettingsDocKey(key)) continue
     if (typeof doc?.v === 'string') cloudKeys.set(key, doc.v)
   }
   withMirrorSuppressed(() => {
@@ -342,6 +356,7 @@ const PING_BY_COLLECTION: Partial<Record<DocCollection, CrossTabStore>> = {
   library: 'library',
   group: 'groups',
   link: 'links',
+  attachment: 'attachments',
   'screen-lib': 'screen-lib',
   'workspace-lib': 'workspace-lib'
 }
@@ -405,7 +420,10 @@ export function applyRemoteRows(rows: DocRow[]): void {
   const settingsKeys = touched.get('settings')
   if (settingsKeys?.length) {
     writeSettingsMirror()
-    _settingsApplier?.(settingsKeys)
+    // Only ping stores for keys still in the inventory — a leftover cloud row for a
+    // now-device-local key (toolbar tray position) must not look like a live apply.
+    const durable = settingsKeys.filter(isSettingsDocKey)
+    if (durable.length) _settingsApplier?.(durable)
   }
 
   // A widget is replicated as a head + per-version + per-message docs, but every consumer

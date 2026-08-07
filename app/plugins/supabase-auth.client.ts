@@ -15,6 +15,7 @@
 import { notify } from '~/utils/notify'
 import { ACCOUNT_SWITCH_TOAST_ID, isAccountSwitchInProgress } from '~/composables/account/useAccounts'
 import { bootState, setBootState, setBootRetry } from '~/composables/account/useAppBoot'
+import { onSecondFactorCleared } from '~/composables/account/useMfa'
 import { setSyncSession } from '~/sync/session'
 import { setStorageMode, type StorageMode } from '~/sync/mode'
 import { installLocalMirrorReplication } from '~/sync/localMirror'
@@ -35,7 +36,6 @@ import {
   reloadPersistedBooleanState,
   reloadPersistedStringState
 } from '~/composables/ui-chrome/usePersistedState'
-import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { reloadWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
@@ -139,9 +139,29 @@ export default defineNuxtPlugin((nuxtApp) => {
     })
   }
 
+  /**
+   * Run a chain nothing is awaiting, and keep its failures local.
+   *
+   * Auth work is almost all fire-and-forget: it hangs off watchers and event handlers
+   * that cannot await, so a rejection has no call site to surface at and escapes as an
+   * unhandled rejection — a console error nobody can attribute in the browser, and a
+   * failed exit code with no failing test under vitest. Logging with the name of the
+   * step that broke is strictly more than an escaped promise ever told anyone.
+   */
+  function detached(run: () => Promise<unknown> | undefined, what: string): void {
+    try {
+      void Promise.resolve(run()).catch((e: unknown) => {
+        console.warn(`[nexow] ${what} failed`, e)
+      })
+    } catch (e) {
+      // A synchronous throw before the promise even exists.
+      console.warn(`[nexow] ${what} failed`, e)
+    }
+  }
+
   /** Re-populate useSupabaseUser when a live session briefly lost its claims ref. */
   function recoverClaimsFromSession(): void {
-    void client.auth.getClaims().then(async ({ data }) => {
+    detached(() => client.auth.getClaims().then(async ({ data }) => {
       if (data?.claims && !user.value) {
         user.value = data.claims
         return
@@ -158,13 +178,13 @@ export default defineNuxtPlugin((nuxtApp) => {
           email: authUser.email
         } as NonNullable<typeof user.value>
       }
-    })
+    }), 'recovering claims from the session')
   }
 
   /** Show the auth wall only when there is truly no session (not a claims flicker). */
   function wallIfSignedOut(): void {
     if (user.value || session.value || pendingExchange) return
-    void client.auth.getSession().then(({ data }) => {
+    detached(() => client.auth.getSession().then(({ data }) => {
       if (user.value || pendingExchange) return
       if (data.session) {
         session.value = data.session
@@ -172,7 +192,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         return
       }
       setBootState('wall')
-    })
+    }), 'checking the session before showing the auth wall')
   }
 
   function reloadJsonLocalState(key: string, fallback: Record<string, boolean> = {}) {
@@ -222,10 +242,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   // pulling the new value into the in-memory singleton that actually renders it.
   // A key without an entry below still syncs; it just takes effect on next boot.
   //
-  // Deliberately NOT re-applied live: 'nexow-copilot-tab', 'nexow-copilot-active' and
-  // 'nexow-copilot-tabs'. They replicate (so a fresh device opens where you left off)
-  // but yanking the panel's tab, its open threads or the active conversation out from
-  // under someone mid-sentence because another device moved is hostile, not helpful.
+  // Deliberately NOT re-applied live: 'nexow-copilot-tab', 'nexow-copilot-active',
+  // 'nexow-copilot-tabs', 'nexow-active-workspace' and 'nexow-active-screen'. They
+  // replicate (so a fresh device/tab opens where you left off) but yanking the panel's
+  // tab, its open threads, the active conversation, or the on-screen workspace out from
+  // under someone because another device moved is hostile, not helpful.
   registerSettingsApplier((keys) => {
     const has = (k: string) => keys.includes(k)
     try {
@@ -237,15 +258,18 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (has('nexow-panels-switcher')) reloadPersistedBooleanState('nexow-panels-switcher', true)
       if (has('nexow-panels-overlay')) reloadPersistedBooleanState('nexow-panels-overlay', false)
       if (has('nexow-panels-resizable')) reloadPersistedBooleanState('nexow-panels-resizable', true)
+      if (has('nexow-panels-same-size')) reloadPersistedBooleanState('nexow-panels-same-size', false)
       if (has('nexow-workspace-rail-autohide')) reloadBooleanLocalState('nexow-workspace-rail-autohide', false)
       // The dock's five keys land as separate docs but share one reload (it re-reads
       // all of them), so a customize-menu change that touches two keys costs one pass.
       if (keys.some((k) => k.startsWith('nexow-dock-'))) reloadDockPrefs()
       if (has('nexow-toolbar-hidden')) reloadJsonLocalState('nexow-toolbar-hidden')
       if (has('nexow-toolbar-tray-visible')) reloadPersistedBooleanState('nexow-toolbar-tray-visible', true)
-      if (has('nexow-toolbar-pos') || has('nexow-toolbar-offset')) reloadToolbarPos()
+      // Toolbar tray POSITION is device-local (phone bottom vs desktop panel edge) —
+      // never re-applied from a peer. Visibility/hidden-actions above still sync.
       if (has('nexow-header-autohide')) reloadBooleanLocalState('nexow-header-autohide', false)
       if (has('nexow-resize-neighbors')) reloadPersistedBooleanState('nexow-resize-neighbors', true)
+      if (has('nexow-url-sync')) reloadPersistedBooleanState('nexow-url-sync', true)
       if (has('nexow-tips-enabled')) reloadPersistedBooleanState('nexow-tips-enabled', true)
       if (has('nexow-widget-chat-prefs')) reloadWidgetChatPrefs()
       if (has('nexow-copilot-prefs')) reloadCopilotPrefs()
@@ -268,7 +292,12 @@ export default defineNuxtPlugin((nuxtApp) => {
       }
       if (has('nexow-locale')) {
         const locale = localStorage.getItem('nexow-locale')
-        if (locale) void (nuxtApp.$i18n as { setLocale?: (l: string) => Promise<void> })?.setLocale?.(locale)
+        if (locale) {
+          detached(
+            () => (nuxtApp.$i18n as { setLocale?: (l: string) => Promise<void> })?.setLocale?.(locale),
+            'applying a locale changed on another device'
+          )
+        }
       }
     } catch {
       /* a failed live re-read self-heals on the next boot */
@@ -287,7 +316,7 @@ export default defineNuxtPlugin((nuxtApp) => {
    * forgotten, leaving the credential invisible until the next boot.
    */
   function applyRemoteVaultChange(): void {
-    void syncVaultNow()
+    detached(() => syncVaultNow(), 'refreshing the vault after a remote change')
   }
 
   // Account-level bookkeeping docs. Two independent signals share the collection:
@@ -298,7 +327,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   //    just emptied) and reboot into the profile-driven local path.
   //  * the vault-rev marker — a secret changed somewhere else.
   registerCollectionApplier('meta', (ids) => {
-    void import('~/sync/privacyMode').then((m) => m.handleRemoteStorageMode(ids))
+    detached(
+      () => import('~/sync/privacyMode').then((m) => m.handleRemoteStorageMode(ids)),
+      'applying a remote storage-mode change'
+    )
     if (ids.includes(META_VAULT_REV_DOC_ID)) applyRemoteVaultChange()
   })
 
@@ -368,6 +400,20 @@ export default defineNuxtPlugin((nuxtApp) => {
         setStorageMode('cloud')
         const panelSettings = !rebooting ? capturePanelSettings() : []
         installLocalMirrorReplication()
+        // The layout row lives in its own table and the useDashboards chunk is
+        // pure code — start both WHILE hydrateFromCloud's paged pull is on the
+        // wire instead of after it. These were serial round-trips under the
+        // splash for no ordering reason; adoption/seeding still happens after
+        // hydration, inside startLayoutSync. (fetchLayoutRowOnce never rejects,
+        // so an abandoned promise on a failed hydration is inert.)
+        const layoutSyncMod = import('~/sync/layoutSync')
+        const layoutRow = layoutSyncMod.then((m) => m.fetchLayoutRowOnce(uid))
+        const dashboardsMod = import('~/composables/widgets/useDashboards')
+        // A hydration failure below abandons these before they are awaited; mark
+        // a chunk-load rejection handled so it cannot surface as an unhandled
+        // rejection (the awaits further down still see and propagate it).
+        layoutRow.catch(() => {})
+        dashboardsMod.catch(() => {})
         await hydrateFromCloud()
         if (panelSettings.length) await backfillMissingPanelSettings(panelSettings)
         if (rebooting) await rehydrate()
@@ -376,10 +422,10 @@ export default defineNuxtPlugin((nuxtApp) => {
         // signed-in cloud users — reconcile (remote wins, absent row seeded from
         // the device cache) and go live BEFORE the app is declared ready.
         {
-          const { startLayoutSync } = await import('~/sync/layoutSync')
+          const { startLayoutSync } = await layoutSyncMod
           const { adoptWorkspacesBlob } = await import('~/sync/replicator')
-          const { createDefaultState } = await import('~/composables/widgets/useDashboards')
-          await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState)
+          const { createDefaultState } = await dashboardsMod
+          await startLayoutSync(uid, adoptWorkspacesBlob, createDefaultState, layoutRow)
         }
         setBootState('ready')
       } catch (err) {
@@ -415,7 +461,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     // Re-read the profile too: an unreadable profile row is itself a boot error
     // (see the fail-closed gate above), and retrying with the stale null would
     // error forever.
-    void loadProfile().then(() => bootWithContext(u))
+    detached(() => loadProfile().then(() => bootWithContext(u)), 'retrying the boot')
   })
 
   // If the auth modal closes during an add-account flow without a new sign-in,
@@ -424,10 +470,14 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (wasOpen && !isOpen) accounts.cancelAddIfAborted()
   })
 
-  // Keep the switcher @username in sync after the claim-username gate.
-  watch(() => profile.value?.username, (username, prev) => {
+  // Keep the switcher @username in sync after the claim-username gate. Refreshing the
+  // switcher card is cosmetic, so a failure here must stay contained: nothing awaits
+  // this, and an escaping rejection would surface as an unhandled one far from here.
+  watch(() => profile?.value?.username, (username, prev) => {
     if (username && username !== prev && user.value) {
-      void accounts.refreshActiveProfile(user.value, profile.value)
+      accounts.refreshActiveProfile(user.value, profile.value).catch((e) => {
+        console.warn('[nexow] could not refresh the active account card', e)
+      })
     }
   })
 
@@ -450,7 +500,11 @@ export default defineNuxtPlugin((nuxtApp) => {
         // Consume the recovery marker: it gates THIS sign-in only.
         const isReset = wantsReset
         wantsReset = false
-        void loadProfile().then(async () => {
+        // The MFA probe reads only auth state — run it alongside the profile
+        // fetch instead of after it (one fewer serial round-trip under the
+        // splash). It never rejects (failures read as "no code owed").
+        const owesCodePromise = owesSecondFactor()
+        detached(() => loadProfile().then(async () => {
           const reloading = await accounts.onSignedIn(u, profile.value)
           accounts.clearSwitchNotice()
           toast.remove(ACCOUNT_SWITCH_TOAST_ID)
@@ -459,13 +513,15 @@ export default defineNuxtPlugin((nuxtApp) => {
           // including OAuth, which returns through a redirect and never touches the
           // modal's own sign-in handler. A session that owes a code is not finished
           // signing in, so this gate outranks the pick-a-handle one.
-          if (await owesSecondFactor()) {
+          const owesCode = await owesCodePromise
+          if (owesCode) {
             openAuth('mfa')
           } else if (!isReset && profile.value && !profile.value.username) {
             openAuth('claim-username')
           }
 
-          if (!reloading && !isAccountSwitchInProgress()) {
+          const startBoot = async (): Promise<void> => {
+            if (reloading || isAccountSwitchInProgress()) return
             // An in-progress account switch runs its own hydration as part of the
             // swap; double-hydrating here would race it. The RESET path boots too:
             // the set-password modal overlays the hydrating/ready app — without a
@@ -476,7 +532,23 @@ export default defineNuxtPlugin((nuxtApp) => {
             // prompt for an account that is already up.
             if (!alreadyLive) aiProvider.queueOnSignIn()
           }
-        })
+
+          if (!owesCode) {
+            await startBoot()
+            return
+          }
+
+          // Hydration WAITS for the code. Since 0093 an aal1 session on an account
+          // with a verified factor reads nothing at all — RLS refuses it — so
+          // booting now would fill the workspace behind the prompt with an empty
+          // account and hand the replication layer "empty" as this device's truth.
+          // The gate opens either way out of the prompt: the right six digits, or a
+          // recovery code that removes the factor.
+          const stop = onSecondFactorCleared(() => {
+            stop()
+            detached(() => nuxtApp.runWithContext(() => startBoot()), 'booting after the second factor cleared')
+          })
+        }), 'completing sign-in')
         if (isReset) {
           openAuth('set-password')
           cleanUrl()
@@ -490,7 +562,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           recoverClaimsFromSession()
           return
         }
-        void client.auth.getSession().then(({ data }) => {
+        detached(() => client.auth.getSession().then(({ data }) => {
           if (user.value) return
           if (data.session) {
             session.value = data.session
@@ -503,7 +575,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           stopDocFeed()
           bootedUid = null
           setBootState('wall')
-        })
+        }), 'confirming a lost session')
       } else if (!u && !pendingExchange) {
         // First boot with no claims yet: stay pending while a session may still be
         // attaching claims. Only wall once we're sure there is no session.
@@ -534,7 +606,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       // restored session before that ref populates, so a re-seal reading the ref would bail
       // and leave a stale token sealed. Defer — see the navigator-lock caveat above.
       queueMicrotask(() => {
-        void accounts.persistSession(session)
+        detached(() => accounts.persistSession(session), 'sealing the rotated session')
       })
     }
   })

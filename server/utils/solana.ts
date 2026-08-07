@@ -102,10 +102,14 @@ export type VerifyFailure =
   | 'wrongMint'
   | 'underpaid'
   | 'wrongRecipient'
+  /** The seller was paid but an upstream author owed a royalty was not. Distinct from
+   *  `underpaid` because the buyer's money DID move and the shortfall is a specific
+   *  recipient — the message has to be able to say which. */
+  | 'royaltyUnpaid'
 
 export type VerifyResult =
   | { ok: true; amountPaid: string; slot: number | null }
-  | { ok: false; reason: VerifyFailure }
+  | { ok: false; reason: VerifyFailure; recipient?: string }
 
 /** Every memo this transaction carried, from both the parsed instructions and the
  *  log lines (wallets and RPC providers disagree about which one is populated). */
@@ -147,7 +151,23 @@ export function creditedAmount(tx: ParsedTransaction, owner: string, mint: strin
  */
 export async function verifyUsdcPayment(
   settings: SolanaSettings,
-  input: { signature: string; orderId: string; sellerWallet: string; amount: number | string }
+  input: {
+    signature: string
+    orderId: string
+    sellerWallet: string
+    amount: number | string
+    /**
+     * The ROYALTY legs this order quoted, read back from marketplace_order_payouts —
+     * never from the client. `amount` is the seller's own leg.
+     *
+     * Each is checked independently, because the buyer's transaction is only the
+     * payment it was quoted as if every recipient actually got their share. A
+     * transaction that pays the seller in full and skips an upstream author is not a
+     * partial success to be waved through: it is a payment that did not do what it said,
+     * and settling it would hand over the asset while quietly cancelling the royalty.
+     */
+    royalties?: { wallet: string; amount: number | string }[]
+  }
 ): Promise<VerifyResult> {
   const { result } = await solanaRpc<ParsedTransaction | null>(settings, 'getTransaction', [
     input.signature,
@@ -160,15 +180,39 @@ export async function verifyUsdcPayment(
     return { ok: false, reason: 'memoMismatch' }
   }
 
-  const expected = toBaseUnits(input.amount)
-  const credited = creditedAmount(result, input.sellerWallet, settings.usdcMint)
-  if (credited <= 0n) {
-    // Nothing of OUR mint reached the seller. Distinguish "paid the wrong token" from
-    // "paid the wrong person" so the message can be useful.
-    const anyMint = (result.meta?.postTokenBalances ?? []).some((b) => b.owner === input.sellerWallet)
-    return { ok: false, reason: anyMint ? 'wrongMint' : 'wrongRecipient' }
+  // FOLD BY ADDRESS before comparing. Two legs can name the same wallet (one account
+  // appearing twice in a lineage, or a seller who is also an ancestor), and on chain
+  // that is a single balance — so checking each leg separately against "how much did
+  // this address gain" would count one credit twice and pass a payment that was short.
+  const owed = new Map<string, bigint>()
+  const add = (wallet: string, amount: number | string) => {
+    owed.set(wallet, (owed.get(wallet) ?? 0n) + toBaseUnits(amount))
   }
-  if (credited < expected) return { ok: false, reason: 'underpaid' }
+  add(input.sellerWallet, input.amount)
+  for (const leg of input.royalties ?? []) add(leg.wallet, leg.amount)
 
-  return { ok: true, amountPaid: credited.toString(), slot: result.slot ?? null }
+  let total = 0n
+  for (const [wallet, expected] of owed) {
+    const credited = creditedAmount(result, wallet, settings.usdcMint)
+    if (credited <= 0n) {
+      // Nothing of OUR mint reached them. Distinguish "paid the wrong token" from
+      // "paid the wrong person" so the message can be useful, and name the recipient
+      // when it is an upstream author rather than the seller.
+      const anyMint = (result.meta?.postTokenBalances ?? []).some((b) => b.owner === wallet)
+      if (wallet === input.sellerWallet) {
+        return { ok: false, reason: anyMint ? 'wrongMint' : 'wrongRecipient', recipient: wallet }
+      }
+      return { ok: false, reason: anyMint ? 'wrongMint' : 'royaltyUnpaid', recipient: wallet }
+    }
+    if (credited < expected) {
+      return {
+        ok: false,
+        reason: wallet === input.sellerWallet ? 'underpaid' : 'royaltyUnpaid',
+        recipient: wallet
+      }
+    }
+    total += credited
+  }
+
+  return { ok: true, amountPaid: total.toString(), slot: result.slot ?? null }
 }

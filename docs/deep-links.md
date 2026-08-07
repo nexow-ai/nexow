@@ -33,7 +33,7 @@ it into the same result, and the writer rewrites it into the bare key.
 
 | Key | Opens | Value |
 | --- | --- | --- |
-| `account` | Account panel | `reputation` · `usage` · `notices` · `tokenPacks` · `plans` |
+| `account` | Account panel | `reputation` · `usage` · `notices` · `plans` (legacy `tokenPacks` opens Plans → Packs) |
 | `community` | Community panel | `discover` · `you` · `dao` · `following` · `contacts` · `people` |
 | `marketplace` | Marketplace panel | an asset kind, or `mine` |
 | `copilot` | Copilot panel | `chat` · `history` · `prompts` |
@@ -118,6 +118,23 @@ have their own URLs and must never have panel state written into them. Binding
 happens on `app:mounted` rather than at plugin time: the engine reads the workspace
 list, and touching that store before boot would mint it from localStorage ahead of
 the account-restore plugins that decide *whose* workspaces those are.
+
+### Turning the mirror off
+
+Settings → General → "Address bar" (`urlSync` in `useUrlBehavior`, default on) lets
+the user keep the address bar clean. Off, the writer pushes `stripDeepLink(query)` —
+the current query scrubbed of every key the contract owns, foreign keys untouched —
+instead of the mirror. Incoming links still **apply** either way; the setting only
+governs what the address bar shows afterwards. Because with the mirror off nothing
+else re-runs the writer once a link has been applied, the scrub also runs explicitly
+when the boot application settles and after a back/forward move. CommunityPanel's
+`view`/`post` writer honours the same switch.
+
+One key is exempt from the scrub: `?collab=`. Every other key names state the app
+can re-derive, but a live session id is the guest's only address for that session —
+scrubbing it would drop them out on the next refresh. The preference itself
+replicates as a settings doc (`nexow-url-sync`), so it follows the account across
+devices like the other Settings → General toggles.
 
 ### Community's split
 

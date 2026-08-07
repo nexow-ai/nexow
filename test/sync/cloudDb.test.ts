@@ -40,6 +40,7 @@ import {
   getThumbnail,
   getWidgetRecord,
   getWidgetState,
+  exportWidgetDb,
   importWidgetDb,
   renameGroupLibraryEntry,
   renameLibraryEntry,
@@ -56,6 +57,7 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import { addLink, getAllLinks, getLinksForWidget } from '~/widgets/db/linkDb'
+import { addAttachment, getAllAttachments } from '~/widgets/db/attachmentDb'
 import { addUsageEvent, clearUsageEvents, getUsageEvents, type UsageEvent } from '~/account/usageDb'
 import {
   addNoticeEvent,
@@ -513,6 +515,8 @@ describe('importWidgetDb (cloud dispatch)', () => {
     await saveGroupToLibrary({ title: 'G', layout: 'group', members: [] })
     await addUsageEvent(usageInput('old usage'))
 
+    const attachment = await addAttachment({ widgetId: 'w1', kind: 'bot', targetId: 'bot-1', label: 'Price Alert' })
+
     await importWidgetDb({
       widgets: [keep!],
       library: [{ id: 'l-new', title: 'New', versions: [], activeVersionId: null, createdAt: now, updatedAt: now }],
@@ -528,6 +532,10 @@ describe('importWidgetDb (cloud dispatch)', () => {
     expect(hasPendingWrite('widget', 'w1')).toBe(true)
     expect(await getAllLinks()).toEqual([])
     expect(hasPendingWrite('link', link.id)).toBe(true)
+    // Attachments were left out of import entirely, so restoring a backup kept the
+    // account's old widget↔bot/agent wiring alongside the restored widgets.
+    expect(await getAllAttachments()).toEqual([])
+    expect(hasPendingWrite('attachment', attachment.id)).toBe(true)
     expect(await getWidgetState('w1')).toEqual({})
     expect(await getThumbnail('w1')).toBeUndefined()
     expect(await getGroupLibrary()).toEqual([])
@@ -536,6 +544,22 @@ describe('importWidgetDb (cloud dispatch)', () => {
     // Docs the dump carries survive / appear.
     expect((await getWidgetRecord('w2'))!.versions[0]!.code).toBe('c2')
     expect((await getLibrary()).map((e) => e.id)).toEqual(['l-new'])
+  })
+
+  // A widget's Link and its Attachments are what make it REACT to anything. A bundle
+  // that carries the widget but not its wiring restores a widget that has gone inert.
+  it('round-trips attachments through export -> import', async () => {
+    await addVersion('w1', { prompt: 'p1', code: 'c1' })
+    const attachment = await addAttachment({ widgetId: 'w1', kind: 'agent', targetId: 'a-1', label: 'Research' })
+
+    const dump = await exportWidgetDb()
+    expect(dump.attachments).toEqual([attachment])
+
+    await importWidgetDb({ ...dump, attachments: [] })
+    expect(await getAllAttachments()).toEqual([])
+
+    await importWidgetDb(dump)
+    expect(await getAllAttachments()).toEqual([attachment])
   })
 })
 
@@ -629,7 +653,13 @@ describe('setWidgetChat merge/replace semantics', () => {
     await setWidgetChat('w-merge', [m('a', 'first'), m('b', 'second'), m('c', 'third-local')])
 
     const rec = await getWidgetRecord('w-merge')
-    expect(rec!.chat!.map((x) => x.id)).toEqual(['a', 'b', 'c', 'remote'])
+    // 'remote' both survives AND keeps its place. A new turn from a stale tab is
+    // appended past everything on record rather than taking the position its own
+    // (partial) array index suggests: 'remote' was already stored when 'c' was typed,
+    // so 'c' came after it. Deriving a position from a view that has not seen half the
+    // thread is how a turn ends up spliced into the middle of a conversation it
+    // followed — the turn is not lost, but the transcript stops being what happened.
+    expect(rec!.chat!.map((x) => x.id)).toEqual(['a', 'b', 'remote', 'c'])
   })
 
   it('replace PRUNES: reset/edit/retry flows still delete what they dropped', async () => {

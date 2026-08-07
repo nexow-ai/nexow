@@ -4,6 +4,7 @@
 // for any public URL. Surfaces that already own a dropdown (post overflow,
 // profile context menu) embed useShareMenu's items directly instead.
 import type { ButtonProps } from '@nuxt/ui'
+import type { ShareMenuItem } from '~/composables/community/useShareMenu'
 
 const props = withDefaults(defineProps<{
   url: string
@@ -18,6 +19,9 @@ const props = withDefaults(defineProps<{
   size?: ButtonProps['size']
   color?: ButtonProps['color']
   variant?: ButtonProps['variant']
+  /** Extra rows prepended before the external share targets — e.g. a caller-
+   *  specific "Post to Community" action. Empty by default. */
+  extraItems?: ShareMenuItem[]
 }>(), {
   text: undefined,
   title: undefined,
@@ -25,16 +29,20 @@ const props = withDefaults(defineProps<{
   label: undefined,
   size: 'sm',
   color: 'neutral',
-  variant: 'ghost'
+  variant: 'ghost',
+  extraItems: () => []
 })
 
 const { t } = useI18n({ useScope: 'global' })
 const { shareMenuItems } = useShareMenu()
 
-const items = computed(() => shareMenuItems(
-  () => ({ url: props.url, text: props.text, title: props.title }),
-  { copiedTitle: props.copiedTitle }
-))
+const items = computed(() => [
+  ...props.extraItems,
+  ...shareMenuItems(
+    () => ({ url: props.url, text: props.text, title: props.title }),
+    { copiedTitle: props.copiedTitle }
+  )
+])
 </script>
 
 <template>

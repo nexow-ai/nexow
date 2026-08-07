@@ -124,6 +124,7 @@ function boardRow(id: string, over: Partial<ProfileBoard> = {}): ProfileBoard {
     visibility: 'public',
     position: 0,
     cover_url: null,
+    is_featured: false,
     created_at: '2026-07-01T00:00:00Z',
     updated_at: '2026-07-01T00:00:00Z',
     ...over
@@ -307,6 +308,23 @@ describe('useProfileBoards', () => {
     expect(error).toBeUndefined()
     expect(state.removed).toEqual([['p1', 'p2']])
     expect(store.boards.value).toHaveLength(0)
+  })
+
+  it('setFeatured clears siblings then marks the board and forces public', async () => {
+    const store = useProfileBoards()
+    const a = boardRow('a', { is_featured: true })
+    const b = boardRow('b', { visibility: 'private', is_featured: false })
+    store.boards.value = [a, b]
+    const { error } = await store.setFeatured(b, true)
+    expect(error).toBeUndefined()
+    expect(state.writes.filter((w) => w.op === 'update')).toEqual([
+      { table: 'profile_boards', op: 'update', values: { visibility: 'public' } },
+      { table: 'profile_boards', op: 'update', values: { is_featured: false } },
+      { table: 'profile_boards', op: 'update', values: { is_featured: true } }
+    ])
+    expect(b.visibility).toBe('public')
+    expect(a.is_featured).toBe(false)
+    expect(b.is_featured).toBe(true)
   })
 
   it('gates every write on auth and opens the signup modal', async () => {

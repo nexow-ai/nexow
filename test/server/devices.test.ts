@@ -21,15 +21,22 @@ import { guardScope, MAX_BODY_BYTES, RATE_RULES } from '~~/server/utils/requestG
 
 type Row = Record<string, any>
 
+// Concrete keys, NOT `Record<string, Row[]>`: the assertions below read
+// `db.tables.user_devices` directly, and an index signature would make every one of
+// those reads `Row[] | undefined` under noUncheckedIndexedAccess. The query builder
+// looks tables up by a dynamic name, so it widens at its own three call sites.
 const db = vi.hoisted(() => ({
   tables: {
     profiles: [] as Row[],
     user_devices: [] as Row[],
     user_device_logins: [] as Row[],
     user_ip_blocks: [] as Row[]
-  } as Record<string, Row[]>,
+  },
   seq: 0
 }))
+
+/** The tables, keyed by the dynamic name a query carries. */
+const tablesByName = () => db.tables as unknown as Record<string, Row[]>
 
 const authState = vi.hoisted(() => ({
   user: { sub: 'user-1', session_id: 'sess-a' } as Record<string, unknown> | null
@@ -70,7 +77,10 @@ vi.mock('~~/server/utils/supabaseService', () => {
       return this
     }
 
-    private rows(): Row[] { return db.tables[this.table] ?? (db.tables[this.table] = []) }
+    private rows(): Row[] {
+      const tables = tablesByName()
+      return tables[this.table] ?? (tables[this.table] = [])
+    }
 
     private matches(row: Row): boolean {
       return this.filters.every((f) => {
@@ -127,7 +137,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
         }
         case 'delete': {
           const hit = rows.filter((r) => this.matches(r))
-          db.tables[this.table] = rows.filter((r) => !hit.includes(r))
+          tablesByName()[this.table] = rows.filter((r) => !hit.includes(r))
           return this.selected ? this.shape(hit) : { data: null, error: null }
         }
       }
@@ -206,7 +216,7 @@ async function checkIn(ip: string, body: Record<string, unknown>, cf?: Record<st
 }
 
 beforeEach(() => {
-  for (const key of Object.keys(db.tables)) db.tables[key] = []
+  for (const key of Object.keys(db.tables)) tablesByName()[key] = []
   db.seq = 0
   db.tables.profiles.push({ id: 'user-1', storage_mode: 'cloud' })
   authState.user = { sub: 'user-1', session_id: 'sess-a' }
@@ -236,7 +246,7 @@ describe('POST /api/devices/heartbeat', () => {
     expect(res.revoked).toBe(false)
     expect(res.ip).toBe('203.0.113.9')
 
-    const row = db.tables.user_devices[0]
+    const row = db.tables.user_devices[0]!
     expect(row).toMatchObject({
       user_id: 'user-1',
       device_key: KEY_A,
@@ -258,7 +268,7 @@ describe('POST /api/devices/heartbeat', () => {
       last_ip: '10.0.0.1',
       browser: 'X'.repeat(500)
     })
-    const row = db.tables.user_devices[0]
+    const row = db.tables.user_devices[0]!
     expect(row.platform).toBe('unknown')
     expect(row.device_type).toBe('unknown')
     expect(row.last_ip).toBe('203.0.113.9')
@@ -275,20 +285,20 @@ describe('POST /api/devices/heartbeat', () => {
     await checkIn('203.0.113.9', { deviceKey: KEY_A })
     await checkIn('203.0.113.9', { deviceKey: KEY_A })
     expect(db.tables.user_device_logins).toHaveLength(1)
-    expect(db.tables.user_devices[0].login_count).toBe(1)
+    expect(db.tables.user_devices[0]!.login_count).toBe(1)
 
     // A genuinely new sign-in mints a new session id.
     authState.user = { sub: 'user-1', session_id: 'sess-b' }
     await checkIn('198.51.100.7', { deviceKey: KEY_A })
     expect(db.tables.user_device_logins).toHaveLength(2)
-    expect(db.tables.user_devices[0].login_count).toBe(2)
-    expect(db.tables.user_devices[0].last_ip).toBe('198.51.100.7')
+    expect(db.tables.user_devices[0]!.login_count).toBe(2)
+    expect(db.tables.user_devices[0]!.last_ip).toBe('198.51.100.7')
   })
 
   it('reports a revocation to a device that was offline when it happened', async () => {
     await checkIn('203.0.113.9', { deviceKey: KEY_A })
-    db.tables.user_devices[0].revoked_at = '2026-07-29T09:00:00.000Z'
-    db.tables.user_devices[0].revoked_reason = 'user'
+    db.tables.user_devices[0]!.revoked_at = '2026-07-29T09:00:00.000Z'
+    db.tables.user_devices[0]!.revoked_reason = 'user'
 
     // Same session — still revoked, and the client signs itself out on this answer.
     const res = await checkIn('203.0.113.9', { deviceKey: KEY_A })
@@ -297,13 +307,13 @@ describe('POST /api/devices/heartbeat', () => {
 
   it('lets a genuine re-sign-in clear the revocation', async () => {
     await checkIn('203.0.113.9', { deviceKey: KEY_A })
-    db.tables.user_devices[0].revoked_at = '2026-07-29T09:00:00.000Z'
-    db.tables.user_devices[0].revoked_reason = 'user'
+    db.tables.user_devices[0]!.revoked_at = '2026-07-29T09:00:00.000Z'
+    db.tables.user_devices[0]!.revoked_reason = 'user'
 
     authState.user = { sub: 'user-1', session_id: 'sess-fresh' }
     const res = await checkIn('203.0.113.9', { deviceKey: KEY_A })
     expect(res.revoked).toBe(false)
-    expect(db.tables.user_devices[0].revoked_at).toBeNull()
+    expect(db.tables.user_devices[0]!.revoked_at).toBeNull()
   })
 
   it('refuses a blocked address, revokes the device and records the attempt', async () => {
@@ -315,36 +325,36 @@ describe('POST /api/devices/heartbeat', () => {
       data: { blocked: true, rule: '203.0.113.0/24' }
     })
 
-    expect(db.tables.user_devices[0].revoked_reason).toBe('ip_blocked')
+    expect(db.tables.user_devices[0]!.revoked_reason).toBe('ip_blocked')
     expect(db.tables.user_device_logins.some((l) => l.kind === 'blocked')).toBe(true)
   })
 
   it('does not let a blocked device refresh its own last_seen_at', async () => {
     await checkIn('203.0.113.9', { deviceKey: KEY_A })
-    const seenBefore = db.tables.user_devices[0].last_seen_at
+    const seenBefore = db.tables.user_devices[0]!.last_seen_at
     db.tables.user_ip_blocks.push({ id: 'b1', user_id: 'user-1', ip: '203.0.113.9', created_at: '2026-07-29' })
 
     await expect(checkIn('203.0.113.9', { deviceKey: KEY_A })).rejects.toMatchObject({ statusCode: 403 })
     // A refused device must not look "active" in the panel that blocked it.
-    expect(db.tables.user_devices[0].last_seen_at).toBe(seenBefore)
+    expect(db.tables.user_devices[0]!.last_seen_at).toBe(seenBefore)
   })
 
   it('tracks the session but not the location for a privacy-mode account', async () => {
-    db.tables.profiles[0].storage_mode = 'local'
+    db.tables.profiles[0]!.storage_mode = 'local'
     const res = await checkIn('203.0.113.9', { deviceKey: KEY_A }, { city: 'Barcelona', country: 'ES' })
 
-    const row = db.tables.user_devices[0]
+    const row = db.tables.user_devices[0]!
     expect(row.device_key).toBe(KEY_A) // the session IS tracked
     expect(row.last_ip).toBeNull() // the trail is not
     expect(row.last_city).toBeNull()
     expect(row.last_country_code).toBeNull()
     expect(res.ip).toBeNull()
-    expect(db.tables.user_device_logins[0].ip).toBeNull()
+    expect(db.tables.user_device_logins[0]!.ip).toBeNull()
   })
 
   it('still enforces the deny list in privacy mode', async () => {
     // Matching an address in memory never required storing it.
-    db.tables.profiles[0].storage_mode = 'local'
+    db.tables.profiles[0]!.storage_mode = 'local'
     await checkIn('203.0.113.9', { deviceKey: KEY_A })
     db.tables.user_ip_blocks.push({ id: 'b1', user_id: 'user-1', ip: '203.0.113.9', created_at: '2026-07-29' })
 
@@ -366,13 +376,13 @@ describe('POST /api/devices/revoke', () => {
   })
 
   it('ends one device and leaves the rest alone', async () => {
-    const target = db.tables.user_devices.find((d) => d.device_key === KEY_B)
+    const target = db.tables.user_devices.find((d) => d.device_key === KEY_B)!
     bodyToReturn = { deviceId: target.id }
     await expect(revoke(eventFrom('203.0.113.9'))).resolves.toEqual({ revoked: 1 })
 
     expect(target.revoked_at).toBeTruthy()
     expect(target.revoked_reason).toBe('user')
-    expect(db.tables.user_devices.find((d) => d.device_key === KEY_A).revoked_at).toBeUndefined()
+    expect(db.tables.user_devices.find((d) => d.device_key === KEY_A)!.revoked_at).toBeUndefined()
   })
 
   it('refuses to touch another account\'s device', async () => {
@@ -380,7 +390,7 @@ describe('POST /api/devices/revoke', () => {
     db.tables.user_devices.push({ id: 'other-1', user_id: 'user-2', device_key: 'zzz', revoked_at: null })
     bodyToReturn = { deviceId: 'other-1' }
     await expect(revoke(eventFrom('203.0.113.9'))).rejects.toMatchObject({ statusCode: 404 })
-    expect(db.tables.user_devices.find((d) => d.id === 'other-1').revoked_at).toBeNull()
+    expect(db.tables.user_devices.find((d) => d.id === 'other-1')!.revoked_at).toBeNull()
   })
 
   it('signs out everywhere else, keeping the caller', async () => {
@@ -388,12 +398,12 @@ describe('POST /api/devices/revoke', () => {
     const res = await revoke(eventFrom('203.0.113.9'))
     expect(res.revoked).toBe(1)
 
-    expect(db.tables.user_devices.find((d) => d.device_key === KEY_A).revoked_at).toBeUndefined()
-    expect(db.tables.user_devices.find((d) => d.device_key === KEY_B).revoked_reason).toBe('others')
+    expect(db.tables.user_devices.find((d) => d.device_key === KEY_A)!.revoked_at).toBeUndefined()
+    expect(db.tables.user_devices.find((d) => d.device_key === KEY_B)!.revoked_reason).toBe('others')
   })
 
   it('is idempotent for a device that is already signed out', async () => {
-    const target = db.tables.user_devices.find((d) => d.device_key === KEY_B)
+    const target = db.tables.user_devices.find((d) => d.device_key === KEY_B)!
     bodyToReturn = { deviceId: target.id }
     await revoke(eventFrom('203.0.113.9'))
     const firstStamp = target.revoked_at
@@ -413,19 +423,19 @@ describe('POST /api/devices/remove', () => {
   it('refuses to remove a device that is still signed in', async () => {
     // Deleting the row would delete the revocation flag with it, and the device
     // would re-register itself looking brand new.
-    const target = db.tables.user_devices.find((d) => d.device_key === KEY_B)
+    const target = db.tables.user_devices.find((d) => d.device_key === KEY_B)!
     bodyToReturn = { deviceId: target.id, callerDeviceKey: KEY_A }
     await expect(remove(eventFrom('203.0.113.9'))).rejects.toMatchObject({ statusCode: 409 })
   })
 
   it('refuses to remove the device making the request', async () => {
-    const target = db.tables.user_devices.find((d) => d.device_key === KEY_A)
+    const target = db.tables.user_devices.find((d) => d.device_key === KEY_A)!
     bodyToReturn = { deviceId: target.id, callerDeviceKey: KEY_A }
     await expect(remove(eventFrom('203.0.113.9'))).rejects.toMatchObject({ statusCode: 400 })
   })
 
   it('drops a revoked device and its history', async () => {
-    const target = db.tables.user_devices.find((d) => d.device_key === KEY_B)
+    const target = db.tables.user_devices.find((d) => d.device_key === KEY_B)!
     target.revoked_at = '2026-07-29T09:30:00.000Z'
     bodyToReturn = { deviceId: target.id, callerDeviceKey: KEY_A }
     await expect(remove(eventFrom('203.0.113.9'))).resolves.toEqual({ removed: 1 })
@@ -452,7 +462,7 @@ describe('POST /api/devices/block + unblock', () => {
     bodyToReturn = { ip: '198.51.100.7', callerDeviceKey: KEY_A }
     const res = await block(eventFrom('203.0.113.9'))
     expect(res.revoked).toBe(1)
-    expect(db.tables.user_devices.find((d) => d.device_key === KEY_B).revoked_reason).toBe('ip_blocked')
+    expect(db.tables.user_devices.find((d) => d.device_key === KEY_B)!.revoked_reason).toBe('ip_blocked')
   })
 
   it('refuses a rule that would lock the caller out', async () => {
@@ -474,7 +484,7 @@ describe('POST /api/devices/block + unblock', () => {
     bodyToReturn = { id: added.block.id }
     await expect(unblock(eventFrom('203.0.113.9'))).resolves.toEqual({ removed: 1 })
     expect(db.tables.user_ip_blocks).toHaveLength(0)
-    expect(db.tables.user_devices.find((d) => d.device_key === KEY_B).revoked_at).toBeTruthy()
+    expect(db.tables.user_devices.find((d) => d.device_key === KEY_B)!.revoked_at).toBeTruthy()
   })
 
   it('refuses to unblock another account\'s row', async () => {

@@ -44,9 +44,10 @@ describe('deribitResolution', () => {
     expect(deribitResolution('1d')).toBe('1D')
   })
 
-  it('falls back to 60 (1h) for unmapped intervals and missing input', () => {
-    expect(deribitResolution('4h')).toBe('60')
+  it('defaults to 60 (1h) when no interval is given, and throws on an unsupported one', () => {
     expect(deribitResolution(undefined)).toBe('60')
+    // '4h' used to silently return 60 — an hourly chart labelled 4h.
+    expect(() => deribitResolution('4h')).toThrow(/does not support the '4h' interval/)
   })
 
   it('reports the resolution span in seconds (incl. daily)', () => {

@@ -74,12 +74,42 @@ export function useLinks() {
     return links.value.find((l) => l.id === id)
   }
 
+  /** The Link wiring these two widgets, whichever way round it was created. */
+  function findBetween(a: string, b: string): Link | undefined {
+    return links.value.find(
+      (l) =>
+        (l.sourceWidgetId === a && l.targetWidgetId === b) ||
+        (l.sourceWidgetId === b && l.targetWidgetId === a)
+    )
+  }
+
+  /**
+   * Wire two widgets — UPSERT on the PAIR, not a blind insert. A pair of widgets has
+   * one Link between them (that is the model every entry point already assumed: the
+   * canvas "Link to…" gesture opened the existing one rather than adding a second),
+   * but the picker and the natural-language planner called this directly and each
+   * created a duplicate. Two Links between the same widgets both route the same
+   * events, so the second one silently doubles every delivery — and the editor for one
+   * shows none of the other's code.
+   *
+   * A `bidirectional` request is applied to an existing Link because it changes what
+   * the wiring DOES; the title is left alone, since it may be one the user chose.
+   */
   async function create(input: {
     sourceWidgetId: string
     targetWidgetId: string
     bidirectional?: boolean
     title?: string
   }): Promise<Link> {
+    const existing = findBetween(input.sourceWidgetId, input.targetWidgetId)
+    if (existing) {
+      if (input.bidirectional !== undefined && input.bidirectional !== existing.bidirectional) {
+        await setLinkBidirectional(existing.id, input.bidirectional)
+        await commit()
+        return get(existing.id) ?? existing
+      }
+      return existing
+    }
     const link = await addLink(input)
     await commit()
     return link
@@ -176,6 +206,7 @@ export function useLinks() {
     load,
     linksFor,
     get,
+    findBetween,
     create,
     generate,
     generateTitle,

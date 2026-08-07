@@ -14,7 +14,13 @@
 
 // Elements removed outright: they either execute code, pull remote resources, or
 // change document semantics (base/meta/form) — none appear in the bundled docs.
-const DANGEROUS_SELECTOR = 'script,style,iframe,object,embed,link,meta,base,form,svg,math'
+const DANGEROUS_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'form', 'svg', 'math']
+const DANGEROUS_SELECTOR = DANGEROUS_TAGS.join(',')
+
+/** Inline event handlers (onclick / onerror / …) — the classic v-html vector. */
+const EVENT_HANDLER_ATTR = /\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi
+/** Any URL-bearing attribute, captured so its value can be scheme-checked. */
+const URL_ATTR = /\s+(href|src|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi
 
 /** Drop whitespace + C0 control chars (code point <= 0x20) so an obfuscated
  *  `java\tscript:` scheme can't slip past the URL check below. */
@@ -24,10 +30,41 @@ function stripControlChars(value: string): string {
   return out
 }
 
+/**
+ * The no-DOM path (SSR / Workers, where DOMParser does not exist).
+ *
+ * This used to return the input UNCHANGED, on the premise that "the app is
+ * ssr:false so this only ever runs client-side". That premise expired: `ssr:true`
+ * is the default now and only '/' and '/share' opt out (see nuxt.config
+ * routeRules), so every server-rendered page that renders markdown runs through
+ * here — and MarkdownBody.vue has an explicit `import.meta.server` branch that
+ * feeds the result straight into a v-html sink. The scrub was therefore silently
+ * doing nothing on exactly the surface where the output is baked into HTML that
+ * ships to the browser.
+ *
+ * Regexes are a bad HTML parser, which is why the DOM path is still preferred
+ * wherever there is a DOM. This does not have to be a general-purpose sanitizer
+ * (the module header's warning stands) — only strictly better than no scrub at
+ * all, removing the same three classes the DOM path removes.
+ */
+function scrubWithoutDom(html: string): string {
+  let out = html
+  for (const tag of DANGEROUS_TAGS) {
+    out = out
+      .replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}\\s*>`, 'gi'), '')
+      .replace(new RegExp(`</?${tag}\\b[^>]*>`, 'gi'), '')
+  }
+  return out
+    .replace(EVENT_HANDLER_ATTR, '')
+    .replace(URL_ATTR, (match, _attr, dq, sq, bare) =>
+      stripControlChars(String(dq ?? sq ?? bare ?? '')).toLowerCase().startsWith('javascript:') ? '' : match
+    )
+}
+
 export function sanitizeDocHtml(html: string): string {
-  // SSR / no-DOM: the app is ssr:false and MarkdownView renders client-side, so this
-  // only runs where DOMParser exists. Fall back to the raw string otherwise.
-  if (typeof DOMParser === 'undefined') return html
+  // No DOM (SSR / Workers) — scrub with the regex fallback rather than passing
+  // the input through untouched. See scrubWithoutDom.
+  if (typeof DOMParser === 'undefined') return scrubWithoutDom(html)
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll(DANGEROUS_SELECTOR).forEach((el) => el.remove())
   doc.querySelectorAll('*').forEach((el) => {

@@ -1,6 +1,10 @@
-// useCommunityComments.edit: the owner comment edit path — trims, refuses
-// empty bodies, enforces the shared 1-hour window client-side, patches the
-// loaded thread on success and leaves it untouched on failure.
+// useCommunityComments: the two write paths the thread owns.
+//  - edit: trims, refuses empty bodies, enforces the shared 1-hour window
+//    client-side, patches the loaded thread on success, leaves it untouched on
+//    failure.
+//  - toggleLike: optimistic — the heart and the count move before the write
+//    lands and roll back together if it fails. The DB stores only the aggregate
+//    count, so the viewer's own flag is a separate lookup per loaded window.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref } from 'vue'
@@ -10,12 +14,15 @@ import type { CommunityComment } from '~/types/profileFeed'
 
 const state = {
   commentRows: [] as unknown[],
+  /** Rows profile_post_comment_likes returns for the viewer. */
+  viewerLikes: [] as Array<{ comment_id: string }>,
   writeError: null as { message: string } | null,
   writes: [] as Array<{ table: string, op: 'insert' | 'update' | 'delete', values?: unknown }>
 }
 
 function reset() {
   state.commentRows = []
+  state.viewerLikes = []
   state.writeError = null
   state.writes = []
 }
@@ -37,7 +44,9 @@ function chain(result: () => { data?: unknown, error: unknown }) {
 const client = {
   from: vi.fn((table: string) => ({
     select: () => chain(() => ({
-      data: table === 'profile_post_comments' ? state.commentRows : [],
+      data: table === 'profile_post_comments'
+        ? state.commentRows
+        : table === 'profile_post_comment_likes' ? state.viewerLikes : [],
       error: null
     })),
     update: (values: unknown) => {
@@ -68,6 +77,7 @@ function commentRow(id: string, over: Partial<CommunityComment> = {}) {
     profile_id: 'viewer-1',
     parent_id: null,
     body: `comment ${id}`,
+    like_count: 0,
     created_at: createdAt,
     updated_at: over.updated_at ?? createdAt,
     ...over
@@ -124,5 +134,47 @@ describe('useCommunityComments', () => {
     const { error } = await thread.edit(comment, 'new body')
     expect(error).toBe('failed')
     expect(thread.comments.value[0]!.body).toBe('comment a')
+  })
+
+  it('toggleLike records the like and moves the count straight away', async () => {
+    state.commentRows = [commentRow('a')]
+    const thread = useCommunityComments('post-1')
+    await thread.load()
+    expect(thread.comments.value[0]!.liked_by_viewer).toBe(false)
+
+    const { error } = await thread.toggleLike(thread.comments.value[0]!)
+    expect(error).toBeUndefined()
+    expect(state.writes).toContainEqual({
+      table: 'profile_post_comment_likes',
+      op: 'insert',
+      values: { comment_id: 'a', profile_id: 'viewer-1' }
+    })
+    expect(thread.comments.value[0]!.liked_by_viewer).toBe(true)
+    expect(thread.comments.value[0]!.like_count).toBe(1)
+  })
+
+  it('toggleLike rolls the heart and the count back when the write fails', async () => {
+    state.commentRows = [commentRow('a', { like_count: 4 })]
+    const thread = useCommunityComments('post-1')
+    await thread.load()
+
+    state.writeError = { message: 'nope' }
+    const { error } = await thread.toggleLike(thread.comments.value[0]!)
+    expect(error).toBe('failed')
+    expect(thread.comments.value[0]!.liked_by_viewer).toBe(false)
+    expect(thread.comments.value[0]!.like_count).toBe(4)
+  })
+
+  it('shows a comment the viewer already liked as liked, and unlikes it', async () => {
+    state.commentRows = [commentRow('a', { like_count: 2 })]
+    state.viewerLikes = [{ comment_id: 'a' }]
+    const thread = useCommunityComments('post-1')
+    await thread.load()
+    expect(thread.comments.value[0]!.liked_by_viewer).toBe(true)
+
+    await thread.toggleLike(thread.comments.value[0]!)
+    expect(state.writes).toContainEqual({ table: 'profile_post_comment_likes', op: 'delete' })
+    expect(thread.comments.value[0]!.liked_by_viewer).toBe(false)
+    expect(thread.comments.value[0]!.like_count).toBe(1)
   })
 })

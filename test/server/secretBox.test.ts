@@ -13,7 +13,7 @@ beforeAll(() => {
 const load = async () => await import('~~/server/utils/secretBox')
 
 function cfEvent(secret: string): H3Event {
-  return { context: { cloudflare: { env: { NUXT_SECRETS_KEY: secret } } } } as H3Event
+  return { context: { cloudflare: { env: { NUXT_SECRETS_KEY: secret } } } } as unknown as H3Event
 }
 
 describe('secretBox', () => {

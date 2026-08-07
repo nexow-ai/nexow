@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
+import { PROBE_URL_TOOL, WIDGET_CHAT_TOOLS } from '~/codegen/widgetToolLoop'
 import { SANDBOX_SRCDOC } from '~/widgets/sandbox'
 
 // Drift guard (#44): the contract prompt describes the ctx surface as prose, while
@@ -28,7 +29,9 @@ const REQUIRED_CTX_METHODS = [
   'setState',
   'onThemeChange',
   'onResume',
-  'onCleanup'
+  'onCleanup',
+  'image',
+  'usage'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {
@@ -44,5 +47,17 @@ describe('widget contract ↔ runtime drift (#44)', () => {
     for (const status of ['filled', 'pending', 'cancelled', 'rejected']) {
       expect(prompt, `prompt no longer documents the "${status}" order status`).toContain(status)
     }
+  })
+
+  // The data-source reliability contract: the prompt must keep teaching the source
+  // ladder and the verify-before-ship rule, and the tool it names must be the tool
+  // the loop actually exposes — a rename on either side silently unteaches probing.
+  it('keeps the data-source ladder and the probe tool in sync with the toolset', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('CHOOSING THE DATA SOURCE')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('VERIFY BEFORE YOU SHIP')
+    expect(WIDGET_CONTRACT_PROMPT).toContain(PROBE_URL_TOOL.name)
+    expect(WIDGET_CHAT_TOOLS.some((t) => t.name === PROBE_URL_TOOL.name)).toBe(true)
+    // The ladder's universal fallback must keep naming the directory venue.
+    expect(WIDGET_CONTRACT_PROMPT).toContain('public_apis')
   })
 })

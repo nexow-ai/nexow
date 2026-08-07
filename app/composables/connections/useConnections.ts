@@ -311,34 +311,107 @@ export function useConnections() {
    * methods exist, symbol/interval spec from `provider.spec`) so the model-facing
    * card can never drift from runtime behaviour. The `brief` is attached later, per
    * connected venue, by connectedVenueBriefs().
+   *
+   * WHY OPEN-DATA SERVICES ARE HERE NOW. This used to drop EVERY `kind: 'service'`
+   * venue, on the reasoning that service venues are browser tools with no data
+   * capability card. That was true when the only services were Browserbase and
+   * friends — but the open-data wave put weather, ECB FX rates, World Bank
+   * indicators, live earthquakes, Wikipedia, public holidays, geocoding, flight
+   * tracking and the ~700-API Public APIs directory behind the same `kind`. All of
+   * them are KEYLESS and reachable from a widget through ctx.data.http(), and all
+   * of them were invisible to the builder: ask for a weather dashboard and the
+   * model had no idea Open-Meteo was one call away, so it invented demo data or
+   * refused. The filter now turns on what a widget can actually CALL rather than
+   * on `kind`:
+   *   - keyless service  -> included, advertising the `http` capability (its
+   *                         description carries the exact public URL to fetch);
+   *   - KEYED service    -> still excluded by default, because ctx.data.http()
+   *                         attaches no credentials (see
+   *                         server/api/connections/http.post.ts), so a widget
+   *                         genuinely cannot call a keyed service venue with no
+   *                         OTHER capability, even when the user has connected
+   *                         it. Advertising those would only produce code that
+   *                         401s.
+   *   - KEYED + `scrape`  -> the one exception, and only once CONNECTED (unlike
+   *                         custom_api below, which is generic/self-describing
+   *                         and useful to show even unconnected): Firecrawl's
+   *                         `scrape` method is a real, wired capability
+   *                         (ctx.data.scrape(), see server/api/connections/
+   *                         firecrawl.post.ts) — the exact case this comment used
+   *                         to warn about before it existed.
+   *   - KEYED + `restGet` -> same shape as `scrape`, only once CONNECTED. FRED /
+   *                         NASA / Guardian / Data.gov / OpenAQ used to be pure
+   *                         openDataProvider() shims with no way to attach a
+   *                         credential (the exact case above warns about) —
+   *                         they're now venueRestProvider() connectors with
+   *                         their own server proxy (server/utils/
+   *                         simpleKeyedProxy.ts) that attaches the key
+   *                         server-side, so ctx.data.venueGet() genuinely works
+   *                         once connected.
    */
   function providerInfo(): GenProvider[] {
-    return PROVIDER_LIST.filter((p) => getVenue(p.id)?.kind !== 'service').map((p) => ({
-      id: p.id,
-      name: p.name,
-      connected: isVenueConnected(p.id),
-      description: p.description,
-      requiresKey: p.requiresKey,
-      // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable
-      // one is a SOCIAL venue (kind=social) — they serve SQL results / vector
-      // points / a posts feed, not candles — so they do NOT advertise the candle
-      // `data` capability.
-      capabilities: {
-        data: !p.query && !p.vectorSearch && !p.fetchFeed,
-        account: !!p.fetchAccount,
-        trading: !!p.placeOrder,
-        query: !!p.query,
-        vector: !!p.vectorSearch,
-        social: !!p.fetchFeed,
-        // Coexist with candle `data`: an options-reference / economy venue still charts.
-        options: !!p.fetchOptionsChain,
-        economy: !!p.fetchEconomic,
-        rest: !!p.restGet
-      },
-      environments: p.environments?.map((e) => e.value) ?? [],
-      multiAccount: !!p.multiAccount,
-      spec: p.spec
-    }))
+    return PROVIDER_LIST.filter((p) => {
+      // A service venue with no typed capability of its own (Browserbase: browser
+      // sessions, not data) serves nothing to a widget until it needs an unmet key
+      // — advertise it only when keyless (open-data services). A service venue
+      // that DOES expose a typed capability (custom_api's restCustomApi) is useful
+      // once connected, so it's advertised regardless of requiresKey.
+      if (getVenue(p.id)?.kind !== 'service') return true
+      if (p.restCustomApi) return true
+      // A scraping or venue-REST venue (Firecrawl; FRED/NASA/Guardian/Data.gov/
+      // OpenAQ) is only useful once the user has actually connected it — unlike
+      // custom_api, ctx.data.scrape()/venueGet() genuinely cannot run without a
+      // stored key, so advertising it while disconnected would produce the exact
+      // "code that 401s" outcome this filter otherwise guards against.
+      if (p.scrape && isVenueConnected(p.id)) return true
+      if (p.restGet && isVenueConnected(p.id)) return true
+      return p.requiresKey === false
+    }).map((p) => {
+      // Open-data services throw from fetchHistory/subscribe by construction
+      // (providers/lib/openData.ts and lib/venueRest.ts), so they must NOT
+      // advertise candle `data` — that is what would send the model to
+      // ctx.data.history() for the weather. custom_api is ALSO a service venue
+      // but is not "open data" in that sense (it's keyed, per-connection, and
+      // has its own typed capability) — excluded here so it gets the
+      // `customApi` capability below instead of `http`.
+      const openData = getVenue(p.id)?.kind === 'service' && !p.restCustomApi && !p.scrape
+      return {
+        id: p.id,
+        name: p.name,
+        connected: isVenueConnected(p.id),
+        description: p.description,
+        requiresKey: p.requiresKey,
+        // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable
+        // one is a SOCIAL venue (kind=social) — they serve SQL results / vector
+        // points / a posts feed, not candles — so they do NOT advertise the candle
+        // `data` capability. Same reasoning for a custom API / scraping connection:
+        // neither has a fetchHistory/subscribe of its own either.
+        capabilities: {
+          data: !p.query && !p.vectorSearch && !p.fetchFeed && !openData && !p.restCustomApi && !p.scrape,
+          account: !!p.fetchAccount,
+          trading: !!p.placeOrder,
+          query: !!p.query,
+          vector: !!p.vectorSearch,
+          social: !!p.fetchFeed,
+          // Coexist with candle `data`: an options-reference / economy venue still charts.
+          options: !!p.fetchOptionsChain,
+          economy: !!p.fetchEconomic,
+          rest: !!p.restGet,
+          // Once a keyed service venue has a real restGet (venueGet works via
+          // its own proxy), stop also advertising the keyless http capability
+          // for it — ctx.data.http() would still 401 without the key attached,
+          // and offering both would give the model two doors to the same venue
+          // where one silently fails. Keyless open-data venues (Open-Meteo, …)
+          // are unaffected: they have no restGet, so this is a no-op for them.
+          http: openData && !p.restGet,
+          customApi: !!p.restCustomApi,
+          scrape: !!p.scrape
+        },
+        environments: p.environments?.map((e) => e.value) ?? [],
+        multiAccount: !!p.multiAccount,
+        spec: p.spec
+      }
+    })
   }
 
   /**
@@ -371,7 +444,14 @@ export function useConnections() {
     const consider = (venueId: string) => {
       if (seen.has(venueId)) return
       seen.add(venueId)
-      if (relevantTo !== undefined && !venueMatchesQuery(venueId, relevantTo)) return
+      // The Public APIs directory is exempt from the relevance gate: it is the
+      // universal fallback (~700 keyless APIs across ~45 categories), and the
+      // request wordings that NEED it are exactly the ones no keyword list can
+      // anticipate — "tide times", "ISS position", "random cocktail". Its brief
+      // is the how-to-call-one primer and its doc index is just category paths,
+      // so the always-on cost is small and the alternative (the model inventing
+      // an endpoint blind) is the top cause of dead widgets.
+      if (relevantTo !== undefined && venueId !== 'public_apis' && !venueMatchesQuery(venueId, relevantTo)) return
       ids.push(venueId)
     }
     for (const conn of Object.values(connections.value)) consider(conn.venueId)

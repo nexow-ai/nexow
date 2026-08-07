@@ -6,53 +6,96 @@
     "sortLabel": "Sort by",
     "connectorLabel": "Connector",
     "allConnectors": "All connectors",
-    "expandPreview": "Expand preview",
-    "closePreview": "Close preview",
     "sortInstalls": "Most installed",
     "sortRecent": "Recent",
     "allCategories": "All",
+    "categoriesLabel": "Categories",
+    "filtersLabel": "Filters",
     "empty": {
-      "widget": "No widgets match — try another category or search.",
-      "screen": "No screens match — try another category or search.",
-      "workspace": "No workspaces match — try another category or search.",
-      "bot": "No bots match — try another category or search.",
-      "agent": "No agents match — try another category or search.",
-      "theme": "No themes match — try another category or search."
+      "filteredTitle": "Nothing matches those filters",
+      "filteredBody": "Drop one and this shelf fills back up.",
+      "clear": "Clear filters",
+      "lift": "Remove the {name} filter",
+      "elsewhere": "Shelves with something on them",
+      "elsewhereMatches": "Matches on other shelves",
+      "replay": "Play the animation",
+      "widget": {
+        "title": "No widgets on this shelf yet",
+        "body": "Build one on the canvas, save it to your library, then press Publish — it arrives here with its version history intact.",
+        "cta": "Publish a widget"
+      },
+      "screen": {
+        "title": "No screens published yet",
+        "body": "A screen travels whole — every widget, group and link in its layout. Save one to your library and publish it from there.",
+        "cta": "Publish a screen"
+      },
+      "workspace": {
+        "title": "No workspaces published yet",
+        "body": "A workspace is several screens under one name. Save yours to the library and publish the set in one go.",
+        "cta": "Publish a workspace"
+      },
+      "bot": {
+        "title": "No bots published yet",
+        "body": "A bot travels as its spec — processor, public source and cadence. Your connections and private sources never leave. Publish one from the Bots panel.",
+        "cta": "Publish a bot"
+      },
+      "agent": {
+        "title": "No agents published yet",
+        "body": "An agent shares its instructions, tools and cadence; its memory and your connections stay yours. Publish one from the Agents panel.",
+        "cta": "Publish an agent"
+      },
+      "theme": {
+        "title": "No themes published yet",
+        "body": "A theme travels as a look — colours, fonts, radius, density — and never auto-applies for whoever installs it. Publish one from the Themes panel.",
+        "cta": "Publish a theme"
+      },
+      "listings": {
+        "title": "You haven’t published anything yet",
+        "body": "Publish a widget, screen, workspace, bot, agent or theme and it shows up here with its installs and earnings.",
+        "cta": "Publish something"
+      },
+      "purchases": {
+        "title": "Nothing bought yet",
+        "body": "Anything you buy unlocks the moment the payment settles, and its receipt lands here with the transaction.",
+        "cta": "Browse the shelves"
+      }
     },
     "loadMore": "Show more",
+    "loadingShelf": "Loading the shelf…",
     "publish": {
-      "title": "Share {name}",
+      "title": "Publish {name}",
       "summaryScreen": "{widgets} widgets on this screen",
       "summaryWorkspace": "{screens} screens · {widgets} widgets",
       "summaryWidget": "Publishes this widget's active version",
       "updateOf": "Update of your v{version}",
       "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",
       "remakeOf": "Remake of {'@'}{name}'s v{version}",
+      "remakeOfShare": "Remake of a widget {'@'}{name} shared on the feed",
       "remakeNote": "Credit goes back to {'@'}{origin}. Your remake is listed as its own asset.",
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "What does this dashboard help with?",
       "categoryLabel": "Category",
       "tagsLabel": "Tags",
       "tagsPlaceholder": "tags, comma-separated",
-      "shareToFeed": "Also post to the community feed",
-      "shareToFeedHint": "The asset is always listed in the marketplace; this adds a feed post announcing it.",
+      "shareToFeed": "Share to community",
+      "shareToFeedHint": "Announce it on the feed so people can find and install it from the community.",
       "bodyPlaceholder": "Optional note for the feed post…",
       "privacyNote": "Published assets are public. Private credentials and chat history are never included.",
       "botPrivacyNote": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
-      "publish": "Share",
-      "publishUpdate": "Share update",
-      "failed": "Couldn’t share that",
-      "published": "Shared as v{version}",
+      "publish": "Publish",
+      "publishUpdate": "Publish update",
+      "failed": "Couldn’t publish that",
+      "published": "Published as v{version}",
       "whereTitle": "Where it goes",
       "priceTitle": "What it costs",
       "detailsTitle": "How people find it",
-      "toMarketplace": "Listed in the Marketplace",
+      "toMarketplace": "List in the Marketplace",
       "toMarketplaceHint": "Anyone can find it, see who made it, and install it.",
-      "feedUnsupported": "The community feed has no card for this yet — it will still be listed in the Marketplace.",
+      "feedUnsupported": "The community feed has no card for this yet — it stays on the Marketplace shelf.",
       "feedPaid": "Paid listings aren’t announced on the feed: a feed post installs in one tap, which is the wrong door for something people pay for.",
       "free": "Free",
       "paid": "Paid",
-      "freeHint": "Anyone can install it at no cost. You can add a price later from Marketplace → Mine.",
+      "freeHint": "Anyone can install it at no cost. You can add a price later from Account → Store.",
       "priceLabel": "Price",
       "priceHint": "Buyers pay {price} straight to your wallet. No escrow, no platform cut.",
       "pricePlaceholderHint": "Set what one install costs. Most creators start between 5 and 50 USDC.",
@@ -64,12 +107,12 @@
       "payoutSummary": "{price} per install → {address}",
       "connectWallet": "Connect Phantom",
       "error": {
-        "failed": "Couldn’t share that",
+        "failed": "Couldn’t publish that",
         "noWallet": "Add a payout wallet before setting a price",
-        "notSignedIn": "Sign in to share"
+        "notSignedIn": "Sign in to publish"
       },
       "privacy": {
-        "widget": "Published widgets are public. Your prompts and chat history are never included — only the active version’s code.",
+        "widget": "Published widgets are public. Only what you chose above travels — your other widgets, credentials and account never do.",
         "screen": "Published screens are public. Private credentials and chat history are never included.",
         "workspace": "Published workspaces are public. Private credentials and chat history are never included.",
         "bot": "Published bots are public. Your broker connections, wallet addresses and webhook or database destinations never travel — installers wire in their own.",
@@ -92,9 +135,68 @@
         "free": "It is free — anyone can install it at no cost.",
         "price": "Buyers pay {price} straight to your wallet ({address}).",
         "permanent": "Published versions are permanent: you can unlist one, but never edit or delete it.",
-        "feed": "A post announcing it goes to the community feed.",
+        "feed": "A post announcing it goes to the community feed ({audience}).",
         "credit": "It is credited as a remake of {'@'}{name}’s work.",
-        "noEscrow": "Payments settle on Solana, wallet to wallet. There is no escrow and no refund button."
+        "noEscrow": "Payments settle on Solana, wallet to wallet. There is no escrow and no refund button.",
+        "versionsLatest": "Only the active version’s code travels.",
+        "versionsAll": "All {n} versions travel — the whole build history is installable.",
+        "chat": "The build conversation travels with it: {n} messages, public and permanent.",
+        "compiled": "One compiled version travels — no build history, no conversation, and installs cannot modify it.",
+        "royalty": "You receive {percent}% of any sale of a remake of this, forever.",
+        "dataFeed": "{venues} data from your connection becomes readable by {audience}, refreshed at most: {every}."
+      },
+      "scope": {
+        "title": "How much of it travels",
+        "latest": "Latest version",
+        "all": "All versions",
+        "latestHint": "Only the version running now. Installs get one clean starting point.",
+        "allHint": "All {n} versions, oldest first — installs get the whole build history to read and roll back through.",
+        "chat": "Publish the conversation ({n} messages)",
+        "chatHint": "The prompts and replies that built this widget, so people can see how it was made — and carry on from there.",
+        "chatWarn": "Your words become public and permanent. Check the thread for anything personal before you publish."
+      },
+      "summaryWidgetAll": "Publishes all {n} versions of this widget",
+      "summaryWidgetChat": "Publishes this widget’s active version and the conversation",
+      "summaryWidgetAllChat": "Publishes all {n} versions and the conversation",
+      "visibility": {
+        "public": "Public",
+        "private": "Source",
+        "compiled": "Compiled",
+        "publicHint": "The code and the build conversation ({n} messages). Anyone installing it inherits the whole story — and everyone credited in it.",
+        "privateHint": "The code only. Installs can read it, change it and republish it; nothing you typed travels.",
+        "compiledHint": "One finished version, no build history and no conversation. Installs can run it, but the app will not offer to edit or re-version it.",
+        "compiledCaveat": "This is a disclosure boundary, not copy protection: code that runs in a browser can always be read by whoever runs it."
+      },
+      "summaryWidgetCompiled": "Publishes this widget as one compiled version",
+      "compiledCannotRepublish": "This widget was published compiled, so it cannot be republished.",
+      "royalty": {
+        "title": "Royalty on remakes",
+        "preset": "{percent} percent royalty",
+        "hint": "When someone installs this, changes it and sells their version, you receive {percent}% of that sale — paid to your wallet in the same transaction as theirs.",
+        "noneHint": "No royalty. Anyone may remake this and sell it, and keep all of it.",
+        "frozen": "This is fixed once published. To change it, publish a new version — that is what anyone forking you from then on will see."
+      },
+      "dataFeed": {
+        "title": "Where its data comes from",
+        "toggle": "Publish a read-only data feed",
+        "toggleHint": "Viewers without their own {venues} connection read your data instead of being asked to connect.",
+        "blockedPrivate": "An announcement only you can see cannot back a feed other people read.",
+        "endpoint": "{method} from {venue}",
+        "endpointWithParams": "{method} from {venue} — {values}",
+        "ttl": {
+          "30s": "Every 30s",
+          "5m": "Every 5 min",
+          "1h": "Hourly",
+          "1d": "Daily"
+        },
+        "ttlHint": "How often your connection is used to refresh. Readers share one cached copy, so this is the most it can cost you however many people open it.",
+        "warn": "{audience} will be able to read this data from your connection, until you unlist the widget.",
+        "neverShared": "Your key never leaves the server, and your balance, positions and orders are never published.",
+        "audience": {
+          "everyone": "Anyone",
+          "followers": "Your followers",
+          "friends": "Your friends"
+        }
       }
     },
     "history": {
@@ -118,16 +220,15 @@
       "workspace": "Workspaces",
       "bot": "Bots",
       "agent": "Agents",
-      "theme": "Themes",
-      "mine": "Mine"
+      "theme": "Themes"
     },
-    "addScreen": "Add screen",
-    "addWorkspace": "Add workspace",
-    "addBot": "Add bot",
+    "addScreen": "Fork screen",
+    "addWorkspace": "Fork workspace",
+    "addBot": "Save bot",
     "botContents": "Cloud automation",
     "botNeedsSetup": "Installs paused — add your own connection to run it",
-    "botAdded": "Bot added to your fleet, paused — review it in the Bots panel",
-    "botAddFailed": "Couldn't add that bot — sign in and try again",
+    "botAdded": "Bot saved to your fleet, paused — review it in the Bots panel",
+    "botAddFailed": "Couldn't save that bot — sign in and try again",
     "remakeOf": "Remake of {'@'}{name}",
     "emptyLegacy": "No widgets match — try another category or search.",
     "free": "Free",
@@ -136,16 +237,71 @@
     "owned": "Owned",
     "buyFor": "Buy · {price}",
     "buyShort": "Buy",
-    "lockedHint": "Pay the creator directly in USDC to unlock and install",
-    "addAgent": "Add agent",
-    "addTheme": "Add theme",
+    "lockedHint": "Pay the creator directly in USDC to unlock, then Save or Fork",
+    "addAgent": "Save agent",
+    "addTheme": "Save theme",
     "agentContents": "AI agent · {n} of 6 wired",
     "agentNeedsSetup": "Installs undeployed — connect your own accounts to run it",
-    "agentAdded": "Agent added to your panel, undeployed — open Agents to review it",
-    "agentAddFailed": "Couldn’t add that agent — sign in and try again",
+    "agentAdded": "Agent saved to your panel, undeployed — open Agents to review it",
+    "agentAddFailed": "Couldn’t save that agent — sign in and try again",
     "themeContents": "Appearance theme",
-    "themeAdded": "Theme added to your library — apply it from the Themes panel",
-    "themeAddFailed": "Couldn’t add that theme — you may be at the theme limit",
+    "themeAdded": "Theme saved to your library — apply it from the Themes panel",
+    "themeAddFailed": "Couldn’t save that theme — you may be at the theme limit",
+    "purchaseGate": {
+      "title": "This listing isn’t free",
+      "subtitle": "Buy {title} before you can Save it to your library or Fork it into your workspace.",
+      "by": "by {name}",
+      "stepsTitle": "How buying works",
+      "steps": {
+        "connect": {
+          "title": "Connect Phantom",
+          "body": "Open your Phantom wallet. Nexow only ever reads your public address — never your keys."
+        },
+        "pay": {
+          "title": "Pay {price}",
+          "body": "The full price goes straight to the creator on Solana. Nexow takes no cut and never holds your funds."
+        },
+        "sign": {
+          "title": "Sign the transfer",
+          "body": "Approve the transaction in Phantom. Your wallet sends USDC to the author (and any royalty recipients) in one go."
+        },
+        "unlock": {
+          "title": "Save or Fork",
+          "body": "Once it settles, Save keeps a copy in your library; Fork puts it in your workspace so you can remake it as your own."
+        }
+      },
+      "warningTitle": "Payments are final",
+      "warningBody": "There is no escrow and no refund button. A settled USDC transfer on Solana cannot be reversed.",
+      "cancel": "Not now",
+      "continue": "Continue to pay",
+      "intentSave": "You’re about to Save this to your library — unlock it first.",
+      "intentFork": "You’re about to Fork this into your workspace — unlock it first."
+    },
+    "pending": {
+      "title": "Unfinished purchase: {title}",
+      "body": "Your payment is signed and saved ({signature}) — finish it to unlock the asset. You won’t be charged twice.",
+      "unnamed": "an asset"
+    },
+    "wallet": {
+      "connect": "Connect Phantom",
+      "connectHint": "One click. Nexow only ever reads your public address.",
+      "change": "Change",
+      "getPhantom": "Get Phantom",
+      "installHint": "Phantom is a free Solana wallet for Chrome, Firefox, Edge and Brave. About a minute to set up.",
+      "linkHint": "Opens the Phantom app to approve, then brings you straight back here.",
+      "openInPhantom": "Open in Phantom’s browser instead",
+      "openInPhantomHint": "A different browser — you’ll sign in to Nexow again there.",
+      "notConnected": "No wallet connected",
+      "viewOnExplorer": "View this address on Solscan",
+      "network": "USDC on Solana",
+      "manual": "Enter an address by hand",
+      "manualHint": "Only if sales should be paid somewhere other than the wallet you can connect here.",
+      "errors": {
+        "failed": "Couldn’t reach your wallet. Try again.",
+        "noWallet": "No Solana wallet found in this browser.",
+        "rejected": "You closed the wallet without connecting."
+      }
+    },
     "buy": {
       "title": "Complete your purchase",
       "by": "by {'@'}{name}",
@@ -189,30 +345,13 @@
         "underpaid": "The amount sent was less than the price.",
         "signatureUsed": "That transaction already paid for another purchase.",
         "failedOnChain": "The transaction failed on Solana — nothing was charged."
+      },
+      "split": {
+        "title": "How this payment splits",
+        "seller": "{name} — seller",
+        "royalty": "{name} — {percent}% royalty",
+        "oneTransaction": "All of it moves in one transaction. You pay the listed price; nothing is added on top."
       }
-    },
-    "mine": {
-      "listings": "Listings",
-      "purchases": "Purchases",
-      "earned": "Earned",
-      "sales": "Sales",
-      "installs": "Installs",
-      "noListings": "You haven’t shared anything yet",
-      "noListingsHint": "Share a widget, screen, workspace, bot, agent or theme and it shows up here with its installs and earnings.",
-      "noPurchases": "Nothing bought yet.",
-      "unlisted": "Hidden",
-      "unlist": "Hide",
-      "relist": "List again",
-      "editPrice": "Price",
-      "soldN": "{n} sold",
-      "pending": "Pending",
-      "editTitle": "Price of {name}",
-      "editBody": "Change what this version costs, or make it free. Anyone who already bought it keeps it.",
-      "willCost": "New installs pay {price}.",
-      "willBeFree": "Anyone can install it at no cost.",
-      "editNote": "Price and payout address are the only things you can change after publishing — everything else is frozen so history stays honest.",
-      "saved": "Listing updated",
-      "saveFailed": "Couldn’t update that listing"
     },
     "item": {
       "title": "Listing",
@@ -222,10 +361,12 @@
       "copyLink": "Copy link",
       "linkCopied": "Link copied",
       "livePreview": "Live",
+      "expandPreview": "Expand preview",
+      "minimizePreview": "Minimize preview",
       "shot": "Screenshot {n}",
       "lockedBadge": "Preview",
-      "install": "Install",
-      "installFailed": "Couldn’t install that",
+      "install": "Save",
+      "installFailed": "Couldn’t save that",
       "connects": "Connects to",
       "viewCreator": "Creator",
       "paysTo": "Your payment goes straight to {name}",
@@ -236,7 +377,10 @@
         "schedule": "Runs",
         "model": "Model",
         "cadence": "Runs"
-      }
+      },
+      "isFork": "Forked from another widget",
+      "forkCount": "{n} built on this",
+      "activity": "Activity"
     },
     "seller": {
       "title": "Set up selling",
@@ -244,6 +388,7 @@
       "needed": "Sign the seller terms first",
       "neededHint": "Takes a moment, and only happens once.",
       "setUp": "Set up",
+      "accepted": "You’re set up to sell — price anything you publish.",
       "sign": "Sign with Phantom",
       "showMessage": "Show what you’re signing",
       "walletLabel": "Payout wallet",
@@ -273,6 +418,89 @@
         "notSignedIn": "Sign in to sell.",
         "failed": "Couldn’t record that. Try again."
       }
+    },
+    "activity": {
+      "published": "published",
+      "installed": "installed",
+      "forked": "forked",
+      "from": "from",
+      "empty": "Nothing has happened here yet.",
+      "untitled": "Untitled",
+      "live": "Live"
+    },
+    "social": {
+      "viewsHint": "People who have viewed this listing",
+      "installsHint": "Times this has been installed",
+      "viewingNow": "{count} viewing right now"
+    },
+    "lineage": {
+      "title": "This widget’s lineage",
+      "blurb": "Every version this widget has published, and everything anyone forked off it.",
+      "loading": "Loading…",
+      "versions": "{n} versions",
+      "forks": "{n} forks",
+      "empty": "Nothing published from this lineage yet."
+    },
+    "room": {
+      "title": "In the room",
+      "alone": "You’re the only one here",
+      "empty": "No one has said anything yet.",
+      "placeholder": "Say something…",
+      "signIn": "Sign in to say something",
+      "send": "Send"
+    },
+    "openListing": "Open this listing",
+    "openAuthor": "Open {name}'s profile",
+    "freshListings": "1 new listing | {n} new listings",
+    "lockedPostHint": "The creator sells this widget. Buying pays them directly in USDC and unlocks the code — then you can Save it to your library or Fork it into your workspace.",
+    "stats": {
+      "installs": "{n} install | {n} installs",
+      "views": "{n} view | {n} views",
+      "forks": "{n} fork | {n} forks",
+      "likes": "{n} like | {n} likes",
+      "comments": "{n} comment | {n} comments"
+    },
+    "store": {
+      "heading": "Your store",
+      "subheading": "What you sell, what you’ve bought, and royalties from remakes.",
+      "browse": "Browse marketplace",
+      "refresh": "Refresh",
+      "listings": "Listings",
+      "purchases": "Purchases",
+      "earned": "Earned",
+      "lifetimeEarned": "Lifetime earned",
+      "sales": "Sales",
+      "installs": "Installs",
+      "spent": "Spent",
+      "orders": "Orders",
+      "unlisted": "Hidden",
+      "listed": "Listed",
+      "unlist": "Hide",
+      "relist": "List again",
+      "editPrice": "Price",
+      "openListing": "Open listing",
+      "soldN": "{n} sold",
+      "pending": "Pending",
+      "editTitle": "Price of {name}",
+      "editBody": "Change what this version costs, or make it free. Anyone who already bought it keeps it.",
+      "willCost": "New installs pay {price}.",
+      "willBeFree": "Anyone can install it at no cost.",
+      "editNote": "Price and payout address are the only things you can change after publishing — everything else is frozen so history stays honest.",
+      "saved": "Listing updated",
+      "saveFailed": "Couldn’t update that listing",
+      "loadFailed": "Couldn’t load your store",
+      "retry": "Try again",
+      "searchListings": "Search your listings…",
+      "searchPurchases": "Search purchases…",
+      "hiddenHint": "Hidden from the marketplace — anyone who already has it keeps it.",
+      "published": "Published {time}",
+      "bought": "Bought {time}",
+      "royalties": "Royalties",
+      "royaltyTerm": "{percent}% on remakes",
+      "royaltiesEmptyTitle": "No royalties yet",
+      "royaltiesEmptyBody": "When someone sells a remake of your work, your cut lands here with the receipt.",
+      "soldBy": "Sold by {'@'}{name}",
+      "depth": "{n} hops up"
     }
   }
 }

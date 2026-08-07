@@ -17,6 +17,10 @@ import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { MIN_PX, flowRefHeight } from '~/utils/dashboard/layout'
 
+/** Side of a collapsed tile, in px. Sized like an app icon on a home screen —
+ *  deliberately below MIN_PX, since a tile isn't a usable widget box. */
+const TILE_PX = 92
+
 interface FracGeom {
   fx: number
   fy: number
@@ -57,8 +61,11 @@ export function useCanvasBox(opts: {
   toContentPoint?: (clientX: number, clientY: number) => { x: number; y: number } | null
   /** Nudge the reflow scroller while the pointer rides its top/bottom edge. */
   edgeAutoScroll?: (clientY: number) => void
-  /** Commit a reflow swap drop (trade rects with `targetId`). */
+  /** Commit a swap drop (trade places with `targetId`). */
   onSwap?: (targetId: string) => void
+  /** Settle the free canvas after a drop that wasn't a swap (make room), biased
+   *  toward the axis the drop travelled along. */
+  onArrange?: (prefer: 'x' | 'y' | null) => void
   /** Drag-onto-the-chrome move (free widgets only — a group owns its members'
    *  layout, so it has nowhere to teleport to). See useWidgetTeleport. */
   teleport?: {
@@ -85,8 +92,12 @@ export function useCanvasBox(opts: {
   minimize: () => void
   /** True when the stored size is already at (or under) the minimize target. */
   isMinimized: Ref<boolean>
+  /** Collapse to an app-icon square, or restore the size it had before. */
+  toggleTile: () => void
   onSettled: () => void
   interacting: Ref<boolean>
+  /** True while the box is travelling under the pointer (drag past its first move). */
+  dragging: Ref<boolean>
   cursor: Ref<string>
   dragOffset: Ref<{ x: number; y: number } | null>
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
@@ -147,6 +158,10 @@ export function useCanvasBox(opts: {
   // gesture, and the cascade path is for edge-drag with neighbour push.
   function minimize() {
     if (opts.locked()) return
+    // A tile is already the smallest the box gets, and halving it would fight
+    // the fixed square. Guarded here as well as in the menu so a shortcut or a
+    // future caller can't resize a tile by accident.
+    if ((opts.item() as Partial<Widget>).tiled) return
     const cw = opts.canvasW()
     const ch = opts.canvasH()
     if (!cw || !ch) return
@@ -169,6 +184,51 @@ export function useCanvasBox(opts: {
     opts.onUpdate({ fw: nextW / cw, fh: nextH / ch })
   }
 
+  /**
+   * Collapse to an app-icon square, or open it back to the size it had.
+   *
+   * Distinct from `minimize`, which halves the box each click and bottoms out at
+   * MIN_PX — still a working widget, just small. A tile is a *state*: the body
+   * unmounts, the sandbox stops, and the box becomes a fixed square. So it's
+   * persisted (see Widget.tiled), while maximize stays ephemeral.
+   *
+   * Opening restores the previous rect rather than maximizing — the whole point
+   * is a tidy canvas you can dip into, not a fullscreen takeover.
+   */
+  function toggleTile() {
+    if (opts.locked()) return
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    if (!cw || !ch) return
+
+    const it = opts.item() as FracGeom & Partial<Widget>
+
+    if (it.tiled) {
+      const restore = it.tileRestore
+      opts.onUpdate({
+        tiled: false,
+        tileRestore: undefined,
+        // Fall back to a sane rect if the stored one went missing (hand-edited
+        // payload, or a widget tiled by an older build).
+        fw: restore?.fw ?? Math.max(TILE_PX / cw, 0.22),
+        fh: restore?.fh ?? Math.max(TILE_PX / ch, 0.22)
+      })
+      return
+    }
+
+    // Leaving maximize first, so the remembered rect is the docked one rather
+    // than the full canvas.
+    if (maximized.value) maximized.value = false
+    raised.value = true
+
+    opts.onUpdate({
+      tiled: true,
+      tileRestore: { fw: it.fw, fh: it.fh },
+      fw: TILE_PX / cw,
+      fh: TILE_PX / ch
+    })
+  }
+
   // Geometry transition finished — drop the elevation once fully restored.
   function onSettled() {
     if (!maximized.value) raised.value = false
@@ -185,10 +245,10 @@ export function useCanvasBox(opts: {
     return px.value
   })
 
-  // Pointer drag/resize (collision/clamp + cascade resize live in the composable).
-  // While reflowing, the composable swaps in the reflow-native gestures instead
-  // (swap drag + bottom-edge height resize).
-  const { interacting, cursor, dragOffset, start, cancel } = useWidgetDrag({
+  // Pointer drag/resize (free movement + swap/make-room drops, and the cascade
+  // resize, all live in the composable). While reflowing it swaps in the
+  // reflow-native gestures instead (swap drag + bottom-edge height resize).
+  const { interacting, dragging, cursor, dragOffset, start, cancel } = useWidgetDrag({
     widgetId: opts.id,
     canvasW: opts.canvasW,
     canvasH: opts.canvasH,
@@ -200,6 +260,7 @@ export function useCanvasBox(opts: {
     toContentPoint: opts.toContentPoint,
     edgeAutoScroll: opts.edgeAutoScroll,
     onSwap: opts.onSwap,
+    onArrange: opts.onArrange,
     teleport: opts.teleport,
     allowXScroll: opts.allowXScroll,
     allowYScroll: opts.allowYScroll,
@@ -222,8 +283,10 @@ export function useCanvasBox(opts: {
     toggleMaximize,
     minimize,
     isMinimized,
+    toggleTile,
     onSettled,
     interacting,
+    dragging,
     cursor,
     dragOffset,
     start,

@@ -24,14 +24,15 @@ vi.mock('~/composables/codegen/useApiKey', () => ({
 }))
 
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
-import { AuthRequiredError } from '~/codegen/credits'
+import { AiStreamInterruptedError, AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
+import { ACTIVITY_MARKER as ACTIVITY } from '~/codegen/activity'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 
 /** A minimal ReadableStream-style reader yielding the given text chunks. */
 function fakeBody(chunks: string[]) {
   let i = 0
-  return { getReader: () => ({ read: async () => (i < chunks.length ? { value: enc(chunks[i++]), done: false } : { value: undefined, done: true }) }) }
+  return { getReader: () => ({ read: async () => (i < chunks.length ? { value: enc(chunks[i++]!), done: false } : { value: undefined, done: true }) }) }
 }
 
 /** A fake messages.stream() result: replays text deltas, then resolves. */
@@ -145,6 +146,57 @@ describe('streamCompletion — platform mode', () => {
     const result = await streamCompletion({ ...baseOpts, onText: () => {}, onUsage })
     expect(result).toBe('just code')
     expect(onUsage).not.toHaveBeenCalled()
+  })
+
+  // ─────────────── how the stream ENDED (the silent-failure class) ───────────────
+  //
+  // The proxy answers 200 the instant it opens its stream, so every failure after
+  // that point reaches the browser as a 200 with a short body, never as a status.
+  // Returning that as ordinary text is what made the widget builder "just break":
+  // an empty string became a settled, successful turn, i.e. a blank assistant bubble
+  // with a duration under it, no error and no Retry.
+
+  it('re-types an in-band error record instead of returning the empty text before it', async () => {
+    const record = ACTIVITY + JSON.stringify({ t: 'error', status: 503, code: 'ai_provider_unavailable' }) + '\n'
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([record]), text: async () => '' })))
+    let caught: unknown
+    try { await streamCompletion({ ...baseOpts, onText: () => {} }) } catch (e) { caught = e }
+    expect(caught).toBeInstanceOf(AiUnavailableError)
+    expect((caught as Error).message).not.toMatch(/credit balance/i)
+  })
+
+  it('re-types an in-band rate limit as the rate-limited flavour', async () => {
+    const record = ACTIVITY + JSON.stringify({ t: 'error', status: 429, code: 'ai_provider_rate_limited' }) + '\n'
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([record]), text: async () => '' })))
+    let caught: unknown
+    try { await streamCompletion({ ...baseOpts, onText: () => {} }) } catch (e) { caught = e }
+    expect((caught as AiUnavailableError).rateLimited).toBe(true)
+  })
+
+  it('throws on a stream that ends with nothing at all, rather than returning an empty turn', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([]), text: async () => '' })))
+    await expect(streamCompletion({ ...baseOpts, onText: () => {} })).rejects.toBeInstanceOf(AiStreamInterruptedError)
+  })
+
+  it('accepts an empty turn that carries the clean-finish marker', async () => {
+    // `done` is the proxy saying "this is genuinely all there was", which is what
+    // separates an intentional silence from a connection that died.
+    const done = ACTIVITY + JSON.stringify({ t: 'done' }) + '\n'
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([done]), text: async () => '' })))
+    await expect(streamCompletion({ ...baseOpts, onText: () => {} })).resolves.toBe('')
+  })
+
+  it('does not cry interruption over a turn that only produced widget code', async () => {
+    // A build turn can emit its module through the `widget` record and say nothing in
+    // prose — real output, empty text channel. Treating that as a dead stream would
+    // throw away a widget the model actually wrote.
+    const widget = ACTIVITY + JSON.stringify({ t: 'widget', code: 'export async function render(){}' }) + '\n'
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([widget]), text: async () => '' })))
+    const codes: string[] = []
+    await expect(
+      streamCompletion({ ...baseOpts, onText: () => {}, onWidgetCode: (c) => codes.push(c) })
+    ).resolves.toBe('')
+    expect(codes).toEqual(['export async function render(){}'])
   })
 })
 
@@ -268,9 +320,28 @@ describe('generateTitle', () => {
     expect(await generateTitle('   ')).toBe('')
   })
 
-  it('private mode with no key yields empty string', async () => {
+  it('private mode with no key falls back to a title built from the prompt', async () => {
     h.state.mode = 'private'
     h.state.apiKey = ''
-    expect(await generateTitle('something')).toBe('')
+    expect(await generateTitle('create a btc price chart')).toBe('Btc Price Chart')
+  })
+
+  it('falls back to the prompt when the model answers with a refusal', async () => {
+    h.state.mode = 'private'
+    h.state.apiKey = 'sk-ant-1'
+    h.createMsgFn.mockResolvedValue({
+      content: [{ type: 'text', text: "I cannot create a widget that scrapes private" }]
+    })
+    expect(await generateTitle('scrape gmail inboxes')).toBe('Scrape Gmail Inboxes')
+  })
+
+  it('falls back to the prompt when the proxy call fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })))
+    expect(await generateTitle('ethereum gas tracker')).toBe('Ethereum Gas Tracker')
+  })
+
+  it('falls back to the prompt when the proxy returns no usable title', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ title: '' }) })))
+    expect(await generateTitle('funding rate heatmap')).toBe('Funding Rate Heatmap')
   })
 })

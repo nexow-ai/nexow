@@ -24,6 +24,7 @@ import type { AccountSummary, Candle, DataParams, OrderParams, OrderResult, Posi
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
+import { resolveInterval } from './lib/intervals'
 
 // ---------------------------------------------------------------------------
 // Pure mappers (browser-safe, no key material).
@@ -47,8 +48,10 @@ const BIN_SECONDS: Record<string, number> = { '1m': 60, '5m': 300, '1h': 3600, '
 
 /** Common interval string -> a supported BitMEX bin size (1m | 5m | 1h | 1d). */
 export function bitmexBinSize(interval?: string): string {
-  const i = (interval || '1m').trim()
-  return i in BIN_SECONDS ? i : '1m'
+  // BitMEX offers only 1m/5m/1h/1d. An unsupported interval used to silently
+  // become '1m', so a "4h chart" rendered 1-minute bars — see lib/intervals.
+  resolveInterval(interval, BIN_SECONDS, '1m', 'BitMEX')
+  return (interval || '1m').trim() || '1m'
 }
 
 /** Bucket START time (unix seconds) from BitMEX's period-END timestamp. BitMEX

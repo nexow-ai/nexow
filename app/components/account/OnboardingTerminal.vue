@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Act 1 — the interview. A CRT terminal where NEXO types its questions a
-// character at a time and the user answers; every answer is applied to real app
-// state the moment it lands, so the chrome repaints mid-conversation (the accent
+// Act 1 — the interview. A CRT terminal where NEXO asks three questions — name,
+// colour, language — typed a character at a time; every answer is applied to real
+// app state the moment it lands, so the chrome repaints mid-conversation (the accent
 // especially — the terminal itself is themed by it, so the room changes color
 // around the robot while it's still talking).
 //
@@ -9,20 +9,14 @@
 // the language it was printed in, so switching locale mid-interview reads like
 // the robot changing languages rather than the history rewriting itself.
 
-import {
-  COLOR_CHOICES,
-  COUNTRIES_LIMIT,
-  SPOKEN_LANGUAGES,
-  parseColorInput
-} from '~/onboarding/script'
+import { COLOR_CHOICES, parseColorInput } from '~/onboarding/script'
 import { prefersReducedMotion, typeInto } from '~/onboarding/typewriter'
-import { COUNTRIES, countryFlagEmoji } from '~/utils/profile/country'
 
 const emit = defineEmits<{ tour: [], done: [] }>()
 
 const { t, locale, locales } = useI18n({ useScope: 'global' })
 const { answers, setAnswer } = useOnboarding()
-const { applyName, applyColor, applyCountry, applyLocale } = useOnboardingApply()
+const { applyName, applyColor, applyLocale } = useOnboardingApply()
 
 const reduced = prefersReducedMotion()
 
@@ -95,7 +89,10 @@ async function beat(ms = 420) {
 
 // ---- flow ----------------------------------------------------------------
 
-type Step = 'boot' | 'name' | 'color' | 'country' | 'language' | 'spoken' | 'outro'
+// Three questions only — name, colour, language — each of which visibly changes
+// the app as it lands. Country and "other spoken languages" used to follow; they
+// were pure data collection and made the interview drag, so they're gone.
+type Step = 'boot' | 'name' | 'color' | 'language' | 'outro'
 
 const step = ref<Step>('boot')
 const thinking = ref(false)
@@ -201,38 +198,6 @@ async function submitColor(raw: string, echo = raw) {
   // Repaint first, then talk about it — the line lands on an already-new accent.
   void applyColor(hex)
   await type(t('account.onboarding.terminal.replyColor'))
-  await type(t('account.onboarding.terminal.qCountry'))
-  step.value = 'country'
-  focusInput()
-}
-
-const countryMatches = computed(() => {
-  const q = input.value.trim().toLowerCase()
-  if (step.value !== 'country' || !q) return []
-  const starts: typeof COUNTRIES = []
-  const contains: typeof COUNTRIES = []
-  for (const entry of COUNTRIES) {
-    const name = entry[1].toLowerCase()
-    if (name.startsWith(q) || entry[0].toLowerCase() === q) starts.push(entry)
-    else if (name.includes(q)) contains.push(entry)
-  }
-  return [...starts, ...contains].slice(0, COUNTRIES_LIMIT)
-})
-
-async function submitCountry(code: string | null, label: string) {
-  say(label)
-  input.value = ''
-  setAnswer('countryCode', code)
-  await beat()
-  void applyCountry(code)
-  await type(
-    code
-      ? t('account.onboarding.terminal.replyCountry', {
-          flag: countryFlagEmoji(code),
-          country: label
-        })
-      : t('account.onboarding.terminal.replyCountrySkipped')
-  )
   await type(t('account.onboarding.terminal.qLanguage'))
   step.value = 'language'
 }
@@ -248,43 +213,16 @@ const localeChips = computed(() =>
 async function submitLanguage(code: string, label: string) {
   say(label)
   setAnswer('locale', code)
-  await beat()
+  // Hold the "thinking" state across the WHOLE switch, not just a fixed beat:
+  // setLocale lazy-loads the locale files, which on a slow connection takes real
+  // time — with busy false here the robot sat "ready" doing nothing (read as a
+  // freeze) and the still-enabled chips let a second tap start a rival flow.
+  thinking.value = true
+  await sleep(reduced ? 0 : 420)
   // Switch BEFORE speaking: the reply arrives in the language just chosen.
   await applyLocale(code)
+  thinking.value = false
   await type(t('account.onboarding.terminal.replyLanguage'))
-  await type(t('account.onboarding.terminal.qSpoken'))
-  step.value = 'spoken'
-}
-
-const spokenPicks = ref<string[]>([])
-
-const spokenChips = computed(() =>
-  SPOKEN_LANGUAGES.map(code => ({
-    code,
-    label: t(`account.onboarding.langNames.${code}`)
-  }))
-)
-
-function toggleSpoken(code: string) {
-  spokenPicks.value = spokenPicks.value.includes(code)
-    ? spokenPicks.value.filter(c => c !== code)
-    : [...spokenPicks.value, code]
-}
-
-async function submitSpoken() {
-  const picks = spokenPicks.value
-  setAnswer('spoken', picks)
-  say(
-    picks.length
-      ? picks.map(c => t(`account.onboarding.langNames.${c}`)).join(', ')
-      : t('account.onboarding.terminal.noneSpoken')
-  )
-  await beat()
-  await type(
-    picks.length
-      ? t('account.onboarding.terminal.replySpoken', { n: picks.length })
-      : t('account.onboarding.terminal.replySpokenNone')
-  )
   celebrating.value = true
   await type(t('account.onboarding.terminal.outro', {
     name: answers.value.name || t('account.onboarding.terminal.friend')
@@ -292,16 +230,16 @@ async function submitSpoken() {
   step.value = 'outro'
 }
 
-/** Enter in the composer routes to whichever question is live. */
+/** Enter in the composer routes to whichever question is live. While the robot
+ *  is still talking, Enter fast-forwards the line instead of dying silently. */
 function onSubmit() {
-  if (busy.value) return
+  if (busy.value) {
+    rush()
+    return
+  }
   const raw = input.value
   if (step.value === 'name') return void submitName(raw)
   if (step.value === 'color') return void submitColor(raw)
-  if (step.value === 'country') {
-    const top = countryMatches.value[0]
-    if (top) return void submitCountry(top[0], top[1])
-  }
 }
 
 /** Click anywhere in the transcript to fast-forward the line being typed. */
@@ -312,13 +250,12 @@ function rush() {
 }
 
 const showComposer = computed(() =>
-  step.value === 'name' || step.value === 'color' || step.value === 'country'
+  step.value === 'name' || step.value === 'color'
 )
 
 const placeholder = computed(() => {
   if (step.value === 'name') return t('account.onboarding.terminal.phName')
   if (step.value === 'color') return t('account.onboarding.terminal.phColor')
-  if (step.value === 'country') return t('account.onboarding.terminal.phCountry')
   return ''
 })
 
@@ -327,7 +264,7 @@ const placeholder = computed(() => {
 // since the chips are disabled (and therefore unfocusable) while it types.
 watch([step, busy], ([s, isBusy]) => {
   if (isBusy) return
-  if (s === 'name' || s === 'color' || s === 'country') {
+  if (s === 'name' || s === 'color') {
     focusInput()
     return
   }
@@ -402,35 +339,22 @@ onBeforeUnmount(() => {
 
         <!-- Chip answers live inside the screen, under the live question. -->
         <div v-if="step === 'color'" class="term-chips">
-          <button
+          <UTooltip
             v-for="c in COLOR_CHOICES"
             :key="c.id"
-            type="button"
-            class="swatch"
-            :style="{ '--s': c.hex }"
-            :disabled="busy"
-            :title="t(`account.onboarding.colors.${c.id}`)"
-            @click="submitColor(c.hex, t(`account.onboarding.colors.${c.id}`))"
+            :text="t(`account.onboarding.colors.${c.id}`)"
           >
-            <span class="swatch-dot" />
-            <span>{{ t(`account.onboarding.colors.${c.id}`) }}</span>
-          </button>
-        </div>
-
-        <div v-else-if="step === 'country'" class="term-chips">
-          <button
-            v-for="[code, name] in countryMatches"
-            :key="code"
-            type="button"
-            class="chip"
-            :disabled="busy"
-            @click="submitCountry(code, name)"
-          >
-            {{ countryFlagEmoji(code) }} {{ name }}
-          </button>
-          <button type="button" class="chip chip--ghost" :disabled="busy" @click="submitCountry(null, t('account.onboarding.terminal.skipCountry'))">
-            {{ t('account.onboarding.terminal.skipCountry') }}
-          </button>
+            <button
+              type="button"
+              class="swatch"
+              :style="{ '--s': c.hex }"
+              :disabled="busy"
+              @click="submitColor(c.hex, t(`account.onboarding.colors.${c.id}`))"
+            >
+              <span class="swatch-dot" />
+              <span>{{ t(`account.onboarding.colors.${c.id}`) }}</span>
+            </button>
+          </UTooltip>
         </div>
 
         <div v-else-if="step === 'language'" class="term-chips">
@@ -444,23 +368,6 @@ onBeforeUnmount(() => {
             @click="submitLanguage(l.code, l.label)"
           >
             {{ l.label }}
-          </button>
-        </div>
-
-        <div v-else-if="step === 'spoken'" class="term-chips">
-          <button
-            v-for="l in spokenChips"
-            :key="l.code"
-            type="button"
-            class="chip"
-            :class="spokenPicks.includes(l.code) ? 'chip--on' : ''"
-            :disabled="busy"
-            @click="toggleSpoken(l.code)"
-          >
-            {{ l.label }}
-          </button>
-          <button type="button" class="chip chip--go" :disabled="busy" @click="submitSpoken">
-            {{ spokenPicks.length ? t('account.onboarding.terminal.spokenDone') : t('account.onboarding.terminal.noneSpoken') }}
           </button>
         </div>
 
@@ -492,13 +399,16 @@ onBeforeUnmount(() => {
 
       <form v-if="showComposer" class="term-composer" @submit.prevent="onSubmit">
         <span class="term-prompt" aria-hidden="true">$</span>
+        <!-- Never disabled: disabling it while the robot talks closed the mobile
+             keyboard every turn (programmatic refocus can't reopen it without a
+             gesture). Enter while busy just fast-forwards; submits are gated in
+             onSubmit instead. -->
         <input
           ref="inputEl"
           v-model="input"
           class="term-input"
           type="text"
           :placeholder="placeholder"
-          :disabled="busy"
           :aria-label="placeholder"
           autocomplete="off"
           spellcheck="false"
@@ -733,13 +643,6 @@ onBeforeUnmount(() => {
   border-color: var(--a);
   background: color-mix(in oklch, var(--a) 26%, transparent);
 }
-.chip--ghost { border-style: dashed; opacity: 0.8; }
-.chip--go {
-  border-color: var(--a);
-  background: color-mix(in oklch, var(--a) 22%, transparent);
-  font-weight: 600;
-}
-
 .swatch-dot {
   width: 11px;
   height: 11px;
@@ -793,12 +696,20 @@ onBeforeUnmount(() => {
   50.01%, 100% { opacity: 0; }
 }
 
-/* Narrow: the robot steps aside and shrinks so the tube keeps the width. */
+/* Narrow: the robot steps aside and shrinks so the tube keeps the width. The
+   decorative paint (blend-mode grille, glow text-shadow, 90px inset glow) also
+   goes: those force the whole tube to recomposite on every typewriter character,
+   which on phone GPUs dragged the interview to a crawl. */
 @media (max-width: 640px) {
   .term-wrap { flex-direction: column; align-items: stretch; gap: 0; }
   .term-bot { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 4px; }
   .term-bot :deep(svg) { width: 84px; }
   .term-bot-name { margin-top: 0; }
+  .term-screen::after { content: none; }
+  .term-line--bot .term-text { text-shadow: none; }
+  .term {
+    box-shadow: 0 30px 70px -30px rgb(0 0 0 / 70%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

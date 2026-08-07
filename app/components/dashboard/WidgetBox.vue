@@ -2,8 +2,9 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
-import { useReflowSwap } from '~/composables/widgets/useReflowSwap'
+import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
@@ -24,6 +25,10 @@ const props = defineProps<{
   widget: Widget
   active?: boolean
   locked?: boolean
+  /** Enabled Links whose other endpoint isn't on this screen (see DashboardCanvas's
+   *  offScreenLinksByWidget) — rendered as a small edge badge since there's nowhere
+   *  on this canvas to draw a line to. */
+  offScreenLinks?: OffScreenLinkEntry[]
 }>()
 
 // Canvas size + sibling set come from the canvas context (provided by
@@ -38,6 +43,9 @@ const emit = defineEmits<{
   dragStart: []
   dragEnd: []
   swap: [targetId: string]
+  /** Free-canvas drop that wasn't a swap: shove aside whatever it landed on, in
+   *  the direction the drop was travelling. */
+  arrange: [prefer: 'x' | 'y' | null]
   /** Drop this box's phone-only height so it follows the desktop layout again. */
   resetMobileHeight: []
   remove: []
@@ -50,6 +58,11 @@ const emit = defineEmits<{
 // Read-only when either the dashboard or this individual widget is locked.
 const isLocked = computed(() => props.locked || !!props.widget.locked)
 
+// Collapsed to an app-icon square. The body is not rendered at all in this
+// state — unmounting the iframe is the point, so a screenful of tiles costs
+// nothing to keep around.
+const isTiled = computed(() => !!props.widget.tiled)
+
 // Highlight this widget while its row is hovered in the library panel.
 const {
   highlightWidgetId,
@@ -58,9 +71,23 @@ const {
   dashboards,
   workspaces,
   activeId,
-  activeWorkspaceId
+  activeWorkspaceId,
+  setActiveWorkspace,
+  focusWidget
 } = useDashboards()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
+
+// Jump to an off-screen link's other endpoint: switch workspace first if it's in a
+// different one, then focusWidget does the screen switch + highlight-ring + timer.
+const offScreenMenuOpen = ref(false)
+function jumpToLink(entry: OffScreenLinkEntry) {
+  offScreenMenuOpen.value = false
+  if (!entry.otherDashboardId) return
+  if (entry.otherWorkspaceId && entry.otherWorkspaceId !== activeWorkspaceId.value) {
+    setActiveWorkspace(entry.otherWorkspaceId)
+  }
+  focusWidget(entry.otherDashboardId, entry.otherId)
+}
 
 // ---- Teleport: drag the box onto a screen tab / workspace square to move it ----
 // The gesture is the ordinary header drag; useWidgetTeleport resolves what is under
@@ -125,7 +152,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled, interacting, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, raised, toggleMaximize, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -141,6 +168,7 @@ const { box, maximized, raised, toggleMaximize, minimize, isMinimized, onSettled
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
   onSwap: (targetId) => emit('swap', targetId),
+  onArrange: (prefer) => emit('arrange', prefer),
   teleport: teleportHooks,
   onUpdate: (patch) => emit('update', patch),
   onResize: (size) => emit('resize', size),
@@ -160,10 +188,11 @@ const { arriving, arranging } = useLayoutChoreography()
 const isArriving = computed(() => !interacting.value && arriving.value.includes(props.widget.id))
 const isArranging = computed(() => !interacting.value && arranging.value.includes(props.widget.id))
 
-// Reflow swap drag: this box floats over the stack while dragged, and the box
-// currently under the pointer shows the "drop here" ring.
-const reflowSwap = useReflowSwap()
-const swapTarget = computed(() => reflowSwap.targetId.value === props.widget.id)
+// Arrange drag: the box under the pointer shows the "drop here" ring, and
+// releasing there substitutes the two widgets (rects on the free canvas, stack
+// slots while reflowing).
+const boxSwap = useBoxSwap()
+const swapTarget = computed(() => boxSwap.targetId.value === props.widget.id)
 
 // ---- Linking + grouping gestures (the box owns the visual ring + the starts) ----
 const linkPick = useLinkPick()
@@ -239,6 +268,34 @@ function onWidgetPointerDown(e: PointerEvent) {
     return
   }
   emit('focus')
+}
+
+// A tile has no header, so it is its own drag handle — press starts the drag,
+// exactly like the header bar does.
+//
+// Press-and-move must not also count as "open", so the click compares against
+// where the press landed rather than reading `dragging` (which is already reset
+// by the time click fires).
+let tilePressAt: { x: number; y: number } | null = null
+
+function onTilePointerDown(e: PointerEvent) {
+  closeAnyOverlayMenu()
+  if (e.shiftKey) {
+    selection.toggle(props.widget.id)
+    e.preventDefault()
+    return
+  }
+  tilePressAt = { x: e.clientX, y: e.clientY }
+  emit('focus')
+  longPress.start(e)
+  start(e, 'drag')
+}
+
+function onTileClick(e: MouseEvent) {
+  const from = tilePressAt
+  tilePressAt = null
+  if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return
+  toggleTile()
 }
 
 function openMenu(clientX: number, clientY: number) {
@@ -398,14 +455,14 @@ const zoomGroup = computed<ContextMenuItem[]>(() => {
           label: t('widget.zoomIn'),
           icon: 'i-lucide-zoom-in',
           keepOpen: true,
-          disabled: z >= ZOOM_MAX,
+          disabled: isTiled.value || z >= ZOOM_MAX,
           onSelect: () => setZoom(z + ZOOM_STEP)
         },
         {
           label: t('widget.zoomOut'),
           icon: 'i-lucide-zoom-out',
           keepOpen: true,
-          disabled: z <= ZOOM_MIN,
+          disabled: isTiled.value || z <= ZOOM_MIN,
           onSelect: () => setZoom(z - ZOOM_STEP)
         },
         // Reset only appears once zoomed, and reports the current level.
@@ -423,7 +480,7 @@ const zoomGroup = computed<ContextMenuItem[]>(() => {
     {
       label: t('widget.downloadImage'),
       icon: 'i-lucide-image-down',
-      disabled: isPrompt.value,
+      disabled: isPrompt.value || isTiled.value,
       onSelect: downloadImage
     },
     ...zoom
@@ -472,6 +529,21 @@ const lockMenuItem = computed<ContextMenuItem | null>(() => {
 
 // Full action list for the right-click menu — mirrors every header control plus
 // the per-widget lock / header toggles.
+/**
+ * Run an action that only makes sense on a widget you can see, opening the tile
+ * first if it is parked.
+ *
+ * Without this, "Edit widget" from a tile's context menu flips the view mode
+ * behind a collapsed square and looks like a dead menu entry — the body is
+ * unmounted, so nothing on screen changes.
+ */
+function withBody(action: () => void) {
+  return () => {
+    if (isTiled.value) toggleTile()
+    action()
+  }
+}
+
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = [
     ...(isLocked.value
@@ -479,7 +551,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       : [{
           label: t('widget.minimize'),
           icon: 'i-lucide-minimize-2',
-          disabled: !maximized.value && isMinimized.value,
+          // A tile is already as small as the box goes; halving it again would
+          // just shrink the icon.
+          disabled: isTiled.value || (!maximized.value && isMinimized.value),
           onSelect: minimize
         }]),
     // Only while the canvas is a phone stack, and only once this box actually
@@ -493,24 +567,31 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
           onSelect: () => emit('resetMobileHeight')
         }]
       : []),
+    ...(isLocked.value
+      ? []
+      : [{
+          label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
+          icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-grid-2x2',
+          onSelect: toggleTile
+        }]),
     {
       label: maximized.value ? t('widget.restore') : t('widget.maximize'),
       icon: maximized.value ? 'i-lucide-fullscreen-exit' : 'i-lucide-maximize-2',
       kbds: kbdsFor('toggle-maximize'),
-      onSelect: toggleMaximize
+      onSelect: withBody(toggleMaximize)
     },
     {
       label: props.widget.headerHidden ? t('widget.showHeader') : t('widget.hideHeader'),
       icon: props.widget.headerHidden ? 'i-lucide-panel-top' : 'i-lucide-panel-top-dashed',
       kbds: kbdsFor('toggle-header'),
-      onSelect: () => emit('toggleHeader')
+      onSelect: withBody(() => emit('toggleHeader'))
     },
     // Non-destructive, so it stays available on a locked widget too.
     {
       label: t('widget.rerender'),
       icon: 'i-lucide-refresh-cw',
       disabled: isPrompt.value,
-      onSelect: rerenderWidget
+      onSelect: withBody(rerenderWidget)
     }
   ]
 
@@ -549,7 +630,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     label: isPrompt.value ? t('widget.showWidget') : t('widget.editPrompt'),
     icon: isPrompt.value ? 'i-lucide-layout-dashboard' : 'i-lucide-wand-sparkles',
     kbds: kbdsFor('toggle-edit'),
-    onSelect: () => view.toggle(props.widget.id)
+    onSelect: withBody(() => view.toggle(props.widget.id))
   })
 
   if (canvas.topLevelItems.value.length > 1) {
@@ -609,8 +690,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       height: `${box.h}px`,
       // Reflow swap drag: float the box over the stack, following the pointer.
       transform: dragOffset ? `translate(${dragOffset.x}px, ${dragOffset.y}px)` : undefined,
-      opacity: dragOffset ? 0.85 : undefined,
-      zIndex: dragOffset ? 50 : raised ? 40 : active ? 30 : 10
+      // A box in transit is slightly see-through — on the free canvas it travels
+      // straight over its neighbours, and you have to be able to see what is
+      // underneath to aim a swap.
+      opacity: dragOffset ? 0.85 : dragging ? 0.9 : undefined,
+      // …and rides above everything it is being dragged across.
+      zIndex: dragOffset || dragging ? 50 : raised ? 40 : active ? 30 : 10
     }"
     @pointerdown="onWidgetPointerDown"
     @contextmenu.prevent.stop="onContextMenu"
@@ -639,8 +724,49 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                   : 'border-default hover:shadow-md'
       "
     >
+    <!-- Collapsed tile: an app icon, not a small widget. Like a home-screen icon
+         it can be dragged around and its name edited in place; a plain click
+         opens it back to the size it had (never fullscreen — that stays a
+         header double-click). The runtime is unmounted, so a parked widget
+         costs nothing.
+
+         A div rather than a button: the title turns into an <input> when
+         renamed, and an input inside a button is invalid. Keyboard access is
+         restored with role/tabindex/Enter. -->
+    <div
+      v-if="isTiled"
+      class="widget-tile group/tile flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 p-1.5 text-center"
+      role="button"
+      tabindex="0"
+      :aria-label="$t('widget.openTile')"
+      @pointerdown="onTilePointerDown"
+      @click="onTileClick"
+      @keydown.enter.prevent="toggleTile"
+      @keydown.space.prevent="toggleTile"
+    >
+      <!-- Website tiles wear the site favicon; everything else keeps the
+           generic app-icon glyph. -->
+      <span class="shrink-0 transition-transform duration-200 group-hover/tile:scale-110">
+        <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
+          <UIcon name="i-lucide-layout-dashboard" class="size-6 text-primary" />
+        </WidgetsEmbedSiteIcon>
+      </span>
+      <!-- Click is swallowed here so renaming the tile doesn't also open it;
+           double-click starts the edit, exactly like the header title. -->
+      <UiEditableLabel
+        :model-value="widget.title"
+        :editable="!isLocked"
+        label-class="line-clamp-2 text-[10px] font-medium leading-tight text-highlighted"
+        input-class="w-full bg-transparent text-center text-[10px] font-medium text-highlighted outline-none"
+        @click.stop
+        @pointerdown.stop
+        @update:model-value="emit('update', { title: $event })"
+      />
+    </div>
+
     <!-- Drag handle / header bar (title + hover controls). -->
     <DashboardWidgetBoxHeader
+      v-else
       :widget-id="widget.id"
       :title="widget.title"
       :header-hidden="widget.headerHidden"
@@ -654,6 +780,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @rename="emit('update', { title: $event })"
       @toggle-view="view.toggle(widget.id)"
       @minimize="minimize"
+      @collapse-to-tile="toggleTile"
       @toggle-maximize="toggleMaximize"
       @rerender="rerenderWidget"
       @share="shareToCommunity"
@@ -663,11 +790,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
     <WidgetsView
+      v-if="!isTiled"
       :widget="widget"
       :is-locked="isLocked"
       :dashboard-locked="!!locked"
       :maximized="maximized"
-      :siblings="canvas.topLevelItems.value"
       @update="emit('update', $event)"
       @toggle-header="emit('toggleHeader')"
       @toggle-lock="emit('toggleLock')"
@@ -688,7 +815,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
          pixel-hunting. What's DRAWN is a slim pill that fades in with the box
          and lights up under the pointer, so the box still reads as clean at rest
          while every edge advertises that it can be dragged. -->
-    <template v-if="!isLocked && !maximized && !canvas.reflow.value">
+    <!-- No grips on a tile: it's a fixed-size icon, and dragging an edge would
+         leave it "tiled" at an arbitrary rect. It can still be moved. -->
+    <template v-if="!isLocked && !maximized && !isTiled && !canvas.reflow.value">
       <div
         class="grip grip-h absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
@@ -752,8 +881,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     </template>
 
     <!-- Reflow (small screens): heights are the flow's one free axis, so only the
-         bottom grip remains — always visible (touch has no hover). -->
-    <template v-else-if="!isLocked && !maximized">
+         bottom grip remains — always visible (touch has no hover).
+         `isTiled` has to be repeated here: this is the `v-else` of the block
+         above, so excluding tiles there would otherwise fall straight through
+         to this grip. -->
+    <template v-else-if="!isLocked && !maximized && !isTiled">
       <div
         class="grip grip-h grip-always absolute inset-x-0 bottom-0 z-20 flex h-5 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
@@ -768,15 +900,46 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Link port: a small rhombus straddling the bottom-centre edge (half inside,
          half outside the widget). Drag it onto another widget to connect them.
          Rendered OUTSIDE the clipping shell so its lower half isn't cut off. -->
-    <div
-      v-if="canLink"
-      class="absolute bottom-0 left-1/2 z-30 size-2 -translate-x-1/2 translate-y-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
-      :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
-      :aria-label="$t('widget.dragToLink')"
-      :title="$t('widget.dragToLink')"
-      @pointerdown="onLinkPortDown"
-      @click.stop
-    />
+    <UTooltip v-if="canLink" :text="$t('widget.dragToLink')">
+      <div
+        class="absolute bottom-0 left-1/2 z-30 size-2 -translate-x-1/2 translate-y-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
+        :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
+        :aria-label="$t('widget.dragToLink')"
+        @pointerdown="onLinkPortDown"
+        @click.stop
+      />
+    </UTooltip>
+
+    <!-- Off-screen link badge: this widget has an enabled Link whose other end isn't
+         on this screen, so there's no line to draw — a small corner pill + jump menu
+         instead. -->
+    <UPopover v-if="offScreenLinks?.length" v-model:open="offScreenMenuOpen">
+      <UTooltip :text="t('links.linkedElsewhere')">
+        <button
+          type="button"
+          class="off-screen-link-badge absolute right-1 top-1 z-30 flex items-center gap-0.5 rounded-full border border-primary/40 bg-default/90 px-1.5 py-0.5 text-[10px] font-medium text-primary shadow-sm"
+        >
+          <UIcon name="i-lucide-corner-up-right" class="size-3" />
+          <span v-if="offScreenLinks.length > 1">{{ offScreenLinks.length }}</span>
+        </button>
+      </UTooltip>
+      <template #content>
+        <div class="flex flex-col gap-0.5 p-1">
+          <button
+            v-for="entry in offScreenLinks"
+            :key="entry.linkId"
+            type="button"
+            class="flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs hover:bg-elevated"
+            @click="jumpToLink(entry)"
+          >
+            <UIcon name="i-lucide-link" class="size-3 shrink-0 text-dimmed" />
+            <span class="truncate">{{ entry.otherTitle }}</span>
+            <UIcon name="i-lucide-arrow-right" class="ml-auto size-3 shrink-0 text-dimmed" />
+            <span class="text-dimmed">{{ t('links.jumpToScreen') }}</span>
+          </button>
+        </div>
+      </template>
+    </UPopover>
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
 

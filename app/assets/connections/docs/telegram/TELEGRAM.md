@@ -27,9 +27,15 @@ const posts = await ctx.data.feed({ provider: 'telegram', channel: '@mychannel' 
 - No keyword search (`query` is not supported — the card lists no `social search`).
 - The adapter reads `getUpdates` (last ~24h / 100 updates Telegram retains for a bot) and
   filters client-side; it is a recent-activity window, **not** a full channel history.
-- Each `SocialPost`: `id` = `<chatId>_<messageId>`, `channel` = `@username`/title,
-  `text` = message text or caption, `createdAt` = unix seconds, `url` = `https://t.me/...`
-  for public channels.
+- Each `SocialPost`: `id` = `<chatId>_<messageId>`, `author` = sender's first + last name
+  (falling back to their username, then the channel title), `handle` = sender username,
+  `channel` = `@username` when public else the chat title else the numeric id,
+  `text` = message text **or** caption, `createdAt` = unix seconds,
+  `url` = `https://t.me/<username>/<messageId>` — **only** for chats with a public
+  username; `undefined` otherwise.
+- Never populated for Telegram: `metrics` and `media`. A photo/video message contributes
+  only its caption to `text`; the file itself is not fetched.
+- `limit` defaults to **25** and caps at **100**.
 
 ## Limits
 

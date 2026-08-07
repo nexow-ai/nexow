@@ -4,6 +4,12 @@
     "close": "Cerrar comunidad",
     "expand": "Expandir comunidad",
     "collapse": "Contraer a la barra lateral",
+    "link": {
+      "playOn": "Reproducir esta publicación de {provider}",
+      "close": "Cerrar reproductor",
+      "playsInPost": "se reproduce en la publicación",
+      "open": "Abrir original"
+    },
     "live": "En vivo",
     "navigation": {
       "openingProfile": "Abriendo perfil...",
@@ -18,10 +24,11 @@
     },
     "tabs": {
       "discover": "Descubrir",
+      "rooms": "Salas",
       "you": "Tú",
       "dao": "DAO",
       "following": "Siguiendo",
-      "contacts": "Contactos",
+      "friends": "Amigos",
       "marketplace": "Mercado",
       "messages": "Mensajes"
     },
@@ -31,6 +38,7 @@
       "signIn": "Iniciar sesión",
       "feedTab": "Actividad",
       "inboxTab": "Buzón",
+      "badgesTab": "Insignias",
       "feedEmpty": "Aquí aparecerán tus publicaciones e interacciones.",
       "feedEmptyFiltered": "Aún no hay actividad de este tipo.",
       "activityFilter": {
@@ -63,6 +71,11 @@
       "publicHint": "Público: cualquiera puede ver este tablero en tu perfil.",
       "privateHint": "Privado: solo tú puedes ver este tablero.",
       "visibilityFailed": "No se pudo cambiar la visibilidad del tablero.",
+      "feature": "Destacar en el perfil",
+      "unfeature": "Quitar de destacados",
+      "featureHint": "Destaca este tablero: los visitantes lo abren primero en tu perfil público.",
+      "featuredHint": "Destacado en tu perfil público — toca para quitarlo.",
+      "featureFailed": "No se pudo actualizar el tablero destacado.",
       "menu": "Opciones del tablero",
       "delete": "Eliminar tablero",
       "deleteConfirmTitle": "¿Eliminar este tablero?",
@@ -93,6 +106,7 @@
       "resetLayout": "Restablecer disposición",
       "pickerTitle": "Guardar en un tablero",
       "pickerEmpty": "Aún no tienes tableros: crea el primero abajo.",
+      "emptyList": "Aún no hay tableros: crea uno para reunir widgets, medios y enlaces.",
       "saved": "Guardado en {board}.",
       "alreadySaved": "Ya está en {board}.",
       "saveFailed": "No se pudo guardar la publicación."
@@ -177,7 +191,7 @@
       "scopeLabel": "Alcance del feed",
       "emptyDiscover": "Aún no hay publicaciones. Sé el primero en compartir algo.",
       "emptyFollowing": "Aquí aparecerán las publicaciones de las personas que sigues.",
-      "emptyContacts": "Aquí aparecerán las publicaciones de tus contactos. Cuando tú y otra persona os seguís mutuamente, se convierte en un contacto.",
+      "emptyFriends": "Aquí aparecerán las publicaciones de tus amigos. Cuando tú y otra persona os seguís mutuamente, se convierte en un amigo.",
       "emptyImages": "Aún no hay publicaciones con imágenes.",
       "emptyVideos": "Aún no hay publicaciones con vídeos.",
       "emptyWidgets": "Aún no hay publicaciones con widgets.",
@@ -201,15 +215,26 @@
     },
     "filters": {
       "discover": "Descubrir",
+      "mosaic": "Mosaico",
       "all": "Todo",
       "explore": "Explorar",
       "images": "Imágenes",
       "videos": "Vídeos",
-      "widgets": "Widgets"
+      "widgets": "Widgets",
+      "bots": "Bots",
+      "agents": "Agentes",
+      "reels": "Reels",
+      "views": "Vistas de descubrir",
+      "contentKinds": "Filtros de contenido",
+      "emptyKinds": "Nada coincide con estos filtros."
     },
     "explore": {
       "resizeTile": "Cambiar tamaño",
-      "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde."
+      "resizeTileHint": "Arrastra para redimensionar. Toca o usa las flechas en el borde.",
+      "backToGrid": "Volver al mosaico",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido",
+      "reelsEmpty": "Nada que reproducir todavía: aquí aparecerán imágenes, vídeos y widgets."
     },
     "time": {
       "now": "ahora"
@@ -231,6 +256,8 @@
       "likes": "Me gusta",
       "comments": "Comentarios",
       "moreActions": "Más acciones",
+      "deleted": "Publicación eliminada.",
+      "deleteFailed": "No se pudo eliminar la publicación.",
       "saveToBoard": "Guardar en un tablero",
       "copyLink": "Copiar enlace",
       "linkCopied": "Enlace de la publicación copiado.",
@@ -259,11 +286,13 @@
       "dropMedia": "Suelta medios para adjuntarlos",
       "attachWidget": "Adjuntar un widget",
       "removeWidget": "Quitar widget",
+      "removeLinkPreview": "Quitar la vista previa del enlace",
       "noWidgets": "Aún no tienes widgets guardados.",
       "post": "Publicar",
       "mentionConfirmed": "{'@'}{name} recibirá una notificación",
       "stagedImage": "Se añadió una captura de {name} a tu publicación",
       "stagedData": "Se añadieron datos de {name} a tu publicación",
+      "stagedRoom": "Se añadió {name} a tu publicación",
       "sendError": "No se pudo enviar a la publicación",
       "widget": "widget",
       "errors": {
@@ -277,22 +306,35 @@
       "metaCategory": "Categoría",
       "metaTags": "etiquetas, separadas, por comas"
     },
+    "mediaViewer": {
+      "label": "Visor de medios",
+      "open": "Ver a tamaño completo",
+      "prev": "Medio anterior",
+      "next": "Medio siguiente"
+    },
     "artifact": {
       "widget": "Widget",
       "versions": "{n} versiones",
       "installs": "{n} instalaciones",
-      "add": "Añadir",
-      "addedShort": "Añadido",
-      "added": "Widget guardado en tu biblioteca.",
-      "addFailed": "No se pudo añadir el widget.",
-      "addToCanvas": "Añadir al lienzo",
-      "deployed": "Widget añadido a tu lienzo.",
-      "deployFailed": "No se pudo añadir el widget al lienzo.",
+      "requiresLive": "Necesita {names} para funcionar en vivo",
+      "add": "Guardar",
+      "addedShort": "Guardado",
+      "added": "Guardado en tu biblioteca.",
+      "addFailed": "No se pudo guardar el widget.",
+      "addToCanvas": "Bifurcar",
+      "deployed": "Bifurcado en tu espacio de trabajo — edítalo libremente como tu propia versión.",
+      "deployFailed": "No se pudo bifurcar el widget en tu espacio de trabajo.",
       "previewUnavailable": "La vista previa de este widget no está disponible.",
+      "openBigger": "Abrir en grande",
       "openDashboard": "Abrir el panel",
       "connect": "Conectar",
       "connectorMissing": "{name} no está conectado — el widget funciona igualmente, pero sin datos en vivo. Haz clic para conectarlo.",
-      "missingConnections": "Usa {names} — conéctalo para verlo con datos en vivo."
+      "missingConnectionsTitle": "Instalado, pero aún sin conectar",
+      "missingConnections": "Usa {names} — conéctalo para verlo con datos en vivo.",
+      "viewProfile": "Ver el perfil de {'@'}{name}",
+      "messageAuthor": "Enviar un mensaje a {'@'}{name}",
+      "connectAuthor": "Pedir conexión con {'@'}{name}",
+      "connectPending": "Solicitud de conexión pendiente con {'@'}{name}"
     },
     "actions": {
       "like": "Me gusta",
@@ -310,6 +352,7 @@
       "replyingTo": "Respondiendo a {name}",
       "cancelReply": "Cancelar respuesta",
       "syntaxHint": "Usa {'@'}usuario para mencionar amigos y #hashtags para etiquetar ideas.",
+      "sendHint": "Enter para enviar · Shift+Enter para nueva línea",
       "add": "Añadir comentario",
       "delete": "Eliminar comentario",
       "edit": "Editar comentario",
@@ -325,25 +368,50 @@
     "people": {
       "searchPlaceholder": "Busca personas por nombre o {'@'}usuario",
       "hint": "Busca personas para seguir.",
+      "suggested": "Sugeridos",
       "empty": "No se encontraron personas.",
       "followFailed": "No se pudo actualizar el seguimiento."
     },
-    "contacts": {
+    "friends": {
       "tabs": {
-        "contacts": "Contactos",
+        "friends": "Amigos",
         "followers": "Seguidores",
         "following": "Siguiendo"
       },
-      "emptyContacts": "Aún no tienes contactos. Cuando tú y otra persona se sigan mutuamente, se convertirá en un contacto con quien podrás chatear.",
+      "emptyFriends": "Aún no tienes amigos. Cuando tú y otra persona se sigan mutuamente, se convertirá en un amigo con quien podrás chatear.",
       "emptyFollowers": "Aún no tienes seguidores.",
       "emptyFollowing": "Aún no sigues a nadie.",
       "emptyBlocked": "No has bloqueado a nadie.",
-      "remove": "Eliminar contacto",
+      "remove": "Eliminar amigo",
       "block": "Bloquear",
       "unblock": "Desbloquear",
       "blocked": "Bloqueados",
       "moreActions": "Más acciones para {name}",
       "actionFailed": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "friendTags": {
+      "names": {
+        "close": "Amigo",
+        "family": "Familia",
+        "partner": "Pareja",
+        "love": "Amor",
+        "work": "Trabajo",
+        "team": "Equipo",
+        "school": "Estudios",
+        "mentor": "Mentor",
+        "favorite": "Favorito"
+      },
+      "menuTitle": "¿Quién es para ti?",
+      "addTag": "Añadir etiqueta",
+      "editTags": "Editar etiquetas",
+      "tagPerson": "Etiquetar a {name}",
+      "chipsLabel": "Tus etiquetas: {tags}",
+      "friendsOnly": "Puedes etiquetar a alguien cuando estáis conectados: os seguís mutuamente.",
+      "notFriend": "Ya no estáis conectados, así que no se puede guardar la etiqueta.",
+      "saveFailed": "No se pudo guardar la etiqueta. Inténtalo de nuevo.",
+      "filterLabel": "Filtrar amigos por etiqueta",
+      "allFriends": "Todos",
+      "emptyFeed": "Todavía no hay nada de tus amigos de {tag}."
     },
     "connect": {
       "title": "Enviar solicitud de conexión",
@@ -370,7 +438,7 @@
         "outgoingTitle": "Enviadas",
         "wantsToConnect": "quiere conectar",
         "awaitingReply": "aún no ha respondido",
-        "nowConnected": "ya es un contacto: salúdale.",
+        "nowConnected": "ya es un amigo: salúdale.",
         "accept": "Aceptar",
         "decline": "Rechazar",
         "withdraw": "Retirar",
@@ -398,7 +466,7 @@
       "placeholder": "Escribe un mensaje…",
       "send": "Enviar",
       "open": "Abrir chat",
-      "back": "Volver a contactos",
+      "back": "Volver a amigos",
       "empty": "Aún no hay mensajes. ¡Saluda!",
       "sendFailed": "No se pudo enviar tu mensaje.",
       "unavailable": "Mensajes directos no disponibles",
@@ -412,9 +480,9 @@
       "createConfirm": "Crear grupo",
       "cancel": "Cancelar",
       "titlePlaceholder": "Nombre del grupo",
-      "pickContacts": "Añadir contactos",
-      "noContacts": "Necesitas contactos mutuos para crear un grupo.",
-      "empty": "Aún no hay grupos. Crea uno con tus contactos.",
+      "pickFriends": "Añadir amigos",
+      "noFriends": "Necesitas al menos un amigo para crear un grupo.",
+      "empty": "Aún no hay grupos. Crea uno con tus amigos.",
       "noMessages": "Aún no hay mensajes.",
       "emptyThread": "Aún no hay mensajes. ¡Saluda!",
       "messagePlaceholder": "Escribe un mensaje…",
@@ -422,13 +490,110 @@
       "back": "Volver a mensajes",
       "errors": {
         "notSignedIn": "Inicia sesión para crear un grupo.",
-        "notAContact": "Los grupos solo pueden incluir contactos mutuos.",
-        "membersRequired": "Elige al menos un contacto.",
+        "notAFriend": "Los grupos solo pueden incluir amigos.",
+        "membersRequired": "Elige al menos un amigo.",
         "tooManyMembers": "Los grupos tienen un límite de 12 miembros.",
         "failed": "No se pudo crear el grupo."
       },
       "loadFailed": "No se pudo cargar esta conversación.",
       "retry": "Reintentar"
+    },
+    "chat": {
+      "switcher": {
+        "noMessages": "Aún no hay mensajes."
+      },
+      "directory": {
+        "title": "Explorar salas",
+        "browse": "Explorar salas públicas",
+        "searchPlaceholder": "Buscar salas…",
+        "empty": "Aún no hay salas públicas. ¡Crea una!",
+        "memberCount": "{n} miembros",
+        "join": "Unirse",
+        "open": "Abrir"
+      },
+      "create": {
+        "title": "Nueva sala",
+        "publicLabel": "Pública",
+        "publicHint": "Cualquiera en la comunidad puede encontrarla y unirse.",
+        "privateLabel": "Privada",
+        "privateHint": "Solo por invitación: añades personas de tus amigos.",
+        "titlePlaceholder": "Nombre de la sala",
+        "descriptionPlaceholder": "¿De qué trata esta sala? (opcional)",
+        "pickFriends": "Añadir amigos",
+        "noFriends": "Necesitas al menos un amigo para añadir a una sala privada.",
+        "addCover": "Añadir portada",
+        "removeCover": "Quitar portada",
+        "cancel": "Cancelar",
+        "confirm": "Crear sala"
+      },
+      "stats": {
+        "online": "{n} en línea",
+        "assets": "{n} compartidos",
+        "messages": "{n} mensajes",
+        "createdAgo": "Creada {time}"
+      },
+      "thread": {
+        "back": "Volver a las salas",
+        "roomMenu": "Opciones de la sala",
+        "postToCommunity": "Publicar en la comunidad",
+        "memberCount": "{n} miembros",
+        "placeholder": "Escribe un mensaje…",
+        "attach": "Adjuntar una foto o vídeo",
+        "empty": "Aún no hay mensajes. ¡Saluda!",
+        "loadFailed": "No se pudo cargar esta sala.",
+        "retry": "Reintentar",
+        "deleted": "Mensaje eliminado",
+        "deleteMessage": "Eliminar mensaje",
+        "leave": "Salir de la sala",
+        "deleteRoom": "Eliminar sala",
+        "deleteRoomConfirm": "Esto elimina la sala y sus mensajes para siempre y para todos. No se puede deshacer."
+      },
+      "members": {
+        "title": "Miembros",
+        "owner": "Propietario",
+        "add": "Añadir un amigo",
+        "remove": "Quitar miembro",
+        "leave": "Salir de la sala"
+      },
+      "gif": {
+        "open": "Añadir un GIF",
+        "searchPlaceholder": "Buscar GIFs…",
+        "empty": "Sin resultados.",
+        "error": "No se pudieron cargar los GIFs.",
+        "attribution": "GIFs vía Tenor"
+      },
+      "media": {
+        "tooLarge": "Ese archivo es demasiado grande.",
+        "unsupportedType": "Ese tipo de archivo no es compatible.",
+        "videoTooLong": "Los vídeos pueden durar hasta 60 segundos.",
+        "failed": "No se pudo subir ese archivo."
+      },
+      "errors": {
+        "notSignedIn": "Inicia sesión para usar Salas.",
+        "notAFriend": "Solo puedes añadir amigos a una sala privada.",
+        "tooManyMembers": "Esta sala alcanzó su límite de miembros.",
+        "invalidCover": "Ese archivo de portada no es compatible.",
+        "invalidKind": "Ese tipo de sala no está disponible.",
+        "notAPublicRoom": "Esta sala no está abierta para unirse.",
+        "notAPrivateRoom": "Esta sala no es privada.",
+        "notAMember": "Únete a esta sala para hacer eso.",
+        "roomNotFound": "Esa sala ya no existe.",
+        "emptyBody": "Escribe algo para enviar.",
+        "missingMedia": "Ese archivo adjunto no se subió correctamente.",
+        "rateLimited": "Estás haciendo eso demasiado — inténtalo de nuevo en un momento.",
+        "failed": "Algo salió mal."
+      }
+    },
+    "roomPage": {
+      "title": "{title} en Nexow",
+      "notFoundTitle": "Sala no encontrada",
+      "notFound": "Esta sala no existe o es privada.",
+      "fallbackDescription": "Una sala de la comunidad en Nexow.",
+      "createdBy": "Creada por {name}",
+      "signInToJoin": "Inicia sesión para unirte",
+      "open": "Abrir en Nexow",
+      "join": "Unirse a la sala",
+      "openApp": "Abrir Nexow"
     },
     "postPage": {
       "title": "Publicación de {name} en Nexow",
@@ -455,9 +620,11 @@
         "follow": "te siguió",
         "mention": "te mencionó",
         "reply": "respondió a tu comentario",
+        "comment_like": "le gustó tu comentario",
         "install": "instaló tu recurso",
         "connection_request": "quiere conectar",
-        "connection_accepted": "aceptó tu solicitud de conexión"
+        "connection_accepted": "aceptó tu solicitud de conexión",
+        "collab_invite": "te ha invitado a una pantalla en vivo"
       },
       "clearAll": "Borrar todo",
       "clearAllConfirm": "¿Seguro?",
@@ -483,7 +650,7 @@
     "visibility": {
       "public": "Público",
       "followers": "Seguidores",
-      "contacts": "Contactos",
+      "friends": "Amigos",
       "private": "Solo yo",
       "pickerLabel": "Quién puede ver esta publicación",
       "menuLabel": "Visibilidad",

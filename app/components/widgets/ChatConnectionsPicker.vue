@@ -9,9 +9,15 @@
 // that need an API key before they answer. A key-needing venue the user hasn't
 // connected still pins (the model can write the code and label the missing
 // connection), but it says so, and offers the way to fix it.
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { PROVIDERS } from '~/connections'
-import { getCatalog, type CatalogVenue } from '~/connections/connectionCatalog'
+import { getCatalog, PUBLIC_APIS_VENUE_ID, type CatalogVenue } from '~/connections/connectionCatalog'
+import {
+  filterPublicApis,
+  loadPublicApiDirectory,
+  publicApiPinId,
+  type PublicApi
+} from '~/connections/publicApiDirectory'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useVenueConnectorLink } from '~/composables/connections/useVenueConnectorLink'
 
@@ -24,6 +30,22 @@ const { openVenueConnector } = useVenueConnectorLink()
 
 const query = ref('')
 
+// The keyless Public APIs directory (~700 entries) used to be ONE row here — the
+// `public_apis` venue — which meant "use the holidays API" was a thing the user could
+// see the app owned and still not point at. The list is loaded on open (the JSON is
+// ~150KB, memoized across mounts) and searched alongside the venues, so one search box
+// answers "what can this widget call?" over both.
+const publicApis = ref<PublicApi[]>([])
+onMounted(() => {
+  loadPublicApiDirectory()
+    .then((dir) => { publicApis.value = dir.apis })
+    .catch(() => { /* the venues alone still make a usable picker */ })
+})
+
+/** Directory rows shown at once. The whole directory in one popover is unusable, so
+ *  it stays a search surface: type, and the matches come to the top. */
+const API_LIMIT = 24
+
 /** A venue as this list renders it. `keyless` is the registry adapter's own answer
  *  (requiresKey), not a catalog claim, so it can't drift from what a fetch does. */
 interface PickerVenue {
@@ -35,11 +57,14 @@ interface PickerVenue {
 }
 
 // Only venues with a real adapter — pinning a coming-soon venue would hand the model
-// docs for something it cannot call. Service venues (browser tools) are excluded for
-// the same reason providerInfo() drops them: they carry no data capability card.
+// docs for something it cannot call. Service venues follow providerInfo()'s rule: the
+// KEYLESS ones (Open-Meteo, World Bank, Wikipedia, the Public APIs directory…) are real
+// data sources a widget reaches via ctx.data.http() and belong here, while the keyed
+// ones (browser tools, Guardian, FRED…) stay out — ctx.data.http() attaches no
+// credentials, so a widget cannot call them even once the user has connected them.
 const allVenues = computed<PickerVenue[]>(() =>
   getCatalog()
-    .filter((v) => v.available && v.kind !== 'service')
+    .filter((v) => v.available && (v.kind !== 'service' || PROVIDERS[v.id]?.requiresKey === false))
     .map((v) => ({
       id: v.id,
       name: v.name,
@@ -56,7 +81,9 @@ const filtered = computed<PickerVenue[]>(() => {
 })
 
 /** Three buckets, in the order that answers "what can I use right now?": venues with
- *  a saved credential, venues that need none, then the ones that want a key first. */
+ *  a saved credential, venues that need none, then the ones that want a key first.
+ *  A pinned venue is lifted to the top of its own bucket, so what this conversation
+ *  already carries is never somewhere down a 76-row list. */
 const groups = computed(() => {
   const connected: PickerVenue[] = []
   const keyless: PickerVenue[] = []
@@ -66,16 +93,40 @@ const groups = computed(() => {
     else if (v.keyless) keyless.push(v)
     else needsKey.push(v)
   }
-  const byName = (a: PickerVenue, b: PickerVenue) => a.name.localeCompare(b.name)
+  const order = (a: PickerVenue, b: PickerVenue) => {
+    const pinned = Number(isSelected(b.id)) - Number(isSelected(a.id))
+    return pinned || a.name.localeCompare(b.name)
+  }
   return [
-    { key: 'connected', label: t('widget.chat.connections.groupConnected'), venues: connected.sort(byName) },
-    { key: 'keyless', label: t('widget.chat.connections.groupKeyless'), venues: keyless.sort(byName) },
-    { key: 'needsKey', label: t('widget.chat.connections.groupNeedsKey'), venues: needsKey.sort(byName) }
+    { key: 'connected', label: t('widget.chat.connections.groupConnected'), venues: connected.sort(order) },
+    { key: 'keyless', label: t('widget.chat.connections.groupKeyless'), venues: keyless.sort(order) },
+    { key: 'needsKey', label: t('widget.chat.connections.groupNeedsKey'), venues: needsKey.sort(order) }
   ].filter((g) => g.venues.length)
+})
+
+/** Directory matches for the current search — pinned entries first so they stay
+ *  visible (and un-pinnable) once the search box moves on. */
+const apiMatches = computed(() => {
+  const matches = filterPublicApis(publicApis.value, { search: query.value })
+  const pinned = matches.filter((api) => isSelected(publicApiPinId(api)))
+  const rest = matches.filter((api) => !isSelected(publicApiPinId(api)))
+  return { total: matches.length, rows: [...pinned, ...rest].slice(0, API_LIMIT) }
 })
 
 function isSelected(id: string): boolean {
   return props.selected.includes(id)
+}
+
+/** Pinning a directory entry also pins the venue that owns the directory, so the turn
+ *  carries the Public APIs brief (how ctx.data.http() reaches these) alongside the one
+ *  API the user actually chose. Unpinning the last entry leaves the venue pinned on
+ *  purpose — it is a legitimate pick on its own, and silently removing something the
+ *  user can see is worse than leaving it. */
+function onToggleApi(api: PublicApi) {
+  const id = publicApiPinId(api)
+  const wasSelected = isSelected(id)
+  emit('toggle', id)
+  if (!wasSelected && !isSelected(PUBLIC_APIS_VENUE_ID)) emit('toggle', PUBLIC_APIS_VENUE_ID)
 }
 
 function onConnect(venueId: string) {
@@ -90,18 +141,19 @@ function onConnect(venueId: string) {
       v-model="query"
       size="xs"
       icon="i-lucide-search"
-      :placeholder="$t('widget.chat.connections.search')"
+      :placeholder="$t('widget.chat.connections.searchAll')"
       autofocus
     />
 
     <div class="min-h-0 flex-1 overflow-y-auto pr-0.5">
-      <p v-if="!groups.length" class="px-1 py-3 text-center text-[11px] text-dimmed">
+      <p v-if="!groups.length && !apiMatches.rows.length" class="px-1 py-3 text-center text-[11px] text-dimmed">
         {{ $t('widget.chat.connections.noMatches') }}
       </p>
 
       <div v-for="group in groups" :key="group.key" class="mb-1 last:mb-0">
         <p class="px-1 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
           {{ group.label }}
+          <span class="picker-count">{{ group.venues.length }}</span>
         </p>
         <button
           v-for="v in group.venues"
@@ -137,18 +189,21 @@ function onConnect(venueId: string) {
           <span v-else-if="v.keyless" class="picker-tag picker-tag-open">
             {{ $t('widget.chat.connections.keyless') }}
           </span>
-          <span
+          <UTooltip
             v-else
-            class="picker-tag picker-tag-warn"
-            role="button"
-            tabindex="0"
-            :title="$t('widget.chat.connections.addKeyHint')"
-            @click.stop="onConnect(v.id)"
-            @keydown.enter.stop="onConnect(v.id)"
-            @keydown.space.prevent.stop="onConnect(v.id)"
+            :text="$t('widget.chat.connections.addKeyHint')"
           >
-            {{ $t('widget.chat.connections.needsKey') }}
-          </span>
+            <span
+              class="picker-tag picker-tag-warn"
+              role="button"
+              tabindex="0"
+              @click.stop="onConnect(v.id)"
+              @keydown.enter.stop="onConnect(v.id)"
+              @keydown.space.prevent.stop="onConnect(v.id)"
+            >
+              {{ $t('widget.chat.connections.needsKey') }}
+            </span>
+          </UTooltip>
 
           <UIcon
             :name="isSelected(v.id) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
@@ -156,6 +211,51 @@ function onConnect(venueId: string) {
             :class="isSelected(v.id) ? 'text-primary' : 'text-dimmed/50'"
           />
         </button>
+      </div>
+
+      <!-- The keyless directory: ~700 free, no-credential APIs the widget runtime can
+           call. Searched by the same box as the venues above, because from where the
+           user stands they are the same question. -->
+      <div v-if="apiMatches.rows.length" class="mb-1 last:mb-0">
+        <p class="px-1 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+          {{ $t('widget.chat.connections.groupPublicApis') }}
+          <span class="picker-count">{{ apiMatches.total }}</span>
+        </p>
+        <UTooltip
+          v-for="api in apiMatches.rows"
+          :key="api.name"
+          :text="api.description"
+        >
+          <button
+            type="button"
+            class="picker-row"
+            :class="{ 'picker-row-on': isSelected(publicApiPinId(api)) }"
+            :aria-pressed="isSelected(publicApiPinId(api))"
+            @click="onToggleApi(api)"
+          >
+          <span class="flex size-5 shrink-0 items-center justify-center rounded bg-elevated">
+            <UIcon name="i-lucide-globe" class="size-3 text-muted" />
+          </span>
+
+          <span class="min-w-0 flex-1 text-left">
+            <span class="block truncate text-[11.5px] font-medium text-highlighted">{{ api.name }}</span>
+            <span class="block truncate text-[10px] text-dimmed">{{ api.description }}</span>
+          </span>
+
+          <span class="picker-tag picker-tag-open">{{ $t('widget.chat.connections.keyless') }}</span>
+
+          <UIcon
+            :name="isSelected(publicApiPinId(api)) ? 'i-lucide-check-circle-2' : 'i-lucide-circle'"
+            class="size-3.5 shrink-0"
+            :class="isSelected(publicApiPinId(api)) ? 'text-primary' : 'text-dimmed/50'"
+          />
+          </button>
+        </UTooltip>
+
+        <!-- Never silently truncate: say what the search is hiding. -->
+        <p v-if="apiMatches.total > apiMatches.rows.length" class="px-1 py-1 text-[10px] text-dimmed">
+          {{ $t('widget.chat.connections.moreApis', { count: apiMatches.total - apiMatches.rows.length }) }}
+        </p>
       </div>
     </div>
   </div>
@@ -179,6 +279,14 @@ function onConnect(venueId: string) {
 
 .picker-row-on {
   background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
+}
+
+/** How many rows a group holds — the directory's count is the one that matters
+ *  (it says the search reached 700 APIs, not the 24 on screen). */
+.picker-count {
+  margin-left: 0.25rem;
+  font-weight: 500;
+  opacity: 0.7;
 }
 
 .picker-tag {

@@ -95,8 +95,8 @@ const label = computed(() => {
     >
       <template #empty>
         <p class="copilot-build-idle">
-          <span class="copilot-build-dots"><i /><i /><i /></span>
-          {{ t('widget.stream.waiting') }}
+          <CodeStreamWaitingCube :size="12" />
+          <CodeStreamWaitingQuote />
         </p>
       </template>
     </CodeStreamView>
@@ -138,49 +138,8 @@ const label = computed(() => {
 .copilot-build-idle {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   font-size: 10.5px;
   color: var(--ui-text-dimmed);
-}
-
-.copilot-build-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.copilot-build-dots i {
-  display: block;
-  height: 3px;
-  width: 3px;
-  border-radius: 9999px;
-  background: var(--ui-primary);
-  animation: copilot-build-dots 1.1s ease-in-out infinite;
-}
-
-.copilot-build-dots i:nth-child(2) {
-  animation-delay: 150ms;
-}
-
-.copilot-build-dots i:nth-child(3) {
-  animation-delay: 300ms;
-}
-
-@keyframes copilot-build-dots {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: translateY(0);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .copilot-build-dots i {
-    animation: none;
-  }
 }
 </style>

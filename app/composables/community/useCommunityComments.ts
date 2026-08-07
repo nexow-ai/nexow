@@ -29,6 +29,29 @@ export function useCommunityComments(postId: string) {
   let channel: ReturnType<typeof supabase.channel> | null = null
   let reloading = false
 
+  // Comment ids the viewer likes. Kept beside the rows rather than on them so a
+  // refetch (which rebuilds every row from the DB, and the DB stores only the
+  // aggregate count) can restore each flag without a second round trip.
+  const likedIds = new Set<string>()
+
+  /** Refresh the viewer's like flags for exactly `ids` — both directions, so a
+   *  like dropped from another tab clears here too. */
+  async function syncViewerLikes(ids: string[]): Promise<void> {
+    const uid = auth.userId.value
+    if (!uid || !ids.length) return
+    const { data, error } = await supabase
+      .from('profile_post_comment_likes')
+      .select('comment_id')
+      .eq('profile_id', uid)
+      .in('comment_id', ids)
+    if (error) return
+    const liked = new Set((data ?? []).map((row) => row.comment_id))
+    for (const id of ids) {
+      if (liked.has(id)) likedIds.add(id)
+      else likedIds.delete(id)
+    }
+  }
+
   async function fetchAuthors(ids: string[]): Promise<Map<string, CommentAuthor>> {
     const byId = new Map<string, CommentAuthor>()
     const unique = [...new Set(ids)]
@@ -55,9 +78,16 @@ export function useCommunityComments(postId: string) {
     const { data, error } = await query
     if (error) return null
     const rows = data ?? []
-    const authors = await fetchAuthors(rows.map((row) => row.profile_id))
+    const [authors] = await Promise.all([
+      fetchAuthors(rows.map((row) => row.profile_id)),
+      syncViewerLikes(rows.map((row) => row.id))
+    ])
     return rows
-      .map((row) => ({ ...row, author: authors.get(row.profile_id) ?? null }))
+      .map((row) => ({
+        ...row,
+        author: authors.get(row.profile_id) ?? null,
+        liked_by_viewer: likedIds.has(row.id)
+      }))
       .reverse()
   }
 
@@ -145,6 +175,41 @@ export function useCommunityComments(postId: string) {
     return {}
   }
 
+  /** Flip the like flag + count on the row the thread renders from. The tree the
+   *  view builds spreads these rows into copies, so the source list is what has
+   *  to move — mutating the object the caller was handed would paint nothing. */
+  function applyLike(commentId: string, liked: boolean): void {
+    const row = comments.value.find((c) => c.id === commentId)
+    if (!row || row.liked_by_viewer === liked) return
+    row.liked_by_viewer = liked
+    row.like_count = Math.max(0, row.like_count + (liked ? 1 : -1))
+    if (liked) likedIds.add(commentId)
+    else likedIds.delete(commentId)
+  }
+
+  /** Like / unlike a comment. Optimistic, rolled back if the write fails. The
+   *  authoritative count lands moments later over Realtime (DB trigger). */
+  async function toggleLike(comment: CommunityComment): Promise<{ error?: string }> {
+    const uid = auth.userId.value
+    if (!uid) return { error: 'notSignedIn' }
+    const liked = comment.liked_by_viewer
+    applyLike(comment.id, !liked)
+    const { error } = liked
+      ? await supabase
+          .from('profile_post_comment_likes')
+          .delete()
+          .eq('comment_id', comment.id)
+          .eq('profile_id', uid)
+      : await supabase
+          .from('profile_post_comment_likes')
+          .insert({ comment_id: comment.id, profile_id: uid })
+    if (error) {
+      applyLike(comment.id, liked)
+      return { error: 'failed' }
+    }
+    return {}
+  }
+
   async function remove(comment: CommunityComment): Promise<{ error?: string }> {
     const { error } = await supabase.from('profile_post_comments').delete().eq('id', comment.id)
     if (error) return { error: 'failed' }
@@ -172,6 +237,21 @@ export function useCommunityComments(postId: string) {
             if (id) comments.value = comments.value.filter((c) => c.id !== id)
             return
           }
+          // An UPDATE to a row already on screen is patched in place: every like
+          // bumps the denormalized count through this channel, and refetching the
+          // whole window (plus its authors) for each one would be a lot of noise
+          // for one integer. It also keeps the hydrated author and the viewer's
+          // own like flag, neither of which the payload carries.
+          if (payload.eventType === 'UPDATE') {
+            const row = payload.new as { id?: string, body?: string, like_count?: number, updated_at?: string }
+            const known = row.id ? comments.value.find((c) => c.id === row.id) : undefined
+            if (known) {
+              if (typeof row.like_count === 'number') known.like_count = row.like_count
+              if (typeof row.body === 'string') known.body = row.body
+              if (typeof row.updated_at === 'string') known.updated_at = row.updated_at
+              return
+            }
+          }
           void reload()
         }
       )
@@ -191,6 +271,7 @@ export function useCommunityComments(postId: string) {
     add,
     edit,
     remove,
+    toggleLike,
     startRealtime,
     stopRealtime
   }

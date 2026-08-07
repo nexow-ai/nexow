@@ -1,0 +1,321 @@
+// WidgetsMediaEmbed's direct-video path (kind: 'video') — a plain MP4/WebM/Ogg
+// plays natively off a <source> element (untouched by this suite's changes), but
+// a live HLS (.m3u8) stream needs real handling: Safari plays it natively off a
+// bare `src`, every other engine has no native HLS support and needs hls.js, and
+// a stream whose CORS policy blocks the browser gets ONE retry through the server
+// relay (see server/utils/hlsRelay.ts) before it's reported as a real failure.
+//
+// hls.js is mocked so ERROR events can be triggered deterministically — under
+// happy-dom (no MediaSource), the real library would just report unsupported.
+//
+// Mock set mirrors ProfileSurface.test.ts's mockNuxtImport pattern, NOT
+// Runtime.test.ts's plain vi.mock — a plain vi.mock only intercepts the literal
+// import path MediaEmbed.vue's own <script setup> resolves to; the app's
+// client plugins (supabase-auth.client.ts, the AI-provider-prompt watcher…)
+// that mountSuspended also boots resolve the SAME composable through Nuxt's
+// auto-import binding, which only mockNuxtImport patches — a bare vi.mock left
+// those plugins holding the REAL composable and threw deep in Vue's watcher
+// during app init, breaking ref timing for every test after it.
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { nextTick } from 'vue'
+import MediaEmbed from '~/components/widgets/MediaEmbed.vue'
+import type { EmbeddedMedia } from '~/widgets/embedMedia'
+import { resolveMediaEmbed } from '~/widgets/embedMedia'
+import { setPremiumTier } from '~/billing/entitlements'
+
+const authMock = vi.hoisted(() => ({
+  isAuthenticated: { value: true },
+  userId: { value: 'u1' as string | null },
+  profile: { value: null as Record<string, unknown> | null }
+}))
+const authModalMock = vi.hoisted(() => ({
+  open: { value: false },
+  openAuth: vi.fn()
+}))
+mockNuxtImport('useAuth', () => () => authMock)
+mockNuxtImport('useAuthModal', () => () => authModalMock)
+mockNuxtImport('useConnections', () => () => ({ ensureLoaded: vi.fn(), runtimeConnFor: vi.fn(() => null) }))
+
+const { hlsInstances, HLS_EVENTS, isSupportedMock } = vi.hoisted(() => ({
+  hlsInstances: [] as any[],
+  HLS_EVENTS: { ERROR: 'hlsError' },
+  isSupportedMock: vi.fn(() => true)
+}))
+
+class MockHls {
+  static isSupported = isSupportedMock
+  static Events = HLS_EVENTS
+  handlers: Record<string, Array<(event: string, data: unknown) => void>> = {}
+  loadSource = vi.fn()
+  attachMedia = vi.fn()
+  destroy = vi.fn()
+
+  constructor() {
+    hlsInstances.push(this)
+  }
+
+  on(event: string, cb: (event: string, data: unknown) => void): void {
+    ;(this.handlers[event] ??= []).push(cb)
+  }
+
+  trigger(event: string, data: unknown): void {
+    for (const cb of this.handlers[event] ?? []) cb(event, data)
+  }
+}
+
+vi.mock('hls.js', () => ({ default: MockHls }))
+
+const HLS_URL = 'https://stream.example.com/live/master.m3u8'
+const MP4_URL = 'https://cdn.example.com/clip.mp4'
+
+function hlsMedia(url = HLS_URL): EmbeddedMedia {
+  return { kind: 'video', provider: 'direct', url, title: 'Live stream', contentType: 'application/vnd.apple.mpegurl' }
+}
+
+function mp4Media(url = MP4_URL): EmbeddedMedia {
+  return { kind: 'video', provider: 'direct', url, title: 'Clip', contentType: 'video/mp4' }
+}
+
+/** Drain the async chain setupDirectVideo() runs through: the immediate
+ *  watcher's nextTick().then(...), the dynamic import('hls.js') (a REAL module
+ *  resolution through Vite's transform pipeline — takes real macrotask turns,
+ *  not just a couple of microtasks), and the loading/error state updates that
+ *  follow. Generous by design — this suite cares about the end state, not the
+ *  exact tick count, and vitest's default 30s test timeout leaves plenty of
+ *  room even under load. */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 8; i++) {
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 30))
+  }
+}
+
+let canPlayTypeSpy: ReturnType<typeof vi.spyOn>
+
+beforeEach(() => {
+  authMock.isAuthenticated.value = true
+  authModalMock.openAuth.mockClear()
+  setPremiumTier('free')
+  hlsInstances.length = 0
+  isSupportedMock.mockReturnValue(true)
+  // happy-dom's real canPlayType always returns '' — override per test so both
+  // the "native HLS" (Safari) and "needs hls.js" (everyone else) branches are
+  // reachable deterministically instead of relying on jsdom/happy-dom internals.
+  canPlayTypeSpy = vi.spyOn(HTMLVideoElement.prototype, 'canPlayType').mockReturnValue('')
+})
+
+afterEach(() => {
+  canPlayTypeSpy.mockRestore()
+})
+
+describe('WidgetsMediaEmbed — direct video', () => {
+  it('plays a plain MP4 natively via <source>, without touching hls.js', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: mp4Media() } })
+    await flush()
+    const source = wrapper.find('video source')
+    expect(source.exists()).toBe(true)
+    expect(source.attributes('src')).toBe(MP4_URL)
+    expect(source.attributes('type')).toBe('video/mp4')
+    expect(hlsInstances.length).toBe(0)
+  })
+
+  it('Safari (native HLS support): sets src directly and never loads hls.js', async () => {
+    canPlayTypeSpy.mockImplementation((type: string) => (type === 'application/vnd.apple.mpegurl' ? 'probably' : ''))
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    const video = wrapper.find('video').element as HTMLVideoElement
+    expect(video.src).toBe(HLS_URL)
+    expect(wrapper.find('video source').exists()).toBe(false)
+    expect(hlsInstances.length).toBe(0)
+  })
+
+  it('non-Safari: loads hls.js and attaches it to the video element', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    expect(hlsInstances.length).toBe(1)
+    const hls = hlsInstances[0]!
+    expect(hls.loadSource).toHaveBeenCalledWith(HLS_URL)
+    expect(hls.attachMedia).toHaveBeenCalledWith(wrapper.find('video').element)
+    // Direct load, not yet fallen back — no relay wrapping on the first attempt.
+    expect(hls.loadSource.mock.calls[0]![0]).not.toContain('/api/connections/video-relay')
+  })
+
+  it('a fatal hls.js error retries ONCE through the server relay', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    const first = hlsInstances[0]!
+    first.trigger('hlsError', { fatal: true, type: 'networkError', details: 'manifestLoadError' })
+    await flush()
+    // teardownDirectVideo() destroys whatever player was running before starting
+    // the relay attempt — this is the OLD (now-broken) instance getting cleaned
+    // up, not a sign the retry gave up.
+    expect(first.destroy).toHaveBeenCalledTimes(1)
+    expect(hlsInstances.length).toBe(2) // a fresh Hls instance for the relay attempt
+    const second = hlsInstances[1]!
+    const relayArg = second.loadSource.mock.calls[0]![0] as string
+    expect(relayArg).toContain('/api/connections/video-relay')
+    expect(relayArg).toContain(encodeURIComponent(HLS_URL))
+  })
+
+  it('a NON-fatal error is ignored — no retry, no error state', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    const hls = hlsInstances[0]!
+    hls.trigger('hlsError', { fatal: false, type: 'mediaError', details: 'bufferStalledError' })
+    await flush()
+    expect(hlsInstances.length).toBe(1)
+    expect(hls.destroy).not.toHaveBeenCalled()
+    expect(wrapper.find('[name="i-lucide-video-off"]').exists()).toBe(false)
+  })
+
+  it('a second fatal error (after the relay attempt) reports a real failure with a retry button', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    hlsInstances[0]!.trigger('hlsError', { fatal: true, type: 'networkError', details: 'manifestLoadError' })
+    await flush()
+    const relayAttempt = hlsInstances[1]!
+    relayAttempt.trigger('hlsError', { fatal: true, type: 'networkError', details: 'manifestLoadError' })
+    await flush()
+    expect(relayAttempt.destroy).toHaveBeenCalledTimes(1)
+    // Error icon (not the loading spinner) is the marker that this is a
+    // terminal failure, not still-in-progress.
+    expect(wrapper.find('[name="i-lucide-video-off"]').exists()).toBe(true)
+    expect(wrapper.find('[name="i-lucide-loader-2"]').exists()).toBe(false)
+    const retryBtn = wrapper.findAll('button').find((b) => b.find('[name="i-lucide-refresh-cw"]').exists())
+    expect(retryBtn).toBeTruthy()
+  })
+
+  it('the retry button starts a fresh, non-relay attempt', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    hlsInstances[0]!.trigger('hlsError', { fatal: true, type: 'networkError', details: 'x' })
+    await flush()
+    hlsInstances[1]!.trigger('hlsError', { fatal: true, type: 'networkError', details: 'x' })
+    await flush()
+    const retryBtn = wrapper.findAll('button').find((b) => b.find('[name="i-lucide-refresh-cw"]').exists())!
+    await retryBtn.trigger('click')
+    await flush()
+    expect(hlsInstances.length).toBe(3)
+    const retried = hlsInstances[2]!
+    expect(retried.loadSource.mock.calls[0]![0]).toBe(HLS_URL) // fresh, direct — not the relay URL
+    expect(wrapper.find('[name="i-lucide-video-off"]').exists()).toBe(false)
+  })
+
+  it('reports "unsupported" when hls.js itself has no MSE support and there is no native fallback', async () => {
+    isSupportedMock.mockReturnValue(false)
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    expect(hlsInstances.length).toBe(0)
+    expect(wrapper.find('[name="i-lucide-video-off"]').exists()).toBe(true)
+  })
+
+  it('tears the hls.js instance down when the embed changes away from this stream', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    const hls = hlsInstances[0]!
+    await wrapper.setProps({ media: { kind: 'camera', provider: 'device', url: 'device:camera', title: 'Camera' } })
+    await flush()
+    expect(hls.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('tears the hls.js instance down on unmount', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await flush()
+    const hls = hlsInstances[0]!
+    wrapper.unmount()
+    expect(hls.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('switching between two different HLS streams tears down the old player and starts a new one', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia(HLS_URL) } })
+    await flush()
+    const first = hlsInstances[0]!
+    const otherUrl = 'https://stream.example.com/live/other.m3u8'
+    await wrapper.setProps({ media: hlsMedia(otherUrl) })
+    await flush()
+    expect(first.destroy).toHaveBeenCalledTimes(1)
+    expect(hlsInstances.length).toBe(2)
+    expect(hlsInstances[1]!.loadSource).toHaveBeenCalledWith(otherUrl)
+  })
+})
+
+// A cross-origin frame is opaque, so the ONLY way the host learns that YouTube
+// is showing its "Video unavailable" card instead of a player is the IFrame
+// API's postMessage channel. These tests drive that channel directly.
+describe('WidgetsMediaEmbed — YouTube playability', () => {
+  const VIDEO_ID = 'M7lc1UVf-VE'
+
+  function youtubeMedia(source = `https://www.youtube.com/watch?v=${VIDEO_ID}`): EmbeddedMedia {
+    return resolveMediaEmbed(source, { title: 'Stream' })
+  }
+
+  /** A player event as YouTube itself sends it: JSON string, from the frame's
+   *  own window, tagged with a youtube.com origin. */
+  function playerSays(
+    frame: HTMLIFrameElement,
+    payload: Record<string, unknown>,
+    origin = 'https://www.youtube-nocookie.com'
+  ): void {
+    const event = new MessageEvent('message', { data: JSON.stringify(payload) })
+    Object.defineProperty(event, 'source', { value: frame.contentWindow })
+    Object.defineProperty(event, 'origin', { value: origin })
+    window.dispatchEvent(event)
+  }
+
+  it('asks YouTube to talk back, without changing the canonical embed URL', async () => {
+    const media = youtubeMedia()
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media } })
+    await flush()
+    const src = new URL(wrapper.find('iframe').attributes('src')!)
+    expect(src.pathname).toBe(`/embed/${VIDEO_ID}`)
+    expect(src.searchParams.get('enablejsapi')).toBe('1')
+    expect(src.searchParams.get('origin')).toBe(window.location.origin)
+    expect(media.url).not.toContain('enablejsapi')
+  })
+
+  it('replaces a refused video with a reason and a link to YouTube', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: youtubeMedia() } })
+    await flush()
+    // 150 is what an ended live stream reports — the state every stale
+    // "NASA live" video id is in.
+    playerSays(wrapper.find('iframe').element as HTMLIFrameElement, { event: 'onError', info: 150 })
+    await flush()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.text()).toContain('live stream that has ended')
+    const link = wrapper.find('a[target="_blank"]')
+    expect(link.attributes('href')).toBe(`https://www.youtube.com/watch?v=${VIDEO_ID}`)
+  })
+
+  it('sends a channel live stream back to the channel, not to a video id', async () => {
+    const channel = 'UCLA_DiR1FfKNvjuUpBHmylQ'
+    const wrapper = await mountSuspended(MediaEmbed, {
+      props: { media: youtubeMedia(`https://www.youtube.com/channel/${channel}/live`) }
+    })
+    await flush()
+    playerSays(wrapper.find('iframe').element as HTMLIFrameElement, { event: 'onError', info: 100 })
+    await flush()
+    expect(wrapper.find('a[target="_blank"]').attributes('href'))
+      .toBe(`https://www.youtube.com/channel/${channel}/live`)
+  })
+
+  it('ignores messages that did not come from the YouTube frame', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: youtubeMedia() } })
+    await flush()
+    const frame = wrapper.find('iframe').element as HTMLIFrameElement
+    playerSays(frame, { event: 'onError', info: 150 }, 'https://evil.example.com')
+    await flush()
+    expect(wrapper.find('iframe').exists()).toBe(true)
+  })
+
+  it('retry puts the player back', async () => {
+    const wrapper = await mountSuspended(MediaEmbed, { props: { media: youtubeMedia() } })
+    await flush()
+    playerSays(wrapper.find('iframe').element as HTMLIFrameElement, { event: 'onError', info: 150 })
+    await flush()
+    const retry = wrapper.findAll('button').find((b) => b.find('[name="i-lucide-refresh-cw"]').exists())!
+    await retry.trigger('click')
+    await flush()
+    expect(wrapper.find('iframe').exists()).toBe(true)
+  })
+})

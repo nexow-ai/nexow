@@ -10,19 +10,23 @@
 // Copy lives in i18n (`account.onboarding.*`); identity, anchors and the panels a
 // stop drives live here so the script stays one readable thing.
 
-/** What the robot collected. Persisted so a replayed tour can greet by name. */
+/** What the robot collected. Persisted so a replayed tour can greet by name.
+ *  The interview asks only what changes the experience — name, colour, language;
+ *  `countryCode`, `spoken` and `picks` are no longer collected but stay in the
+ *  shape so answers saved by earlier versions keep loading (the finale still
+ *  shows them when present). */
 export interface OnboardingAnswers {
   name: string
   /** Favorite color as a hex string — becomes the theme accent + profile accent. */
   color: string | null
-  /** ISO 3166-1 alpha-2, or null for "rather not say" (the world flag). */
+  /** ISO 3166-1 alpha-2, or null. Legacy — the interview no longer asks. */
   countryCode: string | null
   /** App locale the robot switches to (must be one of the built locales). */
   locale: string | null
-  /** Other languages the user says they speak. */
+  /** Other languages. Legacy — the interview no longer asks. */
   spoken: string[]
-  /** What the user picked at the tour stops that ask something, keyed by stop id.
-   *  `library` and `connections` steer the starter widget (see starterPrompt). */
+  /** Tour-stop picks. Legacy — the tour no longer asks; steers the starter
+   *  widget when an old record has them (see starterPrompt). */
   picks: Record<string, string>
 }
 
@@ -82,17 +86,6 @@ export const COLOR_CHOICES: readonly ColorChoice[] = [
   { id: 'lime', hex: '#84cc16' }
 ]
 
-/** How many country suggestions the terminal offers at once. Enough to find your
- *  country, few enough that the chip row never wraps past two lines. */
-export const COUNTRIES_LIMIT = 5
-
-/** Extra languages offered on the language question (beyond the app's own
- *  locales, which are read from the i18n config at runtime). Stored, not applied —
- *  the app only ships en/es UI today. */
-export const SPOKEN_LANGUAGES: readonly string[] = [
-  'en', 'es', 'fr', 'de', 'pt', 'it', 'ca', 'nl', 'zh', 'ja', 'ko', 'ar', 'hi', 'ru'
-]
-
 /** #rgb / #rrggbb → normalized #rrggbb, or null when it isn't a color. */
 export function normalizeHex(input: string): string | null {
   const s = input.trim().replace(/^#/, '')
@@ -130,7 +123,9 @@ export interface TourStop {
   /** Preferred side for the robot's speech bubble relative to the spotlight. */
   side: 'top' | 'bottom' | 'left' | 'right'
   /** Stops that hand the mic back: the robot asks a question and reacts to the
-   *  pick. Choice ids resolve to i18n under `tour.<id>.ask.*`. */
+   *  pick. Choice ids resolve to i18n under `tour.<id>.ask.*`. No shipped stop
+   *  asks anymore — the questions cut into the walkthrough itself — but the
+   *  spotlight keeps the machinery for stops that may want it again. */
   ask?: readonly string[]
 }
 
@@ -162,16 +157,14 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchor('library'),
     panel: 'library',
     icon: 'i-lucide-box',
-    side: 'left',
-    ask: ['charts', 'feeds', 'surprise']
+    side: 'left'
   },
   {
     id: 'connections',
     anchor: panelAnchor('connectors'),
     panel: 'connectors',
     icon: 'i-lucide-plug',
-    side: 'left',
-    ask: ['crypto', 'stocks', 'data']
+    side: 'left'
   },
   {
     id: 'copilot',
@@ -185,8 +178,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchor('bots'),
     panel: 'bots',
     icon: 'i-lucide-bot',
-    side: 'left',
-    ask: ['watch', 'trade', 'later']
+    side: 'left'
   },
   {
     id: 'agents',
@@ -207,8 +199,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchor('community'),
     panel: 'community',
     icon: 'i-lucide-users',
-    side: 'left',
-    ask: ['share', 'lurk']
+    side: 'left'
   },
   {
     id: 'themes',

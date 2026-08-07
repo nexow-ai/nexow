@@ -63,8 +63,17 @@ describe('themeStore per-key CRUD', () => {
   })
 
   it('clamps stored prefs through canonicalLook on read (hostile data never reaches CSS)', () => {
-    const theme = makeUserTheme('x') as UserTheme & { prefs: Record<string, unknown> }
-    theme.prefs = { radius: 'huge', mode: 'dark', activePreset: 'x', themes: { light: { accent: { type: 'custom', hex: 'javascript:alert(1)' } } } }
+    const theme = makeUserTheme('x')
+    // Deliberately invalid: an out-of-range radius, a javascript: URL smuggled in as
+    // a colour, and a partial ThemeDef. The cast is the POINT — this is what hostile
+    // storage looks like, and the assertion below is that canonicalLook clamps it
+    // before any of it reaches CSS.
+    theme.prefs = {
+      radius: 'huge',
+      mode: 'dark',
+      activePreset: 'x',
+      themes: { light: { accent: { type: 'custom', hex: 'javascript:alert(1)' } } }
+    } as unknown as UserTheme['prefs']
     localStorage.setItem(themeStorageKey('x'), JSON.stringify(theme))
     const [read] = listStoredThemes()
     expect(read!.prefs.radius).toBe('md')

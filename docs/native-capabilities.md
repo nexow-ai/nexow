@@ -201,6 +201,41 @@ app, works identically on iOS and Android, and gives the user shutter, flash and
 focus controls they already know. `useCamera` (getUserMedia) is for when the app
 must stay in the loop, which is scanning.
 
+**Screen recording.** The toolbar's camera button records video as well as taking
+stills, optionally compositing the webcam in as a rounded bubble. Four decisions in
+`useScreenRecorder` are load-bearing and easy to undo by accident:
+
+- The screen is requested **first**, before the microphone and camera.
+  `getDisplayMedia` needs transient user activation, and awaiting a permission
+  prompt burns it — the call then fails with `InvalidStateError`. Asking in this
+  order also means a cancelled picker never leaves a camera light on.
+- Whole screens are removed from the picker with **`monitorTypeSurfaces: 'exclude'`**,
+  not `preferCurrentTab`. The latter only makes the current tab prominent; Screens
+  stay selectable on most Chrome versions, and "Entire Screen at native
+  resolution" is exactly what OOM-killed Chrome the last time this app used
+  `getDisplayMedia`. Firefox and Safari ignore both hints, so a whole-screen
+  surface there drops to a 720p encode.
+- Every recording goes through a canvas, even with no camera bubble. A tab
+  capture's resolution follows the viewport, so one window resize mid-take
+  renegotiates the track, and recorded files containing a resolution change are
+  broken across players. The canvas is sized once and letterboxes anything that
+  changes shape underneath it.
+- Frames are pushed with `captureStream(0)` + `requestFrame()`, clocked from a
+  **Worker**. `requestAnimationFrame` is throttled to ~1 Hz in a hidden tab while
+  the `AudioContext` is not — the failure that produces is a frozen picture with
+  ten minutes of narration over it.
+
+Where Region Capture exists (Chromium desktop) the track is cropped to the
+`[data-nexow-dashboard-canvas]` element, which both matches the framing of a
+screenshot and keeps the recording HUD out of the file. `getDisplayMedia` does not
+exist on iOS or Android at all, so the `displayCapture` row is the honest answer on
+mobile and the popover offers only the still.
+
+Recording holds a wake lock through `useWakeLock().requestHold()` rather than
+`acquire()`. The plain call would be dropped on the first tab switch and never
+re-armed, because the visibility handler only re-acquires for the user's own
+`keepAwake` preference; the refcounted hold is what survives.
+
 **Scanning.** `BarcodeDetector` is Chromium-only and there is no polyfill worth
 shipping (the credible ones are a ~200 KB WASM ZXing build). Scanned codes that
 point outside the origin are **shown, never followed** — a QR code is untrusted
@@ -255,6 +290,7 @@ What actually works where, as of the current implementation:
 | Vibration | ❌ | ✅ | ✅ | ✅ |
 | Wake lock | ✅ | ✅ | ✅ | ✅ |
 | Camera / microphone | ✅ | ✅ | ✅ | ✅ |
+| Screen recording | ❌ | ❌ | ✅ | ✅ (no crop/tab audio) |
 | Voice dictation | ✅ | ✅ | ✅ | ❌ |
 | QR scanning | ❌ | ✅ | ✅ (macOS) | ❌ |
 | Save/open file pickers | ❌ | ❌ | ✅ | ❌ |

@@ -287,9 +287,9 @@ export function fillGaps(rects: FracGeom[]): FracGeom[] {
 }
 
 /** Fractional geometry for a copy dropped at canvas pixel point `at`. */
-export function dropGeometry(at: { x: number; y: number }, b: Bounds): FracGeom {
-  const w = DEFAULT_PX.w
-  const h = DEFAULT_PX.h
+export function dropGeometry(at: { x: number; y: number }, b: Bounds, size?: { w: number; h: number }): FracGeom {
+  const w = size?.w ?? DEFAULT_PX.w
+  const h = size?.h ?? DEFAULT_PX.h
   const x = Math.max(0, Math.min(at.x - w / 2, b.w - w))
   const y = Math.max(0, Math.min(at.y - h / 2, b.h - h))
   return { fx: x / b.w, fy: y / b.h, fw: w / b.w, fh: h / b.h }
@@ -514,6 +514,179 @@ export function cascadeResizeEdge(
   const result = new Map<string, PxRect>()
   for (const [k, r] of out) result.set(k, flip(r))
   return result
+}
+
+// ---------------------------------------------------------------------------
+// Drop resolution (free-canvas arrange)
+//
+// The canvas drag places a box wherever the pointer lets go — neighbours are not
+// walls, so a drop routinely lands on top of something. These two settle that,
+// in order of preference:
+//
+//  - makeRoom: the dropped box KEEPS the spot the user chose and everything it
+//    covers is shoved out along the shallower axis of the overlap, the push
+//    cascading outward to whatever those boxes now touch. This is what makes
+//    "drop it here and the screen rearranges itself" work.
+//  - nearestFreeRect: the fallback for a canvas too packed to shove (or one whose
+//    only escape route is through a locked box) — only the dropped box moves,
+//    to the closest free spot around where it was released.
+//
+// Both are pure geometry, like the cascade resize above.
+// ---------------------------------------------------------------------------
+
+// Relaxation passes for {@link makeRoom}. Each pass separates every overlapping
+// pair once; a push that creates a new overlap is resolved by the next pass, so
+// this bounds how far a shove may cascade before we call the canvas too full.
+const SHOVE_PASSES = 24
+
+// How much longer a `prefer`-axis exit may be and still win. Two same-height
+// row-mates overlapping edge-to-edge have near-identical horizontal and vertical
+// escapes, and the shorter one is essentially a coin flip — this is what makes
+// that coin land on "the row slides over", the direction the drop was already
+// travelling, instead of dropping a box out of its row to save a few pixels.
+const PREFER_SLACK = 1.6
+
+/**
+ * Shove every box out of `id`'s way after a free-canvas drop.
+ *
+ * `id` (and anything in `immovable` — individually locked boxes) never moves;
+ * everything else takes its shortest way out, which is also the one that keeps a
+ * row a row and a column a column. `prefer` biases that choice toward the axis the
+ * drop was travelling along, so a widget pushed sideways pushes its neighbours
+ * sideways too. Pairs settle to exactly the `merge` seam, so shoved neighbours end
+ * up magnetised the same way a hand-dragged one does. Returns null when the layout
+ * can't be separated — a packed canvas, or two pinned boxes on top of each other —
+ * so the caller can fall back to {@link nearestFreeRect}.
+ */
+export function makeRoom(
+  rects: PxRect[],
+  id: string,
+  screen: Bounds,
+  opts: { merge?: number; immovable?: readonly string[]; prefer?: 'x' | 'y' | null } = {}
+): Map<string, PxRect> | null {
+  const merge = opts.merge ?? BORDER_MERGE_PX
+  const work = new Map<string, PxRect>(rects.map((r) => [r.id, { ...r }]))
+  if (!work.has(id)) return null
+  const pinned = new Set<string>([id, ...(opts.immovable ?? [])])
+  const arr = [...work.values()]
+
+  const clamp = (r: PxRect) => {
+    r.x = Math.max(0, Math.min(r.x, Math.max(0, screen.w - r.w)))
+    r.y = Math.max(0, Math.min(r.y, Math.max(0, screen.h - r.h)))
+  }
+
+  for (let pass = 0; pass < SHOVE_PASSES; pass++) {
+    let touched = false
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        const a = arr[i]!
+        const b = arr[j]!
+        // The four ways out, each the distance the PAIR must separate for `b` to
+        // clear `a` on that side (leaving the intentional border seam). Any one of
+        // them at zero means they are already apart on that side.
+        const exits = [
+          { axis: 'x' as const, dist: a.x + a.w - merge - b.x, sign: 1 },
+          { axis: 'x' as const, dist: b.x + b.w - merge - a.x, sign: -1 },
+          { axis: 'y' as const, dist: a.y + a.h - merge - b.y, sign: 1 },
+          { axis: 'y' as const, dist: b.y + b.h - merge - a.y, sign: -1 }
+        ]
+        if (exits.some((e) => e.dist <= 0.01)) continue
+        const aFixed = pinned.has(a.id)
+        const bFixed = pinned.has(b.id)
+        // Two boxes that both refuse to move can't be separated at all.
+        if (aFixed && bFixed) return null
+        touched = true
+
+        // A pinned partner absorbs none of the push, so the mover takes all of it;
+        // two movable boxes split it and meet in the middle.
+        const shareOf = (dist: number, fixed: boolean, otherFixed: boolean) =>
+          fixed ? 0 : otherFixed ? dist : dist / 2
+        const fits = (r: PxRect, axis: 'x' | 'y', d: number) =>
+          axis === 'x'
+            ? r.x + d >= -0.01 && r.x + d + r.w <= screen.w + 0.01
+            : r.y + d >= -0.01 && r.y + d + r.h <= screen.h + 0.01
+        const feasible = (e: (typeof exits)[number]) =>
+          (aFixed || fits(a, e.axis, -e.sign * shareOf(e.dist, aFixed, bFixed)))
+          && (bFixed || fits(b, e.axis, e.sign * shareOf(e.dist, bFixed, aFixed)))
+
+        // Shortest way out first — least disruptive, and it keeps a row a row and
+        // a column a column. Skip an exit that would shove a box off the canvas:
+        // clamping there just re-creates the overlap on the next pass. If every
+        // exit is blocked, take the shortest anyway and let the pass budget decide
+        // whether the canvas is simply too full.
+        const ranked = [...exits].sort((p, q) => p.dist - q.dist)
+        let exit = ranked.find(feasible) ?? ranked[0]!
+        // Near-tie on the drop's own axis? Follow the drop instead of saving a
+        // handful of pixels by breaking the row.
+        if (opts.prefer && exit.axis !== opts.prefer) {
+          const along = ranked.find((e) => e.axis === opts.prefer && feasible(e))
+          if (along && along.dist <= exit.dist * PREFER_SLACK) exit = along
+        }
+        const shareA = shareOf(exit.dist, aFixed, bFixed)
+        const shareB = shareOf(exit.dist, bFixed, aFixed)
+        if (exit.axis === 'x') {
+          a.x -= exit.sign * shareA
+          b.x += exit.sign * shareB
+        } else {
+          a.y -= exit.sign * shareA
+          b.y += exit.sign * shareB
+        }
+        if (!aFixed) clamp(a)
+        if (!bFixed) clamp(b)
+      }
+    }
+    if (!touched) return work
+  }
+
+  // Ran out of passes: accept it only if the last one happened to land clean.
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = i + 1; j < arr.length; j++) {
+      if (overlapEps(arr[i]!, arr[j]!, merge + 0.5)) return null
+    }
+  }
+  return work
+}
+
+// Search resolution / reach for {@link nearestFreeRect}: rings of `step` pixels,
+// bounded so a scrollable axis (SCROLL_AXIS_MAX) can't turn the scan into a hang.
+const FREE_SCAN_STEP = 12
+const FREE_SCAN_RINGS = 160
+
+/**
+ * The closest overlap-free position for ONE box, searched in growing rings around
+ * where it currently sits. Used when {@link makeRoom} gives up: the drop still
+ * lands near where the user aimed, but the rest of the screen stays put.
+ * Returns null when even that fails (nowhere on the canvas fits the box).
+ */
+export function nearestFreeRect(
+  rects: PxRect[],
+  id: string,
+  screen: Bounds,
+  opts: { merge?: number; step?: number } = {}
+): PxRect | null {
+  const merge = opts.merge ?? BORDER_MERGE_PX
+  const step = opts.step ?? FREE_SCAN_STEP
+  const self = rects.find((r) => r.id === id)
+  if (!self) return null
+  const others = rects.filter((r) => r.id !== id)
+  const maxX = Math.max(0, screen.w - self.w)
+  const maxY = Math.max(0, screen.h - self.h)
+  const free = (x: number, y: number) =>
+    !others.some((o) => overlapEps({ ...self, x, y }, o, merge + 0.5))
+
+  if (free(self.x, self.y)) return { ...self }
+  for (let ring = 1; ring <= FREE_SCAN_RINGS; ring++) {
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        // Perimeter of this ring only — the interior was covered by earlier ones.
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue
+        const x = Math.min(Math.max(0, self.x + dx * step), maxX)
+        const y = Math.min(Math.max(0, self.y + dy * step), maxY)
+        if (free(x, y)) return { ...self, x, y }
+      }
+    }
+  }
+  return null
 }
 
 // ---------------------------------------------------------------------------

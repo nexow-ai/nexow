@@ -4,7 +4,8 @@ import type { NoticeEvent } from '~/account/noticeEvent'
 import {
   achievementTimelineFromNotices,
   groupTimelineByDay,
-  timelineDayKey
+  timelineDayKey,
+  unlockDatesFromNotices
 } from '~/utils/achievementTimeline'
 
 function notice(partial: Partial<NoticeEvent> & Pick<NoticeEvent, 'id' | 'at' | 'title'>): NoticeEvent {
@@ -87,6 +88,47 @@ describe('achievementTimelineFromNotices', () => {
       })
     ])
     expect(row?.tier).toBe(2)
+  })
+})
+
+describe('unlockDatesFromNotices', () => {
+  it('dates a badge by its first unlock and its current tier by the latest', () => {
+    const dates = unlockDatesFromNotices([
+      notice({ id: 'silver', at: 3000, title: 'silver', meta: { badge: 'storyteller', tier: 2 } }),
+      notice({ id: 'bronze', at: 1000, title: 'bronze', meta: { badge: 'storyteller', tier: 1 } })
+    ])
+
+    expect(dates.get('storyteller')).toEqual({
+      first: 1000,
+      latest: 3000,
+      tiers: { 1: 1000, 2: 3000 }
+    })
+  })
+
+  it('keeps the earliest record of a tier when the log repeats itself', () => {
+    // A re-announced tier (a fresh device baselining, a stat that dipped and
+    // recovered) must not push "since" forward — they had it all along.
+    const dates = unlockDatesFromNotices([
+      notice({ id: 'again', at: 9000, title: 'again', meta: { badge: 'curator', tier: 1 } }),
+      notice({ id: 'first', at: 2000, title: 'first', meta: { badge: 'curator', tier: 1 } })
+    ])
+
+    expect(dates.get('curator')?.first).toBe(2000)
+    expect(dates.get('curator')?.tiers[1]).toBe(2000)
+    // The badge was still touched later — that is what `latest` is for.
+    expect(dates.get('curator')?.latest).toBe(9000)
+  })
+
+  it('carries prestige medals and ignores everything that is not an unlock', () => {
+    const dates = unlockDatesFromNotices([
+      notice({ id: 'r', at: 500, title: 'rare', meta: { badge: 'oracle', tier: 3, rare: true } }),
+      notice({ id: 'tip', at: 700, title: 'tip', kind: 'tip', meta: { badge: 'storyteller', tier: 1 } })
+    ])
+
+    expect(dates.get('oracle')).toEqual({ first: 500, latest: 500, tiers: { 3: 500 } })
+    // Badges with no unlock row are simply absent — the caller reads that as
+    // "earned before the log", not as "not earned".
+    expect(dates.has('storyteller')).toBe(false)
   })
 })
 

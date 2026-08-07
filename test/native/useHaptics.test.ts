@@ -19,7 +19,7 @@ import { useNativeCapabilities } from '~/composables/native/useNativeCapabilitie
 
 type Haptics = ReturnType<typeof useHaptics>
 
-const vibrate = vi.fn(() => true)
+const vibrate = vi.fn((..._args: any[]) => true)
 
 function setVibrate(present: boolean) {
   if (present) {
