@@ -275,7 +275,7 @@ export function hash(s: string): string {
 // v9: added ctx.data.customApi() (the 'custom_api' venue) — reuses the existing
 // data:request RPC, no new message type or CSP change.
 // v10: ctx.map.tileUrl() now folds in the widget's live currentTheme.dark as a
-// `dark=1` query flag — the tile proxy resolves the actual light/dark MapTiler
+// `dark=1` query flag — the tile proxy resolves the actual light/dark upstream
 // style server-side (see DARK_STYLE_VARIANT in mapTileAccess.ts), so a widget gets
 // correctly-themed tiles on first render with zero extra code. No CSP change.
 // v11: added ctx.room (the shared live board + realtime deliveries of a public
@@ -284,7 +284,10 @@ export function hash(s: string): string {
 // are pure postMessage RPCs, the host owns every credential and approval.
 // v12: added ctx.data.scrape() (a SCRAPING venue, e.g. Firecrawl) — reuses the
 // existing data:request RPC, no new message type or CSP change.
-export const SANDBOX_VERSION = 'sandbox-v12'
+// v13: ctx.map's tile provider moved from MapTiler to Google Maps Platform (Map
+// Tiles API) server-side — only the attribution string here changed, tileUrl()'s
+// shape and the dark=1 flag are untouched, still no CSP change.
+export const SANDBOX_VERSION = 'sandbox-v13'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -636,7 +639,7 @@ function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeU
 function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style=' + encodeURIComponent(style || 'streets-v2') + (currentTheme.dark ? '&dark=1' : ''); }
 var map = {
   tileUrl: ctxMapTileUrl,
-  attribution: '© MapTiler © OpenStreetMap contributors'
+  attribution: '© Google'
 };
 function hasWidgetExport(body){ return /export\\s+(?:async\\s+)?function\\s+render\\b|export\\s+(?:const|let|var)\\s+render\\b|export\\s*\\{[^}]*\\brender\\b[^}]*\\}/.test(body); }
 function hasLinkExport(body){ return /export\\s+(?:async\\s+)?function\\s+connect\\b|export\\s+(?:const|let|var)\\s+connect\\b|export\\s*\\{[^}]*\\bconnect\\b[^}]*\\}/.test(body); }

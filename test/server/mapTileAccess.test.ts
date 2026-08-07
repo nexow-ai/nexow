@@ -28,7 +28,9 @@ import {
   resolveUpstreamStyle,
   parseTileCoords,
   buildMapTileUpstreamUrl,
-  mapTileProviderConfig
+  mapTileProviderConfig,
+  resolveMapSession,
+  clearMapSessionCache
 } from '~/../server/utils/mapTileAccess'
 
 function fakeEvent(cloudflareEnv?: Record<string, string>): H3Event {
@@ -117,39 +119,104 @@ describe('DARK_STYLE_VARIANT / resolveUpstreamStyle', () => {
 })
 
 describe('buildMapTileUpstreamUrl', () => {
-  it('appends the key server-side and URL-encodes it', () => {
-    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false }, 'a b&c')
-    expect(url).toBe('https://api.maptiler.com/maps/streets-v2/4/3/2.png?key=a%20b%26c')
+  it('builds the Google 2D tile URL from z/x/y, with the session and key URL-encoded', () => {
+    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false }, 'a b&c', 'sess ion')
+    expect(url).toBe('https://tile.googleapis.com/v1/2dtiles/4/3/2?session=sess%20ion&key=a%20b%26c')
   })
 
-  it('requests the dark variant style id when dark is true', () => {
-    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: true }, 'key')
-    expect(url).toBe('https://api.maptiler.com/maps/streets-v2-dark/4/3/2.png?key=key')
-  })
-
-  it('falls back to the base style in dark mode for a style with no dark variant', () => {
-    const url = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'satellite', dark: true }, 'key')
-    expect(url).toBe('https://api.maptiler.com/maps/satellite/4/3/2.png?key=key')
+  it('does not itself encode style/dark — those are already baked into the session', () => {
+    const dark = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: true }, 'key', 'sess')
+    const light = buildMapTileUpstreamUrl({ z: 4, x: 3, y: 2, style: 'streets-v2', dark: false }, 'key', 'sess')
+    expect(dark).toBe(light)
   })
 })
 
 describe('mapTileProviderConfig', () => {
   it('prefers runtimeConfig over the env fallback', () => {
-    cfgState.runtimeConfig = { mapTilerApiKey: 'from-config', mapTilerStyle: 'topo-v2' }
-    const cfg = mapTileProviderConfig(fakeEvent({ MAPTILER_API_KEY: 'from-env' }))
+    cfgState.runtimeConfig = { googleMapsApiKey: 'from-config', mapDefaultStyle: 'topo-v2' }
+    const cfg = mapTileProviderConfig(fakeEvent({ GOOGLE_MAPS_API_KEY: 'from-env' }))
     expect(cfg).toEqual({ apiKey: 'from-config', defaultStyle: 'topo-v2' })
   })
 
   it('falls back to the Workers env binding when runtimeConfig is empty', () => {
-    cfgState.runtimeConfig = { mapTilerApiKey: '', mapTilerStyle: '' }
-    const cfg = mapTileProviderConfig(fakeEvent({ MAPTILER_API_KEY: 'from-env' }))
+    cfgState.runtimeConfig = { googleMapsApiKey: '', mapDefaultStyle: '' }
+    const cfg = mapTileProviderConfig(fakeEvent({ GOOGLE_MAPS_API_KEY: 'from-env' }))
     expect(cfg.apiKey).toBe('from-env')
     expect(cfg.defaultStyle).toBe('streets-v2')
+  })
+
+  it('falls back further to the generic GOOGLE_API_KEY when no maps-specific var is set', () => {
+    cfgState.runtimeConfig = {}
+    const cfg = mapTileProviderConfig(fakeEvent({ GOOGLE_API_KEY: 'generic-key' }))
+    expect(cfg.apiKey).toBe('generic-key')
   })
 
   it('resolves to an empty key when nothing is configured, rather than throwing', () => {
     cfgState.runtimeConfig = {}
     const cfg = mapTileProviderConfig(fakeEvent())
     expect(cfg.apiKey).toBe('')
+  })
+})
+
+describe('resolveMapSession', () => {
+  function fakeFetch(handler: (url: string, init?: RequestInit) => { ok: boolean, json: () => unknown }) {
+    return vi.fn(async (url: string, init?: RequestInit) => handler(url, init)) as unknown as typeof fetch
+  }
+
+  it('creates a session against createSession and caches it for repeat calls with the same style', async () => {
+    clearMapSessionCache()
+    const fetchImpl = fakeFetch(() => ({ ok: true, json: () => ({ session: 'tok-1', expiry: String(Math.floor(Date.now() / 1000) + 3600) }) }))
+    const first = await resolveMapSession('streets-v2', 'key-a', fetchImpl)
+    const second = await resolveMapSession('streets-v2', 'key-a', fetchImpl)
+    expect(first).toBe('tok-1')
+    expect(second).toBe('tok-1')
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('posts the mapType (and styles, when the family has one) to createSession', async () => {
+    clearMapSessionCache()
+    let body: Record<string, unknown> | undefined
+    const fetchImpl = fakeFetch((_url, init) => {
+      body = JSON.parse(String(init?.body))
+      return { ok: true, json: () => ({ session: 'tok', expiry: String(Math.floor(Date.now() / 1000) + 3600) }) }
+    })
+    await resolveMapSession('streets-v2-dark', 'key-a', fetchImpl)
+    expect(body?.mapType).toBe('roadmap')
+    expect(Array.isArray(body?.styles)).toBe(true)
+  })
+
+  it('requests a separate session per upstream style', async () => {
+    clearMapSessionCache()
+    const fetchImpl = fakeFetch(() => ({ ok: true, json: () => ({ session: 'tok', expiry: String(Math.floor(Date.now() / 1000) + 3600) }) }))
+    await resolveMapSession('streets-v2', 'key-a', fetchImpl)
+    await resolveMapSession('satellite', 'key-a', fetchImpl)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes once the cached session is at/past its expiry', async () => {
+    clearMapSessionCache()
+    const expired = String(Math.floor(Date.now() / 1000) - 10)
+    const fetchImpl = fakeFetch(() => ({ ok: true, json: () => ({ session: 'tok-2', expiry: expired }) }))
+    await resolveMapSession('streets-v2', 'key-a', fetchImpl)
+    await resolveMapSession('streets-v2', 'key-a', fetchImpl)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it('throws MapTileError(502) when the provider rejects the session request', async () => {
+    clearMapSessionCache()
+    const fetchImpl = fakeFetch(() => ({ ok: false, json: () => ({}) }))
+    await expect(resolveMapSession('streets-v2', 'bad-key', fetchImpl)).rejects.toMatchObject({ statusCode: 502 })
+  })
+
+  it('throws MapTileError(502) when the network request itself fails', async () => {
+    clearMapSessionCache()
+    const fetchImpl = vi.fn(async () => { throw new Error('network down') }) as unknown as typeof fetch
+    await expect(resolveMapSession('streets-v2', 'key-a', fetchImpl)).rejects.toMatchObject({ statusCode: 502 })
+  })
+
+  it('throws MapTileError(502) when the response carries no session token', async () => {
+    clearMapSessionCache()
+    const fetchImpl = fakeFetch(() => ({ ok: true, json: () => ({}) }))
+    await expect(resolveMapSession('streets-v2', 'key-a', fetchImpl)).rejects.toMatchObject({ statusCode: 502 })
   })
 })

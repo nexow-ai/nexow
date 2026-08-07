@@ -280,13 +280,14 @@ export default defineNuxtConfig({
     // NUXT_BROWSERBASE_API_KEY or BROWSERBASE_API_KEY; project id is optional.
     browserbaseApiKey: '',
     browserbaseProjectId: '',
-    // Platform-held map tile provider key, behind the /api/maps/tile proxy (ctx.map
-    // in the widget sandbox). Override with NUXT_MAP_TILER_API_KEY or
-    // MAPTILER_API_KEY. Never exposed to the browser — see server/utils/mapTileAccess.
-    // When empty, the tile route fails closed (503) rather than silently serving
-    // unauthenticated (and likely rate-limited to nothing) requests.
-    mapTilerApiKey: '',
-    mapTilerStyle: 'streets-v2',
+    // Platform-held Google Maps API key, behind the /api/maps/tile proxy (ctx.map
+    // in the widget sandbox — Google's Map Tiles API). Override with
+    // NUXT_GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_API_KEY, or the generic GOOGLE_API_KEY
+    // (one Google Cloud API key can back multiple APIs). Never exposed to the
+    // browser — see server/utils/mapTileAccess. When empty, the tile route fails
+    // closed (503) rather than silently serving unauthenticated requests.
+    googleMapsApiKey: '',
+    mapDefaultStyle: 'streets-v2',
     // Platform-held Tenor API key, behind the /api/community/chat/gifs proxy
     // (GIF/sticker search for the Community Chat tab). Override with
     // NUXT_TENOR_API_KEY or TENOR_API_KEY. Never exposed to the browser — see
