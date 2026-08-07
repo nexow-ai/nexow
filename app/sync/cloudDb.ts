@@ -1014,6 +1014,7 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     logs: [...(_logs.entries() ?? [])].map(([versionId, entries]) => ({ versionId, entries: clone(entries) })),
     library: clone(cacheGetAll<LibraryEntry>('library')),
     links: clone(cacheGetAll<Link>('link')),
+    attachments: clone(cacheGetAll<WidgetAttachment>('attachment')),
     state: clone(cacheGetAll<WidgetStateRecord>('state')),
     data: clone(cacheGetAll<WidgetDataItem>('widget-data')),
     groups: clone(cacheGetAll<GroupLibraryEntry>('group')),
@@ -1029,7 +1030,7 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
  *  tombstone every doc the dump doesn't contain, upsert everything it does. */
 export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void> {
   const replace = (
-    collection: 'library' | 'link' | 'state' | 'widget-data' | 'group' | 'usage' | 'notice' | 'thumbnail' | 'screen-lib' | 'workspace-lib',
+    collection: 'library' | 'link' | 'attachment' | 'state' | 'widget-data' | 'group' | 'usage' | 'notice' | 'thumbnail' | 'screen-lib' | 'workspace-lib',
     rows: { id: string; data: unknown }[]
   ) => {
     const incoming = new Set(rows.map((r) => r.id))
@@ -1083,6 +1084,7 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
   }
   replace('library', byId(dump.library, 'id'))
   replace('link', byId(dump.links, 'id'))
+  replace('attachment', byId(dump.attachments, 'id'))
   replace('state', byId(dump.state, 'widgetId'))
   replace('widget-data', (dump.data ?? [])
     .map((d): { id: string; data: unknown } | null => {

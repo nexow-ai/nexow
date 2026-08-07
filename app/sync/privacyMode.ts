@@ -379,12 +379,19 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
     // 6. Verify the read-back before anything cloud-side is touched.
     onProgress?.('verify')
     const dump = await exportWidgetDb() // mode is 'local' → reads IndexedDB
-    const expected = cacheGetAll('widget').length
-    const got = dump.widgets?.length ?? 0
-    if (got !== expected) {
-      throw new Error(
-        `The device copy is incomplete (${got}/${expected} widgets) — the cloud copy was left untouched`
-      )
+    // Widgets, and the wiring that only makes sense alongside them: a Link or an
+    // Attachment that fails to land is invisible (the widget still renders, it just
+    // stops reacting), so counting widgets alone would call a lossy move a success.
+    for (const [label, got, expected] of [
+      ['widgets', dump.widgets?.length ?? 0, cacheGetAll('widget').length],
+      ['links', dump.links?.length ?? 0, cacheGetAll('link').length],
+      ['attachments', dump.attachments?.length ?? 0, cacheGetAll('attachment').length]
+    ] as const) {
+      if (got !== expected) {
+        throw new Error(
+          `The device copy is incomplete (${got}/${expected} ${label}) — the cloud copy was left untouched`
+        )
+      }
     }
 
     // 7. Bots: stash specs on the device, delete the cloud rows. Broker

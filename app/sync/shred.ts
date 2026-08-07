@@ -158,6 +158,7 @@ export function bundleToDocs(bundle: BackupBundle): {
   }
   for (const r of w.library ?? []) push('library', idOf(r, 'id'), r)
   for (const r of w.links ?? []) push('link', idOf(r as Record<string, unknown>, 'id'), r)
+  for (const r of w.attachments ?? []) push('attachment', idOf(r as Record<string, unknown>, 'id'), r)
   for (const r of w.state ?? []) push('state', idOf(r, 'widgetId'), r)
   for (const r of w.data ?? []) {
     const widgetId = idOf(r, 'widgetId')
@@ -298,6 +299,7 @@ export function docsToBundle(snapshot: DocSnapshot, exportedAt: number): BackupB
     logs: [],
     library: snapshot.getAll('library') as WidgetDbDump['library'],
     links: snapshot.getAll('link'),
+    attachments: snapshot.getAll('attachment'),
     state: snapshot.getAll('state') as WidgetDbDump['state'],
     data: snapshot.getAll('widget-data') as WidgetDbDump['data'],
     groups: snapshot.getAll('group') as WidgetDbDump['groups'],
