@@ -508,6 +508,24 @@ describe('LinksTabList', () => {
       expect(wrapper.text()).toContain('Nothing wired up yet')
     })
 
+    // The radial fell back to three faint placeholder nodes with nothing wired — a
+    // ~170px picture of wiring that does not exist, directly above an empty-state card
+    // saying the same thing in words. Measured in the real inspector, the two together
+    // pushed the picker's search box off the bottom of every panel size tested.
+    it('draws no map when there is nothing to draw', async () => {
+      const wrapper = await mount()
+
+      expect(wrapper.findComponent({ name: 'LinksRadialArt' }).exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('My wiring')
+    })
+
+    it('draws the map once something is wired', async () => {
+      linksArr.value = [link()]
+      const wrapper = await mount()
+
+      expect(wrapper.findComponent({ name: 'LinksRadialArt' }).exists()).toBe(true)
+    })
+
     // The caption counts every row; the map above it draws only the enabled ones. Left
     // unsaid, switching one off reads as the count being wrong rather than as the pause
     // the user just asked for.
@@ -551,6 +569,50 @@ describe('LinksTabList', () => {
       const wrapper = await mount()
 
       expect(wrapper.text()).toContain('Bot')
+    })
+  })
+
+  // A widget box is often only ~380px of usable panel and the illustrations are ~170px
+  // each, so on a short panel they cost the entire fold. `.widget-panel` is an
+  // inline-size container and can't answer a height query, hence the observer.
+  describe('short panels drop the decoration', () => {
+    function observeWith(height: number) {
+      let fire: ((entries: unknown[]) => void) | undefined
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(cb: (entries: unknown[]) => void) { fire = cb }
+        observe() { fire?.([{ contentRect: { height } }]) }
+        disconnect() {}
+      })
+    }
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('keeps the empty-state illustration when the panel is tall', async () => {
+      observeWith(900)
+      const wrapper = await mount()
+      await flushPromises()
+
+      expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(true)
+    })
+
+    it('drops the illustration, but never the words, when the panel is short', async () => {
+      observeWith(300)
+      const wrapper = await mount()
+      await flushPromises()
+
+      expect(wrapper.findComponent({ name: 'LinksEmptyArt' }).exists()).toBe(false)
+      expect(wrapper.text()).toContain('What are Links?')
+    })
+
+    it('drops the radial map on a short panel too', async () => {
+      observeWith(300)
+      linksArr.value = [link()]
+      const wrapper = await mount()
+      await flushPromises()
+
+      expect(wrapper.findComponent({ name: 'LinksRadialArt' }).exists()).toBe(false)
+      // The wiring it stands for is still listed — only the picture goes.
+      expect(wrapper.text()).toContain('My link')
     })
   })
 
