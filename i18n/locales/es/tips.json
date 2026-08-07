@@ -94,6 +94,10 @@
         "title": "Captura tu diseño",
         "description": "Haz una captura del dashboard desde la barra de herramientas para compartir o documentar un setup."
       },
+      "screenRecording": {
+        "title": "Graba un recorrido",
+        "description": "El mismo botón de la barra también graba vídeo — activa la burbuja de cámara para narrar un panel en pantalla."
+      },
       "community": {
         "title": "Explora la comunidad",
         "description": "Descubre dashboards y widgets de otros traders — sigue a personas y encuentra nuevas ideas."

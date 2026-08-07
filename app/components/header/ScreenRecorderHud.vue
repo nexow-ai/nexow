@@ -1,0 +1,175 @@
+<script setup lang="ts">
+// The floating controls for a running recording.
+//
+// This exists as its own always-mounted surface rather than living in the toolbar
+// because the toolbar is not guaranteed to be there: useToolbar lets the user hide
+// any action and undock the whole tray. Someone who hides the capture button
+// mid-recording would otherwise have no way to stop, short of the browser's own
+// sharing bar.
+//
+// It sits OUTSIDE the dashboard canvas element on purpose. Where Region Capture is
+// available the track is cropped to that element, so these controls are provably
+// absent from the file. Where it isn't (Firefox, Safari) they are in frame, which
+// is why the pill fades down once the pointer leaves it.
+import { formatBytes, formatElapsed } from '~/capture/recorderLimits'
+
+const { t } = useI18n({ useScope: 'global' })
+const recorder = useScreenRecorder()
+
+const hovered = ref(false)
+const idle = ref(false)
+let idleTimer: ReturnType<typeof setTimeout> | null = null
+
+const open = computed(() => recorder.recording.value || recorder.state.value === 'finalizing')
+const paused = computed(() => recorder.state.value === 'paused')
+
+/** Only shows when the recording is in the frame — otherwise it's noise. */
+const dimmable = computed(() => !recorder.cropped.value)
+
+function armIdle() {
+  if (idleTimer) clearTimeout(idleTimer)
+  idle.value = false
+  if (!dimmable.value) return
+  idleTimer = setTimeout(() => { idle.value = true }, 3000)
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) armIdle()
+  else if (idleTimer) {
+    clearTimeout(idleTimer)
+    idleTimer = null
+    idle.value = false
+  }
+})
+
+watch(hovered, (isHovered) => {
+  if (isHovered) {
+    if (idleTimer) clearTimeout(idleTimer)
+    idle.value = false
+  } else {
+    armIdle()
+  }
+})
+
+onBeforeUnmount(() => {
+  if (idleTimer) clearTimeout(idleTimer)
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <Transition name="recorder-hud">
+      <div
+        v-if="open"
+        class="fixed bottom-4 left-1/2 z-[2147481500] -translate-x-1/2"
+        role="status"
+        :aria-label="t('capture.hud.label')"
+        @pointerenter="hovered = true"
+        @pointerleave="hovered = false"
+      >
+        <div
+          class="flex items-center gap-2 rounded-full border border-default bg-default/90 px-3 py-1.5 shadow-lg backdrop-blur transition-opacity duration-500"
+          :class="idle ? 'opacity-25' : 'opacity-100'"
+        >
+          <span
+            class="size-2.5 shrink-0 rounded-full"
+            :class="paused ? 'bg-warning' : 'bg-error animate-pulse'"
+            aria-hidden="true"
+          />
+          <span class="min-w-[3.25rem] font-mono text-sm tabular-nums text-highlighted">
+            {{ formatElapsed(recorder.elapsedMs.value) }}
+          </span>
+          <span class="min-w-[4rem] text-xs tabular-nums text-muted">
+            {{ formatBytes(recorder.bytes.value) }}
+          </span>
+
+          <span class="mx-0.5 h-4 w-px bg-default" aria-hidden="true" />
+
+          <UTooltip :text="paused ? t('capture.hud.resume') : t('capture.hud.pause')">
+            <UButton
+              :icon="paused ? 'i-lucide-play' : 'i-lucide-pause'"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="paused ? t('capture.hud.resume') : t('capture.hud.pause')"
+              @click="paused ? recorder.resume() : recorder.pause()"
+            />
+          </UTooltip>
+
+          <UTooltip v-if="recorder.micAvailable.value" :text="recorder.micEnabled.value ? t('capture.hud.muteMic') : t('capture.hud.unmuteMic')">
+            <UButton
+              :icon="recorder.micEnabled.value ? 'i-lucide-mic' : 'i-lucide-mic-off'"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="recorder.micEnabled.value ? t('capture.hud.muteMic') : t('capture.hud.unmuteMic')"
+              @click="recorder.toggleMic()"
+            />
+          </UTooltip>
+
+          <UTooltip v-if="recorder.tabAudioAvailable.value" :text="recorder.tabAudioEnabled.value ? t('capture.hud.muteTab') : t('capture.hud.unmuteTab')">
+            <UButton
+              :icon="recorder.tabAudioEnabled.value ? 'i-lucide-volume-2' : 'i-lucide-volume-x'"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="recorder.tabAudioEnabled.value ? t('capture.hud.muteTab') : t('capture.hud.unmuteTab')"
+              @click="recorder.toggleTabAudio()"
+            />
+          </UTooltip>
+
+          <template v-if="recorder.cameraRequested.value">
+            <UTooltip :text="recorder.cameraLive.value ? t('capture.hud.hideCamera') : t('capture.hud.showCamera')">
+              <UButton
+                :icon="recorder.cameraLive.value ? 'i-lucide-video' : 'i-lucide-video-off'"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :aria-label="recorder.cameraLive.value ? t('capture.hud.hideCamera') : t('capture.hud.showCamera')"
+                @click="recorder.toggleCamera()"
+              />
+            </UTooltip>
+            <UTooltip v-if="recorder.cameraLive.value" :text="t('capture.hud.moveCamera')">
+              <UButton
+                icon="i-lucide-picture-in-picture-2"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                square
+                :aria-label="t('capture.hud.moveCamera')"
+                @click="recorder.cycleCorner()"
+              />
+            </UTooltip>
+          </template>
+
+          <UButton
+            icon="i-lucide-square"
+            color="error"
+            variant="solid"
+            size="xs"
+            square
+            :loading="recorder.state.value === 'finalizing'"
+            :aria-label="t('capture.hud.stop')"
+            @click="recorder.stop()"
+          />
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<style scoped>
+.recorder-hud-enter-active,
+.recorder-hud-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.recorder-hud-enter-from,
+.recorder-hud-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 0.5rem);
+}
+</style>

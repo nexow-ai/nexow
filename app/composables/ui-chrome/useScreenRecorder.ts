@@ -1,35 +1,50 @@
 // Recording the dashboard to a video file, optionally with the webcam composited
 // in as a rounded bubble.
 //
-// WHY THIS DOESN'T REUSE THE SCREENSHOT PATH
+// WHY THIS CAN'T REUSE THE SCREENSHOT PATH
 // Every widget lives in an opaque-origin `sandbox="allow-scripts"` iframe, so the
 // host can't read its DOM. A screenshot works around that by asking each iframe to
 // rasterize itself over the postMessage bridge and compositing the PNGs — which
-// takes seconds for one frame. At 30fps that is not a pipeline, so video has to
-// come from `getDisplayMedia`.
+// takes seconds for a single frame. At 30fps that isn't a pipeline, so video has
+// to come from `getDisplayMedia`.
 //
-// That API was tried and removed here once before (see useScreenCapture's header):
-// an "Entire Screen" pick at native resolution OOM-killed Chrome on Ubuntu. Three
-// independent guards mean that surface can't come back:
-//   1. `monitorTypeSurfaces: 'exclude'` takes whole screens out of the picker.
-//   2. Region Capture crops the track to the dashboard element, so even a tab
-//      capture is a fraction of the pixels — and the HUD, which sits outside that
-//      element, is provably not in the file.
-//   3. The track is clamped, and the compositor canvas is fixed at the clamped
-//      size regardless of what the source does afterwards.
-// Guard 1 and 2 are Chromium-only; guard 3 holds everywhere.
+// That API was tried and removed here once (see useScreenCapture's header): an
+// "Entire Screen" pick at native resolution OOM-killed Chrome on Ubuntu. The guard
+// that actually closes that door is `monitorTypeSurfaces: 'exclude'`, which takes
+// whole screens out of the picker — NOT `preferCurrentTab`, which only makes the
+// current tab the prominent choice and leaves Screens selectable on most Chrome
+// versions. Firefox and Safari ignore both hints, so a whole-screen surface there
+// drops to the 720p rung and is letterboxed into a fixed-size canvas.
+//
+// FOUR DECISIONS THAT LOOK LIKE OVER-ENGINEERING AND AREN'T
+//
+//  1. The screen is always requested FIRST. getDisplayMedia needs transient user
+//     activation; awaiting a camera or microphone prompt first burns it and the
+//     call throws InvalidStateError. It also means a cancelled picker never leaves
+//     a camera light on for a recording that never started.
+//  2. Every recording goes through the canvas, even with no camera bubble. A tab
+//     capture's resolution follows the viewport, so one window resize mid-take
+//     renegotiates the track — and recorded files containing a resolution change
+//     are broken across browsers (H.264 especially). Compositing to a canvas sized
+//     once at the start is what makes the output a single, fixed encode.
+//  3. Frames are pushed with `captureStream(0)` + `requestFrame()`, clocked by a
+//     Worker. rAF is throttled to ~1Hz in a hidden tab while the AudioContext is
+//     not, which yields a frozen picture over continuing narration.
+//  4. The extension and Blob type come from `recorder.mimeType` AFTER
+//     construction, never from the string we asked for. isTypeSupported saying yes
+//     doesn't guarantee the recorder used it, and the Community upload derives the
+//     stored object's extension from the file name.
 //
 // THE INVARIANT THAT MATTERS MOST
-// `teardown()` stops every track it ever opened, and runs on every exit path
+// `teardown()` stops every track it ever opened and runs on every exit path,
 // including a failure part-way through `start()`. A MediaStream left running keeps
 // the camera light on, which users read — correctly — as an app watching them.
-// Everything below is arranged so there is exactly one place that can leak, and
-// it is covered by tests.
 
 import {
   AUDIO_BITS_PER_SECOND,
   MAX_RECORDING_BYTES,
   MAX_RECORDING_MS,
+  encodeSize,
   nearingLimit,
   profileForSurface,
   reachedLimit,
@@ -50,16 +65,14 @@ import {
   type BubbleCorner,
   type BubbleSize
 } from '~/capture/pipLayout'
+import { startFrameTicker, type FrameTicker } from '~/capture/frameTicker'
+import { classifyDisplayCaptureError, isSilentCaptureError } from '~/capture/captureErrors'
 import { classifyCameraError } from '~/composables/native/useCamera'
+import type { SaveOutcome } from '~/composables/native/useFilePicker'
+import { playHaptic } from '~/native/haptics'
+import { notify } from '~/utils/notify'
 
 export type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'finalizing' | 'reviewing'
-
-export type RecorderError =
-  | 'unsupported'
-  | 'cancelled'
-  | 'denied'
-  | 'noCodec'
-  | 'failed'
 
 export interface RecordingResult {
   file: File
@@ -67,15 +80,18 @@ export interface RecordingResult {
   /** Milliseconds we MEASURED. Never trust `video.duration` — see needsDurationFix. */
   durationMs: number
   bytes: number
-  /** True when the preview element needs the seek nudge before it can scrub. */
+  /** True when the preview element needs a seek nudge before it can scrub. */
   needsDurationFix: boolean
 }
 
+const WAKE_LOCK_TAG = 'screen-recording'
+
 // ---------------------------------------------------------------------------
 // Module-level state. One recorder per document: the toolbar button, the HUD and
-// the review overlay all call useScreenRecorder() from their own setup and must
-// see the same machine (the same reason useScreenCapture's pending promise is
-// module-scoped and useWidgetCapture's registry is a module Map).
+// the review overlay each call useScreenRecorder() from their own setup and must
+// see the same machine — the same reason useScreenCapture's pending promise is
+// module-scoped. A per-call `let` here would produce a stop button that can't stop
+// anything.
 // ---------------------------------------------------------------------------
 
 const state = ref<RecorderState>('idle')
@@ -85,10 +101,16 @@ const result = ref<RecordingResult | null>(null)
 const cameraLive = ref(false)
 const micEnabled = ref(true)
 const tabAudioEnabled = ref(true)
+/** False when the chosen surface simply had no audio to give (a tab the user
+ *  didn't tick "share audio" for, or Firefox/Safari, which ignore the request). */
+const tabAudioAvailable = ref(false)
+const micAvailable = ref(false)
 const bubbleCorner = ref<BubbleCorner>('bottom-right')
 const bubbleSize = ref<BubbleSize>('md')
 /** True when Region Capture cropped the track — the HUD is then outside the frame. */
 const cropped = ref(false)
+/** Set if the tab was ever hidden mid-recording, so the review can say so. */
+const wasHidden = ref(false)
 
 // Live handles. Not reactive: these are devices, not view state.
 let displayStream: MediaStream | null = null
@@ -107,9 +129,8 @@ let canvas: HTMLCanvasElement | null = null
 let ctx: CanvasRenderingContext2D | null = null
 let displayVideo: HTMLVideoElement | null = null
 let cameraVideo: HTMLVideoElement | null = null
-let frameHandle = 0
-let frameTimer: ReturnType<typeof setInterval> | null = null
-let usingVideoFrameCallback = false
+let captureTrack: MediaStreamTrack | null = null
+let ticker: FrameTicker | null = null
 
 let profile: RecordingProfile | null = null
 let startedAt = 0
@@ -119,6 +140,7 @@ let warned: RecordingLimit | null = null
 let stopping = false
 let onStopped: ((blob: Blob) => void) | null = null
 let unloadGuard: ((e: BeforeUnloadEvent) => void) | null = null
+let visibilityGuard: (() => void) | null = null
 let heldWakeLock = false
 
 // ---------------------------------------------------------------------------
@@ -135,28 +157,15 @@ function stopStream(stream: MediaStream | null) {
   })
 }
 
-function stopDrawLoop() {
-  if (frameHandle && displayVideo?.cancelVideoFrameCallback && usingVideoFrameCallback) {
-    displayVideo.cancelVideoFrameCallback(frameHandle)
-  } else if (frameHandle) {
-    cancelAnimationFrame(frameHandle)
-  }
-  frameHandle = 0
-  usingVideoFrameCallback = false
-  if (frameTimer) {
-    clearInterval(frameTimer)
-    frameTimer = null
-  }
-}
-
-function detachVideo(el: HTMLVideoElement | null) {
+function removeVideo(el: HTMLVideoElement | null) {
   if (!el) return
   try {
     el.pause()
   } catch {
-    // Detached elements can throw on pause in some engines.
+    // Some engines throw when pausing an element mid-teardown.
   }
   el.srcObject = null
+  el.remove()
 }
 
 /**
@@ -164,7 +173,8 @@ function detachVideo(el: HTMLVideoElement | null) {
  * every handle is null-checked and nulled, so a second call is a no-op.
  */
 function teardown() {
-  stopDrawLoop()
+  ticker?.stop()
+  ticker = null
 
   stopStream(displayStream)
   stopStream(cameraStream)
@@ -173,8 +183,15 @@ function teardown() {
   cameraStream = null
   micStream = null
 
-  detachVideo(displayVideo)
-  detachVideo(cameraVideo)
+  try {
+    captureTrack?.stop()
+  } catch {
+    // Already ended.
+  }
+  captureTrack = null
+
+  removeVideo(displayVideo)
+  removeVideo(cameraVideo)
   displayVideo = null
   cameraVideo = null
   canvas = null
@@ -184,6 +201,8 @@ function teardown() {
   tabGain = null
   mixDestination = null
   if (audioCtx) {
+    // An open context keeps the audio device alive and the tab's "playing audio"
+    // indicator lit long after the recording ended.
     void audioCtx.close().catch(() => {})
     audioCtx = null
   }
@@ -195,14 +214,18 @@ function teardown() {
 
   if (unloadGuard) {
     window.removeEventListener('beforeunload', unloadGuard)
+    // `pagehide` covers bfcache and installed-PWA teardown, where `beforeunload`
+    // is unreliable or skipped entirely.
+    window.removeEventListener('pagehide', unloadGuard as unknown as EventListener)
     unloadGuard = null
+  }
+  if (visibilityGuard) {
+    document.removeEventListener('visibilitychange', visibilityGuard)
+    visibilityGuard = null
   }
 
   if (heldWakeLock) {
-    const { keepAwake, release } = useWakeLock()
-    // Only drop the sentinel if the USER isn't independently holding it — the
-    // recorder must not silently cancel their "keep awake" preference.
-    if (!keepAwake.value) void release()
+    useWakeLock().releaseHold(WAKE_LOCK_TAG)
     heldWakeLock = false
   }
 
@@ -210,7 +233,14 @@ function teardown() {
   profile = null
   cameraLive.value = false
   cropped.value = false
+  tabAudioAvailable.value = false
+  micAvailable.value = false
   stopping = false
+}
+
+function discardResult() {
+  if (result.value) URL.revokeObjectURL(result.value.objectUrl)
+  result.value = null
 }
 
 /** Called on account switch: kill a live recording without surfacing a result. */
@@ -228,6 +258,7 @@ export function abortScreenRecording() {
   state.value = 'idle'
   elapsedMs.value = 0
   bytes.value = 0
+  wasHidden.value = false
 }
 
 /** Test hook: return the module to a pristine state between cases. */
@@ -251,18 +282,45 @@ function pageBackground(): string {
   return !bg || bg === 'transparent' || /,\s*0\)$/.test(bg) ? '#18181b' : bg
 }
 
+/**
+ * Attach a stream to a `<video>` the compositor can draw from.
+ *
+ * The element goes IN the document, 1px and transparent. Chrome does not reliably
+ * decode into a fully detached element, and `display:none` / `visibility:hidden`
+ * stop rendering outright — either way you get a canvas full of black frames that
+ * only shows up once someone plays the file back.
+ */
 function attachStream(stream: MediaStream): HTMLVideoElement {
   const el = document.createElement('video')
   el.srcObject = stream
   el.muted = true
   el.playsInline = true
   el.autoplay = true
-  // iOS refuses to play an inline video without both of these, and a stalled
-  // element produces a frozen first frame for the whole recording.
+  // iOS refuses to play an inline video without both attributes set, and a
+  // stalled element freezes the whole recording on its first frame.
   el.setAttribute('playsinline', 'true')
   el.setAttribute('muted', 'true')
+  el.style.cssText =
+    'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1'
+  document.body.appendChild(el)
   void el.play().catch(() => {})
   return el
+}
+
+/** Resolve once the element reports real dimensions, or give up after `timeoutMs`. */
+function waitForFrame(el: HTMLVideoElement, timeoutMs = 4000): Promise<void> {
+  if (el.videoWidth > 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = () => {
+      el.removeEventListener('loadedmetadata', done)
+      el.removeEventListener('resize', done)
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(done, timeoutMs)
+    el.addEventListener('loadedmetadata', done)
+    el.addEventListener('resize', done)
+  })
 }
 
 function drawFrame() {
@@ -270,17 +328,21 @@ function drawFrame() {
   const w = canvas.width
   const h = canvas.height
 
+  // Repaint the background every frame: after a source resize the letterbox bars
+  // would otherwise keep showing the previous frame's pixels.
   ctx.fillStyle = pageBackground()
   ctx.fillRect(0, 0, w, h)
 
   if (displayVideo?.videoWidth) {
-    // `contain`, not `cover`: a mid-recording resize letterboxes rather than
-    // cropping the user's content or forcing a canvas resize the encoder hates.
+    // `contain`, not full-bleed: the source is whatever shape the user's window
+    // is, and stretching it into a fixed canvas distorts the whole recording.
     const fit = containRect(displayVideo.videoWidth, displayVideo.videoHeight, w, h)
     ctx.drawImage(displayVideo, fit.x, fit.y, fit.width, fit.height)
   }
 
   if (cameraLive.value && cameraVideo?.videoWidth) {
+    // Centre-crop to a square first — webcams hand back 4:3 or 16:9, and drawing
+    // that into a circular clip squashes faces.
     const src = cameraSourceRect(cameraVideo.videoWidth, cameraVideo.videoHeight)
     const place = bubblePlacement(w, h, bubbleCorner.value, bubbleSize.value)
     ctx.save()
@@ -294,105 +356,33 @@ function drawFrame() {
       place.rect.x, place.rect.y, place.rect.width, place.rect.height
     )
     ctx.restore()
+    // A stroked ring, not a shadow: `shadowBlur` per frame at 1080p is expensive
+    // enough to cost frames.
     ctx.beginPath()
     ctx.arc(place.cx, place.cy, place.radius, 0, Math.PI * 2)
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)'
-    ctx.lineWidth = Math.max(2, place.radius * 0.03)
+    ctx.strokeStyle = 'rgba(255,255,255,0.78)'
+    ctx.lineWidth = Math.max(2, place.radius * 0.04)
     ctx.stroke()
   }
 }
 
-/**
- * Drive the compositor. `requestVideoFrameCallback` is preferred because it fires
- * once per DECODED source frame — it tracks the capture, not the display refresh,
- * so the output stays aligned even when the two disagree. rAF is the fallback,
- * and a timer is the last resort for engines with neither.
- */
-function startDrawLoop() {
-  const video = displayVideo
-  if (!video) return
-
-  if (typeof video.requestVideoFrameCallback === 'function') {
-    usingVideoFrameCallback = true
-    const step = () => {
-      drawFrame()
-      if (displayVideo?.requestVideoFrameCallback && state.value !== 'idle') {
-        frameHandle = displayVideo.requestVideoFrameCallback(step)
-      }
-    }
-    frameHandle = video.requestVideoFrameCallback(step)
-    return
-  }
-
-  if (typeof requestAnimationFrame === 'function') {
-    const step = () => {
-      drawFrame()
-      if (state.value !== 'idle') frameHandle = requestAnimationFrame(step)
-    }
-    frameHandle = requestAnimationFrame(step)
-    return
-  }
-
-  frameTimer = setInterval(drawFrame, Math.round(1000 / (profile?.frameRate ?? 30)))
-}
-
-// ---------------------------------------------------------------------------
-// Audio
-// ---------------------------------------------------------------------------
-
-/**
- * Mix whatever audio sources exist into one track. Muting a source sets its gain
- * to zero rather than removing the track: dropping a track mid-recording leaves a
- * hole in the timeline that most players resolve by desynchronising the rest.
- */
-function buildAudioTrack(tabAudio: MediaStreamTrack | null, mic: MediaStreamTrack | null): MediaStreamTrack | null {
-  if (!tabAudio && !mic) return null
-  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-  if (!Ctor) {
-    // No WebAudio: fall back to whichever single source exists. Two sources
-    // without a mixer is not representable, so the mic wins (it's the narration).
-    return mic ?? tabAudio
-  }
-
-  audioCtx = new Ctor()
-  // Autoplay policy suspends a context created outside a gesture; start() runs
-  // inside the click, so this resolves immediately there.
-  void audioCtx.resume().catch(() => {})
-  mixDestination = audioCtx.createMediaStreamDestination()
-
-  if (tabAudio) {
-    tabGain = audioCtx.createGain()
-    tabGain.gain.value = tabAudioEnabled.value ? 1 : 0
-    audioCtx.createMediaStreamSource(new MediaStream([tabAudio])).connect(tabGain)
-    tabGain.connect(mixDestination)
-  }
-  if (mic) {
-    micGain = audioCtx.createGain()
-    micGain.gain.value = micEnabled.value ? 1 : 0
-    audioCtx.createMediaStreamSource(new MediaStream([mic])).connect(micGain)
-    micGain.connect(mixDestination)
-  }
-
-  return mixDestination.stream.getAudioTracks()[0] ?? null
-}
-
-// ---------------------------------------------------------------------------
-// Result
-// ---------------------------------------------------------------------------
-
-function discardResult() {
-  if (result.value) URL.revokeObjectURL(result.value.objectUrl)
-  result.value = null
+/** Draw, then hand exactly that frame to the capture track. */
+function renderTick() {
+  if (state.value !== 'recording') return
+  drawFrame()
+  const track = captureTrack as (MediaStreamTrack & { requestFrame?: () => void }) | null
+  track?.requestFrame?.()
 }
 
 export function useScreenRecorder() {
   const { isSupported } = useNativeCapabilities()
+  const { t } = useI18n({ useScope: 'global' })
 
   const supported = computed(() => isSupported('displayCapture'))
   const recording = computed(() => state.value === 'recording' || state.value === 'paused')
   const busy = computed(() => state.value === 'starting' || state.value === 'finalizing')
 
-  /** Camera/mic can be flipped mid-recording; the pre-flight toggles persist. */
+  /** Pre-flight choices. Persisted like every other toolbar preference. */
   const cameraRequested = usePersistedBooleanState('nexow-recorder-camera', false)
   const micRequested = usePersistedBooleanState('nexow-recorder-mic', true)
   const tabAudioRequested = usePersistedBooleanState('nexow-recorder-tab-audio', true)
@@ -401,14 +391,8 @@ export function useScreenRecorder() {
     if (state.value !== 'recording') return
     elapsedMs.value = accumulatedMs + (Date.now() - startedAt)
 
-    const hit = reachedLimit(elapsedMs.value, bytes.value)
-    if (hit) {
-      notify({
-        level: 'warn',
-        title: t('capture.errors.limitReached'),
-        source: 'capture',
-        record: false
-      })
+    if (reachedLimit(elapsedMs.value, bytes.value)) {
+      notify({ level: 'warn', title: t('capture.errors.limitReached'), source: 'capture', record: false })
       void stop()
       return
     }
@@ -417,37 +401,38 @@ export function useScreenRecorder() {
       warned = near
       notify({
         level: 'info',
-        title: near === 'duration'
-          ? t('capture.errors.limitNearDuration')
-          : t('capture.errors.limitNearSize'),
+        title: near === 'duration' ? t('capture.errors.limitNearDuration') : t('capture.errors.limitNearSize'),
         source: 'capture',
         record: false
       })
     }
   }
 
-  // `t` is resolved lazily inside the composable so the module-level helpers
-  // above stay callable from teardown paths that have no component context.
-  const { t } = useI18n({ useScope: 'global' })
-
-  /** Ask for the screen. Returns null when the user cancelled. */
-  async function requestDisplay(withAudio: boolean): Promise<MediaStream | null> {
-    const controller = typeof CaptureController === 'function' ? new CaptureController() : undefined
-    try {
-      controller?.setFocusBehavior('no-focus-change')
-    } catch {
-      // Chromium throws if the behavior is set after capture starts; harmless here.
+  /** Ask for the screen. Must be the first await after the click — see the header. */
+  function requestDisplay(withAudio: boolean): Promise<MediaStream> {
+    let controller: CaptureController | undefined
+    if (typeof CaptureController === 'function') {
+      controller = new CaptureController()
+      try {
+        controller.setFocusBehavior('no-focus-change')
+      } catch {
+        // Only settable before capture starts on some builds; harmless.
+      }
     }
 
     return navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: { ideal: 30, max: 30 } },
       audio: withAudio,
       preferCurrentTab: true,
-      // The guard that closes the old OOM: whole screens are never offered.
+      // The guard that closes the old OOM: whole screens never reach the picker.
+      // Deliberately NOT paired with a `displaySurface: 'monitor'` constraint —
+      // the spec makes that combination a TypeError.
       monitorTypeSurfaces: 'exclude',
+      // Required, not optional: Chrome defaults this to 'exclude', which would
+      // hide the very tab we want to record.
       selfBrowserSurface: 'include',
-      // A surface switch mid-recording changes the source resolution under a
-      // canvas we have deliberately fixed. Not worth supporting.
+      // A surface switch mid-recording changes the source under a canvas we have
+      // deliberately fixed.
       surfaceSwitching: 'exclude',
       systemAudio: 'include',
       ...(controller ? { controller } : {})
@@ -456,7 +441,7 @@ export function useScreenRecorder() {
 
   /** Crop the track to the dashboard element where Region Capture exists. */
   async function applyRegionCapture(track: MediaStreamTrack) {
-    if (typeof CropTarget === 'undefined' || typeof CropTarget.fromElement !== 'function') return
+    if (typeof CropTarget === 'undefined' || typeof CropTarget?.fromElement !== 'function') return
     if (typeof track.cropTo !== 'function') return
     const el = document.querySelector<HTMLElement>('[data-nexow-dashboard-canvas]')
     if (!el) return
@@ -464,7 +449,7 @@ export function useScreenRecorder() {
       await track.cropTo(await CropTarget.fromElement(el))
       cropped.value = true
     } catch {
-      // The element went away, or this is a non-self capture. Record uncropped.
+      // Element gone, or this isn't a self-capture. Record uncropped.
       cropped.value = false
     }
   }
@@ -501,18 +486,58 @@ export function useScreenRecorder() {
   }
 
   /**
-   * Start recording. Resolves once the recorder is running; the finished file
-   * arrives on `result` when it stops.
+   * Mix every audio source into one track.
+   *
+   * The mixer is not optional even with a single source: Chrome's MediaRecorder
+   * records only the FIRST audio track of a stream, so mic + tab audio has to be
+   * summed before it reaches the encoder. The destination track is created even
+   * when silent, because tracks cannot be added to a stream after `start()` — but
+   * a source CAN be connected to a live graph, which is what lets the microphone
+   * be switched on two minutes into a take.
    */
+  function buildAudioTrack(tabAudio: MediaStreamTrack | null, mic: MediaStreamTrack | null): MediaStreamTrack | null {
+    const Ctor = window.AudioContext
+      ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctor) return mic ?? tabAudio
+
+    audioCtx = new Ctor()
+    // Autoplay policy suspends a context created outside a gesture; start() runs
+    // inside the click, so this resolves immediately.
+    void audioCtx.resume().catch(() => {})
+    mixDestination = audioCtx.createMediaStreamDestination()
+
+    if (tabAudio) {
+      tabGain = audioCtx.createGain()
+      tabGain.gain.value = tabAudioEnabled.value ? 1 : 0
+      audioCtx.createMediaStreamSource(new MediaStream([tabAudio])).connect(tabGain)
+      tabGain.connect(mixDestination)
+    }
+    if (mic) connectMic(mic)
+
+    return mixDestination.stream.getAudioTracks()[0] ?? null
+  }
+
+  function connectMic(track: MediaStreamTrack) {
+    if (!audioCtx || !mixDestination) return
+    micGain = audioCtx.createGain()
+    micGain.gain.value = micEnabled.value ? 1 : 0
+    audioCtx.createMediaStreamSource(new MediaStream([track])).connect(micGain)
+    micGain.connect(mixDestination)
+    micAvailable.value = true
+  }
+
+  /** Start recording. The finished file arrives on `result` when it stops. */
   async function start(): Promise<void> {
+    // Guards a double-click on the toolbar button: a second concurrent
+    // getDisplayMedia throws, but the first would already have opened devices.
     if (state.value !== 'idle') return
     if (!import.meta.client || !supported.value) {
       notify({ level: 'error', title: t('capture.errors.unsupported'), source: 'capture' })
       return
     }
 
-    const mime = pickRecorderMime()
-    if (!mime) {
+    const requestedMime = pickRecorderMime()
+    if (!requestedMime) {
       notify({ level: 'error', title: t('capture.errors.noCodec'), source: 'capture' })
       return
     }
@@ -524,86 +549,98 @@ export function useScreenRecorder() {
     elapsedMs.value = 0
     accumulatedMs = 0
     warned = null
-    recordedMime = mime
+    wasHidden.value = false
 
     try {
-      const wantTabAudio = tabAudioRequested.value
-      const stream = await requestDisplay(wantTabAudio)
-      if (!stream) throw new Error('cancelled')
+      // 1. The screen, FIRST — before any other await. See the header.
+      const stream = await requestDisplay(tabAudioRequested.value)
       displayStream = stream
 
       const displayTrack = stream.getVideoTracks()[0]
-      if (!displayTrack) throw new Error('failed')
+      if (!displayTrack) throw new Error('no-video-track')
 
       await applyRegionCapture(displayTrack)
-
       profile = profileForSurface(displayTrack.getSettings().displaySurface)
-      try {
-        await displayTrack.applyConstraints({
-          width: { max: profile.width },
-          height: { max: profile.height },
-          frameRate: { max: profile.frameRate }
-        })
-      } catch {
-        // Some engines reject constraints on a display track. The fixed-size
-        // canvas below still bounds what we encode.
-      }
 
       // Stopping from the browser's own "Stop sharing" bar is the most common way
-      // a screen recording ends. Missing this loses the whole take.
+      // a screen recording ends. The MediaRecorder does NOT stop by itself here:
+      // the mixed audio track keeps the recorded stream `active`, so without this
+      // listener the take runs on as a frozen frame.
       displayTrack.addEventListener('ended', () => {
         if (state.value === 'recording' || state.value === 'paused') void stop()
       })
 
+      // 2. Then the microphone, 3. then the camera. Activation is already spent.
       micStream = micRequested.value ? await openMic() : null
       cameraStream = cameraRequested.value ? await openCamera() : null
       cameraLive.value = !!cameraStream
 
+      // A device unplugged mid-take shouldn't wedge the compositor.
+      cameraStream?.getVideoTracks()[0]?.addEventListener('ended', () => { cameraLive.value = false })
+      micStream?.getAudioTracks()[0]?.addEventListener('ended', () => { micAvailable.value = false })
+
+      // Tab audio is a checkbox in the picker the user may not have ticked, and
+      // Firefox/Safari drop the request silently. Report what we actually got.
       const tabAudioTrack = stream.getAudioTracks()[0] ?? null
+      tabAudioAvailable.value = !!tabAudioTrack
       const micTrack = micStream?.getAudioTracks()[0] ?? null
+      micAvailable.value = !!micTrack
       const audioTrack = buildAudioTrack(tabAudioTrack, micTrack)
 
-      let videoTrack = displayTrack
-      if (cameraStream) {
-        // Only composite when there is something to composite. Without a camera
-        // the display track is recorded as-is: no canvas, no draw loop, no
-        // re-encode, and no chance of the loop stalling.
-        const settings = displayTrack.getSettings()
-        const srcW = settings.width ?? profile.width
-        const srcH = settings.height ?? profile.height
-        const fit = containRect(srcW, srcH, profile.width, profile.height)
-        canvas = document.createElement('canvas')
-        canvas.width = Math.max(2, Math.round(fit.width))
-        canvas.height = Math.max(2, Math.round(fit.height))
-        ctx = canvas.getContext('2d')
-        if (!ctx) throw new Error('failed')
+      // Size the canvas from the element's real dimensions, once. `getSettings()`
+      // can lag the first decoded frame, and a 0-wide canvas records nothing.
+      displayVideo = attachStream(new MediaStream([displayTrack]))
+      await waitForFrame(displayVideo)
+      if (cameraStream) cameraVideo = attachStream(cameraStream)
 
-        displayVideo = attachStream(new MediaStream([displayTrack]))
-        cameraVideo = attachStream(cameraStream)
-        startDrawLoop()
-        const composited = canvas.captureStream(profile.frameRate).getVideoTracks()[0]
-        if (!composited) throw new Error('failed')
-        videoTrack = composited
+      const size = encodeSize(displayVideo.videoWidth, displayVideo.videoHeight, profile)
+      canvas = document.createElement('canvas')
+      canvas.width = size.width
+      canvas.height = size.height
+      // Opaque + desynchronized: a real win when every frame overwrites the whole
+      // surface with video.
+      ctx = canvas.getContext('2d', { alpha: false, desynchronized: true })
+      if (!ctx) throw new Error('canvas-unavailable')
+
+      // `captureStream(0)` emits only what we hand it, so the encoder sees exactly
+      // one frame per composited frame — no duplicates from a 60Hz display, no
+      // gaps from a throttled clock. Engines without requestFrame fall back to
+      // letting the canvas sample itself.
+      const captureStream = canvas.captureStream(0)
+      captureTrack = captureStream.getVideoTracks()[0] ?? null
+      if (!captureTrack || typeof (captureTrack as { requestFrame?: unknown }).requestFrame !== 'function') {
+        captureTrack?.stop()
+        captureTrack = canvas.captureStream(profile.frameRate).getVideoTracks()[0] ?? null
       }
+      if (!captureTrack) throw new Error('capture-stream-unavailable')
 
-      const recordedStream = new MediaStream(audioTrack ? [videoTrack, audioTrack] : [videoTrack])
+      // One frame before the recorder starts: a pushed-frame track with nothing in
+      // it yet produces a file whose first moments are empty.
+      drawFrame()
+
+      const recordedStream = new MediaStream(audioTrack ? [captureTrack, audioTrack] : [captureTrack])
       recorder = new MediaRecorder(recordedStream, {
-        mimeType: mime,
+        mimeType: requestedMime,
         videoBitsPerSecond: profile.videoBitsPerSecond,
         audioBitsPerSecond: AUDIO_BITS_PER_SECOND
       })
+      // Authoritative: what the recorder chose, not what we asked for. The stored
+      // object's extension is derived from the file name downstream.
+      recordedMime = recorder.mimeType || requestedMime
 
       recorder.ondataavailable = (e) => {
-        if (!e.data || !e.data.size) return
+        if (!e.data?.size) return
         chunks.push(e.data)
         bytes.value += e.data.size
         if (bytes.value >= MAX_RECORDING_BYTES && state.value === 'recording') void stop()
       }
       recorder.onerror = () => {
-        // Keep whatever was captured rather than throwing the take away.
+        // Keep what was captured rather than throwing the take away.
         if (state.value === 'recording' || state.value === 'paused') void stop()
       }
       recorder.onstop = () => {
+        // Built here, not after stop() returns: a final `dataavailable` fires
+        // between the two.
         const blob = new Blob(chunks, { type: recordedMime })
         chunks = []
         onStopped?.(blob)
@@ -615,27 +652,32 @@ export function useScreenRecorder() {
         e.returnValue = ''
       }
       window.addEventListener('beforeunload', unloadGuard)
+      window.addEventListener('pagehide', unloadGuard as unknown as EventListener)
 
-      const wakeLock = useWakeLock()
-      if (!wakeLock.keepAwake.value) {
-        heldWakeLock = true
-        void wakeLock.acquire()
+      visibilityGuard = () => {
+        if (document.visibilityState === 'hidden') wasHidden.value = true
       }
+      document.addEventListener('visibilitychange', visibilityGuard)
 
-      // A 1s timeslice keeps `bytes` live for the HUD and the size cap, and means
-      // a crash costs at most a second rather than the whole recording.
+      useWakeLock().requestHold(WAKE_LOCK_TAG)
+      heldWakeLock = true
+
+      // A 1s timeslice keeps `bytes` live for the HUD and the size guard, and caps
+      // what a crash can cost at one second rather than the whole take.
       recorder.start(1000)
       startedAt = Date.now()
       state.value = 'recording'
+      ticker = startFrameTicker(profile.frameRate, renderTick)
       tickTimer = setInterval(tick, 250)
       playHaptic('pick')
     } catch (e) {
       teardown()
       state.value = 'idle'
-      const name = e instanceof DOMException ? e.name : ''
-      const cancelled = name === 'NotAllowedError' || name === 'AbortError'
-        || (e instanceof Error && e.message === 'cancelled')
-      if (!cancelled) {
+      const kind = classifyDisplayCaptureError(e)
+      if (!isSilentCaptureError(kind)) {
+        // invalidOptions / lostGesture are our bugs, not the user's — make them
+        // findable rather than hiding behind a generic failure toast.
+        if (kind === 'invalidOptions' || kind === 'lostGesture') console.error('[nexow] screen capture', kind, e)
         notify({ level: 'error', title: t('capture.errors.failed'), source: 'capture' })
       }
     }
@@ -646,13 +688,15 @@ export function useScreenRecorder() {
     if (stopping) return
     if (state.value !== 'recording' && state.value !== 'paused') return
     stopping = true
-    state.value = 'finalizing'
 
-    if (state.value === 'finalizing' && tickTimer) {
+    const durationMs = accumulatedMs + (startedAt ? Date.now() - startedAt : 0)
+    state.value = 'finalizing'
+    ticker?.stop()
+    ticker = null
+    if (tickTimer) {
       clearInterval(tickTimer)
       tickTimer = null
     }
-    const durationMs = accumulatedMs + (startedAt ? Date.now() - startedAt : 0)
 
     const blob = await new Promise<Blob>((resolve) => {
       onStopped = resolve
@@ -698,6 +742,8 @@ export function useScreenRecorder() {
     }
     accumulatedMs += Date.now() - startedAt
     startedAt = 0
+    // renderTick bails on any state but 'recording', so the ticker keeps running
+    // harmlessly and resume needs no re-arming.
     state.value = 'paused'
   }
 
@@ -712,10 +758,21 @@ export function useScreenRecorder() {
     state.value = 'recording'
   }
 
-  /** Live mic mute. Gain, not track removal — see buildAudioTrack. */
-  function toggleMic() {
+  /** Live mic mute. Gain, not track removal: dropping a track mid-recording
+   *  leaves a hole most players resolve by desyncing everything after it. */
+  async function toggleMic() {
     micEnabled.value = !micEnabled.value
-    if (micGain) micGain.gain.value = micEnabled.value ? 1 : 0
+    if (micGain) {
+      micGain.gain.value = micEnabled.value ? 1 : 0
+      return
+    }
+    // Enabling a microphone that was never opened: the mixer graph is already
+    // live, so a new source can simply be connected to it.
+    if (micEnabled.value && recording.value && audioCtx && !micStream) {
+      micStream = await openMic()
+      const track = micStream?.getAudioTracks()[0]
+      if (track) connectMic(track)
+    }
   }
 
   function toggleTabAudio() {
@@ -723,10 +780,10 @@ export function useScreenRecorder() {
     if (tabGain) tabGain.gain.value = tabAudioEnabled.value ? 1 : 0
   }
 
-  /** Turn the bubble on/off mid-recording. Only meaningful while compositing. */
+  /** Show/hide the bubble mid-recording. */
   function toggleCamera() {
-    if (!canvas) return
-    cameraLive.value = !cameraLive.value && !!cameraStream
+    if (!cameraStream) return
+    cameraLive.value = !cameraLive.value
   }
 
   function cycleCorner() {
@@ -739,6 +796,7 @@ export function useScreenRecorder() {
     state.value = 'idle'
     elapsedMs.value = 0
     bytes.value = 0
+    wasHidden.value = false
   }
 
   async function save(): Promise<SaveOutcome> {
@@ -749,7 +807,8 @@ export function useScreenRecorder() {
       suggestedName: current.file.name,
       mimeType: current.file.type,
       extensions: [`.${extensionForMime(current.file.type)}`],
-      pickerId: 'nexow-recordings'
+      // Shared with screenshots so both remember the same folder.
+      pickerId: 'nexow-captures'
     })
   }
 
@@ -763,15 +822,17 @@ export function useScreenRecorder() {
     result,
     cameraLive,
     micEnabled,
+    micAvailable,
     tabAudioEnabled,
+    tabAudioAvailable,
     bubbleCorner,
     bubbleSize,
     cropped,
+    wasHidden,
     cameraRequested,
     micRequested,
     tabAudioRequested,
     maxMs: MAX_RECORDING_MS,
-    maxBytes: MAX_RECORDING_BYTES,
     start,
     stop,
     pause,

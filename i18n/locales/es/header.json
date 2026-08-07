@@ -179,5 +179,62 @@
       "unsupported": "La captura de pantalla no es compatible con este dispositivo o navegador.",
       "failed": "No se pudo capturar la pantalla."
     }
+  },
+  "capture": {
+    "toolbar": {
+      "tooltip": "Capturar panel",
+      "stop": "Detener grabación — {time}"
+    },
+    "options": {
+      "screenshot": "Captura",
+      "screenshotHint": "Una imagen del panel, recortable antes de guardarla.",
+      "record": "Grabar vídeo",
+      "recordHint": "Graba el panel hasta que lo detengas, máximo 10 minutos.",
+      "recordUnsupported": "La grabación de pantalla requiere un navegador de escritorio.",
+      "includeLabel": "Incluir en la grabación",
+      "camera": "Burbuja de cámara",
+      "noCamera": "No hay cámara en este dispositivo",
+      "mic": "Micrófono",
+      "noMic": "No hay micrófono en este dispositivo",
+      "tabAudio": "Audio de la pestaña"
+    },
+    "hud": {
+      "label": "Controles de grabación",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "stop": "Detener grabación",
+      "muteMic": "Silenciar micrófono",
+      "unmuteMic": "Activar micrófono",
+      "muteTab": "Silenciar audio de la pestaña",
+      "unmuteTab": "Activar audio de la pestaña",
+      "showCamera": "Mostrar burbuja de cámara",
+      "hideCamera": "Ocultar burbuja de cámara",
+      "moveCamera": "Mover burbuja de cámara"
+    },
+    "review": {
+      "title": "Grabación lista",
+      "save": "Guardar",
+      "publish": "Publicar",
+      "share": "Compartir",
+      "shareTitle": "Grabación de Nexow",
+      "discard": "Descartar",
+      "saved": "Grabación guardada.",
+      "downloaded": "Grabación descargada.",
+      "tooLargeToPublish": "Demasiado grande para publicar — máximo {max}. Aún puedes guardarla o compartirla.",
+      "wasHidden": "Esta pestaña estuvo en segundo plano durante la grabación, así que parte del vídeo puede estar congelada."
+    },
+    "errors": {
+      "unsupported": "La grabación de pantalla no es compatible con este dispositivo o navegador.",
+      "noCodec": "Este navegador no puede grabar vídeo.",
+      "failed": "No se pudo iniciar la grabación.",
+      "empty": "La grabación salió vacía.",
+      "saveFailed": "No se pudo guardar la grabación.",
+      "cameraDenied": "Se denegó el acceso a la cámara — grabando solo la pantalla.",
+      "cameraUnavailable": "La cámara no está disponible — grabando solo la pantalla.",
+      "micUnavailable": "El micrófono no está disponible — grabando sin él.",
+      "limitReached": "Límite de grabación alcanzado — deteniendo y conservando lo capturado.",
+      "limitNearDuration": "Acercándose al límite de 10 minutos.",
+      "limitNearSize": "Acercándose al tamaño máximo de grabación."
+    }
   }
 }

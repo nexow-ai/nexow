@@ -1,0 +1,512 @@
+// @vitest-environment nuxt
+//
+// A screen recorder has two ways to fail that the user experiences as betrayal
+// rather than as a bug, and both are tested here in preference to anything else.
+//
+// 1. LOSING THE TAKE. A recording that ends without producing a file wastes
+//    however long the person just spent talking. The most common way a screen
+//    recording ends is not our stop button — it is the browser's own "Stop
+//    sharing" bar, which fires `ended` on the display track and nothing else. The
+//    MediaRecorder does NOT stop by itself there, because the mixed audio track
+//    keeps the recorded stream active, so a missing listener means the take runs
+//    on as a frozen frame and the user never sees a file.
+//
+// 2. LEAVING A DEVICE LIVE. A MediaStream left running keeps the camera light on,
+//    which users read — correctly — as an app watching them. So every exit path
+//    asserts that EVERY track opened has been stopped: the happy path, a cancelled
+//    picker, a failure part-way through start, and an account switch.
+//
+// The compositor itself is deliberately not tested here. happy-dom has no canvas
+// 2D context, no real MediaRecorder and no captureStream, so a test of the draw
+// loop would only be testing the fakes. The geometry it depends on is pure and
+// covered in test/capture/pipLayout.test.ts instead — the same split
+// useScreenCapture already uses for scaleCaptureDimensions.
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { defineComponent } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import type { VueWrapper } from '@vue/test-utils'
+import {
+  useScreenRecorder,
+  abortScreenRecording,
+  __resetScreenRecorderForTests
+} from '~/composables/ui-chrome/useScreenRecorder'
+import { useNativeCapabilities } from '~/composables/native/useNativeCapabilities'
+
+type Api = ReturnType<typeof useScreenRecorder>
+
+/** Track what we bolt onto the happy-dom globals so each test can undo it. */
+const added: { target: Record<string, unknown>, key: string }[] = []
+
+function stub(target: object, key: string, value: unknown) {
+  added.push({ target: target as Record<string, unknown>, key })
+  Object.defineProperty(target, key, { value, configurable: true, writable: true })
+}
+
+// --- fake tracks and streams ----------------------------------------------
+
+interface FakeTrack {
+  kind: string
+  stop: ReturnType<typeof vi.fn>
+  addEventListener: (type: string, fn: () => void) => void
+  getSettings: () => MediaTrackSettings
+  applyConstraints: ReturnType<typeof vi.fn>
+  requestFrame?: ReturnType<typeof vi.fn>
+  /** Fire the listeners registered for `type` — how we simulate "Stop sharing". */
+  emit: (type: string) => void
+}
+
+function makeTrack(kind: string, settings: MediaTrackSettings = {}): FakeTrack {
+  const listeners: Record<string, (() => void)[]> = {}
+  return {
+    kind,
+    stop: vi.fn(),
+    addEventListener: (type, fn) => {
+      (listeners[type] ??= []).push(fn)
+    },
+    getSettings: () => settings,
+    applyConstraints: vi.fn(async () => {}),
+    emit: (type) => listeners[type]?.forEach(fn => fn())
+  }
+}
+
+function makeStream(tracks: FakeTrack[]) {
+  return {
+    getTracks: () => tracks,
+    getVideoTracks: () => tracks.filter(t => t.kind === 'video'),
+    getAudioTracks: () => tracks.filter(t => t.kind === 'audio')
+  } as unknown as MediaStream
+}
+
+// --- the devices this test hands out --------------------------------------
+
+let displayVideoTrack: FakeTrack
+let displayAudioTrack: FakeTrack
+let cameraTrack: FakeTrack
+let micTrack: FakeTrack
+let captureTrack: FakeTrack
+
+const getDisplayMedia = vi.fn(async () => makeStream([displayVideoTrack, displayAudioTrack]))
+const getUserMedia = vi.fn(async (c: MediaStreamConstraints) =>
+  c.video ? makeStream([cameraTrack]) : makeStream([micTrack]))
+
+// --- the fake encoder ------------------------------------------------------
+
+class FakeMediaRecorder {
+  static instances: FakeMediaRecorder[] = []
+  static isTypeSupported = vi.fn((mime: string) => mime === 'video/webm;codecs=vp9,opus')
+  state: 'inactive' | 'recording' | 'paused' = 'inactive'
+  /** Deliberately NOT the requested string: the recorder must trust this one. */
+  mimeType = 'video/webm;codecs=vp9,opus'
+  ondataavailable: ((e: { data: Blob }) => void) | null = null
+  onstop: (() => void) | null = null
+  onerror: (() => void) | null = null
+  constructor(public stream: MediaStream, public options?: MediaRecorderOptions) {
+    FakeMediaRecorder.instances.push(this)
+  }
+  start() { this.state = 'recording' }
+  pause() { this.state = 'paused' }
+  resume() { this.state = 'recording' }
+  stop() {
+    this.state = 'inactive'
+    this.onstop?.()
+  }
+  /** Deliver a chunk the way a real recorder does on its timeslice. */
+  push(size: number) {
+    this.ondataavailable?.({ data: new Blob([new Uint8Array(size)]) })
+  }
+}
+
+function recorderInstance(): FakeMediaRecorder {
+  const found = FakeMediaRecorder.instances.at(-1)
+  if (!found) throw new Error('no MediaRecorder was constructed')
+  return found
+}
+
+// --- fake WebAudio ---------------------------------------------------------
+
+const audioClose = vi.fn(async () => {})
+
+class FakeAudioContext {
+  createGain() { return { gain: { value: 1 }, connect: vi.fn() } }
+  createMediaStreamSource() { return { connect: vi.fn() } }
+  createMediaStreamDestination() { return { stream: makeStream([makeTrack('audio')]) } }
+  resume() { return Promise.resolve() }
+  close() { return audioClose() }
+}
+
+// --- harness ---------------------------------------------------------------
+
+let wrapper: VueWrapper | null = null
+const realCreateElement = document.createElement.bind(document)
+
+function installHardware() {
+  stub(navigator, 'mediaDevices', { getDisplayMedia, getUserMedia, enumerateDevices: async () => [] })
+  stub(window, 'MediaRecorder', FakeMediaRecorder)
+  stub(window, 'AudioContext', FakeAudioContext)
+  stub(window, 'MediaStream', class {
+    constructor(public tracks: FakeTrack[] = []) {}
+    getTracks() { return this.tracks }
+    getVideoTracks() { return this.tracks.filter(t => t.kind === 'video') }
+    getAudioTracks() { return this.tracks.filter(t => t.kind === 'audio') }
+  })
+  // Region Capture and CaptureController are progressive enhancements; absent
+  // here so the plain path is what gets exercised.
+  stub(window, 'CropTarget', undefined)
+  stub(window, 'CaptureController', undefined)
+  stub(window, 'Worker', class {
+    onmessage: (() => void) | null = null
+    postMessage() {}
+    terminate = vi.fn()
+  })
+  stub(URL, 'createObjectURL', vi.fn(() => 'blob:nexow/recording'))
+  stub(URL, 'revokeObjectURL', vi.fn())
+}
+
+/** Real elements with the members happy-dom lacks patched on, so appendChild works. */
+function installElements() {
+  vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+    if (tag === 'video') {
+      const el = realCreateElement('video') as HTMLVideoElement
+      Object.defineProperty(el, 'videoWidth', { value: 1280, configurable: true })
+      Object.defineProperty(el, 'videoHeight', { value: 720, configurable: true })
+      Object.defineProperty(el, 'srcObject', { value: null, writable: true, configurable: true })
+      el.play = vi.fn(() => Promise.resolve())
+      return el
+    }
+    if (tag === 'canvas') {
+      const el = realCreateElement('canvas') as HTMLCanvasElement
+      el.getContext = vi.fn(() => ({
+        fillRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+        beginPath: vi.fn(), arc: vi.fn(), closePath: vi.fn(), clip: vi.fn(), stroke: vi.fn(),
+        fillStyle: '', strokeStyle: '', lineWidth: 0
+      })) as unknown as typeof el.getContext
+      ;(el as unknown as { captureStream: unknown }).captureStream = vi.fn(() => makeStream([captureTrack]))
+      return el
+    }
+    return realCreateElement(tag)
+  }) as unknown as typeof document.createElement)
+}
+
+async function mountRecorder(): Promise<Api> {
+  let api!: Api
+  wrapper = await mountSuspended(defineComponent({
+    setup() {
+      // Re-probe so the shared capability cache reflects this test's stubs.
+      useNativeCapabilities().refresh()
+      api = useScreenRecorder()
+      return () => null
+    }
+  }))
+  return api
+}
+
+/** Start a recording with the given pre-flight choices. */
+async function startWith(api: Api, opts: { camera?: boolean, mic?: boolean } = {}) {
+  api.cameraRequested.value = opts.camera ?? false
+  api.micRequested.value = opts.mic ?? false
+  api.tabAudioRequested.value = true
+  await api.start()
+}
+
+/** Every device track this test handed out. The capture track is ours, not a device. */
+function deviceTracks(): FakeTrack[] {
+  return [displayVideoTrack, displayAudioTrack, cameraTrack, micTrack]
+}
+
+beforeEach(() => {
+  displayVideoTrack = makeTrack('video', { displaySurface: 'browser', width: 1280, height: 720 })
+  displayAudioTrack = makeTrack('audio')
+  cameraTrack = makeTrack('video')
+  micTrack = makeTrack('audio')
+  captureTrack = makeTrack('video')
+  captureTrack.requestFrame = vi.fn()
+
+  FakeMediaRecorder.instances = []
+  // mockReset, not mockClear: a case that forces "nothing supported" would
+  // otherwise leave that implementation in place for every test after it.
+  FakeMediaRecorder.isTypeSupported.mockReset()
+  FakeMediaRecorder.isTypeSupported.mockImplementation(mime => mime === 'video/webm;codecs=vp9,opus')
+  getDisplayMedia.mockClear()
+  getDisplayMedia.mockImplementation(async () => makeStream([displayVideoTrack, displayAudioTrack]))
+  getUserMedia.mockClear()
+  getUserMedia.mockImplementation(async (c: MediaStreamConstraints) =>
+    c.video ? makeStream([cameraTrack]) : makeStream([micTrack]))
+  audioClose.mockClear()
+
+  installHardware()
+  installElements()
+})
+
+afterEach(() => {
+  __resetScreenRecorderForTests()
+  wrapper?.unmount()
+  wrapper = null
+  vi.restoreAllMocks()
+  while (added.length) {
+    const entry = added.pop()!
+    delete entry.target[entry.key]
+  }
+})
+
+describe('starting', () => {
+  it('asks for the screen before any other device, so the click gesture is still valid', async () => {
+    const api = await mountRecorder()
+    const order: string[] = []
+    getDisplayMedia.mockImplementation(async () => {
+      order.push('display')
+      return makeStream([displayVideoTrack, displayAudioTrack])
+    })
+    getUserMedia.mockImplementation(async (c: MediaStreamConstraints) => {
+      order.push(c.video ? 'camera' : 'mic')
+      return c.video ? makeStream([cameraTrack]) : makeStream([micTrack])
+    })
+
+    await startWith(api, { camera: true, mic: true })
+
+    // getDisplayMedia needs transient user activation; awaiting a permission
+    // prompt first burns it and the call throws InvalidStateError.
+    expect(order[0]).toBe('display')
+    expect(order).toEqual(['display', 'mic', 'camera'])
+  })
+
+  it('takes whole screens out of the picker', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+
+    const options = getDisplayMedia.mock.calls[0]?.[0] as DisplayMediaStreamOptions
+    // This — not preferCurrentTab — is what stops "Entire Screen at native
+    // resolution", the pick that OOM-killed Chrome the last time this app used
+    // getDisplayMedia.
+    expect(options.monitorTypeSurfaces).toBe('exclude')
+    // Chrome defaults selfBrowserSurface to 'exclude', which would hide the very
+    // tab we want to record.
+    expect(options.selfBrowserSurface).toBe('include')
+    expect(options.surfaceSwitching).toBe('exclude')
+  })
+
+  it('records what the encoder chose, not what we asked for', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+    recorderInstance().push(2048)
+    await api.stop()
+
+    // isTypeSupported saying yes doesn't guarantee the recorder used it, and the
+    // Community upload derives the stored object's extension from the file name.
+    expect(api.result.value?.file.type).toBe('video/webm;codecs=vp9,opus')
+    expect(api.result.value?.file.name).toMatch(/\.webm$/)
+    expect(api.result.value?.needsDurationFix).toBe(true)
+  })
+
+  it('ignores a second start while one is already running', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+    await api.start()
+
+    // A double-click would otherwise open a second set of devices and leak the first.
+    expect(getDisplayMedia).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses to start when no container is supported', async () => {
+    FakeMediaRecorder.isTypeSupported.mockReturnValue(false)
+    const api = await mountRecorder()
+    await startWith(api)
+
+    // An unset mimeType would leave us unable to name the file we produced.
+    expect(getDisplayMedia).not.toHaveBeenCalled()
+    expect(api.state.value).toBe('idle')
+  })
+})
+
+describe('degrading instead of aborting', () => {
+  it('keeps recording the screen when the camera is denied', async () => {
+    getUserMedia.mockImplementation(async (c: MediaStreamConstraints) => {
+      if (c.video) throw new DOMException('no', 'NotAllowedError')
+      return makeStream([micTrack])
+    })
+    const api = await mountRecorder()
+    await startWith(api, { camera: true, mic: true })
+
+    // The screen is the point of the feature; losing the bubble is not a reason
+    // to throw the whole recording away.
+    expect(api.state.value).toBe('recording')
+    expect(api.cameraLive.value).toBe(false)
+  })
+
+  it('keeps recording when the microphone is unavailable', async () => {
+    getUserMedia.mockImplementation(async (c: MediaStreamConstraints) => {
+      if (!c.video) throw new DOMException('busy', 'NotReadableError')
+      return makeStream([cameraTrack])
+    })
+    const api = await mountRecorder()
+    await startWith(api, { camera: true, mic: true })
+
+    expect(api.state.value).toBe('recording')
+    expect(api.micAvailable.value).toBe(false)
+  })
+
+  it('reports that the chosen surface gave no tab audio', async () => {
+    getDisplayMedia.mockImplementation(async () => makeStream([displayVideoTrack]))
+    const api = await mountRecorder()
+    await startWith(api)
+
+    // The picker's "share audio" checkbox may be unticked, and Firefox/Safari drop
+    // the request silently — the HUD must reflect what we got, not what we asked.
+    expect(api.tabAudioAvailable.value).toBe(false)
+    expect(api.state.value).toBe('recording')
+  })
+})
+
+describe('finalizing', () => {
+  it('produces a file when the user stops from the browser’s own sharing bar', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+    recorderInstance().push(4096)
+
+    // The MediaRecorder does not stop by itself here: the mixed audio track keeps
+    // the recorded stream active. Without the `ended` listener the take would run
+    // on as a frozen frame and never reach the user.
+    displayVideoTrack.emit('ended')
+    await vi.waitFor(() => expect(api.state.value).toBe('reviewing'))
+
+    expect(api.result.value?.bytes).toBe(4096)
+    expect(api.result.value?.objectUrl).toBe('blob:nexow/recording')
+  })
+
+  it('stops and keeps what was captured when the size cap is hit', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+
+    recorderInstance().push(1024)
+    recorderInstance().push(210 * 1024 * 1024)
+    await vi.waitFor(() => expect(api.state.value).toBe('reviewing'))
+
+    // Everything recorded before the cap survives — the cap is a stop, not a discard.
+    expect(api.result.value?.bytes).toBe(1024 + 210 * 1024 * 1024)
+  })
+
+  it('finalizes once, not twice, when stop races the track ending', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+    recorderInstance().push(512)
+
+    const first = api.stop()
+    displayVideoTrack.emit('ended')
+    await first
+    await vi.waitFor(() => expect(api.state.value).toBe('reviewing'))
+
+    // Count only the recording's URL — the frame ticker mints one of its own for
+    // the worker blob, so a bare call count would prove nothing.
+    const videoUrls = (URL.createObjectURL as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([arg]) => (arg as Blob)?.type?.startsWith('video/'))
+    expect(videoUrls).toHaveLength(1)
+  })
+
+  it('reports an empty recording rather than offering a zero-byte file', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+    await api.stop()
+
+    expect(api.result.value).toBeNull()
+    expect(api.state.value).toBe('idle')
+  })
+
+  it('excludes paused time from the measured duration', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+    api.pause()
+    expect(api.state.value).toBe('paused')
+    const atPause = api.elapsedMs.value
+    api.resume()
+    expect(api.state.value).toBe('recording')
+    expect(atPause).toBeLessThan(1000)
+  })
+})
+
+describe('releasing devices', () => {
+  it('stops every track after a normal recording', async () => {
+    const api = await mountRecorder()
+    await startWith(api, { camera: true, mic: true })
+    recorderInstance().push(256)
+    await api.stop()
+
+    for (const track of deviceTracks()) expect(track.stop).toHaveBeenCalled()
+    // An open AudioContext keeps the audio device alive and the tab's "playing
+    // audio" indicator lit long after the recording ended.
+    expect(audioClose).toHaveBeenCalled()
+  })
+
+  it('leaves nothing running when the user cancels the picker', async () => {
+    getDisplayMedia.mockRejectedValueOnce(new DOMException('no', 'NotAllowedError'))
+    const api = await mountRecorder()
+    await startWith(api, { camera: true, mic: true })
+
+    expect(api.state.value).toBe('idle')
+    // Asking for the screen first is what makes this true: a camera opened before
+    // the picker would still be live here, light and all.
+    expect(getUserMedia).not.toHaveBeenCalled()
+    expect(cameraTrack.stop).not.toHaveBeenCalled()
+  })
+
+  it('stops the devices it already opened when start fails part-way through', async () => {
+    const api = await mountRecorder()
+    // The canvas is built after the screen, mic and camera are already open.
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      if (tag === 'canvas') {
+        const el = realCreateElement('canvas') as HTMLCanvasElement
+        el.getContext = vi.fn(() => null) as unknown as typeof el.getContext
+        return el
+      }
+      if (tag === 'video') {
+        const el = realCreateElement('video') as HTMLVideoElement
+        Object.defineProperty(el, 'videoWidth', { value: 1280, configurable: true })
+        Object.defineProperty(el, 'videoHeight', { value: 720, configurable: true })
+        Object.defineProperty(el, 'srcObject', { value: null, writable: true, configurable: true })
+        el.play = vi.fn(() => Promise.resolve())
+        return el
+      }
+      return realCreateElement(tag)
+    }) as unknown as typeof document.createElement)
+
+    await startWith(api, { camera: true, mic: true })
+
+    expect(api.state.value).toBe('idle')
+    for (const track of deviceTracks()) expect(track.stop).toHaveBeenCalled()
+  })
+
+  it('tears down on an account switch without surfacing a half-finished take', async () => {
+    const api = await mountRecorder()
+    await startWith(api, { camera: true, mic: true })
+    recorderInstance().push(1024)
+
+    abortScreenRecording()
+
+    // A live recording belongs to the account that started it.
+    expect(api.state.value).toBe('idle')
+    expect(api.result.value).toBeNull()
+    for (const track of deviceTracks()) expect(track.stop).toHaveBeenCalled()
+  })
+
+  it('is idempotent — a second teardown is a no-op, not a double stop', async () => {
+    const api = await mountRecorder()
+    await startWith(api, { camera: true, mic: true })
+    recorderInstance().push(128)
+    await api.stop()
+
+    const before = displayVideoTrack.stop.mock.calls.length
+    abortScreenRecording()
+    expect(displayVideoTrack.stop.mock.calls.length).toBe(before)
+    expect(audioClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('revokes the preview URL when the review is dismissed', async () => {
+    const api = await mountRecorder()
+    await startWith(api)
+    recorderInstance().push(64)
+    await api.stop()
+
+    api.dismiss()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:nexow/recording')
+    expect(api.result.value).toBeNull()
+  })
+})
