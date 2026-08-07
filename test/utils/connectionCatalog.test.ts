@@ -397,8 +397,26 @@ describe('connectionCatalog', () => {
       for (const v of soon()) {
         expect(v.available, v.id).toBe(false)
         expect(v.beta, v.id).toBe(false)
-        expect(v.logoUrl, v.id).toBeTruthy()
       }
+    })
+
+    // Every one of them was imported with its OWN icon and wide banner. A path
+    // that does not match a bundled file resolves to null in silence — the card
+    // falls back to a monogram and the detail header loses its cover — so assert
+    // the whole set, not a sample.
+    it('resolves a distinct icon and banner for every one of them', () => {
+      const icons = new Set<string>()
+      const banners = new Set<string>()
+      for (const v of soon()) {
+        expect(v.logoUrl, `${v.id} icon`).toBeTruthy()
+        expect(v.bannerLogoUrl, `${v.id} banner`).toBeTruthy()
+        icons.add(v.logoUrl!)
+        banners.add(v.bannerLogoUrl!)
+      }
+      // No two venues may share an asset — a copy/paste in the JSON would show
+      // one brand's mark on another's card.
+      expect(icons.size).toBe(soon().length)
+      expect(banners.size).toBe(soon().length)
     })
 
     it('gives the new facets their own capability instead of a market feed', () => {
