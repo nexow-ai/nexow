@@ -310,7 +310,13 @@ supplementary detail for the venues it already covers.
 | USGS Earthquake | `usgs_earthquake` | keyless |  | [USGS_EARTHQUAKE.md](../app/assets/connections/docs/usgs_earthquake/USGS_EARTHQUAKE.md) |
 | World Bank Indicators | `world_bank` | keyless |  | [WORLD_BANK.md](../app/assets/connections/docs/world_bank/WORLD_BANK.md) |
 
-91 of 92 venues now have a per-venue markdown doc — only Uniswap (`coming_soon`,
-no adapter yet) is missing one. Keep this table in sync when a doc is added or
-a venue's status changes: update the `docs: string[]` entry in
-`connections_venues.json` and re-run this table.
+Every venue with a shipped adapter has a per-venue markdown doc. The one gap —
+Uniswap — is **deliberate, not an omission**: it is `coming_soon` with no
+adapter in `PROVIDERS`, so it can never be connected, `get_venue_doc` can never
+fire for it, and a doc written now could only describe an integration that
+doesn't exist. Write it with the adapter, not before — the same
+adapter-first rule [provider-capabilities.md](./provider-capabilities.md)
+applies to capability seams.
+
+Keep this table in sync when a doc is added or a venue's status changes: update
+the `docs: string[]` entry in `connections_venues.json` and re-run this table.
