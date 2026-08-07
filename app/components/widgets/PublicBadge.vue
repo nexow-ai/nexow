@@ -30,9 +30,13 @@ const friendTags = useFriendTags()
 
 const usesRoom = ref(false)
 const usesWallet = ref(false)
-/** The first room-using widget's identity — what the info/config RPCs key on. */
+/** The room-using widget the info/config RPCs key on (a group fans over
+ *  several members, so one has to represent them). */
 const lineageId = ref<string | null>(null)
 const flaggedWidgetId = ref<string | null>(null)
+/** Every room-using member — consent is per widget, so leaving must clear all
+ *  of them, not just the representative. */
+const roomWidgets = ref<string[]>([])
 
 interface RoomInfo {
   enabled: boolean
@@ -45,6 +49,10 @@ interface RoomInfo {
 const info = ref<RoomInfo | null>(null)
 const busy = ref(false)
 const configError = ref(false)
+// Generation guard: check(), loadInfo() and configure() all race each other
+// (hover refetch vs. a click, a widget-set change mid-read). Only the newest
+// run may write the refs, or a slow stale response clobbers fresh state.
+let seq = 0
 
 function parseInfo(data: Json | null): RoomInfo | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null
@@ -59,15 +67,19 @@ function parseInfo(data: Json | null): RoomInfo | null {
 }
 
 async function loadInfo() {
-  if (!lineageId.value) {
+  const lineage = lineageId.value
+  if (!lineage) {
     info.value = null
     return
   }
-  const { data, error } = await supabase.rpc('widget_room_info', { p_lineage: lineageId.value })
+  const gen = ++seq
+  const { data, error } = await supabase.rpc('widget_room_info', { p_lineage: lineage })
+  if (gen !== seq) return
   info.value = error ? null : parseInfo(data)
 }
 
 async function check() {
+  const gen = ++seq
   const results = await Promise.all(
     props.widgets.map(async (w) => {
       const [record, version] = await Promise.all([getWidgetRecord(w.id), getActiveVersion(w.id)])
@@ -80,21 +92,37 @@ async function check() {
       }
     })
   )
+  if (gen !== seq) return
   usesRoom.value = results.some((r) => r.room)
   usesWallet.value = results.some((r) => r.wallet)
-  const first = results.find((r) => r.room) ?? results.find((r) => r.wallet) ?? null
+  roomWidgets.value = results.filter((r) => r.room).map((r) => r.id)
+  // In a group, prefer a room-using member that is actually PUBLISHED: an
+  // unpublished draft sitting in an earlier tab would otherwise decide the
+  // whole badge, hiding a live room's audience and the owner's controls.
+  const first =
+    results.find((r) => r.room && r.lineage)
+    ?? results.find((r) => r.room)
+    ?? results.find((r) => r.wallet)
+    ?? null
   flaggedWidgetId.value = first?.id ?? null
   lineageId.value = first?.lineage ?? null
   configError.value = false
   await loadInfo()
 }
 
-watch(() => props.widgets.map((w) => w.id).join('|'), check, { immediate: true })
+// Re-detect when the ids change AND when any of these widgets re-renders — a
+// regeneration that adds ctx.room/ctx.wallet swaps the code under the same id,
+// and a badge frozen at mount would never disclose it (nor let a freshly
+// published author reach the owner controls without a remount).
+watch(
+  () => props.widgets.map((w) => `${w.id}:${rerender.rev(w.id)}`).join('|'),
+  check,
+  { immediate: true }
+)
 
 const flagged = computed(() => usesRoom.value || usesWallet.value)
-const joined = computed(() =>
-  flaggedWidgetId.value ? roomGrants.grants(flaggedWidgetId.value).value.room : false
-)
+const grantMap = roomGrants.grants
+const joined = computed(() => roomWidgets.value.some((id) => grantMap(id).value.room))
 
 const audienceText = computed(() => {
   switch (info.value?.audience) {
@@ -130,16 +158,24 @@ async function configure(enabled: boolean, audience?: string, tag?: string) {
   if (!lineageId.value || busy.value) return
   busy.value = true
   configError.value = false
+  // Resolve the audience FIRST and key the tag off that. Keying off the
+  // `audience` argument instead would send friend_tag with a null tag whenever
+  // the enable/disable toggle (which passes no audience) acted on a
+  // tag-scoped room — which the RPC rejects, leaving the owner unable to turn
+  // their own room off.
+  const nextAudience = audience ?? info.value?.audience ?? 'everyone'
+  const nextTag = tag ?? (nextAudience === 'friend_tag' ? info.value?.audienceTag ?? null : null)
+  const gen = ++seq
   try {
     const { data, error } = await supabase.rpc('widget_room_configure', {
       p_lineage: lineageId.value,
       p_enabled: enabled,
-      p_audience: audience ?? info.value?.audience ?? 'everyone',
-      p_tag: tag ?? (audience === 'friend_tag' ? info.value?.audienceTag ?? null : null)
+      p_audience: nextAudience,
+      p_tag: nextTag
     })
     if (error) {
       configError.value = true
-    } else {
+    } else if (gen === seq) {
       info.value = parseInfo(data) ?? info.value
     }
   } finally {
@@ -148,12 +184,13 @@ async function configure(enabled: boolean, audience?: string, tag?: string) {
 }
 
 /** Withdraw this device's join consent and rebuild the frame so presence drops
- *  immediately (a fresh document re-asks before any active room op). */
+ *  immediately (a fresh document re-asks before any active room op). Applies to
+ *  every room-using member, since a group badge speaks for all of them. */
 function leave() {
-  const id = flaggedWidgetId.value
-  if (!id) return
-  roomGrants.revoke(id)
-  rerender.rerender(id)
+  for (const id of roomWidgets.value) {
+    roomGrants.revoke(id)
+    rerender.rerender(id)
+  }
 }
 
 function onOpen(open: boolean) {
@@ -166,17 +203,18 @@ const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideO
 </script>
 
 <template>
+  <!-- Click, not hover: this popover is the only home of the audience controls
+       and the "leave session" action, and a hover card is unreachable by touch
+       (Reka drops touch pointer events) and by keyboard. The trigger is a real
+       button for the same reason. -->
   <UPopover
     v-if="flagged"
-    mode="hover"
-    enable-touch
-    :open-delay="200"
-    :close-delay="100"
     :content="popoverContent"
     :ui="{ content: 'w-72 p-2' }"
     @update:open="onOpen"
   >
-    <span
+    <button
+      type="button"
       class="relative flex size-4 shrink-0 items-center justify-center rounded-sm bg-elevated text-primary"
       :aria-label="t('widget.publicBadge.title')"
       @pointerdown.stop
@@ -187,7 +225,7 @@ const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideO
         class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-warning"
         aria-hidden="true"
       />
-    </span>
+    </button>
 
     <template #content>
       <div class="flex flex-col gap-2 p-1">
