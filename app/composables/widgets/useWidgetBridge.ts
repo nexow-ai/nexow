@@ -331,13 +331,24 @@ export function useWidgetBridge(opts: {
     if (!solana.hasPhantom()) {
       return { status: 'unavailable', error: 'No signing wallet in this browser. Use a browser with the Phantom extension, or open this page in Phantom.' }
     }
-    const proceed = await orderConfirm.requestOrderConfirm({
-      kind: 'walletTransfer',
-      widgetTitle: widgetTitle(),
-      to,
-      amountUsdc,
-      reason
-    })
+    // One pending approval per widget: a loop of proposeTransfer calls must not
+    // be able to stack non-dismissible modals over the whole app.
+    if (walletTransferInflight) {
+      return { status: 'failed', error: 'A transfer approval is already pending' }
+    }
+    let proceed = false
+    walletTransferInflight = true
+    try {
+      proceed = await orderConfirm.requestOrderConfirm({
+        kind: 'walletTransfer',
+        widgetTitle: widgetTitle(),
+        to,
+        amountUsdc,
+        reason
+      })
+    } finally {
+      walletTransferInflight = false
+    }
     if (!proceed) return { status: 'declined' }
     try {
       const chain = await solWallet.loadChain()
