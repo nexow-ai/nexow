@@ -43,6 +43,7 @@ import { useSolanaWallet } from '~/composables/marketplace/useSolanaWallet'
 import type { WidgetRoomInfo, WidgetRoomMember, WidgetUser, WalletTransferResult } from '~/widgets/sandbox'
 import type { Json } from '~/types/database.types'
 import { resolveCameraEmbed, resolveMediaEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
+import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 // Account / trading / query / vector: when no provider is named, pick the first
@@ -97,6 +98,14 @@ export function useWidgetBridge(opts: {
   lineageId?: () => string | null
   /** Display title for the consent/approval modals ctx.room/ctx.wallet raise. */
   title?: () => string
+  /** Feed-preview mode: embed requests resolve without the web-embed plan gate
+   *  or the embeddability preflight — the host renders a static card, nothing
+   *  external ever loads, so neither check has anything to protect. */
+  inertEmbeds?: () => boolean
+  /** The published demo snapshot (market candles only — see ~/widgets/demoData)
+   *  replayed when a history request fails, so preview surfaces render alive for
+   *  readers without the author's connectors. */
+  demoData?: () => WidgetDemoData | null
 }): {
   onMessage(e: MessageEvent): void
   clearSubs(): void
@@ -480,6 +489,10 @@ export function useWidgetBridge(opts: {
     if (dataPaused) return
     dataPaused = true
     roomPaused = true
+    // Tell the sandbox to park requestAnimationFrame too: an off-screen game
+    // loop drawing into an invisible canvas still runs on the HOST's main
+    // thread. 'data:resume' below un-parks it.
+    post({ type: 'data:pause' })
     leaveRoomChannel()
     for (const entry of hostSubs.values()) {
       try {
@@ -642,7 +655,14 @@ export function useWidgetBridge(opts: {
         .then(async () => {
           const media =
             m.method === 'camera' ? resolveCameraEmbed(resolveCameraParams(m.params))
-            : m.method === 'web' ? await resolveCheckedWebEmbed(resolveEmbedParams(m.params))
+            : m.method === 'web' ? (
+                opts.inertEmbeds?.()
+                  ? (() => {
+                      const params = resolveEmbedParams(m.params)
+                      return resolveWebEmbed(params.url, params)
+                    })()
+                  : await resolveCheckedWebEmbed(resolveEmbedParams(m.params))
+              )
             : (() => {
                 const params = resolveEmbedParams(m.params)
                 return resolveMediaEmbed(params.url, params)
@@ -712,6 +732,10 @@ export function useWidgetBridge(opts: {
       // this document is booting (a regeneration may use different venues); the
       // static scan still covers venues the fresh boot hasn't requested yet.
       clearSubs()
+      // A widget that boots while its screen is off (dashboard mounts every
+      // screen's widgets) missed the 'data:pause' sent before its document
+      // existed — replay it so the fresh sandbox parks animation immediately.
+      if (dataPaused) post({ type: 'data:pause' })
       // The fresh document's handler registries start empty, so its first
       // room handler will re-send room:subscribe — mirror that by leaving.
       roomWanted = false
@@ -1023,8 +1047,25 @@ export function useWidgetBridge(opts: {
             // (venue,symbol,interval) don't each hit the venue (SCALABILITY #33).
             return hubHistory(provider, params, conn)
           })
-          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .then((result) => {
+            // Remember this response as publishable demo data. ONLY here: history()
+            // is public market OHLCV for a symbol — the one data shape a publish may
+            // carry (see the privacy boundary in ~/widgets/demoData). Account,
+            // positions, query, search, feed etc. must never gain this line.
+            recordDemoHistory(opts.code(), params, result)
+            post({ type: 'data:response', reqId: m.reqId, result })
+          })
+          .catch((err) => {
+            // Preview surfaces hand us the published demo snapshot: replay it in
+            // place of "Connect <venue>" so a reader without the author's
+            // connectors still sees the widget alive (static, but real candles).
+            const demo = demoHistoryFor(opts.demoData?.(), params ?? {})
+            if (demo) {
+              post({ type: 'data:response', reqId: m.reqId, result: demo })
+              return
+            }
+            post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) })
+          })
       } else if (m.method === 'account' || m.method === 'positions') {
         const params = m.params as AccountSelector | undefined
         connectionsReady()

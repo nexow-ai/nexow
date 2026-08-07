@@ -34,8 +34,11 @@ const tabItems = computed(() => [
 ])
 
 // Refresh every persisted store whenever the panel is opened.
+const { phase: onboardingPhase } = useOnboarding()
 watch(libraryOpen, (v) => {
-  if (v) {
+  if (!v) return
+  const refresh = () => {
+    if (!libraryOpen.value) return
     // First, rescue any widget record no screen references any more, so it appears in the
     // library rather than being unreachable. Orphans arise when the layout push is lost while
     // the widget's own record lands (the two have separate durability windows), or when the
@@ -54,6 +57,12 @@ watch(libraryOpen, (v) => {
     void loadThumbnails()
     void loadLinks()
   }
+  // When the guided tour opens this panel it's scenery behind the robot, and this
+  // refresh storm landing on top of the typewriter + panel animation is what made
+  // that tour stop stutter on phones. Let the stop settle first; a user open
+  // still refreshes immediately.
+  if (onboardingPhase.value === 'tour') setTimeout(refresh, 900)
+  else refresh()
 })
 </script>
 

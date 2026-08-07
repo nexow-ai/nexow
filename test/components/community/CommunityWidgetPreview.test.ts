@@ -1,9 +1,15 @@
-// The live widget preview embedded in a shared post. Two promises matter here:
-// a feed of shared widgets must NOT spin up every sandbox at once (mount is
-// deferred until the post scrolls near the viewport, and scrolling away pauses
-// the data instead of tearing the iframe down), and a post whose published
-// payload carries no runnable code must say so rather than sit on a spinner
-// forever.
+// The live widget preview embedded in a shared post. The promises here:
+//
+// - a feed of shared widgets must NOT spin up every sandbox at once — mount is
+//   deferred until the post scrolls near the viewport AND gated by the global
+//   live-preview budget (sandboxed srcdoc iframes run on the host page's main
+//   thread, so an unbounded mosaic freezes the whole app);
+// - a tile that scrolls away RELEASES its budget slot (the runtime unmounts) so
+//   the slots rotate with the viewport;
+// - a tile that can't run live still shows something truthful — the captured
+//   thumbnail when the payload carries one, a static placeholder otherwise;
+// - a post whose published payload carries no runnable code says so rather than
+//   sitting on a blank tile forever.
 //
 // The sandbox bridge is stubbed the same way test/components/widgets/Runtime.test.ts
 // stubs it — the postMessage protocol has its own suite, and a real one would
@@ -15,6 +21,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import CommunityWidgetPreview from '~/components/community/CommunityWidgetPreview.vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
+import { MAX_LIVE_PREVIEWS, __resetLivePreviewBudget } from '~/composables/community/useLivePreviewBudget'
 import type { WidgetArtifact } from '~/types/profileFeed'
 
 const pauseData = vi.fn()
@@ -69,10 +76,20 @@ beforeEach(() => {
   globals.IntersectionObserver = FakeIntersectionObserver
   pauseData.mockClear()
   resumeData.mockClear()
+  __resetLivePreviewBudget()
 })
 
 afterEach(() => {
   globals.IntersectionObserver = originalIO
+  // Unmount everything each test mounted: a leftover preview keeps its budget
+  // watcher alive and would steal the slots of the NEXT test's tiles.
+  mountedWrappers.splice(0).forEach((w) => {
+    try {
+      w.unmount()
+    } catch {
+      // Already unmounted by the test itself.
+    }
+  })
 })
 
 function artifact(over: Partial<WidgetArtifact> = {}): WidgetArtifact {
@@ -85,22 +102,27 @@ function artifact(over: Partial<WidgetArtifact> = {}): WidgetArtifact {
   }
 }
 
-const mount = (props: {
+const mountedWrappers: VueWrapper[] = []
+
+const mount = async (props: {
   postId: string
   artifact: WidgetArtifact
   compact?: boolean
   eager?: boolean
-}): Promise<VueWrapper> =>
-  mountSuspended(CommunityWidgetPreview, { props }) as unknown as Promise<VueWrapper>
+}): Promise<VueWrapper> => {
+  const wrapper = await (mountSuspended(CommunityWidgetPreview, { props }) as unknown as Promise<VueWrapper>)
+  mountedWrappers.push(wrapper)
+  return wrapper
+}
 
-const observer = () => FakeIntersectionObserver.instances[0]!
+const observer = (index = 0) => FakeIntersectionObserver.instances[index]!
 
 describe('CommunityWidgetPreview', () => {
-  it('waits off-screen: it observes instead of booting a sandbox', async () => {
+  it('waits off-screen: a static placeholder, not a sandbox', async () => {
     const wrapper = await mount({ postId: 'p1', artifact: artifact() })
     expect(wrapper.find('iframe').exists()).toBe(false)
-    // The placeholder is a spinner, not the "unavailable" message — the code is fine.
-    expect(wrapper.find('.animate-spin').exists()).toBe(true)
+    // The placeholder names the widget — the code is fine, it just isn't running.
+    expect(wrapper.text()).toContain('Price ticker')
     expect(wrapper.text()).not.toContain('unavailable')
     expect(observer().observed).toHaveLength(1)
   })
@@ -113,18 +135,74 @@ describe('CommunityWidgetPreview', () => {
     expect(iframe.exists()).toBe(true)
     expect(iframe.attributes('sandbox')).toBe('allow-scripts')
     expect(resumeData).toHaveBeenCalled()
-    expect(pauseData).not.toHaveBeenCalled()
   })
 
-  it('pauses rather than unmounts when the post scrolls away again', async () => {
+  it('unmounts and frees its budget slot when the post scrolls away', async () => {
     const wrapper = await mount({ postId: 'p1', artifact: artifact() })
     observer().fire(true)
     await nextTick()
+    expect(wrapper.find('iframe').exists()).toBe(true)
     observer().fire(false)
     await nextTick()
-    // Still mounted (no re-import on the way back), but its data is paused.
+    // The sandbox is gone (its slot returned to the pool); the tile falls back
+    // to the static placeholder until it scrolls back in.
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    observer().fire(true)
+    await nextTick()
     expect(wrapper.find('iframe').exists()).toBe(true)
-    expect(pauseData).toHaveBeenCalled()
+  })
+
+  it('caps concurrently-live previews at the global budget', async () => {
+    const wrappers: VueWrapper[] = []
+    for (let i = 0; i < MAX_LIVE_PREVIEWS + 1; i++) {
+      wrappers.push(await mount({ postId: `p${i}`, artifact: artifact() }))
+    }
+    FakeIntersectionObserver.instances.forEach((io) => io.fire(true))
+    await nextTick()
+    const liveCount = wrappers.filter((w) => w.find('iframe').exists()).length
+    expect(liveCount).toBe(MAX_LIVE_PREVIEWS)
+    // The tile over budget still shows its named placeholder, not a blank.
+    const overflow = wrappers.find((w) => !w.find('iframe').exists())!
+    expect(overflow.text()).toContain('Price ticker')
+  })
+
+  it('hands a freed slot to a visible tile that lost the race', async () => {
+    const wrappers: VueWrapper[] = []
+    for (let i = 0; i < MAX_LIVE_PREVIEWS + 1; i++) {
+      wrappers.push(await mount({ postId: `p${i}`, artifact: artifact() }))
+    }
+    FakeIntersectionObserver.instances.forEach((io) => io.fire(true))
+    await nextTick()
+    expect(wrappers[MAX_LIVE_PREVIEWS]!.find('iframe').exists()).toBe(false)
+    // The first tile scrolls away — its slot should reach the waiting tile.
+    // The release → re-acquire → re-render chain spans several scheduler
+    // flushes across separate mounted apps, so poll rather than count ticks.
+    observer(0).fire(false)
+    await vi.waitFor(() => {
+      expect(wrappers[0]!.find('iframe').exists()).toBe(false)
+      expect(wrappers[MAX_LIVE_PREVIEWS]!.find('iframe').exists()).toBe(true)
+    })
+  })
+
+  it('shows the captured thumbnail while it has no slot', async () => {
+    __resetLivePreviewBudget()
+    // Exhaust the budget first.
+    const holders: VueWrapper[] = []
+    for (let i = 0; i < MAX_LIVE_PREVIEWS; i++) {
+      holders.push(await mount({ postId: `h${i}`, artifact: artifact() }))
+    }
+    FakeIntersectionObserver.instances.forEach((io) => io.fire(true))
+    await nextTick()
+    const wrapper = await mount({
+      postId: 'thumb',
+      artifact: artifact({ thumbnail: 'data:image/png;base64,abc' })
+    })
+    observer(MAX_LIVE_PREVIEWS).fire(true)
+    await nextTick()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    const img = wrapper.find('img')
+    expect(img.exists()).toBe(true)
+    expect(img.attributes('src')).toBe('data:image/png;base64,abc')
   })
 
   it('renders immediately where there is no IntersectionObserver', async () => {
@@ -134,12 +212,19 @@ describe('CommunityWidgetPreview', () => {
     expect(resumeData).toHaveBeenCalled()
   })
 
-  it('boots immediately when eager (modals / listing pages)', async () => {
+  it('boots immediately when eager (modals / listing pages), outside the budget', async () => {
+    // Exhaust the budget: eager surfaces must still get their widget.
+    const holders: VueWrapper[] = []
+    for (let i = 0; i < MAX_LIVE_PREVIEWS; i++) {
+      holders.push(await mount({ postId: `h${i}`, artifact: artifact() }))
+    }
+    FakeIntersectionObserver.instances.forEach((io) => io.fire(true))
+    await nextTick()
     const wrapper = await mount({ postId: 'p1', artifact: artifact(), eager: true })
     expect(wrapper.find('iframe').exists()).toBe(true)
     expect(resumeData).toHaveBeenCalled()
-    // No observer — the host asked for the widget up front.
-    expect(FakeIntersectionObserver.instances).toHaveLength(0)
+    // No observer of its own — the host asked for the widget up front.
+    expect(FakeIntersectionObserver.instances).toHaveLength(MAX_LIVE_PREVIEWS)
   })
 
   it('says so when the published payload has no runnable code', async () => {
@@ -148,8 +233,7 @@ describe('CommunityWidgetPreview', () => {
       artifact: artifact({ versions: [], activeVersionId: null })
     })
     expect(wrapper.text()).toContain('This widget preview is unavailable.')
-    expect(wrapper.find('.animate-spin').exists()).toBe(false)
-    // …and it never waits for a viewport it will never use.
+    // …and it never boots a sandbox it could never fill.
     observer().fire(true)
     await nextTick()
     expect(wrapper.find('iframe').exists()).toBe(false)
@@ -196,11 +280,26 @@ describe('CommunityWidgetPreview', () => {
     expect(runtime.props('widgetId')).toBe('community:post-a')
     expect(runtime.props('code')).toBe('export function render(){}')
     expect(runtime.props('paused')).toBe(false)
+    // Feed tiles run with inert embeds — a preview must not load external pages.
+    expect(runtime.props('embedsInert')).toBe(true)
   })
 
-  it('stops observing when the post leaves the feed', async () => {
+  it('keeps embeds live on eager surfaces (the widget is the point there)', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact(), eager: true })
+    const runtime = wrapper.findComponent(WidgetRuntime)
+    expect(runtime.props('embedsInert')).toBe(false)
+  })
+
+  it('stops observing and frees its slot when the post leaves the feed', async () => {
     const wrapper = await mount({ postId: 'p1', artifact: artifact() })
+    observer().fire(true)
+    await nextTick()
     wrapper.unmount()
     expect(observer().disconnected).toBe(true)
+    // The slot is back: a fresh preview can go live immediately.
+    const next = await mount({ postId: 'p2', artifact: artifact() })
+    observer(1).fire(true)
+    await nextTick()
+    expect(next.find('iframe').exists()).toBe(true)
   })
 })

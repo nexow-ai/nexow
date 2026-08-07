@@ -16,6 +16,7 @@ import {
   type PublicCommit
 } from '~/widgets/history'
 import { parseLineage, type WidgetLineage } from '~/widgets/lineage'
+import { demoDataForCode, type WidgetDemoData } from '~/widgets/demoData'
 
 /** The default answer, and the one every payload published before the question
  *  existed is read as: the runnable head, and nothing the author typed. */
@@ -164,12 +165,25 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
     }],
     connectors: (artifact.connectors ?? []).slice(0, 20),
     ...(artifact.thumbnail ? { thumbnail: artifact.thumbnail } : {}),
+    // Demo candles for the code being shared. PUBLIC MARKET DATA ONLY — the one
+    // shape allowed to travel, recorded at a single call site (see the privacy
+    // boundary in ~/widgets/demoData). It is what lets a reader without the
+    // author's connectors see the widget alive instead of "Connect OANDA".
+    ...(demoForVersions(active.code) ?? {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
     ...(artifact.category ? { category: artifact.category } : {}),
     ...(tags.length ? { tags } : {})
   }
+}
+
+/** The `demo` key to spread into a published artifact, or nothing when this code
+ *  never ran (or never fetched market history) in this session. Spread-shaped so
+ *  a widget with no recording carries no `demo` key at all. */
+function demoForVersions(code: string | undefined): { demo: WidgetDemoData } | null {
+  const demo = demoDataForCode(code)
+  return demo ? { demo } : null
 }
 
 /**
@@ -293,6 +307,11 @@ export function publishWidgetArtifact(
     })),
     connectors: (artifact.connectors ?? []).slice(0, 20),
     ...(artifact.thumbnail ? { thumbnail: artifact.thumbnail } : {}),
+    // Public market candles only (see feedWidgetArtifact and the privacy boundary
+    // in ~/widgets/demoData). Attached even for a COMPILED publish: withholding
+    // the source is not the same as withholding a working preview, and OHLCV for
+    // a public symbol discloses nothing about the author.
+    ...(demoForVersions(active.code) ?? {}),
     ...(chat.length ? { chat } : {}),
     ...(artifact.lineage ? { lineage: artifact.lineage } : {}),
     ...(history.length ? { history } : {}),

@@ -53,7 +53,14 @@ const rootEl = ref<SVGSVGElement | null>(null)
 // Where NEXO is looking, as a fraction of its own size: -1 = hard left/up,
 // +1 = hard right/down. Written to CSS vars, never used to re-render.
 const look = reactive({ x: 0, y: 0 })
-const tracking = computed(() => props.interactive && !reduced)
+// Touch screens have no cursor to follow — pointermove there is scroll noise, and
+// every write to --lx/--ly restyles the whole SVG subtree. Gate on an EXPLICIT
+// coarse pointer (not on matching 'fine'): environments that answer false to
+// every media query — test DOMs, odd embedded browsers — keep the tracking.
+const coarsePointer = import.meta.client
+  ? window.matchMedia?.('(pointer: coarse)').matches ?? false
+  : false
+const tracking = computed(() => props.interactive && !reduced && !coarsePointer)
 
 let queued: { x: number, y: number } | null = null
 let rafId: number | null = null
@@ -645,6 +652,21 @@ const CHEST_LEDS = [0, 1, 2, 3]
 @keyframes nexo-halo {
   0%, 100% { transform: scale(1); opacity: 0.4; }
   50% { transform: scale(1.06); opacity: 0.65; }
+}
+
+/* Phone/tablet lite mode. SVG-interior animation is main-thread paint (no
+   compositor help), and every animated drop-shadow re-rasterizes its filter per
+   frame — together they ate the frame budget on mobile GPUs. So on coarse
+   pointers the glows go and the ambient loops (bob, halo, sweep, shadow) stop;
+   what stays is everything that carries STATE: blinks, the talking mouth and
+   LEDs, arm poses, the hop. The robot still performs — it just stops idling
+   at 60fps. */
+@media (pointer: coarse), (max-width: 640px) {
+  .nexo :is(.pupil, .mouth-bar, .smile, .bulb, .led, .halo) { filter: none; }
+  .bob,
+  .shadow,
+  .halo { animation: none; }
+  .sweep { animation: none; opacity: 0; }
 }
 
 /* Motion off — expression stays on. The mouth freezes mid-waveform rather than
