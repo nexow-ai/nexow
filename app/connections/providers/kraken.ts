@@ -30,6 +30,7 @@ import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/c
 import { numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
+import { resolveInterval } from './lib/intervals'
 
 // ---------------------------------------------------------------------------
 // Market routing (pure).
@@ -126,7 +127,8 @@ const INTERVALS: Record<string, number> = {
 
 /** Resolve an interval string to Kraken spot's minute granularity (defaults to 1h). */
 export function krakenInterval(interval?: string): number {
-  return INTERVALS[(interval || '1h').trim()] ?? 60
+  // Unsupported intervals used to silently become 60 (1h) — see lib/intervals.
+  return resolveInterval(interval, INTERVALS, '1h', 'Kraken')
 }
 
 /** Pull the OHLC rows out of a Kraken result keyed by its (unpredictable) internal
