@@ -29,12 +29,13 @@ import { parseBridgeMessage, type BridgeMessage, type BridgeMessageType } from '
 import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetLogEntry } from '~/widgets/db'
 import { useSupabaseClient } from '#imports'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
-import { assertCredentialsAvailable } from '~/connections/credentials'
+import { assertCredentialsAvailable, ConnectRequiredError } from '~/connections/credentials'
 import { canonicalVenueId } from '~/connections/connectionTypes'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetDataCalls } from '~/composables/widgets/useWidgetDataCalls'
+import { useWidgetDataFeed } from '~/composables/widgets/useWidgetDataFeed'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useAuth } from '~/composables/account/useAuth'
@@ -404,6 +405,40 @@ export function useWidgetBridge(opts: {
     pendingDataCalls.set(track.reqId, { method: track.method, params: track.params, venueId })
   }
 
+  const dataFeed = useWidgetDataFeed()
+
+  /**
+   * The one error path for ctx.data.
+   *
+   * Before surfacing "Connect <venue> to use this data", ask whether the widget's
+   * AUTHOR published this exact read as a profile data API. If they did, the viewer
+   * reads the author's cached data instead of being asked to open a brokerage
+   * account — which is the entire point of the feature. Anything else, and any
+   * failure to serve, surfaces the original error untouched.
+   */
+  function handleDataError(m: { reqId: number; method: string; params?: unknown }, err: unknown): void {
+    const fail = () => post({
+      type: 'data:response',
+      reqId: m.reqId,
+      error: String((err as Error)?.message ?? err)
+    })
+    if (!(err instanceof ConnectRequiredError)) { fail(); return }
+    dataFeed
+      .tryFeed(opts.widgetId(), m.method, err.venueId, m.params)
+      .then((hit) => {
+        if (!hit) { fail(); return }
+        // Name the source in the widget's own log: a viewer looking at someone
+        // else's numbers should be able to find that out.
+        opts.onLog?.({
+          level: 'log',
+          message: `Reading ${err.venueId} data published by @${hit.author ?? 'the author'}`,
+          time: Date.now()
+        })
+        post({ type: 'data:response', reqId: m.reqId, result: hit.result })
+      })
+      .catch(fail)
+  }
+
   function settleDataCall(reqId: number, ok: boolean): void {
     const entry = pendingDataCalls.get(reqId)
     if (!entry) return
@@ -441,7 +476,7 @@ export function useWidgetBridge(opts: {
       connectionId: params.connectionId,
       account: params.account
     })
-    if (provider.requiresKey && !conn) throw new Error(`Connect ${provider.name} to use this data`)
+    if (provider.requiresKey && !conn) throw new ConnectRequiredError(id, provider.name)
     // The connection exists but this device couldn't read its secrets: refuse here
     // rather than let empty credentials reach the venue and come back as a generic
     // "Missing <Venue> API key" 400 that reads like the venue rejected us.
@@ -1082,7 +1117,7 @@ export function useWidgetBridge(opts: {
             return hubHistory(provider, params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'account' || m.method === 'positions') {
         const params = m.params as AccountSelector | undefined
         connectionsReady()
@@ -1095,7 +1130,7 @@ export function useWidgetBridge(opts: {
             return provider.fetchPositions!(conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'order' || m.method === 'closePosition') {
         const params = m.params as (OrderParams & ClosePositionParams) | undefined
         connectionsReady()
@@ -1132,7 +1167,7 @@ export function useWidgetBridge(opts: {
             return provider.closePosition!(params as ClosePositionParams, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'query') {
         // Read-only SQL against a connected DATABASE venue (e.g. ClickHouse).
         const params = m.params as QueryParams
@@ -1142,7 +1177,7 @@ export function useWidgetBridge(opts: {
             return provider.query!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'scrape') {
         // Scrape a web page through a connected SCRAPING venue (e.g. Firecrawl).
         // The venue's own service fetches the target page — the host only ever
@@ -1155,7 +1190,7 @@ export function useWidgetBridge(opts: {
             return provider.scrape!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'feed') {
         // Read a feed of posts/messages/videos from a connected SOCIAL venue
         // (e.g. Telegram, X, YouTube, Discord).
@@ -1166,7 +1201,7 @@ export function useWidgetBridge(opts: {
             return provider.fetchFeed!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'optionsChain') {
         // List real listed option contracts (expirations/strikes) from a venue
         // exposing an options-reference API (e.g. Massive).
@@ -1177,7 +1212,7 @@ export function useWidgetBridge(opts: {
             return provider.fetchOptionsChain!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'economy') {
         // Macro-economic series (yields, inflation, labor…) from a venue exposing
         // an economy API (e.g. Massive).
@@ -1188,7 +1223,7 @@ export function useWidgetBridge(opts: {
             return provider.fetchEconomic!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'venueGet') {
         // Raw read-only GET on a venue's REST API (long-tail surfaces: news,
         // fundamentals, snapshots…). GET-only + path allow-list enforced by the
@@ -1200,7 +1235,7 @@ export function useWidgetBridge(opts: {
             return provider.restGet!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'customApi') {
         // GET on a USER-CONFIGURED "custom API" connection (venue id 'custom_api')
         // — the bring-your-own-REST-API escape hatch. Structurally identical to
@@ -1215,7 +1250,7 @@ export function useWidgetBridge(opts: {
             return provider.restCustomApi!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (
         m.method === 'collections' || m.method === 'collection' || m.method === 'search' ||
         m.method === 'retrieve' || m.method === 'scroll' || m.method === 'count' ||
@@ -1249,7 +1284,7 @@ export function useWidgetBridge(opts: {
             }
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
-          .catch((err) => post({ type: 'data:response', reqId: m.reqId, error: String(err?.message ?? err) }))
+          .catch((err) => handleDataError(m, err))
       } else if (m.method === 'http') {
         // A public, KEYLESS HTTP GET. The only ctx.data method that needs no connection at
         // all: it exists because the sandbox blocks the widget's own network entirely
