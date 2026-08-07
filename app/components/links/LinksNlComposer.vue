@@ -17,12 +17,7 @@ import { useLinkPlanAI } from '~/composables/codegen/useLinkPlanAI'
 import { getWidgetRecord } from '~/widgets/db'
 import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 
-const props = defineProps<{
-  widgetId: string
-  widgetTitle: string
-  /** The parent is already generating/rebuilding — don't let a second plan start. */
-  busy?: boolean
-}>()
+const props = defineProps<{ widgetId: string, widgetTitle: string }>()
 
 const emit = defineEmits<{ link: [LinkPlanLink], attach: [LinkPlanAttach] }>()
 
@@ -48,7 +43,7 @@ const examples = computed<string[]>(() => {
 })
 
 const hasInventory = computed(() => inventory.widgets.value.length > 0 || inventory.sources.value.length > 0)
-const busy = computed(() => planner.planning.value || !!props.busy)
+const busy = computed(() => planner.planning.value)
 const canSubmit = computed(() => !!text.value.trim() && !busy.value && hasInventory.value)
 
 async function submit() {

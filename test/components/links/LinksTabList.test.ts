@@ -169,6 +169,24 @@ describe('LinksTabList', () => {
 
       expect(wrapper.text()).toContain('No other widgets yet')
     })
+
+    it('explains an empty kind rather than reporting no matches', async () => {
+      sourceCards.value = sourceCards.value.filter((c) => c.kind !== 'bot')
+      const wrapper = await mount()
+      await chip(wrapper, 'Bots').trigger('click')
+
+      expect(wrapper.text()).toContain('No bots yet')
+      expect(wrapper.text()).not.toContain('Nothing matches that.')
+    })
+
+    it('still blames the search when a kind is filtered AND queried', async () => {
+      const wrapper = await mount()
+      await chip(wrapper, 'Bots').trigger('click')
+      await wrapper.find('input').setValue('zzzz')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Nothing matches that.')
+    })
   })
 
   describe('widget picks (Links)', () => {

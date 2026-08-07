@@ -30,6 +30,8 @@
     "noMatches": "No hay nada que coincida.",
     "nothingToWire": "Aún no hay nada que conectar. Añade otro widget, conecta una fuente de datos o crea un bot o un agente.",
     "noWidgetsToLink": "Aún no hay otros widgets. Añade uno a esta pantalla, a otra pantalla o a otro espacio de trabajo para enlazarlo.",
+    "noBotsYet": "Aún no tienes bots. Crea uno en el panel de Bots y aparecerá aquí para adjuntarlo.",
+    "noAgentsYet": "Aún no tienes agentes. Crea uno en el panel de Agentes y aparecerá aquí para adjuntarlo.",
     "scopeScreen": "Esta pantalla",
     "scopeWorkspace": "Este espacio de trabajo",
     "scopeOther": "Otros espacios de trabajo",

@@ -76,11 +76,23 @@ const sourceMatches = computed(() => {
 
 const hasAnything = computed(() => inventory.widgets.value.length > 0 || inventory.sources.value.length > 0)
 const hasMatches = computed(() => widgetMatches.value.length > 0 || sourceMatches.value.length > 0)
-/** Filtered to Widgets with none to show: "no matches" would suggest the search is
- *  at fault, when the real answer is that this account has only one widget. */
-const noWidgetsAtAll = computed(
-  () => filter.value === 'widget' && !needle.value && inventory.widgets.value.length === 0
-)
+
+/** Filtered to a kind you own none of, with an empty search box: "no matches" would
+ *  blame the query, when the real answer is that there are no bots (or agents, or
+ *  widgets) to wire to yet. Each kind says so in its own words, and points somewhere. */
+const EMPTY_KIND_KEY: Partial<Record<KindFilter, string>> = {
+  widget: 'links.noWidgetsToLink',
+  bot: 'links.noBotsYet',
+  agent: 'links.noAgentsYet'
+}
+const emptyKindKey = computed(() => {
+  if (needle.value || filter.value === 'all') return null
+  const kind = filter.value
+  const empty = kind === 'widget'
+    ? inventory.widgets.value.length === 0
+    : inventory.sources.value.every((c) => c.kind !== kind)
+  return empty ? (EMPTY_KIND_KEY[kind] ?? null) : null
+})
 
 const myLinks = computed(() =>
   links.links.value.filter((l) => l.sourceWidgetId === props.widgetId || l.targetWidgetId === props.widgetId)
@@ -167,47 +179,55 @@ const hasWiring = computed(() => myLinks.value.length > 0 || myAttachments.value
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-3">
-    <LinksRadialArt :nodes="radialNodes" />
-
-    <LinksNlComposer
-      :widget-id="widgetId"
-      :widget-title="widgetTitle"
-      @link="onPlannedLink"
-      @attach="onPlannedAttach"
-    />
-
-    <p class="text-center text-[11px] leading-snug text-muted">
-      {{ t('links.explainAll') }}
-    </p>
-
-    <UInput
-      v-model="query"
-      size="xs"
-      icon="i-lucide-search"
-      class="shrink-0"
-      :placeholder="t('links.searchEverything')"
-    />
-
-    <div class="flex shrink-0 flex-wrap gap-1">
-      <button
-        v-for="f in FILTERS"
-        :key="f.key"
-        type="button"
-        class="filter-chip"
-        :class="{ 'filter-chip-on': filter === f.key }"
-        @click="filter = f.key"
-      >
-        {{ t(f.labelKey) }}
-      </button>
-    </div>
-
+  <!-- One scroll surface for the whole tab. Splitting it into a fixed header plus a
+       flex-1 picker looks tidier but collapses in a real inspector: the radial art,
+       composer, blurb, search and chips are all fixed-height, so on a ~700px panel the
+       picker was the only thing that could shrink — and it shrank to nothing. Scrolling
+       the lot instead, with the search and filters pinned, keeps the picker reachable at
+       any panel height. -->
+  <div class="flex min-h-0 flex-1 flex-col">
     <div class="min-h-0 flex-1 overflow-y-auto pr-0.5">
+      <LinksRadialArt :nodes="radialNodes" />
+
+      <LinksNlComposer
+        class="mt-3"
+        :widget-id="widgetId"
+        :widget-title="widgetTitle"
+        @link="onPlannedLink"
+        @attach="onPlannedAttach"
+      />
+
+      <p class="mt-3 text-center text-[11px] leading-snug text-muted">
+        {{ t('links.explainAll') }}
+      </p>
+
+      <div class="sticky top-0 z-10 mt-3 flex flex-col gap-1.5 bg-default pb-1.5">
+        <UInput
+          v-model="query"
+          size="xs"
+          icon="i-lucide-search"
+          :placeholder="t('links.searchEverything')"
+        />
+
+        <div class="flex flex-wrap gap-1">
+          <button
+            v-for="f in FILTERS"
+            :key="f.key"
+            type="button"
+            class="filter-chip"
+            :class="{ 'filter-chip-on': filter === f.key }"
+            @click="filter = f.key"
+          >
+            {{ t(f.labelKey) }}
+          </button>
+        </div>
+      </div>
+
       <p v-if="!hasAnything" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
         {{ t('links.nothingToWire') }}
       </p>
-      <p v-else-if="noWidgetsAtAll" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
-        {{ t('links.noWidgetsToLink') }}
+      <p v-else-if="emptyKindKey" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
+        {{ t(emptyKindKey) }}
       </p>
       <p v-else-if="!hasMatches" class="px-1 py-3 text-center text-[11px] text-dimmed">
         {{ t('links.noMatches') }}
@@ -216,94 +236,97 @@ const hasWiring = computed(() => myLinks.value.length > 0 || myAttachments.value
         <LinksWidgetPicker v-if="widgetMatches.length" :entries="widgetMatches" @pick="onPickWidget" />
         <LinksSourcePicker v-if="sourceMatches.length" :cards="sourceMatches" :staged="staged" @toggle="onToggleSource" />
       </div>
+
+      <!-- My wiring -->
+      <div class="mt-3 border-t border-default pt-2">
+        <p class="mb-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+          {{ t('links.myWiring') }}
+        </p>
+        <div
+          v-if="!hasWiring"
+          class="links-empty flex flex-col items-center gap-2.5 px-1 py-4 text-center"
+          role="status"
+        >
+          <LinksEmptyArt />
+          <div class="flex max-w-[15rem] flex-col items-center gap-1">
+            <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+              {{ t('links.emptyTitle') }}
+            </p>
+            <p class="text-[11px] leading-snug text-muted">
+              {{ t('links.emptyBody') }}
+            </p>
+          </div>
+        </div>
+        <div v-else class="flex flex-col gap-1">
+          <div
+            v-for="l in myLinks"
+            :key="l.id"
+            class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
+            :class="l.enabled ? '' : 'opacity-60'"
+          >
+            <button class="flex min-w-0 flex-1 items-center gap-1.5 text-left" @click="emit('edit', l.id)">
+              <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
+              <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
+              <span class="shrink-0 text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
+            </button>
+            <USwitch
+              :model-value="l.enabled"
+              size="xs"
+              :aria-label="l.enabled ? t('links.disableLink') : t('links.enableLink')"
+              @update:model-value="links.toggle(l.id, $event)"
+            />
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('links.deleteLink')"
+              @click="removeLink(l.id)"
+            />
+          </div>
+
+          <div
+            v-for="a in myAttachments"
+            :key="a.id"
+            class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
+            :class="a.enabled ? '' : 'opacity-60'"
+          >
+            <span class="flex min-w-0 flex-1 items-center gap-1.5">
+              <UIcon :name="KIND_ICON[a.kind]" class="size-3.5 shrink-0 text-dimmed" />
+              <span class="truncate text-xs text-highlighted">{{ a.label }}</span>
+            </span>
+            <USwitch
+              :model-value="a.enabled"
+              size="xs"
+              :aria-label="a.enabled ? t('links.disableAttachment') : t('links.enableAttachment')"
+              @update:model-value="attachmentsStore.setEnabled(a.id, $event)"
+            />
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('links.removeAttachment')"
+              @click="removeAttachment(a.id)"
+            />
+          </div>
+        </div>
+      </div>
     </div>
 
+    <!-- Stays pinned below the scroller: it's the confirm step for what you just
+         staged, and it can't be the one thing that scrolls out of reach. -->
     <LinksRebuildBar
       v-if="staged.length"
+      class="mt-2 shrink-0"
       :widget-id="widgetId"
       :staged="staged"
       :instruction="rebuildInstruction"
       @remove="onRemoveStaged"
       @rebuilt="onRebuilt"
     />
-
-    <!-- My wiring -->
-    <div class="min-h-32 shrink-0 border-t border-default pt-2">
-      <p class="mb-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-        {{ t('links.myWiring') }}
-      </p>
-      <div
-        v-if="!hasWiring"
-        class="links-empty flex flex-col items-center gap-2.5 px-1 py-4 text-center"
-        role="status"
-      >
-        <LinksEmptyArt />
-        <div class="flex max-w-[15rem] flex-col items-center gap-1">
-          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
-            {{ t('links.emptyTitle') }}
-          </p>
-          <p class="text-[11px] leading-snug text-muted">
-            {{ t('links.emptyBody') }}
-          </p>
-        </div>
-      </div>
-      <div v-else class="flex flex-col gap-1">
-        <div
-          v-for="l in myLinks"
-          :key="l.id"
-          class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
-          :class="l.enabled ? '' : 'opacity-60'"
-        >
-          <button class="flex min-w-0 flex-1 items-center gap-1.5 text-left" @click="emit('edit', l.id)">
-            <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
-            <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
-            <span class="shrink-0 text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
-          </button>
-          <USwitch
-            :model-value="l.enabled"
-            size="xs"
-            :aria-label="l.enabled ? t('links.disableLink') : t('links.enableLink')"
-            @update:model-value="links.toggle(l.id, $event)"
-          />
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="t('links.deleteLink')"
-            @click="removeLink(l.id)"
-          />
-        </div>
-
-        <div
-          v-for="a in myAttachments"
-          :key="a.id"
-          class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
-          :class="a.enabled ? '' : 'opacity-60'"
-        >
-          <span class="flex min-w-0 flex-1 items-center gap-1.5">
-            <UIcon :name="KIND_ICON[a.kind]" class="size-3.5 shrink-0 text-dimmed" />
-            <span class="truncate text-xs text-highlighted">{{ a.label }}</span>
-          </span>
-          <USwitch
-            :model-value="a.enabled"
-            size="xs"
-            :aria-label="a.enabled ? t('links.disableAttachment') : t('links.enableAttachment')"
-            @update:model-value="attachmentsStore.setEnabled(a.id, $event)"
-          />
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="t('links.removeAttachment')"
-            @click="removeAttachment(a.id)"
-          />
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 

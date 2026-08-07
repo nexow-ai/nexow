@@ -30,6 +30,8 @@
     "noMatches": "Nothing matches that.",
     "nothingToWire": "Nothing to wire up yet. Add another widget, connect a data source, or create a bot or an agent.",
     "noWidgetsToLink": "No other widgets yet. Add one to this screen, another screen, or another workspace to link with.",
+    "noBotsYet": "No bots yet. Create one in the Bots panel and it'll show up here to attach.",
+    "noAgentsYet": "No agents yet. Create one in the Agents panel and it'll show up here to attach.",
     "scopeScreen": "This screen",
     "scopeWorkspace": "This workspace",
     "scopeOther": "Other workspaces",
