@@ -53,6 +53,16 @@ const cameraStream = ref<MediaStream | null>(null)
 const cameraLoading = ref(false)
 const cameraError = ref('')
 const cameraFacingMode = ref<'user' | 'environment'>('user')
+const directVideoEl = ref<HTMLVideoElement | null>(null)
+const videoError = ref('')
+const videoLoading = ref(false)
+/** Set once a load has fallen back to the server relay — so a second fatal error
+ *  is reported as a real failure instead of retried forever. */
+const videoUsingRelay = ref(false)
+// Type-only import: hls.js itself is loaded dynamically (see setupDirectVideo), so
+// it never lands in the initial bundle for widgets that don't embed HLS video.
+type HlsInstance = import('hls.js').default
+let hlsPlayer: HlsInstance | null = null
 const webZoom = ref(1)
 const embedSize = ref({ width: 960, height: 640 })
 let checkSeq = 0
@@ -232,6 +242,95 @@ async function startCamera(mode = cameraFacingMode.value): Promise<void> {
 
 async function switchCamera(): Promise<void> {
   await startCamera(cameraFacingMode.value === 'user' ? 'environment' : 'user')
+}
+
+const HLS_CONTENT_TYPE = 'application/vnd.apple.mpegurl'
+const isDirectHls = computed(() => props.media.kind === 'video' && props.media.contentType === HLS_CONTENT_TYPE)
+
+/** Route an HLS URL through the server relay (see server/utils/hlsRelay.ts) —
+ *  the "ask our server for help" fallback for a stream whose CORS policy blocks
+ *  the browser from reaching it directly. */
+function relayVideoUrl(url: string): string {
+  return `/api/connections/video-relay?u=${encodeURIComponent(url)}`
+}
+
+function teardownDirectVideo(): void {
+  hlsPlayer?.destroy()
+  hlsPlayer = null
+  if (directVideoEl.value) {
+    directVideoEl.value.removeAttribute('src')
+    directVideoEl.value.load()
+  }
+}
+
+/**
+ * Mount an HLS (.m3u8) stream into `directVideoEl`. Safari plays HLS natively off
+ * a plain `src`; every other engine has no native HLS support at all, so this is
+ * what actually makes a live camera/TV stream play there instead of silently
+ * spinning forever (see the codegen VIDEO/EMBEDDED MEDIA prompt sections — this
+ * is the host-level ctx.embed.media() path, unrestricted by the widget sandbox's
+ * CSP, which is why the fix belongs here and not inside the sandbox).
+ *
+ * `viaRelay` is the "ask our server for help" fallback: a fatal hls.js load error
+ * (most commonly the upstream's CORS policy not allowing this origin) retries
+ * ONCE through the server relay, which fetches server-to-server and rewrites the
+ * manifest so CORS no longer applies. A second fatal error is reported for real.
+ */
+async function setupDirectVideo(viaRelay = false): Promise<void> {
+  const media = props.media
+  if (media.kind !== 'video') return
+  teardownDirectVideo()
+  videoError.value = ''
+  videoUsingRelay.value = viaRelay
+  const el = directVideoEl.value
+  if (!el) return
+  if (media.contentType !== HLS_CONTENT_TYPE) {
+    // Plain MP4/WebM/Ogg — the <source> element in the template handles this
+    // natively, no JS needed.
+    return
+  }
+  const sourceUrl = viaRelay ? relayVideoUrl(media.url) : media.url
+  if (el.canPlayType(HLS_CONTENT_TYPE)) {
+    // Safari (and any engine with genuine native HLS support) — a plain src does
+    // everything hls.js would, without the extra ~150KB dependency.
+    el.src = sourceUrl
+    return
+  }
+  videoLoading.value = true
+  try {
+    const { default: Hls } = await import('hls.js')
+    if (!Hls.isSupported()) {
+      videoError.value = t('widget.web.video.unsupported')
+      return
+    }
+    // Re-check: the embed may have moved on (media changed, component unmounted)
+    // while the dynamic import was in flight.
+    if (props.media !== media || directVideoEl.value !== el) return
+    const hls = new Hls()
+    hlsPlayer = hls
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      if (!data.fatal) return
+      if (!viaRelay) {
+        // First failure — most often CORS. Ask the server for help once before
+        // giving up.
+        void setupDirectVideo(true)
+        return
+      }
+      videoError.value = t('widget.web.video.failed')
+      hls.destroy()
+      hlsPlayer = null
+    })
+    hls.loadSource(sourceUrl)
+    hls.attachMedia(el)
+  } catch (err) {
+    videoError.value = errorText(err) || t('widget.web.video.failed')
+  } finally {
+    videoLoading.value = false
+  }
+}
+
+function retryDirectVideo(): void {
+  void setupDirectVideo(false)
 }
 
 function clampDimension(value: number, min: number, max: number): number {
@@ -449,6 +548,14 @@ watch(
     } else {
       stopCamera()
     }
+    videoError.value = ''
+    videoLoading.value = false
+    if (props.media.kind === 'video') {
+      // The <video ref> only exists after the DOM updates for the new v-if branch.
+      void nextTick().then(() => setupDirectVideo(false))
+    } else {
+      teardownDirectVideo()
+    }
     void checkWebBlock()
   },
   { immediate: true }
@@ -465,6 +572,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopCamera()
+  teardownDirectVideo()
   // The widget is going away; the metered browser behind it should too.
   void releaseRemote()
   resizeObserver?.disconnect()
@@ -740,17 +848,40 @@ onBeforeUnmount(() => {
       </a>
     </div>
 
-    <video
-      v-if="media.kind === 'video'"
-      :key="`${media.provider}:${media.url}`"
-      class="h-full w-full bg-black"
-      :title="media.title"
-      controls
-      playsinline
-      preload="metadata"
-    >
-      <source :src="media.url" :type="media.contentType">
-    </video>
+    <div v-if="media.kind === 'video'" class="relative h-full w-full">
+      <video
+        ref="directVideoEl"
+        :key="`${media.provider}:${media.url}`"
+        class="h-full w-full bg-black"
+        :title="media.title"
+        controls
+        playsinline
+        preload="metadata"
+      >
+        <source v-if="!isDirectHls" :src="media.url" :type="media.contentType">
+      </video>
+      <div
+        v-if="videoLoading || videoError"
+        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 px-5 text-center text-white"
+      >
+        <template v-if="videoLoading">
+          <UIcon name="i-lucide-loader-2" class="size-5 animate-spin" />
+          <p class="text-xs leading-5 text-white/70">{{ videoUsingRelay ? t('widget.web.video.loadingViaRelay') : t('widget.web.video.loading') }}</p>
+        </template>
+        <template v-else>
+          <UIcon name="i-lucide-video-off" class="size-5 text-white/70" />
+          <p class="text-xs leading-5 text-white/70">{{ videoError }}</p>
+          <button
+            type="button"
+            class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral pointer-events-auto"
+            @click="retryDirectVideo"
+          >
+            <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.web.video.retry') }}</span>
+          </button>
+        </template>
+      </div>
+    </div>
   </div>
 </template>
 
