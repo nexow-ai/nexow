@@ -44,6 +44,20 @@ vi.mock('~/composables/library/useWidgetLibrary', () => ({
   }))
 }))
 
+// Publish waits on a live iframe capture (up to ~7s). Stub it so share tests
+// open the dialog immediately instead of timing out on a missing runtime.
+vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
+  useWidgetThumbnails: vi.fn(() => ({
+    captureThumbnailFor: vi.fn(async () => null),
+    thumbnailFor: () => undefined,
+    loadThumbnails: vi.fn(async () => {}),
+    setThumbnail: vi.fn(async () => {}),
+    removeThumbnail: vi.fn(async () => {}),
+    isFresh: () => false,
+    thumbnails: ref({})
+  }))
+}))
+
 const attachWidget = vi.fn()
 const openCompose = vi.fn()
 const sendWidgetImage = vi.fn()

@@ -148,7 +148,8 @@ describe('AccountProfileSurface — a visitor', () => {
   it('offers the public tab set — and none of the owner surfaces', async () => {
     const wrapper = await mountPeek()
 
-    for (const label of ['Posts', 'Widgets', 'Activity', 'Replies', 'Likes']) {
+    // Replies/Likes folded into Activity; boards/dashboards only when present.
+    for (const label of ['Posts', 'Widgets', 'Activity']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     // No boards and no shared dashboards in this snapshot → no empty tabs.
@@ -163,19 +164,18 @@ describe('AccountProfileSurface — a visitor', () => {
     expect(wrapper.findAll('button').some((b) => b.text().includes('Edit profile'))).toBe(false)
   })
 
-  it('loads liked posts through the profile_activity rpc when Likes opens', async () => {
+  it('loads profile activity through the profile_activity rpc when Activity opens', async () => {
     const wrapper = await mountPeek()
     state.rpcCalls = []
 
-    await wrapper.find('button[aria-label="Likes"]').trigger('click')
+    await wrapper.find('button[aria-label="Activity"]').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
 
     expect(state.rpcCalls.some(
       (call) => call.name === 'profile_activity'
-        && (call.args as { p_type?: string }).p_type === 'like'
+        && (call.args as { p_type?: string | null }).p_type == null
     )).toBe(true)
-    expect(wrapper.text()).toContain('No liked posts yet.')
   })
 })
 
@@ -215,7 +215,8 @@ describe('AccountProfileSurface — the counts', () => {
     })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Ada Lovelace'))
 
-    for (const label of ['Posts', 'Widgets', 'Activity', 'Replies', 'Likes']) {
+    // Owner always gets Boards (create affordance); replies/likes live in Activity.
+    for (const label of ['Posts', 'Widgets', 'Activity', 'Boards']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     for (const label of ['Inbox', 'Requests', 'Saved']) {
