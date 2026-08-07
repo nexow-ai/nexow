@@ -19,13 +19,17 @@
 // the single most important invariant in the file.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { COLLAB_LAYOUT_DEBOUNCE_MS, COLLAB_RESUB_DELAYS_MS } from '~/sync/collabTypes'
 import { originId } from '~/sync/outbox'
 import { onWake } from '~/sync/wake'
 
-type Client = ReturnType<typeof useSupabaseClient<Database>>
+// Typed from the SDK rather than `ReturnType<typeof useSupabaseClient>`: this module
+// is reachable from ~/widgets/db, which is imported outside Nuxt's auto-import
+// context (tests, server utils) where that helper's type does not resolve.
+type Client = SupabaseClient<Database>
 
 /** A screen node as the projection stores it: a Dashboard minus the local-only
  *  tags that say which session it belongs to. */
