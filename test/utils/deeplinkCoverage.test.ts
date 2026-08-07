@@ -48,10 +48,10 @@ describe('keys are unique', () => {
     expect(new Set(SURFACE_KEYS).size).toBe(SURFACE_KEYS.length)
   })
 
-  // `w`, `screen`, `market` and `q` address the canvas and the marketplace; a panel
-  // that took one of those names would silently hijack it.
+  // `w`, `screen`, `market`, `collab` and `q` address the canvas, the marketplace
+  // and live sessions; a panel that took one of those names would silently hijack it.
   it('never collides with the canvas or listing keys', () => {
-    for (const reserved of ['w', 'screen', 'market', 'q', 'panel', 'tab']) {
+    for (const reserved of ['w', 'screen', 'market', 'collab', 'q', 'panel', 'tab']) {
       expect(SURFACE_KEYS as readonly string[]).not.toContain(reserved)
     }
   })

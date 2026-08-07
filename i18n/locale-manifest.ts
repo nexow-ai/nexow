@@ -14,6 +14,7 @@ export const LOCALE_NAMESPACES = [
   'connections',
   'account',
   'community',
+  'collab',
   'marketplace',
   'dock',
   'release',

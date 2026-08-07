@@ -1,0 +1,161 @@
+{
+  "collab": {
+    "name": "Live collaboration",
+    "action": "Collaborate live…",
+    "manage": "Collaborators…",
+    "manageCount": "Collaborators ({count})",
+    "badgeAlone": "Live — nobody here yet",
+    "tab": {
+      "hereCount": "{count} here",
+      "peopleLabel": "{count} collaborators on this screen",
+      "presence": {
+        "editing": "{name} — editing right now",
+        "viewing": "{name} — watching",
+        "idle": "{name} — idle",
+        "away": "{name} — away"
+      },
+      "roleSuffix": {
+        "owner": "owner",
+        "editor": "editor",
+        "viewer": "viewer"
+      }
+    },
+    "modal": {
+      "title": "Collaborate on “{name}”",
+      "descriptionOff": "Invite your contacts onto this screen. You'll see each other's cursors, and every move, resize and prompt lands for everyone at once. Nothing becomes public — only the people you pick can open it.",
+      "descriptionOn": "This screen is live. Anyone you've invited can open it and work on it with you.",
+      "statusOff": "Not live",
+      "statusWaiting": "Live · waiting for others",
+      "statusHere": "Live · {count} here",
+      "startCta": "Invite and go live",
+      "startCtaEmpty": "Pick someone to invite",
+      "rosterTitle": "Who's invited",
+      "youOwner": "You · owner",
+      "here": "Here now",
+      "notHereYet": "Not here yet",
+      "addTitle": "Add from your contacts",
+      "addCta": "Add people",
+      "noFriends": "No mutual contacts yet. People you and they both follow show up here.",
+      "searchPlaceholder": "Search contacts",
+      "roleEditor": "Editor",
+      "roleViewer": "Viewer",
+      "roleEditorHint": "Move, resize, add and prompt widgets.",
+      "roleViewerHint": "Watch and point — can't change anything.",
+      "remove": "Remove from this screen",
+      "removeConfirmTitle": "Remove {name}?",
+      "removeConfirmDesc": "They're disconnected right away and the screen disappears from their Shared workspace.",
+      "copyLink": "Copy invite link",
+      "copyLinkHint": "The link only opens for people you've invited.",
+      "seats": "{used} of {total} seats used",
+      "seatsFull": "Every seat on your plan is taken.",
+      "endAction": "End live session",
+      "endTitle": "End this live session?",
+      "endDescription": "Everyone is disconnected right away. The screen and everything on it stays yours — you can start a new session whenever you like.",
+      "endConfirm": "End session"
+    },
+    "budget": {
+      "title": "AI credits",
+      "toggle": "Let collaborators use my credits",
+      "toggleHint": "Your guests don't need a plan or credits of their own. Prompts they send on this screen bill your balance, up to the cap below.",
+      "off": "Collaborators can move and resize, but can't send prompts.",
+      "capLabel": "Cap for this session",
+      "used": "{used} of {total} credits used",
+      "spent": "Session budget spent",
+      "guestRemaining": "{remaining} shared credits left",
+      "guestSpent": "The host's session budget is spent — prompts are paused."
+    },
+    "toast": {
+      "started": "“{screen}” is live.",
+      "joined": "{name} joined “{screen}”",
+      "invited": "{name} can now join “{screen}”",
+      "removed": "{name} can no longer join",
+      "roleChanged": "{name} is now {role}",
+      "endedOwn": "Live session ended.",
+      "ended": "{name} ended the live session on “{screen}”",
+      "startFailed": "Could not start the live session.",
+      "inviteFailed": "Could not send that invite.",
+      "connectionLost": "Lost the live connection — reconnecting…",
+      "reconnected": "Back in the live session."
+    },
+    "invite": {
+      "title": "{name} invited you to a live screen",
+      "body": "Open “{screen}” with them and work on it together.",
+      "join": "Join",
+      "later": "Not now",
+      "expired": "That live session has ended.",
+      "noAccess": "You're not invited to this screen, or the invite was withdrawn.",
+      "back": "Back to my workspace"
+    },
+    "guest": {
+      "workspaceName": "Shared",
+      "workspaceTitle": "Shared with me",
+      "empty": "Screens people invite you to show up here, live.",
+      "emptyHint": "You'll get a notification when someone invites you.",
+      "ownerLabel": "{name}'s screen",
+      "connecting": "Joining {name}'s screen…",
+      "leave": "Leave this screen",
+      "leaveTitle": "Leave “{name}”?",
+      "leaveDescription": "It disappears from Shared. {owner} can invite you again any time.",
+      "keepCopy": "Save a copy to my workspace",
+      "copySaved": "Copied “{name}” into {workspace}.",
+      "poweredBy": "Live on Nexow",
+      "poweredByCta": "Share a screen of your own"
+    },
+    "role": {
+      "viewerChip": "Viewing",
+      "viewerHint": "You can watch and point. Ask {name} for edit access to change things.",
+      "requestEdit": "Ask to edit",
+      "requestSent": "Asked {name} for edit access.",
+      "requestReceived": "{name} would like to edit “{screen}”",
+      "grant": "Let them edit",
+      "deny": "Not now",
+      "granted": "You can edit this screen now.",
+      "revoked": "{name} set you back to viewing."
+    },
+    "canvas": {
+      "movingBy": "{name} is moving this",
+      "resizingBy": "{name} is resizing this",
+      "promptingBy": "{name} is building this widget",
+      "typing": "{name} is typing…",
+      "turnBusy": "{name} is building this widget — jump in when they're done.",
+      "cursorsOffSmall": "Live cursors are off on small screens.",
+      "undoOff": "Undo is off while a screen is live."
+    },
+    "gate": {
+      "title": "Build a screen together",
+      "body": "Invite your contacts onto one screen and work on it side by side — live cursors, live edits, one canvas.",
+      "seatsSupporter": "Up to {count} people at once",
+      "seatsSponsor": "Up to {count} people, several live screens at once, and presenter mode",
+      "cta": "See plans",
+      "guestFree": "You never need a plan to join — only to host.",
+      "bulletCursors": "See everyone's cursor as they move",
+      "bulletRoles": "Give each person edit or view access",
+      "bulletPrompt": "Prompt the same widget, turn by turn"
+    },
+    "lapsed": {
+      "title": "Your live session is paused",
+      "body": "Live collaboration comes with {tier}. Your screen and everything on it is untouched — resume any time.",
+      "resume": "See plans",
+      "guestTitle": "Paused",
+      "guestBody": "{name}'s live session is paused for now."
+    },
+    "errors": {
+      "notSignedIn": "Sign in to collaborate.",
+      "notAFriend": "You can only invite people you and they both follow.",
+      "tooManyMembers": "That needs one more seat than your plan has.",
+      "tooManySessions": "You already have as many live screens as your plan allows.",
+      "notOwner": "Only the screen's owner can change this.",
+      "notAMember": "You're not on this screen.",
+      "sessionEnded": "That live session has ended.",
+      "sessionPaused": "This live session is paused.",
+      "readOnlyShare": "You have view-only access to this screen.",
+      "screenLocked": "Unlock the screen before going live.",
+      "alreadyLive": "This screen is already live.",
+      "ownerCannotLeave": "The owner ends the session instead of leaving it.",
+      "budgetSpent": "The host's session budget is spent — prompts are paused.",
+      "privacyMode": "Live collaboration is off while private mode is on.",
+      "tierRequired": "Live collaboration is part of {tier}.",
+      "generic": "Something went wrong with the live session."
+    }
+  }
+}

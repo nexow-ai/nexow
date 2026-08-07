@@ -64,6 +64,20 @@ export const WORKSPACE_KEY = 'w'
 export const SCREEN_KEY = 'screen'
 /** One marketplace listing, by asset id. */
 export const MARKET_KEY = 'market'
+/**
+ * One live collaborative screen, by session id.
+ *
+ * A PLACE, not an intent: it names where you are, so it round-trips like `?w=`
+ * rather than being acted on once and stripped. It carries no `?w=`/`?screen=`
+ * of its own because a shared screen lives in the synthetic "Shared" workspace,
+ * which the guest does not own and cannot name.
+ *
+ * The value is an opaque session id, never a name — two people can both have a
+ * screen called "Oanda", and the link has to reach exactly one session. It is
+ * also not a capability: RLS decides who may join, so a leaked link opens the
+ * "you're not invited" card rather than the screen.
+ */
+export const COLLAB_KEY = 'collab'
 /** What the open catalogue is searching for. */
 export const SEARCH_KEY = 'q'
 
@@ -102,6 +116,7 @@ export const DEEP_LINK_KEYS: readonly string[] = [
   WORKSPACE_KEY,
   SCREEN_KEY,
   MARKET_KEY,
+  COLLAB_KEY,
   SEARCH_KEY,
   LEGACY_PANEL_KEY
 ]
@@ -213,6 +228,7 @@ export interface DeepLinkState {
   workspace?: string
   screen?: string
   market?: string
+  collab?: string
   search?: string
   /** One-shot instructions, to act on and then strip. */
   intents: Partial<Record<IntentKey, string>>
@@ -246,6 +262,7 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
   const workspace = hasKey(query, WORKSPACE_KEY) ? queryValue(query[WORKSPACE_KEY]).trim() : ''
   const screen = hasKey(query, SCREEN_KEY) ? queryValue(query[SCREEN_KEY]).trim() : ''
   const market = hasKey(query, MARKET_KEY) ? queryValue(query[MARKET_KEY]).trim() : ''
+  const collab = hasKey(query, COLLAB_KEY) ? queryValue(query[COLLAB_KEY]).trim() : ''
   const search = hasKey(query, SEARCH_KEY) ? queryValue(query[SEARCH_KEY]).trim() : ''
 
   return {
@@ -254,6 +271,7 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     ...(workspace ? { workspace } : {}),
     ...(screen ? { screen } : {}),
     ...(market ? { market } : {}),
+    ...(collab ? { collab } : {}),
     ...(search ? { search } : {})
   }
 }
@@ -269,6 +287,7 @@ export interface DeepLinkWrite {
   workspace?: string | null
   screen?: string | null
   market?: string | null
+  collab?: string | null
   search?: string | null
 }
 
@@ -294,6 +313,7 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
     [WORKSPACE_KEY, state.workspace],
     [SCREEN_KEY, state.screen],
     [MARKET_KEY, state.market],
+    [COLLAB_KEY, state.collab],
     [SEARCH_KEY, state.search]
   ]
   for (const [key, value] of scalars) {
@@ -351,6 +371,18 @@ export function marketLink(assetId: string): string {
 /** The absolute form, for a copy button or a share sheet. */
 export function absoluteMarketLink(assetId: string, origin: string): string {
   return `${(origin ?? '').replace(/\/+$/, '')}${marketLink(assetId)}`
+}
+
+/** `?collab=<id>` — the link an owner hands to someone they've already invited.
+ *  Relative, like every other link builder here, so it survives being served
+ *  from a preview deploy or localhost. */
+export function collabLink(sessionId: string): string {
+  return `/?${COLLAB_KEY}=${encodeURIComponent(sessionId)}`
+}
+
+/** The absolute form, for the copy button in the invite modal. */
+export function absoluteCollabLink(sessionId: string, origin: string): string {
+  return `${(origin ?? '').replace(/\/+$/, '')}${collabLink(sessionId)}`
 }
 
 /** `/?w=Forex&screen=Oanda` — a link to one screen of one workspace, optionally

@@ -7,11 +7,14 @@
 
 import { describe, it, expect } from 'vitest'
 import {
+  COLLAB_KEY,
   DEEP_LINK_KEYS,
   INTENT_KEYS,
   PANEL_KEYS,
   POPUP_KEYS,
+  absoluteCollabLink,
   absoluteMarketLink,
+  collabLink,
   hasKey,
   isIntentKey,
   isPanelKey,
@@ -188,6 +191,50 @@ describe('the catalogue search', () => {
   it('builds a shareable search link', () => {
     expect(marketSearchLink('widget', 'binance')).toBe('/?marketplace=widget&q=binance')
     expect(marketSearchLink('theme')).toBe('/?marketplace=theme')
+  })
+})
+
+// A live session is a PLACE, so `?collab=` behaves like `?w=` and not like
+// `?widget=`: it round-trips, it survives a rewrite, and it is never fired-and-
+// forgotten. Getting that classification wrong would strip the key on the first
+// state change and drop the guest back onto their own workspace mid-session.
+describe('live collaboration links', () => {
+  it('reads the session id', () => {
+    expect(readDeepLink({ collab: 'sess-1' }).collab).toBe('sess-1')
+    expect(readDeepLink({}).collab).toBeUndefined()
+  })
+
+  it('round-trips through the writer', () => {
+    expect(writeDeepLink({}, { surfaces: {}, collab: 'sess-1' })[COLLAB_KEY]).toBe('sess-1')
+  })
+
+  it('drops the key when the guest leaves, rather than writing a blank', () => {
+    const next = writeDeepLink({ collab: 'sess-1' }, { surfaces: {}, collab: null })
+    expect(next.collab).toBeUndefined()
+  })
+
+  it('leaves the key alone when the caller says nothing about it', () => {
+    // The sync engine only hands over surfaces it owns; a context where the collab
+    // store isn't mounted must not silently delete an active session's key.
+    expect(writeDeepLink({ collab: 'sess-1' }, { surfaces: {} }).collab).toBe('sess-1')
+  })
+
+  it('is a place, not an intent — the writer never strips it on its own', () => {
+    const next = writeDeepLink({ collab: 'sess-1', widget: 'Chart' }, { surfaces: {} })
+    expect(next.widget).toBeUndefined()
+    expect(next.collab).toBe('sess-1')
+    expect(INTENT_KEYS as readonly string[]).not.toContain(COLLAB_KEY)
+  })
+
+  it('is owned by this module, so "hide my location" strips it', () => {
+    expect(DEEP_LINK_KEYS).toContain(COLLAB_KEY)
+    expect(stripDeepLink({ collab: 'sess-1', utm_source: 'x' })).toEqual({ utm_source: 'x' })
+  })
+
+  it('builds a link an owner can paste', () => {
+    expect(collabLink('sess-1')).toBe('/?collab=sess-1')
+    expect(collabLink('a/b?c')).toBe('/?collab=a%2Fb%3Fc')
+    expect(absoluteCollabLink('sess-1', 'https://nexow.ai/')).toBe('https://nexow.ai/?collab=sess-1')
   })
 })
 
