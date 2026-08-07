@@ -105,6 +105,13 @@
       "addBrowserbaseKey": "Add Browserbase key",
       "needsBrowserbase": "Add a Browserbase key in Connections → Services to use the remote browser."
     },
+    "video": {
+      "loading": "Loading stream…",
+      "loadingViaRelay": "Asking the server for help streaming this…",
+      "unsupported": "This browser cannot play a live HLS stream.",
+      "failed": "This live stream could not be loaded, even through the server relay.",
+      "retry": "Try again"
+    },
     "allowXScroll": "Allow horizontal scroll",
     "allowYScroll": "Allow vertical scroll",
     "imageDropSignIn": "Sign in to add images to the dashboard",
@@ -260,6 +267,11 @@
         "copy": "Copy",
         "edit": "Edit",
         "copied": "Copied to clipboard"
+      },
+      "like": {
+        "button": "Went well",
+        "sentButton": "Thanks!",
+        "failed": "Couldn’t send your feedback"
       },
       "report": {
         "button": "Report build",

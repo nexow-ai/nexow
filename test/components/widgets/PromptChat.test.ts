@@ -63,6 +63,16 @@ vi.mock('~/composables/widgets/useWidgetChatAttachments', async (importOriginal)
   }))
 }))
 
+const { notifyMock } = vi.hoisted(() => ({ notifyMock: vi.fn() }))
+vi.mock('~/utils/notify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/utils/notify')>()),
+  notify: notifyMock
+}))
+
+// "Went well" — the like button POSTs straight to $fetch (no modal), so it's
+// stubbed globally the same way ReportBuildModal.test.ts stubs it for the report send.
+const likeFetch = vi.fn(async (_url: string, _init?: { body: Record<string, unknown> }) => ({ ok: true }))
+
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
   useWidgetChat: vi.fn(() => ({
     messages,
@@ -138,6 +148,9 @@ beforeEach(() => {
   userId.value = 'me'
   vi.clearAllMocks()
   generateTitle.mockResolvedValue('BTC Candles')
+  likeFetch.mockReset()
+  likeFetch.mockResolvedValue({ ok: true })
+  vi.stubGlobal('$fetch', likeFetch)
 })
 
 async function mount(props: Record<string, unknown> = {}) {
@@ -376,6 +389,72 @@ describe('WidgetsPromptChat', () => {
     ]
     const wrapper = await mount()
     expect(wrapper.text()).not.toContain('3.2s')
+  })
+
+  // ---- "Went well" ----------------------------------------------------------
+  describe('like build button', () => {
+    it('shows a "Went well" button on a turn that built a version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(true)
+    })
+
+    it('hides the button on a turn that built no version', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'Which symbol?', options: ['BTC', 'ETH'] }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(false)
+    })
+
+    it('hides the button while a reply is still streaming', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'streaming…', pending: true, builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+      expect(wrapper.find('button.like-build-btn').exists()).toBe(false)
+    })
+
+    it('sends this turn\'s ids and flips to a disabled "Thanks!" state on success', async () => {
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.like-build-btn').trigger('click')
+      await new Promise((r) => setTimeout(r))
+
+      expect(likeFetch).toHaveBeenCalledWith('/api/widgets/like', {
+        method: 'POST',
+        body: { widgetId: 'w1', messageId: 'a1', turnId: 't1', versionId: 'v1' }
+      })
+      const btn = wrapper.find('button.like-build-btn')
+      expect(btn.attributes('disabled')).toBeDefined()
+      expect(btn.text()).toContain('Thanks!')
+    })
+
+    it('leaves the button clickable and notifies on failure, without marking it liked', async () => {
+      likeFetch.mockRejectedValueOnce(new Error('network down'))
+      messages.value = [
+        { id: 'u1', role: 'user', content: 'chart' },
+        { id: 'a1', role: 'assistant', content: 'built it', turnId: 't1', builtVersion: true, versionId: 'v1' }
+      ]
+      const wrapper = await mount()
+
+      await wrapper.find('button.like-build-btn').trigger('click')
+      await new Promise((r) => setTimeout(r))
+
+      expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
+      const btn = wrapper.find('button.like-build-btn')
+      expect(btn.attributes('disabled')).toBeUndefined()
+      expect(btn.text()).not.toContain('Thanks!')
+    })
   })
 
   // ---- "Report this build" ------------------------------------------------

@@ -11,7 +11,8 @@ import {
   validateLinkGenerateBody,
   validateTitleBody,
   validateReportBody,
-  validateWidgetReportBody
+  validateWidgetReportBody,
+  validateWidgetLikeBody
 } from '~~/server/utils/requestGuards'
 
 describe('guardScope', () => {
@@ -26,6 +27,10 @@ describe('guardScope', () => {
   it('maps the build-report route to its own scope, not the codegen catch-all', () => {
     expect(guardScope('/api/widgets/report')).toBe('buildReport')
     expect(guardScope('/api/widgets/report?x=1')).toBe('buildReport')
+  })
+  it('maps the build-like route to its own scope, not the codegen catch-all', () => {
+    expect(guardScope('/api/widgets/like')).toBe('buildLike')
+    expect(guardScope('/api/widgets/like?x=1')).toBe('buildLike')
   })
   it('maps connection routes to the connection scope', () => {
     expect(guardScope('/api/connections/binance')).toBe('connection')
@@ -297,5 +302,22 @@ describe('validateWidgetReportBody', () => {
         debug: { logs: [{ level: 'log', message: 'x'.repeat(FIELD_CAPS.reportLogMessage + 1), time: 1 }] }
       })!.message
     ).toContain('debug.logs.message')
+  })
+})
+
+describe('validateWidgetLikeBody', () => {
+  it('passes a plain like', () => {
+    expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'v1' })).toBeNull()
+  })
+  it('passes a like with message/turn ids', () => {
+    expect(
+      validateWidgetLikeBody({ widgetId: 'w1', messageId: 'm1', turnId: 't1', versionId: 'v1' })
+    ).toBeNull()
+  })
+  it('caps each id field independently, naming it in the violation', () => {
+    expect(validateWidgetLikeBody({ widgetId: 'x'.repeat(129), versionId: 'v1' })!.message).toContain('widgetId')
+    expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'x'.repeat(129) })!.message).toContain('versionId')
+    expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'v1', messageId: 'x'.repeat(129) })!.message).toContain('messageId')
+    expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'v1', turnId: 'x'.repeat(129) })!.message).toContain('turnId')
   })
 })

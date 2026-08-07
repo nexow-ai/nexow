@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike'
 
 export interface RateRule {
   limit: number
@@ -61,7 +61,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // "Report this build" from widget chat — user-initiated and infrequent, same
   // shape as the community report budget. The DB-side rate guard (0125, reused
   // from 0043) backstops this per-account at 5/min, 30/hour.
-  buildReport: { limit: 10, windowMs: 60_000 }
+  buildReport: { limit: 10, windowMs: 60_000 },
+  // "Went well" build feedback — one click, no free text, so cheaper to send than
+  // a report. A bit looser than buildReport's budget. The DB-side rate guard
+  // (0126, reused from 0043) backstops this per-account at 10/min, 60/hour.
+  buildLike: { limit: 20, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -98,7 +102,9 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A build report's message is tiny, but the optional debug payload carries a
   // whole version's prompt + generated code plus recent runtime logs — give it
   // headroom similar to codegen's previousCode, without codegen's 3MB ceiling.
-  buildReport: 512 * 1024
+  buildReport: 512 * 1024,
+  // A like body is just a few short ids — tiny like the auth scope.
+  buildLike: 8 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -172,6 +178,9 @@ export function guardScope(path: string): GuardScope | null {
   // out of the generic /api/widgets/ codegen scope before that catch-all below,
   // same as title.
   if (p.startsWith('/api/widgets/report')) return 'buildReport'
+  // "Went well" build feedback also spends no AI tokens — same carve-out as report,
+  // matched before the generic widgets prefix.
+  if (p.startsWith('/api/widgets/like')) return 'buildLike'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   // Bot codegen spends the operator key, so it shares the codegen scope (and its
   // platform-mode off-switch); the run path is its own lighter scope. Match the
@@ -398,6 +407,20 @@ export function validateWidgetReportBody(body: unknown): Violation | null {
   if (Array.isArray(debug.logs)) {
     for (const l of debug.logs) checks.push(capString('debug.logs.message', asRecord(l).message, FIELD_CAPS.reportLogMessage))
   }
+  return checks.find((c): c is Violation => c !== null) ?? null
+}
+
+/** Validate a POST /api/widgets/like body ("Went well" build feedback from widget
+ *  chat). No free text — just four short ids — so this only bounds their length;
+ *  required-ness of widgetId/versionId is enforced by the route. */
+export function validateWidgetLikeBody(body: unknown): Violation | null {
+  const b = asRecord(body)
+  const checks: (Violation | null)[] = [
+    capString('widgetId', b.widgetId, 128),
+    capString('messageId', b.messageId, 128),
+    capString('turnId', b.turnId, 128),
+    capString('versionId', b.versionId, 128)
+  ]
   return checks.find((c): c is Violation => c !== null) ?? null
 }
 

@@ -105,6 +105,13 @@
       "addBrowserbaseKey": "Añadir clave de Browserbase",
       "needsBrowserbase": "Añade una clave de Browserbase en Conexiones → Servicios para usar el navegador remoto."
     },
+    "video": {
+      "loading": "Cargando transmisión…",
+      "loadingViaRelay": "Pidiendo ayuda al servidor para transmitir esto…",
+      "unsupported": "Este navegador no puede reproducir una transmisión HLS en vivo.",
+      "failed": "No se pudo cargar esta transmisión en vivo, ni siquiera mediante el servidor.",
+      "retry": "Reintentar"
+    },
     "allowXScroll": "Permitir desplazamiento horizontal",
     "allowYScroll": "Permitir desplazamiento vertical",
     "imageDropSignIn": "Inicia sesión para añadir imágenes al panel",
@@ -260,6 +267,11 @@
         "copy": "Copiar",
         "edit": "Editar",
         "copied": "Copiado al portapapeles"
+      },
+      "like": {
+        "button": "Quedó bien",
+        "sentButton": "¡Gracias!",
+        "failed": "No se pudo enviar tu opinión"
       },
       "report": {
         "button": "Reportar build",

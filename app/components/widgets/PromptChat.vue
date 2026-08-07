@@ -870,6 +870,37 @@ function openReportModal(m: WidgetChatMessage) {
   reportTarget.value = m
   reportModalOpen.value = true
 }
+
+// "Went well" — the positive counterpart to Report, for a turn that actually built
+// a version. One click, no modal: POSTs straight to /api/widgets/like and stores
+// the id here so the button can flip to its checked state. Session-only, like the
+// report flow's own lack of persisted state — a reload shows the button unchecked
+// again even though the server already has the row (its unique constraint keeps a
+// repeat click from writing a duplicate).
+const likedMessageIds = ref<Set<string>>(new Set())
+const likingMessageIds = ref<Set<string>>(new Set())
+
+async function likeBuild(m: WidgetChatMessage) {
+  if (!m.versionId || likedMessageIds.value.has(m.id) || likingMessageIds.value.has(m.id)) return
+  likingMessageIds.value = new Set(likingMessageIds.value).add(m.id)
+  try {
+    await $fetch('/api/widgets/like', {
+      method: 'POST',
+      body: { widgetId: props.widgetId, messageId: m.id, turnId: m.turnId, versionId: m.versionId }
+    })
+    likedMessageIds.value = new Set(likedMessageIds.value).add(m.id)
+  } catch (err) {
+    notify({
+      level: 'error',
+      title: t('widget.chat.like.failed'),
+      description: err instanceof Error ? err.message : String(err)
+    })
+  } finally {
+    const next = new Set(likingMessageIds.value)
+    next.delete(m.id)
+    likingMessageIds.value = next
+  }
+}
 </script>
 
 <template>
@@ -1076,10 +1107,11 @@ function openReportModal(m: WidgetChatMessage) {
                 </button>
               </div>
 
-              <!-- What this reply cost (wall-clock + tokens), plus a way to flag
-                   this build as broken. Shown once the turn has settled — never
-                   while a reply is still streaming, and never on the sign-in
-                   gate (there's no build yet to report). -->
+              <!-- What this reply cost (wall-clock + tokens), plus a way to say the
+                   build went well (only once it actually built a version) or flag
+                   it as broken. Shown once the turn has settled — never while a
+                   reply is still streaming, and never on the sign-in gate (there's
+                   no build yet to report). -->
               <div v-if="!m.pending && !m.authRequired" class="flex items-center gap-2 pl-1">
                 <p
                   v-if="turnMetaById[m.id]"
@@ -1088,6 +1120,17 @@ function openReportModal(m: WidgetChatMessage) {
                   <UIcon name="i-lucide-timer" class="size-3 shrink-0" />
                   {{ turnMetaById[m.id] }}
                 </p>
+                <button
+                  v-if="m.builtVersion && m.versionId"
+                  type="button"
+                  class="like-build-btn"
+                  :class="{ 'is-liked': likedMessageIds.has(m.id) }"
+                  :disabled="likedMessageIds.has(m.id) || likingMessageIds.has(m.id)"
+                  @click="likeBuild(m)"
+                >
+                  <UIcon :name="likedMessageIds.has(m.id) ? 'i-lucide-check' : 'i-lucide-thumbs-up'" class="size-3" />
+                  {{ likedMessageIds.has(m.id) ? t('widget.chat.like.sentButton') : t('widget.chat.like.button') }}
+                </button>
                 <button
                   type="button"
                   class="report-build-btn"
@@ -1610,6 +1653,33 @@ function openReportModal(m: WidgetChatMessage) {
 
 .report-build-btn:hover {
   color: var(--ui-error);
+}
+
+/* "Went well" — the positive counterpart, same quiet-by-default treatment but
+   reading as a confirmation (primary) on hover/liked instead of a warning. */
+.like-build-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  padding: 0 0.35rem;
+  font-size: 10px;
+  font-weight: 550;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.like-build-btn:hover:not(:disabled) {
+  color: var(--ui-primary);
+}
+
+.like-build-btn.is-liked {
+  color: var(--ui-primary);
+}
+
+.like-build-btn:disabled {
+  cursor: default;
 }
 
 /* Git-style "Widget updated" chip button */

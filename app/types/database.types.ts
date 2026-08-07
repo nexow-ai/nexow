@@ -752,6 +752,98 @@ export interface Database {
         }
         Relationships: []
       }
+      widget_build_likes: {
+        Row: {
+          id: string
+          liker_id: string
+          widget_id: string
+          message_id: string | null
+          turn_id: string | null
+          version_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          liker_id: string
+          widget_id: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          liker_id?: string
+          widget_id?: string
+          message_id?: string | null
+          turn_id?: string | null
+          version_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      /** Public-widget live rooms: per-lineage shared board config (0127). */
+      widget_rooms: {
+        Row: {
+          lineage_id: string
+          owner_id: string
+          enabled: boolean
+          audience: string
+          audience_tag: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          lineage_id: string
+          owner_id: string
+          enabled?: boolean
+          audience?: string
+          audience_tag?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          lineage_id?: string
+          owner_id?: string
+          enabled?: boolean
+          audience?: string
+          audience_tag?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Shared mutable key/value board behind ctx.room (0127). */
+      widget_room_items: {
+        Row: {
+          lineage_id: string
+          key: string
+          value: Json
+          author_id: string
+          updated_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          lineage_id: string
+          key: string
+          value: Json
+          author_id: string
+          updated_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          lineage_id?: string
+          key?: string
+          value?: Json
+          author_id?: string
+          updated_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       bots: {
         Row: {
           id: string
@@ -2653,6 +2745,28 @@ export interface Database {
           data: Json
           updated_at: string
         }[]
+      }
+      /** ctx.room — room config + the caller's standing, audience_tag withheld
+       *  from non-owners (0127). */
+      widget_room_info: {
+        Args: { p_lineage: string }
+        Returns: Json
+      }
+      /** Enable/retune/disable a public widget's live room; author-only,
+       *  raises exact-string errors mapped to i18n (0127). */
+      widget_room_configure: {
+        Args: { p_lineage: string; p_enabled: boolean; p_audience: string; p_tag?: string | null }
+        Returns: Json
+      }
+      /** ctx.room.put — upsert one shared key; false when it did not apply (0127). */
+      widget_room_put: {
+        Args: { p_lineage: string; p_key: string; p_value: Json }
+        Returns: boolean
+      }
+      /** ctx.room.delete — remove one shared key; false when it did not apply (0127). */
+      widget_room_delete: {
+        Args: { p_lineage: string; p_key: string }
+        Returns: boolean
       }
       /** Every published version of a widget lineage, plus everything forked off it. */
       widget_lineage: {
