@@ -388,9 +388,10 @@
     },
     "friendTags": {
       "names": {
-        "close": "Close",
+        "close": "Friend",
         "family": "Family",
         "partner": "Partner",
+        "love": "Love",
         "work": "Work",
         "team": "Team",
         "school": "School",

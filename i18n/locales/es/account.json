@@ -9,7 +9,7 @@
     "tabReputation": "Reputación",
     "contacts": {
       "heading": "{count} contactos",
-      "subheading": "Etiquetas privadas solo tú ves — Cercanos, Familia, Trabajo y más.",
+      "subheading": "Etiquetas privadas solo tú ves — Amigo, Familia, Trabajo y más.",
       "untagged": "Sin etiqueta",
       "friendsGroup": "Amigos",
       "emptyTitle": "Tu círculo empieza aquí",
@@ -270,9 +270,9 @@
           "why": "Toda bandeja parece conducir aquí — estatus raro de conector."
         },
         "tagClose": {
-          "title": "Cercano",
+          "title": "Amigo",
           "desc": "Los amigos a los que escribirías un sábado.",
-          "how": "Abre el perfil de un amigo y etiquétalo como Cercano. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
+          "how": "Abre el perfil de un amigo y etiquétalo como Amigo. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
           "why": "Las etiquetas son notas privadas que solo ves tú, y te permiten filtrar el feed hasta quedarte con quien de verdad importa."
         },
         "tagFamily": {
@@ -316,6 +316,12 @@
           "desc": "Una medalla rara por etiquetar a tu pareja.",
           "how": "Etiqueta {threshold} amigo como Pareja. Una persona, una medalla: aquí no hay niveles.",
           "why": "Hay relaciones que no son una clasificación. Esta solo cuenta, en silencio."
+        },
+        "tagLove": {
+          "title": "Enamorado",
+          "desc": "Una medalla rara por etiquetar a la persona que amas.",
+          "how": "Etiqueta {threshold} amigo como Amor. Una persona, una medalla: aquí no hay niveles.",
+          "why": "Hay etiquetas más calladas que un feed. Esta solo se queda contigo."
         },
         "rolodex": {
           "title": "Agenda",

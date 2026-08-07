@@ -80,7 +80,7 @@ describe('CommunityFriendTagFilter', () => {
     const wrapper = await mount()
 
     // "All" leads, then friend before work — registry order, not load order.
-    expect(labels(wrapper)).toEqual(['All', 'Close', 'Work'])
+    expect(labels(wrapper)).toEqual(['All', 'Friend', 'Work'])
     const chips = wrapper.findAll('button')
     expect(chips[1]!.text()).toContain('1')
     expect(chips[2]!.text()).toContain('2')

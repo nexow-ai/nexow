@@ -296,11 +296,14 @@ describe('friend tag badges', () => {
     }
   })
 
-  it('keeps Partner off the ladder and gives it a single medal instead', () => {
+  it('keeps Partner and Love off the ladder and gives each a single medal instead', () => {
     expect(ACHIEVEMENTS.some((a) => a.id === friendTagBadgeId('partner'))).toBe(false)
+    expect(ACHIEVEMENTS.some((a) => a.id === friendTagBadgeId('love'))).toBe(false)
 
     expect(rare(computeReputation(stats()), 'tagPartner').earned).toBe(false)
     expect(rare(computeReputation(stats({ partnerTags: 1 })), 'tagPartner').earned).toBe(true)
+    expect(rare(computeReputation(stats()), 'tagLove').earned).toBe(false)
+    expect(rare(computeReputation(stats({ loveTags: 1 })), 'tagLove').earned).toBe(true)
   })
 
   it('tiers a tag badge off its own count and nobody else\'s', () => {

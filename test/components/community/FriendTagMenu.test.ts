@@ -131,7 +131,7 @@ describe('CommunityFriendTagMenu', () => {
     const wrapper = await mount()
 
     expect(items(wrapper).map((b) => b.attributes('data-label'))).toEqual([
-      'Close', 'Family', 'Partner', 'Work', 'Team', 'School', 'Mentor', 'Favourite'
+      'Friend', 'Family', 'Partner', 'Love', 'Work', 'Team', 'School', 'Mentor', 'Favourite'
     ])
     // Colour can't survive a screenshot or a colourblind viewer; the icon can.
     const icons = items(wrapper).map((b) => b.attributes('data-icon'))
@@ -146,7 +146,7 @@ describe('CommunityFriendTagMenu', () => {
     const checked = items(wrapper)
       .filter((b) => b.attributes('data-checked') === 'true')
       .map((b) => b.attributes('data-label'))
-    expect(checked).toEqual(['Close', 'Work'])
+    expect(checked).toEqual(['Friend', 'Work'])
   })
 
   it('picking a tag writes it and keeps the menu open for the next one', async () => {

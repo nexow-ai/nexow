@@ -87,10 +87,10 @@ describe('CommunityFriendTagChips', () => {
     state.rows = [tag('work'), tag('close')]
     const wrapper = await mount()
 
-    // Close leads because the registry says so, not because it loaded first.
-    expect(wrapper.text()).toBe('CloseWork')
+    // Friend (slug `close`) leads because the registry says so, not because it loaded first.
+    expect(wrapper.text()).toBe('FriendWork')
     expect(icons(wrapper)).toEqual(['i-lucide-heart-handshake', 'i-lucide-briefcase'])
-    // Close's emerald, the same hue its chip wears in the feed filter.
+    // Friend's emerald, the same hue its chip wears in the feed filter.
     expect(wrapper.html()).toContain('bg-emerald-500/15')
   })
 
@@ -101,7 +101,7 @@ describe('CommunityFriendTagChips', () => {
     const group = wrapper.find('[role="group"]')
     // role="group" and not a bare div: aria-label is only honoured with a role.
     expect(group.exists()).toBe(true)
-    expect(group.attributes('aria-label')).toBe('Your tags: Close, Family')
+    expect(group.attributes('aria-label')).toBe('Your tags: Friend, Family')
   })
 
   it('compact drops the visible text but never the accessible name', async () => {
@@ -110,28 +110,28 @@ describe('CommunityFriendTagChips', () => {
 
     expect(icons(wrapper)).toEqual(['i-lucide-heart-handshake'])
     // The name survives as screen-reader-only text rather than disappearing.
-    expect(wrapper.find('.sr-only').text()).toBe('Close')
+    expect(wrapper.find('.sr-only').text()).toBe('Friend')
   })
 
   it('caps a long row and still accounts for what it hid', async () => {
     state.rows = [tag('close'), tag('family'), tag('work'), tag('team')]
     const wrapper = await mount({ max: 2 })
 
-    expect(wrapper.text()).toContain('Close')
+    expect(wrapper.text()).toContain('Friend')
     expect(wrapper.text()).toContain('Family')
     expect(wrapper.text()).not.toContain('Work')
     // Not silently truncated: the count says two more exist…
     expect(wrapper.text()).toContain('+2')
     // …and the row label still names every one of them.
     expect(wrapper.find('[role="group"]').attributes('aria-label'))
-      .toBe('Your tags: Close, Family, Work, Team')
+      .toBe('Your tags: Friend, Family, Work, Team')
   })
 
   it('shows no overflow chip when the cap is not reached', async () => {
     state.rows = [tag('close')]
     const wrapper = await mount({ max: 3 })
 
-    expect(wrapper.text()).toBe('Close')
+    expect(wrapper.text()).toBe('Friend')
     expect(wrapper.text()).not.toContain('+')
   })
 
@@ -155,13 +155,13 @@ describe('CommunityFriendTagChips', () => {
   it('follows the store when a tag is added elsewhere', async () => {
     state.rows = [tag('close')]
     const wrapper = await mount()
-    expect(wrapper.text()).toBe('Close')
+    expect(wrapper.text()).toBe('Friend')
 
     // Tagged from the profile hero while this row is on screen.
     const store = useFriendTags()
     await store.addTag('u1', 'work')
     await nextTick()
 
-    expect(wrapper.text()).toBe('CloseWork')
+    expect(wrapper.text()).toBe('FriendWork')
   })
 })

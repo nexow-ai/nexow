@@ -68,12 +68,12 @@ export interface AchievementDef {
 /**
  * Thresholds per friend tag, scaled to how many people that relationship
  * plausibly covers — a gold "Family" at thirty would be nonsense, and a gold
- * "Close" at three would be free.
+ * "Friend" at three would be free.
  *
- * `partner` is deliberately absent: it is a one-person relationship, so it is a
- * single-threshold RARE medal below rather than a three-tier badge. Tiers must
- * strictly increase, and "gold: three partners" is not a ladder this app should
- * be drawing.
+ * `partner` and `love` are deliberately absent: each is a one-person
+ * relationship, so they are single-threshold RARE medals below rather than
+ * three-tier badges. Tiers must strictly increase, and "gold: three partners"
+ * is not a ladder this app should be drawing.
  *
  * A tag with no entry here simply has no tiered badge. Adding a tag to the
  * registry still forces a decision, because ReputationStats gains its key and
@@ -157,8 +157,9 @@ export const RARE_ACHIEVEMENTS: readonly PrestigeDef[] = [
   { id: 'benefactor', icon: 'i-lucide-hand-heart', stat: 'likesGiven', threshold: 10000 },
   { id: 'midnightSun', icon: 'i-lucide-moon-star', stat: 'nightPosts', threshold: 500 },
   { id: 'nexus', icon: 'i-lucide-radio-tower', stat: 'dmThreads', threshold: 200 },
-  // A partner is one person, so it is one medal rather than a ladder.
+  // A partner / love tag is one person, so each is one medal rather than a ladder.
   { id: 'tagPartner', icon: 'i-lucide-handshake', stat: 'partnerTags', threshold: 1 },
+  { id: 'tagLove', icon: 'i-lucide-heart', stat: 'loveTags', threshold: 1 },
   // Breadth across the tag set. The threshold is a LITERAL, not FRIEND_TAGS.length:
   // tying it to the registry would un-earn the medal for everyone the day a ninth
   // tag ships, and an earned badge must never be taken back.
