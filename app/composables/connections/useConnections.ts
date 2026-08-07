@@ -325,11 +325,19 @@ export function useConnections() {
    * on `kind`:
    *   - keyless service  -> included, advertising the `http` capability (its
    *                         description carries the exact public URL to fetch);
-   *   - KEYED service    -> still excluded, because ctx.data.http() attaches no
-   *                         credentials (see server/api/connections/http.post.ts),
-   *                         so a widget genuinely cannot call FRED/Guardian/
-   *                         Firecrawl even when the user has connected them.
-   *                         Advertising those would only produce code that 401s.
+   *   - KEYED service    -> still excluded by default, because ctx.data.http()
+   *                         attaches no credentials (see
+   *                         server/api/connections/http.post.ts), so a widget
+   *                         genuinely cannot call FRED or Guardian even when the
+   *                         user has connected them. Advertising those would only
+   *                         produce code that 401s.
+   *   - KEYED + `scrape`  -> the one exception, and only once CONNECTED (unlike
+   *                         custom_api below, which is generic/self-describing
+   *                         and useful to show even unconnected): Firecrawl's
+   *                         `scrape` method is a real, wired capability
+   *                         (ctx.data.scrape(), see server/api/connections/
+   *                         firecrawl.post.ts) — the exact case this comment used
+   *                         to warn about before it existed.
    */
   function providerInfo(): GenProvider[] {
     return PROVIDER_LIST.filter((p) => {
@@ -340,6 +348,11 @@ export function useConnections() {
       // once connected, so it's advertised regardless of requiresKey.
       if (getVenue(p.id)?.kind !== 'service') return true
       if (p.restCustomApi) return true
+      // A scraping venue (Firecrawl) is only useful once the user has actually
+      // connected it — unlike custom_api, ctx.data.scrape() genuinely cannot run
+      // without a stored key, so advertising it while disconnected would produce
+      // the exact "code that 401s" outcome this filter otherwise guards against.
+      if (p.scrape && isVenueConnected(p.id)) return true
       return p.requiresKey === false
     }).map((p) => {
       // Open-data services throw from fetchHistory/subscribe by construction
@@ -348,7 +361,7 @@ export function useConnections() {
       // custom_api is ALSO a service venue but is not "open data" in that sense
       // (it's keyed, per-connection, and has its own typed capability) — excluded
       // here so it gets the `customApi` capability below instead of `http`.
-      const openData = getVenue(p.id)?.kind === 'service' && !p.restCustomApi
+      const openData = getVenue(p.id)?.kind === 'service' && !p.restCustomApi && !p.scrape
       return {
         id: p.id,
         name: p.name,
@@ -358,10 +371,10 @@ export function useConnections() {
         // A query-/vector-capable venue is a DATABASE (kind=db) and a feed-capable
         // one is a SOCIAL venue (kind=social) — they serve SQL results / vector
         // points / a posts feed, not candles — so they do NOT advertise the candle
-        // `data` capability. Same reasoning for a custom API connection: it has no
-        // fetchHistory/subscribe of its own either.
+        // `data` capability. Same reasoning for a custom API / scraping connection:
+        // neither has a fetchHistory/subscribe of its own either.
         capabilities: {
-          data: !p.query && !p.vectorSearch && !p.fetchFeed && !openData && !p.restCustomApi,
+          data: !p.query && !p.vectorSearch && !p.fetchFeed && !openData && !p.restCustomApi && !p.scrape,
           account: !!p.fetchAccount,
           trading: !!p.placeOrder,
           query: !!p.query,
@@ -372,7 +385,8 @@ export function useConnections() {
           economy: !!p.fetchEconomic,
           rest: !!p.restGet,
           http: openData,
-          customApi: !!p.restCustomApi
+          customApi: !!p.restCustomApi,
+          scrape: !!p.scrape
         },
         environments: p.environments?.map((e) => e.value) ?? [],
         multiAccount: !!p.multiAccount,

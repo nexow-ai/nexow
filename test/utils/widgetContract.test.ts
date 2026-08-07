@@ -58,6 +58,14 @@ describe('WIDGET_CONTRACT_PROMPT', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('never pass your own')
   })
 
+  it('documents ctx.data.scrape, that it throws (unlike ctx.data.http), and the no-polling rule', () => {
+    expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.data.scrape(')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('SCRAPING VENUES')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('scrape (ctx.data.scrape)')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('THROWS on failure')
+    expect(WIDGET_CONTRACT_PROMPT).toContain('do not poll a scrape on an interval')
+  })
+
   it('documents ctx.map, the Leaflet CDN path, and the icon/attribution gotchas', () => {
     expect(WIDGET_CONTRACT_PROMPT).toContain('ctx.map.tileUrl(style)')
     expect(WIDGET_CONTRACT_PROMPT).toContain('esm.sh/leaflet@1.9.4')
