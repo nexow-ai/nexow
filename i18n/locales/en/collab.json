@@ -51,7 +51,8 @@
       "endAction": "End live session",
       "endTitle": "End this live session?",
       "endDescription": "Everyone is disconnected right away. The screen and everything on it stays yours — you can start a new session whenever you like.",
-      "endConfirm": "End session"
+      "endConfirm": "End session",
+      "ok": "OK"
     },
     "budget": {
       "title": "AI credits",

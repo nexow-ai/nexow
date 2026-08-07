@@ -409,6 +409,13 @@ const budgetPct = computed(() => {
               @click="confirmEnd = true"
             />
             <UButton
+              v-if="live"
+              :label="t('collab.modal.ok')"
+              color="primary"
+              size="xs"
+              @click="open = false"
+            />
+            <UButton
               v-else
               :label="picked.length ? t('collab.modal.startCta') : t('collab.modal.startCtaEmpty')"
               icon="i-lucide-users"

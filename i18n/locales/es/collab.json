@@ -51,7 +51,8 @@
       "endAction": "Terminar sesión en vivo",
       "endTitle": "¿Terminar esta sesión en vivo?",
       "endDescription": "Todos se desconectan al instante. La pantalla y todo lo que hay en ella sigue siendo tuya — puedes empezar otra sesión cuando quieras.",
-      "endConfirm": "Terminar sesión"
+      "endConfirm": "Terminar sesión",
+      "ok": "Aceptar"
     },
     "budget": {
       "title": "Créditos de IA",
