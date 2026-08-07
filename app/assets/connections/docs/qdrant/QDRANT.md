@@ -35,12 +35,34 @@ The connect form collects two fields:
 - **Search** returns the points whose vectors are nearest a query vector, each with a similarity `score`.
 - A collection's `dimension` (vector length) and `distance` metric (`Cosine` / `Euclid` / `Dot`) are fixed at creation — read them with `ctx.data.collection({ collection })`.
 
+### `score` direction depends on the metric — CHECK IT BEFORE RANKING
+
+Qdrant always returns results already ordered best-first, so *rendering them in
+order is always correct*. But the raw `score` number does **not** mean the same
+thing across metrics, so any bar/threshold/"top match %" UI must branch on the
+collection's `distance`:
+
+| `distance` | `score` is | Better is |
+| --- | --- | --- |
+| `Cosine` | cosine similarity, roughly −1…1 | **higher** |
+| `Dot` | dot product, unbounded | **higher** |
+| `Euclid` | the L2 **distance** (0 = identical), unbounded | **lower** |
+
+`scoreThreshold` follows the same flip: for `Cosine`/`Dot` it drops results
+*below* the value, for `Euclid` it drops results *above* it. Read the metric with
+`ctx.data.collection({ collection })` first; never hardcode "higher = better", and
+never render a Euclid score as a 0–100% similarity bar.
+
 ## Reading from a widget
 
 ```js
-// Browse what's there
+// Browse what's there — NAMES ONLY (see "Result shapes" below)
 const cols = await ctx.data.collections({ provider: 'qdrant' })
-// -> [{ name, pointsCount, dimension, distance, status }]
+// -> [{ name: 'docs' }, { name: 'faqs' }]
+
+// Then describe the one you want — this is what carries the size + metric
+const info = await ctx.data.collection({ provider: 'qdrant', collection: 'docs' })
+// -> { name, pointsCount, dimension, distance, status }
 
 // Nearest-neighbour search with an embedding you already have
 const hits = await ctx.data.search({
@@ -53,7 +75,8 @@ const hits = await ctx.data.search({
 })
 // -> [{ id, score, payload, vector? }]
 
-// Search by an EXISTING point (no embedding needed)
+// Search by an EXISTING point (no embedding needed) — routed to Qdrant's
+// /points/recommend with the id as the single positive example
 const similar = await ctx.data.search({ provider: 'qdrant', collection: 'docs', id: 42, limit: 5 })
 
 // Page through a collection (no query vector)
@@ -95,6 +118,7 @@ await ctx.data.delete({ provider: 'qdrant', collection: 'docs', ids: [100] })
 
 ## Result shapes
 
-- `VectorPoint = { id, score?, payload?, vector? }` — `score` only on search results; `vector` only when `withVector` was set.
-- `CollectionInfo = { name, pointsCount?, dimension?, distance?, status? }` — `dimension`/`distance` are reported only for single (unnamed) vector configs.
-- Write ops return `{ status, operationId? }`.
+- `VectorPoint = { id, score?, payload?, vector? }` — `score` only on search results; `vector` only when `withVector` was set. `payload` is `null` (not omitted) when the point has none.
+- `CollectionInfo = { name, pointsCount?, dimension?, distance?, status? }` — but **`ctx.data.collections()` fills in `name` ONLY**: Qdrant's `GET /collections` returns nothing else, so `pointsCount` / `dimension` / `distance` / `status` are `undefined` there. Call `ctx.data.collection({ collection })` per collection to get them (that reads `GET /collections/{name}`). `dimension`/`distance` stay undefined for collections with multiple **named** vectors — there is no single value to report; use `using` to pick one when searching.
+- `ctx.data.count()` returns a plain `number` (an EXACT count — the adapter always sends `exact: true`, which is slower than Qdrant's approximate mode on large collections).
+- Write ops return `{ status, operationId? }` — `status` is Qdrant's own word (`'acknowledged'` / `'completed'`), and is the string `'unknown'` if the venue reports none.

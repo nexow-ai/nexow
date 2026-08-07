@@ -10,7 +10,7 @@ Local reference for the FXCM Socket REST API as used in Nexow. Derived from the 
 
 Authentication uses a **persistent access token** generated from [Trading Station Web](https://tradingstation.fxcm.com/) → User Account → Token Management. Every request carries `Authorization: Bearer <socket_id><token>`, where `socket_id` is the session id from a socket.io (engine.io) handshake. Nexow's proxy performs the handshake per request, so callers only supply the token. Demo and live tokens are distinct.
 
-**Routing: FXCM is FULLY proxy-only.** There is no browser-direct path even for charts — FXCM's preflight doesn't whitelist `Authorization`, and the socket.io session must be minted server-side. Every call goes through `/api/connections/fxcm`; the browser-direct toggle is shown locked off.
+**Routing: FXCM is FULLY proxy-only.** There is no browser-direct path even for charts — FXCM's preflight doesn't whitelist `Authorization`, and the socket.io session must be minted server-side. Every call goes through `/api/connections/fxcm`, which accepts GET/POST and only paths beginning `/trading/` or `/candles/`; the browser-direct toggle is shown locked off.
 
 **Capabilities:** `ctx.data.history(...)`, `subscribe(...)`, `account(...)`, `positions(...)`, `order(...)`, `closePosition(...)`. There is no raw-REST surface. Live candles **poll** the candles endpoint (3s for `m1`/`m5`, 8s for other minute periods, 15s otherwise). One token may reach several accounts (`multiAccount`); target one with the optional `account` field.
 

@@ -21,18 +21,14 @@ signed with your RSA private key, which is held only server-side per request.
 
 ## Auth (API key)
 
-A Kalshi API key has two parts, both collected at connect:
+A Kalshi API key has two parts, both collected at connect: an **API key id**
+(UUID, sent as `KALSHI-ACCESS-KEY`) and the **RSA private key** (PEM) generated
+alongside it. `/portfolio` calls are signed RSA-PSS over
+`timestamp_ms + METHOD + path` (path includes `/trade-api/v2`, excludes the query
+string) and carry `KALSHI-ACCESS-KEY` / `-TIMESTAMP` / `-SIGNATURE`.
 
-- **API key id** — a UUID identifying the key (`KALSHI-ACCESS-KEY`).
-- **RSA private key** — the PEM private key generated alongside it.
-
-Private requests (everything under `/portfolio`) are signed by building the string
-`timestamp_ms + METHOD + path` — where `path` includes the `/trade-api/v2` prefix
-and **excludes** the query string — and signing it with **RSA-PSS** (SHA-256, MGF1
-SHA-256, salt length = digest length), base64-encoded. Three headers carry the
-proof: `KALSHI-ACCESS-KEY`, `KALSHI-ACCESS-TIMESTAMP` (the ms epoch signed) and
-`KALSHI-ACCESS-SIGNATURE`. Public market-data endpoints accept these headers but
-**don't require them**, so charts work with no key.
+Signing happens server-side in the proxy, never in widget code. Public market-data
+endpoints need no key at all, so **charts work unconnected**.
 
 ## Symbols
 
@@ -54,21 +50,14 @@ ticker. Tickers are upper-cased.
 `GET /series/{series}/markets/{ticker}/candlesticks?start_ts={s}&end_ts={s}&period_interval={m}`
 → `{ candlesticks: [ { end_period_ts, price: {…}, yes_bid: {…}, yes_ask: {…}, volume_fp } ] }`.
 
-**Payload shape (changed in 2026 — read this before touching the mapper).** The
-OHLC sub-objects (`price`, `yes_bid`, `yes_ask`) no longer carry the legacy
-integer-**cent** fields `{open, high, low, close}`. They now carry **dollar
-STRINGS** under `*_dollars`:
-
-```jsonc
-{ "end_period_ts": 1780000000, "volume_fp": "14455.58",
-  "price":   { "open_dollars": "0.4400", "high_dollars": "0.4900", "low_dollars": "0.4300", "close_dollars": "0.4900" },
-  "yes_bid": { "open_dollars": "0.4300", … }, "yes_ask": { … } }
-```
-
-The adapter reads `*_dollars` (×100 → cents) and falls back to the legacy integer
-fields, so **`ctx.data.history()` still returns cents (0–100)** either way. Only
-raw-payload code needs to care; when it does, read `close_dollars` (a string in
-0…1), not `close`.
+**Payload shape (changed in 2026).** The OHLC sub-objects (`price`, `yes_bid`,
+`yes_ask`) no longer carry the legacy integer-**cent** fields
+`{open, high, low, close}` — they now carry **dollar STRINGS** under `*_dollars`,
+e.g. `price: { open_dollars: "0.4400", close_dollars: "0.4900", … }`, and volume
+arrives as `volume_fp: "14455.58"`. The adapter reads `*_dollars` (×100 → cents)
+with the legacy fields as fallback, so **`ctx.data.history()` still returns cents
+(0–100)** either way. Only raw-payload code needs to care; when it does, read
+`close_dollars` (a string in 0…1), not `close`.
 
 - **Nexow candles are in CENTS** (0–100). Chart them as-is and the axis reads as
   implied probability %. Divide by 100 for a 0–1 probability.
@@ -110,6 +99,15 @@ Both were verified live and both make a perfectly healthy market look dead:
   signed: **positive = long YES, negative = long NO**. `market_exposure` /
   `realized_pnl` are in cents. Flat rows (`position === 0`) are dropped.
 
+- **Place order:** `POST /portfolio/orders` with
+  `{ ticker, action: 'buy'|'sell', side: 'yes'|'no', count, type: 'market'|'limit',
+  client_order_id, yes_price?|no_price? }` → `{ order: { order_id, status } }`.
+  Nexow maps the generic signed `units`: **units > 0 → buy YES, units < 0 → buy
+  NO**; a limit `price` (cents) lands on `yes_price`/`no_price` by side. Status
+  `executed`→filled, `resting`/`pending`→pending, `canceled`→cancelled.
+- **Close position:** Nexow reads the open position and **sells the held side**
+  (yes if long, no if short) as a market order.
+
 ### Normalized field semantics — MIND THE UNITS
 
 Kalshi has no cost-basis or margin concept, so the shared `AccountSummary` /
@@ -123,21 +121,13 @@ assume one currency scale across a row:
 | `account.marginUsed` | summed market exposure, **dollars** |
 | `account.nav` | `balance + exposure` — an approximation, not a Kalshi-reported NAV |
 | `account.unrealizedPL` | **always 0** — Kalshi's positions payload carries no open P&L |
-| `account.openTradeCount` | **always 0** |
 | `account.realizedPL` | summed `realized_pnl`, **dollars** |
+| `account.openTradeCount` | **always 0** (`openPositionCount` is the real count) |
 | `position.units` | net contracts, signed (+ YES / − NO) |
 | `position.averagePrice` | **CENTS** per contract (`market_exposure` ÷ abs(contracts)) — the only cents field in the row |
 | `position.marginUsed` | market exposure, **dollars** |
 | `position.unrealizedPL` | **always 0** — never render as "break-even" |
 | `position.realizedPL` | **dollars** |
-- **Place order:** `POST /portfolio/orders` with
-  `{ ticker, action: 'buy'|'sell', side: 'yes'|'no', count, type: 'market'|'limit',
-  client_order_id, yes_price?|no_price? }` → `{ order: { order_id, status } }`.
-  Nexow maps the generic signed `units`: **units > 0 → buy YES, units < 0 → buy
-  NO**; a limit `price` (cents) lands on `yes_price`/`no_price` by side. Status
-  `executed`→filled, `resting`/`pending`→pending, `canceled`→cancelled.
-- **Close position:** Nexow reads the open position and **sells the held side**
-  (yes if long, no if short) as a market order.
 
 ## External references
 

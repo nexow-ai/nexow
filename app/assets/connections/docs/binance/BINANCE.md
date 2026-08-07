@@ -21,6 +21,13 @@ a full **Testnet (demo)** environment. Derived from the official docs at
 - **Capabilities:** `history`, `subscribe`, `account`, `positions`, `order`,
   `closePosition`. There is **no raw-REST surface** — the endpoint table below is
   reference for what the proxy *routes*; a widget cannot cancel or list orders.
+
+> ⚠️ **`history()`/`subscribe()` always read the LIVE SPOT book**, even when the
+> widget targets `account: 'usdm'` or a testnet connection. A symbol listed only on
+> USD-M futures fails with Binance's "Invalid symbol"; for a symbol on both, the
+> chart is the spot price while the position is the perp. Chart symbols that exist
+> on Spot. `order()`/`closePosition()`, by contrast, route by the selected
+> **account**, never by the symbol.
 - **Account data + trading need an API key.** A Binance connection can reach two
   markets, each surfaced as an **account** the widget selects with `account`:
   - `account: 'spot'` → Spot market
@@ -42,14 +49,9 @@ live key usually reaches both markets at once.
 | Spot     | `https://testnet.binance.vision`  | `https://api.binance.com`  |
 | USD-M    | `https://demo-fapi.binance.com`   | `https://fapi.binance.com` |
 
-Charts/history always use **live** public **Spot** data (testnet candles are thin).
-Account/positions/orders use the connection's selected environment.
-
-> ⚠️ **`history()`/`subscribe()` always read the SPOT book**, even when the widget
-> targets `account: 'usdm'`. A symbol that is listed only on USD-M futures (e.g. a
-> coin-margined or perp-only contract) will fail with a Binance "Invalid symbol"
-> error, and for a symbol listed on both, the chart is the spot price while the
-> position is the perp. Chart symbols that exist on Spot.
+Charts/history always use **live** public **Spot** data (testnet candles are thin) —
+see the warning above. Account/positions/orders use the connection's selected
+environment.
 
 - Spot testnet sign-up + keys: <https://testnet.binance.vision/>
 - Futures testnet sign-up + keys: USD-M Futures testnet portal.

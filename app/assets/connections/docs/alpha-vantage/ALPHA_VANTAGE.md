@@ -34,7 +34,7 @@ The forms below are how *Alpha Vantage* addresses non-equity data. They are **no
 - **Forex (FX_* functions):** ISO currency codes — `from_symbol=EUR&to_symbol=USD`
 - **Crypto (CRYPTO_* / DIGITAL_CURRENCY_* functions):** crypto symbol + market — `symbol=BTC&market=USD`
 
-Use the `SYMBOL_SEARCH` function to look up any ticker: `&function=SYMBOL_SEARCH&keywords=microsoft`.
+To look a ticker up by hand (not from widget code — see above), AV offers `SYMBOL_SEARCH`: `&function=SYMBOL_SEARCH&keywords=microsoft`.
 
 ## Nexow interval mapping
 
@@ -48,6 +48,8 @@ Use the `SYMBOL_SEARCH` function to look up any ticker: `&function=SYMBOL_SEARCH
 | `1d`           | `TIME_SERIES_DAILY`        | —                   |
 | `1w`           | `TIME_SERIES_WEEKLY`       | —                   |
 | `1M`           | `TIME_SERIES_MONTHLY`      | —                   |
+
+There is no `4h`: any interval outside this table (including `4h`) silently falls back to `TIME_SERIES_DAILY`.
 
 ## Core endpoints (chart data)
 

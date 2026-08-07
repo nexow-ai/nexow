@@ -15,13 +15,17 @@ offline use.
   - Option: `BTC-29MAR24-50000-C` (`{CCY}-DDMMMYY-STRIKE-{C|P}`)
   - Spot: `BTC_USDC` (`{BASE}_{QUOTE}`)
   A bare currency (`BTC`, `eth`) is expanded to its perpetual (`BTC-PERPETUAL`).
-- **Intervals:** `1m, 5m, 15m, 30m, 1h, 2h, 6h, 12h, 1d` (mapped to Deribit
-  resolutions `1/5/15/30/60/120/360/720/1D`). Other intervals fall back to `1h`.
+- **Intervals** map to Deribit resolutions: `1m→1, 3m→3, 5m→5, 10m→10, 15m→15,
+  30m→30, 1h→60, 2h→120, 3h→180, 6h→360, 12h→720, 1d→1D`. **Anything unmapped
+  (`4h`, `8h`, `1w`, …) silently falls back to `60` (1h)**, as does an omitted
+  interval.
 - **Market data is keyless** — `ctx.data.history({ provider:'deribit', symbol:'BTC-PERPETUAL' })`
   and `subscribe(...)` work with no connection (live public data).
 - **Account data + trading need an API key** (client id + secret).
 - Use `ctx.data.account({ provider:'deribit' })`, `positions(...)`, `order(...)` and
-  `closePosition(...)` exactly as for any broker.
+  `closePosition(...)` exactly as for any broker. There is **no raw-REST surface** —
+  the method table below is reference; a widget can only reach those six calls, and
+  the proxy rejects any non-`private/` method except the candle one.
 
 ## Accounts (settlement currency)
 
@@ -46,17 +50,29 @@ Omit `account` to use `BTC`.
 - Read `contract_size` and `min_trade_amount` from `public/get_instrument` when
   sizing precisely — they vary per instrument.
 - Account `nav` is Deribit's `equity`, `balance` is cash, `unrealizedPL` is
-  `session_upl`, `realizedPL` is `session_rpl`, `marginUsed` is `initial_margin`.
+  `session_upl`, `realizedPL` is `session_rpl`, `marginUsed` is `initial_margin`,
+  `marginAvailable` is `available_funds`. **`openPositionCount` and `openTradeCount`
+  are always 0** — Deribit's summary has no such field.
 - Position **size is unsigned**; the `direction` field (`buy`/`sell`) carries the
-  sign — Nexow derives signed `units` from it.
+  sign — Nexow derives signed `units` from it. Positions map
+  `average_price → averagePrice`, `floating_profit_loss → unrealizedPL`,
+  `realized_profit_loss → realizedPL`, `maintenance_margin → marginUsed`; rows with
+  `size === 0` are dropped.
 
 ## Routing & CORS
 
-Deribit's REST **is** CORS-friendly (it echoes the page origin and whitelists
-`Authorization`). Nexow uses that for **public market data**: candle history
-(`public/get_tradingview_chart_data`) and the live `chart.trades` WebSocket stream
-**straight from the browser** with no key and no proxy. Charts/history always use
-**live** public data (testnet candles are too thin to chart).
+Deribit's REST **is** mostly CORS-friendly (it echoes the page origin and whitelists
+`Authorization`), and the live `chart.trades` **WebSocket** stream is read **straight
+from the browser** with no key and no proxy.
+
+**Candle history is the exception.** `public/get_tradingview_chart_data` answers 200
+with **no `Access-Control-Allow-Origin` at all** (re-probed 2026-07-29; sibling public
+methods such as `public/get_time` do reflect the origin), so the browser receives the
+bytes and refuses to let JS read them. That one method therefore rides a **keyless
+passthrough on the Nitro proxy** — no credentials are read, minted or forwarded on
+that branch, and it is the proxy's only non-`private/` allow-listed method. Charts and
+history always pin **live** public data (testnet candles are too thin to chart), even
+on a testnet connection.
 
 **Authenticated** calls (account / positions / orders) route through the Nitro
 proxy `/api/connections/deribit`. Deribit auth is **OAuth2 client-credentials**: the
@@ -102,14 +118,22 @@ All calls are `POST https://{host}/api/v2/{method}` with a JSON-RPC body
 `get_tradingview_chart_data` params: `instrument_name`, `start_timestamp`,
 `end_timestamp` (ms), `resolution` (`1/3/5/10/15/30/60/120/180/360/720/1D`). It
 returns parallel arrays: `ticks[]` (ms, candle start), `open[]`, `high[]`, `low[]`,
-`close[]`, `volume[]`, `cost[]`, and a `status` (`ok` / `no_data`).
+`close[]`, `volume[]`, `cost[]`, and a `status` (`ok` / `no_data`). Nexow spans
+`(limit + 1) × resolutionSeconds` back from now; `limit` is clamped to 1…5000
+(default 300), and `status: 'no_data'` yields an empty series.
 
-Order params (`private/buy`/`sell`): `instrument_name`, `amount`, `type`
-(`market`/`limit`), `price` + `time_in_force`
-(`good_til_cancelled`/`immediate_or_cancel`/`fill_or_kill`/`good_til_day`) for
-limits. The response carries `result.order` (`order_id`, `order_state`,
-`filled_amount`, `average_price`, `direction`, …) and `result.trades[]`. Close a
-position with `private/close_position` (`type:'market'`); it is reduce-only.
+Order params (`private/buy`/`sell` — chosen by the **sign of `units`**, `amount` is
+`|units|`): `instrument_name`, `amount`, `type` (`market`/`limit`), `post_only:false`,
+and for limits `price` + `time_in_force`
+(`good_til_cancelled`/`immediate_or_cancel`/`fill_or_kill`/`good_til_day`; unmapped
+→ `good_til_cancelled`). **`takeProfit`/`stopLoss` are ignored** — no bracket legs.
+The response carries `result.order` (`order_id`, `order_state`, `filled_amount`,
+`average_price`, `direction`, …) and `result.trades[]`; Nexow reads only `.order`,
+maps `filled→filled`, `open`/`untriggered`/`triggered`→`pending`,
+`rejected`/`cancelled` through, anything else → `unknown`, and falls back from
+`average_price` to the limit `price` when nothing has filled. Close a position with
+`private/close_position` (`type:'market'`); it is reduce-only and `params.side` is
+ignored.
 
 ## Live stream (WebSocket)
 

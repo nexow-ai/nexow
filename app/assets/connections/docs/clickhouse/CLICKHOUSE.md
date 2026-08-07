@@ -12,12 +12,12 @@ ClickHouse is a columnar OLAP database. Nexow talks to it over its **HTTP interf
 | **Auth**      | `X-ClickHouse-User` + `X-ClickHouse-Key` headers (the password)   |
 | **Output**    | JSON (the proxy requests `default_format=JSON`)                   |
 | **Transport** | **Proxy-only** — routes through the Nexow server; no browser-direct |
-| **Access**    | **Read-only** — only `SELECT` / `WITH` / `SHOW` / `DESCRIBE` / `EXPLAIN` run |
+| **Access**    | **Read-only** — a statement may only begin with `SELECT` / `WITH` / `SHOW` / `DESCRIBE` (or `DESC`) / `EXPLAIN` / `EXISTS` |
 
 ### Why proxy-only
 
 1. **CORS** — a self-hosted ClickHouse endpoint sends no `Access-Control-Allow-Origin`, so the browser can't query it directly.
-2. **Read-only enforcement** — the Nexow server is the authoritative boundary: it rejects writes and DDL and caps the result set before forwarding the SQL (`readonly=2`, `max_result_rows`, `max_execution_time`). That can't be enforced from browser-reachable JS.
+2. **Read-only enforcement** — the Nexow server is the authoritative boundary: a lexical guard rejects writes and DDL, and the request itself carries `readonly=2` (ClickHouse refuses INSERT/ALTER/CREATE/DROP and any attempt to change `readonly`), `max_result_rows` (≤ 50,000, `result_overflow_mode=break`) and `max_execution_time=30`. That can't be enforced from browser-reachable JS.
 
 The DB password transits the proxy but is never persisted server-side.
 
@@ -44,7 +44,7 @@ const res = await ctx.data.query({
 // res = { columns: ['hour','px'], rows: [{ hour: '…', px: 123.4 }, …], rowCount: 100 }
 ```
 
-- **`sql`** (required) — a single read-only statement. Do **not** append a `FORMAT` clause; the proxy sets the format. Stacked statements (a second `;`-separated query) are rejected.
+- **`sql`** (required) — a single read-only statement. Do **not** append a `FORMAT` clause; the proxy sets the format. Stacked statements (a second `;`-separated query) are rejected — a single trailing `;` is fine. Leading `--` / `/* */` comments are stripped before the leading keyword is checked, so they can't smuggle a write past the guard.
 - **`provider`** — pass `'clickhouse'` explicitly.
 - **`database`** (optional) — overrides the connection's default database for this query.
 - **`limit`** (optional) — caps returned rows (hard ceiling 50,000). Prefer also adding a SQL `LIMIT`.

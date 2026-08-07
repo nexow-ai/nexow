@@ -12,13 +12,17 @@ for offline use.
   not BTC**: `XBTUSD` (inverse perpetual), `ETHUSD`, `XBTUSDT` (linear). Nexow maps
   a typed `BTC` to `XBT` for you, so `BTC/USD` resolves to `XBTUSD`.
 - **Intervals:** `1m, 5m, 1h, 1d` — the only bucket sizes BitMEX serves (both for
-  history and the live `tradeBin` stream). Other intervals fall back to `1m`.
+  history and the live `tradeBin` stream). **Anything else (`15m`, `4h`, `1w`, …)
+  silently falls back to `1m`** — no error, just far finer bars than asked for — as
+  does an omitted interval. Only offer users those four.
 - **Market data is keyless** — `ctx.data.history({ provider:'bitmex', symbol:'XBTUSD' })`
   and `subscribe(...)` work with no connection (live public data).
 - **Account data + trading need an API key** (key + secret). One BitMEX key reaches
   a single trading account, so there is no `account` selector.
 - Use `ctx.data.account({ provider:'bitmex' })`, `positions(...)`, `order(...)` and
-  `closePosition(...)` exactly as for any broker.
+  `closePosition(...)` exactly as for any broker. There is **no raw-REST surface** —
+  the endpoint table below is reference for what the proxy *routes*; a widget cannot
+  cancel orders or read `/instrument`.
 
 ## Sizing, settlement & P/L (important)
 
@@ -72,14 +76,34 @@ Signed REST requests carry three headers (computed server-side in the proxy):
 | Place order      | `POST /api/v1/order`           | signed |
 | Cancel order     | `DELETE /api/v1/order`         | signed |
 
-`/trade/bucketed` params: `binSize` (1m/5m/1h/1d), `symbol`, `count` (≤1000),
-`reverse=true` (newest first), `partial=true` (include the forming bucket). Bucket
-`timestamp` marks the **end** of the period — Nexow shifts candles back one bin so
-they key by their open.
+The proxy (`/api/connections/bitmex`) accepts GET/POST/DELETE and rejects any path
+that doesn't start with `/api/v1/`.
 
-Order params: `symbol`, `orderQty` (signed contracts), `ordType` (Market/Limit),
-`price` + `timeInForce` (GoodTillCancel/ImmediateOrCancel/FillOrKill/Day) for
-limits. Close a position with a `Market` order carrying `execInst: 'Close'`.
+`/trade/bucketed` params: `binSize` (1m/5m/1h/1d), `symbol`, `count` (clamped
+1…1000, default 300), `reverse=true` (newest first), `partial=true` (include the
+forming bucket). Bucket `timestamp` marks the **end** of the period — Nexow shifts
+candles back one bin so they key by their open. **History is always fetched from the
+LIVE host**, whatever the connection's environment.
+
+`/position` is read with `filter={"isOpen":true}`, and rows with `currentQty === 0`
+are dropped.
+
+Order params: `symbol`, `orderQty` (signed contracts — BitMEX takes the sign
+directly, no `side` field), `ordType` (Market/Limit), `price` + `timeInForce`
+(GoodTillCancel/ImmediateOrCancel/FillOrKill/Day; unmapped → GoodTillCancel) for
+limits. **`takeProfit`/`stopLoss` are ignored** — no bracket legs are sent. Close a
+position with a `Market` order carrying `execInst: 'Close'`; BitMEX sizes it from the
+open position itself, so `params.side` is ignored and no pre-read happens (closing a
+symbol with nothing open returns BitMEX's own response).
+
+Order status maps `Filled→filled`, `New`/`PartiallyFilled`→`pending`,
+`Canceled→cancelled`, `Rejected→rejected`, anything else → `unknown`; `price` is
+`avgPx` and stays `undefined` until a fill.
+
+**Account field caveats:** `walletBalance→balance`, `marginBalance→nav`,
+`unrealisedPnl`, `realisedPnl`, `maintMargin→marginUsed`,
+`availableMargin→marginAvailable` — all satoshi-scaled to XBT — while
+**`openPositionCount` and `openTradeCount` are always 0**.
 
 ## Live stream (WebSocket)
 
