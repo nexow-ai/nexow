@@ -175,29 +175,6 @@ function pointFrac(clientX: number, clientY: number): { fx: number; fy: number }
   return { fx: pt.x / size.value.w, fy: pt.y / size.value.h }
 }
 
-// ---- Live collaboration ----------------------------------------------------
-// Cursors ride the session's private channel, in the SAME 0..1 fraction space
-// the canvas already stores widget geometry in — so nothing needs converting and
-// a pointer lands beside the same widget on a phone and a 4K monitor.
-//
-// `enabled: screenVisible` is the cost model, not an optimisation: off-screen
-// screens stay MOUNTED in this app, so without it every screen in every
-// workspace would be streaming pointers. Presence keeps running either way (your
-// avatar stays in the tab, dimmed) — that asymmetry lives in useCollabSession.
-const collab = useScreenCollab()
-const collabSessionId = computed(() => collab.sessionForScreen(props.dashboard.id)?.id ?? null)
-// Reflow throws fraction geometry away entirely (the same rule that makes
-// linkLines return [] on a phone), so a cursor drawn from fractions would land
-// on nothing.
-const collabLive = computed(() => screenVisible.value && !reflow.value)
-const collabRoom = useCollabSession(collabSessionId, { enabled: collabLive })
-const collabCursors = computed(() => (collabLive.value ? collabRoom.cursors.value : []))
-
-function onCollabPointerMove(e: PointerEvent) {
-  if (!collabSessionId.value || !collabLive.value) return
-  const p = pointFrac(e.clientX, e.clientY)
-  if (p) collabRoom.sendCursor(p.fx, p.fy)
-}
 
 // Free, visible widget under the pointer (members live inside groups, not on
 // the canvas, so they're excluded). Used by link-pick and multi-select.
@@ -456,6 +433,34 @@ const scrollContentStyle = computed(() => {
     minHeight: '100%'
   }
 })
+
+// ---- Live collaboration ----------------------------------------------------
+// Declared HERE, below `reflow`, and not up with the other pointer helpers:
+// useCollabSession watches its `enabled` getter immediately, so a `collabLive`
+// defined above `reflow` reads it inside its own temporal dead zone and throws
+// on mount.
+// Cursors ride the session's private channel, in the SAME 0..1 fraction space
+// the canvas already stores widget geometry in — so nothing needs converting and
+// a pointer lands beside the same widget on a phone and a 4K monitor.
+//
+// `enabled: screenVisible` is the cost model, not an optimisation: off-screen
+// screens stay MOUNTED in this app, so without it every screen in every
+// workspace would be streaming pointers. Presence keeps running either way (your
+// avatar stays in the tab, dimmed) — that asymmetry lives in useCollabSession.
+const collab = useScreenCollab()
+const collabSessionId = computed(() => collab.sessionForScreen(props.dashboard.id)?.id ?? null)
+// Reflow throws fraction geometry away entirely (the same rule that makes
+// linkLines return [] on a phone), so a cursor drawn from fractions would land
+// on nothing.
+const collabLive = computed(() => screenVisible.value && !reflow.value)
+const collabRoom = useCollabSession(collabSessionId, { enabled: collabLive })
+const collabCursors = computed(() => (collabLive.value ? collabRoom.cursors.value : []))
+
+function onCollabPointerMove(e: PointerEvent) {
+  if (!collabSessionId.value || !collabLive.value) return
+  const p = pointFrac(e.clientX, e.clientY)
+  if (p) collabRoom.sendCursor(p.fx, p.fy)
+}
 
 // Nudge the reflow scroller while a swap drag rides its top/bottom edge, so a
 // box can travel across a stack taller than the viewport.
