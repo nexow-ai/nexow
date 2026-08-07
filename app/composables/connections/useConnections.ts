@@ -425,7 +425,14 @@ export function useConnections() {
     const consider = (venueId: string) => {
       if (seen.has(venueId)) return
       seen.add(venueId)
-      if (relevantTo !== undefined && !venueMatchesQuery(venueId, relevantTo)) return
+      // The Public APIs directory is exempt from the relevance gate: it is the
+      // universal fallback (~700 keyless APIs across ~45 categories), and the
+      // request wordings that NEED it are exactly the ones no keyword list can
+      // anticipate — "tide times", "ISS position", "random cocktail". Its brief
+      // is the how-to-call-one primer and its doc index is just category paths,
+      // so the always-on cost is small and the alternative (the model inventing
+      // an endpoint blind) is the top cause of dead widgets.
+      if (relevantTo !== undefined && venueId !== 'public_apis' && !venueMatchesQuery(venueId, relevantTo)) return
       ids.push(venueId)
     }
     for (const conn of Object.values(connections.value)) consider(conn.venueId)
