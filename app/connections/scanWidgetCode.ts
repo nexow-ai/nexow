@@ -32,6 +32,70 @@ const MODULE_CDN_HOSTS = new Set([
 // is deliberately excluded — that's a module load, covered by MODULE_CDN_HOSTS.
 const NETWORK_PRIMITIVE = /\b(?:fetch|WebSocket|EventSource|XMLHttpRequest)\s*\(/
 
+/**
+ * Strip line and block comments from `code`, leaving string/template literals
+ * untouched (their content — including any double-slash in a URL — is exactly
+ * what several detectors below need to see).
+ *
+ * WHY THIS EXISTS: the system prompt tells the model, in effect, "NEVER write
+ * L.tileLayer('https://tile.openstreetmap.org/...')" — and a model that takes
+ * that instruction to heart commonly echoes it back as an explanatory
+ * "don't do X" comment right next to the CORRECT code. Before this, every
+ * detector below ran its regex over the raw source text, so that comment alone
+ * tripped a false "the code does X" finding on code that never actually did —
+ * wasting a billed repair turn, and (per lintWidgetCode's accept-only-if-
+ * improved logic) occasionally letting a model "fix" an already-correct widget
+ * into a worse one chasing a phantom complaint.
+ *
+ * A small hand-written scanner, not a regex, specifically so it can track
+ * whether it's inside a string and skip over comment-looking sequences there —
+ * a naive regex strip would corrupt (or misfire inside) any string literal
+ * containing a double-slash, which every https:// URL these detectors are
+ * built to find does.
+ */
+function stripComments(code: string): string {
+  let out = ''
+  let i = 0
+  const n = code.length
+  while (i < n) {
+    const c = code[i]!
+    const next = code[i + 1]
+    if (c === '"' || c === "'" || c === '`') {
+      const quote = c
+      out += c
+      i++
+      while (i < n && code[i] !== quote) {
+        if (code[i] === '\\' && i + 1 < n) {
+          out += code[i] + code[i + 1]
+          i += 2
+          continue
+        }
+        out += code[i]
+        i++
+      }
+      if (i < n) {
+        out += code[i]
+        i++
+      }
+      continue
+    }
+    if (c === '/' && next === '/') {
+      while (i < n && code[i] !== '\n') i++
+      continue
+    }
+    if (c === '/' && next === '*') {
+      i += 2
+      while (i < n && !(code[i] === '*' && code[i + 1] === '/')) i++
+      i += 2
+      out += ' ' // keep tokens on either side of the comment from merging
+      continue
+    }
+    out += c
+    i++
+  }
+  return out
+}
+
 // Hosts already allowed in the sandbox's img-src AND media-src (see ASSET_ORIGINS
 // in app/widgets/sandbox.ts — both directives share the same CDN allowlist) — an
 // <img> or <video> pointing straight at one of these actually loads, so flagging it
@@ -92,12 +156,13 @@ const VECTOR_MAP_LIBRARY_RE = /\b(?:mapboxgl|maplibregl)\s*\.\s*Map\s*\(/
  *  lintWidgetCode now uses this, which is also what feeds the repair turn. */
 export function detectDirectNetworkCalls(code: string): string[] {
   if (!code) return []
+  const stripped = stripComments(code)
   const found: string[] = []
   for (const api of ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest'] as const) {
-    if (new RegExp(`\\b${api}\\s*\\(`).test(code)) found.push(`${api}()`)
+    if (new RegExp(`\\b${api}\\s*\\(`).test(stripped)) found.push(`${api}()`)
   }
   // sendBeacon is blocked by the same directive but reads differently in code.
-  if (/\bsendBeacon\s*\(/.test(code)) found.push('navigator.sendBeacon()')
+  if (/\bsendBeacon\s*\(/.test(stripped)) found.push('navigator.sendBeacon()')
   return found
 }
 
@@ -108,9 +173,10 @@ export function detectDirectNetworkCalls(code: string): string[] {
  *  ctx.image(url) (see app/widgets/sandbox.ts). */
 export function detectRawExternalImageSrc(code: string): boolean {
   if (!code) return false
+  const stripped = stripComments(code)
   RAW_IMAGE_SRC_RE.lastIndex = 0
   let m: RegExpExecArray | null
-  while ((m = RAW_IMAGE_SRC_RE.exec(code))) {
+  while ((m = RAW_IMAGE_SRC_RE.exec(stripped))) {
     const host = m[2]!.toLowerCase()
     if (!ASSET_ALLOWED_HOSTS.has(host)) return true
   }
@@ -124,9 +190,10 @@ export function detectRawExternalImageSrc(code: string): boolean {
  *  app/widgets/sandbox.ts). */
 export function detectRawExternalVideoSrc(code: string): boolean {
   if (!code) return false
+  const stripped = stripComments(code)
   RAW_VIDEO_SRC_RE.lastIndex = 0
   let m: RegExpExecArray | null
-  while ((m = RAW_VIDEO_SRC_RE.exec(code))) {
+  while ((m = RAW_VIDEO_SRC_RE.exec(stripped))) {
     const host = m[2]!.toLowerCase()
     if (!ASSET_ALLOWED_HOSTS.has(host)) return true
   }
@@ -142,10 +209,11 @@ export function detectRawExternalVideoSrc(code: string): boolean {
  *  ctx.data.http() (a GeoJSON asset) — see app/codegen/widgetPrompt.ts MAPS. */
 export function detectHardcodedMapAssetUrl(code: string): boolean {
   if (!code) return false
+  const stripped = stripComments(code)
   RAW_TILE_LAYER_RE.lastIndex = 0
-  if (RAW_TILE_LAYER_RE.test(code)) return true
+  if (RAW_TILE_LAYER_RE.test(stripped)) return true
   RAW_REGISTER_MAP_URL_RE.lastIndex = 0
-  return RAW_REGISTER_MAP_URL_RE.test(code)
+  return RAW_REGISTER_MAP_URL_RE.test(stripped)
 }
 
 /** True when the code constructs a Mapbox GL JS / MapLibre GL JS map — these
@@ -156,7 +224,7 @@ export function detectHardcodedMapAssetUrl(code: string): boolean {
 export function detectVectorMapLibraryUsage(code: string): boolean {
   if (!code) return false
   VECTOR_MAP_LIBRARY_RE.lastIndex = 0
-  return VECTOR_MAP_LIBRARY_RE.test(code)
+  return VECTOR_MAP_LIBRARY_RE.test(stripComments(code))
 }
 
 /** True when the code calls ctx.usage.record — the one channel that makes a
