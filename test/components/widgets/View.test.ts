@@ -4,6 +4,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetView from '~/components/widgets/View.vue'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
+import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
 
 // Keep the IndexedDB-backed composables light + deterministic (mirrors the
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
@@ -24,7 +25,7 @@ vi.mock('~/composables/widgets/useWidgetLogs', () => ({
   }))
 }))
 
-const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true }
+const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true, WidgetsEmbedEditor: true }
 const widget = { id: 'wv1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
 
 beforeEach(() => {
@@ -125,4 +126,45 @@ describe('WidgetView', () => {
     expect(wrapper.emitted('requestMaximize')).toBeFalsy()
   })
 
+  // A widget the "Insert website" tile wrote is a fixed module around one URL, so
+  // "Edit widget" on it means "show me a different site". Sending it to the prompt
+  // composer put a language model between the user and a field they typed
+  // themselves — slow, billed, and free to come back different.
+  it('edits the URL, not the code, on a website widget', async () => {
+    activeCode.value = embedWidgetCode({ url: 'https://example.com/' })
+    useWidgetView().set('embed1', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'embed1' } })
+
+    expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(true)
+    expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(false)
+  })
+
+  // The whole point of routing by code shape rather than by a flag on the widget:
+  // a generated widget that happens to embed a site has logic a URL field cannot
+  // express, and must keep its builder.
+  it('still opens the builder for a generated widget that embeds a site', async () => {
+    activeCode.value = `export async function render(ctx) {
+  await ctx.embed.web({ url: 'https://example.com/', title: 'Example' });
+}
+`
+    useWidgetView().set('embed2', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'embed2' } })
+
+    expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(false)
+    expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(true)
+  })
+
+  // Turning a website widget into something else is still allowed — it just has to
+  // be asked for.
+  it('hands a website widget to the builder on request', async () => {
+    activeCode.value = embedWidgetCode({ url: 'https://example.com/' })
+    useWidgetView().set('embed3', 'prompt')
+    const wrapper = await mount({ widget: { ...widget, id: 'embed3' } })
+
+    await wrapper.findComponent({ name: 'WidgetsEmbedEditor' }).vm.$emit('open-builder')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(true)
+    expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(false)
+  })
 })

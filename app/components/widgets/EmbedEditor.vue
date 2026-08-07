@@ -37,10 +37,12 @@ const inputEl = ref<HTMLInputElement | null>(null)
 
 // The record has to be in hand before saveCode can tell a change from a no-op and
 // parent the new version correctly (it compares against, and descends from, the
-// active version) — so a save that beats the read waits for it.
-const loaded = versions.refresh()
+// active version) — so a save that beats the read waits for it. Read on mount, not
+// in setup: the store is IndexedDB, which does not exist during SSR.
+let loaded: Promise<unknown> = Promise.resolve()
 
 onMounted(() => {
+  loaded = versions.refresh()
   void nextTick(() => {
     inputEl.value?.focus()
     inputEl.value?.select()
@@ -61,16 +63,21 @@ async function save() {
   error.value = ''
   // Retitling follows the site, but only while the title still IS the site: a
   // widget its owner renamed by hand keeps that name.
-  const renamed = props.embed.title !== embedWidgetTitle(props.embed.url)
-  const title = renamed ? props.embed.title : embedWidgetTitle(next)
+  const current = props.embed.title ?? ''
+  const renamed = !!current && current !== embedWidgetTitle(props.embed.url)
+  const title = renamed ? current : embedWidgetTitle(next)
   saving.value = true
   try {
     await loaded
     const result = await versions.saveCode(embedWidgetCode({ url: next, title }), { prompt: `Embed: ${next}` })
     // A null result means nothing changed (same URL typed back) — still leave the
     // form, since the user asked for this site and this site is what is running.
-    if (result?.savedVersion && !renamed) emit('rename', title)
-    emit(result?.savedVersion ? 'saved' : 'cancel')
+    if (!result?.savedVersion) {
+      emit('cancel')
+      return
+    }
+    if (!renamed) emit('rename', title)
+    emit('saved')
   } finally {
     saving.value = false
   }
