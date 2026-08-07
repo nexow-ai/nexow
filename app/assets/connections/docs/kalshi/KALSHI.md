@@ -44,17 +44,54 @@ ticker. Tickers are upper-cased.
 ## Candles (market data)
 
 `GET /series/{series}/markets/{ticker}/candlesticks?start_ts={s}&end_ts={s}&period_interval={m}`
-→ `{ candlesticks: [ { end_period_ts, price: {open,high,low,close}, yes_bid: {…}, yes_ask: {…}, volume } ] }`.
+→ `{ candlesticks: [ { end_period_ts, price: {…}, yes_bid: {…}, yes_ask: {…}, volume_fp } ] }`.
 
-- **Prices are in cents** (1–99). Nexow charts a Kalshi candle in cents, so the
-  axis reads as implied probability (0–100).
+**Payload shape (changed in 2026 — read this before touching the mapper).** The
+OHLC sub-objects (`price`, `yes_bid`, `yes_ask`) no longer carry the legacy
+integer-**cent** fields `{open, high, low, close}`. They now carry **dollar
+STRINGS** under `*_dollars`:
+
+```jsonc
+{ "end_period_ts": 1780000000, "volume_fp": "14455.58",
+  "price":   { "open_dollars": "0.4400", "high_dollars": "0.4900", "low_dollars": "0.4300", "close_dollars": "0.4900" },
+  "yes_bid": { "open_dollars": "0.4300", … }, "yes_ask": { … } }
+```
+
+The adapter reads `*_dollars` (×100 → cents) and falls back to the legacy integer
+fields, so **`ctx.data.history()` still returns cents (0–100)** either way. Only
+raw-payload code needs to care; when it does, read `close_dollars` (a string in
+0…1), not `close`.
+
+- **Nexow candles are in CENTS** (0–100). Chart them as-is and the axis reads as
+  implied probability %. Divide by 100 for a 0–1 probability.
 - `end_period_ts` is unix **seconds**; `start_ts`/`end_ts` are unix seconds.
 - **period_interval** is in **minutes** and accepts only `1`, `60`, `1440`. Nexow
-  maps `1m→1, 1h→60, 1d→1440` and snaps other intervals to the nearest.
+  maps `1m→1, 1h→60, 1d→1440` and snaps other intervals to the nearest bucket
+  (anything ≤1 minute → 1, ≥1 day → 1440, everything between → 60).
 - In a period with no trades, `price` is null; Nexow falls back to the
-  **yes_bid / yes_ask midpoint** per field so the series stays continuous.
+  **yes_bid / yes_ask midpoint** per field so the series stays continuous. A
+  period with no price AND no quote on either side is dropped, so the returned
+  candle count is often **less** than `limit`.
+- Volume: the adapter prefers `volume_fp` (a fractional-contract **string**) over
+  the legacy integer `volume`.
 - Live updates are **polled** off this same endpoint (Kalshi's WebSocket needs a
-  signed auth handshake even for public channels).
+  signed auth handshake even for public channels): ~15s for 1-minute candles,
+  ~60s otherwise. Public unsigned GETs are additionally coalesced + briefly
+  cached by the Nexow proxy.
+
+### Two counter-intuitive things about candlesticks
+
+Both were verified live and both make a perfectly healthy market look dead:
+
+1. **A period only appears once it has COMPLETED.** Kalshi's most liquid markets
+   (e.g. the hourly `KXBTCD` strikes) exist for only 60 minutes, so asking for
+   `period_interval=60` (Nexow's `1h`) returns **zero rows** for exactly the
+   markets people trade, while quiet day-long strikes return stale ones. Use
+   `interval: '1m'` to read a live market live.
+2. **`volume_fp` is `"0.00"` on every OPEN market.** Cumulative volume only lands
+   after settlement. To rank markets by real trading use the **market** row's
+   `volume_24h_fp` / `open_interest_fp` (from `GET /markets?status=open&series_ticker=…`),
+   never `volume`/`volume_fp`.
 
 ## Trading & account (`/portfolio`)
 

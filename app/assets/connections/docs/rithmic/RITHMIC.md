@@ -75,15 +75,21 @@ is no native hour bar, so `1h`/`4h` are minute bars with a 60/240 period.
 
 | Nexow interval | Rithmic bar      |
 | -------------- | ---------------- |
-| `1m`–`30m`     | `MINUTE_BAR` × n |
+| `1m` `5m` `15m` `30m` | `MINUTE_BAR` × 1/5/15/30 |
 | `1h`           | `MINUTE_BAR` × 60 |
 | `4h`           | `MINUTE_BAR` × 240 |
 | `1d`           | `DAILY_BAR`      |
 | `1w`           | `WEEKLY_BAR`     |
 
-History is fetched with `RequestTimeBarReplay`; Rithmic caps a replay at ~10,000 bars,
-so Nexow paginates by `start_index = last_marker + 1` and slices to the requested
-`limit`. A bar's `marker` (epoch-second boundary) is used as the candle time.
+Those eight are the **only** supported intervals — anything else (`2m`, `2h`, `1M`, …)
+**silently falls back to `1h`**, as does an omitted interval.
+
+History is fetched with `RequestTimeBarReplay` over a window sized from the interval ×
+`limit` (padded ×2.5 intraday / ×1.6 daily+ to absorb session gaps). Rithmic caps a
+replay at ~10,000 bars, so Nexow paginates by `start_index = last_marker + 1` (max 8
+pages) and slices to the requested `limit` (clamped 1…5000, default 300). A bar's
+`marker` (epoch-second boundary) is used as the candle time; a bar with no `volume`
+records 0.
 
 ## Trading & accounts
 
@@ -93,11 +99,22 @@ so Nexow paginates by `start_index = last_marker + 1` and slices to the requeste
   acceptance** with an order id; fills stream separately, so the result is `pending`.
   Protective `takeProfit` / `stopLoss` brackets are **not** wired yet.
 - **Close position** (`ctx.data.closePosition`): uses Rithmic's dedicated
-  `RequestExitPosition`, which flattens the net position for the symbol.
+  `RequestExitPosition`, which flattens the net position for the symbol. It is
+  fire-and-forget — the result is always `status: 'pending'` with **`units: 0`** and
+  no price, and `params.side` is ignored. Re-read `positions()` to confirm.
 - **Account / positions:** a `RequestPnLPositionSnapshot` on the P&L plant returns
   per-instrument positions and an account summary (balance, margin, buying power,
   open/day P&L). Accounts are identified by the `fcm_id` / `ib_id` / `account_id`
   triple, resolved for you from the login.
+- **Field mapping caveats.** On `account()`: **`nav` is computed** as
+  `balance + openPnl` (Rithmic returns no equity figure), `unrealizedPL` is `openPnl`,
+  **`realizedPL` is the DAY P&L** (`dayPnl`, not lifetime), `marginUsed` is `margin`,
+  `marginAvailable` is `buyingPower`, `currency` is the connection's stored currency
+  or `USD`, and **`openTradeCount` is always 0**. On `positions()`: rows with
+  `netQuantity === 0` are dropped, `symbol` is reported as `SYMBOL.EXCHANGE`, and
+  **`realizedPL` and `marginUsed` are always 0**.
+- Both `account()` and `positions()` require a selected account — with none they
+  throw "Rithmic account not resolved".
 
 ## Reference
 

@@ -15,7 +15,11 @@ Trading Economics is a **data-only** provider (no trading) covering global macro
 | **Errors**      | HTTP status codes (401 invalid key, 409/410 plan issues) with an HTML/text body. A non-array JSON response is treated as an error. |
 | **Volume**      | Market data carries **no volume** — every candle's volume is 0.                                                              |
 
-Because Trading Economics reflects the origin in its CORS headers and the key rides as a query param (no custom headers), it works either through the Nexow proxy (default) or **browser-direct** — the same flag-gated transport as OANDA / Alpaca / Alpha Vantage / Intrinio / Polygon (`localStorage['nexow:te-direct'] = '1'`).
+Because Trading Economics reflects the origin in its CORS headers and the key rides as a query param (no custom headers), it works either through the Nexow proxy (default) or **browser-direct** — the same flag-gated transport as OANDA / Alpaca / Alpha Vantage / Intrinio / Massive (`localStorage['nexow:te-direct'] = '1'`). The proxy only forwards paths under `/markets/`; anything else is rejected with "Invalid Trading Economics path".
+
+## What a widget can actually call
+
+**Only `ctx.data.history()` / `ctx.data.subscribe()`.** The adapter implements no `restGet`, so there is **no `ctx.data.venueGet()`** for this venue — Trading Economics' macro-indicator, calendar and forecast endpoints are not reachable from generated widget code.
 
 ## Symbol format
 
@@ -41,6 +45,8 @@ Intraday bars come from the `intraday` endpoint with an `agr` aggregation; daily
 | `1h`           | `markets/intraday`    | `agr=1h`    |
 | `4h`           | `markets/intraday`    | `agr=4h`    |
 | `1d`           | `markets/historical`  | —           |
+
+`1d` is the coarsest granularity: `1w` / `1M` are **not** supported and silently fall back to daily bars, as does any other unrecognised interval. Aggregate weekly/monthly client-side from the daily series if you need them.
 
 ## Core endpoints (chart data)
 
@@ -92,5 +98,6 @@ Returns the current quote(s) for a symbol as a JSON array. A cheap authenticated
 - History window: `d1` is computed as `now − spanMs × limit × K` so enough bars exist despite weekends, holidays, and market-hours gaps; the intraday window is additionally clamped to the last ~29 days (TE's 30-day intraday cap). `d2` is now.
 - `Date` strings are normalized to UTC before parsing — TE often omits the zone suffix, which would otherwise be read as local time.
 - `validate()` reads the symbol quote for `aapl:us`; an invalid key returns HTTP 401, surfaced as a human-readable error. A non-array body (e.g. an HTML plan/error page) is also treated as invalid.
+- `history()` clamps `limit` to 1…10000. `d1`/`d2` are sent date-only (`yyyy-mm-dd`), so an intraday request always covers whole days and is then sliced to the last `limit` bars.
 - Live updates use polling (`pollingSubscribe`): ~60s for intraday bars, ~5m for daily — matching how slowly macro/market data refreshes.
 - Scope is **data only** — no account, positions, or trading methods.

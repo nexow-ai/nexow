@@ -8,12 +8,23 @@ documentation and cleaned for offline use.
 
 | Surface | Base URL | Description |
 | --- | --- | --- |
-| **Advanced Trade** | `api.coinbase.com` | Candles, accounts, order placement (`/api/v3/brokerage/`). |
+| **Advanced Trade REST** | `api.coinbase.com` | Candles, accounts, order placement (`/api/v3/brokerage/`). |
+| **Advanced Trade WebSocket** | `wss://advanced-trade-ws.coinbase.com` | Public `ticker` stream — the live-candle source. |
 
-All calls route through the Nexow Nitro proxy (`/api/connections/coinbase`):
-Coinbase serves no CORS headers for our origin, and every request must carry a
-short-lived **ES256 JWT** signed with the user's EC private key — minted
-server-side so the raw key never goes anywhere but Coinbase.
+**Routing (two transports).** Every **REST** call routes through the Nexow Nitro
+proxy (`/api/connections/coinbase`, which allows GET/POST/DELETE on
+`/api/v3/brokerage/` paths only): Coinbase serves no CORS headers for our origin,
+and every request must carry a short-lived **ES256 JWT** signed with the user's EC
+private key — minted server-side so the raw key never goes anywhere but Coinbase.
+The **live stream is browser-direct** over the public, unauthenticated `ticker`
+WebSocket (no CORS preflight, no key, no proxy). That is why the "connect directly"
+toggle stays locked off: it would route the *keyed* calls, which can't go direct.
+
+**Capabilities:** `ctx.data.history(...)`, `subscribe(...)`, `account(...)`,
+`positions(...)`, `order(...)`, `closePosition(...)`. There is no raw-REST surface.
+A Coinbase connection is **required for all six**, including `subscribe` — the
+stream itself is keyless, but history (which the chart also needs) is not, so the
+adapter gates both.
 
 ## Auth (CDP API key)
 
@@ -42,7 +53,25 @@ Product ids are `BASE-QUOTE`, e.g. `BTC-USD`, `ETH-USD`, `SOL-USD`. Nexow accept
 - **Granularity** `G`: `ONE_MINUTE`, `FIVE_MINUTE`, `FIFTEEN_MINUTE`,
   `THIRTY_MINUTE`, `ONE_HOUR`, `TWO_HOUR`, `SIX_HOUR`, `ONE_DAY`. Nexow maps
   `1m→ONE_MINUTE`, `5m→FIVE_MINUTE`, `15m→FIFTEEN_MINUTE`, `30m→THIRTY_MINUTE`,
-  `1h→ONE_HOUR`, `2h→TWO_HOUR`, `6h→SIX_HOUR`, `1d→ONE_DAY`.
+  `1h→ONE_HOUR`, `2h→TWO_HOUR`, `6h→SIX_HOUR`, `1d→ONE_DAY`. **Anything unmapped
+  (`4h`, `12h`, `1w`, …) silently falls back to `ONE_HOUR`**, as does an omitted
+  interval — the chart will show hourly bars, not an error.
+- `start`/`end` are computed as `now - limit × granularitySeconds` … `now`;
+  `limit` is clamped to 1…350 (default 300).
+
+## Live candles (WebSocket)
+
+Coinbase has **no candle channel**, so `subscribe()` opens
+`wss://advanced-trade-ws.coinbase.com`, sends
+`{ type:'subscribe', product_ids:[<product>], channel:'ticker' }` (unauthenticated —
+singular `channel`, no JWT) and **synthesizes** the in-progress candle by folding
+price ticks into a bucket of the requested interval length. Consequences:
+
+- **Synthesized candles always carry `volume: 0`** — the `ticker` channel has no
+  per-interval volume. Only REST history candles have real volume.
+- The bucket resets whenever a tick crosses into a new interval; there is no
+  backfill, so the very first bar after connect opens at the current price.
+- The socket auto-reconnects with capped exponential backoff.
 
 ## Trading (`/api/v3/brokerage/`)
 
