@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import LinksTab from '~/components/links/LinksTab.vue'
 
 // Drive the Links store from the test so no IndexedDB / AI runs. The list/editor
@@ -122,5 +123,53 @@ describe('LinksTab', () => {
     await wrapper.find('button[aria-label="Back to links"]').trigger('click')
     // versions.length === 0 → the placeholder link is removed on leave.
     expect(linksApi.remove).toHaveBeenCalledWith('L1')
+  })
+
+  // Generating used to hand control to the host, which flipped the widget back to its
+  // running view — so the instant the wiring existed you were thrown out of the tab that
+  // manages it, having never seen it join the list. The link runs off the canvas either
+  // way, so landing on the list costs nothing and leaves the new row one click away.
+  describe('after generating', () => {
+    const withCode = {
+      id: 'L1', title: 'My link', sourceWidgetId: 'w1', targetWidgetId: 'w2',
+      bidirectional: false, enabled: true,
+      versions: [{ id: 'v1', prompt: 'p', code: 'export function connect(){}', createdAt: 1 }],
+      activeVersionId: 'v1'
+    }
+
+    async function generateFrom(wrapper: Awaited<ReturnType<typeof mount>>) {
+      wrapper.findComponent({ name: 'LinksTabEditor' }).vm.$emit('generated')
+      await flushPromises()
+    }
+
+    it('returns to the list instead of leaving the tab', async () => {
+      linksArr.value = [withCode]
+      const wrapper = await mount()
+      await wrapper.findAll('button').find((b) => b.text().includes('My link'))!.trigger('click')
+      expect(wrapper.find('textarea').exists()).toBe(true)
+
+      await generateFrom(wrapper)
+
+      expect(wrapper.find('textarea').exists()).toBe(false)
+      expect(wrapper.text()).toContain('My link')
+    })
+
+    it('marks the link it just made', async () => {
+      linksArr.value = [withCode]
+      const wrapper = await mount()
+      await wrapper.findAll('button').find((b) => b.text().includes('My link'))!.trigger('click')
+      await generateFrom(wrapper)
+
+      expect(wrapper.findComponent({ name: 'LinksTabList' }).props('highlightId')).toBe('L1')
+    })
+
+    it('keeps a link that now has code', async () => {
+      linksArr.value = [withCode]
+      const wrapper = await mount()
+      await wrapper.findAll('button').find((b) => b.text().includes('My link'))!.trigger('click')
+      await generateFrom(wrapper)
+
+      expect(linksApi.remove).not.toHaveBeenCalled()
+    })
   })
 })

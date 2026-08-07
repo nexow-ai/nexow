@@ -106,4 +106,90 @@ describe('useWidgetBus', () => {
     bus.publish('A4', 'symbol', 'BTC')
     expect(feed).not.toHaveBeenCalled()
   })
+
+  // What the Links editor's "Test it" bar drives (see LinksTestBar).
+  describe('simulateForLink', () => {
+    it('feeds one link directly and reports that it is running', () => {
+      const bus = useWidgetBus()
+      const feed = vi.fn()
+      bus.registerLink('L5', feed)
+      links.value = [mkLink({ id: 'L5', sourceWidgetId: 'A5', targetWidgetId: 'B5' })]
+
+      expect(bus.simulateForLink('L5', 'A', 'symbol', 'BTC')).toBe(true)
+      expect(feed).toHaveBeenCalledWith('A', 'symbol', 'BTC')
+    })
+
+    it('reports false for a link with no running iframe', () => {
+      const bus = useWidgetBus()
+      links.value = [mkLink({ id: 'L6', sourceWidgetId: 'A6', targetWidgetId: 'B6' })]
+
+      expect(bus.simulateForLink('L6', 'A', 'symbol', 'BTC')).toBe(false)
+    })
+
+    // publish() would consume the echo record first, so a test event repeating the last
+    // delivered value would vanish — exactly when the user needs to see something move.
+    it('is not swallowed by the echo guard', () => {
+      const bus = useWidgetBus()
+      const feed = vi.fn()
+      const deliverA = vi.fn()
+      bus.registerLink('L7', feed)
+      bus.registerBridge('A7', deliverA)
+      links.value = [mkLink({ id: 'L7', sourceWidgetId: 'A7', targetWidgetId: 'B7', bidirectional: true })]
+
+      bus.emitFromLink('L7', 'A', 'symbol', 'BTC') // arms the echo record for A7
+      bus.publish('A7', 'symbol', 'BTC')
+      expect(feed).not.toHaveBeenCalled() // …which publish() consumes
+
+      expect(bus.simulateForLink('L7', 'A', 'symbol', 'BTC')).toBe(true)
+      expect(feed).toHaveBeenCalledWith('A', 'symbol', 'BTC')
+    })
+  })
+
+  // Recording is a reactive write, so it stays off until an editor asks for one link by
+  // id — a link forwarding a tick stream must not pay for a feature nobody is watching.
+  describe('delivery recording', () => {
+    it('records nothing until a link is watched', () => {
+      const bus = useWidgetBus()
+      bus.watchLinkDeliveries(null)
+      bus.registerBridge('B8', vi.fn())
+      links.value = [mkLink({ id: 'L8', sourceWidgetId: 'A8', targetWidgetId: 'B8' })]
+
+      bus.emitFromLink('L8', 'B', 'symbol', 'BTC')
+      expect(bus.lastDelivery.value).toBeNull()
+    })
+
+    it('records what the watched link forwarded, and that it landed', () => {
+      const bus = useWidgetBus()
+      bus.registerBridge('B9', vi.fn())
+      links.value = [mkLink({ id: 'L9', sourceWidgetId: 'A9', targetWidgetId: 'B9' })]
+      bus.watchLinkDeliveries('L9')
+
+      bus.emitFromLink('L9', 'B', 'symbol', 'BTC')
+      expect(bus.lastDelivery.value).toMatchObject({ topic: 'symbol', payload: 'BTC', widgetId: 'B9', received: true })
+    })
+
+    // A forwarded event with no mounted iframe to take it is a working link, not a
+    // broken one — the editor needs to tell those apart.
+    it('records a forward whose target is not mounted as unreceived', () => {
+      const bus = useWidgetBus()
+      links.value = [mkLink({ id: 'L10', sourceWidgetId: 'A10', targetWidgetId: 'B10' })]
+      bus.watchLinkDeliveries('L10')
+
+      bus.emitFromLink('L10', 'B', 'symbol', 'BTC')
+      expect(bus.lastDelivery.value).toMatchObject({ widgetId: 'B10', received: false })
+    })
+
+    it('ignores deliveries from links other than the watched one', () => {
+      const bus = useWidgetBus()
+      bus.registerBridge('B11', vi.fn())
+      links.value = [
+        mkLink({ id: 'L11', sourceWidgetId: 'A11', targetWidgetId: 'B11' }),
+        mkLink({ id: 'L12', sourceWidgetId: 'A12', targetWidgetId: 'B11' })
+      ]
+      bus.watchLinkDeliveries('L11')
+
+      bus.emitFromLink('L12', 'B', 'symbol', 'BTC')
+      expect(bus.lastDelivery.value).toBeNull()
+    })
+  })
 })
