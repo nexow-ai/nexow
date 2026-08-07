@@ -154,6 +154,8 @@ class FakeAudioContext {
 // --- harness ---------------------------------------------------------------
 
 let wrapper: VueWrapper | null = null
+/** Intrinsic width the fake <video> reports; 0 means "no frames arriving". */
+let videoWidth = 1280
 const realCreateElement = document.createElement.bind(document)
 
 function installHardware() {
@@ -181,8 +183,10 @@ function installElements() {
   vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
     if (tag === 'video') {
       const el = realCreateElement('video') as HTMLVideoElement
-      Object.defineProperty(el, 'videoWidth', { value: 1280, configurable: true })
-      Object.defineProperty(el, 'videoHeight', { value: 720, configurable: true })
+      // 0 stands for "this source is sending no frames" — the state a bad crop
+      // region leaves the element in.
+      Object.defineProperty(el, 'videoWidth', { get: () => videoWidth, configurable: true })
+      Object.defineProperty(el, 'videoHeight', { get: () => (videoWidth ? 720 : 0), configurable: true })
       Object.defineProperty(el, 'srcObject', { value: null, writable: true, configurable: true })
       el.play = vi.fn(() => Promise.resolve())
       return el
@@ -256,9 +260,10 @@ function installScreens(ids: string[], onScreen: string) {
   }
 }
 
-/** Which element the crop was actually pointed at. */
-function croppedScreenId(): string | null {
-  const target = cropTo.mock.calls.at(-1)?.[0] as { el?: Element } | null
+/** Which element a given cropTo call was pointed at (`null` = the crop was cleared). */
+function croppedScreenId(call = -1): string | null {
+  const args = call < 0 ? cropTo.mock.calls.at(call) : cropTo.mock.calls[call]
+  const target = args?.[0] as { el?: Element } | null
   return target?.el?.getAttribute?.('data-dashboard-id') ?? null
 }
 
@@ -283,6 +288,7 @@ beforeEach(() => {
   audioClose.mockClear()
   cropTo.mockClear()
   activeDashboardId.value = 'screen-2'
+  videoWidth = 1280
 
   installHardware()
   installElements()
@@ -417,6 +423,24 @@ describe('region capture picks the screen the user is looking at', () => {
     activeDashboardId.value = 'screen-3'
     await vi.waitFor(() => expect(api.cropped.value).toBe(false))
     expect(cropTo).toHaveBeenLastCalledWith(null)
+    expect(api.state.value).toBe('recording')
+  })
+
+  it('drops a crop that is producing no picture at all', async () => {
+    installScreens(['screen-1', 'screen-2'], 'screen-2')
+    installRegionCapture()
+    // A cropped region that never renders yields a track with no frames, so the
+    // <video> never reports dimensions — which is what turns the whole take grey.
+    videoWidth = 0
+    const api = await mountRecorder()
+    await startWith(api)
+
+    // It aimed at the right screen…
+    expect(croppedScreenId(0)).toBe('screen-2')
+    // …but no frames came back, so rather than record ten minutes of background
+    // fill the crop is released and the source gets another chance.
+    expect(cropTo).toHaveBeenLastCalledWith(null)
+    expect(api.cropped.value).toBe(false)
     expect(api.state.value).toBe('recording')
   })
 

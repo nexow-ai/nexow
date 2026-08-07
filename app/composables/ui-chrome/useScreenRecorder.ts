@@ -394,13 +394,17 @@ export function useScreenRecorder() {
   // listeners later — see the note on `wakeLock` above.
   wakeLock = useWakeLock()
   const { saveFile } = useFilePicker()
+  const { activeDashboard } = useDashboards()
 
   const supported = computed(() => isSupported('displayCapture'))
   const recording = computed(() => state.value === 'recording' || state.value === 'paused')
   const busy = computed(() => state.value === 'starting' || state.value === 'finalizing')
 
   /** Pre-flight choices. Persisted like every other toolbar preference. */
-  const cameraRequested = usePersistedBooleanState('nexow-recorder-camera', false)
+  // On by default: the bubble is the point of recording a walkthrough rather than
+  // taking a screenshot. Denial degrades to screen-only, and the choice persists,
+  // so anyone who turns it off keeps it off.
+  const cameraRequested = usePersistedBooleanState('nexow-recorder-camera', true)
   const micRequested = usePersistedBooleanState('nexow-recorder-mic', true)
   const tabAudioRequested = usePersistedBooleanState('nexow-recorder-tab-audio', true)
 
@@ -468,7 +472,7 @@ export function useScreenRecorder() {
    * exactly why useScreenCapture's own `findDashboardCanvas` keys on the id too.
    */
   function activeDashboardCanvas(): HTMLElement | null {
-    const id = useDashboards().activeDashboard.value?.id
+    const id = activeDashboard.value?.id
     if (!id) return null
     return document.querySelector<HTMLElement>(
       `[data-nexow-dashboard-canvas][data-dashboard-id="${CSS.escape(id)}"]`
@@ -506,7 +510,6 @@ export function useScreenRecorder() {
    * the HUD in frame) instead of silently going blank.
    */
   function watchScreenChange(track: MediaStreamTrack) {
-    const { activeDashboard } = useDashboards()
     const startedOn = activeDashboard.value?.id
     return watch(() => activeDashboard.value?.id, (id) => {
       if (!cropped.value || id === startedOn) return
@@ -657,6 +660,21 @@ export function useScreenRecorder() {
       // can lag the first decoded frame, and a 0-wide canvas records nothing.
       displayVideo = attachStream(new MediaStream([displayTrack]))
       await waitForFrame(displayVideo)
+
+      // A source that never reports dimensions is producing no frames at all, and
+      // the compositor would happily record its background fill for ten minutes —
+      // a uniformly grey video with no error raised anywhere. A bad crop region is
+      // the way this actually happens, so drop the crop and give it one more go
+      // before accepting that outcome.
+      if (!displayVideo.videoWidth && cropped.value) {
+        cropped.value = false
+        await displayTrack.cropTo?.(null).catch(() => {})
+        await waitForFrame(displayVideo)
+      }
+      if (!displayVideo.videoWidth) {
+        notify({ level: 'warn', title: t('capture.errors.blankSource'), source: 'capture', record: false })
+      }
+
       if (cameraStream) cameraVideo = attachStream(cameraStream)
 
       const size = encodeSize(displayVideo.videoWidth, displayVideo.videoHeight, profile)

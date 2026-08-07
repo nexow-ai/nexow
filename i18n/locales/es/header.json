@@ -228,6 +228,7 @@
       "noCodec": "Este navegador no puede grabar vídeo.",
       "failed": "No se pudo iniciar la grabación.",
       "empty": "La grabación salió vacía.",
+      "blankSource": "La fuente compartida no envía imagen — la grabación puede salir en blanco.",
       "saveFailed": "No se pudo guardar la grabación.",
       "cameraDenied": "Se denegó el acceso a la cámara — grabando solo la pantalla.",
       "cameraUnavailable": "La cámara no está disponible — grabando solo la pantalla.",

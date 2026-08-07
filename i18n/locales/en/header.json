@@ -228,6 +228,7 @@
       "noCodec": "This browser can't record video.",
       "failed": "Could not start the recording.",
       "empty": "The recording came out empty.",
+      "blankSource": "The shared source isn't sending any picture — the recording may come out blank.",
       "saveFailed": "Could not save the recording.",
       "cameraDenied": "Camera access was denied — recording the screen only.",
       "cameraUnavailable": "The camera is unavailable — recording the screen only.",
