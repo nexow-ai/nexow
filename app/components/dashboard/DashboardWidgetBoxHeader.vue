@@ -77,6 +77,9 @@ onBeforeUnmount(() => {
     @dblclick="onDblClick"
   >
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <!-- Embedded website: the site's own favicon before the title, matching
+           how connection logos already lead a data widget's name. -->
+      <WidgetsEmbedSiteIcon :widget-id="widgetId" size="md" />
       <!-- Data connections this widget uses, as logos before the title; hover one
            for its account / status detail (standard connections + custom fetch). -->
       <WidgetsConnectionsIcons :widgets="[{ id: widgetId, title }]" />

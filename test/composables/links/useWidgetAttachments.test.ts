@@ -55,6 +55,54 @@ describe('useWidgetAttachments', () => {
     expect(store.attachments.value.some((a) => a.id === created.id)).toBe(false)
   })
 
+  // (widgetId, kind, targetId) is the identity of an attachment: rebuilding a widget
+  // against the same bot twice teaches its code the same thing twice, it does not
+  // create a second wire. Inserting blindly left "My wiring" with duplicate rows whose
+  // switches each governed half the truth.
+  it('re-attaching the same source upserts instead of duplicating', async () => {
+    const store = useWidgetAttachments()
+    const w = wid()
+    const first = await store.create({ widgetId: w, kind: 'bot', targetId: 'bot-1', label: 'Price Alert' })
+
+    const again = await store.create({ widgetId: w, kind: 'bot', targetId: 'bot-1', label: 'Price Alert' })
+
+    expect(again.id).toBe(first.id)
+    expect(store.attachmentsFor(w).value).toHaveLength(1)
+  })
+
+  it('re-attaching refreshes the label snapshot and re-enables a disabled row', async () => {
+    const store = useWidgetAttachments()
+    const w = wid()
+    const first = await store.create({ widgetId: w, kind: 'bot', targetId: 'bot-1', label: 'Old name' })
+    await store.setEnabled(first.id, false)
+
+    await store.create({ widgetId: w, kind: 'bot', targetId: 'bot-1', label: 'New name' })
+
+    const row = store.attachmentsFor(w).value[0]!
+    expect(row.label).toBe('New name')
+    expect(row.enabled).toBe(true)
+  })
+
+  it('keeps attachments to different targets apart', async () => {
+    const store = useWidgetAttachments()
+    const w = wid()
+    await store.create({ widgetId: w, kind: 'bot', targetId: 'bot-1', label: 'One' })
+    await store.create({ widgetId: w, kind: 'bot', targetId: 'bot-2', label: 'Two' })
+    await store.create({ widgetId: w, kind: 'agent', targetId: 'bot-1', label: 'Same id, other kind' })
+
+    expect(store.attachmentsFor(w).value).toHaveLength(3)
+  })
+
+  it('refreshLabel re-snapshots a renamed target', async () => {
+    const store = useWidgetAttachments()
+    const w = wid()
+    const created = await store.create({ widgetId: w, kind: 'agent', targetId: 'a-1', label: 'Research' })
+
+    await store.refreshLabel(created.id, 'Deep research')
+
+    expect(store.attachments.value.find((a) => a.id === created.id)?.label).toBe('Deep research')
+  })
+
   it('removeForWidget clears every attachment for that widget only', async () => {
     const store = useWidgetAttachments()
     const a = wid()

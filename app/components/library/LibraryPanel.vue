@@ -1,9 +1,12 @@
 <script setup lang="ts">
-// The widgets side panel shell: header, the On canvas / Library / Groups / Links
-// tab bar, and the active tab body. Each tab owns its own data + actions; this
+// The widgets side panel shell: header, the On canvas / Library / Groups tab bar,
+// and the active tab body. Each tab owns its own data + actions; this
 // file only loads the persisted stores when the panel opens and switches between them.
 // (Browsing community-published widgets used to be a Marketplace tab here — it is
-// its own top-level panel now, see components/marketplace/MarketplacePanel.vue.)
+// its own top-level panel now, see components/marketplace/MarketplacePanel.vue. A
+// "Links" tab used to live here too: an account-wide roll-call of every inter-widget
+// Link, detached from the widgets it wires. Links are per-widget data, so they are
+// managed where they act — the widget editor's own Links tab, LinksTab.vue.)
 import { notify } from '~/utils/notify'
 
 const { libraryOpen, loadLibrary, libraryTab, libraryTabRequest } = useWidgetLibrary()
@@ -14,7 +17,6 @@ const { loadGroupLibrary } = useGroupLibrary()
 const { loadScreenLibrary } = useScreenLibrary()
 const { loadWorkspaceLibrary } = useWorkspaceLibrary()
 const { loadThumbnails } = useWidgetThumbnails()
-const { load: loadLinks } = useLinks()
 const { t } = useI18n({ useScope: 'global' })
 
 // Shared with useWidgetLibrary so `/?library=screens` can both drive and read it.
@@ -29,8 +31,7 @@ const tabItems = computed(() => [
   { value: 'library', label: t('library.tabLibrary'), icon: 'i-lucide-library' },
   { value: 'groups', label: t('library.tabGroups'), icon: 'i-lucide-group' },
   { value: 'screens', label: t('library.tabScreens'), icon: 'i-lucide-layout-dashboard' },
-  { value: 'workspaces', label: t('library.tabWorkspaces'), icon: 'i-lucide-layers' },
-  { value: 'links', label: t('library.tabLinks'), icon: 'i-lucide-link' }
+  { value: 'workspaces', label: t('library.tabWorkspaces'), icon: 'i-lucide-layers' }
 ])
 
 // Refresh every persisted store whenever the panel is opened.
@@ -55,7 +56,6 @@ watch(libraryOpen, (v) => {
     void loadScreenLibrary()
     void loadWorkspaceLibrary()
     void loadThumbnails()
-    void loadLinks()
   }
   // When the guided tour opens this panel it's scenery behind the robot, and this
   // refresh storm landing on top of the typewriter + panel animation is what made
@@ -109,8 +109,7 @@ watch(libraryOpen, (v) => {
         <LibrarySavedTab v-else-if="tab === 'library'" />
         <LibraryGroupsTab v-else-if="tab === 'groups'" />
         <LibraryScreensTab v-else-if="tab === 'screens'" />
-        <LibraryWorkspacesTab v-else-if="tab === 'workspaces'" />
-        <LibraryLinksTab v-else />
+        <LibraryWorkspacesTab v-else />
       </div>
     </div>
   </aside>

@@ -18,11 +18,20 @@ and trimmed for offline use.
     deterministic escape hatch for options or a specific futures expiry; FX and
     futures search resolution otherwise targets the **primary listing / front
     month**.
-- **Intervals:** `1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w` (mapped to IB `bar` sizes;
-  unknown intervals fall back to `1h`).
+- **Intervals** map to IB `bar` sizes: `1m→1min, 2m→2min, 3m→3min, 5m→5min,
+  10m→10min, 15m→15min, 30m→30min, 1h→1h, 2h→2h, 3h→3h, 4h→4h, 8h→8h, 1d→1d,
+  1w→1w, 1M→1m` (IB writes a *month* as `1m` and a *minute* as `1min`). **Anything
+  unmapped falls back to `1h`**, and an omitted interval defaults to `1h`.
 - Use the standard widget surface with `provider: 'interactive_brokers'`:
   `ctx.data.history(...)`, `subscribe(...)`, `account(...)`, `positions(...)`,
-  `order(...)`, `closePosition(...)`. Live candles poll the history endpoint.
+  `order(...)`, `closePosition(...)`. There is no raw-REST surface, so widgets can
+  only reach the endpoints listed below. Live candles **poll** the history endpoint
+  (3s ≤2min bars, 5s ≤30min, 15s otherwise).
+- **No demo/live selector.** IB has no environment field — a paper login simply
+  surfaces its paper account(s) (`DU…`) in the discovered account list.
+- **Always-0 fields:** `account().openPositionCount` / `.openTradeCount` and every
+  position's `marginUsed`. Positions come from **page 0 only** (~30 rows), so a
+  larger portfolio is silently truncated.
 - **Multi-account:** one IB login can reach several accounts (e.g. a paper `DU…`
   and a live `U…`). They are discovered at connect; target one with the optional
   `account` field, or omit it for the default.
@@ -53,9 +62,10 @@ gateway session must be kept alive (`/tickle`) and re-authenticated periodically
 | Confirm order      | `POST /iserver/reply/{replyId}` `{ confirmed }` |
 | Order fill status  | `GET /iserver/account/order/status/{orderId}`   |
 
-- **History** returns `{ data: [{ t, o, h, l, c, v }] }` where `t` is epoch **ms**;
-  Nexow keeps the most recent `limit` bars. `period` is sized from the requested
-  interval × limit.
+- **History** is requested as `?conid=&period=&bar=&outsideRth=true` (extended hours
+  **included**) and returns `{ data: [{ t, o, h, l, c, v }] }` where `t` is epoch
+  **ms**; Nexow keeps the most recent `limit` bars (clamped 1…5000, default 300).
+  `period` is sized from the requested interval × limit (`{n}d`, `{n}m`, `{n}y`).
 - **Orders:** body `{ orders: [{ conid, orderType: 'MKT'|'LMT', side: 'BUY'|'SELL',
   quantity, tif, price? }] }`. The first POST may return confirmation **replies**
   (margin/size warnings); Nexow auto-confirms them via `/iserver/reply/{id}`.
@@ -70,9 +80,19 @@ gateway session must be kept alive (`/tickle`) and re-authenticated periodically
   limit/stop orders return their `pending` state immediately.
 - **Summary** fields are `{ amount, currency }` keyed lowercase: `netliquidation`
   (NAV), `totalcashvalue` (cash), `unrealizedpnl`, `realizedpnl`,
-  `maintmarginreq`, `availablefunds`.
+  `maintmarginreq` (falling back to `initmarginreq`), `availablefunds` (falling
+  back to `buyingpower`). `currency` is read from the first of
+  `netliquidation`/`totalcashvalue`/`availablefunds` that carries one, else `USD`.
+  **`openPositionCount` and `openTradeCount` are always 0** — IB's summary has no
+  such field, so don't present them.
+- **Positions** come from `/portfolio/{accountId}/positions/**0**` — **page 0 only**
+  (~30 rows). An account with more positions is silently truncated. Rows with
+  `position: 0` are dropped; `averagePrice` prefers `avgPrice` and falls back to
+  `avgCost`; **`marginUsed` is always 0** (not returned per position).
 - **Close position:** Nexow places a market order for the opposite side of the
-  full net position (IB has no dedicated close endpoint).
+  full net position (IB has no dedicated close endpoint). It first re-reads the
+  positions page and **throws** if the symbol has no open position. `side` is
+  ignored — an IB net position is one-sided.
 
 ## Reference
 

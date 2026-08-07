@@ -240,6 +240,47 @@ describe('GET /api/public-profile/[username]', () => {
     expect(res.profile.storage_mode).toBe('cloud')
   })
 
+  // `select('*')` on an ANONYMOUS endpoint: profiles' RLS grant is to
+  // `authenticated`, so PostgREST would not answer these callers at all, and the
+  // payload is also baked into the SSR'd /<username> HTML. The wallet columns are
+  // account state, not profile content.
+  it('never ships the payout wallet or the seller-terms signature', async () => {
+    tables.data.profiles = [{
+      id: 'p1',
+      username: 'ada',
+      storage_mode: 'cloud',
+      payout_wallet: 'So11111111111111111111111111111111111111112',
+      marketplace_terms_wallet: 'So11111111111111111111111111111111111111112',
+      marketplace_terms_signature: 'sig-abc',
+      marketplace_terms_signed_at: '2026-01-01',
+      marketplace_terms_version: 3
+    }]
+
+    const res = await publicProfile(event())
+
+    expect(res.profile.payout_wallet).toBeNull()
+    expect(res.profile.marketplace_terms_wallet).toBeNull()
+    expect(res.profile.marketplace_terms_signature).toBeNull()
+    expect(res.profile.marketplace_terms_signed_at).toBeNull()
+    expect(res.profile.marketplace_terms_version).toBeNull()
+    // Nothing may reach the wire by another route either (SSR bakes this in).
+    expect(JSON.stringify(res)).not.toContain('So1111111')
+    expect(JSON.stringify(res)).not.toContain('sig-abc')
+  })
+
+  // "Don't show my country" has to be a privacy setting, not a rendering one:
+  // every render site gated on the flag, but the raw value shipped regardless.
+  it('honours show_country_on_posts for the country code itself', async () => {
+    tables.data.profiles = [{ id: 'p1', username: 'ada', storage_mode: 'cloud', country_code: 'CH', show_country_on_posts: false }]
+    const hidden = await publicProfile(event())
+    expect(hidden.profile.country_code).toBeNull()
+    expect(JSON.stringify(hidden)).not.toContain('CH')
+
+    tables.data.profiles = [{ id: 'p1', username: 'ada', storage_mode: 'cloud', country_code: 'CH', show_country_on_posts: true }]
+    const shown = await publicProfile(event())
+    expect(shown.profile.country_code).toBe('CH')
+  })
+
   it('orders pinned posts first, then newest', async () => {
     tables.data.profile_posts = [
       { id: 'old', profile_id: 'p1', visibility: 'public', kind: 'text', artifact: null, pinned_at: null, created_at: '2026-01-01' },

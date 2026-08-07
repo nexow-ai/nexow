@@ -4,6 +4,7 @@ import {
   BOARD_ELEMENT_SIZES,
   BOARD_NOTE_COLORS,
   boardElementDefaults,
+  boardElementHasContent,
   isBoardMediaKind
 } from '~/utils/dashboard/boardElement'
 
@@ -31,6 +32,26 @@ describe('boardElement', () => {
     expect(isBoardMediaKind('image')).toBe(true)
     expect(isBoardMediaKind('video')).toBe(true)
     expect(isBoardMediaKind('text')).toBe(false)
+  })
+
+  // Content is what earns an annotation a slot in the phone stack — a photo
+  // inserted on a phone has to be visible on that phone, while a shape whose
+  // whole meaning is where it sits keeps sitting the small-screen layout out.
+  it('counts media with a source and text with content as content', () => {
+    expect(boardElementHasContent({ kind: 'image', src: 'https://x/y.png' })).toBe(true)
+    expect(boardElementHasContent({ kind: 'video', src: 'https://x/y.mp4' })).toBe(true)
+    expect(boardElementHasContent({ kind: 'note', content: 'call Ana' })).toBe(true)
+    expect(boardElementHasContent({ kind: 'rect', content: 'Sales' })).toBe(true)
+  })
+
+  it('counts empty media and bare decoration as no content', () => {
+    expect(boardElementHasContent({ kind: 'image', src: '' })).toBe(false)
+    expect(boardElementHasContent({ kind: 'video' })).toBe(false)
+    // A media element never borrows a text label to qualify.
+    expect(boardElementHasContent({ kind: 'image', src: '  ', content: 'caption' })).toBe(false)
+    expect(boardElementHasContent({ kind: 'rect', content: '   ' })).toBe(false)
+    expect(boardElementHasContent({ kind: 'arrow' })).toBe(false)
+    expect(boardElementHasContent({ kind: 'text', content: '' })).toBe(false)
   })
 })
 

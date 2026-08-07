@@ -150,4 +150,39 @@ describe('ScreenTabs', () => {
     // Choosing Publish must not open the public-profile modal.
     expect(document.body.textContent).not.toContain('Publish this screen')
   })
+
+  // Three kinds of "sharing" now live on one menu, and the whole reason the
+  // live-collaboration feature is called "Collaborate" rather than "Share" is
+  // that these labels have to be tellable apart at a glance.
+  it('offers live collaboration under a label that cannot be confused with publishing', async () => {
+    const { dashboards, addWidget } = useDashboards()
+    addWidget(dashboards.value[0]!.id)
+
+    const wrapper = await mountSuspended(ScreenTabs)
+    const tabs = wrapper.findAll('div[draggable="true"]')
+    await tabs[0]!.trigger('contextmenu')
+
+    const labels = Array.from(document.body.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '')
+    expect(labels).toContain('Collaborate live…')
+    expect(labels).toContain('Publish')
+  })
+
+  it('opens the collaborate dialog for a free account instead of disabling the item', async () => {
+    // A disabled menu item answers nothing. The dialog it opens shows the
+    // feature and routes to the plans, so the click always goes somewhere.
+    const wrapper = await mountSuspended(ScreenTabs)
+    const tabs = wrapper.findAll('div[draggable="true"]')
+    await tabs[0]!.trigger('contextmenu')
+
+    const collabBtn = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Collaborate live…'
+    )
+    expect(collabBtn).toBeTruthy()
+    expect(collabBtn!.hasAttribute('disabled')).toBe(false)
+    collabBtn!.click()
+    await nextTick()
+    await nextTick()
+
+    expect(document.body.textContent).toContain('Collaborate on')
+  })
 })

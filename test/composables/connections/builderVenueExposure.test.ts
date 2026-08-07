@@ -11,13 +11,16 @@
 //
 // The rule now is: a service venue is exposed when it needs no key, OR when it has
 // a typed capability of its own beyond keyless http — today that's 'custom_api'
-// (its restCustomApi is genuinely usable once connected, unlike Tavily/FRED, which
-// would need a credential ctx.data.http() has no way to attach) and 'firecrawl'
+// (its restCustomApi is genuinely usable once connected, unlike Tavily, which
+// would need a credential ctx.data.http() has no way to attach), 'firecrawl'
 // (its scrape is genuinely usable, but ONLY once connected — unlike custom_api,
-// which is generic/self-describing and shown even disconnected). Every OTHER keyed
-// service stays hidden ON PURPOSE — `ctx.data.http()` attaches no credentials, so a
-// widget cannot call Tavily or FRED even after the user connects one, and offering
-// them would only produce code that 401s.
+// which is generic/self-describing and shown even disconnected), and FRED / NASA /
+// Guardian / Data.gov / OpenAQ (each has a real restGet via its own server proxy —
+// see app/connections/providers/lib/venueRest.ts — so ctx.data.venueGet() genuinely
+// works once connected; same "ONLY once connected" shape as firecrawl). Every OTHER
+// keyed service stays hidden ON PURPOSE — `ctx.data.http()` attaches no credentials,
+// so a widget cannot call Tavily even after the user connects it, and offering it
+// would only produce code that 401s.
 //
 // This file asserts that rule against the REAL catalog and the REAL registry
 // (only storage and the doc globs are stubbed), so it fails if the filter is
@@ -44,14 +47,20 @@ vi.mock('~/connections/connectionDocs', () => ({
 import { useConnections } from '~/composables/connections/useConnections'
 import { PROVIDERS } from '~/connections'
 import { getVenue } from '~/connections/connectionCatalog'
+import { listDocs } from '~/connections/connectionDocs'
+
+/** Keyed service venues with a real restGet — the venue-REST twin of the
+ *  firecrawl/custom_api exceptions, exercised in the dedicated test below. */
+const REST_ONLY_VENUES = ['fred', 'nasa', 'guardian', 'data_gov', 'openaq']
 
 /** Every venue with a real adapter whose catalog kind is `service`, split by
- *  whether the ADAPTER (not the catalog) says it needs a credential. `custom_api`
- *  and `firecrawl` are excluded from the keyed bucket: they're the DELIBERATE
- *  exceptions (see the dedicated tests below), not something this split should
- *  flag as a leak. */
+ *  whether the ADAPTER (not the catalog) says it needs a credential. `custom_api`,
+ *  `firecrawl` and the REST_ONLY_VENUES are excluded from the keyed bucket: they're
+ *  the DELIBERATE exceptions (see the dedicated tests below), not something this
+ *  split should flag as a leak. */
 function serviceVenues() {
-  const entries = Object.entries(PROVIDERS).filter(([id, p]) => !!p && getVenue(id)?.kind === 'service' && id !== 'custom_api' && id !== 'firecrawl')
+  const exceptions = new Set(['custom_api', 'firecrawl', ...REST_ONLY_VENUES])
+  const entries = Object.entries(PROVIDERS).filter(([id, p]) => !!p && getVenue(id)?.kind === 'service' && !exceptions.has(id))
   return {
     keyless: entries.filter(([, p]) => p!.requiresKey === false).map(([id]) => id).sort(),
     keyed: entries.filter(([, p]) => p!.requiresKey !== false).map(([id]) => id).sort()
@@ -108,7 +117,7 @@ describe('which venues reach the widget builder', () => {
     const info = useConnections().providerInfo()
     const { keyed } = serviceVenues()
 
-    expect(keyed.length, 'expected keyed service venues to exist (Tavily, FRED, Guardian…)').toBeGreaterThan(0)
+    expect(keyed.length, 'expected keyed service venues to exist (Tavily, Steel, Browser Use…)').toBeGreaterThan(0)
 
     const leaked = keyed.filter((id) => info.some((p) => p.id === id))
     expect(leaked, 'keyed services offered to the builder would generate code that 401s').toEqual([])
@@ -173,6 +182,36 @@ describe('which venues reach the widget builder', () => {
     }
   })
 
+  it.each(REST_ONLY_VENUES)(
+    'hides %s while disconnected, but exposes it once connected — flagged as rest, not http',
+    (id) => {
+      const disconnected = useConnections().providerInfo()
+      expect(disconnected.some((p) => p.id === id), `${id} must stay hidden with no key on file`).toBe(false)
+
+      useConnections().connections.value = {
+        c1: {
+          id: 'c1',
+          venueId: id,
+          label: id,
+          environment: null,
+          scope: 'data',
+          credentials: { apiKey: 'test-key' },
+          status: 'active',
+          connectedAt: 1
+        }
+      }
+      const connected = useConnections().providerInfo()
+      const card = connected.find((p) => p.id === id)
+      expect(card, `a connected ${id} must reach the builder — ctx.data.venueGet() genuinely works now`).toBeTruthy()
+      expect(card!.connected).toBe(true)
+      expect(card!.capabilities?.rest, `${id} must be flagged as the rest capability`).toBe(true)
+      expect(card!.capabilities?.http, `${id} is not usable via ctx.data.http() — its key needs its own proxy`).toBeFalsy()
+      for (const cap of ['data', 'query', 'vector', 'social', 'trading', 'account', 'customApi', 'scrape'] as const) {
+        expect(card!.capabilities?.[cap], `${id} must not advertise "${cap}"`).toBeFalsy()
+      }
+    }
+  )
+
   it('leaves non-service venues alone', () => {
     const info = useConnections().providerInfo()
     // A market venue still reports candle data and is unaffected by the service rule.
@@ -180,5 +219,25 @@ describe('which venues reach the widget builder', () => {
     expect(binance).toBeTruthy()
     expect(binance!.capabilities?.data).toBe(true)
     expect(binance!.capabilities?.http).toBeFalsy()
+  })
+
+  // The universal fallback: the Public APIs directory's doc tree must reach the
+  // builder for ANY topic — the wordings that need it ("tide times", "ISS
+  // position") are exactly the ones no keyword list anticipates. Relevance gating
+  // still applies to every OTHER venue, so this must not open the floodgates.
+  it('always includes the public_apis doc tree, however unrelated the request', () => {
+    vi.mocked(listDocs).mockReturnValue([
+      'public_apis/PUBLIC_APIS.md',
+      'public_apis/categories/animals.md',
+      'binance/BINANCE.md'
+    ])
+    const docs = useConnections().connectedVenueDocs('tide times in lisbon tomorrow')
+    const publicApis = docs.find((d) => d.id === 'public_apis')
+    expect(publicApis, 'public_apis fell out of the doc index — the builder lost its fallback directory').toBeTruthy()
+    expect(publicApis!.paths).toContain('public_apis/PUBLIC_APIS.md')
+    expect(publicApis!.paths).toContain('public_apis/categories/animals.md')
+    // The gate still holds for everyone else: an unrelated prompt attaches no
+    // Binance tree just because Binance is keyless.
+    expect(docs.some((d) => d.id === 'binance'), 'relevance gating stopped filtering other venues').toBe(false)
   })
 })

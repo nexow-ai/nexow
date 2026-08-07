@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   resolveCameraEmbed,
   resolveMediaEmbed,
@@ -162,5 +162,44 @@ describe('resolveMediaEmbed', () => {
     expect(media.kind).toBe('iframe')
     expect(media.provider).toBe('web')
     expect(media.blocked).toBeUndefined()
+  })
+
+  // A web embed frame carries `allow-same-origin` next to `allow-scripts`, and it
+  // renders in the HOST document. Cross-origin that is fine and necessary; on our
+  // OWN origin the frame is not sandboxed from us at all — it reaches
+  // window.parent, localStorage/IndexedDB and cookie-authenticated /api calls.
+  // ctx.embed.web() is callable from widget code (marketplace, model-written, or
+  // a collaborator's on a shared screen), so this is the line between the sandbox
+  // and the account.
+  describe('app-origin web embeds', () => {
+    const APP_ORIGIN = 'https://app.nexow.test'
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    function inBrowserAt(origin: string) {
+      vi.stubGlobal('window', { location: { origin } })
+    }
+
+    it('refuses a web embed pointing back at the app itself', () => {
+      inBrowserAt(APP_ORIGIN)
+      for (const target of [APP_ORIGIN, `${APP_ORIGIN}/`, `${APP_ORIGIN}/r/abc?x=1#h`]) {
+        expect(() => resolveWebEmbed(target)).toThrow('Nexow itself cannot be embedded')
+      }
+    })
+
+    it('still allows third-party pages, including lookalike hosts', () => {
+      inBrowserAt(APP_ORIGIN)
+      // A different port or scheme is a different origin, and a host that merely
+      // ends with ours is a different host — neither may be refused by accident.
+      for (const target of ['https://example.com/page', 'https://evil-app.nexow.test/', 'https://app.nexow.test.evil.com/']) {
+        expect(resolveWebEmbed(target).provider).toBe('web')
+      }
+    })
+
+    it('is inert with no window (SSR), where no host document exists to escape into', () => {
+      expect(resolveWebEmbed(`${APP_ORIGIN}/`).provider).toBe('web')
+    })
   })
 })

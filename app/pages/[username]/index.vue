@@ -152,6 +152,12 @@ const {
   broadcastCursor
 } = liveRoom
 
+// The shared overlay's render contract (~/utils/liveCursor) keys people by `id`;
+// the profile room's wire format has always called it `userId` and renaming that
+// would stop deployed clients from rendering each other. So the adaptation lives
+// here, at the boundary, rather than in either of the two things being joined.
+const liveCursors = computed(() => remoteCursors.value.map((c) => ({ ...c, id: c.userId })))
+
 function onPagePointerMove(event: PointerEvent) {
   if (!profile.value?.id) return
   const target = event.currentTarget as HTMLElement
@@ -324,7 +330,7 @@ useHead(() => ({
     </div>
 
     <AccountProfileLiveReactions :events="floatingEvents" />
-    <AccountProfileLiveCursors :cursors="remoteCursors" />
+    <UiLiveCursors :cursors="liveCursors" />
     <AccountProfileLiveBar
       :viewer-count="viewerCount"
       @reaction="onLiveReaction"

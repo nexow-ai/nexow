@@ -1,9 +1,8 @@
 // The signed-out pitch inside the 320px Account panel. It is the only thing a
 // visitor sees where the workspace would be, so what matters is that it makes the
-// full promise and makes it honestly: every benefit listed, the roadmap ones
-// clearly marked "Soon" rather than passed off as shipped, and a CTA that
-// actually opens the auth modal (a dead "Create free account" button on the one
-// screen whose entire job is sign-up is the worst possible failure here).
+// full promise: every benefit listed and marked Live, and a CTA that actually
+// opens the auth modal (a dead "Create free account" button on the one screen
+// whose entire job is sign-up is the worst possible failure here).
 //
 // The two props exist for the surfaces that embed it — `compact` for tight
 // panels, `showCta: false` where a sign-in control already sits below — so both
@@ -46,19 +45,17 @@ describe('AccountSignInBenefits — the pitch', () => {
     expect(text).toContain('Sync every device')
     expect(text).toContain('Worldwide community')
     expect(text).toContain('Earn XP & rewards')
+    expect(text).toContain('100,000 FREE CREDITS')
     // …and the supporting line, not just the heading.
     expect(text).toContain('no API key of your own needed')
     expect(text).not.toContain('account.benefits.items')
   })
 
-  it('does not pass roadmap features off as shipped', () => {
-    const live = BENEFITS.filter((b) => b.status === 'live')
-    const soon = BENEFITS.filter((b) => b.status === 'soon')
-    expect(soon.length).toBeGreaterThan(0)
-    expect(wrapper.findAll('.status-badge--live')).toHaveLength(live.length)
-    expect(wrapper.findAll('.status-badge--soon')).toHaveLength(soon.length)
+  it('marks every benefit Live', () => {
+    expect(BENEFITS.every((b) => b.status === 'live')).toBe(true)
+    expect(wrapper.findAll('.status-badge--live')).toHaveLength(BENEFITS.length)
+    expect(wrapper.findAll('.status-badge--soon')).toHaveLength(0)
     expect(wrapper.find('.status-badge--live').attributes('aria-label')).toBe('Live')
-    expect(wrapper.find('.status-badge--soon').text()).toBe('Soon')
   })
 
   it('tints each tile with its own accent and staggers the entrance', () => {

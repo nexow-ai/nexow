@@ -21,6 +21,7 @@ export const FRIEND_TAGS = [
   'close',
   'family',
   'partner',
+  'love',
   'work',
   'team',
   'school',
@@ -63,6 +64,12 @@ const STYLES: Record<FriendTag, FriendTagStyle> = {
     dot: 'bg-rose-500',
     tint: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
     text: 'text-rose-600 dark:text-rose-400'
+  },
+  love: {
+    icon: 'i-lucide-heart',
+    dot: 'bg-pink-500',
+    tint: 'bg-pink-500/15 text-pink-600 dark:text-pink-400',
+    text: 'text-pink-600 dark:text-pink-400'
   },
   work: {
     icon: 'i-lucide-briefcase',
@@ -139,7 +146,7 @@ export function friendTagLabel(tag: string, translate: (key: string) => string):
   return isFriendTag(tag) ? translate(friendTagLabelKey(tag)) : tag
 }
 
-/** Registry order first (so Close always leads), unknown slugs alphabetical after. */
+/** Registry order first (so Friend/`close` always leads), unknown slugs alphabetical after. */
 export function sortFriendTags(tags: readonly string[]): string[] {
   return [...tags].sort((a, b) => {
     const ra = REGISTRY_ORDER.get(a) ?? Number.MAX_SAFE_INTEGER

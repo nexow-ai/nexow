@@ -32,6 +32,7 @@ import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import type { MarketProvider, ProviderConnection } from './lib/types'
+import { resolveInterval } from './lib/intervals'
 
 // --- Symbol / exchange parsing (pure) ---------------------------------------
 
@@ -99,7 +100,8 @@ const BARS: Record<string, BarSpec> = {
 
 /** Resolve an interval string to a Rithmic bar spec (defaults to 1h). */
 export function rithmicBar(interval?: string): BarSpec {
-  return BARS[(interval || '1h').trim()] ?? BARS['1h']!
+  // Unsupported intervals used to silently become 1h — see lib/intervals.
+  return resolveInterval(interval, BARS, '1h', 'Rithmic')
 }
 
 /** Seconds-wide replay window to request so it contains ~`limit` bars despite

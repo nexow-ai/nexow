@@ -26,7 +26,6 @@ const emit = defineEmits<{
   rename: [title: string]
   clearLogs: []
   linkConsumed: []
-  linkGenerated: []
 }>()
 
 const { ensureLoaded } = useConnections()
@@ -253,7 +252,6 @@ function onCancelCode() {
                 :widget-title="widgetTitle"
                 :prefill-target-id="linkTargetId"
                 @consumed="emit('linkConsumed')"
-                @generated="emit('linkGenerated')"
               />
             </div>
 

@@ -40,6 +40,11 @@ const toaster = { position: 'bottom-left' as const }
     <CopilotTransferFly />
     <WidgetsGhostFly />
     <HeaderScreenCaptureCropOverlay />
+    <!-- Recording controls live at the app root, not in the toolbar: the toolbar
+         tray is hideable and undockable, and a user who hid the capture button
+         mid-recording would otherwise have no way to stop. -->
+    <HeaderScreenRecorderHud />
+    <HeaderScreenRecorderReview />
     <UiReportBugModal />
     <TipsDeactivateModal />
     <AccountBadgeModal />

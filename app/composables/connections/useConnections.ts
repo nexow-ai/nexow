@@ -328,9 +328,10 @@ export function useConnections() {
    *   - KEYED service    -> still excluded by default, because ctx.data.http()
    *                         attaches no credentials (see
    *                         server/api/connections/http.post.ts), so a widget
-   *                         genuinely cannot call FRED or Guardian even when the
-   *                         user has connected them. Advertising those would only
-   *                         produce code that 401s.
+   *                         genuinely cannot call a keyed service venue with no
+   *                         OTHER capability, even when the user has connected
+   *                         it. Advertising those would only produce code that
+   *                         401s.
    *   - KEYED + `scrape`  -> the one exception, and only once CONNECTED (unlike
    *                         custom_api below, which is generic/self-describing
    *                         and useful to show even unconnected): Firecrawl's
@@ -338,6 +339,15 @@ export function useConnections() {
    *                         (ctx.data.scrape(), see server/api/connections/
    *                         firecrawl.post.ts) — the exact case this comment used
    *                         to warn about before it existed.
+   *   - KEYED + `restGet` -> same shape as `scrape`, only once CONNECTED. FRED /
+   *                         NASA / Guardian / Data.gov / OpenAQ used to be pure
+   *                         openDataProvider() shims with no way to attach a
+   *                         credential (the exact case above warns about) —
+   *                         they're now venueRestProvider() connectors with
+   *                         their own server proxy (server/utils/
+   *                         simpleKeyedProxy.ts) that attaches the key
+   *                         server-side, so ctx.data.venueGet() genuinely works
+   *                         once connected.
    */
   function providerInfo(): GenProvider[] {
     return PROVIDER_LIST.filter((p) => {
@@ -348,19 +358,22 @@ export function useConnections() {
       // once connected, so it's advertised regardless of requiresKey.
       if (getVenue(p.id)?.kind !== 'service') return true
       if (p.restCustomApi) return true
-      // A scraping venue (Firecrawl) is only useful once the user has actually
-      // connected it — unlike custom_api, ctx.data.scrape() genuinely cannot run
-      // without a stored key, so advertising it while disconnected would produce
-      // the exact "code that 401s" outcome this filter otherwise guards against.
+      // A scraping or venue-REST venue (Firecrawl; FRED/NASA/Guardian/Data.gov/
+      // OpenAQ) is only useful once the user has actually connected it — unlike
+      // custom_api, ctx.data.scrape()/venueGet() genuinely cannot run without a
+      // stored key, so advertising it while disconnected would produce the exact
+      // "code that 401s" outcome this filter otherwise guards against.
       if (p.scrape && isVenueConnected(p.id)) return true
+      if (p.restGet && isVenueConnected(p.id)) return true
       return p.requiresKey === false
     }).map((p) => {
       // Open-data services throw from fetchHistory/subscribe by construction
-      // (providers/lib/openData.ts), so they must NOT advertise candle `data` —
-      // that is what would send the model to ctx.data.history() for the weather.
-      // custom_api is ALSO a service venue but is not "open data" in that sense
-      // (it's keyed, per-connection, and has its own typed capability) — excluded
-      // here so it gets the `customApi` capability below instead of `http`.
+      // (providers/lib/openData.ts and lib/venueRest.ts), so they must NOT
+      // advertise candle `data` — that is what would send the model to
+      // ctx.data.history() for the weather. custom_api is ALSO a service venue
+      // but is not "open data" in that sense (it's keyed, per-connection, and
+      // has its own typed capability) — excluded here so it gets the
+      // `customApi` capability below instead of `http`.
       const openData = getVenue(p.id)?.kind === 'service' && !p.restCustomApi && !p.scrape
       return {
         id: p.id,
@@ -384,7 +397,13 @@ export function useConnections() {
           options: !!p.fetchOptionsChain,
           economy: !!p.fetchEconomic,
           rest: !!p.restGet,
-          http: openData,
+          // Once a keyed service venue has a real restGet (venueGet works via
+          // its own proxy), stop also advertising the keyless http capability
+          // for it — ctx.data.http() would still 401 without the key attached,
+          // and offering both would give the model two doors to the same venue
+          // where one silently fails. Keyless open-data venues (Open-Meteo, …)
+          // are unaffected: they have no restGet, so this is a no-op for them.
+          http: openData && !p.restGet,
           customApi: !!p.restCustomApi,
           scrape: !!p.scrape
         },
@@ -425,7 +444,14 @@ export function useConnections() {
     const consider = (venueId: string) => {
       if (seen.has(venueId)) return
       seen.add(venueId)
-      if (relevantTo !== undefined && !venueMatchesQuery(venueId, relevantTo)) return
+      // The Public APIs directory is exempt from the relevance gate: it is the
+      // universal fallback (~700 keyless APIs across ~45 categories), and the
+      // request wordings that NEED it are exactly the ones no keyword list can
+      // anticipate — "tide times", "ISS position", "random cocktail". Its brief
+      // is the how-to-call-one primer and its doc index is just category paths,
+      // so the always-on cost is small and the alternative (the model inventing
+      // an endpoint blind) is the top cause of dead widgets.
+      if (relevantTo !== undefined && venueId !== 'public_apis' && !venueMatchesQuery(venueId, relevantTo)) return
       ids.push(venueId)
     }
     for (const conn of Object.values(connections.value)) consider(conn.venueId)

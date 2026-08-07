@@ -23,6 +23,7 @@
 // useLinks reassigns the ref on every mutation, so an identity check is enough and
 // we avoid wiring a watcher into this module-level (non-component) scope.
 
+import { ref } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
 import type { Link } from '~/widgets/db/linkDb'
 
@@ -32,6 +33,30 @@ type Feed = (from: 'A' | 'B', topic: string, payload: unknown) => void
 // Module-level singletons (client-only). Keyed by widget id / link id.
 const bridges = new Map<string, Deliver>()
 const linkRuntimes = new Map<string, Feed>()
+
+/** What a Link forwarded, for the editor's "Test it" bar (see LinksTestBar). */
+export interface LinkDelivery {
+  topic: string
+  payload: unknown
+  /** The widget it was aimed at. */
+  widgetId: string
+  /** False when that widget has no mounted iframe — it's on another screen, or it IS
+   *  the widget whose editor you're looking at, so nothing could receive it. */
+  received: boolean
+  at: number
+}
+
+// Only ONE link is ever under test, and recording every delivery would put a reactive
+// write on the hot path of a link that forwards a tick stream. So the recorder is off
+// until an editor asks for it by id.
+const _lastDelivery = ref<LinkDelivery | null>(null)
+let _watchedLink: string | null = null
+
+/** Start (or, with null, stop) recording what one Link forwards. */
+export function watchLinkDeliveries(linkId: string | null): void {
+  _watchedLink = linkId
+  _lastDelivery.value = null
+}
 
 // Echo cancellation: widgetId -> topic -> last-delivered value hash.
 //
@@ -146,7 +171,26 @@ export function useWidgetBus() {
     const link = _linksById.get(linkId)
     if (!link) return
     const widgetId = to === 'B' ? link.targetWidgetId : link.sourceWidgetId
+    if (linkId === _watchedLink) {
+      _lastDelivery.value = { topic, payload, widgetId, received: bridges.has(widgetId), at: Date.now() }
+    }
     deliverToWidget(widgetId, topic, payload)
+  }
+
+  /**
+   * Feed one Link's runtime directly, as if the widget on `from` had emitted it.
+   *
+   * Deliberately NOT publish(): that routes through every link the widget touches and
+   * runs the echo guard first, so a test event identical to the last delivered value
+   * would be silently swallowed — the one case where the user is entitled to see
+   * something happen. Returns false when the Link has no running iframe (disabled, no
+   * code yet, or its canvas isn't mounted), which is itself the answer.
+   */
+  function simulateForLink(linkId: string, from: 'A' | 'B', topic: string, payload: unknown): boolean {
+    const feed = linkRuntimes.get(linkId)
+    if (!feed) return false
+    feed(from, topic, payload)
+    return true
   }
 
   /** Deliver a topic to EVERY mounted widget (they filter by their own ctx.on).
@@ -160,5 +204,16 @@ export function useWidgetBus() {
     }
   }
 
-  return { registerBridge, unregisterBridge, registerLink, unregisterLink, publish, emitFromLink, broadcast }
+  return {
+    registerBridge,
+    unregisterBridge,
+    registerLink,
+    unregisterLink,
+    publish,
+    emitFromLink,
+    broadcast,
+    simulateForLink,
+    watchLinkDeliveries,
+    lastDelivery: _lastDelivery
+  }
 }

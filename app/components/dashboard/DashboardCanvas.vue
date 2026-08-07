@@ -5,7 +5,7 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import { isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import { boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import {
   claimDashboardImagePasteEvent,
   clipboardImageFiles,
@@ -96,6 +96,10 @@ const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.grou
 // and collision keep reserving their spot (unhiding never overlaps anything).
 const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
 const groups = computed(() => props.dashboard.groups ?? [])
+// Whiteboard annotation layer (see the insert handlers further down). Declared
+// up here with the other canvas-level collections because the reflow layout
+// reads it too: on a phone the content-bearing ones join the stack.
+const boardElements = computed(() => props.dashboard.boardElements ?? [])
 
 // Sibling set for both WidgetBox and GroupBox: every canvas-level box (free
 // widgets + groups), reduced to the shape useWidgetDrag needs — geometry for the
@@ -170,6 +174,7 @@ function pointFrac(clientX: number, clientY: number): { fx: number; fy: number }
   if (!pt || !size.value.w || !size.value.h) return null
   return { fx: pt.x / size.value.w, fy: pt.y / size.value.h }
 }
+
 
 // Free, visible widget under the pointer (members live inside groups, not on
 // the canvas, so they're excluded). Used by link-pick and multi-select.
@@ -363,6 +368,15 @@ const reflow = computed(() =>
   })
 )
 
+// Board elements that take a slot in the phone stack: the ones carrying content
+// of their own (a photo, a video, a note). The free canvas is the only layout
+// where a bare shape or a connector arrow means anything — see
+// boardElementHasContent — so decoration keeps sitting reflow out, while media
+// inserted on a phone stays visible ON that phone instead of only on a desktop.
+const stackedBoardElements = computed(() =>
+  reflow.value ? boardElements.value.filter(boardElementHasContent) : []
+)
+
 // The flow layout (rects by id + total content height), recomputed only while
 // reflowing. Boxes read their rect from the context; the height sizes the scroller.
 // Heights and stack order come from the screen's PHONE-ONLY overrides when it has
@@ -370,9 +384,14 @@ const reflow = computed(() =>
 // geometry the same items render from on a big screen.
 const flow = computed(() => {
   if (!reflow.value) return { rects: new Map(), height: 0 }
-  const items: FlowItem[] = topLevelItems.value.map((it) => ({
-    id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh
-  }))
+  const items: FlowItem[] = [
+    ...topLevelItems.value.map((it) => ({
+      id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh
+    })),
+    // Annotations have no phone height override of their own; they flow at their
+    // canvas proportions, like any box the user hasn't resized on a phone.
+    ...stackedBoardElements.value.map((el) => ({ id: el.id, fx: el.fx, fy: el.fy, fw: el.fw, fh: el.fh }))
+  ]
   return computeFlowLayout(items, size.value.w, flowMinWidth.value, {
     canvasH: size.value.h,
     order: props.dashboard.mobileOrder
@@ -414,6 +433,35 @@ const scrollContentStyle = computed(() => {
     minHeight: '100%'
   }
 })
+
+// ---- Live collaboration ----------------------------------------------------
+// Declared HERE, below `reflow`, and not up with the other pointer helpers:
+// useCollabSession watches its `enabled` getter immediately, so a `collabLive`
+// defined above `reflow` reads it inside its own temporal dead zone and throws
+// on mount.
+// Cursors ride the session's private channel, in the SAME 0..1 fraction space
+// the canvas already stores widget geometry in — so nothing needs converting and
+// a pointer lands beside the same widget on a phone and a 4K monitor.
+//
+// `enabled: screenVisible` is the cost model, not an optimisation: off-screen
+// screens stay MOUNTED in this app, so without it every screen in every
+// workspace would be streaming pointers. Presence keeps running either way (your
+// avatar stays in the tab, dimmed) — that asymmetry lives in useCollabSession.
+const collab = useScreenCollab()
+const collabScreens = useCollabScreens()
+const collabSessionId = computed(() => collab.sessionForScreen(props.dashboard.id)?.id ?? null)
+// Reflow throws fraction geometry away entirely (the same rule that makes
+// linkLines return [] on a phone), so a cursor drawn from fractions would land
+// on nothing.
+const collabLive = computed(() => screenVisible.value && !reflow.value)
+const collabRoom = useCollabSession(collabSessionId, { enabled: collabLive })
+const collabCursors = computed(() => (collabLive.value ? collabRoom.cursors.value : []))
+
+function onCollabPointerMove(e: PointerEvent) {
+  if (!collabSessionId.value || !collabLive.value) return
+  const p = pointFrac(e.clientX, e.clientY)
+  if (p) collabRoom.sendCursor(p.fx, p.fy)
+}
 
 // Nudge the reflow scroller while a swap drag rides its top/bottom edge, so a
 // box can travel across a stack taller than the viewport.
@@ -509,7 +557,18 @@ onBeforeUnmount(() => {
   clearDropPreview()
 })
 
-const locked = computed(() => !!props.dashboard.locked)
+/**
+ * Read-only, for either of the two reasons the canvas has.
+ *
+ * A viewer on a live shared screen is stopped by the SAME mechanism as a locked
+ * screen — one behaviour to reason about, one to test, and the drag engine's
+ * existing `blocked()` gate gives it for free. What a viewer gets that a locked
+ * screen doesn't is a way out: the role chip's "Ask to edit".
+ */
+const collabViewer = computed(() =>
+  !!props.dashboard.collabId && !collabScreens.canWrite(props.dashboard.collabId)
+)
+const locked = computed(() => !!props.dashboard.locked || collabViewer.value)
 const fileDragging = ref(false)
 const imageDropUploading = ref(false)
 
@@ -700,7 +759,6 @@ function onDrop(e: DragEvent) {
 // context menu at the point that was right-clicked (or long-pressed): the
 // client coords are captured when the menu opens and converted to canvas
 // coords on select, so the element lands under the cursor.
-const boardElements = computed(() => props.dashboard.boardElements ?? [])
 const selectedBoardId = ref<string | null>(null)
 // The just-inserted element mounts straight into text editing — type right away,
 // no double-click hunt. Cleared as soon as the selection moves elsewhere.
@@ -1000,6 +1058,7 @@ function confirmRemoveWidget() {
     :data-dashboard-id="dashboard.id"
     class="canvas-grid relative h-full w-full"
     :class="[canvasOverflowClass, `canvas-pattern--${canvasPattern}`]"
+    @pointermove="onCollabPointerMove"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent="(e) => { if (!showDropShield) onDragOver(e) }"
     @dragleave="onDragLeave"
@@ -1083,20 +1142,37 @@ function confirmRemoveWidget() {
 
       <!-- Whiteboard annotation layer: native freeform elements that overlap
            widgets and each other. Each box picks its own z-index (under or above
-           the widgets); fraction geometry is meaningless in the phone reflow
-           stack, so the layer sits out reflow entirely. -->
-      <template v-if="!reflow">
-        <DashboardBoardElementBox
-          v-for="be in boardElements"
-          :key="be.id"
-          :element="be"
-          :dashboard-id="dashboard.id"
-          :locked="locked"
-          :selected="selectedBoardId === be.id"
-          :auto-edit="autoEditBoardId === be.id"
-          @select="selectedBoardId = be.id"
-        />
-      </template>
+           the widgets). Reflowing, fraction geometry is meaningless, so only the
+           elements carrying content take a stack slot (from the flow rects, like
+           every other box) and the pure decoration sits the layout out. -->
+      <DashboardBoardElementBox
+        v-for="be in (reflow ? stackedBoardElements : boardElements)"
+        :key="be.id"
+        :element="be"
+        :dashboard-id="dashboard.id"
+        :locked="locked"
+        :selected="selectedBoardId === be.id"
+        :auto-edit="autoEditBoardId === be.id"
+        @select="selectedBoardId = be.id"
+      />
+
+      <!-- Other people's pointers on a live screen.
+           z-30: above the widget boxes, below the link-pick (z-50) and drop
+           (z-40) shields — while YOU are dragging something, your own gesture
+           should be the top layer, not somebody else's cursor.
+           Sized to the VIEWPORT (size.w × size.h), not to the scroll content:
+           canvas fractions are relative to the viewport, so an inset-0 layer
+           would put every cursor in the wrong place on a scrollable screen. -->
+      <UiLiveCursors
+        v-if="collabCursors.length"
+        :cursors="collabCursors"
+        layer-class="pointer-events-none absolute left-0 top-0 z-30 overflow-visible"
+        :style="{ width: `${size.w}px`, height: `${size.h}px` }"
+      />
+
+      <!-- Shared screen: what your role is, or why it's paused. Above the
+           cursors so it stays readable, below the pick/drop shields. -->
+      <CollabScreenStatus v-if="dashboard.collabId" :dashboard="dashboard" />
 
       <!-- Hidden runtimes for inter-widget Links (no UI; they only wire events). -->
       <LinksHost />

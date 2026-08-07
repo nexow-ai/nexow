@@ -40,6 +40,8 @@ import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
+import { COLLAB_WORKSPACE_ID } from '~/composables/widgets/useDashboards'
+import { notify } from '~/utils/notify'
 import { ASSET_KINDS } from '~/marketplace/assetTypes'
 import type { CommunityOpenTarget } from '~/composables/ui-chrome/useCommunity'
 
@@ -94,6 +96,11 @@ export function useDeepLinks() {
       isOpen: () => account.accountOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (account.accountOpen.value = false)
+        // Legacy: Packs used to be its own Account tab; it now lives under Plans.
+        if (sub === 'tokenPacks') {
+          account.openPlansSection('packs')
+          return
+        }
         const tab = resolveAccountTab(sub)
         if (tab) account.openAccountTab(tab)
         else account.accountOpen.value = true
@@ -262,6 +269,11 @@ export function useDeepLinks() {
     }
 
     if (wanted.market) marketplace.openMarketItem(wanted.market)
+    // A live shared screen. Resolved ASYNCHRONOUSLY on purpose: the session list
+    // and the projection arrive several round trips after boot, so this cannot be
+    // part of the synchronous "is the target here yet" answer below. It reports
+    // its own failure as a card on the canvas rather than a silent no-op.
+    if (wanted.collab) void openCollabSession(wanted.collab)
     if (wanted.search !== undefined) marketplace.marketplaceQuery.value = wanted.search
 
     applyIntents(wanted.intents)
@@ -345,6 +357,9 @@ export function useDeepLinks() {
       workspace: workspace ? nameParam(workspace.name) : null,
       screen: screen ? nameParam(screen.name) : null,
       market: marketplace.marketItemId.value,
+      // Written only while a shared screen is the active one, so switching back to
+      // your own workspace drops the key and restores ?w=&screen=.
+      collab: activeCollabSession(),
       // Only while the catalogue is actually open: a stale `?q=` on a closed panel
       // would be a search nobody is running.
       search: marketplace.marketplaceOpen.value ? marketplace.marketplaceQuery.value : null
@@ -352,6 +367,33 @@ export function useDeepLinks() {
   }
 
   return { surfaces, applyQuery, applyLayout, nextQuery }
+}
+
+/**
+ * Open one live session by id.
+ *
+ * Not part of `applyLayout`'s pending-loop: joining is a network round trip, and
+ * an unresolvable id is an ANSWER ("that session has ended", "you're not
+ * invited") rather than a link still waiting for state to hydrate.
+ */
+async function openCollabSession(sessionId: string): Promise<void> {
+  const shared = useCollabWorkspace()
+  const opened = await shared.open(sessionId)
+  if (opened) return
+  const { t } = useNuxtApp().$i18n as { t: (k: string) => string }
+  notify({
+    level: 'warn',
+    kind: 'system',
+    source: 'collab',
+    title: t('collab.invite.noAccess')
+  })
+}
+
+/** The session id of the currently-active screen, if it is a shared one. */
+function activeCollabSession(): string | null {
+  const { activeWorkspace, activeDashboard } = useDashboards()
+  if (activeWorkspace.value?.id !== COLLAB_WORKSPACE_ID) return null
+  return activeDashboard.value?.collabId ?? null
 }
 
 /**

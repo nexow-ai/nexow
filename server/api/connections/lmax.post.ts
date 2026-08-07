@@ -1,9 +1,10 @@
-// LMAX Account API proxy. The DEFAULT route for LMAX's keyed calls (trading +
+// LMAX Account API proxy. The ONLY route for LMAX's keyed calls (trading +
 // account): the client forwards the request here with its own client_key_id +
 // secret; the proxy HMAC-signs the auth challenge, caches the bearer token, and
 // forwards to the venue. The secret transits this route but is never persisted.
-// (When the per-venue browser-direct flag is on, the client signs + calls LMAX
-// itself and never hits this route.)
+// There is no browser-direct alternative for keyed LMAX calls — no
+// `DIRECT_FLAG_KEYS` entry exists for either LMAX venue, because signing in the
+// browser would expose the raw secret.
 //
 // Public market data (instruments/ticker/orderbook/WS) is keyless and CORS-`*`, so
 // it never comes through here — it's called straight from the browser.

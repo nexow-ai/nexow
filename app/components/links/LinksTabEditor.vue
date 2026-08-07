@@ -163,7 +163,10 @@ function onCancelCode() {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-2">
+  <!-- min-w-0 for the same reason as LinksTabList's root: without it the row of
+       switches and keyboard hints below sets a min-content floor and the whole editor
+       renders wider than the panel that clips it. -->
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
     <div class="flex shrink-0 items-center gap-1">
       <UButton
         icon="i-lucide-arrow-left"
@@ -180,117 +183,136 @@ function onCancelCode() {
         :editable="true"
         @update:model-value="links.rename(editing!.id, $event)"
       />
-      <span v-if="editing" class="ml-auto text-[11px] text-dimmed">
+      <span v-if="editing" class="ml-auto max-w-[45%] truncate text-[11px] text-dimmed">
         {{ arrow(editing) }} {{ other(editing).title }}
       </span>
     </div>
 
-    <p v-if="endpointsNeedEvents" class="shrink-0 rounded-md bg-warning/10 px-2 py-1 text-[11px] text-warning">
-      {{ $t('links.endpointsNeedEvents') }}
-    </p>
-
-    <textarea
-      v-model="promptText"
-      :disabled="busy"
-      :placeholder="$t('links.describePlaceholder')"
-      class="h-20 shrink-0 resize-none rounded-lg border border-default bg-default/40 p-2 text-sm outline-none focus:border-primary/60"
-      @keydown.enter.meta.prevent="onGenerate"
-      @keydown.enter.ctrl.prevent="onGenerate"
-    />
-    <div class="flex shrink-0 items-center gap-2">
-      <UButton
-        size="xs"
-        color="primary"
-        icon="i-lucide-wand-sparkles"
-        :loading="busy"
-        :disabled="!promptText.trim()"
-        @click="onGenerate"
-      >
-        <span class="flex items-center gap-1.5">
-          {{ activeVersion ? $t('links.regenerate') : $t('links.generate') }}
-          <span v-if="!generating" class="flex items-center gap-0.5 opacity-75">
-            <UKbd value="meta" size="sm" />
-            <UKbd value="enter" size="sm" />
-          </span>
-        </span>
-      </UButton>
-      <UButton
-        v-if="generating"
-        size="xs"
-        color="neutral"
-        variant="subtle"
-        icon="i-lucide-square"
-        :label="$t('links.stop')"
-        @click="links.cancel()"
-      />
-      <USwitch
-        v-if="editing"
-        :model-value="editing.bidirectional"
-        size="xs"
-        :label="$t('links.twoWay')"
-        @update:model-value="links.setBidirectional(editing!.id, $event)"
-      />
-      <USwitch
-        v-if="editing"
-        :model-value="editing.enabled"
-        size="xs"
-        :label="$t('links.enabled')"
-        @update:model-value="links.toggle(editing!.id, $event)"
-      />
+    <!-- The link was deleted (another tab, or the list behind this view). Everything
+         below still rendered and still took input, but generate() silently no-ops on a
+         missing link — so the editor answered a prompt with nothing at all. -->
+    <div v-if="!editing" class="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
+      <UIcon name="i-lucide-unlink" class="size-5 text-dimmed" />
+      <p class="text-[12px] text-muted">{{ $t('links.linkGone') }}</p>
+      <UButton size="xs" color="neutral" variant="subtle" :label="$t('links.backToLinks')" @click="emit('back')" />
     </div>
 
-    <p v-if="errorText" class="shrink-0 text-xs text-error">{{ errorText }}</p>
-
-    <!-- Live stream while generating (busy also covers the title step). -->
-    <div v-if="busy" class="min-h-40 flex-1 overflow-auto">
-      <CodeBlock :code="streamedCode || $t('links.generatingComment')" />
-    </div>
-
-    <!-- Code (view/edit) + history, or the link's runtime logs -->
     <template v-else>
-      <!-- Code / Logs switch. Logs carry an error-count chip like the widget panel. -->
-      <div class="flex shrink-0 gap-1">
+      <p v-if="endpointsNeedEvents" class="shrink-0 rounded-md bg-warning/10 px-2 py-1 text-[11px] text-warning">
+        {{ $t('links.endpointsNeedEvents') }}
+      </p>
+
+      <textarea
+        v-model="promptText"
+        :disabled="busy"
+        :placeholder="$t('links.describePlaceholder')"
+        class="h-20 shrink-0 resize-none rounded-lg border border-default bg-default/40 p-2 text-sm outline-none focus:border-primary/60"
+        @keydown.enter.meta.prevent="onGenerate"
+        @keydown.enter.ctrl.prevent="onGenerate"
+      />
+      <!-- Wraps: at a narrow panel width the two switches used to push the Generate
+           button off the right edge of the row. -->
+      <div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5">
         <UButton
           size="xs"
-          :variant="editTab === 'code' ? 'soft' : 'ghost'"
-          :color="editTab === 'code' ? 'primary' : 'neutral'"
-          :label="$t('links.code')"
-          @click="editTab = 'code'"
+          color="primary"
+          icon="i-lucide-wand-sparkles"
+          :loading="busy"
+          :disabled="!promptText.trim()"
+          @click="onGenerate"
+        >
+          <span class="flex items-center gap-1.5">
+            {{ activeVersion ? $t('links.regenerate') : $t('links.generate') }}
+            <span v-if="!generating" class="flex items-center gap-0.5 opacity-75">
+              <UKbd value="meta" size="sm" />
+              <UKbd value="enter" size="sm" />
+            </span>
+          </span>
+        </UButton>
+        <UButton
+          v-if="generating"
+          size="xs"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-square"
+          :label="$t('links.stop')"
+          @click="links.cancel()"
         />
-        <UChip :show="linkLogErrorCount > 0" color="error" size="sm" :inset="true">
+        <USwitch
+          :model-value="editing.bidirectional"
+          size="xs"
+          :label="$t('links.twoWay')"
+          @update:model-value="links.setBidirectional(editing!.id, $event)"
+        />
+        <USwitch
+          :model-value="editing.enabled"
+          size="xs"
+          :label="$t('links.enabled')"
+          @update:model-value="links.toggle(editing!.id, $event)"
+        />
+      </div>
+
+      <p v-if="errorText" class="shrink-0 text-xs text-error">{{ errorText }}</p>
+
+      <!-- Live stream while generating (busy also covers the title step). -->
+      <div v-if="busy" class="min-h-40 flex-1 overflow-auto">
+        <CodeBlock :code="streamedCode || $t('links.generatingComment')" />
+      </div>
+
+      <!-- Code (view/edit) + history, or the link's runtime logs -->
+      <template v-else>
+        <!-- Nothing to test until there is code to run it. -->
+        <LinksTestBar
+          v-if="activeVersion"
+          :link="editing"
+          :widget-id="widgetId"
+          :other-title="other(editing).title"
+        />
+
+        <!-- Code / Logs switch. Logs carry an error-count chip like the widget panel. -->
+        <div class="flex shrink-0 gap-1">
           <UButton
             size="xs"
-            :variant="editTab === 'logs' ? 'soft' : 'ghost'"
-            :color="editTab === 'logs' ? 'primary' : 'neutral'"
-            :label="$t('links.logs')"
-            @click="editTab = 'logs'"
+            :variant="editTab === 'code' ? 'soft' : 'ghost'"
+            :color="editTab === 'code' ? 'primary' : 'neutral'"
+            :label="$t('links.code')"
+            @click="editTab = 'code'"
           />
-        </UChip>
-      </div>
+          <UChip :show="linkLogErrorCount > 0" color="error" size="sm" :inset="true">
+            <UButton
+              size="xs"
+              :variant="editTab === 'logs' ? 'soft' : 'ghost'"
+              :color="editTab === 'logs' ? 'primary' : 'neutral'"
+              :label="$t('links.logs')"
+              @click="editTab = 'logs'"
+            />
+          </UChip>
+        </div>
 
-      <template v-if="editTab === 'code'">
-        <CodeTab
-          v-model="codeDraft"
-          :active-version="activeVersion"
-          :is-modified="isModified"
-          @save="onSaveCode"
-          @update-current="onUpdateCurrent"
-          @cancel="onCancelCode"
-        />
-        <WidgetsVersionHistory
-          :history="history"
-          :active-version-id="editing?.activeVersionId ?? null"
-          @restore="onRestore"
-        />
+        <template v-if="editTab === 'code'">
+          <CodeTab
+            v-model="codeDraft"
+            :active-version="activeVersion"
+            :is-modified="isModified"
+            @save="onSaveCode"
+            @update-current="onUpdateCurrent"
+            @cancel="onCancelCode"
+          />
+          <WidgetsVersionHistory
+            :history="history"
+            :active-version-id="editing?.activeVersionId ?? null"
+            @restore="onRestore"
+          />
+        </template>
+
+        <!-- Logs tab -->
+        <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+          <WidgetsLogPanel
+            :entries="linkLogEntries"
+            @clear="linkLogs.clear(linkId)"
+          />
+        </div>
       </template>
-
-      <!-- Logs tab -->
-      <div v-else class="min-h-40 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-        <WidgetsLogPanel
-          :entries="linkLogEntries"
-          @clear="linkLogs.clear(linkId)"
-        />
-      </div>
     </template>
   </div>
 </template>

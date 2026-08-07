@@ -16,8 +16,9 @@ const STATIC_I18N_CALL_RE =
   /(?:\$t|\bt)\(\s*(['"`])([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+)\1/g
 
 const EXTRA_ROOT_KEYS_BY_NAMESPACE: Record<string, string[]> = {
-  // The screenshot menu is still stored in header.json and loaded with it.
-  header: ['screenshot']
+  // The screenshot menu is still stored in header.json and loaded with it, as is
+  // the capture tool it grew into (the recorder's popover, HUD and review).
+  header: ['screenshot', 'capture']
 }
 
 const GLOBAL_CONTEXT_MENU_I18N_FILES = [

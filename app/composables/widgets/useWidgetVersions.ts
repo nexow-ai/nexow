@@ -26,6 +26,7 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import { broadcastStoreChange } from '~/utils/persistence/crossTab'
+import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
 
 export interface UseWidgetVersions {
@@ -55,7 +56,7 @@ export interface UseWidgetVersions {
   /** Persist code produced OUT OF BAND (the chat's write_widget tool) as a new
    *  version, then commit (bumps revision → the running widget reloads + snapshots).
    *  The AI turn already streamed/accounted itself; this only writes the result. */
-  commitGeneratedCode(args: { prompt: string; code: string; usage?: TokenUsage | null }): Promise<{ savedVersion: boolean } | null>
+  commitGeneratedCode(args: { prompt: string; code: string; usage?: TokenUsage | null; auto?: boolean }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
   /** Roll back to a previous version (sets it active). Resolves false when that version no
@@ -200,6 +201,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
         provenance: aiStamp()
       })
       await commit()
+      // Arm runtime auto-repair for this fresh AI build: if it crashes within the
+      // window, the runtime host fires one automatic fix turn (autoRepair.ts).
+      markAiBuild(widgetId(), version.id)
       // Account the spend (fire-and-forget) with the version it produced.
       if (usage && totalTokens(usage) > 0) {
         void recordUsage({
@@ -224,7 +228,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // commit, and record the spend against the version it created — the same tail as
   // generate(), minus the prompt→model round-trip which the chat turn owns.
   async function commitGeneratedCode(
-    args: { prompt: string; code: string; usage?: TokenUsage | null }
+    args: { prompt: string; code: string; usage?: TokenUsage | null; auto?: boolean }
   ): Promise<{ savedVersion: boolean } | null> {
     const code = args.code.trim()
     if (!code) return null
@@ -240,6 +244,9 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       provenance: aiStamp()
     })
     await commit()
+    // Arm runtime auto-repair. `auto` marks a version an auto-repair turn itself
+    // built — ineligible for another automatic turn, so repairs can never chain.
+    markAiBuild(widgetId(), version.id, { auto: args.auto })
     if (args.usage && totalTokens(args.usage) > 0) {
       void recordUsage({
         kind: 'widget',

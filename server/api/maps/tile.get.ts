@@ -4,28 +4,25 @@
 //
 // Unlike every OTHER widget proxy (image/video/customApi), the upstream host here
 // is NEVER attacker-chosen — it's a fixed provider template plus our key — so this
-// is not an SSRF boundary. The risk is cost/quota exhaustion instead: MapTiler bills
-// per request, and a single pan/zoom on one widget fires dozens of tile requests. Two
-// mitigations, both required:
+// is not an SSRF boundary. The risk is cost/quota exhaustion instead: Google's Map
+// Tiles API bills per request, and a single pan/zoom on one widget fires dozens of
+// tile requests. Two mitigations, both required:
 //   1. A generous but real per-IP rate limit (GET bypasses server/middleware/0.guard.ts,
 //      which only guards POSTs — same reason image.get.ts/video.get.ts keep their own).
 //   2. An edge cache keyed by (style,z,x,y) — tiles are byte-identical for every user
 //      who ever views that map area, so a warm cache serves almost every request
-//      without ever reaching the rate limiter's window, let alone MapTiler. Only
+//      without ever reaching the rate limiter's window, let alone Google. Only
 //      available on the real Cloudflare Workers runtime (the `caches` global is
 //      absent in dev/test) — guarded so this degrades to "no edge cache" there,
 //      never a crash.
-//
-// BEFORE this goes to real (non-dev-key) production traffic: confirm directly with
-// MapTiler that server-side tile proxying is permitted under their current terms —
-// see the plan this shipped from. Do not assume a self-serve consumer plan permits
-// the proxy/cache/re-serve pattern this route implements.
 
 import {
   MapTileError,
   buildMapTileUpstreamUrl,
   mapTileProviderConfig,
-  parseTileCoords
+  parseTileCoords,
+  resolveMapSession,
+  resolveUpstreamStyle
 } from '../../utils/mapTileAccess'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../../utils/rateLimit'
 import { readBoolEnv } from '../../utils/runtimeEnv'
@@ -78,9 +75,17 @@ export default defineEventHandler(async (event) => {
     if (hit) return hit
   }
 
+  let session: string
+  try {
+    session = await resolveMapSession(resolveUpstreamStyle(coords.style, coords.dark), apiKey)
+  } catch (err) {
+    if (err instanceof MapTileError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+    throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
+  }
+
   let upstream: Response
   try {
-    upstream = await fetch(buildMapTileUpstreamUrl(coords, apiKey))
+    upstream = await fetch(buildMapTileUpstreamUrl(coords, apiKey, session))
   } catch {
     throw createError({ statusCode: 502, statusMessage: 'The map tile provider did not respond' })
   }

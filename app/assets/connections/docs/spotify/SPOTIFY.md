@@ -24,13 +24,19 @@ const posts = await ctx.data.feed({ provider: 'spotify', query: 'lofi beats', li
 const posts = await ctx.data.feed({ provider: 'spotify' })
 ```
 
-- Each `SocialPost`: `author` = artist name(s), `text` = track/album name, `url` = the
-  open.spotify.com page, `media[0]` = cover art. `createdAt` is only meaningful for
-  new releases (album release date).
+- **`channel` is ignored** — Spotify has no per-channel feed here. Only `query` (present =
+  track search, absent = new releases) and `limit` steer the call.
+- Each `SocialPost`: `id` = the Spotify track/album id, `author` = artist name(s)
+  comma-joined, `channel` = the **album name** (tracks only), `text` = track/album name,
+  `url` = the open.spotify.com page, `media[0]` = cover art (the album's, for a track).
+- `createdAt` = the **album release date** at UTC midnight, for both paths (Spotify's
+  `release_date` may be year- or month-precision, which is padded to Jan 1 / the 1st).
+  It is a release date, never a "posted at" — do not present it as recency for a search.
+- Never populated for Spotify: `handle` and `metrics`.
 
 ## Limits
 
-- Search caps a page at 50; the adapter clamps your `limit` to that.
+- `limit` defaults to **20**; search caps a page at 50, so the adapter clamps to that.
 - Client-credentials tokens cover public catalog data only — user-scoped endpoints
   (saved tracks, playlists by the user) need an OAuth user flow this connector
   deliberately does not do.

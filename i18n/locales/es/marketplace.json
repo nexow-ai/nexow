@@ -142,7 +142,8 @@
         "versionsAll": "Viajan las {n} versiones — el historial completo queda instalable.",
         "chat": "La conversación viaja con él: {n} mensajes, públicos y permanentes.",
         "compiled": "Viaja una única versión compilada — sin historial, sin conversación, y quien la instale no puede modificarla.",
-        "royalty": "Recibirás el {percent}% de cualquier venta de un remake de esto, para siempre."
+        "royalty": "Recibirás el {percent}% de cualquier venta de un remake de esto, para siempre.",
+        "dataFeed": "Los datos de {venues} de tu conexión quedan legibles para {audience}, actualizados como máximo: {every}."
       },
       "scope": {
         "title": "Cuánto viaja con él",
@@ -174,6 +175,28 @@
         "hint": "Cuando alguien instale esto, lo modifique y venda su versión, recibirás el {percent}% de esa venta — pagado a tu cartera en la misma transacción que la suya.",
         "noneHint": "Sin regalía. Cualquiera puede rehacer esto y venderlo, y quedárselo todo.",
         "frozen": "Esto queda fijado al publicar. Para cambiarlo, publica una versión nueva — es lo que verá quien la bifurque a partir de entonces."
+      },
+      "dataFeed": {
+        "title": "De dónde vienen sus datos",
+        "toggle": "Publicar un feed de datos de solo lectura",
+        "toggleHint": "Quienes no tengan su propia conexión de {venues} leerán tus datos en lugar de tener que conectarse.",
+        "blockedPrivate": "Un anuncio que solo tú puedes ver no puede respaldar un feed que otros leen.",
+        "endpoint": "{method} de {venue}",
+        "endpointWithParams": "{method} de {venue} — {values}",
+        "ttl": {
+          "30s": "Cada 30 s",
+          "5m": "Cada 5 min",
+          "1h": "Cada hora",
+          "1d": "Cada día"
+        },
+        "ttlHint": "Con qué frecuencia se usa tu conexión para actualizar. Todos comparten una copia en caché, así que esto es lo máximo que puede costarte, sin importar cuánta gente lo abra.",
+        "warn": "{audience} podrá leer estos datos desde tu conexión, hasta que retires el widget.",
+        "neverShared": "Tu clave nunca sale del servidor, y tu saldo, posiciones y órdenes nunca se publican.",
+        "audience": {
+          "everyone": "Cualquiera",
+          "followers": "Tus seguidores",
+          "friends": "Tus amigos"
+        }
       }
     },
     "history": {

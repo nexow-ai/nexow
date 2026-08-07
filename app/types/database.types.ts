@@ -442,10 +442,11 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
           post_id: string | null
           comment_id: string | null
           request_id: string | null
+          collab_session_id: string | null
           read: boolean
           created_at: string
         }
@@ -453,10 +454,11 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
+          collab_session_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -464,10 +466,11 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
+          collab_session_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -670,6 +673,8 @@ export interface Database {
           version_id: string | null
           turn_id: string | null
           byok: boolean
+          payer_id: string | null
+          collab_session_id: string | null
           cancelled_at: string | null
           created_at: string
           updated_at: string
@@ -687,6 +692,8 @@ export interface Database {
           version_id?: string | null
           turn_id?: string | null
           byok?: boolean
+          payer_id?: string | null
+          collab_session_id?: string | null
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
@@ -704,6 +711,8 @@ export interface Database {
           version_id?: string | null
           turn_id?: string | null
           byok?: boolean
+          payer_id?: string | null
+          collab_session_id?: string | null
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
@@ -782,6 +791,68 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Copilot chat turn reports — "Report a problem" (0130). */
+      copilot_turn_reports: {
+        Row: {
+          id: string
+          reporter_id: string
+          conversation_id: string
+          message_id: string
+          message: string
+          include_debug: boolean
+          debug_payload: Json | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id: string
+          conversation_id: string
+          message_id: string
+          message: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string
+          conversation_id?: string
+          message_id?: string
+          message?: string
+          include_debug?: boolean
+          debug_payload?: Json | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      /** Copilot chat turn likes — "Went well" (0130). */
+      copilot_turn_likes: {
+        Row: {
+          id: string
+          liker_id: string
+          conversation_id: string
+          message_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          liker_id: string
+          conversation_id: string
+          message_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          liker_id?: string
+          conversation_id?: string
+          message_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       /** Public-widget live rooms: per-lineage shared board config (0127). */
       widget_rooms: {
         Row: {
@@ -845,6 +916,154 @@ export interface Database {
           updated_by?: string | null
           deleted?: boolean
           created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** One live screen-collaboration session (0129). Ended sessions are
+       *  tombstones (status = 'ended'), never row deletes — a cascade would fan
+       *  the whole screen's doc-key namespace out to every subscriber. */
+      screen_collab_sessions: {
+        Row: {
+          id: string
+          owner_id: string
+          dashboard_id: string
+          workspace_id: string
+          title: string
+          status: string
+          allow_edit: boolean
+          guest_ai_enabled: boolean
+          ai_budget_credits: number
+          ai_spent_credits: number
+          created_at: string
+          updated_at: string
+          ended_at: string | null
+        }
+        Insert: {
+          id?: string
+          owner_id: string
+          dashboard_id: string
+          workspace_id: string
+          title?: string
+          status?: string
+          allow_edit?: boolean
+          guest_ai_enabled?: boolean
+          ai_budget_credits?: number
+          ai_spent_credits?: number
+          created_at?: string
+          updated_at?: string
+          ended_at?: string | null
+        }
+        Update: {
+          title?: string
+          status?: string
+          allow_edit?: boolean
+          guest_ai_enabled?: boolean
+          ai_budget_credits?: number
+          ai_spent_credits?: number
+          updated_at?: string
+          ended_at?: string | null
+        }
+        Relationships: []
+      }
+      screen_collab_members: {
+        Row: {
+          session_id: string
+          profile_id: string
+          role: string
+          added_by: string | null
+          created_at: string
+        }
+        Insert: {
+          session_id: string
+          profile_id: string
+          role?: string
+          added_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          role?: string
+        }
+        Relationships: []
+      }
+      /** The shared screen's geometry, CAS'd on `rev`. `origin` identifies the
+       *  WRITER (device:tab) so a client recognises its own echo by identity
+       *  rather than by number — the 0062 lesson. */
+      screen_collab_layout: {
+        Row: {
+          session_id: string
+          layout: Json
+          rev: number
+          origin: string | null
+          updated_at: string
+        }
+        Insert: {
+          session_id: string
+          layout: Json
+          rev?: number
+          origin?: string | null
+          updated_at?: string
+        }
+        Update: {
+          layout?: Json
+          rev?: number
+          origin?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Per-entity projection of the shared screen's widgets, mirroring
+       *  user_docs. Removals are tombstones (deleted = true). */
+      screen_collab_docs: {
+        Row: {
+          session_id: string
+          collection: string
+          doc_id: string
+          data: Json | null
+          deleted: boolean
+          origin: string | null
+          author_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          session_id: string
+          collection: string
+          doc_id: string
+          data?: Json | null
+          deleted?: boolean
+          origin?: string | null
+          author_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          data?: Json | null
+          deleted?: boolean
+          origin?: string | null
+          author_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      screen_collab_claims: {
+        Row: {
+          session_id: string
+          claim_key: string
+          holder_id: string
+          expires_at: string
+          updated_at: string
+        }
+        Insert: {
+          session_id: string
+          claim_key: string
+          holder_id: string
+          expires_at: string
+          updated_at?: string
+        }
+        Update: {
+          holder_id?: string
+          expires_at?: string
           updated_at?: string
         }
         Relationships: []
@@ -2375,6 +2594,87 @@ export interface Database {
       }
       user_docs_wipe: {
         Args: Record<string, never>
+        Returns: undefined
+      }
+      // --- live screen collaboration (0129) ---
+      // create_collab_session / add_collab_member / set_collab_status /
+      // collab_note_ai_spend are SERVICE-ROLE ONLY (the paid gate lives in
+      // server/utils/collabAccess.ts), so they take the actor explicitly —
+      // there is no auth.uid() on a service-role call.
+      create_collab_session: {
+        Args: {
+          p_owner: string
+          p_dashboard: string
+          p_workspace: string
+          p_title?: string
+          p_allow_edit?: boolean
+        }
+        Returns: string
+      }
+      add_collab_member: {
+        Args: { p_actor: string; p_session: string; p_profile: string }
+        Returns: undefined
+      }
+      set_collab_role: {
+        Args: { p_session: string; p_profile: string; p_role: string }
+        Returns: undefined
+      }
+      set_collab_settings: {
+        Args: {
+          p_session: string
+          p_allow_edit?: boolean | null
+          p_guest_ai?: boolean | null
+          p_ai_budget?: number | null
+        }
+        Returns: undefined
+      }
+      remove_collab_member: {
+        Args: { p_session: string; p_profile: string }
+        Returns: undefined
+      }
+      leave_collab_session: {
+        Args: { p_session: string }
+        Returns: undefined
+      }
+      end_collab_session: {
+        Args: { p_session: string }
+        Returns: undefined
+      }
+      set_collab_status: {
+        Args: { p_session: string; p_status: string }
+        Returns: undefined
+      }
+      collab_session_info: {
+        Args: { p_session: string }
+        Returns: Json
+      }
+      list_collab_sessions: {
+        Args: Record<string, never>
+        Returns: Json
+      }
+      push_collab_layout: {
+        Args: {
+          p_session: string
+          p_layout: Json
+          p_expected_rev: number
+          p_origin?: string | null
+        }
+        Returns: { layout: Json; rev: number; origin: string | null; won: boolean }[]
+      }
+      collab_docs_put: {
+        Args: { p_session: string; p_rows: Json; p_origin?: string | null }
+        Returns: number
+      }
+      collab_claim: {
+        Args: { p_session: string; p_key: string; p_ttl_s?: number }
+        Returns: Json
+      }
+      collab_release: {
+        Args: { p_session: string; p_key: string }
+        Returns: undefined
+      }
+      collab_note_ai_spend: {
+        Args: { p_session: string; p_credits: number }
         Returns: undefined
       }
       community_feed: {

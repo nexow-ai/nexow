@@ -18,7 +18,14 @@ import { useGridColumns } from '~/composables/marketplace/useGridColumns'
 import type { LinkSourceCard } from '~/composables/links/useLinkInventory'
 import type { AttachmentKind, StagedAttachment } from '~/widgets/db/attachmentDb'
 
-const props = defineProps<{ cards: LinkSourceCard[], staged: StagedAttachment[] }>()
+const props = defineProps<{
+  cards: LinkSourceCard[]
+  staged: StagedAttachment[]
+  /** `kind:targetId` of what this widget is ALREADY attached to. An attachment is
+   *  upserted on that pair, so re-staging one refreshes the existing row rather than
+   *  adding a second — the badge says so before the rebuild is paid for. */
+  attachedKeys?: string[]
+}>()
 const emit = defineEmits<{ toggle: [StagedAttachment] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -50,16 +57,43 @@ function isStaged(card: LinkSourceCard): boolean {
   return props.staged.some((s) => s.kind === card.kind && s.targetId === card.id)
 }
 
+const attached = computed(() => new Set(props.attachedKeys ?? []))
+function isAttached(card: LinkSourceCard): boolean {
+  return attached.value.has(`${card.kind}:${card.id}`)
+}
+
 function needsKey(card: LinkSourceCard): boolean {
   return card.status === 'needsKey'
 }
 
+/**
+ * A venue with no key yet cannot be STAGED — a rebuild against it would teach the
+ * widget to call something that answers 401. useLinkInventory.describeSources()
+ * already refuses to hand those to the planner for that reason; the picker used to
+ * stage them anyway, so the only path that ended in a working widget (open the
+ * connector, add the key) was hidden inside a fake nested button on the status pill.
+ * Clicking the tile now takes that path directly.
+ */
 function onCardClick(card: LinkSourceCard) {
+  if (needsKey(card)) {
+    openVenueConnector(card.id)
+    return
+  }
   emit('toggle', { kind: card.kind, targetId: card.id, label: card.label })
 }
 
+/** What a click will do, said out loud — the tile is the only control, so its label
+ *  has to carry the difference between "stage this" and "go add a key". */
+function labelFor(card: LinkSourceCard): string {
+  if (needsKey(card)) return t('links.connectSource', { name: card.label })
+  if (isStaged(card)) return t('links.unstageSource', { name: card.label })
+  return t('links.stageSource', { name: card.label })
+}
+
 const gridEl = ref<HTMLElement | null>(null)
-const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6 })
+// Non-spanning tiles, so the span grid's 3-column cap doesn't apply — see
+// LinksWidgetPicker, which shares this row rhythm so the two read as one list.
+const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6, max: 8 })
 </script>
 
 <template>
@@ -70,42 +104,49 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6 })
         <span class="ml-1 font-medium opacity-70">{{ group.items.length }}</span>
       </p>
       <div class="grid gap-1.5" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
-        <button
-          v-for="card in group.items"
-          :key="`${card.kind}:${card.id}`"
-          type="button"
-          class="source-tile group relative flex aspect-square w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border bg-elevated/40 px-1 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :class="isStaged(card) ? 'source-tile-on' : 'border-default'"
-          :style="card.kind === 'agent' && card.accent ? { '--n-accent': card.accent } : {}"
-          :aria-pressed="isStaged(card)"
-          @click="onCardClick(card)"
-        >
-          <UIcon
-            v-if="isStaged(card)"
-            name="i-lucide-check-circle-2"
-            class="absolute right-1 top-1 size-3 text-primary"
-          />
-          <span
-            class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-default"
-            :class="card.kind === 'agent' ? 'source-icon--agent' : ''"
+        <UTooltip v-for="card in group.items" :key="`${card.kind}:${card.id}`" :text="labelFor(card)">
+          <button
+            type="button"
+            class="source-tile group relative flex aspect-square w-full min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border bg-elevated/40 px-1 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            :class="isStaged(card) ? 'source-tile-on' : isAttached(card) ? 'source-tile-attached' : 'border-default'"
+            :style="card.kind === 'agent' && card.accent ? { '--n-accent': card.accent } : {}"
+            :aria-pressed="needsKey(card) ? undefined : isStaged(card)"
+            :aria-label="labelFor(card)"
+            @click="onCardClick(card)"
           >
-            <img v-if="card.logoUrl" :src="card.logoUrl" :alt="card.label" class="size-full object-contain p-0.5">
-            <UIcon v-else :name="card.icon" class="size-3.5" />
-          </span>
-          <span class="line-clamp-2 w-full text-[9.5px] font-medium leading-tight text-highlighted">
-            {{ card.label }}
-          </span>
-          <span
-            v-if="STATUS_KEY[card.status]"
-            class="source-tag"
-            :class="{ 'source-tag-warn': needsKey(card) }"
-            role="button"
-            tabindex="-1"
-            @click.stop="needsKey(card) && openVenueConnector(card.id)"
-          >
-            {{ t(STATUS_KEY[card.status]!) }}
-          </span>
-        </button>
+            <UIcon
+              v-if="isStaged(card)"
+              name="i-lucide-check-circle-2"
+              class="absolute right-1 top-1 size-3 text-primary"
+            />
+            <UIcon
+              v-else-if="isAttached(card)"
+              name="i-lucide-link"
+              class="absolute right-1 top-1 size-2.5 text-primary"
+              :aria-label="t('links.alreadyAttached')"
+            />
+            <span
+              class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-default"
+              :class="card.kind === 'agent' ? 'source-icon--agent' : ''"
+            >
+              <img v-if="card.logoUrl" :src="card.logoUrl" :alt="card.label" class="size-full object-contain p-0.5">
+              <UIcon v-else :name="card.icon" class="size-3.5" />
+            </span>
+            <span class="line-clamp-2 w-full text-[9.5px] font-medium leading-tight text-highlighted">
+              {{ card.label }}
+            </span>
+            <!-- Status is a LABEL, not a control: it used to carry role="button" and a
+                 @click.stop, so clicking the pill on an already-usable venue stopped the
+                 tile's own click and did nothing at all. The tile is the single control now. -->
+            <span
+              v-if="STATUS_KEY[card.status]"
+              class="source-tag"
+              :class="{ 'source-tag-warn': needsKey(card) }"
+            >
+              {{ t(STATUS_KEY[card.status]!) }}
+            </span>
+          </button>
+        </UTooltip>
       </div>
     </div>
   </div>
@@ -121,6 +162,9 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 78, gapPx: 6 })
 .source-tile-on {
   border-color: color-mix(in oklch, var(--ui-primary) 55%, var(--ui-border));
   background: color-mix(in oklch, var(--ui-primary) 8%, transparent);
+}
+.source-tile-attached {
+  border-color: color-mix(in oklch, var(--ui-primary) 35%, var(--ui-border));
 }
 
 .source-icon--agent {

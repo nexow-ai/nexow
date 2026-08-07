@@ -501,7 +501,8 @@ flowchart TB
         Prompt["Natural language prompt"]
         Platform["Platform mode<br/>/api/widgets/generate"]
         BYOK["Private / BYOK mode<br/>browser → Anthropic direct"]
-        ToolLoop["Widget tool loop<br/>venue docs · web search"]
+        ToolLoop["Widget tool loop<br/>venue docs · web search · parallel tools"]
+        Verifier["Verifier agent<br/>lint + endpoint probes → in-turn repair"]
         Versions["Widget versions<br/>saved via widgets/db"]
     end
 
@@ -513,6 +514,7 @@ flowchart TB
     Prompt --> BYOK
     Platform --> Gate --> ToolLoop
     BYOK --> ToolLoop
+    ToolLoop <--> Verifier
     ToolLoop --> Versions
     Versions --> Iframe
     Iframe <-->|"theme · state · market data"| Bridge
@@ -792,6 +794,7 @@ flowchart LR
 | [marketplace-payments.md](./marketplace-payments.md) | Sharing, listing pages, USDC checkout |
 | [PRIVACY.md](./PRIVACY.md) | User-facing data handling |
 | [SECURITY.md](./SECURITY.md) | BYOK, proxy hardening, v-html sinks |
+| [connectors.md](./connectors.md) | Connector/venue index: code layout, doc layers, full venue table |
 | [browser-direct-connectors.md](./browser-direct-connectors.md) | CORS-direct venue calls |
 | [web-embeds.md](./web-embeds.md) | Web elements: the iframe → server → remote-browser ladder |
 | [public-profile-rendering.md](./public-profile-rendering.md) | Hybrid SSR/SPA routing |

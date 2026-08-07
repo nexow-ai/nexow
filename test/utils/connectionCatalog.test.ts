@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
   CAPABILITIES,
+  FINANCE_VENUE_TYPES,
   filterCatalog,
   getCatalog,
   getVenue,
   validCapabilitiesFor,
-  venueMatchesQuery
+  venueMatchesQuery,
+  type ConnectionsTab
 } from '~/connections/connectionCatalog'
 
 describe('connectionCatalog', () => {
@@ -15,6 +17,7 @@ describe('connectionCatalog', () => {
       'market_data',
       'economic_data',
       'news',
+      'payments',
       'db_sql',
       'db_nosql',
       'db_vector',
@@ -24,6 +27,7 @@ describe('connectionCatalog', () => {
       'web_scraping',
       'web_search',
       'open_data',
+      'observability',
       'wallet_tracking'
     ])
   })
@@ -90,6 +94,28 @@ describe('connectionCatalog', () => {
   describe('venueMatchesQuery (codegen brief relevance)', () => {
     it('matches by venue id or name', () => {
       expect(venueMatchesQuery('oanda', 'build an OANDA fx panel')).toBe(true)
+    })
+
+    // The open-data venues match by TOPIC, not by name — nobody types "open_meteo"
+    // when they want a weather widget. These keywords are what routes each domain's
+    // reference doc into the builder's context, so losing one silently reverts that
+    // domain to guessed endpoints.
+    it('routes topic wordings to the open-data venue that serves them', () => {
+      expect(venueMatchesQuery('open_meteo', 'weather in Madrid this week')).toBe(true)
+      expect(venueMatchesQuery('open_meteo', 'show the air quality near Tokyo')).toBe(true)
+      expect(venueMatchesQuery('frankfurter', 'convert usd to gbp at the latest exchange rate')).toBe(true)
+      expect(venueMatchesQuery('world_bank', 'gdp per capita by country')).toBe(true)
+      expect(venueMatchesQuery('usgs_earthquake', 'recent earthquakes on a map')).toBe(true)
+      expect(venueMatchesQuery('wikipedia', 'a wikipedia summary card')).toBe(true)
+      expect(venueMatchesQuery('nager_date', 'public holidays in Spain next year')).toBe(true)
+      expect(venueMatchesQuery('nominatim', 'geocode this address and pin it')).toBe(true)
+      expect(venueMatchesQuery('opensky', 'live flights over London')).toBe(true)
+    })
+
+    it('does not drag an open-data brief into an unrelated market request', () => {
+      expect(venueMatchesQuery('open_meteo', 'BTC candlestick chart with volume')).toBe(false)
+      expect(venueMatchesQuery('nager_date', 'BTC candlestick chart with volume')).toBe(false)
+      expect(venueMatchesQuery('opensky', 'BTC candlestick chart with volume')).toBe(false)
     })
   })
 
@@ -264,6 +290,7 @@ describe('connectionCatalog', () => {
         'lemmy',
         'mastodon',
         'reddit',
+        'slack',
         'spotify',
         'strava',
         'telegram',
@@ -277,6 +304,7 @@ describe('connectionCatalog', () => {
         'lemmy',
         'mastodon',
         'reddit',
+        'slack',
         'spotify',
         'twitter',
         'youtube'
@@ -310,7 +338,7 @@ describe('connectionCatalog', () => {
         'telegram',
         'twitter'
       ])
-      expect(byType('messaging')).toEqual(['discord', 'telegram'])
+      expect(byType('messaging')).toEqual(['discord', 'slack', 'telegram'])
     })
 
     it('does not double-list a venue matching several selected types', () => {
@@ -325,10 +353,99 @@ describe('connectionCatalog', () => {
         'lemmy',
         'mastodon',
         'reddit',
+        'slack',
         'telegram',
         'twitter'
       ])
       expect(new Set(ids).size).toBe(ids.length)
+    })
+  })
+
+  // The roadmap venues imported from the marketing site. They are browsable but
+  // not connectable: `coming_soon` is what renders the "Coming soon" chip on the
+  // card and the coming-soon block in the detail view, so a venue that silently
+  // flipped to `available` without an adapter would offer a connect form that
+  // cannot work.
+  describe('coming-soon venues', () => {
+    const soon = () => getCatalog().filter((v) => v.status === 'coming_soon')
+
+    it('lands each one on the tab its kind implies, with an icon and a banner', () => {
+      const expected: Record<string, string[]> = {
+        finance: ['stripe', 'plaid', 'paypal', 'wise', 'revolut', 'adyen', 'fidelity', 'etoro', 'tradier',
+          'bloomberg', 'tradingview', 'morningstar'],
+        data: ['databricks', 'redshift', 'looker', 'metabase', 'posthog', 'amplitude'],
+        services: ['grafana', 'prometheus', 'datadog', 'sentry', 'pagerduty', 'notion', 'linear',
+          'reuters', 'bbc', 'nytimes', 'el_pais', 'africanews'],
+        socials: ['slack'],
+        wallets: ['trezor', 'rainbow', 'exodus', 'rabby', 'safe', 'argent', 'keplr', 'solflare',
+          'backpack', 'bitget_wallet']
+      }
+      for (const [tab, ids] of Object.entries(expected)) {
+        const onTab = filterCatalog({ tab: tab as ConnectionsTab })
+        for (const id of ids) {
+          const v = getVenue(id)
+          expect(v, id).toBeTruthy()
+          expect(v?.status, id).toBe('coming_soon')
+          expect(v?.logoUrl, id).toBeTruthy()
+          expect(v?.bannerLogoUrl, id).toBeTruthy()
+          expect(onTab.some((x) => x.id === id), `${id} on ${tab}`).toBe(true)
+        }
+      }
+    })
+
+    it('never marks one connectable, and never claims BETA', () => {
+      for (const v of soon()) {
+        expect(v.available, v.id).toBe(false)
+        expect(v.beta, v.id).toBe(false)
+      }
+    })
+
+    // Every one of them was imported with its OWN icon and wide banner. A path
+    // that does not match a bundled file resolves to null in silence — the card
+    // falls back to a monogram and the detail header loses its cover — so assert
+    // the whole set, not a sample.
+    it('resolves a distinct icon and banner for every one of them', () => {
+      const icons = new Set<string>()
+      const banners = new Set<string>()
+      for (const v of soon()) {
+        expect(v.logoUrl, `${v.id} icon`).toBeTruthy()
+        expect(v.bannerLogoUrl, `${v.id} banner`).toBeTruthy()
+        icons.add(v.logoUrl!)
+        banners.add(v.bannerLogoUrl!)
+      }
+      // No two venues may share an asset — a copy/paste in the JSON would show
+      // one brand's mark on another's card.
+      expect(icons.size).toBe(soon().length)
+      expect(banners.size).toBe(soon().length)
+    })
+
+    it('gives the new facets their own capability instead of a market feed', () => {
+      expect(getVenue('datadog')?.capabilities).toEqual(['observability'])
+      expect(getVenue('grafana')?.capabilities).toEqual(['observability'])
+      // Payments venues sit on Finance but move money — they must not advertise
+      // market_data, which is what a plain data-only market venue derives.
+      expect(getVenue('stripe')?.capabilities).toEqual(['payments'])
+      expect(getVenue('plaid')?.capabilities).toEqual(['payments'])
+      expect(getVenue('looker')?.capabilities).toEqual(['db_sql'])
+      expect(getVenue('reuters')?.capabilities).toEqual(['news'])
+      expect(getVenue('notion')?.capabilities).toEqual(['open_data'])
+      expect(getVenue('slack')?.capabilities).toEqual(['social_feed', 'social_search'])
+      expect(getVenue('fidelity')?.capabilities).toContain('trading')
+
+      const payments = filterCatalog({ capabilities: ['payments'], tab: 'finance' })
+      expect(payments.map((v) => v.id).sort()).toEqual(
+        ['adyen', 'paypal', 'plaid', 'revolut', 'stripe', 'wise'].sort()
+      )
+      const obs = filterCatalog({ capabilities: ['observability'], tab: 'services' })
+      expect(obs.map((v) => v.id).sort()).toEqual(
+        ['datadog', 'grafana', 'pagerduty', 'prometheus', 'sentry'].sort()
+      )
+    })
+
+    it('keeps the analytics venues off the Finance provider-type facet', () => {
+      expect(FINANCE_VENUE_TYPES.some((vt) => vt.id === 'analytics')).toBe(false)
+      expect(FINANCE_VENUE_TYPES.some((vt) => vt.id === 'payments')).toBe(true)
+      expect(filterCatalog({ tab: 'data' }).every((v) => v.kind === 'db')).toBe(true)
     })
   })
 })

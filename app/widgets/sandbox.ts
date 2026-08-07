@@ -275,7 +275,7 @@ export function hash(s: string): string {
 // v9: added ctx.data.customApi() (the 'custom_api' venue) — reuses the existing
 // data:request RPC, no new message type or CSP change.
 // v10: ctx.map.tileUrl() now folds in the widget's live currentTheme.dark as a
-// `dark=1` query flag — the tile proxy resolves the actual light/dark MapTiler
+// `dark=1` query flag — the tile proxy resolves the actual light/dark upstream
 // style server-side (see DARK_STYLE_VARIANT in mapTileAccess.ts), so a widget gets
 // correctly-themed tiles on first render with zero extra code. No CSP change.
 // v11: added ctx.room (the shared live board + realtime deliveries of a public
@@ -284,18 +284,21 @@ export function hash(s: string): string {
 // are pure postMessage RPCs, the host owns every credential and approval.
 // v12: added ctx.data.scrape() (a SCRAPING venue, e.g. Firecrawl) — reuses the
 // existing data:request RPC, no new message type or CSP change.
-// v13: runaway-requestAnimationFrame guard — a widget loop that re-arms itself
+// v13: ctx.map's tile provider moved from MapTiler to Google Maps Platform (Map
+// Tiles API) server-side — only the attribution string here changed, tileUrl()'s
+// shape and the dark=1 flag are untouched, still no CSP change.
+// v14: runaway-requestAnimationFrame guard — a widget loop that re-arms itself
 // more than once per frame (2^n callback growth) used to freeze the whole app,
 // since sandboxed srcdoc iframes share the host page's main thread. Pending rAF
 // callbacks are now capped per document; the excess is dropped with a one-time
 // Logs warning. No CSP or message change.
-// v14: rAF parks while paused — 'data:pause' (new message, sent when the widget's
+// v15: rAF parks while paused — 'data:pause' (new message, sent when the widget's
 // screen is off) stops dispatching animation frames; parked callbacks replay on
 // 'data:resume'. Off-screen widgets no longer burn main-thread frames drawing
 // into an invisible canvas. Frame callbacks are also self-timed: a sustained
 // streak of over-budget frames logs once, because the host cannot attribute a
 // long task to an iframe but the iframe can time itself.
-export const SANDBOX_VERSION = 'sandbox-v14'
+export const SANDBOX_VERSION = 'sandbox-v15'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -736,7 +739,7 @@ function ctxVideo(url){ return appOrigin + '/api/connections/video?u=' + encodeU
 function ctxMapTileUrl(style){ return appOrigin + '/api/maps/tile?z={z}&x={x}&y={y}&style=' + encodeURIComponent(style || 'streets-v2') + (currentTheme.dark ? '&dark=1' : ''); }
 var map = {
   tileUrl: ctxMapTileUrl,
-  attribution: '© MapTiler © OpenStreetMap contributors'
+  attribution: '© Google'
 };
 function hasWidgetExport(body){ return /export\\s+(?:async\\s+)?function\\s+render\\b|export\\s+(?:const|let|var)\\s+render\\b|export\\s*\\{[^}]*\\brender\\b[^}]*\\}/.test(body); }
 function hasLinkExport(body){ return /export\\s+(?:async\\s+)?function\\s+connect\\b|export\\s+(?:const|let|var)\\s+connect\\b|export\\s*\\{[^}]*\\bconnect\\b[^}]*\\}/.test(body); }

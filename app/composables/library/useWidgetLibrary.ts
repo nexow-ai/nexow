@@ -28,11 +28,14 @@ import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTa
 // use the composable (mirrors useLinks).
 let _libraryCrossTabBound = false
 
-/** Tabs of the widgets side panel (LibraryPanel). */
-export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' | 'links'
+/** Tabs of the widgets side panel (LibraryPanel). There is deliberately no 'links'
+ *  tab: a Link belongs to the two widgets it wires, so it is managed from the widget
+ *  editor's own Links tab (LinksTab.vue) — an account-wide list here could only ever
+ *  show a flat roll-call of rows detached from the widgets they act on. */
+export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces'
 
 const LIBRARY_TABS: readonly LibraryPanelTab[] = [
-  'on-canvas', 'library', 'groups', 'screens', 'workspaces', 'links'
+  'on-canvas', 'library', 'groups', 'screens', 'workspaces'
 ]
 
 export function isLibraryTab(value: string): value is LibraryPanelTab {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The Links tab hub: say what you want in plain language, or browse everything this
-// widget could be wired to and pick it yourself.
+// The Links tab hub: say what you want in plain language, see what this widget is
+// already wired to, or browse everything it could be wired to and pick it yourself.
 //
 // The picker used to be split across two sub-tabs — "Widgets" and "Sources" — which
 // meant half your inventory was always hidden behind a toggle you had to know to
@@ -8,23 +8,36 @@
 // bots, agents and connections existed at all. They share one search box and one row
 // of kind filters now; "All" really does show everything.
 //
+// Order matters here: "My wiring" sits ABOVE the browse surface. It used to be last,
+// under a picker grid that can run to dozens of tiles, so the one list you come back
+// to manage (disable this, remove that) was the one thing you had to scroll past
+// everything else to reach — while the picker, which you only need when adding
+// something new, greeted you every time.
+//
 // Two genuinely different mechanisms still live behind that one picker:
 //   - Widgets: an AI-generated glue Link (see LinksTabEditor).
 //   - Sources (Connections/Bots/Agents): a lightweight WidgetAttachment (no glue
 //     code) that only exists after an AI rebuild teaches this widget's OWN code to
 //     use it (see LinksRebuildBar). Staged, not automatic.
 // The natural-language composer picks between them for you (see LinksNlComposer);
-// the picker still lets you choose directly.
-import { computed, onMounted, ref } from 'vue'
+// the picker still lets you choose directly, and marks what is already wired so a
+// second pick reads as "you have this" rather than silently repeating the first.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
 import { useLinkInventory } from '~/composables/links/useLinkInventory'
 import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
 import type { LinkPlanAttach, LinkPlanLink } from '~/codegen/linkPlanContract'
 import type { Link } from '~/widgets/db/linkDb'
-import type { AttachmentKind, StagedAttachment } from '~/widgets/db/attachmentDb'
+import type { AttachmentKind, StagedAttachment, WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { LinksRadialNode } from './radialTypes'
 
-const props = defineProps<{ widgetId: string, widgetTitle: string }>()
+const props = defineProps<{
+  widgetId: string
+  widgetTitle: string
+  /** A link that was just generated — mark it and scroll it into view, so returning
+   *  from the editor lands on the row you made rather than wherever the list was. */
+  highlightId?: string | null
+}>()
 const emit = defineEmits<{
   edit: [id: string]
   /** A link was created from a sentence — open it and generate straight away. */
@@ -37,9 +50,48 @@ const attachmentsStore = useWidgetAttachments()
 const inventory = useLinkInventory(() => props.widgetId)
 const { titleFor } = inventory
 
-onMounted(() => {
-  void inventory.load()
+/** Gates the "this bot no longer exists" verdict below: before the bots/agents stores
+ *  have answered, EVERY attachment looks dangling. */
+const inventoryReady = ref(false)
+
+/**
+ * Decoration is the first thing to give when the panel is short.
+ *
+ * A widget box is often only ~380px of usable panel, and the radial map and the
+ * empty-state illustration are ~170px EACH. Measured in the real inspector, that put
+ * the picker's own search box below the fold at every panel size tested: opening Links
+ * showed a diagram and a text box, and both the wiring list and the thing you came to
+ * pick from started off screen. The panel can't answer a height container query
+ * (`.widget-panel` is an inline-size container), so this measures the scroll surface
+ * and drops the art when it can't be afforded.
+ */
+const scrollerEl = ref<HTMLElement | null>(null)
+const ROOMY_PX = 460
+const roomy = ref(true)
+let sizeObserver: ResizeObserver | null = null
+
+onMounted(async () => {
+  if (scrollerEl.value && typeof ResizeObserver !== 'undefined') {
+    sizeObserver = new ResizeObserver(([entry]) => {
+      roomy.value = (entry?.contentRect.height ?? ROOMY_PX) >= ROOMY_PX
+    })
+    sizeObserver.observe(scrollerEl.value)
+  }
+  // The attachments store is a useState singleton that nothing else populates — without
+  // this load() every attachment (and the radial map's picture of them) silently
+  // disappeared on a reload while the rows sat safely in the database.
+  await Promise.all([attachmentsStore.load(), inventory.load()])
+  inventoryReady.value = true
+  void healLabels()
 })
+
+onBeforeUnmount(() => sizeObserver?.disconnect())
+
+watch(() => props.highlightId, async (id) => {
+  if (!id) return
+  await nextTick()
+  scrollerEl.value?.querySelector<HTMLElement>(`[data-link-id="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
+}, { immediate: true })
 
 type KindFilter = 'all' | 'widget' | AttachmentKind
 
@@ -76,16 +128,105 @@ const sourceMatches = computed(() => {
 
 const hasAnything = computed(() => inventory.widgets.value.length > 0 || inventory.sources.value.length > 0)
 const hasMatches = computed(() => widgetMatches.value.length > 0 || sourceMatches.value.length > 0)
-/** Filtered to Widgets with none to show: "no matches" would suggest the search is
- *  at fault, when the real answer is that this account has only one widget. */
-const noWidgetsAtAll = computed(
-  () => filter.value === 'widget' && !needle.value && inventory.widgets.value.length === 0
+
+/** Filtered to a kind you own none of, with an empty search box: "no matches" would
+ *  blame the query, when the real answer is that there are no bots (or agents, or
+ *  widgets) to wire to yet. Each kind says so in its own words, and points somewhere.
+ *
+ *  Gated on `inventoryReady` for the same reason the "Deleted" verdict above is: the
+ *  bots and agents stores are loaded by this mount, so for the first frames after
+ *  opening the tab EVERY kind looks empty and the tab confidently told you to go
+ *  create a bot you already have. */
+const EMPTY_KIND_KEY: Partial<Record<KindFilter, string>> = {
+  widget: 'links.noWidgetsToLink',
+  bot: 'links.noBotsYet',
+  agent: 'links.noAgentsYet'
+}
+const emptyKindKey = computed(() => {
+  if (needle.value || filter.value === 'all') return null
+  const kind = filter.value
+  // Widgets come from the (synchronous) dashboards store, so their verdict is safe
+  // immediately; bots and agents have to wait for load().
+  if (kind !== 'widget' && !inventoryReady.value) return null
+  const empty = kind === 'widget'
+    ? inventory.widgets.value.length === 0
+    : inventory.sources.value.every((c) => c.kind !== kind)
+  return empty ? (EMPTY_KIND_KEY[kind] ?? null) : null
+})
+
+/** Filtered to bots or agents before their stores have answered: the honest verdict is
+ *  "still looking", not "nothing matches that" (which blames a search box the user
+ *  never touched) and certainly not "you have no bots". */
+const loadingKind = computed(
+  () => !inventoryReady.value && filter.value !== 'all' && filter.value !== 'widget'
 )
+
+/** How many of each kind the picker holds, shown on the chips. Without it, finding
+ *  out whether you own any agents costs a click on a filter that may then tell you
+ *  "none" — the counts answer that before you press anything. */
+const kindCounts = computed<Record<KindFilter, number>>(() => {
+  const counts = { all: 0, widget: inventory.widgets.value.length, connection: 0, bot: 0, agent: 0 }
+  for (const s of inventory.sources.value) counts[s.kind]++
+  counts.all = counts.widget + inventory.sources.value.length
+  return counts
+})
 
 const myLinks = computed(() =>
   links.links.value.filter((l) => l.sourceWidgetId === props.widgetId || l.targetWidgetId === props.widgetId)
 )
-const myAttachments = computed(() => attachmentsStore.attachments.value.filter((a) => a.widgetId === props.widgetId))
+
+const KIND_ICON: Record<AttachmentKind, string> = {
+  connection: 'i-lucide-plug',
+  bot: 'i-lucide-bot',
+  agent: 'i-lucide-brain-circuit'
+}
+
+/** Singular, for a single row — the filter chips' plurals read wrong on one item. */
+const KIND_LABEL_KEY: Record<AttachmentKind, string> = {
+  connection: 'links.kindConnection',
+  bot: 'links.kindBot',
+  agent: 'links.kindAgent'
+}
+
+interface AttachmentRow {
+  row: WidgetAttachment
+  label: string
+  icon: string
+  accent?: string
+  /** Its bot/agent has been deleted since — the widget's rebuilt code now listens to
+   *  something that will never emit, which is worth saying out loud. */
+  missing: boolean
+}
+
+/** Attachment rows resolved against the LIVE inventory. The stored `label` is a
+ *  snapshot taken at attach time (so a deleted target still renders something), which
+ *  also means a renamed bot kept showing its old name here forever. */
+const myAttachments = computed<AttachmentRow[]>(() =>
+  attachmentsStore.attachments.value
+    .filter((a) => a.widgetId === props.widgetId)
+    .map((a) => {
+      const card = inventory.sourceFor(a.kind, a.targetId)
+      return {
+        row: a,
+        label: card?.label ?? a.label,
+        icon: card?.icon ?? KIND_ICON[a.kind],
+        accent: card?.accent,
+        // Connections come from the static catalog, so one is never truly "gone" —
+        // only an owned bot or agent can be deleted out from under an attachment.
+        missing: inventoryReady.value && !card && a.kind !== 'connection'
+      }
+    })
+)
+
+/** Write the live names back onto the stored rows, so the snapshot self-heals rather
+ *  than drifting further every time a bot is renamed. */
+async function healLabels() {
+  for (const entry of myAttachments.value) {
+    if (!entry.missing && entry.label !== entry.row.label) {
+      await attachmentsStore.refreshLabel(entry.row.id, entry.label)
+    }
+  }
+}
 
 function other(link: Link) {
   const id = link.sourceWidgetId === props.widgetId ? link.targetWidgetId : link.sourceWidgetId
@@ -96,14 +237,23 @@ function arrow(link: Link): string {
   return link.sourceWidgetId === props.widgetId ? '→' : '←'
 }
 
-const KIND_ICON: Record<AttachmentKind, string> = {
-  connection: 'i-lucide-plug',
-  bot: 'i-lucide-bot',
-  agent: 'i-lucide-brain-circuit'
-}
+/** What the pickers below grey out as "you already have this". Links are upserted on
+ *  the widget PAIR and attachments on (kind, target), so a second pick reopens or
+ *  refreshes the first rather than adding a duplicate — the badge is what makes that
+ *  predictable instead of surprising. */
+const linkedWidgetIds = computed(() => myLinks.value.map((l) => other(l).id))
+const attachedKeys = computed(() => myAttachments.value.map((a) => `${a.row.kind}:${a.row.targetId}`))
 
-async function removeLink(id: string) {
-  await links.remove(id)
+/** Deleting a Link throws away AI-generated code and its whole version history, and
+ *  there is no recycle bin for links — so it asks first. An attachment is only a
+ *  declaration (the rebuilt widget code it describes stays put), so removing one is
+ *  cheap and stays a single click. */
+const pendingDelete = ref<Link | null>(null)
+
+async function confirmDeleteLink() {
+  const id = pendingDelete.value?.id
+  pendingDelete.value = null
+  if (id) await links.remove(id)
 }
 async function removeAttachment(id: string) {
   await attachmentsStore.remove(id)
@@ -160,84 +310,73 @@ function onPlannedAttach(plan: LinkPlanAttach) {
 // --- The live map: enabled links + attachments, as radial nodes.
 const radialNodes = computed<LinksRadialNode[]>(() => [
   ...myLinks.value.filter((l) => l.enabled).map((l) => ({ id: l.id, kind: 'widget' as const, label: other(l).title })),
-  ...myAttachments.value.filter((a) => a.enabled).map((a) => ({ id: a.id, kind: a.kind, label: a.label }))
+  ...myAttachments.value
+    .filter((a) => a.row.enabled)
+    .map((a) => ({ id: a.row.id, kind: a.row.kind, label: a.label, accent: a.accent }))
 ])
 
-const hasWiring = computed(() => myLinks.value.length > 0 || myAttachments.value.length > 0)
+const wiringCount = computed(() => myLinks.value.length + myAttachments.value.length)
+const hasWiring = computed(() => wiringCount.value > 0)
+
+/** The caption counts EVERY row; the map above it draws only the live ones. Without
+ *  this, switching a link off left "Wired to 3 things" over a picture of two, which
+ *  reads as a bug rather than as the pause the user just asked for. */
+const pausedCount = computed(() =>
+  myLinks.value.filter((l) => !l.enabled).length + myAttachments.value.filter((a) => !a.row.enabled).length
+)
+
+/** A Link with no version has no code, so it routes nothing — it is a placeholder a
+ *  canvas gesture or a failed generation left behind. It looked identical to a working
+ *  link in this list (same title, same arrow, switch on), so the only way to find out
+ *  it did nothing was to wonder why the wiring never fired. */
+function needsSetup(link: Link): boolean {
+  return link.versions.length === 0
+}
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-3">
-    <LinksRadialArt :nodes="radialNodes" />
-
-    <LinksNlComposer
-      :widget-id="widgetId"
-      :widget-title="widgetTitle"
-      @link="onPlannedLink"
-      @attach="onPlannedAttach"
-    />
-
-    <p class="text-center text-[11px] leading-snug text-muted">
-      {{ t('links.explainAll') }}
-    </p>
-
-    <UInput
-      v-model="query"
-      size="xs"
-      icon="i-lucide-search"
-      class="shrink-0"
-      :placeholder="t('links.searchEverything')"
-    />
-
-    <div class="flex shrink-0 flex-wrap gap-1">
-      <button
-        v-for="f in FILTERS"
-        :key="f.key"
-        type="button"
-        class="filter-chip"
-        :class="{ 'filter-chip-on': filter === f.key }"
-        @click="filter = f.key"
-      >
-        {{ t(f.labelKey) }}
-      </button>
-    </div>
-
-    <div class="min-h-0 flex-1 overflow-y-auto pr-0.5">
-      <p v-if="!hasAnything" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
-        {{ t('links.nothingToWire') }}
+  <!-- One scroll surface for the whole tab. Splitting it into a fixed header plus a
+       flex-1 picker looks tidier but collapses in a real inspector: the radial art,
+       composer, blurb, search and chips are all fixed-height, so on a ~700px panel the
+       picker was the only thing that could shrink — and it shrank to nothing. Scrolling
+       the lot instead, with the search and filters pinned, keeps the picker reachable at
+       any panel height. -->
+  <!-- min-w-0: as a flex item this column defaults to min-width:auto, so the widest
+       nowrap thing inside it (the composer's ⌘/CTRL + ↵ hint) set a floor the column
+       refused to shrink below — the tab rendered ~45px wider than the panel and the
+       right edge of everything in it was simply clipped. -->
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref="scrollerEl" class="min-h-0 flex-1 overflow-y-auto pr-0.5">
+      <!-- Only once there IS something to draw. With nothing wired the radial fell back
+           to three faint placeholder nodes — a ~180px picture of wiring that does not
+           exist, sitting directly above an empty-state card that explains the same idea
+           in words and art. In a normally-sized widget box that cost the whole fold:
+           opening Links showed a diagram and a text box, and the wiring list and the
+           picker both started below the visible area. -->
+      <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1" />
+      <p class="text-center text-[11px] font-medium text-muted">
+        {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
+        <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>
       </p>
-      <p v-else-if="noWidgetsAtAll" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
-        {{ t('links.noWidgetsToLink') }}
-      </p>
-      <p v-else-if="!hasMatches" class="px-1 py-3 text-center text-[11px] text-dimmed">
-        {{ t('links.noMatches') }}
-      </p>
-      <div v-else class="flex flex-col gap-2">
-        <LinksWidgetPicker v-if="widgetMatches.length" :entries="widgetMatches" @pick="onPickWidget" />
-        <LinksSourcePicker v-if="sourceMatches.length" :cards="sourceMatches" :staged="staged" @toggle="onToggleSource" />
-      </div>
-    </div>
 
-    <LinksRebuildBar
-      v-if="staged.length"
-      :widget-id="widgetId"
-      :staged="staged"
-      :instruction="rebuildInstruction"
-      @remove="onRemoveStaged"
-      @rebuilt="onRebuilt"
-    />
+      <LinksNlComposer
+        class="mt-2.5"
+        :widget-id="widgetId"
+        :widget-title="widgetTitle"
+        @link="onPlannedLink"
+        @attach="onPlannedAttach"
+      />
 
-    <!-- My wiring -->
-    <div class="min-h-32 shrink-0 border-t border-default pt-2">
-      <p class="mb-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
-        {{ t('links.myWiring') }}
-      </p>
+      <!-- Nothing wired: just the explanation. A "My wiring" heading over an empty list
+           labels nothing, and together with the illustration it was ~250px of the fold
+           standing between the composer and the picker — on the one screen where adding
+           something is the user's only possible next move. -->
       <div
         v-if="!hasWiring"
-        class="links-empty flex flex-col items-center gap-2.5 px-1 py-4 text-center"
+        class="links-empty mt-3 flex flex-col items-center gap-2 px-1 text-center"
         role="status"
       >
-        <LinksEmptyArt />
+        <LinksEmptyArt v-if="roomy" />
         <div class="flex max-w-[15rem] flex-col items-center gap-1">
           <p class="text-[13px] font-semibold tracking-tight text-highlighted">
             {{ t('links.emptyTitle') }}
@@ -247,68 +386,202 @@ const hasWiring = computed(() => myLinks.value.length > 0 || myAttachments.value
           </p>
         </div>
       </div>
-      <div v-else class="flex flex-col gap-1">
-        <div
-          v-for="l in myLinks"
-          :key="l.id"
-          class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
-          :class="l.enabled ? '' : 'opacity-60'"
-        >
-          <button class="flex min-w-0 flex-1 items-center gap-1.5 text-left" @click="emit('edit', l.id)">
-            <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
-            <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
-            <span class="shrink-0 text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
-          </button>
-          <USwitch
-            :model-value="l.enabled"
+
+      <!-- My wiring — above the picker, because managing what exists beats browsing
+           what doesn't. -->
+      <section v-else class="mt-3">
+        <p class="mb-1.5 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+          {{ t('links.myWiring') }}
+          <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal">
+            {{ wiringCount }}
+          </span>
+        </p>
+        <div class="flex flex-col gap-1">
+          <div
+            v-for="l in myLinks"
+            :key="l.id"
+            :data-link-id="l.id"
+            class="wiring-row flex items-center gap-1.5 rounded-md border px-2 py-1.5"
+            :class="[
+              l.enabled ? '' : 'opacity-60',
+              needsSetup(l) ? 'border-warning/40' : 'border-default',
+              l.id === highlightId ? 'wiring-row--new' : ''
+            ]"
+          >
+            <button
+              class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+              :aria-label="t('links.openLink', { title: l.title })"
+              @click="emit('edit', l.id)"
+            >
+              <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
+              <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
+              <!-- Truncates rather than shrink-0: a widget called "BTC/USD 4h with
+                   volume profile" pushed the row wider than the panel, and the switch
+                   and the delete button went off the right edge with it. -->
+              <span class="truncate text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
+              <span v-if="needsSetup(l)" class="wiring-flag shrink-0">{{ t('links.needsSetup') }}</span>
+            </button>
+            <USwitch
+              :model-value="l.enabled"
+              size="xs"
+              :aria-label="l.enabled ? t('links.disableLink') : t('links.enableLink')"
+              @update:model-value="links.toggle(l.id, $event)"
+            />
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('links.deleteLink')"
+              @click="pendingDelete = l"
+            />
+          </div>
+
+          <div
+            v-for="a in myAttachments"
+            :key="a.row.id"
+            class="wiring-row flex items-center gap-1.5 rounded-md border px-2 py-1.5"
+            :class="[a.row.enabled ? '' : 'opacity-60', a.missing ? 'border-warning/40' : 'border-default']"
+          >
+            <span class="flex min-w-0 flex-1 items-center gap-1.5">
+              <UIcon
+                :name="a.icon"
+                class="size-3.5 shrink-0"
+                :class="a.missing ? 'text-warning' : 'text-dimmed'"
+                :style="a.accent && !a.missing ? { color: a.accent } : undefined"
+              />
+              <span class="truncate text-xs text-highlighted">{{ a.label }}</span>
+              <!-- Which of the three source kinds this is. A link row says where it
+                   points; an attachment row said only a bare name, so a bot and a
+                   connection called the same thing were indistinguishable. -->
+              <span class="shrink-0 text-[11px] text-dimmed">{{ t(KIND_LABEL_KEY[a.row.kind]) }}</span>
+              <span v-if="a.missing" class="wiring-flag shrink-0">
+                {{ t('links.attachmentMissing') }}
+              </span>
+            </span>
+            <USwitch
+              :model-value="a.row.enabled"
+              size="xs"
+              :aria-label="a.row.enabled ? t('links.disableAttachment') : t('links.enableAttachment')"
+              @update:model-value="attachmentsStore.setEnabled(a.row.id, $event)"
+            />
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('links.removeAttachment')"
+              @click="removeAttachment(a.row.id)"
+            />
+          </div>
+        </div>
+      </section>
+
+      <!-- Add wiring — the full inventory, one search box, one row of kind filters.
+           The heading/search/chips block owns the section's top border and padding, so
+           nothing shows through above it once it sticks: as a `pt-2` on the section, the
+           list slid visibly through that 8px gap on every scroll. -->
+      <section class="mt-3">
+        <div class="sticky top-0 z-10 flex flex-col gap-1.5 border-t border-default bg-default pb-1.5 pt-2">
+          <p class="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+            {{ t('links.addWiring') }}
+          </p>
+          <UInput
+            v-model="query"
             size="xs"
-            :aria-label="l.enabled ? t('links.disableLink') : t('links.enableLink')"
-            @update:model-value="links.toggle(l.id, $event)"
+            type="search"
+            icon="i-lucide-search"
+            :aria-label="t('links.searchEverything')"
+            :placeholder="t('links.searchEverything')"
           />
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="t('links.deleteLink')"
-            @click="removeLink(l.id)"
-          />
+
+          <!-- A radiogroup, not five loose buttons: exactly one is active, and the
+               counts answer "do I even have any agents?" without a click each. -->
+          <div class="flex flex-wrap gap-1" role="group" :aria-label="t('links.filterByKind')">
+            <button
+              v-for="f in FILTERS"
+              :key="f.key"
+              type="button"
+              class="filter-chip"
+              :class="{ 'filter-chip-on': filter === f.key }"
+              :aria-pressed="filter === f.key"
+              @click="filter = f.key"
+            >
+              {{ t(f.labelKey) }}
+              <span class="filter-chip-count">{{ kindCounts[f.key] }}</span>
+            </button>
+          </div>
         </div>
 
-        <div
-          v-for="a in myAttachments"
-          :key="a.id"
-          class="flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
-          :class="a.enabled ? '' : 'opacity-60'"
+        <p class="px-0.5 pb-1.5 pt-1.5 text-[10.5px] leading-snug text-dimmed">
+          {{ t('links.explainAll') }}
+        </p>
+
+        <p v-if="!hasAnything" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
+          {{ t('links.nothingToWire') }}
+        </p>
+        <p v-else-if="emptyKindKey" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
+          {{ t(emptyKindKey) }}
+        </p>
+        <p
+          v-else-if="!hasMatches && loadingKind"
+          class="flex items-center justify-center gap-1.5 px-1 py-4 text-[11px] text-dimmed"
+          role="status"
         >
-          <span class="flex min-w-0 flex-1 items-center gap-1.5">
-            <UIcon :name="KIND_ICON[a.kind]" class="size-3.5 shrink-0 text-dimmed" />
-            <span class="truncate text-xs text-highlighted">{{ a.label }}</span>
-          </span>
-          <USwitch
-            :model-value="a.enabled"
-            size="xs"
-            :aria-label="a.enabled ? t('links.disableAttachment') : t('links.enableAttachment')"
-            @update:model-value="attachmentsStore.setEnabled(a.id, $event)"
+          <UIcon name="i-lucide-loader-circle" class="size-3 animate-spin" />
+          {{ t('links.loadingSources') }}
+        </p>
+        <p v-else-if="!hasMatches" class="px-1 py-3 text-center text-[11px] text-dimmed">
+          {{ t('links.noMatches') }}
+        </p>
+        <div v-else class="flex flex-col gap-2">
+          <LinksWidgetPicker
+            v-if="widgetMatches.length"
+            :entries="widgetMatches"
+            :linked-ids="linkedWidgetIds"
+            @pick="onPickWidget"
           />
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="t('links.removeAttachment')"
-            @click="removeAttachment(a.id)"
+          <LinksSourcePicker
+            v-if="sourceMatches.length"
+            :cards="sourceMatches"
+            :staged="staged"
+            :attached-keys="attachedKeys"
+            @toggle="onToggleSource"
           />
         </div>
-      </div>
+      </section>
     </div>
+
+    <!-- Stays pinned below the scroller: it's the confirm step for what you just
+         staged, and it can't be the one thing that scrolls out of reach. -->
+    <LinksRebuildBar
+      v-if="staged.length"
+      class="mt-2 shrink-0"
+      :widget-id="widgetId"
+      :staged="staged"
+      :instruction="rebuildInstruction"
+      @remove="onRemoveStaged"
+      @rebuilt="onRebuilt"
+    />
+
+    <UiConfirmModal
+      :open="!!pendingDelete"
+      :title="t('links.deleteLinkTitle')"
+      :description="pendingDelete ? t('links.deleteLinkDesc', { title: pendingDelete.title }) : ''"
+      :confirm-label="t('links.deleteLink')"
+      @update:open="(v: boolean) => { if (!v) pendingDelete = null }"
+      @confirm="confirmDeleteLink"
+    />
   </div>
 </template>
 
 <style scoped>
 .filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   border-radius: 9999px;
   padding: 0.15rem 0.55rem;
   font-size: 10.5px;
@@ -323,6 +596,46 @@ const hasWiring = computed(() => myLinks.value.length > 0 || myAttachments.value
 .filter-chip-on {
   background: color-mix(in oklch, var(--ui-primary) 16%, transparent);
   color: var(--ui-primary);
+}
+.filter-chip-count {
+  font-variant-numeric: tabular-nums;
+  font-size: 9.5px;
+  opacity: 0.65;
+}
+
+.wiring-row {
+  transition: background 0.12s, border-color 0.12s;
+}
+.wiring-row:hover {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* The row you just made, on the way back from the editor. One pass — a permanent
+   marker would still be shouting at you three visits later. */
+.wiring-row--new {
+  border-color: color-mix(in oklch, var(--ui-primary) 50%, var(--ui-border));
+  animation: wiring-row-in 1.6s ease-out both;
+}
+@keyframes wiring-row-in {
+  0% { background: color-mix(in oklch, var(--ui-primary) 22%, transparent); }
+  100% { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wiring-row--new {
+    animation: none;
+  }
+}
+
+/* "Deleted" / "Needs setup": the same amber flag for the same meaning — this row is
+   listed but is not doing anything. */
+.wiring-flag {
+  border-radius: 9999px;
+  padding: 0 0.3rem;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ui-warning);
+  background: color-mix(in oklch, var(--ui-warning) 14%, transparent);
 }
 
 .links-empty {

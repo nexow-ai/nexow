@@ -196,7 +196,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
  * Returns the final URL alongside the response — with manual redirects `res.url`
  * is the last URL we asked for, so callers must not fall back to the first one.
  */
-async function fetchGuarded(
+export async function fetchGuarded(
   url: URL,
   init: RequestInit
 ): Promise<{ res: Response, finalUrl: string }> {

@@ -84,6 +84,8 @@ const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
 const editing = ref(false)
 const showComments = ref(false)
+/** Focus modal live stage — same expand/collapse as MarketplaceAssetPage. */
+const previewExpanded = ref(true)
 
 const showInteractions = computed(() => props.interactive && !!interactions)
 const draft = ref('')
@@ -427,10 +429,10 @@ const rootClass = computed(() => {
     return ['border-b border-default px-3 py-3', cardThemeVars.value ? 'bg-default' : '']
   }
   if (isFocus.value) {
-    // Compact modal chrome; the square preview stage sizes itself (see widget
-    // block below). No flex-1 height games — those hollowed the dialog.
+    // Marketplace shell already pads the body; keep chrome flush and let the
+    // widget stage size itself (expandable square — see below).
     return [
-      'flex flex-col rounded-none border-0 bg-transparent p-2.5 sm:p-3',
+      'flex flex-col gap-3 rounded-none border-0 bg-transparent p-0',
       isPinned.value ? 'bg-primary/5' : ''
     ]
   }
@@ -850,14 +852,14 @@ function commentsLeave(el: Element) {
     <CommunityPostLinkCard
       v-if="linkArtifact"
       :artifact="linkArtifact"
-      :class="isFocus ? 'mt-2' : 'mt-3'"
+      :class="isFocus ? '' : 'mt-3'"
     />
 
     <div
       v-if="post.media.length"
       class="flex snap-x gap-2 overflow-x-auto"
       :class="[
-        isFocus ? 'mt-2 pb-0' : 'mt-3 pb-1',
+        isFocus ? 'pb-0' : 'mt-3 pb-1',
         post.media.length === 1 ? '' : 'scroll-px-1'
       ]"
       @wheel="onMediaWheel"
@@ -926,19 +928,180 @@ function commentsLeave(el: Element) {
       :seller="authorName"
     />
 
+    <!-- Focus (marketplace shell): gallery frame + expandable square, same as
+         MarketplaceAssetPage. Feed/profile keep the artifact chrome card. -->
     <div
-      v-if="widgetArtifact"
-      class="overflow-hidden"
-      :class="isFocus
-        ? 'mt-2 rounded-md bg-elevated/35'
-        : 'mt-3 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]'"
+      v-if="widgetArtifact && isFocus"
+      class="relative overflow-hidden rounded-lg border border-default bg-elevated/40"
     >
       <div
-        class="flex shrink-0 items-center gap-2 px-2.5 py-2"
-        :class="isFocus
-          ? 'bg-elevated/25'
-          : 'border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40'"
+        v-if="locked"
+        class="flex aspect-square flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
       >
+        <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
+          <UIcon name="i-lucide-lock" class="size-5 text-primary" />
+        </span>
+        <p class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+          <UiSolanaMark :size="13" />
+          {{ formatUsdc(listingStamps.priceUsdc) }}
+        </p>
+        <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
+        <div class="flex items-center gap-1.5">
+          <UButton
+            :label="t('community.artifact.add')"
+            icon="i-lucide-bookmark"
+            color="neutral"
+            variant="soft"
+            size="xs"
+            @click="openPurchaseGate('library')"
+          />
+          <UButton
+            :label="t('community.artifact.addToCanvas')"
+            icon="i-lucide-git-fork"
+            color="primary"
+            variant="soft"
+            size="xs"
+            @click="openPurchaseGate('canvas')"
+          />
+        </div>
+      </div>
+      <template v-else>
+        <div
+          class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
+          :class="previewExpanded ? 'max-w-[min(100%,72vh)]' : 'max-w-[min(100%,28vh)]'"
+        >
+          <div class="aspect-square w-full">
+            <CommunityWidgetPreview
+              :post-id="post.id"
+              :artifact="widgetArtifact"
+              compact
+              eager
+              class="size-full"
+            />
+          </div>
+          <UTooltip
+            :text="previewExpanded
+              ? t('marketplace.item.minimizePreview')
+              : t('marketplace.item.expandPreview')"
+          >
+            <UButton
+              :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+              color="neutral"
+              variant="soft"
+              size="xs"
+              square
+              class="absolute right-2 top-2 z-10 shadow-sm"
+              :aria-label="previewExpanded
+                ? t('marketplace.item.minimizePreview')
+                : t('marketplace.item.expandPreview')"
+              @click="previewExpanded = !previewExpanded"
+            />
+          </UTooltip>
+        </div>
+      </template>
+      <div
+        v-if="locked"
+        class="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
+      >
+        <UIcon name="i-lucide-lock" class="size-3" />
+        {{ t('marketplace.item.lockedBadge') }}
+      </div>
+    </div>
+
+    <!-- Focus: Save / Fork + connector chips under the gallery (marketplace
+         puts install beside the title; here they sit with the post chrome). -->
+    <div
+      v-if="widgetArtifact && isFocus"
+      class="flex flex-wrap items-center gap-2"
+    >
+      <div
+        v-if="connectorVenues.length || customSource"
+        class="flex min-w-0 flex-1 flex-wrap items-center gap-1"
+        :aria-label="t('widget.connections.title')"
+      >
+        <UTooltip
+          v-for="row in connectorVenues"
+          :key="row.venueId"
+          :text="isMissingConnection(row)
+            ? t('community.artifact.connectorMissing', { name: row.name })
+            : row.name"
+        >
+          <button
+            type="button"
+            class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
+            :class="isMissingConnection(row)
+              ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
+              : 'border-default bg-elevated/40 text-muted hover:bg-elevated'"
+            @click="openVenueConnector(row.venueId)"
+          >
+            <span
+              class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
+              :class="row.venue?.logoUrl
+                ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
+                : 'bg-elevated'"
+            >
+              <img
+                v-if="row.venue?.logoUrl"
+                :src="row.venue.logoUrl"
+                :alt="row.name"
+                class="size-full"
+                :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
+              >
+              <span v-else class="text-[8px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
+            </span>
+            <span class="truncate">{{ row.name }}</span>
+            <UIcon
+              v-if="isMissingConnection(row)"
+              name="i-lucide-triangle-alert"
+              class="size-3 shrink-0"
+            />
+          </button>
+        </UTooltip>
+        <UTooltip
+          v-if="customSource"
+          :text="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
+        >
+          <span
+            class="inline-flex max-w-full items-center gap-1 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
+          >
+            <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
+            <span class="truncate">{{ t('widget.connections.custom') }}</span>
+          </span>
+        </UTooltip>
+      </div>
+      <div class="ml-auto flex shrink-0 items-center gap-1">
+        <p class="mr-1 text-[11px] text-dimmed">
+          {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(listingStamps.priceUsdc) : t('marketplace.owned') }}</span></template>
+        </p>
+        <UTooltip :text="t('community.artifact.addToCanvas')">
+          <UButton
+            icon="i-lucide-git-fork"
+            color="neutral"
+            variant="ghost"
+            size="3xs"
+            :loading="deploying"
+            :aria-label="t('community.artifact.addToCanvas')"
+            @click="locked ? openPurchaseGate('canvas') : addToCanvas()"
+          />
+        </UTooltip>
+        <UButton
+          :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
+          :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+          :color="added ? 'neutral' : 'primary'"
+          :variant="added ? 'subtle' : locked ? 'solid' : 'soft'"
+          size="3xs"
+          :loading="adding"
+          :disabled="added"
+          @click="locked ? openPurchaseGate('library') : addToLibrary()"
+        />
+      </div>
+    </div>
+
+    <div
+      v-else-if="widgetArtifact"
+      class="mt-3 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
+    >
+      <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2">
         <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-highlighted">{{ widgetArtifact.title }}</p>
@@ -973,8 +1136,7 @@ function commentsLeave(el: Element) {
       </div>
       <div
         v-if="connectorVenues.length || customSource"
-        class="flex shrink-0 flex-wrap items-center gap-1 px-2.5 py-1.5"
-        :class="isFocus ? 'bg-elevated/15' : 'border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20'"
+        class="flex shrink-0 flex-wrap items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/20 px-2.5 py-1.5"
         :aria-label="t('widget.connections.title')"
       >
         <UTooltip
@@ -1033,7 +1195,6 @@ function commentsLeave(el: Element) {
       <div
         v-if="locked"
         class="flex flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
-        :class="isFocus ? 'aspect-square' : ''"
       >
         <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
           <UIcon name="i-lucide-lock" class="size-5 text-primary" />
@@ -1134,7 +1295,8 @@ function commentsLeave(el: Element) {
       :post="post"
       :comment-count="post.comment_count"
       :comments-active="showComments"
-      class="mt-2 shrink-0 text-dimmed"
+      class="shrink-0 text-dimmed"
+      :class="isFocus ? '' : 'mt-2'"
       @comments="showComments = !showComments"
     >
       <template #after-like>

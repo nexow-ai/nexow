@@ -391,9 +391,10 @@
     },
     "friendTags": {
       "names": {
-        "close": "Cercano",
+        "close": "Amigo",
         "family": "Familia",
         "partner": "Pareja",
+        "love": "Amor",
         "work": "Trabajo",
         "team": "Equipo",
         "school": "Estudios",
@@ -622,7 +623,8 @@
         "comment_like": "le gustó tu comentario",
         "install": "instaló tu recurso",
         "connection_request": "quiere conectar",
-        "connection_accepted": "aceptó tu solicitud de conexión"
+        "connection_accepted": "aceptó tu solicitud de conexión",
+        "collab_invite": "te ha invitado a una pantalla en vivo"
       },
       "clearAll": "Borrar todo",
       "clearAllConfirm": "¿Seguro?",

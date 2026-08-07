@@ -237,15 +237,23 @@
       "reading": "Reading {venue} reference…",
       "readingGeneric": "Reading reference docs…",
       "searching": "Searching the web…",
+      "probing": "Testing a data source…",
       "writing": "Writing the widget…",
       "repairing": "Fixing up the code…",
       "reasoning": "Reasoning",
       "done": "Ready",
-      "error": "Generation failed"
+      "error": "Generation failed",
+      "builder": "Builder",
+      "verifier": "Verifier",
+      "verifierWorking": "Verifier checking the build…",
+      "verifierChecking": "Verifier probing {count} endpoint(s)…",
+      "verifierClean": "Verifier: checks passed",
+      "verifierIssues": "Verifier found {count} issue(s) — fixing"
     },
     "chat": {
       "emptyTitle": "Describe your widget",
       "emptyBody": "Charts, live public data, embeds, social feeds, SQL — describe anything. I use your connections when helpful and ask if something is unclear.",
+      "autoFix": "Automatic fix",
       "placeholder": "Describe the widget you want…",
       "placeholders": {
         "weather": "Live weather dashboard for Tokyo with hourly forecast",
@@ -383,6 +391,8 @@
         "connectorGeneric": "Read connector reference",
         "webSearch": "Searched the web",
         "webSearchQuery": "Searched: {query}",
+        "probe": "Tested {host}",
+        "probeGeneric": "Tested a data source",
         "writing": "Wrote the widget",
         "thinking": "Reasoning",
         "results": "{count} results"

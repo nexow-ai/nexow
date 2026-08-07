@@ -237,15 +237,23 @@
       "reading": "Leyendo la referencia de {venue}…",
       "readingGeneric": "Leyendo documentación de referencia…",
       "searching": "Buscando en la web…",
+      "probing": "Probando una fuente de datos…",
       "writing": "Escribiendo el widget…",
       "repairing": "Corrigiendo el código…",
       "reasoning": "Razonamiento",
       "done": "Listo",
-      "error": "Falló la generación"
+      "error": "Falló la generación",
+      "builder": "Constructor",
+      "verifier": "Verificador",
+      "verifierWorking": "El verificador está comprobando el build…",
+      "verifierChecking": "El verificador está probando {count} endpoint(s)…",
+      "verifierClean": "Verificador: comprobaciones superadas",
+      "verifierIssues": "El verificador encontró {count} problema(s) — corrigiendo"
     },
     "chat": {
       "emptyTitle": "Describe tu widget",
       "emptyBody": "Gráficos, datos públicos en vivo, embeds, feeds sociales, SQL — describe lo que quieras. Uso tus conexiones cuando ayudan y pregunto si algo no está claro.",
+      "autoFix": "Arreglo automático",
       "placeholder": "Describe el widget que quieres…",
       "placeholders": {
         "weather": "Panel del tiempo en vivo para Tokio con previsión por horas",
@@ -383,6 +391,8 @@
         "connectorGeneric": "Leer referencia del conector",
         "webSearch": "Búsqueda en la web",
         "webSearchQuery": "Buscado: {query}",
+        "probe": "Probó {host}",
+        "probeGeneric": "Probó una fuente de datos",
         "writing": "Escribió el widget",
         "thinking": "Razonando",
         "results": "{count} resultados"

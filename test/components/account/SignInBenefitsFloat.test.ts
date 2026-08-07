@@ -5,9 +5,8 @@
 // lands on the wrong side would sit under the modal, which is the exact bug the
 // header comment says this component was written to fix.
 //
-// So these cases pin: every benefit gets a slot, the left/right split, the live
-// vs "Soon" badge each benefit's status earns, and the per-card accent/drift
-// variables the CSS reads.
+// So these cases pin: every benefit gets a slot, the left/right split, the Live
+// badge each benefit earns, and the per-card accent/drift variables the CSS reads.
 
 import { describe, it, expect, beforeAll } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
@@ -31,7 +30,7 @@ describe('AccountSignInBenefitsFloat', () => {
   it('splits the cards into the left and right margins around the modal', async () => {
     const left = wrapper.findAll('.float-slot--left')
     const right = wrapper.findAll('.float-slot--right')
-    expect(left).toHaveLength(3)
+    expect(left).toHaveLength(4)
     expect(right).toHaveLength(4)
     expect(left.length + right.length).toBe(BENEFITS.length)
     // Every slot is anchored somewhere down the viewport, never stacked at 0.
@@ -44,15 +43,15 @@ describe('AccountSignInBenefitsFloat', () => {
     const text = wrapper.text()
     expect(text).toContain('Sync every device')
     expect(text).toContain('10,000 free AI credits')
+    expect(text).toContain('100,000 FREE CREDITS')
     expect(text).toContain('Publish & follow strategies')
     expect(text).not.toContain('account.benefits.items')
   })
 
-  it('badges shipped features Live and the roadmap Soon', async () => {
-    const live = BENEFITS.filter((b) => b.status === 'live').length
-    const soon = BENEFITS.length - live
-    expect(wrapper.findAll('.status-badge--live')).toHaveLength(live)
-    expect(wrapper.findAll('.status-badge--soon')).toHaveLength(soon)
+  it('badges every feature Live — nothing left on the roadmap', async () => {
+    expect(BENEFITS.every((b) => b.status === 'live')).toBe(true)
+    expect(wrapper.findAll('.status-badge--live')).toHaveLength(BENEFITS.length)
+    expect(wrapper.findAll('.status-badge--soon')).toHaveLength(0)
     // The live badge is the one carrying a screen-reader label.
     expect(wrapper.find('.status-badge--live').attributes('aria-label')).toBe('Live')
   })

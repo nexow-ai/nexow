@@ -181,6 +181,54 @@ declare global {
     showOpenFilePicker?: (options?: OpenFilePickerOptions) => Promise<FileSystemFileHandle[]>
   }
 
+  // --- Screen Capture: options lib.dom still lacks, plus Region Capture ---
+  // `monitorTypeSurfaces: 'exclude'` is the one that matters: it takes whole
+  // screens out of the picker, which is the surface that OOM-killed Chrome when
+  // this app last tried getDisplayMedia. Engines that don't know these keys
+  // ignore them, so they are safe to always pass — EXCEPT that the spec forbids
+  // pairing `monitorTypeSurfaces: 'exclude'` with `displaySurface: 'monitor'`
+  // (getDisplayMedia throws TypeError), so never set both.
+  interface DisplayMediaStreamOptions {
+    preferCurrentTab?: boolean
+    monitorTypeSurfaces?: 'include' | 'exclude'
+    selfBrowserSurface?: 'include' | 'exclude'
+    surfaceSwitching?: 'include' | 'exclude'
+    systemAudio?: 'include' | 'exclude'
+    controller?: CaptureController
+  }
+
+  // Chromium 109+. Lets the capture start without stealing focus.
+  interface CaptureController {
+    setFocusBehavior: (behavior: 'focus-captured-surface' | 'no-focus-change') => void
+  }
+  const CaptureController: {
+    prototype: CaptureController
+    new (): CaptureController
+  }
+
+  // Region Capture (Chromium 104+, desktop). Crops a self-capture track to the
+  // area a DOM element occupies, and keeps following it as the element moves.
+  interface CropTarget {
+    readonly __brand?: 'CropTarget'
+  }
+  const CropTarget: {
+    prototype: CropTarget
+    fromElement: (element: Element) => Promise<CropTarget>
+  }
+
+  interface MediaStreamTrack {
+    /** Present only on tracks from getDisplayMedia in Chromium. */
+    cropTo?: (target: CropTarget | null) => Promise<void>
+  }
+
+  // requestVideoFrameCallback: one callback per decoded frame, which is a far
+  // better clock for a compositor than rAF (it tracks the source, not the
+  // display refresh).
+  interface HTMLVideoElement {
+    requestVideoFrameCallback?: (callback: (now: number, metadata: unknown) => void) => number
+    cancelVideoFrameCallback?: (handle: number) => void
+  }
+
   // --- Background Sync / Periodic Background Sync (Chromium) ---
   interface SyncManager {
     register: (tag: string) => Promise<void>

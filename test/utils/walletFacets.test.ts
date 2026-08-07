@@ -44,33 +44,46 @@ describe('wallet facet vocabularies', () => {
 })
 
 describe('filtering wallets', () => {
-  it('separates Solana from the EVM wallets by chain', () => {
+  it('separates Solana from the EVM-only wallets by chain', () => {
     const solana = filterCatalog({ tab: 'wallets', chains: ['solana'] })
-    expect(solana.map((v) => v.id)).toEqual(['phantom'])
+    expect(solana.some((v) => v.id === 'phantom')).toBe(true)
+    expect(solana.some((v) => v.id === 'solflare')).toBe(true)
+    // A Solana selection must not drag in the wallets that only reach EVM chains.
+    expect(solana.some((v) => v.id === 'metamask')).toBe(false)
+    expect(solana.some((v) => v.id === 'rabby')).toBe(false)
 
     const ethereum = filterCatalog({ tab: 'wallets', chains: ['ethereum'] })
     expect(ethereum.length).toBeGreaterThan(1)
     expect(ethereum.some((v) => v.id === 'phantom')).toBe(false)
+    expect(ethereum.some((v) => v.id === 'solflare')).toBe(false)
   })
 
-  it('separates the hardware wallet by type', () => {
+  it('separates the hardware wallets by type', () => {
     const hardware = filterCatalog({ tab: 'wallets', walletTypes: ['hardware'] })
-    expect(hardware.map((v) => v.id)).toEqual(['ledger'])
+    expect(hardware.map((v) => v.id).sort()).toEqual(['ledger', 'trezor'])
 
     const extension = filterCatalog({ tab: 'wallets', walletTypes: ['extension'] })
     expect(extension.length).toBeGreaterThan(1)
     expect(extension.some((v) => v.id === 'ledger')).toBe(false)
+    expect(extension.some((v) => v.id === 'trezor')).toBe(false)
   })
 
   it('unions within a facet and intersects across facets', () => {
+    // Every wallet we ship reaches Ethereum or Solana (or both), so the union of
+    // the two covers the tab.
     const both = filterCatalog({ tab: 'wallets', chains: ['solana', 'ethereum'] })
     expect(both.length).toBe(wallets().length)
 
-    // Solana AND hardware describes no wallet we ship — an honest empty result.
-    expect(filterCatalog({ tab: 'wallets', chains: ['solana'], walletTypes: ['hardware'] })).toEqual([])
+    // Solana AND hardware is Trezor alone — Ledger is watched on EVM chains only.
     expect(
-      filterCatalog({ tab: 'wallets', chains: ['ethereum'], walletTypes: ['hardware'] }).map((v) => v.id)
-    ).toEqual(['ledger'])
+      filterCatalog({ tab: 'wallets', chains: ['solana'], walletTypes: ['hardware'] }).map((v) => v.id)
+    ).toEqual(['trezor'])
+    expect(
+      filterCatalog({ tab: 'wallets', chains: ['ethereum'], walletTypes: ['hardware'] }).map((v) => v.id).sort()
+    ).toEqual(['ledger', 'trezor'])
+    // Cosmos is Keplr's alone, and it is not a hardware wallet.
+    expect(filterCatalog({ tab: 'wallets', chains: ['cosmos'] }).map((v) => v.id)).toEqual(['keplr'])
+    expect(filterCatalog({ tab: 'wallets', chains: ['cosmos'], walletTypes: ['hardware'] })).toEqual([])
   })
 
   it('leaves non-wallet venues untouched by a chain filter', () => {
@@ -98,13 +111,16 @@ describe('which facets the Wallets tab offers', () => {
   })
 
   it('reports only options that still match under another selection', () => {
-    // With hardware picked, Solana can no longer match anything.
+    // With hardware picked, only the chains Ledger/Trezor reach stay selectable —
+    // Cosmos and Starknet drop out.
     const chains = validChainsFor({ tab: 'wallets', walletTypes: ['hardware'] })
     expect(chains.has('ethereum')).toBe(true)
-    expect(chains.has('solana')).toBe(false)
+    expect(chains.has('solana')).toBe(true)
+    expect(chains.has('cosmos')).toBe(false)
+    expect(chains.has('starknet')).toBe(false)
 
-    // With Solana picked, hardware is impossible.
-    const types = validWalletTypesFor({ tab: 'wallets', chains: ['solana'] })
+    // With Cosmos picked (Keplr alone), hardware is impossible.
+    const types = validWalletTypesFor({ tab: 'wallets', chains: ['cosmos'] })
     expect(types.has('extension')).toBe(true)
     expect(types.has('hardware')).toBe(false)
   })

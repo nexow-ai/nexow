@@ -1,6 +1,11 @@
-// OANDA REST proxy. The browser cannot call OANDA directly (no CORS headers for
-// our origin), so the client forwards requests here with the user's own bearer
-// token. The token transits this route but is never persisted server-side.
+// OANDA REST proxy. This is the DEFAULT route: the client forwards requests here
+// with the user's own bearer token, which transits this route but is never
+// persisted server-side. OANDA does reflect our origin, so it is also one of the
+// browser-direct venues (`DIRECT_FLAG_KEYS.oanda` / `nexow:oanda-direct`, see
+// docs/browser-direct-connectors.md) — with that opt-in flag on, the client calls
+// OANDA itself and never reaches this route. (This comment used to claim the
+// browser *cannot* call OANDA directly, which the adapter has contradicted since
+// the direct flag shipped.)
 //
 // Supports GET reads (candles, account, positions) and write methods
 // (POST/PUT/PATCH) for order execution and position management under /v3/.

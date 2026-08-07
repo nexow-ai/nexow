@@ -5,7 +5,31 @@
     "moreActions": "Opciones de cuenta",
     "tabProfile": "Perfil",
     "tabInbox": "Buzón",
+    "tabContacts": "Contactos",
     "tabReputation": "Reputación",
+    "contacts": {
+      "heading": "{count} contactos",
+      "subheading": "Etiquetas privadas solo tú ves — Amigo, Familia, Trabajo y más.",
+      "untagged": "Sin etiqueta",
+      "friendsGroup": "Amigos",
+      "emptyTitle": "Tu círculo empieza aquí",
+      "emptyBody": "Conéctate con amigos y familia, y etiquétarlos para que el feed se sienta personal.",
+      "shareProfile": "Compartir mi perfil",
+      "shareFallback": "Únete a mí en Nexow",
+      "needUsername": "Elige un nombre de usuario en tu perfil para que puedan encontrarte.",
+      "addPlaceholder": "Usuario o correo",
+      "addAction": "Añadir contacto",
+      "addHint": "Un usuario envía una solicitud de conexión. Un correo abre una invitación con tu enlace.",
+      "cancel": "Cancelar",
+      "inviteSubject": "Conecta conmigo en Nexow",
+      "inviteBody": "Me gustaría conectar contigo en Nexow — aquí está mi perfil: {url}",
+      "inviteOpened": "Borrador de invitación abierto en tu correo.",
+      "queryTooShort": "Escribe al menos 2 caracteres.",
+      "notFound": "Nadie encontrado para “{query}”.",
+      "thatsYou": "Ese eres tú — prueba con el usuario de otra persona.",
+      "alreadyFriend": "Ya estás conectado con {name}.",
+      "noMatch": "Aún no hay contactos en esta etiqueta."
+    },
     "profileTab": {
       "signedOutTitle": "Tu perfil",
       "signedOutBody": "Inicia sesión para ver tu perfil, publicaciones e interacciones.",
@@ -246,9 +270,9 @@
           "why": "Toda bandeja parece conducir aquí — estatus raro de conector."
         },
         "tagClose": {
-          "title": "Cercano",
+          "title": "Amigo",
           "desc": "Los amigos a los que escribirías un sábado.",
-          "how": "Abre el perfil de un amigo y etiquétalo como Cercano. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
+          "how": "Abre el perfil de un amigo y etiquétalo como Amigo. Bronce con {bronze}, plata con {silver}, oro con {gold}.",
           "why": "Las etiquetas son notas privadas que solo ves tú, y te permiten filtrar el feed hasta quedarte con quien de verdad importa."
         },
         "tagFamily": {
@@ -292,6 +316,12 @@
           "desc": "Una medalla rara por etiquetar a tu pareja.",
           "how": "Etiqueta {threshold} amigo como Pareja. Una persona, una medalla: aquí no hay niveles.",
           "why": "Hay relaciones que no son una clasificación. Esta solo cuenta, en silencio."
+        },
+        "tagLove": {
+          "title": "Enamorado",
+          "desc": "Una medalla rara por etiquetar a la persona que amas.",
+          "how": "Etiqueta {threshold} amigo como Amor. Una persona, una medalla: aquí no hay niveles.",
+          "why": "Hay etiquetas más calladas que un feed. Esta solo se queda contigo."
         },
         "rolodex": {
           "title": "Agenda",
@@ -544,6 +574,10 @@
           "title": "10.000 créditos de IA gratis",
           "desc": "Genera widgets, links y agentes: sin necesidad de tu propia clave de API."
         },
+        "signupCredits": {
+          "title": "100.000 CRÉDITOS GRATIS",
+          "desc": "por abrir una cuenta."
+        },
         "sync": {
           "title": "Sincroniza cada dispositivo",
           "desc": "Tus espacios, widgets, conexiones y temas allá donde inicies sesión."
@@ -576,6 +610,7 @@
       "subheading": "Empieza gratis. Mejora a medida que creces.",
       "subheading2": "Cancela cuando quieras.",
       "tabPlans": "Planes",
+      "tabPacks": "Packs",
       "tabBilling": "Facturación",
       "billing": {
         "monthly": "Mensual",
@@ -1443,6 +1478,7 @@
       },
       "progress": "Moviendo tus datos — mantén esta pestaña abierta…",
       "steps": {
+        "collab": "Cerrando tus pantallas compartidas en vivo",
         "flush": "Entregando tus últimos cambios",
         "secrets": "Recuperando tus claves cifradas",
         "snapshot": "Guardando una copia de recuperación",

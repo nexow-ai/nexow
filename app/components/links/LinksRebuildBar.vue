@@ -60,6 +60,11 @@ function onInput() {
 
 const canRebuild = computed(() => props.staged.length > 0 && instruction.value.trim().length > 0)
 const busy = computed(() => chat.sending.value)
+// The turn runs in the Prompt tab's thread, which isn't on screen from here — so a
+// failure used to look like "the button span and nothing happened". The thread holds
+// the real diagnosis (and the retry), so this points at it rather than restating the
+// AI error taxonomy a second time.
+const failed = computed(() => !busy.value && !!chat.error.value)
 
 async function onRebuild() {
   if (!canRebuild.value || busy.value) return
@@ -98,11 +103,11 @@ const KIND_ICON: Record<AttachmentKind, string> = {
       <span
         v-for="(item, i) in staged"
         :key="`${item.kind}:${item.targetId}`"
-        class="flex items-center gap-1 rounded-full border border-default bg-default px-1.5 py-0.5 text-[10px] font-medium text-highlighted"
+        class="flex max-w-full items-center gap-1 rounded-full border border-default bg-default px-1.5 py-0.5 text-[10px] font-medium text-highlighted"
       >
-        <UIcon :name="KIND_ICON[item.kind]" class="size-3 text-dimmed" />
-        {{ item.label }}
-        <button type="button" class="text-dimmed hover:text-highlighted" :aria-label="t('links.removeAttachment')" @click="emit('remove', i)">
+        <UIcon :name="KIND_ICON[item.kind]" class="size-3 shrink-0 text-dimmed" />
+        <span class="truncate">{{ item.label }}</span>
+        <button type="button" class="shrink-0 text-dimmed hover:text-highlighted" :aria-label="t('links.removeAttachment')" @click="emit('remove', i)">
           <UIcon name="i-lucide-x" class="size-3" />
         </button>
       </span>
@@ -118,7 +123,18 @@ const KIND_ICON: Record<AttachmentKind, string> = {
     />
 
     <div class="flex items-center justify-between gap-2">
-      <span class="text-[10px] text-dimmed">{{ t('links.stagedCount', { count: staged.length }) }}</span>
+      <span class="min-w-0 flex-1 truncate text-[10px] text-dimmed">
+        {{ busy ? t('links.rebuilding') : t('links.rebuildExplains', { count: staged.length }) }}
+      </span>
+      <UButton
+        v-if="busy"
+        size="xs"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-square"
+        :label="t('links.stop')"
+        @click="chat.stop()"
+      />
       <UButton
         size="xs"
         color="primary"
@@ -129,5 +145,7 @@ const KIND_ICON: Record<AttachmentKind, string> = {
         @click="onRebuild"
       />
     </div>
+
+    <p v-if="failed" class="text-[11px] leading-snug text-error" role="status">{{ t('links.rebuildFailed') }}</p>
   </div>
 </template>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
+import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT, stackShape } from '~/collab/tabAvatars'
+import { collabRosterSizes } from '~/composables/collab/useCollabSession'
 
 const {
   dashboards,
@@ -31,7 +33,14 @@ const teleportArmed = computed(() => !!teleport.dragging.value)
 // Responsive overflow: the composable decides which tabs fit; the hidden mirror
 // below feeds it each tab's natural width. lock()/unlock() freeze that decision
 // while a drag / rename / overflow popover is in flight so tabs don't reshuffle.
-const { tabLayout, reportChromeEls, reportTabWidths, lock, unlock } = useHeaderResponsive()
+const {
+  tabLayout,
+  compact: headerCompact,
+  reportChromeEls,
+  reportTabWidths,
+  lock,
+  unlock
+} = useHeaderResponsive()
 
 const visibleDashboards = computed(() => {
   const visible = new Set(tabLayout.value.visibleIds)
@@ -134,9 +143,48 @@ const shareTarget = ref<Dashboard | null>(null)
 
 const isShared = (id: string) => !!sharing.shareFor(id)
 
+// Live collaboration (screen_collab_sessions) — a different thing from the
+// public snapshot above, and the menu keeps them apart by name: "Collaborate
+// live…" invites named contacts onto an editable canvas; "Manage public link…"
+// publishes a frozen copy to anyone with the URL.
+const collab = useScreenCollab()
+const collabTarget = ref<Dashboard | null>(null)
+const collabSession = (id: string) => collab.sessionForScreen(id)
+const collabWorkspace = useCollabWorkspace()
+onMounted(() => { void collab.refresh() })
+
+// Roomy header → two faces and a "+N"; compact or phone → a "👥3" chip. The
+// ladder follows the header's own, so a tab never grows by more than ~48px just
+// because somebody joined.
+const { isPhone } = usePhoneLayout()
+const stackMode = computed<'avatars' | 'count'>(() =>
+  isPhone.value || headerCompact.value ? 'count' : 'avatars'
+)
+const stackMax = computed(() => (headerCompact.value ? TAB_STACK_MAX_COMPACT : TAB_STACK_MAX))
+
 // Right-click menu for a screen tab — same shape as the workspace rail:
 // rename / copy link / Publish / remove (+ manage public link when one exists).
 function tabMenu(d: Dashboard): ContextMenuItem[][] {
+  // A screen someone else shared with us is not ours to rename, publish or
+  // close. The two things a guest CAN do with it are leaving, and keeping a copy
+  // of what they helped build.
+  if (d.collabId && !d.collabOwned) {
+    return [[
+      {
+        label: t('collab.guest.keepCopy'),
+        icon: 'i-lucide-copy-plus',
+        disabled: !d.widgets.length,
+        onSelect: () => { void collabWorkspace.saveCopy(d.collabId!) }
+      },
+      {
+        label: t('collab.guest.leave'),
+        icon: 'i-lucide-log-out',
+        color: 'error',
+        onSelect: () => { void collabWorkspace.close(d.collabId!) }
+      }
+    ]]
+  }
+
   const publiclyShared = !!sharing.shareFor(d.id)
   return [
     [
@@ -145,6 +193,18 @@ function tabMenu(d: Dashboard): ContextMenuItem[][] {
         icon: d.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
         kbds: kbdsFor('toggle-lock'),
         onSelect: () => toggleLock(d.id)
+      },
+      {
+        // Deliberately NOT disabled for a free account: the dialog it opens
+        // shows the feature and routes to the plans, and a disabled item
+        // answers nothing. Only a locked screen blocks it — going live on a
+        // screen nobody may edit is a contradiction.
+        label: collabSession(d.id)
+          ? t('collab.manageCount', { count: collabSession(d.id)?.memberCount ?? 0 })
+          : t('collab.action'),
+        icon: 'i-lucide-users',
+        disabled: d.locked && !collabSession(d.id),
+        onSelect: () => { collabTarget.value = d }
       },
       ...(publiclyShared
         ? [{
@@ -269,6 +329,19 @@ onMounted(() => {
 watch(dashboards, () => nextTick(measureTabs), { deep: true })
 // A (un)share adds/removes the globe, which changes a tab's natural width.
 watch(sharing.shares, () => nextTick(measureTabs))
+// A join or a leave changes the avatar stack's width. Deliberately watching the
+// COARSE signature (screen:count) and not the rosters: presence churns at cursor
+// cadence, and re-measuring every tab behind every peer's mouse movement would
+// run N getBoundingClientRect() calls per frame.
+const collabStackShape = computed(() => {
+  const sizes = collabRosterSizes().value
+  return stackShape(
+    collab.liveOwned.value
+      .filter((s) => s.dashboardId)
+      .map((s) => ({ screenId: s.dashboardId!, count: sizes[s.id] ?? 0 }))
+  )
+})
+watch(collabStackShape, () => nextTick(measureTabs))
 watch(editName, () => {
   if (editingId.value) nextTick(measureTabs)
 })
@@ -362,6 +435,13 @@ onBeforeUnmount(() => {
             />
           </UTooltip>
           <span class="block truncate text-xs font-medium text-highlighted">{{ tabLabel(d) }}</span>
+          <!-- Trailing, so a joiner never shifts the screen name sideways. -->
+          <CollabTabRoster
+            v-if="collabSession(d.id)"
+            :session-id="collabSession(d.id)!.id"
+            :max="stackMax"
+            :mode="stackMode"
+          />
         </div>
       </div>
     </template>
@@ -403,6 +483,14 @@ onBeforeUnmount(() => {
                 class="size-3.5 shrink-0 text-primary"
               />
             </UTooltip>
+            <!-- An overflowed live screen must still advertise that people are
+                 on it — otherwise the one signal telling you where the action is
+                 disappears exactly when the header is crowded. -->
+            <CollabTabRoster
+              v-if="collabSession(d.id)"
+              :session-id="collabSession(d.id)!.id"
+              :max="2"
+            />
             <span class="flex-1 truncate">{{ d.name }}</span>
           </button>
         </div>
@@ -443,6 +531,16 @@ onBeforeUnmount(() => {
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
           <span class="text-xs font-medium">{{ tabLabel(d) }}</span>
+          <!-- Byte-for-byte the same box as the live row, minus the tooltips and
+               chips (nothing inside an aria-hidden row should own a hover or an
+               aria node). A test asserts the two widths match. -->
+          <CollabTabRoster
+            v-if="collabSession(d.id)"
+            :session-id="collabSession(d.id)!.id"
+            :max="stackMax"
+            :mode="stackMode"
+            mirror
+          />
         </div>
       </div>
     </div>
@@ -466,6 +564,17 @@ onBeforeUnmount(() => {
       :open="!!shareTarget"
       :dashboard="shareTarget"
       @update:open="(v: boolean) => { if (!v) shareTarget = null }"
+    />
+
+    <!-- Live collaboration: named contacts on an editable canvas. The sibling of
+         the dialog above, and the reason both menu items spell out what kind of
+         sharing they mean. -->
+    <CollabInviteModal
+      v-if="collabTarget"
+      :open="!!collabTarget"
+      :dashboard="collabTarget"
+      :workspace-id="activeWorkspace.id"
+      @update:open="(v: boolean) => { if (!v) collabTarget = null }"
     />
   </nav>
 </template>

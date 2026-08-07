@@ -20,10 +20,18 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion } from '~/widgets/db'
-import { WIDGET_CHAT_SYSTEM, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
+import { WIDGET_CHAT_SYSTEM, lintWidgetCode, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode } from '../../app/codegen/sanitize'
 import { venueFromDocPath } from '../../app/codegen/activity'
+import {
+  formatProbeFailure,
+  formatProbeResult,
+  probeHostLabel,
+  unprobedHttpUrls,
+  writeWidgetToolResult
+} from '../../app/codegen/probe'
+import { openHttpFetch } from './openHttp'
 import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
 import { newId } from '../../app/widgets/db/prune'
@@ -67,7 +75,18 @@ export const BUILD_LEASE_MS = CODEGEN_TIMEOUT_MS + 60_000
 /** Insert the job row for a starting chat build turn ('running', route-held lease). */
 export async function createBuildJob(
   db: Db,
-  input: { userId: string; widgetId: string; payload: WidgetBuildPayload; turnId?: string | null }
+  input: {
+    userId: string
+    widgetId: string
+    payload: WidgetBuildPayload
+    turnId?: string | null
+    /** Set when the turn was sent on someone else's live shared screen: the job
+     *  belongs to the sender (their widget, their thread) but is billed to the
+     *  session owner. Without it a rescued build would bill the guest — who may
+     *  have no credits at all — and die at the gate instead of finishing. */
+    payerId?: string | null
+    collabSessionId?: string | null
+  }
 ): Promise<string | null> {
   const { data, error } = await db
     .from('widget_build_jobs')
@@ -79,6 +98,8 @@ export async function createBuildJob(
       // The turn's idempotency key: lets the client cancel BY TURN (it does not know the
       // job id) and lets the persist path recognize a turn it already recorded.
       turn_id: input.turnId ?? null,
+      payer_id: input.payerId ?? null,
+      collab_session_id: input.collabSessionId ?? null,
       lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
     })
     .select('id')
@@ -444,7 +465,7 @@ export async function persistBuildResult(
 export async function finishGenerationResult(
   db: Db,
   gate: CreditGate,
-  job: { id: string; user_id: string; widget_id: string; turn_id?: string | null },
+  job: { id: string; user_id: string; widget_id: string; turn_id?: string | null; payer_id?: string | null },
   args: {
     label: string
     userText: string
@@ -552,11 +573,15 @@ async function runBuildJob(
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
 
-  const gate = await openCreditGateForUser(job.user_id, {
+  // Bill whoever paid for the live turn, not whoever owns the job row — see
+  // createBuildJob's `payerId`.
+  const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
     model,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
-    rounds: maxRounds,
+    // +1: the verifier may spend one automatic in-turn repair round (mirror of
+    // the generate route).
+    rounds: maxRounds + 1,
     kind: 'widget',
     route: 'task:widgets:build'
   })
@@ -573,6 +598,10 @@ async function runBuildJob(
     }
   }
 
+  // Mirrors the generate route: probe bookkeeping so write_widget flags any
+  // ctx.data.http() endpoint the code ships unverified (once per turn).
+  const probedUrls: string[] = []
+  let probeWarned = false
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
@@ -580,7 +609,22 @@ async function runBuildJob(
         capturedCode = code
         if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
       }
-      return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+      const unprobed = unprobedHttpUrls(code, probedUrls)
+      const result = writeWidgetToolResult(unprobed, probeWarned)
+      if (unprobed.length) probeWarned = true
+      return result
+    }
+    if (name === 'probe_url') {
+      // Same fetch path (and SSRF rules) as the runtime ctx.data.http() proxy — see
+      // the generate route's executor, which this mirrors for detached re-runs.
+      const url = String((input as { url?: unknown })?.url ?? '')
+      probedUrls.push(url)
+      try {
+        const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
+        return formatProbeResult(res)
+      } catch (err) {
+        return formatProbeFailure(err)
+      }
     }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
@@ -611,6 +655,10 @@ async function runBuildJob(
       tools: WIDGET_CHAT_TOOLS,
       maxRounds,
       executeTool,
+      // The verifier runs on rescued builds too — a detached turn's code deserves
+      // the same lint + endpoint probes + one repair round the live route gets.
+      // Headless: no stream to carry agent events, so onAgent stays unwired.
+      verify: { lint: (code) => lintWidgetCode(code) },
       signal: ac.signal,
       onDelta: (delta) => { outChars += delta.length },
       onThinking: (delta) => { thinking += delta },
@@ -620,9 +668,14 @@ async function runBuildJob(
           const path = String((input as { path?: unknown })?.path ?? '')
           actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
         }
+        if (name === 'probe_url') {
+          const url = String((input as { url?: unknown })?.url ?? '')
+          actions.push({ kind: 'probe', detail: probeHostLabel(url), done: false })
+        }
       },
       onToolEnd: ({ name }) => {
         if (name === 'get_venue_doc') finishAction('connector')
+        if (name === 'probe_url') finishAction('probe')
       },
       onSearchStart: ({ query }) => actions.push({ kind: 'web-search', detail: query, done: false }),
       onSearchResult: ({ results, error }) => finishAction('web-search', { results: error ? [] : results }),

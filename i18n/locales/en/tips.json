@@ -94,6 +94,10 @@
         "title": "Capture your layout",
         "description": "Screenshot the dashboard from the toolbar when you want to share or document a setup."
       },
+      "screenRecording": {
+        "title": "Record a walkthrough",
+        "description": "The same toolbar button records video too — turn on the camera bubble to narrate a dashboard on screen."
+      },
       "community": {
         "title": "Explore the community",
         "description": "Browse dashboards and widgets shared by other traders — follow people and discover new ideas."

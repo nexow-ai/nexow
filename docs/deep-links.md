@@ -33,7 +33,7 @@ it into the same result, and the writer rewrites it into the bare key.
 
 | Key | Opens | Value |
 | --- | --- | --- |
-| `account` | Account panel | `reputation` · `usage` · `notices` · `tokenPacks` · `plans` |
+| `account` | Account panel | `reputation` · `usage` · `notices` · `plans` (legacy `tokenPacks` opens Plans → Packs) |
 | `community` | Community panel | `discover` · `you` · `dao` · `following` · `contacts` · `people` |
 | `marketplace` | Marketplace panel | an asset kind, or `mine` |
 | `copilot` | Copilot panel | `chat` · `history` · `prompts` |
@@ -129,6 +129,12 @@ governs what the address bar shows afterwards. Because with the mirror off nothi
 else re-runs the writer once a link has been applied, the scrub also runs explicitly
 when the boot application settles and after a back/forward move. CommunityPanel's
 `view`/`post` writer honours the same switch.
+
+One key is exempt from the scrub: `?collab=`. Every other key names state the app
+can re-derive, but a live session id is the guest's only address for that session —
+scrubbing it would drop them out on the next refresh. The preference itself
+replicates as a settings doc (`nexow-url-sync`), so it follows the account across
+devices like the other Settings → General toggles.
 
 ### Community's split
 

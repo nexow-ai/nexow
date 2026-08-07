@@ -151,7 +151,19 @@ const videoChromeVisible = computed(() =>
   videoPlaying.value ? 'opacity-0 group-hover/board:opacity-100' : ''
 )
 
+// Reflowing (a phone, or a canvas too narrow for the free layout), the stack
+// engine owns this element's geometry exactly as it owns a widget box's: it gets
+// a row of the flow, and its canvas fractions — which describe a desktop layout
+// nobody is looking at — say nothing here.
+const flowRect = computed(() => (canvas.reflow.value ? canvas.reflowRects.value.get(props.element.id) ?? null : null))
+/** Laid out by the stack, so this element's own move/resize gestures are off:
+ *  they write canvas fractions, which would move it on a DESKTOP while it sat
+ *  still here. Rearranging on a phone goes through the stack (mobileOrder). */
+const stacked = computed(() => !!flowRect.value)
+
 const box = computed(() => {
+  const r = flowRect.value
+  if (r) return { x: r.x, y: r.y, w: r.w, h: r.h }
   const s = canvas.size.value
   return {
     x: props.element.fx * s.w,
@@ -234,7 +246,7 @@ function maxFy(): number {
 }
 
 function startGesture(e: PointerEvent, mode: Gesture['mode'], edge: BoardResizeEdge = 'bottom-right') {
-  if (frozen.value || editing.value || e.button !== 0) return
+  if (frozen.value || stacked.value || editing.value || e.button !== 0) return
   interacting.value = true
   gesture = {
     mode,
@@ -264,7 +276,9 @@ function onRootPointerDown(e: PointerEvent) {
   const target = e.target as HTMLElement | null
   if (target?.closest('[data-board-tool]') || target?.closest('[data-board-grip]')) return
   // Media otherwise paints the browser's blue text/image selection while dragging.
-  if (isMedia.value) {
+  // Never while stacked: there is no drag to protect there, and swallowing the
+  // pointerdown default would stop a finger from scrolling the phone stack.
+  if (isMedia.value && !stacked.value) {
     e.preventDefault()
     window.getSelection()?.removeAllRanges()
   }
@@ -466,7 +480,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
   <div
     class="group/board absolute"
     :class="[
-      frozen || editing ? '' : 'cursor-move',
+      frozen || stacked || editing ? '' : 'cursor-move',
       // Keep media drags clean — no native blue text/image selection flash.
       isMedia || !editing ? 'select-none' : '',
       interacting ? '' : 'transition-[left,top,width,height] duration-300 ease-in-out',
@@ -798,8 +812,9 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </template>
     </div>
 
-    <!-- Media: widget-style edge + corner grips (wide hit strips, visible pills). -->
-    <template v-if="isMedia && selected && !frozen">
+    <!-- Media: widget-style edge + corner grips (wide hit strips, visible pills).
+         Hidden while stacked — the flow sizes the box, like WidgetBox's grips. -->
+    <template v-if="isMedia && selected && !frozen && !stacked">
       <div
         data-board-grip
         class="grip grip-h grip-always absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
@@ -896,7 +911,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
 
     <!-- Non-media: compact SE grip -->
     <div
-      v-else-if="selected && !frozen"
+      v-else-if="selected && !frozen && !stacked"
       data-board-grip
       class="absolute -bottom-1.5 -right-1.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-full border border-primary bg-elevated"
       @pointerdown.stop="onResizePointerDown($event, 'bottom-right')"

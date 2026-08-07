@@ -86,19 +86,25 @@ export function mapBybitKlines(rows: BybitKlineRow[] | undefined): Candle[] {
     .sort((a, b) => a.time - b.time)
 }
 
-/** Build Bybit spot order params from a widget OrderParams. Signed `units` ->
- *  side + absolute qty; market orders carry `marketUnit: 'baseCoin'` (Bybit sizes
- *  spot market buys in the quote currency by default), limit orders carry price +
- *  TIF. Throws on zero units or a limit order without a price. */
+/** Build Bybit order params from a widget OrderParams. `category` follows the
+ *  same symbol-based routing as charts (`bybitCategoryForSymbol`) so a `PERP`
+ *  symbol opens a linear position instead of silently trading spot. Signed
+ *  `units` -> side + absolute qty; spot market orders carry `marketUnit:
+ *  'baseCoin'` (Bybit sizes spot market buys in the quote currency by
+ *  default — `marketUnit` is spot-only, linear `qty` is unambiguous), limit
+ *  orders carry price + TIF. Throws on zero units or a limit order without a
+ *  price. */
 export function bybitOrderParams(params: OrderParams): Record<string, string> {
   if (!Number.isFinite(params.units) || params.units === 0) {
     throw new Error('Order units must be non-zero')
   }
   const isLimit = params.type === 'limit'
   if (isLimit && !params.price) throw new Error('Limit orders require a price')
+  const symbol = bybitSymbol(params.symbol)
+  const category = bybitCategoryForSymbol(symbol)
   const out: Record<string, string> = {
-    category: 'spot',
-    symbol: bybitSymbol(params.symbol),
+    category,
+    symbol,
     side: params.units > 0 ? 'Buy' : 'Sell',
     orderType: isLimit ? 'Limit' : 'Market',
     qty: String(Math.abs(params.units))
@@ -106,7 +112,7 @@ export function bybitOrderParams(params: OrderParams): Record<string, string> {
   if (isLimit) {
     out.price = String(params.price)
     out.timeInForce = params.tif || 'GTC'
-  } else {
+  } else if (category === 'spot') {
     out.marketUnit = 'baseCoin'
   }
   return out

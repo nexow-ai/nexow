@@ -22,9 +22,14 @@ vi.mock('~/composables/widgets/useWidgetChatPrefs', () => ({
 }))
 
 const sending = ref(false)
+// The rebuild turn runs in the Prompt tab's thread, off screen from this bar: it needs
+// `stop` (a paid turn must be abortable from where it was started) and `error` (a
+// failure would otherwise just look like nothing happening).
+const chatError = ref<string | null>(null)
+const stop = vi.fn()
 const send = vi.fn<() => Promise<{ builtVersion: boolean } | null>>(async () => ({ builtVersion: true }))
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
-  useWidgetChat: () => ({ sending, send })
+  useWidgetChat: () => ({ sending, send, stop, error: chatError })
 }))
 
 const createAttachment = vi.fn(async () => {})
@@ -36,11 +41,16 @@ function mount(staged: StagedAttachment[]) {
   return mountSuspended(LinksRebuildBar, { props: { widgetId: 'w1', staged } })
 }
 
-const rebuildButton = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'UButton' })
+// By label, not by position: a Stop button appears beside Rebuild mid-turn, so "the
+// first UButton" stops being the one under test exactly when `sending` is true.
+const buttonLabelled = (w: Awaited<ReturnType<typeof mount>>, label: string) =>
+  w.findAllComponents({ name: 'UButton' }).find((b) => b.props('label') === label)!
+const rebuildButton = (w: Awaited<ReturnType<typeof mount>>) => buttonLabelled(w, 'Rebuild widget')
 
 beforeEach(() => {
   prefsRef.value = { venueIds: [] }
   sending.value = false
+  chatError.value = null
   vi.clearAllMocks()
 })
 
@@ -102,5 +112,36 @@ describe('LinksRebuildBar', () => {
 
     expect(createAttachment).not.toHaveBeenCalled()
     expect(wrapper.emitted('rebuilt')).toBeUndefined()
+  })
+
+  // The turn it fires streams into the Prompt tab, which isn't visible from the Links
+  // tab — so this bar is the only place the user can see it running or call it off.
+  it('offers Stop only while the rebuild is running, and aborts the turn', async () => {
+    const wrapper = await mount([{ kind: 'bot', targetId: 'bot-1', label: 'Price Alert' }])
+    expect(buttonLabelled(wrapper, 'Stop')).toBeUndefined()
+
+    sending.value = true
+    await flushPromises()
+    await buttonLabelled(wrapper, 'Stop').trigger('click')
+
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it('says the rebuild failed instead of silently going idle', async () => {
+    const wrapper = await mount([{ kind: 'bot', targetId: 'bot-1', label: 'Price Alert' }])
+    expect(wrapper.text()).not.toContain("didn't finish")
+
+    chatError.value = 'ai_unavailable'
+    await flushPromises()
+
+    expect(wrapper.text()).toContain("didn't finish")
+  })
+
+  it('hides the failure while a fresh attempt is running', async () => {
+    chatError.value = 'ai_unavailable'
+    sending.value = true
+    const wrapper = await mount([{ kind: 'bot', targetId: 'bot-1', label: 'Price Alert' }])
+
+    expect(wrapper.text()).not.toContain("didn't finish")
   })
 })

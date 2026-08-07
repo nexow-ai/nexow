@@ -36,6 +36,9 @@ import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { cloudHydrated, registerWorkspacesAdopter } from '~/sync/replicator'
+import { queueCollabPush, type CollabScreenNode } from '~/sync/collabLayoutSync'
+import { registerCollabAdopter } from '~/sync/collabAdopt'
+import { collabProjectedWidgetIds } from '~/sync/collabRouting'
 import { isCloudMode } from '~/sync/mode'
 import { isLayoutSyncActive, queueLayoutPush } from '~/sync/layoutSync'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
@@ -45,7 +48,7 @@ import { useUndoHistory, onGestureSettled } from '~/composables/widgets/useUndoH
 import { markArranging, markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import { boardElementDefaults, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import { boardElementDefaults, boardElementHasContent, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { useAppearancePrefs, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { isPhoneViewport } from '~/composables/ui-chrome/usePhoneLayout'
 
@@ -158,7 +161,27 @@ export interface Dashboard {
   // Cleared by an explicit compose (the toolbar's Arrange, or asking the Copilot
   // to arrange), which is the user handing the layout back.
   handArranged?: boolean
+  // ---- live collaboration (migration 0129) --------------------------------
+  // The session projecting this screen. When set, this screen's GEOMETRY is
+  // authoritative in `screen_collab_layout`, not in the workspace blob — see
+  // contentBlob, which emits a geometry-free pointer for an owned one and drops
+  // a joined one entirely.
+  collabId?: string
+  // This account owns the session. The owner keeps a pointer node in their own
+  // durable tree (so the screen survives a reload and reaches their other
+  // devices); a guest's node is ephemeral and never persisted.
+  collabOwned?: boolean
 }
+
+/**
+ * The synthetic workspace holding screens other people have shared with us.
+ *
+ * A REAL entry in the reactive tree — so the rail, the workspace pane and the
+ * header need no special case — but never persisted: contentBlob drops it by id.
+ * That is what keeps a workspace the guest does not own, cannot rename and cannot
+ * reorder out of their own durable layout row.
+ */
+export const COLLAB_WORKSPACE_ID = 'collab:shared'
 
 /**
  * A Workspace is a named collection of screens (dashboards) with its own active
@@ -435,8 +458,35 @@ export function loadWindowView(): WindowView {
 function contentBlob(state: PersistedState): { schemaVersion?: number; workspaces: Omit<Workspace, 'activeDashboardId'>[] } {
   return {
     schemaVersion: state.schemaVersion,
-    workspaces: state.workspaces.map(({ activeDashboardId: _drop, ...ws }) => ws)
+    workspaces: state.workspaces
+      // Screens shared WITH us live in a synthetic workspace that is not ours to
+      // keep. Dropping it here is why leaving every session leaves no empty
+      // workspace behind.
+      .filter((ws) => ws.id !== COLLAB_WORKSPACE_ID)
+      .map(({ activeDashboardId: _drop, ...ws }) => ({
+      ...ws,
+      dashboards: ws.dashboards
+        // A screen someone else shared with us is EPHEMERAL. Keeping it out of
+        // the durable tree is what guarantees leaving a session leaves no
+        // phantom screen behind, and that a guest's own layout row never
+        // contains a foreign screen id. Structural, not procedural.
+        .filter((d) => !d.collabId || d.collabOwned)
+        // The OWNER keeps a POINTER: enough to re-bind the screen after a reload
+        // and on their other devices, with no geometry at all. Shipping the
+        // widgets here too would create a second authority for the same screen
+        // and a CAS race between two tables.
+        .map((d) => (d.collabId
+          ? { id: d.id, name: d.name, collabId: d.collabId, collabOwned: true, widgets: [] }
+          : d))
+    }))
   }
+}
+
+/** The node a live session's row carries: the screen minus the local-only tags
+ *  that say which session it belongs to. */
+function collabNodeOf(d: Dashboard) {
+  const { collabId: _id, collabOwned: _owned, ...node } = d
+  return node
 }
 
 /**
@@ -695,8 +745,45 @@ export function useDashboards() {
   // Carry a widget's rendered preview onto its fresh copies (deploy/drag) so the
   // new on-canvas row shows the same image without waiting for a re-capture.
   const { copyThumbnailTo } = useWidgetThumbnails()
-  const { snapshot, beginGesture, endGesture, undo, redo, canUndo, canRedo, resetUndo, isGesturing } =
-    useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
+  const {
+    snapshot: _snapshot,
+    beginGesture,
+    endGesture,
+    undo,
+    redo,
+    canUndo: _canUndo,
+    canRedo: _canRedo,
+    resetUndo,
+    isGesturing
+  } = useUndoHistory({ workspaces, activeWorkspaceId, restoreMissingRecords })
+
+  /**
+   * UNDO IS OFF ON A LIVE SHARED SCREEN.
+   *
+   * Undoing your own move after a collaborator moved the same box has no coherent
+   * meaning against a blob CAS — you would be re-asserting a state neither of you
+   * is in — and adoptBlob's resetUndo() fires on every peer edit anyway, so the
+   * stack would be empty most of the time regardless. Refusing honestly beats a
+   * button that silently does the wrong thing.
+   *
+   * Only the ACTIVE screen matters: undo on your own screens keeps working while a
+   * different screen is live.
+   *
+   * `beginGesture` is deliberately NOT disabled. It owns `isGesturing()`, which
+   * gates the layout-push hold and the parking of peer edits that arrive mid-drag
+   * — the two things a shared screen needs MOST during a gesture. Only the undo
+   * snapshot is skipped.
+   */
+  const collabActive = computed(() => {
+    const ws = persisted.value.workspaces.find((w) => w.id === activeWorkspaceId.value)
+    return !!ws?.dashboards.find((d) => d.id === ws.activeDashboardId)?.collabId
+  })
+  const snapshot: typeof _snapshot = (...args) => {
+    if (collabActive.value) return
+    return _snapshot(...args)
+  }
+  const canUndo = computed(() => !collabActive.value && _canUndo.value)
+  const canRedo = computed(() => !collabActive.value && _canRedo.value)
 
   // Persist on any change (client only), registered a single time. Debounced
   // (200ms trailing) so a drag/resize burst collapses into one write instead of
@@ -728,6 +815,19 @@ export function useDashboards() {
       // that never saw it, under a rev layoutSync has already advanced past. The
       // gesture-settled hook below re-arms the flush, so the final state always lands.
       if (!isGesturing()) queueLayoutPush(blob)
+      // SECOND SINK: each live shared screen pushes its own CAS'd node to
+      // screen_collab_layout, because the blob above deliberately carries only a
+      // pointer for it. Same `!isGesturing()` gate, for the same two reasons — a
+      // multi-second drag must not burn a rev + fan-out per debounce window, and
+      // must not overwrite a peer's newer row with a tree that never saw it. The
+      // gesture-settled hook re-arms this flush, so the final state always lands.
+      if (!isGesturing()) {
+        for (const ws of persisted.value.workspaces) {
+          for (const d of ws.dashboards) {
+            if (d.collabId) queueCollabPush(d.collabId, collabNodeOf(d))
+          }
+        }
+      }
       // Other tabs adopt this via the `storage` event below; also nudge the realtime
       // cloud-push scheduler in this tab (layout doesn't ride the cross-tab channel).
       notifyLocalChange()
@@ -774,6 +874,10 @@ export function useDashboards() {
     // `view` untouched, so a peer's edits arrive without yanking this window to
     // another screen; the active-pointer getters re-validate against the new list.
     let pendingAdoption: PersistedState | null = null
+    // Peer edits to a shared screen that landed mid-gesture, keyed by session.
+    // Parked rather than applied, then replayed with this gesture's own frames
+    // overlaid — see the settle hook below.
+    const pendingCollabAdoption = new Map<string, Dashboard>()
 
     const adoptBlob = (incoming: PersistedState) => {
       if (JSON.stringify(contentBlob(incoming)) === JSON.stringify(contentBlob(persisted.value))) return
@@ -795,6 +899,20 @@ export function useDashboards() {
       if (parked) {
         adoptBlob(overlayGestureFrames(parked, persisted.value, baseSnap))
       }
+      // Peer edits to a shared screen that arrived mid-drag. Replayed through the
+      // same overlay so the peer's change and this user's drag both survive: wrap
+      // the one screen into a one-workspace tree, overlay the frames this gesture
+      // actually moved, unwrap. An id the peer deleted is simply not restored —
+      // a delete beats a move, which is overlayGestureFrames' own rule.
+      for (const [sessionId, node] of pendingCollabAdoption) {
+        const target = findByCollabId(sessionId)
+        if (!target) continue
+        const wrapped = { workspaces: [{ id: 'x', name: 'x', activeDashboardId: node.id, dashboards: [node] }] } as PersistedState
+        const merged = overlayGestureFrames(wrapped, persisted.value, baseSnap)
+        const screen = merged.workspaces[0]?.dashboards[0]
+        if (screen) spliceDashboard(target.id, screen)
+      }
+      pendingCollabAdoption.clear()
       // The persist debounce may have fired (and been refused) while the gesture was
       // held — re-arm it so the settled state always reaches disk and the cloud.
       if (_persistTimer) clearTimeout(_persistTimer)
@@ -840,6 +958,52 @@ export function useDashboards() {
         /* ignore an unreadable remote payload */
       }
     })
+
+    // A LIVE SHARED SCREEN arrives on its own channel and replaces ONE dashboard
+    // node — a splice, not the root-replacing adoptBlob, because the rest of the
+    // tree belongs to this account and has nothing to do with the session.
+    //
+    // Deliberately does NOT resetUndo(): adoptBlob does, and firing that on every
+    // peer edit would make undo useless on every OTHER screen too. (Undo on the
+    // shared screen itself is disabled — see `snapshot`.)
+    registerCollabAdopter((sessionId, node) => {
+      const target = findByCollabId(sessionId)
+      if (!target) return
+      const next = {
+        ...(structuredClone(node) as CollabScreenNode),
+        // The local id and tags are OURS: the projection carries the owner's
+        // screen id, and overwriting a guest's would orphan the node in their
+        // own tree.
+        id: target.id,
+        collabId: sessionId,
+        ...(target.collabOwned ? { collabOwned: true } : {})
+      } as Dashboard
+      if (JSON.stringify(collabNodeOf(target)) === JSON.stringify(node)) return
+      if (isGesturing()) {
+        pendingCollabAdoption.set(sessionId, next)
+        return
+      }
+      spliceDashboard(target.id, next)
+    })
+  }
+
+  /** The screen bound to a live session, if this tree holds one. */
+  function findByCollabId(sessionId: string): Dashboard | undefined {
+    for (const ws of persisted.value.workspaces) {
+      for (const d of ws.dashboards) if (d.collabId === sessionId) return d
+    }
+    return undefined
+  }
+
+  /** Replace one dashboard node in place, preserving its position in the tree. */
+  function spliceDashboard(dashboardId: string, next: Dashboard): void {
+    for (const ws of persisted.value.workspaces) {
+      const i = ws.dashboards.findIndex((d) => d.id === dashboardId)
+      if (i >= 0) {
+        ws.dashboards[i] = next
+        return
+      }
+    }
   }
 
   const activeIndex = computed(() =>
@@ -1261,11 +1425,19 @@ export function useDashboards() {
     markArranging(moved.filter((id) => id !== boxId))
   }
 
-  /** Canvas-level boxes (free widgets + groups) in current phone-stack order. */
+  /** Every box that takes a slot in the phone stack — free widgets, groups, and
+   *  the board elements that carry content (photos, videos, notes; see
+   *  boardElementHasContent) — in current stack order. Annotations belong in this
+   *  list even though nothing drags them there: leave them out and the first swap
+   *  writes a mobileOrder without them, which sends every photo on the screen to
+   *  the bottom of the stack. */
   function mobileStack(d: Dashboard): string[] {
     const items = [
       ...d.widgets.filter((w) => !w.groupId).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh })),
-      ...(d.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }))
+      ...(d.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh })),
+      ...(d.boardElements ?? [])
+        .filter(boardElementHasContent)
+        .map((el) => ({ id: el.id, fx: el.fx, fy: el.fy, fw: el.fw, fh: el.fh }))
     ]
     return orderFlowItems(items, d.mobileOrder).map((it) => it.id)
   }
@@ -1282,8 +1454,13 @@ export function useDashboards() {
     if (aId === bId) return
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return
-    const find = (id: string): Widget | Group | undefined =>
-      d.widgets.find((w) => w.id === id && !w.groupId) ?? (d.groups ?? []).find((g) => g.id === id)
+    // A stacked board element is a swap partner like any other box — on a phone
+    // it is just another card in the column, so dropping a widget on it has to
+    // trade slots rather than quietly do nothing.
+    const find = (id: string): Widget | Group | BoardElement | undefined =>
+      d.widgets.find((w) => w.id === id && !w.groupId)
+      ?? (d.groups ?? []).find((g) => g.id === id)
+      ?? (d.boardElements ?? []).find((el) => el.id === id && boardElementHasContent(el))
     const a = find(aId)
     const b = find(bId)
     if (!a || !b || a.locked || b.locked) return
@@ -1687,6 +1864,20 @@ export function useDashboards() {
       if (isGesturing()) return 0
       const { ensureLayoutFresh } = await import('~/sync/layoutSync')
       if (!(await ensureLayoutFresh())) return 0
+      // A LIVE SHARED SCREEN'S geometry lives in screen_collab_layout, and the
+      // pointer node in the tree above carries `widgets: []`. Without the two
+      // steps below, every widget on every shared screen looks unplaced —
+      // opening the Library would archive and tombstone the lot, and replicate
+      // that back to everyone in the session. Same rule as the account layout:
+      // a read we could not complete means DO NOTHING.
+      const { ensureCollabLayoutFresh } = await import('~/sync/collabLayoutSync')
+      const live = new Set<string>()
+      for (const ws of workspaces.value) {
+        for (const d of ws.dashboards) if (d.collabId) live.add(d.collabId)
+      }
+      for (const sessionId of live) {
+        if (!(await ensureCollabLayoutFresh(sessionId))) return 0
+      }
     }
     const placed = new Set<string>()
     for (const ws of workspaces.value) {
@@ -1694,6 +1885,9 @@ export function useDashboards() {
         for (const w of d.widgets) placed.add(w.id)
       }
     }
+    // Anything a live session is projecting is PLACED — it is just placed on a
+    // screen whose geometry this tree deliberately does not carry.
+    for (const id of collabProjectedWidgetIds()) placed.add(id)
     return useWidgetLibrary().recoverOrphans(placed)
   }
 

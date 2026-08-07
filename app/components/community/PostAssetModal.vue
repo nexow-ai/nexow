@@ -4,9 +4,12 @@
 // shares without an assetId). Listing-backed posts open MarketplaceAssetPage
 // instead so community and catalogue share one shell.
 //
-// Sized like an Explore tile: compact width, content-hugging height (theme
-// body is flex-1 — pin grow-0 so the dialog doesn't hollow out). The focus
-// PostCard fills a square preview stage inside.
+// Chrome matches MarketplaceAssetPage: Teleport overlay, max-w-4xl card,
+// title bar with copy + close. The focus PostCard fills the body.
+import { notify } from '~/utils/notify'
+import { parsePostLinkArtifact } from '~/utils/community/postLink'
+import { publicPostUrl } from '~/utils/community/postUrl'
+import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import type { PostCardPost } from '~/types/profileFeed'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -21,7 +24,7 @@ const props = withDefaults(defineProps<{
   authorProfileTheme?: unknown
   showFollow?: boolean
   following?: boolean
-  /** While a nested media lightbox is up, block outside-press dismiss. */
+  /** While a nested media lightbox is up, block outside-press / Escape dismiss. */
   dismissible?: boolean
   /** Optional loading placeholder (PostModal fetch). */
   loading?: boolean
@@ -54,55 +57,142 @@ const hasAsset = computed(() => {
     || post.media.length > 0
 })
 
-const modalUi = computed(() => {
-  // Default modal is already max-w-lg; keep asset posts in that band so a
-  // square preview reads as one tile. Explicit flex-none beats theme body
-  // flex-1, which was stretching the dialog to max-h and leaving a void
-  // under short chrome.
-  const shell = 'w-full max-w-md p-0 gap-0 overflow-hidden divide-y-0 sm:max-w-md'
-  const body = 'flex-none grow-0 overflow-y-auto p-0 max-h-[min(85dvh,40rem)]'
-  if (hasAsset.value) return { content: shell, body }
-  return {
-    content: 'w-full max-w-sm p-0 gap-0 overflow-hidden divide-y-0 sm:max-w-sm',
-    body: 'flex-none grow-0 overflow-y-auto p-0 max-h-[min(80dvh,36rem)]'
+const headerIcon = computed(() => {
+  const kind = props.post?.kind
+  if (kind === 'widget') return 'i-lucide-box'
+  if (kind === 'screen') return 'i-lucide-layout-dashboard'
+  if (kind === 'workspace') return 'i-lucide-layers'
+  if (kind === 'link') return 'i-lucide-link'
+  if (props.post?.media.length) return 'i-lucide-image'
+  return 'i-lucide-message-circle'
+})
+
+const headerTitle = computed(() => {
+  const post = props.post
+  if (!post) return t('community.postPage.notFoundTitle')
+  if (post.kind === 'widget') {
+    const title = parseWidgetArtifact(post.artifact)?.title
+    if (title) return title
   }
+  if (post.kind === 'link') {
+    const link = parsePostLinkArtifact(post.artifact)
+    if (link?.title) return link.title
+  }
+  if (post.body?.trim()) {
+    const line = post.body.trim().split(/\n/)[0] ?? ''
+    return line.length > 72 ? `${line.slice(0, 69)}…` : line
+  }
+  return props.authorName
+})
+
+function close() {
+  if (!props.dismissible) return
+  open.value = false
+}
+
+const copied = ref(false)
+async function copyLink() {
+  if (!props.post || !import.meta.client) return
+  const link = publicPostUrl(props.post.id)
+  try {
+    await navigator.clipboard.writeText(link)
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 1600)
+  } catch {
+    notify({ level: 'info', title: link })
+  }
+}
+
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && open.value && props.dismissible) {
+    e.stopPropagation()
+    close()
+  }
+}
+
+watch(open, (isOpen) => {
+  if (!import.meta.client) return
+  if (isOpen) window.addEventListener('keydown', onKey, true)
+  else window.removeEventListener('keydown', onKey, true)
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  if (import.meta.client) window.removeEventListener('keydown', onKey, true)
 })
 </script>
 
 <template>
-  <UiModal
-    :open="open"
-    :ui="modalUi"
-    :dismissible="dismissible"
-    @update:open="(value: boolean) => { if (!value) open = false }"
-  >
-    <template #body>
-      <div v-if="loading && !post" class="flex justify-center py-10">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+  <Teleport to="body">
+    <div
+      v-if="open"
+      class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+      @click.self="close"
+    >
+      <!-- Same shell as MarketplaceAssetPage. -->
+      <div class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-default bg-default shadow-2xl">
+        <div class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-2">
+          <UIcon :name="headerIcon" class="size-4 shrink-0 text-primary" />
+          <p class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
+            {{ headerTitle }}
+          </p>
+          <UTooltip
+            v-if="post"
+            :text="copied ? t('community.post.linkCopied') : t('community.post.copyLink')"
+          >
+            <UButton
+              :icon="copied ? 'i-lucide-check' : 'i-lucide-link-2'"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('community.post.copyLink')"
+              @click="copyLink"
+            />
+          </UTooltip>
+          <UButton
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="t('common.close')"
+            @click="close"
+          />
+        </div>
+
+        <div v-if="loading && !post" class="flex justify-center py-16">
+          <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-dimmed" />
+        </div>
+
+        <div
+          v-else-if="post"
+          class="flex min-h-0 flex-col overflow-y-auto p-3 sm:p-4"
+        >
+          <CommunityPostCard
+            :key="post.id"
+            :post="post"
+            :author-name="authorName"
+            :author-username="authorUsername"
+            :author-avatar="authorAvatar"
+            :author-country-code="authorCountryCode"
+            :author-accent-color="authorAccentColor"
+            :author-profile-theme="authorProfileTheme"
+            :variant="hasAsset ? 'focus' : 'card'"
+            time-format="relative"
+            interactive
+            :show-follow="showFollow"
+            :following="following"
+            class="rounded-none border-0 shadow-none"
+            @follow="emit('follow')"
+            @delete="emit('delete')"
+          />
+        </div>
+
+        <div v-else class="flex flex-col items-center gap-2 p-12 text-center">
+          <UIcon name="i-lucide-message-circle-off" class="size-8 text-dimmed" />
+          <p class="text-sm font-medium text-highlighted">{{ t('community.postPage.notFound') }}</p>
+        </div>
       </div>
-      <CommunityPostCard
-        v-else-if="post"
-        :key="post.id"
-        :post="post"
-        :author-name="authorName"
-        :author-username="authorUsername"
-        :author-avatar="authorAvatar"
-        :author-country-code="authorCountryCode"
-        :author-accent-color="authorAccentColor"
-        :author-profile-theme="authorProfileTheme"
-        :variant="hasAsset ? 'focus' : 'card'"
-        time-format="relative"
-        interactive
-        :show-follow="showFollow"
-        :following="following"
-        class="rounded-none border-0 shadow-none"
-        @follow="emit('follow')"
-        @delete="emit('delete')"
-      />
-      <div v-else class="flex flex-col items-center gap-2 py-10 text-center">
-        <UIcon name="i-lucide-message-circle-off" class="size-6 text-dimmed" />
-        <p class="text-sm text-muted">{{ t('community.postPage.notFound') }}</p>
-      </div>
-    </template>
-  </UiModal>
+    </div>
+  </Teleport>
 </template>

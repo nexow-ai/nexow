@@ -90,7 +90,9 @@ Returns the prior trading day's single aggregate (same `results[]` shape). A che
 GET /futures/v1/aggs/{ticker}?resolution=1session&window_start.gte=NS&sort=window_start.desc&limit=300&apiKey=KEY
 ```
 
-Futures aggregates live under their own family, NOT `/v2/aggs`. `ticker` is the contract code (`GCJ5`). `resolution` is `{n}{unit}` — `1min`, `5min`, `1hour`, `1session` (a trading day), `1week`, `1month`. `window_start` filters accept `YYYY-MM-DD` or **nanosecond** epochs (`.gte`/`.lte` suffixes). Bars use NAMED fields: `{ window_start (ns), open, high, low, close, volume, dollar_volume, transactions, settlement_price }`. The adapter maps `window_start / 1e9` → Candle seconds.
+Futures aggregates live under their own family, NOT `/v2/aggs`. `ticker` is the contract code (`GCJ5` — the adapter strips a leading `F:` before sending). `resolution` is `{n}{unit}`; the adapter emits `1min`, `5min`, `15min`, `30min`, `1hour`, `4hour`, `1session` (a trading day, for `1d`), `1week`, `1month`, defaulting to `1session`. `window_start` filters accept `YYYY-MM-DD` or **nanosecond** epochs (`.gte`/`.lte` suffixes). Bars use NAMED fields: `{ window_start (ns), open, high, low, close, volume, dollar_volume, transactions, settlement_price }`. The adapter maps `window_start / 1e9` → Candle seconds.
+
+A symbol is routed here when it starts with `F:` **or** matches a bare CME-style contract code — 1–3 letters + a month letter (`FGHJKMNQUVXZ`) + 1–2 digits, e.g. `GCJ5`, `ESZ25`. Everything else goes to `/v2/aggs`.
 
 ### Economy series (`/fed/v1/*`)
 
@@ -115,7 +117,7 @@ Exposed to widgets as `ctx.data.economy({ dataset })` with dataset ids `treasury
 GET /v3/reference/options/contracts?underlying_ticker=AAPL&limit=1000&apiKey=KEY
 ```
 
-Lists options contracts (expirations, strikes) for an underlying. Filters: `underlying_ticker`, `expiration_date`, `contract_type` (`call`/`put`), `strike_price`, `expired` — `expiration_date` and `strike_price` accept `.gte`/`.gt`/`.lte`/`.lt` range suffixes. `limit` max 1000; paginate via `next_url`. Each `results[]` entry carries `ticker` (the `O:`-prefixed contract symbol), `underlying_ticker`, `contract_type`, `strike_price`, `expiration_date`, `shares_per_contract`. This path is on the Nexow proxy allow-list alongside `/v2/aggs/`.
+Lists options contracts (expirations, strikes) for an underlying. Filters: `underlying_ticker`, `expiration_date`, `contract_type` (`call`/`put`), `strike_price`, `expired` — `expiration_date` and `strike_price` accept `.gte`/`.gt`/`.lte`/`.lt` range suffixes. `limit` max 1000 (the typed `ctx.data.optionsChain` call clamps to it and does NOT follow `next_url` — one page only). Each `results[]` entry carries `ticker` (the `O:`-prefixed contract symbol), `underlying_ticker`, `contract_type`, `strike_price`, `expiration_date`, `shares_per_contract`, `exercise_style`. With no expiration filter at all the adapter adds `expired=false`, so the default is currently-listed contracts.
 
 ### Everything else (news, snapshots, fundamentals, reference…)
 
@@ -125,6 +127,10 @@ products/contracts, partner datasets — is reachable from widgets with
 `ctx.data.venueGet({ provider: 'massive', path, params })` (raw Massive JSON,
 GET-only, key attached host-side). Endpoint paths, params and shapes:
 [MASSIVE_REST_REFERENCE.md](MASSIVE_REST_REFERENCE.md).
+
+The proxy's allow-list is by PATH PREFIX, not per endpoint — a `venueGet` path must start with one of
+`/v1/`, `/v2/`, `/v3/`, `/stocks/`, `/futures/`, `/fed/`, `/benzinga/`, `/etf-global/`, `/tmx/`, `/alternative/`
+(and must not contain `..`). Anything else is rejected with "Invalid Massive path" before any network call. Every forwarded request is a GET.
 
 ## Nexow adapter notes
 

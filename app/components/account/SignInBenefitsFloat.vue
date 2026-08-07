@@ -19,17 +19,19 @@ interface FloatPos {
   delay: number
 }
 
-// Three cards hug the left margin, four the right — spread down the height in
-// percentages so the arrangement scales with the viewport. `dur`/`delay` desync
-// the drift so nothing bobs in lockstep.
+// Four cards hug each margin — spread down the height in percentages so the
+// arrangement scales with the viewport. `dur`/`delay` desync the drift so
+// nothing bobs in lockstep. Tops stay clear of the bottom edge so the
+// infinite drift never pushes a card past the clip.
 const POS: Record<string, FloatPos> = {
-  sync: { side: 'left', top: '15%', dur: 7, delay: 0 },
-  community: { side: 'left', top: '44%', dur: 8, delay: 0.35 },
-  bots: { side: 'left', top: '72%', dur: 6.5, delay: 0.15 },
-  credits: { side: 'right', top: '13%', dur: 7.5, delay: 0.1 },
-  marketplace: { side: 'right', top: '38%', dur: 6, delay: 0.4 },
-  strategies: { side: 'right', top: '62%', dur: 8.5, delay: 0.25 },
-  rewards: { side: 'right', top: '85%', dur: 7, delay: 0.5 },
+  sync: { side: 'left', top: '12%', dur: 7, delay: 0 },
+  community: { side: 'left', top: '34%', dur: 8, delay: 0.35 },
+  bots: { side: 'left', top: '56%', dur: 6.5, delay: 0.15 },
+  signupCredits: { side: 'left', top: '78%', dur: 7.2, delay: 0.45 },
+  credits: { side: 'right', top: '12%', dur: 7.5, delay: 0.1 },
+  marketplace: { side: 'right', top: '34%', dur: 6, delay: 0.4 },
+  strategies: { side: 'right', top: '56%', dur: 8.5, delay: 0.25 },
+  rewards: { side: 'right', top: '78%', dur: 7, delay: 0.5 },
 }
 
 const floats = BENEFITS.flatMap((b, i) => {

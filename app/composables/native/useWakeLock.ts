@@ -11,6 +11,12 @@
 // on visibilitychange is therefore mandatory, not defensive — without it the lock
 // silently dies the first time the user checks a message.
 
+// Transient holders (a running screen recording, say) that need the screen awake
+// regardless of the user's standing preference. Module-scope so every caller of
+// the composable sees the same set — a per-call Set would let one component take
+// a hold that another component's release could never find.
+const holds = new Set<string>()
+
 export function useWakeLock() {
   const keepAwake = usePersistedBooleanState('nexow-keep-awake', false)
   const { isSupported } = useNativeCapabilities()
@@ -24,6 +30,11 @@ export function useWakeLock() {
   // there must be exactly one per document.
   let sentinel: WakeLockSentinel | null = null
   let bound = false
+
+  /** Whether anything at all wants the screen awake right now. */
+  function wanted(): boolean {
+    return keepAwake.value || holds.size > 0
+  }
 
   async function acquire(): Promise<void> {
     if (!import.meta.client || !wakeLockSupported.value || sentinel) return
@@ -61,14 +72,41 @@ export function useWakeLock() {
     if (!import.meta.client || bound) return
     bound = true
 
-    watch(keepAwake, (on) => { void (on ? acquire() : release()) }, { immediate: true })
+    watch(keepAwake, () => { void (wanted() ? acquire() : release()) }, { immediate: true })
 
     // The whole reason this composable exists: the browser silently drops the
-    // sentinel on hide, so coming back must re-arm it.
+    // sentinel on hide, so coming back must re-arm it. Gating this on `wanted()`
+    // rather than on `keepAwake` alone is what keeps a transient hold alive: a
+    // recording whose user has the preference OFF would otherwise lose the lock
+    // on the first tab switch and never get it back.
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && keepAwake.value) void acquire()
+      if (document.visibilityState === 'visible' && wanted()) void acquire()
     })
   }
 
-  return { keepAwake, wakeLockActive, wakeLockSupported, acquire, release, startWakeLockManager }
+  /**
+   * Keep the screen awake for the duration of something, independent of the
+   * user's own preference. Refcounted by tag, so two holders can't release each
+   * other's lock, and releasing never cancels a preference the user set.
+   */
+  function requestHold(tag: string): void {
+    holds.add(tag)
+    void acquire()
+  }
+
+  function releaseHold(tag: string): void {
+    holds.delete(tag)
+    if (!wanted()) void release()
+  }
+
+  return {
+    keepAwake,
+    wakeLockActive,
+    wakeLockSupported,
+    acquire,
+    release,
+    requestHold,
+    releaseHold,
+    startWakeLockManager
+  }
 }

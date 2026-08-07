@@ -15,12 +15,16 @@ import GenerationActivity from '~/components/widgets/GenerationActivity.vue'
 
 interface DocRead { path: string, done: boolean }
 interface Search { query?: string, done: boolean }
+interface Probe { host: string, done: boolean, agent?: string }
+interface AgentLane { id: string, state: 'working' | 'done', count?: number, issues?: number }
 
 interface GenState {
   phase: Ref<string>
   thinking: Ref<string>
   docReads: Ref<DocRead[]>
   searches: Ref<Search[]>
+  probes: Ref<Probe[]>
+  agents: Ref<AgentLane[]>
   streamedCode: Ref<string>
   statusLabel: Ref<string>
   busy: Ref<boolean>
@@ -32,6 +36,8 @@ state.phase = ref('writing')
 state.thinking = ref('')
 state.docReads = ref<DocRead[]>([])
 state.searches = ref<Search[]>([])
+state.probes = ref<Probe[]>([])
+state.agents = ref<AgentLane[]>([])
 state.streamedCode = ref('')
 state.statusLabel = ref('Writing the widget…')
 state.busy = ref(true)
@@ -44,6 +50,8 @@ vi.mock('~/composables/codegen/useWidgetGeneration', () => ({
       thinking: state.thinking,
       docReads: state.docReads,
       searches: state.searches,
+      probes: state.probes,
+      agents: state.agents,
       streamedCode: state.streamedCode
     }
   }
@@ -57,6 +65,8 @@ beforeEach(() => {
   state.thinking.value = ''
   state.docReads.value = []
   state.searches.value = []
+  state.probes.value = []
+  state.agents.value = []
   state.streamedCode.value = ''
   state.statusLabel.value = 'Writing the widget…'
   state.busy.value = true
@@ -174,6 +184,15 @@ describe('GenerationActivity', () => {
       expect(chips(wrapper)[1]!.find('.animate-spin').exists()).toBe(true)
     })
 
+    // Naming the host is the trust signal — "tested api.open-meteo.com" tells the
+    // user the endpoint their widget depends on was actually verified.
+    it('shows which endpoint the model probed', async () => {
+      state.probes.value = [{ host: 'api.open-meteo.com', done: true }]
+      const wrapper = await mount()
+
+      expect(wrapper.text()).toContain('api.open-meteo.com')
+    })
+
     it('shows what the model searched the web for', async () => {
       state.searches.value = [{ query: 'binance klines endpoint', done: true }]
       const wrapper = await mount()
@@ -267,6 +286,38 @@ describe('GenerationActivity', () => {
       expect(wrapper.text()).not.toContain('BINANCE')
       expect(chips(wrapper)).toHaveLength(0)
       expect(code(wrapper).exists()).toBe(false)
+    })
+  })
+
+  // The agent lanes: every concurrent worker of the build visible, not just the
+  // main builder the status line narrates. Today that is the verifier, which
+  // lints + probes the written module while the model finishes its prose.
+  describe('the agent lanes', () => {
+    it('shows a working verifier with how many endpoints it is probing', async () => {
+      state.agents.value = [{ id: 'verifier', state: 'working', count: 2 }]
+      const wrapper = await mount()
+      expect(wrapper.text()).toContain('Verifier probing 2 endpoint(s)…')
+    })
+
+    it('shows a clean pass and an issues-found state distinctly', async () => {
+      state.agents.value = [{ id: 'verifier', state: 'done', issues: 0 }]
+      const clean = await mount()
+      expect(clean.text()).toContain('Verifier: checks passed')
+
+      state.agents.value = [{ id: 'verifier', state: 'done', issues: 2 }]
+      const issues = await mount()
+      expect(issues.text()).toContain('Verifier found 2 issue(s) — fixing')
+    })
+
+    it('keeps the verifier visible in the compact chat-bubble form', async () => {
+      state.agents.value = [{ id: 'verifier', state: 'working', count: 1 }]
+      const wrapper = await mount({ compact: true })
+      expect(wrapper.text()).toContain('Verifier probing 1 endpoint(s)…')
+    })
+
+    it('renders no lane row when no concurrent agent is at work', async () => {
+      const wrapper = await mount()
+      expect(wrapper.text()).not.toContain('Verifier')
     })
   })
 })

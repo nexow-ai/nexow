@@ -183,6 +183,33 @@ function gatewayBase(conn: ProviderConnection): string {
   return (conn.apiKey || DEFAULT_GATEWAY).trim().replace(/\/+$/, '')
 }
 
+/** IB serves `/portfolio/{account}/positions/{page}` 30 rows at a time. */
+const IB_POSITIONS_PAGE_SIZE = 30
+/** Stop after this many pages (~3000 positions) so a gateway that keeps
+ *  returning full pages can never spin forever. */
+const IB_POSITIONS_MAX_PAGES = 100
+
+/**
+ * Every open position, following IB's pagination.
+ *
+ * THE BUG THIS REPLACES. Both callers read `/positions/0` and stopped, so an
+ * account with more than 30 positions was silently truncated: `fetchPositions`
+ * reported a partial book, and `closePosition` threw "No open position for X"
+ * for anything that happened to land on page 1+ — a position the user could see
+ * in IB but not close here.
+ */
+async function ibAllPositions(base: string, accountId: string): Promise<IbPosition[]> {
+  const all: IbPosition[] = []
+  for (let page = 0; page < IB_POSITIONS_MAX_PAGES; page++) {
+    const res = (await ibFetch(base, { path: `/portfolio/${accountId}/positions/${page}` })) as IbPosition[]
+    const rows = Array.isArray(res) ? res : []
+    all.push(...rows)
+    // A short (or empty) page is the last one — IB has no total/next marker.
+    if (rows.length < IB_POSITIONS_PAGE_SIZE) break
+  }
+  return all
+}
+
 /** IB security types we resolve. Anything else can still be reached with the
  *  explicit `conid:NNN` escape hatch. */
 const SEC_TYPES = new Set(['STK', 'CASH', 'FUT', 'CRYPTO', 'IND', 'CFD', 'BOND', 'FUND', 'OPT', 'WAR'])
@@ -490,8 +517,8 @@ export const interactiveBrokers: MarketProvider = {
     const accountId = conn.meta?.accountId
     if (!accountId) throw new Error('Interactive Brokers account not resolved — reconnect the provider')
     const base = gatewayBase(conn)
-    const res = (await ibFetch(base, { path: `/portfolio/${accountId}/positions/0` })) as IbPosition[]
-    return (Array.isArray(res) ? res : [])
+    const res = await ibAllPositions(base, accountId)
+    return res
       .filter((p) => numOr(p.position, 0) !== 0)
       .map((p) => {
         const units = numOr(p.position, 0)
@@ -549,10 +576,8 @@ export const interactiveBrokers: MarketProvider = {
     if (!accountId) throw new Error('Interactive Brokers account not resolved — reconnect the provider')
     const base = gatewayBase(conn)
     const conid = await resolveConid(base, params.symbol)
-    const positions = (await ibFetch(base, { path: `/portfolio/${accountId}/positions/0` })) as IbPosition[]
-    const pos = (Array.isArray(positions) ? positions : []).find(
-      (p) => numOr(p.conid, -1) === conid && numOr(p.position, 0) !== 0
-    )
+    const positions = await ibAllPositions(base, accountId)
+    const pos = positions.find((p) => numOr(p.conid, -1) === conid && numOr(p.position, 0) !== 0)
     if (!pos) throw new Error(`No open Interactive Brokers position for ${params.symbol}`)
     const units = numOr(pos.position, 0)
     // Close = market order for the opposite side of the full net position.

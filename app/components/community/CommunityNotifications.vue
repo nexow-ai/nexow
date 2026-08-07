@@ -38,6 +38,7 @@ function iconFor(type: CommunityNotification['type']): string {
   if (type === 'install') return 'i-lucide-package-plus'
   if (type === 'connection_request') return 'i-lucide-user-round-plus'
   if (type === 'connection_accepted') return 'i-lucide-handshake'
+  if (type === 'collab_invite') return 'i-lucide-users'
   return 'i-lucide-user-plus'
 }
 
@@ -48,6 +49,14 @@ function onRowClick(n: CommunityNotification) {
   void markOneRead(n)
   if (n.type === 'connection_request') {
     openInboxSection('requests')
+    emit('close')
+    return
+  }
+  // A live-screen invite opens the screen itself. There is nothing to "answer" —
+  // access was granted when the invite was written; the notification is how you
+  // find it.
+  if (n.type === 'collab_invite' && n.collab_session_id) {
+    void useCollabWorkspace().open(n.collab_session_id)
     emit('close')
     return
   }

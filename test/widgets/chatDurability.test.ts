@@ -71,6 +71,12 @@ describe('plainWidgetChat — what a stored turn is allowed to keep', () => {
     ])
   })
 
+  it('keeps the app-sent (auto-repair) flag, so the transcript stays honest after reload', () => {
+    const [auto, typed] = plainWidgetChat([msg('m1', { auto: true }), msg('m2')])
+    expect(auto!.auto).toBe(true)
+    expect(typed!.auto).toBeUndefined()
+  })
+
   it('still drops in-flight transients and unknown fields', () => {
     const [stored] = plainWidgetChat([
       { ...msg('m1'), pending: true, pendingSince: 5, hacked: 'nope' } as WidgetChatMessage

@@ -578,6 +578,54 @@ describe('useDashboards', () => {
     expect(d.mobileOrder).toEqual([b!.id, c!.id, a!.id])
   })
 
+  // Board media inserted on a phone is content on that screen, so it holds a
+  // slot in the stack like any box — otherwise the first swap between two
+  // widgets would write a mobileOrder without it and shove every photo to the
+  // bottom of the column.
+  it('keeps board media in the phone stack when two widgets swap around it', () => {
+    const { addDashboard, addWidget, addBoardElement, arrangeWidgets, swapMobileOrder, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    const [a, b] = d.widgets
+    arrangeWidgets(
+      [
+        { id: a!.id, fx: 0, fy: 0, fw: 0.5, fh: 0.3 },
+        { id: b!.id, fx: 0, fy: 0.7, fw: 0.5, fh: 0.3 }
+      ],
+      d.id
+    )
+    // The photo sits BETWEEN the two widgets on the canvas.
+    const photoId = addBoardElement({ kind: 'image', at: { x: 250, y: 400 }, src: 'https://x/y.png' }, d.id)!
+    const el = d.boardElements![0]!
+    const desk = { fx: el.fx, fy: el.fy, fw: el.fw, fh: el.fh }
+
+    swapMobileOrder(d.id, a!.id, b!.id)
+
+    expect(d.mobileOrder).toEqual([b!.id, photoId, a!.id])
+    // …and the annotation's canvas geometry is untouched, like every desktop rect.
+    expect(el).toMatchObject(desk)
+  })
+
+  it('swaps a widget with a stacked board element, and refuses a decorative one', () => {
+    const { addDashboard, addWidget, addBoardElement, swapMobileOrder, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    const w = d.widgets[0]!
+    const photoId = addBoardElement({ kind: 'image', at: { x: 500, y: 700 }, src: 'https://x/y.png' }, d.id)!
+    const arrowId = addBoardElement({ kind: 'arrow', at: { x: 500, y: 750 } }, d.id)!
+
+    swapMobileOrder(d.id, w.id, photoId)
+    expect(d.mobileOrder).toEqual([photoId, w.id])
+
+    // A bare arrow never joins the stack, so it is not a swap partner either.
+    const before = [...d.mobileOrder!]
+    swapMobileOrder(d.id, w.id, arrowId)
+    expect(d.mobileOrder).toEqual(before)
+  })
+
   it('addImageWidget creates a widget record backed by the image URL', async () => {
     vi.mocked(createWidgetRecord).mockClear()
     const { addDashboard, addImageWidget, setCanvasSize } = useDashboards()

@@ -62,9 +62,9 @@ describe('rithmicBar', () => {
     expect(rithmicBar('1d')).toEqual({ barType: 3, period: 1, seconds: 86400 })
     expect(rithmicBar('1w')).toEqual({ barType: 4, period: 1, seconds: 604800 })
   })
-  it('defaults an unknown interval to 1h', () => {
-    expect(rithmicBar('7m')).toEqual(rithmicBar('1h'))
+  it('defaults to 1h with no interval, and throws on an unsupported one', () => {
     expect(rithmicBar(undefined)).toEqual(rithmicBar('1h'))
+    expect(() => rithmicBar('7m')).toThrow(/does not support the '7m' interval/)
   })
 })
 

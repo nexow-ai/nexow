@@ -114,6 +114,7 @@
         "nfc": "NFC",
         "camera": "Camera",
         "microphone": "Microphone",
+        "displayCapture": "Screen recording",
         "barcode": "QR and barcode scanning",
         "speech": "Voice dictation",
         "fileSystem": "Save and open files",

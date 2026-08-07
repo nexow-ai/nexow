@@ -43,7 +43,7 @@ function plainUsage(value: unknown): TokenUsage | undefined {
 function plainChatAction(value: unknown): WidgetChatAction | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Partial<WidgetChatAction>
-  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
+  if (raw.kind !== 'connector' && raw.kind !== 'web-search' && raw.kind !== 'probe' && raw.kind !== 'writing' && raw.kind !== 'thinking') return null
   const action: WidgetChatAction = { kind: raw.kind }
   if (typeof raw.detail === 'string') action.detail = raw.detail
   if (typeof raw.done === 'boolean') action.done = raw.done
@@ -162,6 +162,9 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   // still has to say why it ends mid-sentence — otherwise a half-written answer reads
   // as the model's finished thought.
   if (raw.stopped === true) message.stopped = true
+  // Durable: after a reload the transcript must still show which turns the APP sent
+  // (auto-repair) rather than presenting them as something the user typed.
+  if (raw.auto === true) message.auto = true
   const usage = plainUsage(raw.usage)
   if (usage) message.usage = usage
   const durationMs = finiteNumber(raw.durationMs)

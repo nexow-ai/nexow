@@ -19,13 +19,16 @@ import { venueFromDocPath } from '~/codegen/activity'
 // references it pulled while writing it.
 const props = defineProps<{ widgetId: string }>()
 
-const { streamedCode, docReads, searches } = useWidgetGeneration(props.widgetId)
+const { t } = useI18n()
+const { streamedCode, docReads, searches, probes, agents } = useWidgetGeneration(props.widgetId)
 const { statusLabel, busy } = useGenerationStatus(props.widgetId)
 
 const lineCount = ref(0)
 const hasCode = computed(() => lineCount.value > 0)
 
-// ---- References being pulled ----------------------------------------------
+// ---- References being pulled + endpoint probes ------------------------------
+// Probes carry their `agent` tag: the verifier's run concurrently with the model's
+// prose round, and attributing them is what makes the second worker legible here.
 const chips = computed(() => [
   ...docReads.value.map((d) => ({
     key: `doc-${d.path}`,
@@ -38,8 +41,32 @@ const chips = computed(() => [
     done: s.done,
     icon: 'i-lucide-globe',
     label: s.query
+  })),
+  ...probes.value.map((p, i) => ({
+    key: `probe-${p.host}-${i}`,
+    done: p.done,
+    icon: 'i-lucide-radio-tower',
+    label: p.agent ? `${t('widget.activity.verifier')} · ${p.host}` : p.host
   }))
 ])
+
+// ---- Concurrent agent lanes (the verifier) ----------------------------------
+const agentLanes = computed(() =>
+  agents.value.map((a) => ({
+    key: `agent-${a.id}`,
+    working: a.state === 'working',
+    issues: a.issues ?? 0,
+    icon: a.state === 'working' ? 'i-lucide-loader-circle' : a.issues ? 'i-lucide-wrench' : 'i-lucide-shield-check',
+    label:
+      a.state === 'working'
+        ? a.count
+          ? t('widget.activity.verifierChecking', { count: a.count })
+          : t('widget.activity.verifierWorking')
+        : a.issues
+          ? t('widget.activity.verifierIssues', { count: a.issues })
+          : t('widget.activity.verifierClean')
+  }))
+)
 </script>
 
 <template>
@@ -61,8 +88,16 @@ const chips = computed(() => [
       </span>
     </div>
 
-    <!-- Reference reads / web searches, while they're happening. -->
-    <div v-if="chips.length" class="code-stream-chips">
+    <!-- Reference reads / web searches / endpoint probes, while they're happening,
+         and the concurrent agent lanes (the verifier) working alongside the model. -->
+    <div v-if="chips.length || agentLanes.length" class="code-stream-chips">
+      <span v-for="a in agentLanes" :key="a.key" class="code-stream-chip code-stream-chip--agent">
+        <UIcon
+          :name="a.icon"
+          :class="['size-2.5 shrink-0', a.working ? 'animate-spin text-primary' : a.issues ? 'text-warning' : 'text-success']"
+        />
+        <span class="cs-chip-label truncate">{{ a.label }}</span>
+      </span>
       <span v-for="c in chips" :key="c.key" class="code-stream-chip">
         <UIcon
           :name="c.done ? 'i-lucide-check' : 'i-lucide-loader-circle'"
@@ -168,6 +203,13 @@ const chips = computed(() => [
   font-size: 9.5px;
   font-weight: 550;
   color: var(--ui-text-muted);
+}
+
+/* An agent lane reads as a WORKER, not a reference — slightly stronger border so
+   the verifier is visible as a second participant of the build at a glance. */
+.code-stream-chip--agent {
+  border-color: color-mix(in oklch, var(--ui-primary) 35%, var(--ui-border));
+  color: var(--ui-text-highlighted);
 }
 
 /* Wide stage: room for the whole query. Narrow: clip it rather than let one chip

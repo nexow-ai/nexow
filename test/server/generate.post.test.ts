@@ -374,11 +374,15 @@ describe('POST /api/widgets/generate', () => {
     expect(codeChannel(streamed)).toContain('Built your OANDA chart.')
   })
 
-  it('does NOT offer tools when no docIndex is sent', async () => {
+  it('offers ONLY the probe tool when no docIndex is sent (no doc retrieval to expose)', async () => {
     bodyToReturn = { prompt: 'a plain chart' }
     streamState.deltas = ['code']
     await drain(await handler(fakeEvent()))
-    expect((streamState.streamArgs as { tools?: unknown }).tools).toBeUndefined()
+    // Endpoint verification must reach even a doc-less generation — an unverified
+    // ctx.data.http() URL is the top cause of dead widgets — but with no docs
+    // advertised there is nothing for get_venue_doc to read, so it stays out.
+    const tools = (streamState.streamArgs as { tools?: { name: string }[] }).tools
+    expect(tools?.map((t) => t.name)).toEqual(['probe_url'])
   })
 
   it('falls back to ANTHROPIC_API_KEY env when runtimeConfig has none', async () => {

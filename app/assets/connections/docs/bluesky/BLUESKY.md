@@ -38,11 +38,16 @@ GET https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=<handle>&
 
 - `channel` accepts a full handle (`name.bsky.social`, custom domains like
   `bloomberg.com`) or a `did:` — a bare name is assumed to be on `.bsky.social`.
-- Each `SocialPost`: `id` = the post's AT-URI, `handle` = author handle, `metrics` =
+  A leading `@` is stripped.
+- A `query` is refused **before** anything else, so passing `query` together with a
+  `channel` still throws — never combine them.
+- Each `SocialPost`: `id` = the post's AT-URI, `author` = display name (falling back to
+  the handle), `handle` = author handle, `text` = the record text, `metrics` =
   likes/replies/reposts, `url` = the bsky.app permalink, `media` = embedded image
   thumbnails.
+- Never populated for Bluesky: `channel`.
 
 ## Limits
 
-- A page caps at 100 posts.
+- `limit` defaults to **25** and caps at **100**.
 - Only public content is visible (the AppView serves no private/muted views keyless).

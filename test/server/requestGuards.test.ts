@@ -12,7 +12,9 @@ import {
   validateTitleBody,
   validateReportBody,
   validateWidgetReportBody,
-  validateWidgetLikeBody
+  validateWidgetLikeBody,
+  validateCopilotReportBody,
+  validateCopilotLikeBody
 } from '~~/server/utils/requestGuards'
 
 describe('guardScope', () => {
@@ -31,6 +33,13 @@ describe('guardScope', () => {
   it('maps the build-like route to its own scope, not the codegen catch-all', () => {
     expect(guardScope('/api/widgets/like')).toBe('buildLike')
     expect(guardScope('/api/widgets/like?x=1')).toBe('buildLike')
+  })
+  it('maps Copilot report/like out of the /api/copilot/ codegen catch-all', () => {
+    expect(guardScope('/api/copilot/report')).toBe('buildReport')
+    expect(guardScope('/api/copilot/report?x=1')).toBe('buildReport')
+    expect(guardScope('/api/copilot/like')).toBe('buildLike')
+    expect(guardScope('/api/copilot/like?x=1')).toBe('buildLike')
+    expect(guardScope('/api/copilot/stream')).toBe('codegen')
   })
   it('maps connection routes to the connection scope', () => {
     expect(guardScope('/api/connections/binance')).toBe('connection')
@@ -325,5 +334,45 @@ describe('validateWidgetLikeBody', () => {
     expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'x'.repeat(129) })!.message).toContain('versionId')
     expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'v1', messageId: 'x'.repeat(129) })!.message).toContain('messageId')
     expect(validateWidgetLikeBody({ widgetId: 'w1', versionId: 'v1', turnId: 'x'.repeat(129) })!.message).toContain('turnId')
+  })
+})
+
+describe('validateCopilotReportBody', () => {
+  it('passes a plain report with no debug payload', () => {
+    expect(validateCopilotReportBody({ conversationId: 'c1', messageId: 'm1', message: 'Bad answer.' })).toBeNull()
+  })
+  it('passes a report with a full debug payload', () => {
+    expect(
+      validateCopilotReportBody({
+        conversationId: 'c1',
+        messageId: 'm1',
+        message: 'Stuck on a tool.',
+        includeDebug: true,
+        debug: {
+          prompt: 'summarize my widgets',
+          response: 'Here they are.',
+          thinking: 'listed widgets',
+          events: '[tool done] widgets.list'
+        }
+      })
+    ).toBeNull()
+  })
+  it('caps the message and each debug field independently', () => {
+    expect(
+      validateCopilotReportBody({ conversationId: 'c1', messageId: 'm1', message: 'x'.repeat(FIELD_CAPS.reportMessage + 1) })!.message
+    ).toContain('message')
+    expect(
+      validateCopilotReportBody({ conversationId: 'c1', messageId: 'm1', message: 'ok', debug: { events: 'x'.repeat(FIELD_CAPS.reportEvents + 1) } })!.message
+    ).toContain('debug.events')
+  })
+})
+
+describe('validateCopilotLikeBody', () => {
+  it('passes a plain like', () => {
+    expect(validateCopilotLikeBody({ conversationId: 'c1', messageId: 'm1' })).toBeNull()
+  })
+  it('caps each id field independently', () => {
+    expect(validateCopilotLikeBody({ conversationId: 'x'.repeat(129), messageId: 'm1' })!.message).toContain('conversationId')
+    expect(validateCopilotLikeBody({ conversationId: 'c1', messageId: 'x'.repeat(129) })!.message).toContain('messageId')
   })
 })

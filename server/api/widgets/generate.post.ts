@@ -8,14 +8,22 @@
 // client transport strips.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
+import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, lintWidgetCode, type GenProvider } from '../../../app/codegen/widgetPrompt'
 import {
   runWidgetToolLoop,
-  WIDGET_DOC_TOOLS,
+  widgetGenerationTools,
   WIDGET_CHAT_TOOLS,
   WEB_SEARCH_TOOL,
   type ChatTurn
 } from '../../../app/codegen/widgetToolLoop'
+import {
+  formatProbeFailure,
+  formatProbeResult,
+  probeHostLabel,
+  unprobedHttpUrls,
+  writeWidgetToolResult
+} from '../../../app/codegen/probe'
+import { openHttpFetch } from '../../utils/openHttp'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel, isAdaptiveCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS, CODEGEN_THINKING_BUDGET } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
@@ -31,7 +39,10 @@ import {
 } from '../../utils/requestGuards'
 import { readEventEnv, readBoolEnvDefault } from '../../utils/runtimeEnv'
 import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
-import { openCreditGate, estimateTokens, type CreditGate } from '../../utils/billing/credits'
+import { openCreditGate, openCreditGateForUser, estimateTokens, type CreditGate } from '../../utils/billing/credits'
+import { noteCollabSpend, resolveCollabPayer } from '../../utils/collabBilling'
+import { creditsFor } from '~/codegen/credits'
+import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { authUserId } from '../../utils/authUserId'
 import { serverSupabaseUser } from '#supabase/server'
@@ -61,6 +72,10 @@ interface GenerateBody {
   messages?: ChatTurn[]
   /** Short human label for the credit-ledger event (the raw user message). */
   label?: string
+  /** Set when this turn is being sent on someone else's LIVE SHARED SCREEN.
+   *  Advisory from the client; the server re-derives who actually pays, whether
+   *  the sender may write at all, and whether the host's budget is spent. */
+  collabSessionId?: string
   /** Fast-response toggle: skip extended thinking for a quicker/cheaper reply. */
   fast?: boolean
   /** Deep-think toggle: raise the output effort so the model reasons harder. */
@@ -136,7 +151,9 @@ export default defineEventHandler(async (event) => {
   const hasDocs = allowed.size > 0
   // Chat always exposes write_widget, and a build turn may follow doc reads with a
   // confirmation turn, so it can run a few more rounds than one-shot generation.
-  const maxRounds = isChat ? 6 : hasDocs ? 4 : 1
+  // One-shot now always carries probe_url (endpoint verification), so even a
+  // no-docs generation needs room for a probe round or two before the code turn.
+  const maxRounds = isChat ? 6 : hasDocs ? 5 : 3
 
   // Credit reserve + durable job creation used to run BEFORE this handler returned its
   // ReadableStream. That blocked response headers on ledger/DB latency, and the client's
@@ -182,6 +199,21 @@ export default defineEventHandler(async (event) => {
   let jobId: string | null = null
   // Opened inside start() after headers flush — cancel() / success paths null-check it.
   let gate: CreditGate | null = null
+  let collabPayer: Awaited<ReturnType<typeof resolveCollabPayer>> = null
+
+  /**
+   * Settle the credit hold, and — for a collaborator's turn — add what it cost to
+   * the host's session budget.
+   *
+   * One helper rather than three call sites, because a terminal path that settled
+   * the gate but forgot the budget would let a guest prompt forever against a cap
+   * that never moves.
+   */
+  async function settleGate(u: TokenUsage, chars: number): Promise<void> {
+    if (!gate) return
+    await gate.finish({ usage: u, outChars: chars, label })
+    if (collabPayer) await noteCollabSpend(collabPayer.sessionId, creditsFor(u, model))
+  }
 
   // The chat's write_widget tool streams its module source back to the browser as a
   // `widget` activity record (see codegen/activity.ts); wired once the stream opens.
@@ -204,6 +236,10 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // The endpoints probe_url actually fetched this turn, so write_widget can call
+  // out any ctx.data.http() URL the code ships UNVERIFIED (once per turn).
+  const probedUrls: string[] = []
+  let probeWarned = false
   const executeTool = async (name: string, input: Record<string, unknown>): Promise<string> => {
     if (name === 'write_widget') {
       const code = String((input as { code?: unknown })?.code ?? '')
@@ -211,7 +247,22 @@ export default defineEventHandler(async (event) => {
         capturedCode = code
         emitWidgetCode(code)
       }
-      return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+      const unprobed = unprobedHttpUrls(code, probedUrls)
+      const result = writeWidgetToolResult(unprobed, probeWarned)
+      if (unprobed.length) probeWarned = true
+      return result
+    }
+    if (name === 'probe_url') {
+      // Endpoint verification: same fetch path (and same SSRF rules) as the runtime
+      // ctx.data.http() proxy, so what the model verified is what the widget gets.
+      const url = String((input as { url?: unknown })?.url ?? '')
+      probedUrls.push(url)
+      try {
+        const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
+        return formatProbeResult(res)
+      } catch (err) {
+        return formatProbeFailure(err)
+      }
     }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
@@ -256,7 +307,8 @@ export default defineEventHandler(async (event) => {
     model,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + system.length),
-    rounds: maxRounds,
+    // +1: the verifier may spend one automatic in-turn repair round (chat mode).
+    rounds: maxRounds + 1,
     kind: 'widget' as const,
     route: '/api/widgets/generate',
     // With thinking on, the turn must afford the reasoning AND an answer — the fixed
@@ -282,6 +334,13 @@ export default defineEventHandler(async (event) => {
           controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: 'thinking' })))
         }
 
+        // A collaborator's turn on someone else's live screen bills THE OWNER,
+        // within the budget that owner set. Resolved server-side (the client's
+        // claim about which session it is in decides nothing) and BEFORE the job
+        // row, so the rescue path is stamped with the same payer the live run
+        // uses — and so a view-only sender is refused before anything is created.
+        collabPayer = await resolveCollabPayer(event, userId, body.collabSessionId)
+
         // Job row BEFORE the credit reserve: a disconnect during reserve still leaves
         // something for the sweep to rescue. Best-effort (null on insert failure).
         if (jobDb && widgetId) {
@@ -289,6 +348,8 @@ export default defineEventHandler(async (event) => {
             userId,
             widgetId,
             turnId,
+            payerId: collabPayer?.payerId ?? null,
+            collabSessionId: collabPayer?.sessionId ?? null,
             payload: {
               messages: body.messages ?? [],
               docIndex: body.docIndex,
@@ -312,11 +373,13 @@ export default defineEventHandler(async (event) => {
         // Reserve credits before spending the operator's key. The tool loop can take
         // up to maxRounds turns, so size the input reserve from the payload and count
         // that many rounds. Caps the output budget to what the user can afford.
-        gate = await openCreditGate(event, creditGateOpts)
+        gate = collabPayer
+          ? await openCreditGateForUser(collabPayer.payerId, creditGateOpts)
+          : await openCreditGate(event, creditGateOpts)
         if (cancelled) {
           // Hold opened as the client left — settle it; cancel() already claimed the
           // job outcome (and could not finish a gate it had not seen).
-          await gate.finish({ usage, outChars, label })
+          await settleGate(usage, outChars)
           return
         }
 
@@ -341,9 +404,19 @@ export default defineEventHandler(async (event) => {
           system,
           userContent,
           history: isChat ? body.messages : undefined,
-          tools: isChat ? WIDGET_CHAT_TOOLS : hasDocs ? WIDGET_DOC_TOOLS : [],
+          tools: isChat ? WIDGET_CHAT_TOOLS : widgetGenerationTools(hasDocs),
           maxRounds,
           executeTool,
+          // The verifier: lints the written module and probes its unverified
+          // endpoints concurrently with the model's prose round, then spends one
+          // automatic in-turn repair round on anything real it found. Chat-only —
+          // one-shot mode has no write_widget and runs its own client-side repair.
+          // No provider list survives to the server (cards ride inside message
+          // text), so the lint runs provider-less; BYOK lints provider-aware.
+          verify: isChat ? { lint: (code) => lintWidgetCode(code) } : undefined,
+          onAgent: (ev) => {
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'agent', ...ev })))
+          },
           signal: ac.signal,
           onTurnBoundary: () => { if (!cancelled) controller.enqueue(encoder.encode(TURN_RESET)) },
           onDelta: (delta) => {
@@ -358,23 +431,28 @@ export default defineEventHandler(async (event) => {
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'thinking', d: delta })))
           },
           onPhase: (p) => { if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))) },
-          onToolStart: ({ name, input }) => {
+          onToolStart: ({ name, input, agent }) => {
+            // The activity record's `input` is the human-facing label: the doc path
+            // for get_venue_doc, the probed URL for probe_url. (`toolLabel`, not
+            // `label` — the ledger label lives in this closure too, and shadowing it
+            // here left a future edit one variable away from billing a doc path.)
+            const toolLabel = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
             if (name === 'get_venue_doc') {
-              const path = String((input as { path?: unknown })?.path ?? '')
-              capturedActions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
+              capturedActions.push({ kind: 'connector', detail: venueFromDocPath(toolLabel).toUpperCase() || toolLabel, done: false })
+            }
+            if (name === 'probe_url') {
+              capturedActions.push({ kind: 'probe', detail: probeHostLabel(toolLabel), done: false })
             }
             if (!cancelled) {
-              controller.enqueue(
-                encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? '') }))
-              )
+              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: toolLabel, ...(agent ? { agent } : {}) })))
             }
           },
-          onToolEnd: ({ name, input }) => {
+          onToolEnd: ({ name, input, agent }) => {
+            const toolLabel = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
             if (name === 'get_venue_doc') finishAction('connector')
+            if (name === 'probe_url') finishAction('probe')
             if (!cancelled) {
-              controller.enqueue(
-                encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? ''), done: true }))
-              )
+              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: toolLabel, done: true, ...(agent ? { agent } : {}) })))
             }
           },
           onSearchStart: ({ query }) => {
@@ -420,7 +498,7 @@ export default defineEventHandler(async (event) => {
         // On a client-disconnect cancel the stream is already torn down (cancel()
         // settles); only settle + surface here for a timeout / upstream / credit failure.
         if (!cancelled) {
-          if (gate) await gate.finish({ usage, outChars, label })
+          await settleGate(usage, outChars)
           if (jobDb && jobId) {
             // OUR OWN TIMEOUT is not the same failure as a dead connection, and treating it as
             // one was expensive: the sweep re-ran the entire turn up to MAX_ATTEMPTS times,
@@ -485,7 +563,7 @@ export default defineEventHandler(async (event) => {
         // waitUntil keeps the Worker alive for the writes.
         // gate may still be null if the client left during createBuildJob / reserve —
         // start() finishes a late-arriving hold itself when it sees cancelled.
-        const p = Promise.resolve(gate?.finish({ usage, outChars, label })).then(async () => {
+        const p = Promise.resolve(settleGate(usage, outChars)).then(async () => {
           if (!jobDb || !jobId) return
           if (await jobWasCancelled(jobDb, jobId)) return
           await requeueJob(jobDb, jobId)

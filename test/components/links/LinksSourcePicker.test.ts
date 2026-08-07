@@ -77,11 +77,33 @@ describe('LinksSourcePicker', () => {
     expect(cardFor(wrapper, 'Price Alert').find('.source-tag').exists()).toBe(false)
   })
 
-  it('opens the connector from the tag of a venue that still needs a key', async () => {
+  // A venue with no key can't be staged — a rebuild against it teaches the widget to
+  // call something that answers 401, which is why describeSources() already hides
+  // those from the planner. The tile takes you to the one step that fixes that.
+  it('opens the connector instead of staging a venue that still needs a key', async () => {
     const wrapper = await mount()
-    await cardFor(wrapper, 'OANDA').find('.source-tag').trigger('click')
+    await cardFor(wrapper, 'OANDA').trigger('click')
 
     expect(openVenueConnector).toHaveBeenCalledWith('oanda')
     expect(wrapper.emitted('toggle')).toBeUndefined()
+  })
+
+  // The status pill used to be a fake nested button with @click.stop on it, so a click
+  // that landed on "No key needed" — the bottom third of a small square tile — stopped
+  // the tile's own click and did precisely nothing.
+  it('stages the card when the click lands on a usable venue\'s status tag', async () => {
+    const wrapper = await mount()
+    await cardFor(wrapper, 'Binance').find('.source-tag').trigger('click')
+
+    expect(wrapper.emitted('toggle')).toEqual([[{ kind: 'connection', targetId: 'binance', label: 'Binance' }]])
+    expect(openVenueConnector).not.toHaveBeenCalled()
+  })
+
+  it('says what a click will do on each tile', async () => {
+    const wrapper = await mount([{ kind: 'bot', targetId: 'bot-1', label: 'Price Alert' }])
+
+    expect(cardFor(wrapper, 'Binance').attributes('aria-label')).toBe('Add Binance to this rebuild')
+    expect(cardFor(wrapper, 'Price Alert').attributes('aria-label')).toBe('Remove Price Alert from this rebuild')
+    expect(cardFor(wrapper, 'OANDA').attributes('aria-label')).toBe('Set up OANDA first — it needs an API key')
   })
 })

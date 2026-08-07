@@ -142,7 +142,8 @@
         "versionsAll": "All {n} versions travel — the whole build history is installable.",
         "chat": "The build conversation travels with it: {n} messages, public and permanent.",
         "compiled": "One compiled version travels — no build history, no conversation, and installs cannot modify it.",
-        "royalty": "You receive {percent}% of any sale of a remake of this, forever."
+        "royalty": "You receive {percent}% of any sale of a remake of this, forever.",
+        "dataFeed": "{venues} data from your connection becomes readable by {audience}, refreshed at most: {every}."
       },
       "scope": {
         "title": "How much of it travels",
@@ -174,6 +175,28 @@
         "hint": "When someone installs this, changes it and sells their version, you receive {percent}% of that sale — paid to your wallet in the same transaction as theirs.",
         "noneHint": "No royalty. Anyone may remake this and sell it, and keep all of it.",
         "frozen": "This is fixed once published. To change it, publish a new version — that is what anyone forking you from then on will see."
+      },
+      "dataFeed": {
+        "title": "Where its data comes from",
+        "toggle": "Publish a read-only data feed",
+        "toggleHint": "Viewers without their own {venues} connection read your data instead of being asked to connect.",
+        "blockedPrivate": "An announcement only you can see cannot back a feed other people read.",
+        "endpoint": "{method} from {venue}",
+        "endpointWithParams": "{method} from {venue} — {values}",
+        "ttl": {
+          "30s": "Every 30s",
+          "5m": "Every 5 min",
+          "1h": "Hourly",
+          "1d": "Daily"
+        },
+        "ttlHint": "How often your connection is used to refresh. Readers share one cached copy, so this is the most it can cost you however many people open it.",
+        "warn": "{audience} will be able to read this data from your connection, until you unlist the widget.",
+        "neverShared": "Your key never leaves the server, and your balance, positions and orders are never published.",
+        "audience": {
+          "everyone": "Anyone",
+          "followers": "Your followers",
+          "friends": "Your friends"
+        }
       }
     },
     "history": {

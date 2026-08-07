@@ -60,6 +60,9 @@ bun run typecheck       # nuxt typecheck
 
 Deeper architecture notes live in [`docs/`](docs/):
 
+- [Connectors](docs/connectors.md) — the venue index: where connector code and
+  docs live, the four documentation layers, how to add a new venue, and the
+  full table of all 92 venues with their doc status.
 - [Browser-direct connectors ("local mode")](docs/browser-direct-connectors.md) —
   how authenticated venue calls can bypass the Nitro proxy and run straight from
   the browser where CORS allows, the per-venue CORS matrix, the security model,

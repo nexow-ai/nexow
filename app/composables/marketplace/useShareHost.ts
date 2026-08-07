@@ -22,6 +22,9 @@ import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import type { WidgetPublishScope } from '~/types/profileFeed'
 import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { isCompiledWidget } from '~/widgets/compiled'
+import { buildFeedEndpoints, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
+import type { WidgetDataCall } from '~/widgets/dataSignature'
+import { PROVIDERS } from '~/connections'
 import { notify } from '~/utils/notify'
 
 /** Everything the host needs to render the dialog and publish what it collects. */
@@ -40,6 +43,12 @@ export interface ShareRequest {
    *  it travels" controls are offering. Absent means there is nothing to choose. */
   versionCount?: number
   chatCount?: number
+  /** The widget's keyed reads, grouped into publishable endpoints. Empty means the
+   *  widget reads nothing private and the dialog shows no data-feed section. */
+  dataFeedEndpoints?: FeedEndpointDraft[]
+  /** Lineage the feed is keyed on — the only widget identity that survives install
+   *  and fork, so every installed copy resolves the same feed. */
+  dataFeedLineageId?: string
   /** The payload + connector facets, built at publish time — after the author has
    *  said how much of it should travel. */
   build: (scope: WidgetPublishScope) => { payload: AssetPayload; connectors: string[] }
@@ -48,6 +57,23 @@ export interface ShareRequest {
   stamp?: (origin: AssetOrigin, meta: ShareMeta) => Promise<void>
   /** Shown once the share succeeds, when the share also created something local. */
   createdNote?: string
+}
+
+/**
+ * Group a widget's recorded reads into publishable endpoints.
+ *
+ * The connection is resolved HERE rather than recorded on the call, because the
+ * signature deliberately drops connectionId (it must never reach a public URL) and
+ * because the author may have re-connected the venue since. Keyless venues and
+ * venues with no connection drop out — see buildFeedEndpoints.
+ */
+function feedEndpointsFor(calls: WidgetDataCall[]): FeedEndpointDraft[] {
+  if (!calls.length) return []
+  const { defaultConnectionForVenue } = useConnections()
+  return buildFeedEndpoints(calls, {
+    connectionIdFor: (venueId) => defaultConnectionForVenue(venueId)?.id ?? null,
+    requiresKey: (venueId) => PROVIDERS[venueId]?.requiresKey
+  })
 }
 
 /**
@@ -113,6 +139,12 @@ export function useShareHost() {
     // widget while it's right here — a failed/slow capture just leaves the
     // listing on its placeholder card, never blocks the share.
     const thumbnail = await captureThumbnailFor(widget.id)
+    // What this widget actually reads. Hydrated first so a widget that hasn't
+    // re-run since the last reload still offers its recorded calls — the author
+    // may well build on one machine and publish from another.
+    const calls = useWidgetDataCalls()
+    await calls.hydrateFor(widget.id).catch(() => {})
+    const dataCalls = calls.listFor(widget.id)
     share({
       kind: 'widget',
       title,
@@ -124,6 +156,8 @@ export function useShareHost() {
       origin: entry.origin ?? null,
       versionCount: entry.versions.length,
       chatCount: entry.chat?.length ?? 0,
+      dataFeedEndpoints: feedEndpointsFor(dataCalls),
+      dataFeedLineageId: entry.lineage?.id,
       build: (scope: WidgetPublishScope) => {
         const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
         const connectors = detectWidgetConnectors(code)

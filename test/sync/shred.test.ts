@@ -201,6 +201,9 @@ function makeBundle(local: Record<string, string>): BackupBundle {
       logs: [{ widgetId: 'w-free', entries: [{ level: 'log', message: 'device telemetry' }] }] as never[],
       library: [{ id: 'lib-1', title: 'Saved', versions: [], activeVersionId: null, createdAt: 1, updatedAt: 2 }],
       links: [{ id: 'link-1', sourceWidgetId: 'w-free', targetWidgetId: 'w-chart' }],
+      attachments: [
+        { id: 'att-1', widgetId: 'w-free', kind: 'bot', targetId: 'bot-1', label: 'Price Alert', enabled: true, createdAt: 1, updatedAt: 2 }
+      ],
       state: [{ widgetId: 'w-free', state: { count: 3 } }],
       groups: [{ id: 'glib-1', title: 'Pair', layout: 'mosaic', members: [], createdAt: 3, updatedAt: 4 }],
       usage: [{ id: 'u-1', tokens: 123 }],
@@ -280,6 +283,10 @@ describe('bundleToDocs', () => {
     }
     expect(find('library', 'lib-1')?.data).toEqual(bundle.widgets.library[0])
     expect(find('link', 'link-1')?.data).toEqual(bundle.widgets.links[0])
+    // Attachments are the ONLY record that a widget's rebuilt code listens to a bot or
+    // an agent. Omitting them here made privacy-mode activation — a MOVE that wipes the
+    // cloud afterwards — destroy every one of them.
+    expect(find('attachment', 'att-1')?.data).toEqual(bundle.widgets.attachments![0])
     expect(find('state', 'w-free')?.data).toEqual(bundle.widgets.state[0])
     expect(find('group', 'glib-1')?.data).toEqual(bundle.widgets.groups[0])
     expect(find('usage', 'u-1')?.data).toEqual(bundle.widgets.usage![0])
@@ -305,7 +312,7 @@ describe('bundleToDocs', () => {
     // widget logs are device telemetry: no collection carries them
     expect(new Set(writes.map((w) => w.collection))).toEqual(
       new Set([
-        'widget', 'library', 'link', 'state', 'group', 'usage', 'notice', 'thumbnail',
+        'widget', 'library', 'link', 'attachment', 'state', 'group', 'usage', 'notice', 'thumbnail',
         'screen-lib', 'workspace-lib',
         'workspaces', 'screen', 'settings', 'connection'
       ])
@@ -344,6 +351,7 @@ describe('bundleToDocs', () => {
     )
     expect(out.widgets.library).toEqual(bundle.widgets.library)
     expect(out.widgets.links).toEqual(bundle.widgets.links)
+    expect(out.widgets.attachments).toEqual(bundle.widgets.attachments)
     expect(out.widgets.state).toEqual(bundle.widgets.state)
     expect(out.widgets.groups).toEqual(bundle.widgets.groups)
     expect(out.widgets.usage).toEqual(bundle.widgets.usage)

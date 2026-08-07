@@ -8,7 +8,8 @@ from Blockscout public APIs.
 
 Chains: `all` (aggregate every supported network — same-symbol holdings merge and
 values sum), or one of `ethereum` (default), `base`, `arbitrum`, `optimism`,
-`polygon`, `gnosis`, `zksync`.
+`polygon`, `gnosis`, `zksync`. With `all`, a chain whose Blockscout instance is down
+is skipped **silently** (only a total failure throws), so the aggregate can be partial.
 
 ## Surfaces (always pass `provider: 'trust_wallet'`)
 
@@ -23,9 +24,10 @@ Identical to the other EVM wallet venues; on-chain data has **no cost basis**:
 
 | Field | Meaning here |
 | --- | --- |
-| `account.balance` | USD value of the **native coin only** |
-| `account.nav` | USD value of the **whole portfolio** |
-| `unrealizedPL` / `realizedPL` | **always 0** — omit P/L UI |
+| `account.balance` | USD value of the **single largest native-coin row** — with `chain: 'all'` NOT the sum across chains (ETH merges, POL/xDAI stay separate and only the biggest is reported). Use `nav` for the total |
+| `account.nav` | USD value of the **whole portfolio** (NFT rows contribute 0) |
+| `unrealizedPL` / `realizedPL` / `marginUsed` / `marginAvailable` | **always 0** — omit P/L UI |
+| `openPositionCount` / `openTradeCount` | both the holdings count (identical) |
 | `position.averagePrice` | **current** USD price (NOT entry price) |
 | `position.marginUsed` | USD value of the holding |
 | `position.side` | always `'long'` |

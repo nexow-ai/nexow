@@ -24,6 +24,9 @@ import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
+import * as collab from '~/sync/collabDb'
+import { unregisterCollabWidget, widgetCollabId } from '~/sync/collabRouting'
+import { flushCollabOutbox } from '~/sync/collabOutbox'
 import { MAX_CHAT_MESSAGES as _MAX_CHAT, MAX_DRAFT_CHARS, MAX_LOGS as _MAX_LOGS, newId, pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
 import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from './libraryMerge'
@@ -32,6 +35,7 @@ import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
+import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
 
 export { newId, pruneVersions } from './prune'
 export { mergeChatThreads } from './plainChat'
@@ -116,10 +120,11 @@ export interface WidgetVersionProvenance {
  *  sync, not just the live "what it's doing" feed. */
 export interface WidgetChatAction {
   /** Drives the icon/label. 'connector' = read a venue reference (recognized a
-   *  connector); 'web-search' = an Anthropic web_search; 'writing' = wrote the
-   *  widget module; 'thinking' = a reasoning pass. */
-  kind: 'connector' | 'web-search' | 'writing' | 'thinking'
-  /** Short detail: venue name, search query, etc. */
+   *  connector); 'web-search' = an Anthropic web_search; 'probe' = verified a
+   *  public endpoint with probe_url; 'writing' = wrote the widget module;
+   *  'thinking' = a reasoning pass. */
+  kind: 'connector' | 'web-search' | 'probe' | 'writing' | 'thinking'
+  /** Short detail: venue name, search query, probed host, etc. */
   detail?: string
   /** Web-search results, when kind === 'web-search'. */
   results?: { title: string; url: string }[]
@@ -267,6 +272,12 @@ export interface WidgetChatMessage {
    * they had just read away from them. A stopped turn is kept, marked, and retryable.
    */
   stopped?: boolean
+  /** This user turn was sent BY THE APP, not typed — today that means the runtime
+   *  auto-repair (the widget crashed right after a build and one automatic fix
+   *  turn fired, see app/widgets/autoRepair.ts). The UI renders it as a system
+   *  chip so the transcript stays honest about who said what, and versions built
+   *  by such a turn are not themselves eligible for another auto-repair. */
+  auto?: boolean
   /** Tokens spent on this assistant turn — absent on errors and on turns that
    *  predate usage accounting. Build turns also carry usage on the version. */
   usage?: TokenUsage
@@ -332,6 +343,19 @@ export interface WidgetRecord {
    * for an installed widget whose author had a connection the installer does not.
    */
   venues?: string[]
+  /**
+   * The publishable ctx.data calls this widget's runtime actually made, canonicalized
+   * by app/widgets/dataSignature.ts.
+   *
+   * `venues` answers "which venue" — enough to offer a Connect row, not enough to
+   * publish anything. This answers "which exact read", which is what a profile data
+   * API freezes: the author can only publish calls that genuinely ran, so a
+   * published endpoint is a replay rather than an open proxy onto their broker.
+   *
+   * Recorded on SUCCESS (not at resolve) — an allow-list should contain calls that
+   * worked. Head-only and capped, like `venues`.
+   */
+  dataCalls?: WidgetDataCall[]
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -622,7 +646,35 @@ const db = getDb
 
 const uid = newId
 
+/**
+ * THE COLLAB SEAM.
+ *
+ * Checked before `isCloudMode()` on every widget-id-keyed function: a widget that
+ * lives on a live SHARED screen has its records in that session's projection, not
+ * in this account's store. Everything account-scoped — `getAllWidgetIds`,
+ * `getLibrary`, `exportWidgetDb`, every save-to-library — deliberately does NOT
+ * consult this. That is what makes `recoverOrphanWidgets` structurally safe for a
+ * guest: projection docs never enter the account cache, so the sweep cannot see
+ * them to delete them, and a backup of your account never contains someone else's
+ * screen.
+ */
+const _collab = widgetCollabId
+
+/**
+ * Delete a widget from a shared screen.
+ *
+ * The routing entry must survive until the tombstones have FLUSHED. Unregistering
+ * first would send them to this account's own store, where they would either do
+ * nothing or delete an unrelated record.
+ */
+async function _deleteCollabWidget(sessionId: string, widgetId: string): Promise<void> {
+  await collab.deleteWidgetRecord(sessionId, widgetId)
+  await flushCollabOutbox(sessionId)
+  unregisterCollabWidget(widgetId)
+}
+
 export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | undefined> {
+  if (_collab(widgetId)) return collab.getWidgetRecord(_collab(widgetId)!, widgetId)
   if (isCloudMode()) return cloud.getWidgetRecord(widgetId)
   return (await db()).get(STORE, widgetId)
 }
@@ -645,6 +697,7 @@ export async function getAllWidgetIds(): Promise<string[]> {
 
 /** The currently active version of a widget, or null if none generated yet. */
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
+  if (_collab(widgetId)) return collab.getActiveVersion(_collab(widgetId)!, widgetId)
   if (isCloudMode()) return cloud.getActiveVersion(widgetId)
   const rec = await getWidgetRecord(widgetId)
   if (!rec || !rec.activeVersionId) return null
@@ -660,6 +713,7 @@ export async function addVersion(
   widgetId: string,
   input: { prompt: string; code: string; parentId?: string; usage?: TokenUsage; provenance?: AddVersionProvenance }
 ): Promise<WidgetVersion> {
+  if (_collab(widgetId)) return collab.addVersion(_collab(widgetId)!, widgetId, input)
   if (isCloudMode()) return cloud.addVersion(widgetId, input)
   const database = await db()
   const version: WidgetVersion = {
@@ -721,6 +775,7 @@ export async function updateVersionCode(
   versionId: string,
   code: string
 ): Promise<void> {
+  if (_collab(widgetId)) return collab.updateVersionCode(_collab(widgetId)!, widgetId, versionId, code)
   if (isCloudMode()) return cloud.updateVersionCode(widgetId, versionId, code)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
@@ -735,6 +790,7 @@ export async function updateVersionCode(
 
 /** Restore a previous version (version-control rollback). */
 export async function setActiveVersion(widgetId: string, versionId: string): Promise<void> {
+  if (_collab(widgetId)) return collab.setActiveVersion(_collab(widgetId)!, widgetId, versionId)
   if (isCloudMode()) return cloud.setActiveVersion(widgetId, versionId)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
@@ -753,6 +809,7 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
  *  so it can't clobber a concurrent version write. */
 /** Attach/replace a widget's discovery metadata. */
 export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetMeta(_collab(widgetId)!, widgetId, meta)
   if (isCloudMode()) return cloud.setWidgetMeta(widgetId, meta)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
@@ -766,6 +823,7 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
 
 /** Replace the venue ids this widget's runtime has requested (see WidgetRecord.venues). */
 export async function setWidgetVenues(widgetId: string, venues: string[]): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetVenues(_collab(widgetId)!, widgetId, venues)
   if (isCloudMode()) return cloud.setWidgetVenues(widgetId, venues)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
@@ -778,8 +836,24 @@ export async function setWidgetVenues(widgetId: string, venues: string[]): Promi
   await tx.done
 }
 
+/** Replace the recorded ctx.data calls (see WidgetRecord.dataCalls). */
+export async function setWidgetDataCalls(widgetId: string, calls: WidgetDataCall[]): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetDataCalls(_collab(widgetId)!, widgetId, calls)
+  if (isCloudMode()) return cloud.setWidgetDataCalls(widgetId, calls)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const list = calls.slice(0, MAX_WIDGET_DATA_CALLS)
+  const record: WidgetRecord = existing
+    ? { ...existing, dataCalls: list.length ? list : undefined }
+    : { widgetId, versions: [], activeVersionId: null, ...(list.length ? { dataCalls: list } : {}) }
+  await tx.store.put(record)
+  await tx.done
+}
+
 /** Store (or clear) the unsent composer text. Debounced by the caller — see useWidgetDraft. */
 export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetDraft(_collab(widgetId)!, widgetId, draft)
   if (isCloudMode()) return cloud.setWidgetDraft(widgetId, draft)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
@@ -801,6 +875,7 @@ export async function setWidgetDraft(widgetId: string, draft: string): Promise<v
  * record either way: it has real transactions and no concurrent writers.
  */
 export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[], opts?: { replace?: boolean }): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetChat(_collab(widgetId)!, widgetId, chat, opts)
   if (isCloudMode()) return cloud.setWidgetChat(widgetId, chat, opts)
   const database = await db()
   const tx = database.transaction(STORE, 'readwrite')
@@ -820,6 +895,7 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[],
 }
 
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {
+  if (_collab(widgetId)) return _deleteCollabWidget(_collab(widgetId)!, widgetId)
   if (isCloudMode()) return cloud.deleteWidgetRecord(widgetId)
   const database = await db()
   // One transaction across every store the widget touches, so a removal either
@@ -957,6 +1033,7 @@ export interface WidgetStateRecord {
 
 /** The widget's persisted runtime state, or `{}` if none. */
 export async function getWidgetState(widgetId: string): Promise<Record<string, unknown>> {
+  if (_collab(widgetId)) return collab.getWidgetState(_collab(widgetId)!, widgetId)
   if (isCloudMode()) return cloud.getWidgetState(widgetId)
   const rec: WidgetStateRecord | undefined = await (await db()).get(STATE_STORE, widgetId)
   return rec?.state ?? {}
@@ -966,12 +1043,14 @@ export async function getWidgetState(widgetId: string): Promise<Record<string, u
  *  failed write is surfaced (toast + console) rather than left as an unhandled
  *  promise rejection. */
 export async function setWidgetState(widgetId: string, state: Record<string, unknown>): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetState(_collab(widgetId)!, widgetId, state)
   if (isCloudMode()) return cloud.setWidgetState(widgetId, state)
   await safeIdbWrite((await db()).put(STATE_STORE, { widgetId, state }), 'widget state')
 }
 
 /** Forget a widget's persisted runtime state. */
 export async function deleteWidgetState(widgetId: string): Promise<void> {
+  if (_collab(widgetId)) return collab.deleteWidgetState(_collab(widgetId)!, widgetId)
   if (isCloudMode()) return cloud.deleteWidgetState(widgetId)
   await (await db()).delete(STATE_STORE, widgetId)
 }
@@ -1002,24 +1081,28 @@ function rowToItem(row: WidgetDataRow): WidgetDataItem {
 }
 
 export async function listWidgetData(widgetId: string): Promise<WidgetDataItem[]> {
+  if (_collab(widgetId)) return collab.listWidgetData(_collab(widgetId)!, widgetId)
   if (isCloudMode()) return cloud.listWidgetData(widgetId)
   const rows = (await (await db()).getAllFromIndex(WIDGET_DATA_STORE, 'widgetId', widgetId)) as WidgetDataRow[]
   return rows.map(rowToItem).sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0))
 }
 
 export async function getWidgetDataItem(widgetId: string, key: string): Promise<WidgetDataItem | null> {
+  if (_collab(widgetId)) return collab.getWidgetDataItem(_collab(widgetId)!, widgetId, key)
   if (isCloudMode()) return cloud.getWidgetDataItem(widgetId, key)
   const row = (await (await db()).get(WIDGET_DATA_STORE, widgetDataRowId(widgetId, key))) as WidgetDataRow | undefined
   return row ? rowToItem(row) : null
 }
 
 export async function putWidgetDataItem(item: WidgetDataItem): Promise<void> {
+  if (_collab(item.widgetId)) return collab.putWidgetDataItem(_collab(item.widgetId)!, item)
   if (isCloudMode()) return cloud.putWidgetDataItem(item)
   const row: WidgetDataRow = { ...item, id: widgetDataRowId(item.widgetId, item.key) }
   await safeIdbWrite((await db()).put(WIDGET_DATA_STORE, row), 'widget data')
 }
 
 export async function deleteWidgetDataItem(widgetId: string, key: string): Promise<void> {
+  if (_collab(widgetId)) return collab.deleteWidgetDataItem(_collab(widgetId)!, widgetId, key)
   if (isCloudMode()) return cloud.deleteWidgetDataItem(widgetId, key)
   await (await db()).delete(WIDGET_DATA_STORE, widgetDataRowId(widgetId, key))
 }
@@ -1146,6 +1229,7 @@ export async function deleteLibraryEntry(id: string): Promise<void> {
 
 /** The rendered preview for an id, or undefined if none captured yet. */
 export async function getThumbnail(id: string): Promise<WidgetThumbnail | undefined> {
+  if (_collab(id)) return collab.getThumbnail(_collab(id)!, id)
   if (isCloudMode()) return cloud.getThumbnail(id)
   return (await db()).get(THUMBNAIL_STORE, id)
 }
@@ -1158,6 +1242,7 @@ export async function getAllThumbnails(): Promise<WidgetThumbnail[]> {
 
 /** Store (or replace) an id's rendered preview. */
 export async function saveThumbnail(id: string, dataUrl: string): Promise<void> {
+  if (_collab(id)) return collab.saveThumbnail(_collab(id)!, id, dataUrl)
   if (isCloudMode()) return cloud.saveThumbnail(id, dataUrl)
   await safeIdbWrite(
     (await db()).put(THUMBNAIL_STORE, { id, dataUrl, updatedAt: Date.now() } satisfies WidgetThumbnail),
@@ -1167,12 +1252,14 @@ export async function saveThumbnail(id: string, dataUrl: string): Promise<void> 
 
 /** Copy one id's preview onto another (deploy / archive), if the source exists. */
 export async function copyThumbnail(fromId: string, toId: string): Promise<void> {
+  if (_collab(toId)) return collab.copyThumbnail(_collab(toId)!, fromId, toId)
   if (isCloudMode()) return cloud.copyThumbnail(fromId, toId)
   const src = await getThumbnail(fromId)
   if (src) await saveThumbnail(toId, src.dataUrl)
 }
 
 export async function deleteThumbnail(id: string): Promise<void> {
+  if (_collab(id)) return collab.deleteThumbnail(_collab(id)!, id)
   if (isCloudMode()) return cloud.deleteThumbnail(id)
   await (await db()).delete(THUMBNAIL_STORE, id)
 }
@@ -1385,6 +1472,7 @@ export async function createWidgetRecord(
    *  deploy of a stamped entry) — see WidgetRecord.origin. */
   origin?: AssetOrigin
 ): Promise<void> {
+  if (_collab(newWidgetId)) return collab.createWidgetRecord(_collab(newWidgetId)!, newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin)
   if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin)
   // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain — the
   // versions that fall out are demoted to ancestry rather than dropped, so a copy
@@ -1427,7 +1515,7 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
-const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, WIDGET_DATA_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE, NOTICE_STORE] as const
+const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, WIDGET_DATA_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE, NOTICE_STORE, ATTACHMENT_STORE] as const
 
 export interface WidgetDbDump {
   widgets: WidgetRecord[]
@@ -1451,12 +1539,17 @@ export interface WidgetDbDump {
   /** Platform notices (typed in app/account/noticeDb.ts; opaque here like links).
    *  Optional so bundles exported before v11 import cleanly. */
   notices?: unknown[]
+  /** Widget attachments — declared Connection/Bot/Agent wiring (typed in
+   *  ./attachmentDb; opaque here like links). Optional so bundles exported before
+   *  v12 import cleanly. Without these a restore silently drops every "this widget
+   *  listens to bot X" row while keeping the rebuilt code that depends on it. */
+  attachments?: unknown[]
 }
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
   if (isCloudMode()) return cloud.exportWidgetDb()
   const database = await db()
-  const [widgets, logs, library, links, state, dataRows, groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices] = await Promise.all([
+  const [widgets, logs, library, links, state, dataRows, groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices, attachments] = await Promise.all([
     database.getAll(STORE),
     database.getAll(LOG_STORE),
     database.getAll(LIBRARY_STORE),
@@ -1468,9 +1561,10 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     database.getAll(THUMBNAIL_STORE),
     database.getAll(SCREEN_LIBRARY_STORE),
     database.getAll(WORKSPACE_LIBRARY_STORE),
-    database.getAll(NOTICE_STORE)
+    database.getAll(NOTICE_STORE),
+    database.getAll(ATTACHMENT_STORE)
   ])
-  return { widgets, logs, library, links, state, data: (dataRows as WidgetDataRow[]).map(rowToItem), groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices }
+  return { widgets, logs, library, links, state, data: (dataRows as WidgetDataRow[]).map(rowToItem), groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices, attachments }
 }
 
 /** Replace every store with the dump's records, in one transaction. */
@@ -1496,7 +1590,8 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     ...put(THUMBNAIL_STORE, dump.thumbnails),
     ...put(SCREEN_LIBRARY_STORE, dump.screenLibrary),
     ...put(WORKSPACE_LIBRARY_STORE, dump.workspaceLibrary),
-    ...put(NOTICE_STORE, dump.notices)
+    ...put(NOTICE_STORE, dump.notices),
+    ...put(ATTACHMENT_STORE, dump.attachments)
   ])
   await tx.done
 }

@@ -9,6 +9,7 @@
 // left/right) and which way tooltips/popovers open (toward the canvas interior).
 import type { ToolbarEdge } from '~/composables/ui-chrome/useToolbarPosition'
 import { LAYOUT_STYLES, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import { formatElapsed } from '~/capture/recorderLimits'
 
 const props = withDefaults(defineProps<{ edge?: ToolbarEdge }>(), { edge: 'top' })
 
@@ -31,6 +32,7 @@ const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 const toast = useToast()
 const screenCapture = useScreenCapture()
+const recorder = useScreenRecorder()
 const communityCompose = useCommunityCompose()
 
 const colorMode = useColorMode()
@@ -47,12 +49,12 @@ interface ToolbarButton {
   icon: string
   tooltip: string
   kbds: string[]
-  color: 'primary' | 'neutral'
+  color: 'primary' | 'neutral' | 'error'
   variant: 'solid' | 'ghost'
   disabled?: boolean
   active?: boolean
   /** The button opens this popover instead of firing onClick. */
-  popover?: 'layout'
+  popover?: 'layout' | 'capture'
   onClick: () => unknown
 }
 
@@ -75,6 +77,28 @@ const arrangeableCount = computed(() => {
 function runLayout(style: LayoutStyle) {
   layoutOpen.value = false
   applyAutoLayout(style)
+}
+
+// ---- Capture tool ----------------------------------------------------------
+// One camera button covering a still and a recording. The popover exists because
+// recording has pre-flight choices a bare click can't express.
+const captureOpen = ref(false)
+
+/** Options whose device this browser doesn't have are shown, disabled, with the
+ *  reason — a missing switch reads as a bug, a disabled one reads as the truth. */
+const { isSupported } = useNativeCapabilities()
+const canRecord = computed(() => recorder.supported.value)
+const canUseCamera = computed(() => isSupported('camera'))
+const canUseMic = computed(() => isSupported('microphone'))
+
+function startRecording() {
+  captureOpen.value = false
+  void recorder.start()
+}
+
+function shootFromPopover() {
+  captureOpen.value = false
+  void takeScreenshot()
 }
 
 function screenshotErrorKey(error: unknown): 'unsupported' | 'failed' | 'cancelled' {
@@ -103,7 +127,9 @@ async function takeScreenshot() {
           icon: 'i-lucide-download',
           color: 'primary',
           onClick: () => {
-            screenCapture.download(file)
+            // Fire-and-forget: the picker (where it exists) is its own UI, and a
+            // cancelled dialog is an outcome, not a failure worth a second toast.
+            void screenCapture.download(file)
             if (screenshotToastId.value !== null) toast.remove(screenshotToastId.value)
             screenshotToastId.value = null
           }
@@ -176,14 +202,32 @@ function toolbarButton(id: string): ToolbarButton | null {
         onClick: () => applyAutoLayout('auto')
       }
     case 'screenshot':
+      // One button, two jobs. While a recording runs it turns into the stop
+      // control (red square + elapsed time) so the most urgent action is also the
+      // one already under the pointer.
+      if (recorder.recording.value) {
+        return {
+          id,
+          icon: 'i-lucide-square',
+          tooltip: t('capture.toolbar.stop', { time: formatElapsed(recorder.elapsedMs.value) }),
+          kbds: [],
+          color: 'error',
+          variant: 'solid',
+          disabled: recorder.busy.value,
+          onClick: () => recorder.stop()
+        }
+      }
       return {
         id,
         icon: 'i-lucide-camera',
-        tooltip: t('header.toolbar.screenshot'),
+        tooltip: t('capture.toolbar.tooltip'),
         kbds: kbdsFor('screenshot'),
         color: 'neutral',
         variant: 'ghost',
-        disabled: capturingScreenshot.value,
+        disabled: capturingScreenshot.value || recorder.busy.value,
+        // Recording needs pre-flight choices (camera, mic, tab audio) that a bare
+        // click can't express, so the button opens the picker rather than firing.
+        popover: 'capture',
         onClick: () => takeScreenshot()
       }
     case 'undo':
@@ -256,6 +300,7 @@ const toolbarEmpty = computed(() => toolbarButtons.value.length === 0)
 const popoverOpen = ref(false)
 watch(popoverOpen, (open) => { open ? lock() : unlock() })
 watch(layoutOpen, (open) => { open ? lock() : unlock() })
+watch(captureOpen, (open) => { open ? lock() : unlock() })
 
 function runAction(btn: ToolbarButton) {
   if (btn.disabled) return
@@ -266,6 +311,7 @@ function runAction(btn: ToolbarButton) {
 onBeforeUnmount(() => {
   if (popoverOpen.value) unlock()
   if (layoutOpen.value) unlock()
+  if (captureOpen.value) unlock()
 })
 </script>
 
@@ -320,6 +366,86 @@ onBeforeUnmount(() => {
                   </span>
                 </span>
               </button>
+            </div>
+          </template>
+        </UPopover>
+
+        <!-- Capture tool: a still is one click away, a recording needs its
+             pre-flight choices (camera bubble, mic, tab audio) first. -->
+        <UPopover
+          v-else-if="btn.popover === 'capture'"
+          v-model:open="captureOpen"
+          :content="{ side: menuSide, align: 'center' }"
+        >
+          <UTooltip :text="btn.tooltip" :kbds="btn.kbds" :content="{ side: menuSide }">
+            <UButton
+              :icon="btn.icon"
+              :color="btn.color"
+              :variant="btn.variant"
+              size="xs"
+              square
+              :disabled="btn.disabled"
+              :aria-label="btn.tooltip"
+              :class="captureOpen ? 'bg-elevated' : ''"
+            />
+          </UTooltip>
+
+          <template #content>
+            <div class="flex w-64 flex-col p-1">
+              <button
+                type="button"
+                class="flex items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated"
+                @click="shootFromPopover"
+              >
+                <UIcon name="i-lucide-camera" class="mt-0.5 size-4 shrink-0" />
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="truncate">{{ t('capture.options.screenshot') }}</span>
+                  <span class="truncate text-xs text-dimmed">{{ t('capture.options.screenshotHint') }}</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="flex items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated disabled:opacity-40 disabled:hover:bg-transparent"
+                :disabled="!canRecord"
+                @click="startRecording"
+              >
+                <UIcon name="i-lucide-circle-dot" class="mt-0.5 size-4 shrink-0" />
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="truncate">{{ t('capture.options.record') }}</span>
+                  <span class="truncate text-xs text-dimmed">
+                    {{ canRecord ? t('capture.options.recordHint') : t('capture.options.recordUnsupported') }}
+                  </span>
+                </span>
+              </button>
+
+              <template v-if="canRecord">
+                <div class="my-1 h-px bg-default" />
+                <p class="px-2 pb-1 text-xs text-muted">{{ t('capture.options.includeLabel') }}</p>
+
+                <USwitch
+                  v-model="recorder.cameraRequested.value"
+                  :disabled="!canUseCamera"
+                  :label="t('capture.options.camera')"
+                  :description="canUseCamera ? undefined : t('capture.options.noCamera')"
+                  size="sm"
+                  class="px-2 py-1.5"
+                />
+                <USwitch
+                  v-model="recorder.micRequested.value"
+                  :disabled="!canUseMic"
+                  :label="t('capture.options.mic')"
+                  :description="canUseMic ? undefined : t('capture.options.noMic')"
+                  size="sm"
+                  class="px-2 py-1.5"
+                />
+                <USwitch
+                  v-model="recorder.tabAudioRequested.value"
+                  :label="t('capture.options.tabAudio')"
+                  size="sm"
+                  class="px-2 py-1.5"
+                />
+              </template>
             </div>
           </template>
         </UPopover>

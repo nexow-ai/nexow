@@ -48,6 +48,9 @@
         "open_data": "Public open-data catalogs and free statistical / reference APIs (government, research, FX, holidays).",
         "knowledge_service": "Encyclopedic or knowledge-base APIs for articles, summaries, and reference lookups.",
         "news_service": "Public news and journalism APIs for headlines and article search.",
+        "observability": "Monitoring, metrics, error-tracking, and incident platforms read through their APIs.",
+        "analytics": "Business-intelligence and product-analytics platforms queried for saved reports and metrics.",
+        "payments": "Payments, banking, and money-movement platforms read for balances, transfers, and settlement.",
         "wallet": "Crypto wallet tracked watch-only through its public address."
       },
       "capability": {
@@ -64,6 +67,8 @@
         "web_scraping": "Crawl and extract structured content from websites for agents and pipelines.",
         "web_search": "Query the open web and return ranked results or research snippets for agents.",
         "open_data": "Free read-only public data — weather, FX, indicators, catalogs, and other open APIs.",
+        "observability": "Infrastructure metrics, error rates, alerts, and incidents from a monitoring platform.",
+        "payments": "Balances, payouts, transactions, and settlement from a payments or banking platform.",
         "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
       },
       "connectivity": {
@@ -81,6 +86,7 @@
         "on_chain": "Reads blockchain state through an RPC or indexer rather than a venue API."
       },
       "chain": {
+        "bitcoin": "Bitcoin mainnet.",
         "ethereum": "Ethereum mainnet.",
         "base": "Base — Coinbase's Ethereum L2.",
         "arbitrum": "Arbitrum One — Ethereum L2 rollup.",
@@ -88,7 +94,10 @@
         "polygon": "Polygon PoS.",
         "gnosis": "Gnosis Chain.",
         "zksync": "zkSync Era — zero-knowledge L2 rollup.",
-        "solana": "Solana mainnet."
+        "starknet": "Starknet — zero-knowledge L2 rollup with its own account model.",
+        "bnb": "BNB Smart Chain.",
+        "solana": "Solana mainnet.",
+        "cosmos": "Cosmos Hub and the IBC-connected app-chains."
       },
       "wallet_type": {
         "extension": "Browser extension that injects a provider the page can ask for its public address.",

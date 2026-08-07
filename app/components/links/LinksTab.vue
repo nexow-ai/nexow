@@ -15,9 +15,8 @@ const props = defineProps<{
 }>()
 
 // `consumed` — the prefilled target has been handled, so the host can clear it
-// (one-shot). `generated` — a link's code finished generating; the host returns to
-// the widget view so the wiring is live immediately.
-const emit = defineEmits<{ consumed: [], generated: [] }>()
+// (one-shot).
+const emit = defineEmits<{ consumed: [] }>()
 
 const links = useLinks()
 onMounted(links.load)
@@ -29,34 +28,33 @@ const editingId = ref<string | null>(null)
 // A prompt the list already resolved from a sentence (LinksNlComposer): the editor
 // runs it on open, so "describe it → wired" is one step rather than two.
 const autoPrompt = ref('')
+// The link a generation just produced, marked in the list on the way back (see
+// onGenerated). It belongs to that one return trip, so opening any editor clears it —
+// a later visit shouldn't find a row still tinted from something made minutes ago.
+const justWiredId = ref<string | null>(null)
 
 function openEdit(id: string) {
   editingId.value = id
   autoPrompt.value = ''
   view.value = 'edit'
+  justWiredId.value = null
 }
 
 function openGenerated(id: string, prompt: string) {
   editingId.value = id
   autoPrompt.value = prompt
   view.value = 'edit'
+  justWiredId.value = null
 }
 
-// Completing a canvas link gesture lands straight on the edit screen: open the
-// existing link if these two are already connected (either direction), otherwise
-// create one and open it.
+// Completing a canvas link gesture lands straight on the edit screen. create() is an
+// upsert on the pair, so this opens the link these two already have rather than
+// stacking a second one on top of it — the load() first is what makes that lookup see
+// links this tab has not read yet.
 async function openForTarget(targetId: string) {
   await links.load()
-  const existing = links.links.value.find(
-    (l) =>
-      (l.sourceWidgetId === props.widgetId && l.targetWidgetId === targetId) ||
-      (l.sourceWidgetId === targetId && l.targetWidgetId === props.widgetId)
-  )
-  if (existing) openEdit(existing.id)
-  else {
-    const link = await links.create({ sourceWidgetId: props.widgetId, targetWidgetId: targetId })
-    openEdit(link.id)
-  }
+  const link = await links.create({ sourceWidgetId: props.widgetId, targetWidgetId: targetId })
+  openEdit(link.id)
 }
 
 watch(
@@ -87,6 +85,18 @@ async function backToList() {
   await discardEmpty(id)
 }
 
+// Generation used to hand control to the host, which switched the widget back to its
+// running view — so the moment the wiring existed you were thrown out of the tab that
+// manages it, without ever seeing it join "My wiring", and tweaking it meant navigating
+// back in. The link is live either way (LinksHost runs it off the canvas, not off this
+// panel), so landing on the list is strictly more use: the new row is there, marked, and
+// one click from being tested or adjusted. The tab strip's "Widget" tab is the way back
+// to the running widget, and it is always visible.
+async function onGenerated() {
+  justWiredId.value = editingId.value
+  await backToList()
+}
+
 onBeforeUnmount(() => {
   // Leaving the editor (tab switch / closing the widget editor) without ever
   // generating drops the empty placeholder link.
@@ -99,6 +109,7 @@ onBeforeUnmount(() => {
     v-if="view === 'list'"
     :widget-id="widgetId"
     :widget-title="widgetTitle"
+    :highlight-id="justWiredId"
     @edit="openEdit"
     @auto-generate="openGenerated"
   />
@@ -108,6 +119,6 @@ onBeforeUnmount(() => {
     :widget-id="widgetId"
     :auto-prompt="autoPrompt"
     @back="backToList"
-    @generated="emit('generated')"
+    @generated="onGenerated"
   />
 </template>

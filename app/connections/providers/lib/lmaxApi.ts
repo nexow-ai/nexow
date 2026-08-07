@@ -10,11 +10,12 @@
 //     synthesizes candles from the TICKER trade stream and `fetchHistory` returns a
 //     single seed bar — the chart builds forward from connect time.
 //   - ACCOUNT API (keyed: client_key_id + secret): trading + account/positions.
-//     By DEFAULT these route through the Nitro proxy (/api/connections/lmax), which
-//     HMAC-signs the auth challenge server-side (secret off the wire). With the
-//     per-venue browser-direct flag on (nexow:lmax-direct / nexow:lmax-digital-direct)
-//     the browser signs with Web Crypto and calls LMAX directly — both hosts are
-//     CORS `*`. Auth mints a short-lived bearer token (cached, refreshed on 401).
+//     ALWAYS routed through the Nitro proxy (/api/connections/lmax), which HMAC-signs
+//     the auth challenge server-side so the secret stays off the wire. There is no
+//     browser-direct path for keyed LMAX calls and no `DIRECT_FLAG_KEYS` entry for
+//     either LMAX venue — signing in the browser would expose the raw secret to
+//     browser-reachable JS, the same reason Binance/Coinbase are proxy-only.
+//     Auth mints a short-lived bearer token (cached, refreshed on 401).
 //
 // instrument_id is a lowercase, hyphenated slug ('eur-usd', 'btc-usd'); the human
 // `symbol` field is the slash form ('EUR/USD', 'BTC/USD'). All numbers are strings.

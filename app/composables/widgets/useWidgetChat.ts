@@ -34,8 +34,11 @@ import {
   type PublicApi
 } from '~/connections/publicApiDirectory'
 import { getVersionLogs, setWidgetChat, type WidgetChatAuthor } from '~/widgets/db'
+import { autoRepairPrompt } from '~/widgets/autoRepair'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
+import { widgetCollabId } from '~/sync/collabRouting'
+import { claimCollabBuild, releaseCollabBuild } from '~/sync/collabClaim'
 
 let _uidCounter = 0
 function uid(): string {
@@ -324,7 +327,7 @@ export function useWidgetChat(widgetId: () => string) {
   /** Send one user message: append the turn, stream the assistant reply, and — if the
    *  model built the widget — persist it as a new version. Resolves to whether a new
    *  version was written (so the host can react, e.g. auto-title on the first build). */
-  async function send(text: string): Promise<{ builtVersion: boolean } | null> {
+  async function send(text: string, opts?: { auto?: boolean }): Promise<{ builtVersion: boolean } | null> {
     const t = text.trim()
     // One turn at a time — including a detached background build for this widget.
     if (!t || generating.value || builds.value[widgetId()]) return null
@@ -359,6 +362,28 @@ export function useWidgetChat(widgetId: () => string) {
       return null
     }
 
+    // ONE BUILD AT A TIME PER WIDGET, ACROSS COLLABORATORS.
+    //
+    // Two concurrent builds both append a version (harmless — versions are
+    // append-only) but both then set `activeVersionId` on the widget head, which
+    // is last-writer-wins on a single field. One person's build silently loses
+    // its active pointer AFTER both of them spent credits. So a shared screen
+    // takes a short, expiring claim first; the loser's message still lands as a
+    // chat turn (it is part of the conversation either way) but launches no
+    // build, and is told who is working.
+    const collabSession = widgetCollabId(widgetId())
+    if (collabSession) {
+      const claim = await claimCollabBuild(collabSession, widgetId())
+      if (!claim.won) {
+        notify({
+          level: 'info',
+          source: 'widgets',
+          title: translate('collab.canvas.turnBusy', 'Someone else is building this widget.')
+        })
+        return null
+      }
+    }
+
     // The files staged on the composer ride THIS turn. They stay staged until the
     // turn settles cleanly, so a failed/interrupted build can be retried with the
     // same screenshot instead of silently losing it (the bytes only live here).
@@ -383,6 +408,9 @@ export function useWidgetChat(widgetId: () => string) {
       at: sentAt,
       ...(author ? { author } : {}),
       turnId,
+      // An app-sent turn (runtime auto-repair) is flagged so the transcript renders
+      // it as a system chip, never as something the user typed.
+      ...(opts?.auto ? { auto: true } : {}),
       ...(staged.length ? { attachments: staged.map(toChatAttachment) } : {})
     }
     // If this reply matches a quick-reply on the last unanswered ask, stamp the
@@ -527,6 +555,9 @@ export function useWidgetChat(widgetId: () => string) {
       const { text: reply, code, usage, thinking, actions } = await ai.chat({
         apiMessages,
         docIndex,
+        // The BYOK verifier lints against the same capability cards this turn's
+        // context was built from (platform mode lints server-side, provider-less).
+        providers: providersWithBriefs,
         // Platform mode records a durable build job under this widget: a disconnect
         // mid-build requeues the turn server-side instead of losing it.
         userText: t,
@@ -574,7 +605,9 @@ export function useWidgetChat(widgetId: () => string) {
         // parse; the version is still saved (the user can ask for a fix in the next
         // turn) — chat doesn't run the one-shot repair pass.
         const issues = lintWidgetCode(clean, providersWithBriefs)
-        await versions.commitGeneratedCode({ prompt: t, code: clean, usage })
+        // `auto` rides into the version mark so a version built by an auto-repair
+        // turn can never trigger another one (autoRepair.ts refuses the chain).
+        await versions.commitGeneratedCode({ prompt: t, code: clean, usage, auto: opts?.auto })
         // The just-committed version is now active — link the message to it (short id
         // + timestamp + click-to-render) and stamp the build time onto the message so
         // it survives even if that version is later pruned from history.
@@ -685,6 +718,10 @@ export function useWidgetChat(widgetId: () => string) {
       // This turn is no longer in flight, whatever happened to it. Cleared here (not just
       // in ackTurn) so a Stop pressed AFTER a failed turn can't cancel an unrelated job.
       if (activeTurnId.value === turnId) activeTurnId.value = null
+      // Hand the build claim back on EVERY terminal path, including a throw. The
+      // lease expires on its own, but two minutes of a widget nobody can prompt
+      // because someone's turn errored is two minutes of it looking broken.
+      if (collabSession) void releaseCollabBuild(collabSession, widgetId())
       if (chatMessages.value.some((m) => m.id === asstId && m.pending)) {
         patch(asstId, { content: '', pending: false, error: true, retryable: true })
         persist()
@@ -769,9 +806,21 @@ export function useWidgetChat(widgetId: () => string) {
     return text
   }
 
+  /**
+   * One automatic repair turn for a runtime crash in a just-built version. The
+   * caller (the runtime host, via claimAutoRepair) has already established the
+   * entitlement; this just phrases the turn and sends it flagged `auto`, and
+   * send()'s own guards (busy composer, background build, compiled copy) make an
+   * ambiguous moment a silent no-op — the claim is forfeited, never retried.
+   */
+  async function autoRepair(errorMessage: string): Promise<void> {
+    await send(autoRepairPrompt(errorMessage), { auto: true })
+  }
+
   return {
     messages,
     send,
+    autoRepair,
     retry,
     editLastPrompt,
     hydrate,

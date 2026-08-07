@@ -9,6 +9,13 @@ The community [public-apis](https://github.com/nexow-ai/public-apis) list filter
 - Ignore the CORS column for fetching — requests go through the server proxy, so CORS never blocks a widget. It only matters for future browser-direct modes.
 - This is a community-curated list: an entry can be stale, moved, or rate-limited. Handle failures gracefully and prefer a connected venue when one covers the same data.
 
+## Start with the verified shortlist
+
+`public_apis/POPULAR_ENDPOINTS.md` (in the doc index) carries the most-requested keyless APIs
+with their REAL endpoints and response shapes — crypto prices, countries, ISS position, TV/books/art,
+GitHub repos, test data — plus the dedicated-venue topics to prefer. Check it before deriving an
+endpoint from a docs link, and verify anything else with probe_url.
+
 ## Categories
 
 Each category has a reference doc at `public_apis/categories/<slug>.md` (all listed in the doc index) with the per-API table: name, description, docs link, CORS.

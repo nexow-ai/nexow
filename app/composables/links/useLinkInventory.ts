@@ -73,10 +73,17 @@ export function useLinkInventory(widgetId: () => string) {
   const botsStore = useBots()
   const agentsStore = useAgents()
 
-  /** Populate the three stores this reads. Safe to call on every mount — each one
-   *  is idempotent (connections single-flight, bots/agents overwrite in place). */
+  /** Populate the three stores this reads. Safe to call from every consumer — the
+   *  Links tab opens this composable more than once (hub + composer) and neither
+   *  should cost a second Supabase listing. Connections are single-flight already;
+   *  bots and agents keep their own `loaded` flag and refresh themselves after that
+   *  (realtime channel / replicator applier), so a first-load check is enough. */
   async function load(): Promise<void> {
-    await Promise.all([ensureConnections(), botsStore.load(), agentsStore.load()])
+    await Promise.all([
+      ensureConnections(),
+      botsStore.loaded.value ? Promise.resolve() : botsStore.load(),
+      agentsStore.loaded.value ? Promise.resolve() : agentsStore.load()
+    ])
   }
 
   const connections = computed<LinkSourceCard[]>(() =>

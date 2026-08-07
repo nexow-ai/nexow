@@ -55,7 +55,7 @@ watch(open, (isOpen) => {
 </script>
 
 <template>
-  <div class="auth-wall fixed inset-0 flex items-center justify-center overflow-y-auto">
+  <div class="auth-wall fixed inset-0 flex items-center justify-center overflow-hidden">
     <div class="pointer-events-none absolute inset-0 opacity-60">
       <span class="wall-glow wall-glow--a" />
       <span class="wall-glow wall-glow--b" />

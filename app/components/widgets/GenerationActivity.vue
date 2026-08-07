@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
-import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useWidgetGeneration, type WidgetAgentLane } from '~/composables/codegen/useWidgetGeneration'
 import { useGenerationStatus } from '~/composables/codegen/useGenerationStatus'
 import { venueFromDocPath } from '~/codegen/activity'
 
@@ -24,12 +24,30 @@ const props = withDefaults(
   }>(),
   { hideCode: false, compact: false }
 )
-const { thinking, docReads, searches, streamedCode } = useWidgetGeneration(props.widgetId)
+const { t } = useI18n()
+const { thinking, docReads, searches, probes, agents, streamedCode } = useWidgetGeneration(props.widgetId)
 // `phase` comes from useGenerationStatus, not directly off useWidgetGeneration: it
 // falls back to the mirrored REMOTE phase (a background/cross-device build) whenever
 // nothing is streaming in this tab, so the icon here agrees with the label instead of
 // freezing on the local default.
 const { statusLabel, busy, phase } = useGenerationStatus(props.widgetId)
+
+// Concurrent agent lanes (today: the verifier that lints + probes the written module
+// while the model finishes its prose). One chip per agent so every worker of the
+// build is visible, not just the main builder the status line narrates.
+function agentLabel(a: WidgetAgentLane): string {
+  if (a.state === 'working') {
+    return a.count ? t('widget.activity.verifierChecking', { count: a.count }) : t('widget.activity.verifierWorking')
+  }
+  return a.issues ? t('widget.activity.verifierIssues', { count: a.issues }) : t('widget.activity.verifierClean')
+}
+const agentLanes = computed(() =>
+  agents.value.map((a) => ({
+    ...a,
+    label: agentLabel(a),
+    icon: a.state === 'working' ? 'i-lucide-loader-circle' : a.issues ? 'i-lucide-wrench' : 'i-lucide-shield-check'
+  }))
+)
 
 // Auto-scroll the reasoning panel as summarized thinking streams in.
 const thinkEl = ref<HTMLElement | null>(null)
@@ -56,6 +74,20 @@ watch(thinking, async () => {
         :class="['size-3.5 shrink-0', phase === 'error' ? 'text-error' : 'text-primary']"
       />
       <span class="sr-only">{{ statusLabel }}</span>
+      <!-- The one chip the compact form does print: a concurrent agent (the verifier)
+           working ALONGSIDE the model. The stage below narrates the builder; this is
+           the only place the second worker of the turn is visible from the thread. -->
+      <span
+        v-for="a in agentLanes"
+        :key="`agent-${a.id}`"
+        class="inline-flex min-w-0 items-center gap-1 rounded-md border border-default bg-default/40 px-1.5 py-0.5 text-[10px] text-muted"
+      >
+        <UIcon
+          :name="a.icon"
+          :class="['size-2.5 shrink-0', a.state === 'working' ? 'animate-spin text-primary' : a.issues ? 'text-warning' : 'text-success']"
+        />
+        <span class="truncate">{{ a.label }}</span>
+      </span>
     </div>
 
     <!-- Status line -->
@@ -82,8 +114,23 @@ watch(thinking, async () => {
       <p class="whitespace-pre-wrap">{{ thinking }}</p>
     </div>
 
-    <!-- Venue reference reads + web searches -->
-    <div v-if="(docReads.length || searches.length) && !compact" class="flex shrink-0 flex-wrap gap-1">
+    <!-- Concurrent agent lanes (the verifier), full form -->
+    <div v-if="agentLanes.length && !compact" class="flex shrink-0 flex-wrap gap-1">
+      <span
+        v-for="a in agentLanes"
+        :key="`agent-${a.id}`"
+        class="inline-flex items-center gap-1 rounded-md border border-default bg-default/40 px-1.5 py-0.5 text-[10px] text-muted"
+      >
+        <UIcon
+          :name="a.icon"
+          :class="['size-2.5', a.state === 'working' ? 'animate-spin text-primary' : a.issues ? 'text-warning' : 'text-success']"
+        />
+        {{ a.label }}
+      </span>
+    </div>
+
+    <!-- Venue reference reads + web searches + endpoint probes -->
+    <div v-if="(docReads.length || searches.length || probes.length) && !compact" class="flex shrink-0 flex-wrap gap-1">
       <span
         v-for="(d, i) in docReads"
         :key="`doc-${d.path}-${i}`"
@@ -106,6 +153,18 @@ watch(thinking, async () => {
         />
         <UIcon name="i-lucide-globe" class="size-2.5" />
         <span class="max-w-[10rem] truncate">{{ s.query || $t('widget.activity.searching') }}</span>
+      </span>
+      <span
+        v-for="(p, i) in probes"
+        :key="`probe-${p.host}-${i}`"
+        class="inline-flex items-center gap-1 rounded-md border border-default bg-default/40 px-1.5 py-0.5 text-[10px] text-muted"
+      >
+        <UIcon
+          :name="p.done ? 'i-lucide-check' : 'i-lucide-loader-circle'"
+          :class="['size-2.5', p.done ? 'text-success' : 'animate-spin text-primary']"
+        />
+        <UIcon name="i-lucide-radio-tower" class="size-2.5" />
+        <span class="max-w-[10rem] truncate">{{ p.host || $t('widget.activity.probing') }}</span>
       </span>
     </div>
 

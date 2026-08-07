@@ -1,3 +1,5 @@
+import type { SaveOutcome } from '~/composables/native/useFilePicker'
+
 type ScreenCaptureError = 'unsupported' | 'cancelled' | 'failed'
 
 export interface ScreenCaptureResult {
@@ -152,17 +154,31 @@ async function frameToResult(frame: ScreenCaptureFrame): Promise<ScreenCaptureRe
   return { file, width: frame.width, height: frame.height }
 }
 
+// The awaiting `startCapture()` promise, at MODULE scope on purpose. `cropSession`
+// is shared `useState`, but the toolbar and the crop overlay each call
+// useScreenCapture() from their own setup — so a per-call `let` would leave the
+// overlay's confirm handlers looking at their own empty slot while the toolbar's
+// promise hung forever. Same reasoning as useWidgetCapture's module-level registry.
+let pendingResolve: ((result: ScreenCaptureResult) => void) | null = null
+let pendingReject: ((error: Error) => void) | null = null
+
+function clearPending() {
+  pendingResolve = null
+  pendingReject = null
+}
+
+/** Test hook: drop any awaiting capture promise between cases. */
+export function __resetCaptureSessionForTests() {
+  clearPending()
+}
+
 export function useScreenCapture() {
   /** Frame waiting for the crop overlay (full image or a region). */
   const cropSession = useState<ScreenCaptureFrame | null>('nexow-screenshot-crop', () => null)
-
-  let pendingResolve: ((result: ScreenCaptureResult) => void) | null = null
-  let pendingReject: ((error: Error) => void) | null = null
-
-  function clearPending() {
-    pendingResolve = null
-    pendingReject = null
-  }
+  // Resolved here, in setup, rather than inside download(): that runs from a toast
+  // action long after the component's setup has finished, where a composable call
+  // has no instance to resolve against.
+  const { saveFile } = useFilePicker()
 
   function clearSession() {
     revokeCaptureFrame(cropSession.value)
@@ -234,13 +250,21 @@ export function useScreenCapture() {
     }
   }
 
-  function download(file: File) {
-    const url = URL.createObjectURL(file)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = file.name
-    anchor.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  /**
+   * Save the shot. Goes through the File System Access picker where it exists
+   * (a real Save dialog, a remembered folder) and falls back to a download —
+   * the same path the recorder and the backup/theme exporters use, instead of a
+   * fourth hand-rolled anchor click. Returns which happened so the caller can
+   * word its confirmation honestly ("Saved" and "Downloaded" are different
+   * claims, and a cancelled dialog is neither).
+   */
+  function download(file: File): Promise<SaveOutcome> {
+    return saveFile(file, {
+      suggestedName: file.name,
+      mimeType: file.type || 'image/jpeg',
+      extensions: ['.jpg'],
+      pickerId: 'nexow-captures'
+    })
   }
 
   return {

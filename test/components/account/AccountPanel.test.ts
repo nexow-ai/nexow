@@ -33,17 +33,27 @@ describe('AccountPanel', () => {
     expect(wrapper.text()).toContain('Unlock the full Nexow')
   })
 
-  it('switches to the Plans tab and shows the pricing cards', async () => {
+  it('switches to the Plans tab and shows Plans / Packs / Billing subtabs', async () => {
     const wrapper = await openPanel()
     await tabButton(wrapper, 'Plans').trigger('click')
+    expect(wrapper.find('button[aria-label="Plans"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Packs"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Billing"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Choose your plan')
   })
 
-  it('switches to the Packs tab and shows token pack cards', async () => {
+  it('opens Packs from the Plans subtab and shows token pack cards', async () => {
     const wrapper = await openPanel()
+    await tabButton(wrapper, 'Plans').trigger('click')
     await tabButton(wrapper, 'Packs').trigger('click')
     expect(wrapper.text()).toContain('Token Packs')
     expect(wrapper.text()).toContain('Power Chest')
+  })
+
+  it('has no top-level Packs tab — packs live under Plans now', async () => {
+    useAccount().accountTab.value = 'profile'
+    const wrapper = await openPanel()
+    expect(wrapper.find('button[aria-label="Packs"]').exists()).toBe(false)
   })
 
   it('switches to the Usage tab and shows the empty usage history', async () => {
@@ -60,6 +70,13 @@ describe('AccountPanel', () => {
     expect(wrapper.find('button[aria-label="Saved"]').exists()).toBe(true)
     // Default subtab is the answer inbox.
     expect(wrapper.text()).toContain('Comments, replies and mentions land here')
+  })
+
+  it('switches to the Contacts tab and shows the empty invite surface', async () => {
+    const wrapper = await openPanel()
+    await tabButton(wrapper, 'Contacts').trigger('click')
+    expect(wrapper.text()).toContain('Your circle starts here')
+    expect(wrapper.text()).toContain('Add contact')
   })
 
   it('keeps Requests and Saved out of the default Profile tab — they live in Inbox now', async () => {
