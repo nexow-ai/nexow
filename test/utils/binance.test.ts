@@ -9,7 +9,10 @@ import { describe, it, expect } from 'vitest'
 import { binanceBaseUrl, signParams } from '~~/server/utils/binance'
 import {
   baseAssetOf,
+  binanceDataMarket,
+  binanceKlineUrl,
   binanceOrderParams,
+  binanceStreamUrl,
   binanceSymbol,
   mapBinanceOrderResult,
   marketForAccount
@@ -93,5 +96,38 @@ describe('binance helpers', () => {
     expect(
       mapBinanceOrderResult({ symbol: 'BTCUSDT', status: 'FILLED', side: 'SELL', executedQty: '3', avgPrice: '95' })
     ).toMatchObject({ status: 'filled', units: -3, price: 95 })
+  })
+})
+
+// Charts used to be hardcoded to the SPOT host regardless of the targeted
+// account, so a `usdm` widget drew spot candles beside a futures position (and
+// a perp-only symbol 400'd). Data now follows the same market account/trading do.
+describe('binance chart market routing', () => {
+  const conn = (accountId?: string) => ({ providerId: 'binance', apiKey: 'k', meta: { accountId } })
+
+  it('defaults to spot with no connection (keyless public data)', () => {
+    expect(binanceDataMarket({ symbol: 'BTCUSDT' })).toBe('spot')
+    expect(binanceDataMarket({ symbol: 'BTCUSDT' }, null)).toBe('spot')
+  })
+
+  it("follows the connection's account when the widget names none", () => {
+    expect(binanceDataMarket({ symbol: 'BTCUSDT' }, conn('usdm'))).toBe('futures')
+    expect(binanceDataMarket({ symbol: 'BTCUSDT' }, conn('spot'))).toBe('spot')
+  })
+
+  it('an explicit params.account wins over the connection', () => {
+    expect(binanceDataMarket({ symbol: 'BTCUSDT', account: 'usdm' }, conn('spot'))).toBe('futures')
+    expect(binanceDataMarket({ symbol: 'BTCUSDT', account: 'spot' }, conn('usdm'))).toBe('spot')
+  })
+
+  it('picks the matching public REST + WS host per market', () => {
+    expect(binanceKlineUrl('spot', 'BTCUSDT', '1h', 300)).toBe(
+      'https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=300'
+    )
+    expect(binanceKlineUrl('futures', 'BTCUSDT', '1h', 300)).toBe(
+      'https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=300'
+    )
+    expect(binanceStreamUrl('spot', 'btcusdt', '1h')).toBe('wss://stream.binance.com:9443/ws/btcusdt@kline_1h')
+    expect(binanceStreamUrl('futures', 'btcusdt', '1h')).toBe('wss://fstream.binance.com/ws/btcusdt@kline_1h')
   })
 })
