@@ -66,6 +66,7 @@ const hit = geo.data?.results?.[0]           // ABSENT (not []) when nothing mat
 ## Limits
 
 - Keyless, no signup; free tier is generous (~10k requests/day) but shared — pass
-  `cacheSeconds: 300` or more when polling; a forecast doesn't change by the minute.
+  `cacheSeconds: 300` when polling (300 s is the proxy's maximum; anything larger is
+  clamped to it). A forecast doesn't change by the minute.
 - If a response comes back with an `error: true` / `reason` body, show `reason` — it is a
   parameter mistake (e.g. a `daily` variable without `timezone`), not an outage.

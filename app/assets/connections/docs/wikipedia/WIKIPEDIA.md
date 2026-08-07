@@ -41,6 +41,11 @@ Swap `en.` for any language edition (`es.`, `de.`, `fr.`, …) — same paths, l
   by ctx.data.http, not thrown) — branch on `status` and offer search instead.
 - The natural flow for "look something up": search first (`w/rest.php/v1/search/page`), take
   `pages[0].key`, then fetch `page/summary/<key>`.
+- Search results also carry an `excerpt`, which is **HTML** — it wraps matches in
+  `<span class="searchmatch">`. Render `description` for plain text, or strip the tags
+  before inserting `excerpt` as text.
+- `page/random/summary` answers a **303** to the drawn article's summary URL; the proxy
+  follows that one hop for you, so `status` is 200 and `data` is an ordinary summary.
 - `thumbnail`/`coordinates`/`description` are **optional** — guard every one. Search
   thumbnails use protocol-relative `//upload…` URLs — prefix `https:` before use.
 - Images MUST go through `ctx.image(url)` — a raw `<img src>` to upload.wikimedia.org is

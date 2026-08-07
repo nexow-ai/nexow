@@ -15,16 +15,29 @@ GET https://nominatim.openstreetmap.org/reverse?lat=<lat>&lon=<lon>&format=jsonv
 
 Always pass `format=jsonv2`.
 
+**Names come back in the local language** unless you ask otherwise: without a language
+hint, `q=Eiffel Tower` returns `name: "Tour Eiffel"` and a French `display_name` (verified
+2026-08-07). `Accept-Language` is one of the few headers the proxy forwards, so pass it:
+
+```js
+const r = await ctx.data.http({
+  url: 'https://nominatim.openstreetmap.org/search?q=Eiffel%20Tower&format=jsonv2&limit=1',
+  headers: { 'Accept-Language': 'en' },
+  cacheSeconds: 300
+})
+```
+
 ## Response shape
 
 ```json
 // search — an ARRAY (empty [] when nothing matched):
-[ { "place_id": 240109189,
-    "lat": "48.8582602", "lon": "2.2944991",
+[ { "place_id": 97665530, "osm_type": "way", "osm_id": 5013364,
+    "lat": "48.8582599", "lon": "2.2945006",
     "name": "Eiffel Tower", "display_name": "Eiffel Tower, 5, Avenue Anatole France, …, France",
-    "category": "tourism", "type": "attraction", "importance": 0.83,
-    "address": { "attraction": "Eiffel Tower", "road": "Avenue Anatole France",
-                 "city": "Paris", "postcode": "75007", "country": "France", "country_code": "fr" },
+    "category": "man_made", "type": "tower", "addresstype": "man_made", "importance": 0.62,
+    "address": { "man_made": "Eiffel Tower", "house_number": "5", "road": "Avenue Anatole France",
+                 "suburb": "7th Arrondissement", "city": "Paris", "postcode": "75007",
+                 "state": "Île-de-France", "country": "France", "country_code": "fr" },
     "boundingbox": ["48.8574753", "48.8590453", "2.2933119", "2.2956897"] } ]
 
 // reverse — ONE object of the same shape (not an array).

@@ -14,9 +14,12 @@ GET https://api.frankfurter.dev/v1/2026-01-01..?base=EUR&symbols=USD            
 GET https://api.frankfurter.dev/v1/currencies                          (code -> display name)
 ```
 
-(The legacy host `api.frankfurter.app` serves the same API without the `/v1` prefix — e.g.
-`https://api.frankfurter.app/latest?base=USD`. Both hosts are community-run and occasionally
-slow: if one times out, retry against the other before giving up.)
+`symbols=` may also be written `to=` — both filter the returned currencies identically.
+
+(The legacy host `api.frankfurter.app` is **not a second server**: verified 2026-08-07 it
+answers `301` and redirects straight to `api.frankfurter.dev/v1/…`. The proxy follows that
+one hop, so old-style URLs still work, but retrying there after a timeout gains you
+nothing — prefer `api.frankfurter.dev/v1/` directly.)
 
 ## Response shapes
 
@@ -46,5 +49,10 @@ rates already multiplied (`rates.EUR` = what 250 USD is worth).
   crypto venue's candles, not this.
 - A series request spanning weekends simply omits the missing days — never assume
   consecutive dates.
-- Keyless and unlimited for reasonable use; still pass `cacheSeconds: 3600` — the data
-  changes once a day.
+- The returned `start_date` can be **earlier than the one you asked for**: the API reaches
+  back to the last fixing on/before your start (verified 2026-08-07,
+  `…/v1/2026-01-01..2026-01-10` answered `start_date: "2025-12-31"`). Read the dates from
+  `Object.keys(rates)`, not from your own request.
+- Keyless and unlimited for reasonable use; still pass `cacheSeconds: 300` — the data
+  changes once a day, and 300 s is the maximum the proxy honours (larger values are
+  clamped down to it).

@@ -47,4 +47,10 @@ proxy's size cap) and burns the daily quota for nothing.
   altitude) — filter out rows with null lat/lon before mapping.
 - Anonymous access serves ~10-second-old data and a strict daily budget (~400 requests/day
   per IP): poll **no faster than every 30–60 s**, always with `cacheSeconds: 30` or more so
-  many widgets share one request. A 429 means slow down, not retry.
+  many widgets share one request (300 s is the proxy's maximum). A 429 means slow down,
+  not retry.
+- **A 429 body is plain text, not JSON** (`Too many requests`), so `data` is `null` while
+  `status` is 429 and `text` carries the message — branch on `status` before touching
+  `data`, or the widget dies on `data.states` instead of showing "rate-limited, retrying".
+  The budget is shared across everyone on this deployment's egress IP, so a 429 can happen
+  on your first call of the day.
