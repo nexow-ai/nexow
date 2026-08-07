@@ -2,10 +2,12 @@
 
 Nexow calls a "connector" (also "connection" or "venue") any external broker,
 exchange, database, wallet, social platform, or service that a widget can pull
-data from or act on. 92 venues are catalogued as of 2026-08-07 — 91 `available`,
-1 `coming_soon`. This page is the map: where the code lives, where each layer
-of documentation lives, and the full venue list with doc status. It complements,
-not replaces, two deeper docs:
+data from or act on. 157 venues are catalogued as of 2026-08-07 — 91
+`available` (a real adapter exists, so they can be connected) and 66
+`coming_soon` (browsable in the catalog, no adapter yet). **All 91 connectable
+venues have a per-venue reference doc.** This page is the map: where the code
+lives, where each layer of documentation lives, and the full venue list with
+doc status. It complements, not replaces, two deeper docs:
 
 - **[provider-capabilities.md](./provider-capabilities.md)** — the adapter
   contract (`MarketProvider`), the capability-scoped-optional-method pattern,
