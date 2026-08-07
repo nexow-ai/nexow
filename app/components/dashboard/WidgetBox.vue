@@ -744,10 +744,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @keydown.enter.prevent="toggleTile"
       @keydown.space.prevent="toggleTile"
     >
-      <UIcon
-        name="i-lucide-layout-dashboard"
-        class="size-6 shrink-0 text-primary transition-transform duration-200 group-hover/tile:scale-110"
-      />
+      <!-- Website tiles wear the site favicon; everything else keeps the
+           generic app-icon glyph. -->
+      <span class="shrink-0 transition-transform duration-200 group-hover/tile:scale-110">
+        <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
+          <UIcon name="i-lucide-layout-dashboard" class="size-6 text-primary" />
+        </WidgetsEmbedSiteIcon>
+      </span>
       <!-- Click is swallowed here so renaming the tile doesn't also open it;
            double-click starts the edit, exactly like the header title. -->
       <UiEditableLabel

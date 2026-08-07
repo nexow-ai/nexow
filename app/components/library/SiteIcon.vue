@@ -13,12 +13,17 @@
 import { detectLinkProviderId } from '~/utils/community/linkProviders'
 import { faviconUrl } from '~/utils/dashboard/embedTarget'
 
-const props = defineProps<{ url: string }>()
+const props = withDefaults(defineProps<{
+  url: string
+  size?: 'xs' | 'sm' | 'md' | 'lg'
+}>(), {
+  size: 'md'
+})
 
 const provider = computed(() => detectLinkProviderId(props.url))
 const icon = computed(() => faviconUrl(props.url))
 </script>
 
 <template>
-  <CommunityLinkProviderLogo :provider="provider" :icon-url="icon" size="md" />
+  <CommunityLinkProviderLogo :provider="provider" :icon-url="icon" :size="size" />
 </template>
