@@ -58,6 +58,12 @@ create table if not exists public.widget_room_items (
   author_id  uuid not null references public.profiles (id) on delete cascade,
   -- Who wrote the current value (shared keys are overwritten by other members).
   updated_by uuid references public.profiles (id) on delete set null,
+  -- TOMBSTONE, not a row delete — see the realtime section below: Supabase
+  -- Realtime does NOT apply RLS to DELETE events, so a hard delete would fan
+  -- the removed key's name out to every subscriber of the topic, including
+  -- people outside a friends-only room's audience. Removals are therefore
+  -- RLS-filtered UPDATEs; reads exclude tombstoned rows.
+  deleted    boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
 
@@ -192,17 +198,27 @@ create policy "Audience reads widget room items"
 grant select on table public.widget_room_items to anon, authenticated;
 grant select, insert, update, delete on table public.widget_room_items to service_role;
 
--- New-key spam guard, per account (0043). Updates to existing keys are
--- deliberately unmetered — live game state rides upserts to a handful of keys.
+-- New-key spam guard, per account (0043). It is a BEFORE INSERT trigger, which
+-- fires for every row PROPOSED for insertion — including the update arm of an
+-- `insert … on conflict do update`. widget_room_put therefore tries a plain
+-- UPDATE first and only falls through to an insert for a genuinely new key, so
+-- rewriting existing keys (the live-game hot path) stays unmetered as intended.
 drop trigger if exists widget_room_items_rate_guard on public.widget_room_items;
 create trigger widget_room_items_rate_guard
   before insert on public.widget_room_items
   for each row execute procedure private.community_rate_guard('author_id', '30', '300');
 
 -- ---------------------------------------------------------------------------
--- Realtime: audience-scoped live delivery. replica identity full so DELETE
--- events carry the full old row — without it a delete can satisfy neither the
--- client's lineage filter nor RLS and is silently never delivered (0084).
+-- Realtime: audience-scoped live delivery.
+--
+-- The items SELECT policy above is the delivery boundary for INSERT and UPDATE
+-- events — but NOT for DELETE: Supabase Realtime does not evaluate RLS on
+-- deletes, and ships the old row to every subscriber whose filter matches. That
+-- is why removals here are tombstone UPDATEs (see the `deleted` column) rather
+-- than row deletes, and why replica identity stays DEFAULT: a residual hard
+-- delete (an account deletion cascading through author_id, or a purge of an
+-- old tombstone) then exposes only the primary key — lineage_id + a key name
+-- whose row was already tombstoned — instead of the row's jsonb value.
 -- ---------------------------------------------------------------------------
 do $$
 begin
@@ -216,18 +232,42 @@ begin
   end if;
 end $$;
 
-alter table public.widget_room_items replica identity full;
+alter table public.widget_room_items replica identity default;
 
 -- ---------------------------------------------------------------------------
 -- RPCs.
 -- ---------------------------------------------------------------------------
 
 /**
+ * The lineage's ORIGINATOR — the author of its earliest published widget
+ * version. This is 0107's own definition of who owns a lineage, and the only
+ * safe one here: publishing a new version INTO an existing lineage is a
+ * supported flow (0107 waives its originator check whenever parent_id is set,
+ * and publish_marketplace_asset accepts any same-kind asset as a parent), so
+ * "has published something in this lineage" would let a second author — or an
+ * outright squatter who forked a public asset id — claim the room every
+ * installed copy of someone else's widget connects to.
+ */
+create or replace function private.widget_lineage_originator(p_lineage text)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select a.author_id
+    from public.marketplace_assets a
+   where a.lineage_id = p_lineage and a.kind = 'widget'
+   order by a.published_at asc, a.id asc
+   limit 1;
+$$;
+
+/**
  * Room config + the caller's own standing, in one read. jsonb rather than a
  * row so audience_tag can be withheld from non-owners (it is an owner-private
  * label — being IN a tag audience already reveals you were tagged, but the
- * label's name never travels). canConfigure = the caller authored a published
- * widget version of this lineage — that is who may enable/retune the room.
+ * label's name never travels). canConfigure = the caller ORIGINATED this
+ * published lineage — that is who may enable/retune the room.
  */
 create or replace function public.widget_room_info(p_lineage text)
 returns jsonb
@@ -246,10 +286,8 @@ begin
     return jsonb_build_object('enabled', false, 'audience', null, 'canJoin', false, 'canConfigure', false);
   end if;
 
-  v_can_configure := v_uid is not null and exists (
-    select 1 from public.marketplace_assets a
-    where a.lineage_id = v_lineage and a.kind = 'widget' and a.author_id = v_uid
-  );
+  v_can_configure := v_uid is not null
+    and private.widget_lineage_originator(v_lineage) = v_uid;
 
   select r.* into v_room from public.widget_rooms r where r.lineage_id = v_lineage;
   if not found then
@@ -275,10 +313,10 @@ $$;
 grant execute on function public.widget_room_info(text) to anon, authenticated;
 
 /**
- * Enable/retune/disable a room. Only the author of a PUBLISHED widget version
- * of this lineage may call it (server-verified against marketplace_assets —
- * client lineage claims are never trusted, 0106-0112). Errors are exact
- * strings the client maps to i18n, connection-requests style (0091).
+ * Enable/retune/disable a room. Only the ORIGINATOR of the published lineage
+ * may call it (server-verified against marketplace_assets — client lineage
+ * claims are never trusted, 0106-0112). Errors are exact strings the client
+ * maps to i18n, connection-requests style (0091).
  */
 create or replace function public.widget_room_configure(
   p_lineage text,
@@ -297,6 +335,7 @@ declare
   v_audience text := coalesce(nullif(btrim(coalesce(p_audience, '')), ''), 'everyone');
   v_tag text := nullif(btrim(coalesce(p_tag, '')), '');
   v_owner uuid;
+  v_originator uuid;
 begin
   if v_uid is null then
     raise exception 'notSignedIn' using errcode = '42501';
@@ -315,28 +354,31 @@ begin
     v_tag := null;
   end if;
 
-  if not exists (
-    select 1 from public.marketplace_assets a
-    where a.lineage_id = v_lineage and a.kind = 'widget'
-  ) then
+  v_originator := private.widget_lineage_originator(v_lineage);
+  if v_originator is null then
     raise exception 'notPublished' using errcode = '42501';
   end if;
-  if not exists (
-    select 1 from public.marketplace_assets a
-    where a.lineage_id = v_lineage and a.kind = 'widget' and a.author_id = v_uid
-  ) then
+  if v_originator is distinct from v_uid then
     raise exception 'notAuthor' using errcode = '42501';
   end if;
 
+  -- Friendly, deterministic error for the sequential case…
   select r.owner_id into v_owner from public.widget_rooms r where r.lineage_id = v_lineage;
   if found and v_owner is distinct from v_uid then
     raise exception 'notOwner' using errcode = '42501';
   end if;
 
+  -- …and the same guarantee for the racing one: the conflict arm re-asserts
+  -- ownership, so a second claimant landing between the SELECT above and this
+  -- statement updates nothing instead of silently retuning someone else's room.
   insert into public.widget_rooms (lineage_id, owner_id, enabled, audience, audience_tag)
     values (v_lineage, v_uid, coalesce(p_enabled, true), v_audience, v_tag)
     on conflict (lineage_id)
-    do update set enabled = excluded.enabled, audience = excluded.audience, audience_tag = excluded.audience_tag;
+    do update set enabled = excluded.enabled, audience = excluded.audience, audience_tag = excluded.audience_tag
+    where public.widget_rooms.owner_id = v_uid;
+  if not found then
+    raise exception 'notOwner' using errcode = '42501';
+  end if;
 
   return public.widget_room_info(v_lineage);
 end;
@@ -381,18 +423,31 @@ begin
     return false;
   end if;
 
+  -- Rewrite an existing key (including reviving a tombstone) FIRST. Going
+  -- straight to `insert … on conflict` would fire the BEFORE INSERT rate guard
+  -- on the update path too, throttling the live-game hot path the guard is
+  -- explicitly not meant to meter.
+  update public.widget_room_items i
+     set value = p_value, updated_by = v_uid, deleted = false
+   where i.lineage_id = v_lineage and i.key = p_key;
+  if found then
+    return true;
+  end if;
+
   -- Bound the board: a room is a small shared surface, not a database. The
   -- check races concurrent inserts, which is fine — it is a cap, not a ledger.
-  if not exists (select 1 from public.widget_room_items i where i.lineage_id = v_lineage and i.key = p_key) then
-    if (select count(*) from public.widget_room_items i where i.lineage_id = v_lineage) >= 400 then
-      return false;
-    end if;
+  -- Tombstones don't count against it; they are removals awaiting purge.
+  if (
+    select count(*) from public.widget_room_items i
+    where i.lineage_id = v_lineage and not i.deleted
+  ) >= 400 then
+    return false;
   end if;
 
   insert into public.widget_room_items (lineage_id, key, value, author_id, updated_by)
     values (v_lineage, p_key, p_value, v_uid, v_uid)
     on conflict (lineage_id, key)
-    do update set value = excluded.value, updated_by = v_uid;
+    do update set value = excluded.value, updated_by = v_uid, deleted = false;
 
   return true;
 end;
@@ -404,6 +459,12 @@ grant execute on function public.widget_room_put(text, text, jsonb) to authentic
  * Delete one shared key. Same membership gate as put — the board is shared
  * mutable state, so any member may remove a key (they could equally overwrite
  * it); per-player durable data belongs on ctx.usage instead.
+ *
+ * A removal is a TOMBSTONE UPDATE, not a row delete: Realtime evaluates RLS on
+ * updates but not on deletes, so a hard delete here would broadcast the removed
+ * key's name to every subscriber of the topic, audience or not. Reads (and the
+ * board cap) ignore tombstones; old ones are purged opportunistically below,
+ * by which point the key has long since stopped being current state.
  */
 create or replace function public.widget_room_delete(p_lineage text, p_key text)
 returns boolean
@@ -429,9 +490,17 @@ begin
     return false;
   end if;
 
-  delete from public.widget_room_items i
-    where i.lineage_id = v_lineage and i.key = p_key;
+  update public.widget_room_items i
+     set deleted = true, value = 'null'::jsonb, updated_by = v_uid
+   where i.lineage_id = v_lineage and i.key = p_key and not i.deleted;
   get diagnostics v_deleted = row_count;
+
+  -- Keep tombstones from accumulating forever. A week is long enough that the
+  -- purge's own (RLS-exempt, primary-key-only) DELETE event discloses nothing
+  -- that is still live state.
+  delete from public.widget_room_items i
+   where i.lineage_id = v_lineage and i.deleted and i.updated_at < now() - interval '7 days';
+
   return v_deleted > 0;
 end;
 $$;

@@ -167,7 +167,17 @@ export function useWidgetBridge(opts: {
   let roomHandle: WidgetRoomHandle | null = null
   let roomWanted = false
   let roomPaused = false
+  // Set for good by dispose(). Every room/wallet path awaits something (a
+  // lineage read, an RPC, a consent modal) and can resume after the widget is
+  // gone; without this flag such a continuation would acquire a channel nobody
+  // will ever release — a live socket and a stale presence entry until reload.
+  let roomDisposed = false
   let roomConsentInflight: Promise<boolean> | null = null
+  let walletAddressConsentInflight: Promise<boolean> | null = null
+  // One approval at a time per widget. Untrusted code can call proposeTransfer
+  // in a loop; each call would otherwise append another non-dismissible modal
+  // to the shared queue and wall off the host UI faster than it can be cleared.
+  let walletTransferInflight = false
 
   /** The published identity ctx.room is keyed on. Preview hosts inject it via
    *  opts.lineageId; canvas widgets resolve it from their record — the sandbox
@@ -207,7 +217,12 @@ export function useWidgetBridge(opts: {
     onMembers: (members) => post({ type: 'room:deliver', kind: 'members', members })
   }
 
-  function joinRoomChannel(lineageId: string): WidgetRoomHandle {
+  /** Acquire (or reuse) this widget's room channel. Returns null once the
+   *  widget is disposed or its screen is paused — an off-screen participant
+   *  must not sit in the roster, and a disposed one has nobody left to release
+   *  the handle. Callers treat null as the ctx.room no-op result. */
+  function joinRoomChannel(lineageId: string): WidgetRoomHandle | null {
+    if (roomDisposed || roomPaused) return null
     if (roomHandle) return roomHandle
     roomHandle = rooms.acquire(lineageId, roomConsumer)
     // Present the viewer in the roster only after they consented to the live
@@ -235,6 +250,7 @@ export function useWidgetBridge(opts: {
     roomConsentInflight = (async () => {
       try {
         const info = await fetchRoomInfo(lineageId)
+        if (roomDisposed) return false
         if (!info.enabled || !info.canJoin) return false
         const proceed = await orderConfirm.requestOrderConfirm({
           kind: 'roomJoin',
@@ -243,18 +259,45 @@ export function useWidgetBridge(opts: {
           ownerName: info.ownerName
         })
         if (!proceed) return false
+        // Record the consent even if the widget is gone by now — the person
+        // said yes to THIS widget, and re-asking on the next mount would be
+        // the annoying kind of safe. Joining, however, is skipped: a channel
+        // acquired here would have no owner left to release it.
         roomGrants.grant(widgetId, 'room')
+        if (roomDisposed) return false
         // Join now so presence appears and the first send() has a channel; the
         // widget's own room:subscribe may not have fired yet.
         const handle = joinRoomChannel(lineageId)
         const user = currentWidgetUser()
-        if (user) handle.track(user)
+        if (handle && user) handle.track(user)
         return true
       } finally {
         roomConsentInflight = null
       }
     })()
     return roomConsentInflight
+  }
+
+  /** The one-time "share my wallet address" consent, single-flighted for the
+   *  same reason as the room join: a widget can fire address() in a loop, and
+   *  each ungated call would stack another identical modal. */
+  function ensureWalletAddressConsent(widgetId: string): Promise<boolean> {
+    if (roomGrants.has(widgetId, 'walletAddress')) return Promise.resolve(true)
+    if (walletAddressConsentInflight) return walletAddressConsentInflight
+    walletAddressConsentInflight = (async () => {
+      try {
+        const proceed = await orderConfirm.requestOrderConfirm({
+          kind: 'walletAddress',
+          widgetTitle: widgetTitle()
+        })
+        if (!proceed) return false
+        roomGrants.grant(widgetId, 'walletAddress')
+        return true
+      } finally {
+        walletAddressConsentInflight = null
+      }
+    })()
+    return walletAddressConsentInflight
   }
 
   function roomItemOf(row: { key: string; value: unknown; author_id: string | null; updated_at: string }) {

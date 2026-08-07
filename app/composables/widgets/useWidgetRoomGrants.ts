@@ -11,11 +11,17 @@
 // Transaction proposals are deliberately NOT grantable — every proposeTransfer
 // shows the approval modal, with no "remember my choice".
 //
-// Persisted as a single localStorage map (widgetId → grants), the
-// useWidgetChatPrefs shape. Per-device by design: re-asking on a new device is
-// the conservative failure mode for a consent store.
+// Persisted as a single localStorage map (`<userId>:<widgetId>` → grants), the
+// useWidgetChatPrefs shape. Two scopings matter:
+//   - PER DEVICE, by design: re-asking on a new device is the conservative
+//     failure mode for a consent store.
+//   - PER ACCOUNT: the app switches accounts without a reload, and a consent is
+//     one person's, not a browser's. Keying on the signed-in user means the
+//     next person on a shared machine is asked again rather than silently
+//     presence-tracked into a public roster under someone else's grant.
 
-import { computed, watch } from 'vue'
+import { computed, effectScope, watch } from 'vue'
+import { useAuth } from '~/composables/account/useAuth'
 
 export interface WidgetRoomGrants {
   room: boolean
@@ -36,6 +42,14 @@ function hydrateEntry(raw: Partial<WidgetRoomGrants> | undefined): WidgetRoomGra
 
 export function useWidgetRoomGrants() {
   const all = useState<Record<string, WidgetRoomGrants>>(STORAGE_KEY, () => ({}))
+  const auth = useAuth()
+
+  /** Consents belong to a person, not a browser profile. Signed-out viewers
+   *  can't hold one anyway (every gated op needs an account), but they get
+   *  their own bucket rather than sharing the last signed-in user's. */
+  function scopedKey(widgetId: string): string {
+    return `${auth.userId.value ?? 'anon'}:${widgetId}`
+  }
 
   if (import.meta.client && !_initialized) {
     _initialized = true
@@ -49,13 +63,21 @@ export function useWidgetRoomGrants() {
       }
     } catch {}
 
-    watch(all, (v) => {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(v)) } catch {}
-    }, { deep: true })
+    // Detached scope: this composable is first called from whichever component
+    // happens to mount first (a widget Runtime, or the badge). A watcher
+    // registered in that scope stops when THAT component unmounts, and the
+    // module-level `_initialized` latch means nothing re-registers it — so
+    // later grants, and worse, later REVOCATIONS, would never reach disk and a
+    // withdrawn consent would come back on the next reload.
+    effectScope(true).run(() => {
+      watch(all, (v) => {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(v)) } catch {}
+      }, { deep: true })
+    })
   }
 
   function grantsFor(widgetId: string): WidgetRoomGrants {
-    return hydrateEntry((all.value ?? {})[widgetId])
+    return hydrateEntry((all.value ?? {})[scopedKey(widgetId)])
   }
 
   function has(widgetId: string, grant: keyof WidgetRoomGrants): boolean {
@@ -63,13 +85,13 @@ export function useWidgetRoomGrants() {
   }
 
   function grant(widgetId: string, key: keyof WidgetRoomGrants): void {
-    all.value = { ...all.value, [widgetId]: { ...grantsFor(widgetId), [key]: true } }
+    all.value = { ...all.value, [scopedKey(widgetId)]: { ...grantsFor(widgetId), [key]: true } }
   }
 
   /** Withdraw every grant for a widget (the badge popover's "leave" affordance). */
   function revoke(widgetId: string): void {
     const next = { ...all.value }
-    delete next[widgetId]
+    delete next[scopedKey(widgetId)]
     all.value = next
   }
 

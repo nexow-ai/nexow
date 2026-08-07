@@ -41,8 +41,11 @@ export interface WidgetRoomConsumer {
 export interface WidgetRoomHandle {
   /** Fire an ephemeral event to everyone currently in the room. */
   send: (event: string, payload: unknown, from: WidgetRoomMember | null) => boolean
-  /** The current presence roster. */
+  /** The roster as last known — synchronous, empty until the first sync. */
   members: () => WidgetRoomMember[]
+  /** The roster, waiting (briefly) for the first presence sync when the
+   *  channel was only just joined. Never rejects. */
+  roster: () => Promise<WidgetRoomMember[]>
   /** Start presence-tracking this viewer (after the join consent). Idempotent. */
   track: (user: WidgetRoomMember) => void
   release: () => void
@@ -54,6 +57,9 @@ const EVENT_NAME_MAX = 64
 const EVENT_PAYLOAD_MAX = 8192
 /** Resubscribe backoff, the app-wide ladder. */
 const RESUB_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
+/** How long ctx.room.members() waits for the first presence sync before
+ *  answering with whatever it has. */
+const ROSTER_WAIT_MS = 3_000
 /** Watermark skew for gap re-pulls (replicator.ts precedent). */
 const RESYNC_SKEW_MS = 30_000
 
@@ -73,6 +79,14 @@ interface RoomEntry {
   trackUser: WidgetRoomMember | null
   /** Newest updated_at (ms) delivered, the gap-recovery watermark. */
   lastSeenAt: number
+  /** Newest updated_at (ms) delivered PER KEY. A resync query is a snapshot
+   *  taken before the live events that race its response, so without this a
+   *  re-delivered older row would roll a key back under the widget. */
+  seenKeys: Map<string, number>
+  /** Resolves on the first roster rebuild after a (re)subscribe — what an
+   *  immediate ctx.room.members() waits for instead of reading an empty ref. */
+  synced: Promise<void> | null
+  resolveSynced: (() => void) | null
 }
 
 const registry = new Map<string, RoomEntry>()
@@ -101,7 +115,13 @@ function toChange(row: Record<string, unknown>, deleted: boolean): WidgetRoomCha
 }
 
 function deliverChange(entry: RoomEntry, change: WidgetRoomChange): void {
-  if (!change.deleted && change.updatedAt > entry.lastSeenAt) entry.lastSeenAt = change.updatedAt
+  // Per-key ordering: a resync row older than (or equal to) what this key has
+  // already delivered is a duplicate from the 30s skew, or a snapshot the live
+  // feed has already overtaken. Dropping it keeps the widget's board monotonic.
+  const seen = entry.seenKeys.get(change.key)
+  if (seen !== undefined && change.updatedAt <= seen) return
+  entry.seenKeys.set(change.key, change.updatedAt)
+  if (change.updatedAt > entry.lastSeenAt) entry.lastSeenAt = change.updatedAt
   for (const c of entry.consumers) {
     try { c.onChange?.(change) } catch (err) { console.error('[nexow] widget room onChange', err) }
   }
@@ -115,20 +135,22 @@ function deliverMembers(entry: RoomEntry): void {
 }
 
 /** Pull rows that changed while we were not listening and hand them to
- *  consumers as ordinary changes. Deletions cannot be recovered this way (no
- *  tombstones) — the codegen contract tells widgets to re-list in onResume. */
+ *  consumers as ordinary changes. Removals come back too — they are tombstone
+ *  rows (deleted = true), not absences — so a delete that happened while the
+ *  widget was paused still reaches it. */
 async function resync(entry: RoomEntry, supabase: SupabaseClientT): Promise<void> {
   try {
     const since = new Date(Math.max(0, entry.lastSeenAt - RESYNC_SKEW_MS)).toISOString()
     const { data } = await supabase
       .from('widget_room_items')
-      .select('key, value, author_id, updated_at')
+      .select('key, value, author_id, updated_at, deleted')
       .eq('lineage_id', entry.lineageId)
       .gt('updated_at', since)
       .order('updated_at', { ascending: true })
       .limit(200)
     for (const row of data ?? []) {
-      const change = toChange(row as unknown as Record<string, unknown>, false)
+      const r = row as unknown as Record<string, unknown>
+      const change = toChange(r, r.deleted === true)
       if (change) deliverChange(entry, change)
     }
   } catch {
@@ -185,22 +207,29 @@ function join(entry: RoomEntry, supabase: SupabaseClientT): void {
       filter: `lineage_id=eq.${entry.lineageId}`
     }, (payload) => {
       if (gen !== entry.gen || entry.channel !== channel) return
-      const deleted = payload.eventType === 'DELETE'
-      const row = (deleted ? payload.old : payload.new) as Record<string, unknown>
-      const change = row ? toChange(row, deleted) : null
+      // A removal normally arrives as an UPDATE carrying `deleted: true` (the
+      // tombstone — Realtime applies RLS to updates but not to deletes, so the
+      // server never hard-deletes a live key). A real DELETE event can still
+      // turn up for a purged tombstone or an account cascade; treat it the same.
+      const hardDelete = payload.eventType === 'DELETE'
+      const row = (hardDelete ? payload.old : payload.new) as Record<string, unknown>
+      if (!row) return
+      const deleted = hardDelete || row.deleted === true
+      const change = toChange(row, deleted)
       if (!change) return
       // Payloads are advisory (they truncate at the record cap): a row that
       // arrives without its value is re-read before delivery.
       if (!deleted && (change.value === null || change.value === undefined) && change.key) {
         void supabase
           .from('widget_room_items')
-          .select('key, value, author_id, updated_at')
+          .select('key, value, author_id, updated_at, deleted')
           .eq('lineage_id', entry.lineageId)
           .eq('key', change.key)
           .maybeSingle()
           .then(({ data }) => {
             if (gen !== entry.gen) return
-            const fresh = data ? toChange(data as unknown as Record<string, unknown>, false) : null
+            const r = data as unknown as Record<string, unknown> | null
+            const fresh = r ? toChange(r, r.deleted === true) : null
             deliverChange(entry, fresh ?? change)
           })
         return
@@ -210,8 +239,11 @@ function join(entry: RoomEntry, supabase: SupabaseClientT): void {
     .on('broadcast', { event: 'widget' }, ({ payload }) => {
       if (gen !== entry.gen || entry.channel !== channel) return
       const row = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
-      const event = typeof row.event === 'string' ? row.event.slice(0, EVENT_NAME_MAX) : ''
-      if (!event) return
+      // Drop an over-long name rather than truncating it: the receiving sandbox
+      // looks handlers up under the name the widget passed to ctx.room.on(), so
+      // a truncated name would match nothing and fail silently on both sides.
+      const event = typeof row.event === 'string' ? row.event : ''
+      if (!event || event.length > EVENT_NAME_MAX) return
       let body: unknown = row.payload
       try {
         if (body !== undefined && JSON.stringify(body).length > EVENT_PAYLOAD_MAX) return
@@ -234,6 +266,10 @@ function join(entry: RoomEntry, supabase: SupabaseClientT): void {
         entry.attempt = 0
         void resync(entry, supabase)
         maybeTrack(entry)
+        // Presence 'sync' normally follows within a tick; releasing the roster
+        // waiter here too means a room nobody is tracking still answers
+        // members() instead of hanging until the timeout.
+        entry.resolveSynced?.()
         return
       }
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
@@ -252,6 +288,7 @@ function rebuildRoster(entry: RoomEntry, channel: RealtimeChannel, gen: number):
     }
   }
   entry.members.value = [...seen.values()]
+  entry.resolveSynced?.()
   deliverMembers(entry)
 }
 
@@ -291,8 +328,12 @@ export function useWidgetRooms() {
         consumers: new Set(),
         members: ref([]),
         trackUser: null,
-        lastSeenAt: Date.now()
+        lastSeenAt: Date.now(),
+        seenKeys: new Map(),
+        synced: null,
+        resolveSynced: null
       }
+      entry.synced = new Promise<void>((resolve) => { entry!.resolveSynced = resolve })
       registry.set(lineageId, entry)
     }
     const held = entry
@@ -324,16 +365,46 @@ export function useWidgetRooms() {
       send(event, payload, from) {
         const ch = held.channel
         if (released || !ch) return false
-        const name = String(event ?? '').slice(0, EVENT_NAME_MAX)
-        if (!name) return false
+        // Reject rather than truncate: the receiver dispatches on the exact
+        // name the widget registered, so a shortened one silently matches
+        // nothing — and the ctx.room contract expects a false, not a lie.
+        const name = String(event ?? '')
+        if (!name || name.length > EVENT_NAME_MAX) return false
         try {
           if (payload !== undefined && JSON.stringify(payload).length > EVENT_PAYLOAD_MAX) return false
         } catch { return false }
         void ch.send({ type: 'broadcast', event: 'widget', payload: { event: name, payload, from } })
+        // `self: false` keeps the server from echoing to this socket, so every
+        // OTHER consumer sharing this channel — a second copy of the same
+        // widget on the canvas, or its community preview — would never hear a
+        // local send. Loop it back to them (but not the sender) so co-located
+        // copies see exactly what a remote participant sees.
+        if (held.consumers.size > 1) {
+          let body: unknown = payload
+          try { body = payload === undefined ? undefined : JSON.parse(JSON.stringify(payload)) } catch { return true }
+          for (const c of held.consumers) {
+            if (c === consumer) continue
+            try { c.onEvent?.(name, body, from) } catch (err) { console.error('[nexow] widget room onEvent', err) }
+          }
+        }
         return true
       },
       members() {
         return held.members.value
+      },
+      async roster() {
+        if (released) return []
+        // The first caller acquires the channel in the same tick, so reading
+        // the roster ref synchronously would always answer []. Wait (bounded)
+        // for the first presence sync instead; a timeout still resolves, since
+        // ctx.room.members() must never reject.
+        if (held.synced) {
+          await Promise.race([
+            held.synced,
+            new Promise<void>((resolve) => setTimeout(resolve, ROSTER_WAIT_MS))
+          ])
+        }
+        return released ? [] : held.members.value
       },
       track(user) {
         if (released) return

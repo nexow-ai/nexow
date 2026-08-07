@@ -813,7 +813,9 @@ export interface Database {
         }
         Relationships: []
       }
-      /** Shared mutable key/value board behind ctx.room (0127). */
+      /** Shared mutable key/value board behind ctx.room (0127). Removals are
+       *  tombstones (deleted = true), never row deletes — Realtime does not
+       *  apply RLS to DELETE events. */
       widget_room_items: {
         Row: {
           lineage_id: string
@@ -821,6 +823,7 @@ export interface Database {
           value: Json
           author_id: string
           updated_by: string | null
+          deleted: boolean
           created_at: string
           updated_at: string
         }
@@ -830,6 +833,7 @@ export interface Database {
           value: Json
           author_id: string
           updated_by?: string | null
+          deleted?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -839,6 +843,7 @@ export interface Database {
           value?: Json
           author_id?: string
           updated_by?: string | null
+          deleted?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -2174,6 +2179,25 @@ export interface Database {
           session_id?: string | null
         }
         // Append-only: the trim trigger is the only thing that ever removes a row.
+        Update: never
+        Relationships: []
+      }
+      // Confirmed PWA installs (0128). Append-only — the count is `count(*)`.
+      user_pwa_installs: {
+        Row: {
+          id: string
+          user_id: string
+          installed_at: string
+          platform: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          installed_at?: string
+          platform?: string | null
+          user_agent?: string | null
+        }
         Update: never
         Relationships: []
       }
