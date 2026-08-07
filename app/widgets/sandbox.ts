@@ -277,7 +277,9 @@ export function hash(s: string): string {
 // widget — room:request/room:subscribe up, room:deliver down) and ctx.wallet
 // (host-approved transaction proposals — wallet:request). No CSP change: both
 // are pure postMessage RPCs, the host owns every credential and approval.
-export const SANDBOX_VERSION = 'sandbox-v11'
+// v12: added ctx.data.scrape() (a SCRAPING venue, e.g. Firecrawl) — reuses the
+// existing data:request RPC, no new message type or CSP change.
+export const SANDBOX_VERSION = 'sandbox-v12'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
