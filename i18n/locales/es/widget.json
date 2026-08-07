@@ -344,9 +344,10 @@
         "image": "Imagen",
         "pdf": "PDF",
         "text": "Markdown o texto",
+        "sheet": "Hoja de cálculo Excel",
         "remove": "Quitar {name}",
         "reject": {
-          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un PDF o un archivo de texto/markdown.",
+          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un PDF, una hoja de cálculo Excel o un archivo de texto/markdown.",
           "tooLarge": "{name} es demasiado grande para adjuntarlo.",
           "tooMany": "{name} no se adjuntó — un turno admite 4 archivos.",
           "readFailed": "No se pudo leer {name}."

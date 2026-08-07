@@ -153,7 +153,8 @@ watch(plusOpen, (open) => { if (!open) plusView.value = 'menu' })
 const attachItems = computed(() => [
   { kind: 'image' as const, icon: 'i-lucide-image', label: t('widget.chat.attach.image') },
   { kind: 'pdf' as const, icon: 'i-lucide-file-text', label: t('widget.chat.attach.pdf') },
-  { kind: 'text' as const, icon: 'i-lucide-file-code-2', label: t('widget.chat.attach.text') }
+  { kind: 'text' as const, icon: 'i-lucide-file-code-2', label: t('widget.chat.attach.text') },
+  { kind: 'sheet' as const, icon: 'i-lucide-file-spreadsheet', label: t('widget.chat.attach.sheet') }
 ])
 
 const fileInput = ref<HTMLInputElement | null>(null)

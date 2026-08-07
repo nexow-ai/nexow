@@ -16,6 +16,7 @@
 
 import { computed } from 'vue'
 import type { WidgetChatAttachment } from '~/widgets/db'
+import { isSpreadsheetFile, spreadsheetToCsv, SPREADSHEET_ACCEPT } from '~/utils/widgets/spreadsheet'
 
 /** A staged file: the persisted metadata plus the bytes for the request. */
 export interface StagedAttachment extends WidgetChatAttachment {
@@ -52,7 +53,8 @@ const MAX_IMAGE_EDGE = 1568
 export const ATTACHMENT_ACCEPT = {
   image: 'image/png,image/jpeg,image/gif,image/webp',
   pdf: 'application/pdf',
-  text: '.md,.markdown,.txt,.csv,text/markdown,text/plain,text/csv'
+  text: '.md,.markdown,.txt,.csv,text/markdown,text/plain,text/csv',
+  sheet: SPREADSHEET_ACCEPT
 } as const
 
 export type AttachmentPicker = keyof typeof ATTACHMENT_ACCEPT
@@ -64,7 +66,8 @@ function attachmentId(): string {
 }
 
 /** Classify a picked file. Anything else is refused rather than sent blind — the
- *  model can't read a .docx or a .zip, and a silent no-op reads as a bug. */
+ *  model can't read a .docx or a .zip, and a silent no-op reads as a bug.
+ *  Spreadsheets never reach this: addFiles converts them to CSV text first. */
 function kindOf(file: File): WidgetChatAttachment['kind'] | null {
   const type = file.type.toLowerCase()
   const name = file.name.toLowerCase()
@@ -149,14 +152,31 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
         result.rejected.push({ name: file.name, reason: 'tooMany' })
         continue
       }
-      const kind = kindOf(file)
+      const sheet = isSpreadsheetFile(file)
+      const kind = sheet ? 'text' : kindOf(file)
       if (!kind) {
         result.rejected.push({ name: file.name, reason: 'unsupported' })
         continue
       }
       try {
         let att: StagedAttachment
-        if (kind === 'text') {
+        if (sheet) {
+          // A workbook becomes plain CSV text — from here on it is
+          // indistinguishable from a picked .csv, chips and blocks included.
+          const csv = await spreadsheetToCsv(file)
+          const text = csv.length > MAX_TEXT_CHARS
+            ? `${csv.slice(0, MAX_TEXT_CHARS)}\n[truncated]`
+            : csv
+          att = {
+            id: attachmentId(),
+            kind,
+            name: file.name,
+            mediaType: 'text/csv',
+            size: file.size,
+            data: '',
+            text
+          }
+        } else if (kind === 'text') {
           const text = (await readFile(file, 'text')).slice(0, MAX_TEXT_CHARS)
           att = {
             id: attachmentId(),

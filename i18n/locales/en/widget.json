@@ -344,9 +344,10 @@
         "image": "Image",
         "pdf": "PDF",
         "text": "Markdown or text",
+        "sheet": "Excel spreadsheet",
         "remove": "Remove {name}",
         "reject": {
-          "unsupported": "{name} isn't a supported file — attach an image, a PDF, or a text/markdown file.",
+          "unsupported": "{name} isn't a supported file — attach an image, a PDF, an Excel spreadsheet, or a text/markdown file.",
           "tooLarge": "{name} is too large to attach.",
           "tooMany": "{name} wasn't attached — a turn can carry 4 files.",
           "readFailed": "Couldn't read {name}."

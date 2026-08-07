@@ -3,6 +3,7 @@
 // happy-dom has no canvas — so a staged image keeps its original data URL.
 
 import { describe, it, expect, beforeEach } from 'vitest'
+import * as XLSX from 'xlsx'
 import {
   attachmentBlocks,
   toChatAttachment,
@@ -14,6 +15,16 @@ import {
 /** A File the happy-dom FileReader can actually read. */
 function file(name: string, type: string, body = 'hello'): File {
   return new File([body], name, { type })
+}
+
+/** A real workbook, written by the same library the composable parses with. */
+function xlsxFile(sheets: Record<string, (string | number)[][]>, name = 'data.xlsx', type = ''): File {
+  const wb = XLSX.utils.book_new()
+  for (const [sheetName, rows] of Object.entries(sheets)) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheetName)
+  }
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+  return new File([buf], name, { type })
 }
 
 function fresh(widgetId = 'w1') {
@@ -72,6 +83,41 @@ describe('useWidgetChatAttachments', () => {
     a.remove(a.staged.value[0]!.id)
     expect(a.staged.value.map((x) => x.name)).toEqual(['two.png'])
     a.clear()
+    expect(a.staged.value).toEqual([])
+  })
+
+  it('flattens an Excel workbook to CSV text, staged like a picked .csv', async () => {
+    const a = fresh()
+    const { accepted, rejected } = await a.addFiles([
+      xlsxFile({ Ventes: [['mois', 'total'], ['jan', 120], ['fev', 90]] })
+    ])
+    expect(rejected).toEqual([])
+    expect(accepted).toHaveLength(1)
+    const att = a.staged.value[0]!
+    expect(att.kind).toBe('text')
+    expect(att.mediaType).toBe('text/csv')
+    expect(att.name).toBe('data.xlsx')
+    expect(att.text).toContain('mois,total')
+    expect(att.text).toContain('jan,120')
+    // Single sheet: no header noise for the model to trip on.
+    expect(att.text).not.toContain('# Sheet:')
+  })
+
+  it('labels each sheet of a multi-sheet workbook so the model can cite them', async () => {
+    const a = fresh()
+    await a.addFiles([xlsxFile({ Q1: [['a', 1]], Q2: [['b', 2]] })])
+    const text = a.staged.value[0]!.text!
+    expect(text).toContain('# Sheet: Q1')
+    expect(text).toContain('# Sheet: Q2')
+  })
+
+  it('refuses a corrupt workbook as unreadable, not as unsupported', async () => {
+    const a = fresh()
+    // Zip magic bytes followed by garbage — SheetJS throws on this, while a plain
+    // text body named .xlsx would be leniently parsed as CSV.
+    const corrupt = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8])
+    const { rejected } = await a.addFiles([new File([corrupt], 'bad.xlsx', { type: '' })])
+    expect(rejected).toEqual([{ name: 'bad.xlsx', reason: 'readFailed' }])
     expect(a.staged.value).toEqual([])
   })
 
