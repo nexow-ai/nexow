@@ -971,7 +971,7 @@ function showWidgetClosedToast(widget: Widget) {
         icon: 'i-lucide-undo-2',
         color: 'neutral',
         variant: 'outline',
-        onClick: () => { void undo() }
+        onClick: async () => { await undo() }
       }
     ]
   })
