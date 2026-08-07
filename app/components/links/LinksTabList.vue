@@ -22,7 +22,7 @@
 // The natural-language composer picks between them for you (see LinksNlComposer);
 // the picker still lets you choose directly, and marks what is already wired so a
 // second pick reads as "you have this" rather than silently repeating the first.
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
 import { useLinkInventory } from '~/composables/links/useLinkInventory'
 import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
@@ -48,7 +48,29 @@ const { titleFor } = inventory
  *  have answered, EVERY attachment looks dangling. */
 const inventoryReady = ref(false)
 
+/**
+ * Decoration is the first thing to give when the panel is short.
+ *
+ * A widget box is often only ~380px of usable panel, and the radial map and the
+ * empty-state illustration are ~170px EACH. Measured in the real inspector, that put
+ * the picker's own search box below the fold at every panel size tested: opening Links
+ * showed a diagram and a text box, and both the wiring list and the thing you came to
+ * pick from started off screen. The panel can't answer a height container query
+ * (`.widget-panel` is an inline-size container), so this measures the scroll surface
+ * and drops the art when it can't be afforded.
+ */
+const scrollerEl = ref<HTMLElement | null>(null)
+const ROOMY_PX = 460
+const roomy = ref(true)
+let sizeObserver: ResizeObserver | null = null
+
 onMounted(async () => {
+  if (scrollerEl.value && typeof ResizeObserver !== 'undefined') {
+    sizeObserver = new ResizeObserver(([entry]) => {
+      roomy.value = (entry?.contentRect.height ?? ROOMY_PX) >= ROOMY_PX
+    })
+    sizeObserver.observe(scrollerEl.value)
+  }
   // The attachments store is a useState singleton that nothing else populates — without
   // this load() every attachment (and the radial map's picture of them) silently
   // disappeared on a reload while the rows sat safely in the database.
@@ -56,6 +78,8 @@ onMounted(async () => {
   inventoryReady.value = true
   void healLabels()
 })
+
+onBeforeUnmount(() => sizeObserver?.disconnect())
 
 type KindFilter = 'all' | 'widget' | AttachmentKind
 
@@ -305,15 +329,19 @@ function needsSetup(link: Link): boolean {
        picker was the only thing that could shrink — and it shrank to nothing. Scrolling
        the lot instead, with the search and filters pinned, keeps the picker reachable at
        any panel height. -->
-  <div class="flex min-h-0 flex-1 flex-col">
-    <div class="min-h-0 flex-1 overflow-y-auto pr-0.5">
+  <!-- min-w-0: as a flex item this column defaults to min-width:auto, so the widest
+       nowrap thing inside it (the composer's ⌘/CTRL + ↵ hint) set a floor the column
+       refused to shrink below — the tab rendered ~45px wider than the panel and the
+       right edge of everything in it was simply clipped. -->
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref="scrollerEl" class="min-h-0 flex-1 overflow-y-auto pr-0.5">
       <!-- Only once there IS something to draw. With nothing wired the radial fell back
            to three faint placeholder nodes — a ~180px picture of wiring that does not
            exist, sitting directly above an empty-state card that explains the same idea
            in words and art. In a normally-sized widget box that cost the whole fold:
            opening Links showed a diagram and a text box, and the wiring list and the
            picker both started below the visible area. -->
-      <LinksRadialArt v-if="hasWiring" :nodes="radialNodes" class="mb-1" />
+      <LinksRadialArt v-if="hasWiring && roomy" :nodes="radialNodes" class="mb-1" />
       <p class="text-center text-[11px] font-medium text-muted">
         {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
         <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>

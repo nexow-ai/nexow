@@ -163,7 +163,10 @@ function onCancelCode() {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-2">
+  <!-- min-w-0 for the same reason as LinksTabList's root: without it the row of
+       switches and keyboard hints below sets a min-content floor and the whole editor
+       renders wider than the panel that clips it. -->
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
     <div class="flex shrink-0 items-center gap-1">
       <UButton
         icon="i-lucide-arrow-left"
