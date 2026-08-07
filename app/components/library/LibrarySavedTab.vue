@@ -371,7 +371,7 @@ function createWidget() {
     </div>
 
     <!-- Category chips (only when the library actually has categorised entries) -->
-    <div v-if="presentCategories.length" class="flex shrink-0 items-center gap-1 overflow-x-auto pb-2">
+    <div v-if="presentCategories.length" class="flex shrink-0 flex-wrap items-center gap-1 pb-2">
       <button
         type="button"
         class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium transition-colors"

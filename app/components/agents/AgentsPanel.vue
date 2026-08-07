@@ -345,7 +345,7 @@ const demoAgent = (() => {
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
         <UiPanelSubheader class="gap-1.5">
-          <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
             <button
               v-for="a in agents"
               :key="a.id"

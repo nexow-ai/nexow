@@ -175,7 +175,7 @@ const overflowMenu = computed(() => [[
     <div
       class="relative w-full bg-cover bg-center"
       :class="[
-        dense ? 'h-40' : 'h-52 sm:h-64',
+        dense ? 'h-56' : 'h-64 sm:h-80',
         profile.banner_url ? '' : 'bg-elevated/60'
       ]"
       :style="profile.banner_url ? { backgroundImage: `url(${profile.banner_url})` } : {}"
@@ -199,7 +199,7 @@ const overflowMenu = computed(() => [[
       <div class="flex items-end justify-between gap-3">
         <span
           class="relative z-10 inline-block shrink-0 rounded-full ring-4 ring-default"
-          :class="dense ? '-mt-8' : '-mt-10 sm:-mt-12'"
+          :class="dense ? '-mt-10' : '-mt-12 sm:-mt-14'"
           :style="accentStyle"
         >
           <UAvatar
@@ -207,7 +207,7 @@ const overflowMenu = computed(() => [[
             :alt="displayName"
             size="3xl"
             class="text-2xl"
-            :class="dense ? 'size-16' : 'size-20 sm:size-24'"
+            :class="dense ? 'size-20' : 'size-24 sm:size-28'"
           />
           <UButton
             v-if="isSelf"

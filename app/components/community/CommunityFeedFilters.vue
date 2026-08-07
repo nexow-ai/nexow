@@ -31,9 +31,9 @@ function viewClass(value: FeedView): string {
 
 <template>
   <div class="shrink-0 px-3 py-2">
-    <div class="flex items-center gap-1.5 overflow-x-auto sm:justify-center">
+    <div class="flex flex-wrap items-center gap-1.5 sm:justify-center">
       <div
-        class="flex items-center gap-1.5"
+        class="flex flex-wrap items-center gap-1.5"
         role="group"
         :aria-label="t('community.filters.views')"
       >

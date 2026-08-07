@@ -239,7 +239,7 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
       : 'border-default'"
   >
     <div
-      class="relative h-52 bg-elevated bg-cover bg-center sm:h-64"
+      class="relative h-64 bg-elevated bg-cover bg-center sm:h-80"
       :style="displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})` } : undefined"
     >
       <div class="absolute inset-0 bg-gradient-to-t from-default/80 via-default/10 to-transparent" />
@@ -256,13 +256,13 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
     </div>
 
     <div class="relative px-3 pb-4 sm:px-4">
-      <div class="-mt-10 flex items-end justify-between gap-3 sm:-mt-12">
+      <div class="-mt-12 flex items-end justify-between gap-3 sm:-mt-14">
         <div class="relative z-10">
           <UAvatar
             :src="displayAvatarUrl"
             :alt="displayName"
             size="3xl"
-            class="size-20 rounded-full text-2xl ring-4 ring-default sm:size-24"
+            class="size-24 rounded-full text-2xl ring-4 ring-default sm:size-28"
             :style="accentStyle"
           />
           <UButton

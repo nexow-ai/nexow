@@ -26,7 +26,9 @@ const props = withDefaults(
     modelValue: string | null
     items: SegmentedItem[]
     size?: ButtonProps['size']
-    /** Stretch tabs equally across the row; icon items show labels when they fit, otherwise icon-only with tooltips. */
+    /** Stretch tabs equally across the row; icon items show labels when they fit,
+     *  otherwise icon-only with tooltips — except the selected tab, which keeps
+     *  its label so the active section stays readable. */
     fill?: boolean
     /**
      * 'segmented' (default) — the selected item gets a raised fill + ring. Right for
@@ -260,8 +262,10 @@ onBeforeUnmount(() => {
         />
       </UiTabSubShell>
       <template v-else-if="fill && item.icon">
+        <!-- Selected tab keeps its label in icon-only mode (same as tabs
+             variant) — it's the one name you need to read, not just recognise. -->
         <UTooltip
-          v-if="iconOnly"
+          v-if="iconOnly && !isSelected(item)"
           :text="item.label"
           :class="slotClass"
         >
@@ -302,15 +306,34 @@ onBeforeUnmount(() => {
             @click="emit('update:modelValue', item.value)"
           />
         </UTooltip>
-        <UChip
-          v-else-if="item.chip"
-          :show="!!item.chip.show"
-          :color="item.chip.color ?? 'error'"
-          size="sm"
-          :inset="true"
-          :class="slotClass"
+        <div
+          v-else
+          :class="iconOnly && isSelected(item) ? 'min-w-0 shrink-0' : slotClass"
         >
+          <UChip
+            v-if="item.chip"
+            :show="!!item.chip.show"
+            :color="item.chip.color ?? 'error'"
+            size="sm"
+            :inset="true"
+            :class="slotFillClass"
+          >
+            <UButton
+              :size="size"
+              variant="ghost"
+              color="neutral"
+              :icon="item.icon"
+              :label="item.label"
+              class="justify-center overflow-hidden"
+              :class="[slotFillClass, selectedClass(item)]"
+              :ui="{ label: 'truncate' }"
+              :aria-label="item.label"
+              :data-seg-active="isSelected(item) ? 'true' : undefined"
+              @click="emit('update:modelValue', item.value)"
+            />
+          </UChip>
           <UButton
+            v-else
             :size="size"
             variant="ghost"
             color="neutral"
@@ -323,21 +346,7 @@ onBeforeUnmount(() => {
             :data-seg-active="isSelected(item) ? 'true' : undefined"
             @click="emit('update:modelValue', item.value)"
           />
-        </UChip>
-        <UButton
-          v-else
-          :size="size"
-          variant="ghost"
-          color="neutral"
-          :icon="item.icon"
-          :label="item.label"
-          class="justify-center overflow-hidden"
-          :class="[slotClass, selectedClass(item)]"
-          :ui="{ label: 'truncate' }"
-          :aria-label="item.label"
-          :data-seg-active="isSelected(item) ? 'true' : undefined"
-          @click="emit('update:modelValue', item.value)"
-        />
+        </div>
       </template>
       <UiTabSubShell
         v-else-if="tabs"

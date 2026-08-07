@@ -294,13 +294,18 @@ const removeLabel = computed(() => {
             :key="a.userId"
             class="group relative min-w-0 overflow-hidden rounded-lg border transition-colors"
             :class="isActive(a.userId)
-              ? 'border-primary/35 bg-primary/[0.06]'
+              ? 'account-row--active border-primary/35 bg-primary/[0.06]'
               : 'border-default bg-elevated/25 hover:border-primary/30 hover:bg-elevated/50'"
             :style="{ '--stagger': `${i * 40}ms` }"
           >
+            <span
+              v-if="isActive(a.userId)"
+              class="account-row-shine pointer-events-none absolute inset-0"
+              aria-hidden="true"
+            />
             <button
               type="button"
-              class="flex w-full items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-60"
+              class="relative z-[1] flex w-full items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-60"
               :disabled="busy || !expanded"
               :tabindex="expanded ? undefined : -1"
               :aria-current="isActive(a.userId) ? 'true' : undefined"
@@ -367,7 +372,7 @@ const removeLabel = computed(() => {
               variant="ghost"
               size="xs"
               square
-              class="absolute right-1 top-1/2 -translate-y-1/2 bg-elevated opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              class="absolute right-1 top-1/2 z-[1] -translate-y-1/2 bg-elevated opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
               :aria-label="t('account.switcher.removeFromDevice', { account: accountLabel(a) })"
               :disabled="busy || !expanded"
               :tabindex="expanded ? undefined : -1"
@@ -463,6 +468,32 @@ const removeLabel = computed(() => {
     transform: translateY(0) scale(1);
   }
 }
+/* Active account — soft primary sheen that sweeps across the row. */
+.account-row--active {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 18%, transparent),
+    0 0 18px -10px color-mix(in oklch, var(--ui-primary) 55%, transparent);
+}
+.account-row-shine {
+  background: linear-gradient(
+    115deg,
+    transparent 28%,
+    color-mix(in oklch, var(--ui-primary) 22%, transparent) 42%,
+    rgb(255 255 255 / 0.22) 50%,
+    color-mix(in oklch, var(--ui-primary) 18%, transparent) 58%,
+    transparent 72%
+  );
+  transform: translateX(-130%);
+  animation: account-row-shine 3.8s ease-in-out infinite;
+}
+@keyframes account-row-shine {
+  0%, 52% {
+    transform: translateX(-130%);
+  }
+  78%, 100% {
+    transform: translateX(130%);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .accounts-slot,
   .accounts-body {
@@ -473,6 +504,12 @@ const removeLabel = computed(() => {
   }
   .accounts-slot--open .accounts-body > * {
     animation: none;
+  }
+  .account-row-shine {
+    display: none;
+  }
+  .account-row--active {
+    box-shadow: none;
   }
 }
 </style>

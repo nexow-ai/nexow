@@ -42,7 +42,7 @@ function itemClass(value: ContentKindFilter): string {
 
 <template>
   <div
-    class="flex items-center gap-1.5"
+    class="flex flex-wrap items-center gap-1.5"
     role="group"
     :aria-label="t('community.filters.contentKinds')"
   >
