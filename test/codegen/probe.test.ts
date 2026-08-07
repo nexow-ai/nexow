@@ -2,9 +2,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   PROBE_RESULT_MAX_CHARS,
+  extractHttpCallUrls,
   formatProbeFailure,
   formatProbeResult,
-  probeHostLabel
+  probeHostLabel,
+  unprobedHttpUrls,
+  writeWidgetToolResult
 } from '~/codegen/probe'
 
 // The probe_url tool result the model reads mid-build. Three executors (Nitro
@@ -68,5 +71,53 @@ describe('probeHostLabel', () => {
   it('falls back to a bounded prefix for an unparseable string', () => {
     const label = probeHostLabel('not a url '.repeat(20))
     expect(label.length).toBeLessThanOrEqual(40)
+  })
+})
+
+describe('unprobedHttpUrls / extractHttpCallUrls (the write_widget probe check)', () => {
+  const code = `
+    export async function render(ctx) {
+      const { createChart } = await import('https://esm.sh/lightweight-charts@4')
+      const geo = await ctx.data.http({ url: 'https://geocoding-api.open-meteo.com/v1/search?name=Madrid&count=1' })
+      const wx = await ctx.data.http({ url: \`https://api.open-meteo.com/v1/forecast?latitude=\${lat}&longitude=\${lon}\` })
+      const img = ctx.image('https://upload.wikimedia.org/pic.jpg')
+    }`
+
+  it('finds only ctx.data.http() endpoints — never CDN imports or image URLs', () => {
+    const urls = extractHttpCallUrls(code)
+    expect(urls.some((u) => u.startsWith('https://geocoding-api.open-meteo.com/v1/search'))).toBe(true)
+    expect(urls.some((u) => u.startsWith('https://api.open-meteo.com/v1/forecast'))).toBe(true)
+    expect(urls.some((u) => u.includes('esm.sh'))).toBe(false)
+    expect(urls.some((u) => u.includes('wikimedia'))).toBe(false)
+  })
+
+  it('a probe covers the same endpoint even when query params (or template tails) differ', () => {
+    const unprobed = unprobedHttpUrls(code, [
+      'https://geocoding-api.open-meteo.com/v1/search?name=Berlin&count=5',
+      'https://api.open-meteo.com/v1/forecast?latitude=52.5&longitude=13.4&current=temperature_2m'
+    ])
+    expect(unprobed).toEqual([])
+  })
+
+  it('flags endpoints no probe touched', () => {
+    const unprobed = unprobedHttpUrls(code, ['https://api.frankfurter.dev/v1/latest'])
+    expect(unprobed).toHaveLength(2)
+  })
+})
+
+describe('writeWidgetToolResult', () => {
+  it('keeps the exact historical acknowledgement when everything was verified', () => {
+    expect(writeWidgetToolResult([], false)).toBe(
+      'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+    )
+  })
+
+  it('directs the model to probe unverified endpoints, once', () => {
+    const first = writeWidgetToolResult(['https://x.example/api'], false)
+    expect(first).toContain('never probed')
+    expect(first).toContain('https://x.example/api')
+    expect(first).toContain('probe_url')
+    // Second write with the same gap: plain acknowledgement, no nag loop.
+    expect(writeWidgetToolResult(['https://x.example/api'], true)).not.toContain('never probed')
   })
 })
