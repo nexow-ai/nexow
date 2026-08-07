@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
-## [0.8.5-dev.1](https://github.com/nexow-ai/nexow/compare/v0.8.4...v0.8.5-dev.1) (2026-08-07)
+## [0.8.5](https://github.com/nexow-ai/nexow/compare/v0.8.4...v0.8.5) (2026-08-07)
 
 
 ### Bug Fixes
@@ -18,9 +18,13 @@ All notable changes to this project are documented here. This file is generated 
 * **capture:** hide camera HUD controls when the stream was denied ([2b837ae](https://github.com/nexow-ai/nexow/commit/2b837aebc6d7c582b9ebb43b7c4073e9e4ad9bc1))
 * **capture:** resolve composables in setup and re-read mime after start ([d06c6d1](https://github.com/nexow-ai/nexow/commit/d06c6d19df474a9081b9d6bfd9c70ed0ea3cd8a0))
 * **capture:** warn on blank sources and default camera on ([ab6afcb](https://github.com/nexow-ai/nexow/commit/ab6afcb86fadb17d9dfd05123b243a1a898876e4))
+* **ci:** keep branch package.json aligned with the lockfile ([aec8a97](https://github.com/nexow-ai/nexow/commit/aec8a9751a68d4b0ce8938b43130d254efc9df53))
+* **ci:** keep branch package.json aligned with the lockfile ([6e48959](https://github.com/nexow-ai/nexow/commit/6e4895930894c3d091fb92e7397725744a75889e))
 * **ci:** make `dev` a semantic-release prerelease line ([60a25bc](https://github.com/nexow-ai/nexow/commit/60a25bc79f359b58af8969497c1f485e577c365b))
 * **ci:** quote wrangler env selection in the deploy workflow ([0e25d9b](https://github.com/nexow-ai/nexow/commit/0e25d9b9312c6a72f98f7fb3592764bb7c06d903))
 * **ci:** use a shell-safe empty --env in Deploy ([c2b4d19](https://github.com/nexow-ai/nexow/commit/c2b4d193852ae5182b415b17b8956cb53e0a2cc3))
+* **ci:** use a shell-safe empty --env in Deploy ([e2768be](https://github.com/nexow-ai/nexow/commit/e2768be2f357dcf59e4ef30c702218c53d679ed2))
+* **ci:** use a shell-safe empty --env in Deploy ([b5e1b7f](https://github.com/nexow-ai/nexow/commit/b5e1b7f182e7f4ca8b201cc2d348316362b0aff0))
 * **ci:** use a shell-safe empty --env in Deploy ([7cd5646](https://github.com/nexow-ai/nexow/commit/7cd5646aa76fd2201f4a9ef8fbf8603b6fbe38dc))
 * **coinbase:** explain held balance when a close cannot sell it ([aaba49c](https://github.com/nexow-ai/nexow/commit/aaba49c2232c27698bb7221643028165f83d228c))
 * **collab:** add an OK dismiss on the live invite modal ([3c47421](https://github.com/nexow-ai/nexow/commit/3c47421e461573a36f74c52534066acc9cbff0e3))
@@ -35,6 +39,8 @@ All notable changes to this project are documented here. This file is generated 
 * **db:** renumber demo-data and thumbnail migrations after merge ([f7c3775](https://github.com/nexow-ai/nexow/commit/f7c377580c65a299eb7489ef0c7d5ef0d00018fb))
 * **deploy:** clear cron triggers on non-prod Workers ([4b27c4e](https://github.com/nexow-ai/nexow/commit/4b27c4e93ffd19f522244eab297950be0b186122))
 * **deploy:** use a shell-safe empty --env for prod ([fa5417c](https://github.com/nexow-ai/nexow/commit/fa5417c9f1703ec3f496936f55ae2223ca02b237))
+* **deploy:** use a shell-safe empty --env for prod ([5657012](https://github.com/nexow-ai/nexow/commit/5657012f2be0e9a90045e640e6b4d4233a540753))
+* **deploy:** use a shell-safe empty --env for prod ([463f777](https://github.com/nexow-ai/nexow/commit/463f777a4b03a1caae6aae727e4bcfcca9da0187))
 * **deploy:** use a shell-safe empty --env for prod ([41fe51d](https://github.com/nexow-ai/nexow/commit/41fe51d138bcf8111488d045ccefa1ee2ca0bd96))
 * **fxcm:** honour close side and stop claiming fills without fill detail ([45c9126](https://github.com/nexow-ai/nexow/commit/45c912633f97f04770e8cc537bef56c62fa82b87))
 * **http:** reject oversized openHttp bodies instead of truncating them ([516f906](https://github.com/nexow-ai/nexow/commit/516f9063d87033bcfdf800f4a0cc8903ff50dc70))
