@@ -476,6 +476,7 @@ function actionIcon(a: WidgetChatAction): string {
   switch (a.kind) {
     case 'connector': return 'i-lucide-plug'
     case 'web-search': return 'i-lucide-globe'
+    case 'probe': return 'i-lucide-radio-tower'
     case 'writing': return 'i-lucide-code'
     default: return 'i-lucide-sparkles'
   }
@@ -486,6 +487,8 @@ function actionLabel(a: WidgetChatAction): string {
       return a.detail ? t('widget.chat.action.connector', { venue: a.detail }) : t('widget.chat.action.connectorGeneric')
     case 'web-search':
       return a.detail ? t('widget.chat.action.webSearchQuery', { query: a.detail }) : t('widget.chat.action.webSearch')
+    case 'probe':
+      return a.detail ? t('widget.chat.action.probe', { host: a.detail }) : t('widget.chat.action.probeGeneric')
     case 'writing':
       return t('widget.chat.action.writing')
     default:

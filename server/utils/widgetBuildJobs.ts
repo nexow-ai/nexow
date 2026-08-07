@@ -24,6 +24,8 @@ import { WIDGET_CHAT_SYSTEM, parseAssistantOptions } from '../../app/codegen/wid
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
 import { sanitizeCode } from '../../app/codegen/sanitize'
 import { venueFromDocPath } from '../../app/codegen/activity'
+import { formatProbeFailure, formatProbeResult, probeHostLabel } from '../../app/codegen/probe'
+import { openHttpFetch } from './openHttp'
 import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../app/codegen/config'
 import { addUsage, totalTokens, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
 import { newId } from '../../app/widgets/db/prune'
@@ -582,6 +584,17 @@ async function runBuildJob(
       }
       return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
     }
+    if (name === 'probe_url') {
+      // Same fetch path (and SSRF rules) as the runtime ctx.data.http() proxy — see
+      // the generate route's executor, which this mirrors for detached re-runs.
+      const url = String((input as { url?: unknown })?.url ?? '')
+      try {
+        const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
+        return formatProbeResult(res)
+      } catch (err) {
+        return formatProbeFailure(err)
+      }
+    }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) return `Document '${path}' is not available.`
@@ -620,9 +633,14 @@ async function runBuildJob(
           const path = String((input as { path?: unknown })?.path ?? '')
           actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
         }
+        if (name === 'probe_url') {
+          const url = String((input as { url?: unknown })?.url ?? '')
+          actions.push({ kind: 'probe', detail: probeHostLabel(url), done: false })
+        }
       },
       onToolEnd: ({ name }) => {
         if (name === 'get_venue_doc') finishAction('connector')
+        if (name === 'probe_url') finishAction('probe')
       },
       onSearchStart: ({ query }) => actions.push({ kind: 'web-search', detail: query, done: false }),
       onSearchResult: ({ results, error }) => finishAction('web-search', { results: error ? [] : results }),

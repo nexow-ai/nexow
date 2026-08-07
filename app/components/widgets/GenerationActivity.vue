@@ -24,7 +24,7 @@ const props = withDefaults(
   }>(),
   { hideCode: false, compact: false }
 )
-const { thinking, docReads, searches, streamedCode } = useWidgetGeneration(props.widgetId)
+const { thinking, docReads, searches, probes, streamedCode } = useWidgetGeneration(props.widgetId)
 // `phase` comes from useGenerationStatus, not directly off useWidgetGeneration: it
 // falls back to the mirrored REMOTE phase (a background/cross-device build) whenever
 // nothing is streaming in this tab, so the icon here agrees with the label instead of
@@ -82,8 +82,8 @@ watch(thinking, async () => {
       <p class="whitespace-pre-wrap">{{ thinking }}</p>
     </div>
 
-    <!-- Venue reference reads + web searches -->
-    <div v-if="(docReads.length || searches.length) && !compact" class="flex shrink-0 flex-wrap gap-1">
+    <!-- Venue reference reads + web searches + endpoint probes -->
+    <div v-if="(docReads.length || searches.length || probes.length) && !compact" class="flex shrink-0 flex-wrap gap-1">
       <span
         v-for="(d, i) in docReads"
         :key="`doc-${d.path}-${i}`"
@@ -106,6 +106,18 @@ watch(thinking, async () => {
         />
         <UIcon name="i-lucide-globe" class="size-2.5" />
         <span class="max-w-[10rem] truncate">{{ s.query || $t('widget.activity.searching') }}</span>
+      </span>
+      <span
+        v-for="(p, i) in probes"
+        :key="`probe-${p.host}-${i}`"
+        class="inline-flex items-center gap-1 rounded-md border border-default bg-default/40 px-1.5 py-0.5 text-[10px] text-muted"
+      >
+        <UIcon
+          :name="p.done ? 'i-lucide-check' : 'i-lucide-loader-circle'"
+          :class="['size-2.5', p.done ? 'text-success' : 'animate-spin text-primary']"
+        />
+        <UIcon name="i-lucide-radio-tower" class="size-2.5" />
+        <span class="max-w-[10rem] truncate">{{ p.host || $t('widget.activity.probing') }}</span>
       </span>
     </div>
 

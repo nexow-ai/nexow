@@ -11,11 +11,13 @@ import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, type GenProvider } from '../../../app/codegen/widgetPrompt'
 import {
   runWidgetToolLoop,
-  WIDGET_DOC_TOOLS,
+  widgetGenerationTools,
   WIDGET_CHAT_TOOLS,
   WEB_SEARCH_TOOL,
   type ChatTurn
 } from '../../../app/codegen/widgetToolLoop'
+import { formatProbeFailure, formatProbeResult, probeHostLabel } from '../../../app/codegen/probe'
+import { openHttpFetch } from '../../utils/openHttp'
 import { DEFAULT_CODEGEN_MODEL, isCodegenModel, isAdaptiveCodegenModel } from '../../../app/codegen/config'
 import { CODEGEN_MAX_TOKENS, CODEGEN_THINKING_BUDGET } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
@@ -136,7 +138,9 @@ export default defineEventHandler(async (event) => {
   const hasDocs = allowed.size > 0
   // Chat always exposes write_widget, and a build turn may follow doc reads with a
   // confirmation turn, so it can run a few more rounds than one-shot generation.
-  const maxRounds = isChat ? 6 : hasDocs ? 4 : 1
+  // One-shot now always carries probe_url (endpoint verification), so even a
+  // no-docs generation needs room for a probe round or two before the code turn.
+  const maxRounds = isChat ? 6 : hasDocs ? 5 : 3
 
   // Credit reserve + durable job creation used to run BEFORE this handler returned its
   // ReadableStream. That blocked response headers on ledger/DB latency, and the client's
@@ -212,6 +216,17 @@ export default defineEventHandler(async (event) => {
         emitWidgetCode(code)
       }
       return 'Widget saved. It is now rendering in the panel. Now tell the user briefly what you built or changed.'
+    }
+    if (name === 'probe_url') {
+      // Endpoint verification: same fetch path (and same SSRF rules) as the runtime
+      // ctx.data.http() proxy, so what the model verified is what the widget gets.
+      const url = String((input as { url?: unknown })?.url ?? '')
+      try {
+        const res = await openHttpFetch({ url, as: (input as { as?: unknown })?.as === 'text' ? 'text' : 'json' })
+        return formatProbeResult(res)
+      } catch (err) {
+        return formatProbeFailure(err)
+      }
     }
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
@@ -341,7 +356,7 @@ export default defineEventHandler(async (event) => {
           system,
           userContent,
           history: isChat ? body.messages : undefined,
-          tools: isChat ? WIDGET_CHAT_TOOLS : hasDocs ? WIDGET_DOC_TOOLS : [],
+          tools: isChat ? WIDGET_CHAT_TOOLS : widgetGenerationTools(hasDocs),
           maxRounds,
           executeTool,
           signal: ac.signal,
@@ -359,22 +374,25 @@ export default defineEventHandler(async (event) => {
           },
           onPhase: (p) => { if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))) },
           onToolStart: ({ name, input }) => {
+            // The activity record's `input` is the human-facing label: the doc path
+            // for get_venue_doc, the probed URL for probe_url.
+            const label = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
             if (name === 'get_venue_doc') {
-              const path = String((input as { path?: unknown })?.path ?? '')
-              capturedActions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
+              capturedActions.push({ kind: 'connector', detail: venueFromDocPath(label).toUpperCase() || label, done: false })
+            }
+            if (name === 'probe_url') {
+              capturedActions.push({ kind: 'probe', detail: probeHostLabel(label), done: false })
             }
             if (!cancelled) {
-              controller.enqueue(
-                encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? '') }))
-              )
+              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: label })))
             }
           },
           onToolEnd: ({ name, input }) => {
+            const label = String((input as { path?: unknown; url?: unknown })?.path ?? (input as { url?: unknown })?.url ?? '')
             if (name === 'get_venue_doc') finishAction('connector')
+            if (name === 'probe_url') finishAction('probe')
             if (!cancelled) {
-              controller.enqueue(
-                encoder.encode(encodeActivity({ t: 'tool', name, input: String((input as { path?: unknown })?.path ?? ''), done: true }))
-              )
+              controller.enqueue(encoder.encode(encodeActivity({ t: 'tool', name, input: label, done: true })))
             }
           },
           onSearchStart: ({ query }) => {

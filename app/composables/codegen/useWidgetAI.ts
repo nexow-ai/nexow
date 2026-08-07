@@ -12,7 +12,8 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { WIDGET_DOC_TOOLS, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
+import { widgetGenerationTools, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
+import { formatProbeFailure, formatProbeResult, probeHostLabel, type ProbeHttpResponse } from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { venueFromDocPath } from '~/codegen/activity'
 import { addUsage, type TokenUsage } from '~/codegen/usage'
@@ -53,6 +54,7 @@ export interface GenerateResult {
 function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
   const allowed = new Set((docIndex ?? []).flatMap((d) => d.paths))
   return async (name: string, input: Record<string, unknown>): Promise<string> => {
+    if (name === 'probe_url') return executeProbe(input)
     if (name !== 'get_venue_doc') return `Unknown tool: ${name}`
     const path = String(input?.path ?? '')
     if (!allowed.has(path)) {
@@ -61,6 +63,24 @@ function makeDocExecutor(docIndex?: GenerateInput['docIndex']) {
     const text = await loadDoc(path)
     if (text == null) return `Document '${path}' not found.`
     return text.length > MAX_DOC_CHARS ? `${text.slice(0, MAX_DOC_CHARS)}\n…(truncated)` : text
+  }
+}
+
+/** Client-side executor for probe_url (private/BYOK mode): verify a public endpoint
+ *  through the SAME server proxy the widget's ctx.data.http() will use at runtime.
+ *  The proxy attaches no credentials and enforces its own SSRF rules, so this is
+ *  safe to run for model-chosen URLs; our own refusals (blocked host, timeout)
+ *  arrive as thrown $fetch errors and are reported back as a probe verdict. */
+async function executeProbe(input: Record<string, unknown>): Promise<string> {
+  const url = String(input?.url ?? '')
+  try {
+    const res = await $fetch<ProbeHttpResponse>('/api/connections/http', {
+      method: 'POST',
+      body: { url, as: input?.as === 'text' ? 'text' : 'json' }
+    })
+    return formatProbeResult(res)
+  } catch (err) {
+    return formatProbeFailure(err)
   }
 }
 
@@ -104,7 +124,7 @@ export function useWidgetAI(widgetId: string) {
   const { model, mode } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
-  const { generating, streamedCode, error, phase, thinking, docReads, searches } = useWidgetGeneration(widgetId)
+  const { generating, streamedCode, error, phase, thinking, docReads, searches, probes } = useWidgetGeneration(widgetId)
 
   // One generation turn over the shared transport (same path for the initial pass
   // and the repair pass; works in both platform and private/BYOK mode). The activity
@@ -114,9 +134,10 @@ export function useWidgetAI(widgetId: string) {
     signal: AbortSignal | undefined,
     onUsage: (u: TokenUsage) => void
   ): Promise<string> {
-    // Expose the retrieval tool only when there are docs to retrieve. In private
-    // mode the executor reads them in-browser; in platform mode the server runs the
-    // loop and ignores the executor (it reads docs server-side).
+    // Doc retrieval is exposed only when there are docs to retrieve; probe_url is
+    // ALWAYS exposed so even a no-docs generation can verify its endpoints. In
+    // private mode the executor runs in-browser; in platform mode the server runs
+    // the loop and ignores the executor (it executes tools server-side).
     const hasDocs = !!input.docIndex?.some((d) => d.paths.length)
     return streamCompletion({
       model: model.value,
@@ -126,19 +147,33 @@ export function useWidgetAI(widgetId: string) {
       userContent: buildGenerationPrompt(input),
       endpoint: '/api/widgets/generate',
       body: input,
-      tools: hasDocs ? WIDGET_DOC_TOOLS : undefined,
-      executeTool: hasDocs ? makeDocExecutor(input.docIndex) : undefined,
+      tools: widgetGenerationTools(hasDocs),
+      executeTool: makeDocExecutor(input.docIndex),
       signal,
       onText: (full) => { streamedCode.value = full },
       onThinking: (delta) => { thinking.value += delta },
       onPhase: (p) => { phase.value = p },
-      onToolStart: ({ input: toolInput }) => {
+      onToolStart: ({ name, input: toolInput }) => {
         phase.value = 'reading-docs'
-        const path = String((toolInput as { path?: unknown })?.path ?? '')
-        docReads.value = [...docReads.value, { path, done: false }]
+        // Platform mode replays tool activity with the label in `path` whatever the
+        // tool was (see useAnthropicStream); BYOK passes the real input through.
+        const label = String((toolInput as { path?: unknown; url?: unknown })?.path ?? (toolInput as { url?: unknown })?.url ?? '')
+        if (name === 'probe_url') {
+          probes.value = [...probes.value, { host: probeHostLabel(label), done: false }]
+        } else {
+          docReads.value = [...docReads.value, { path: label, done: false }]
+        }
       },
-      onToolEnd: () => {
-        // Mark the most recent unfinished read done (get_venue_doc runs sequentially).
+      onToolEnd: ({ name }) => {
+        // Mark the most recent unfinished entry done (tools run sequentially).
+        if (name === 'probe_url') {
+          const arr = probes.value.slice()
+          for (let i = arr.length - 1; i >= 0; i--) {
+            if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+          }
+          probes.value = arr
+          return
+        }
         const arr = docReads.value.slice()
         for (let i = arr.length - 1; i >= 0; i--) {
           if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
@@ -174,6 +209,7 @@ export function useWidgetAI(widgetId: string) {
     phase.value = 'thinking'
     thinking.value = ''
     docReads.value = []
+    probes.value = []
     let usage: TokenUsage | null = null
     const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
     try {
@@ -251,6 +287,7 @@ export function useWidgetAI(widgetId: string) {
     thinking.value = ''
     docReads.value = []
     searches.value = []
+    probes.value = []
 
     // The durable record of what the agent DID this turn — persisted on the chat
     // message so the transcript survives reloads + cloud sync (not just the live feed).
@@ -335,12 +372,29 @@ export function useWidgetAI(widgetId: string) {
             docReads.value = [...docReads.value, { path, done: false }]
             // "Recognized a connector": record which venue reference the agent pulled.
             actions.push({ kind: 'connector', detail: venueFromDocPath(path).toUpperCase() || path, done: false })
+          } else if (name === 'probe_url') {
+            phase.value = 'reading-docs'
+            // BYOK delivers the real input ({ url }); platform replays the label in `path`.
+            const url = String((toolInput as { url?: unknown; path?: unknown })?.url ?? (toolInput as { path?: unknown })?.path ?? '')
+            const host = probeHostLabel(url)
+            probes.value = [...probes.value, { host, done: false }]
+            // "Verified a data source": record which endpoint the agent tested.
+            actions.push({ kind: 'probe', detail: host, done: false })
           } else if (name === 'write_widget') {
             phase.value = 'writing'
             streamedCode.value = ''
           }
         },
         onToolEnd: ({ name }) => {
+          if (name === 'probe_url') {
+            const arr = probes.value.slice()
+            for (let i = arr.length - 1; i >= 0; i--) {
+              if (!arr[i]!.done) { arr[i] = { ...arr[i]!, done: true }; break }
+            }
+            probes.value = arr
+            finishAction('probe')
+            return
+          }
           if (name !== 'get_venue_doc') return
           const arr = docReads.value.slice()
           for (let i = arr.length - 1; i >= 0; i--) {

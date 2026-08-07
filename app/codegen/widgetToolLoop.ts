@@ -44,6 +44,42 @@ export const WIDGET_DOC_TOOLS: ToolDef[] = [
   }
 ]
 
+/** The endpoint-verification tool: GET a public keyless https endpoint through the
+ *  SAME server proxy ctx.data.http() uses at runtime, mid-generation, so the model
+ *  can confirm an endpoint exists and read its real response shape before writing
+ *  code that depends on it. Result formatting lives in codegen/probe.ts (shared by
+ *  all three executors). */
+export const PROBE_URL_TOOL: ToolDef = {
+  name: 'probe_url',
+  description:
+    'Fetch (GET) a public keyless https endpoint RIGHT NOW, through the same server proxy ' +
+    'ctx.data.http() uses at runtime, and see the real HTTP status plus response body (truncated). ' +
+    'Use it while building to verify any endpoint you have not already confirmed in this ' +
+    'conversation and to read the REAL response shape before writing parsing code — never ship ' +
+    'a URL written from memory unprobed. Same rules as ctx.data.http(): https only, credentials ' +
+    'are never attached (do not probe authenticated venue APIs), a non-2xx status is returned, ' +
+    'not thrown. The result is for YOU during this build; the widget itself must still call ' +
+    'ctx.data.http({ url }) at runtime.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      url: { type: 'string', description: 'The absolute https URL to fetch.' },
+      as: {
+        type: 'string',
+        enum: ['json', 'text'],
+        description: "How to read the body (default 'json'; JSON parse failures fall back to raw text)."
+      }
+    },
+    required: ['url']
+  }
+}
+
+/** One-shot generation toolset: reference docs (when any are indexed) + the probe.
+ *  Shared by the Nitro route and the BYOK client so the two modes can't drift. */
+export function widgetGenerationTools(hasDocs: boolean): ToolDef[] {
+  return hasDocs ? [...WIDGET_DOC_TOOLS, PROBE_URL_TOOL] : [PROBE_URL_TOOL]
+}
+
 /** The tool the CHAT loop calls to create or replace the widget's code. Separating
  *  the module source from the assistant's prose (which stays natural language) is
  *  what lets the creator be a conversation: the model asks/answers in text and emits
@@ -65,9 +101,9 @@ export const WRITE_WIDGET_TOOL: ToolDef = {
   }
 }
 
-/** Chat-mode toolset: read references on demand AND write the widget via a tool so
- *  prose and code stay on separate channels. */
-export const WIDGET_CHAT_TOOLS: ToolDef[] = [...WIDGET_DOC_TOOLS, WRITE_WIDGET_TOOL]
+/** Chat-mode toolset: read references and probe endpoints on demand AND write the
+ *  widget via a tool so prose and code stay on separate channels. */
+export const WIDGET_CHAT_TOOLS: ToolDef[] = [...WIDGET_DOC_TOOLS, PROBE_URL_TOOL, WRITE_WIDGET_TOOL]
 
 /** An Anthropic server tool spec (executed by Anthropic, not by our executor). */
 export interface ServerToolSpec {

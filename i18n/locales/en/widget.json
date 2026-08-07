@@ -237,6 +237,7 @@
       "reading": "Reading {venue} reference…",
       "readingGeneric": "Reading reference docs…",
       "searching": "Searching the web…",
+      "probing": "Testing a data source…",
       "writing": "Writing the widget…",
       "repairing": "Fixing up the code…",
       "reasoning": "Reasoning",
@@ -382,6 +383,8 @@
         "connectorGeneric": "Read connector reference",
         "webSearch": "Searched the web",
         "webSearchQuery": "Searched: {query}",
+        "probe": "Tested {host}",
+        "probeGeneric": "Tested a data source",
         "writing": "Wrote the widget",
         "thinking": "Reasoning",
         "results": "{count} results"

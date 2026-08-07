@@ -35,6 +35,13 @@ export interface WidgetSearch {
   done: boolean
 }
 
+/** One endpoint probe (probe_url) the model ran this turn, for the live chips. */
+export interface WidgetProbe {
+  /** The probed URL's host — enough to say "tested api.open-meteo.com". */
+  host: string
+  done: boolean
+}
+
 export interface WidgetGeneration {
   /** True while a generation request is streaming. */
   generating: Ref<boolean>
@@ -52,6 +59,8 @@ export interface WidgetGeneration {
   docReads: Ref<WidgetDocRead[]>
   /** Web searches the model ran this run (web_search server tool), for chips. */
   searches: Ref<WidgetSearch[]>
+  /** Endpoint probes the model ran this run (probe_url), for chips. */
+  probes: Ref<WidgetProbe[]>
   /** The creator chat thread for this widget (turn-based, connection-aware). */
   chatMessages: Ref<WidgetChatMessage[]>
   /** The turn currently in flight (its idempotency key), or null.
@@ -105,6 +114,7 @@ export function useWidgetGeneration(widgetId: string): WidgetGeneration {
     thinking: useState<string>(`nexow-widget-thinking-${widgetId}`, () => ''),
     docReads: useState<WidgetDocRead[]>(`nexow-widget-docreads-${widgetId}`, () => []),
     searches: useState<WidgetSearch[]>(`nexow-widget-searches-${widgetId}`, () => []),
+    probes: useState<WidgetProbe[]>(`nexow-widget-probes-${widgetId}`, () => []),
     chatMessages: useState<WidgetChatMessage[]>(`nexow-widget-chat-${widgetId}`, () => []),
     activeTurnId: useState<string | null>(`nexow-widget-turn-${widgetId}`, () => null)
   }
@@ -128,6 +138,7 @@ export function clearWidgetGeneration(widgetId: string): void {
   g.thinking.value = ''
   g.docReads.value = []
   g.searches.value = []
+  g.probes.value = []
   g.chatMessages.value = []
   g.activeTurnId.value = null
 }

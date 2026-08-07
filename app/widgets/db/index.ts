@@ -116,10 +116,11 @@ export interface WidgetVersionProvenance {
  *  sync, not just the live "what it's doing" feed. */
 export interface WidgetChatAction {
   /** Drives the icon/label. 'connector' = read a venue reference (recognized a
-   *  connector); 'web-search' = an Anthropic web_search; 'writing' = wrote the
-   *  widget module; 'thinking' = a reasoning pass. */
-  kind: 'connector' | 'web-search' | 'writing' | 'thinking'
-  /** Short detail: venue name, search query, etc. */
+   *  connector); 'web-search' = an Anthropic web_search; 'probe' = verified a
+   *  public endpoint with probe_url; 'writing' = wrote the widget module;
+   *  'thinking' = a reasoning pass. */
+  kind: 'connector' | 'web-search' | 'probe' | 'writing' | 'thinking'
+  /** Short detail: venue name, search query, probed host, etc. */
   detail?: string
   /** Web-search results, when kind === 'web-search'. */
   results?: { title: string; url: string }[]
@@ -1427,7 +1428,7 @@ export async function createWidgetRecord(
 // consistent and cascade/link integrity is preserved without id remapping.
 // ---------------------------------------------------------------------------
 
-const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, WIDGET_DATA_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE, NOTICE_STORE] as const
+const ALL_STORES = [STORE, LOG_STORE, LIBRARY_STORE, LINK_STORE, STATE_STORE, WIDGET_DATA_STORE, GROUP_LIBRARY_STORE, USAGE_STORE, THUMBNAIL_STORE, SCREEN_LIBRARY_STORE, WORKSPACE_LIBRARY_STORE, NOTICE_STORE, ATTACHMENT_STORE] as const
 
 export interface WidgetDbDump {
   widgets: WidgetRecord[]
@@ -1451,12 +1452,17 @@ export interface WidgetDbDump {
   /** Platform notices (typed in app/account/noticeDb.ts; opaque here like links).
    *  Optional so bundles exported before v11 import cleanly. */
   notices?: unknown[]
+  /** Widget attachments — declared Connection/Bot/Agent wiring (typed in
+   *  ./attachmentDb; opaque here like links). Optional so bundles exported before
+   *  v12 import cleanly. Without these a restore silently drops every "this widget
+   *  listens to bot X" row while keeping the rebuilt code that depends on it. */
+  attachments?: unknown[]
 }
 
 export async function exportWidgetDb(): Promise<WidgetDbDump> {
   if (isCloudMode()) return cloud.exportWidgetDb()
   const database = await db()
-  const [widgets, logs, library, links, state, dataRows, groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices] = await Promise.all([
+  const [widgets, logs, library, links, state, dataRows, groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices, attachments] = await Promise.all([
     database.getAll(STORE),
     database.getAll(LOG_STORE),
     database.getAll(LIBRARY_STORE),
@@ -1468,9 +1474,10 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     database.getAll(THUMBNAIL_STORE),
     database.getAll(SCREEN_LIBRARY_STORE),
     database.getAll(WORKSPACE_LIBRARY_STORE),
-    database.getAll(NOTICE_STORE)
+    database.getAll(NOTICE_STORE),
+    database.getAll(ATTACHMENT_STORE)
   ])
-  return { widgets, logs, library, links, state, data: (dataRows as WidgetDataRow[]).map(rowToItem), groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices }
+  return { widgets, logs, library, links, state, data: (dataRows as WidgetDataRow[]).map(rowToItem), groups, usage, thumbnails, screenLibrary, workspaceLibrary, notices, attachments }
 }
 
 /** Replace every store with the dump's records, in one transaction. */
@@ -1496,7 +1503,8 @@ export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void>
     ...put(THUMBNAIL_STORE, dump.thumbnails),
     ...put(SCREEN_LIBRARY_STORE, dump.screenLibrary),
     ...put(WORKSPACE_LIBRARY_STORE, dump.workspaceLibrary),
-    ...put(NOTICE_STORE, dump.notices)
+    ...put(NOTICE_STORE, dump.notices),
+    ...put(ATTACHMENT_STORE, dump.attachments)
   ])
   await tx.done
 }
