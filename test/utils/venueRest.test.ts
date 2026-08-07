@@ -50,11 +50,11 @@ describe('venueRestProvider — validate', () => {
 
   it('runs checkPingResponse against the proxy result', async () => {
     const p = makeProvider()
-    const mock = vi.fn(async () => ({ ok: false }))
+    const mock = vi.fn(async (_url: string, _opts?: unknown) => ({ ok: false }))
     vi.stubGlobal('$fetch', mock)
     await expect(p.validate!({ apiKey: 'k', meta: {} })).rejects.toThrow(/API key is invalid/)
 
-    const [url, opts] = mock.mock.calls[0] as [string, { body: { apiKey: string; path: string; params: unknown } }]
+    const [url, opts] = mock.mock.calls[0] as unknown as [string, { body: { apiKey: string; path: string; params: unknown } }]
     expect(url).toBe('/api/connections/testvenue')
     expect(opts.body).toEqual({ apiKey: 'k', path: '/v1/ping', params: { foo: 'bar' } })
   })
@@ -88,12 +88,12 @@ describe('venueRestProvider — restGet', () => {
 
   it('forwards path + coerced params to the proxy', async () => {
     const p = makeProvider()
-    const mock = vi.fn(async () => ({ result: 1 }))
+    const mock = vi.fn(async (_url: string, _opts?: unknown) => ({ result: 1 }))
     vi.stubGlobal('$fetch', mock)
     const res = await p.restGet!({ path: '/v1/things', params: { limit: 5, flag: true, name: 'x', bad: {} as never } }, conn)
     expect(res).toEqual({ result: 1 })
 
-    const [url, opts] = mock.mock.calls[0] as [string, { body: { apiKey: string; path: string; params: Record<string, unknown> } }]
+    const [url, opts] = mock.mock.calls[0] as unknown as [string, { body: { apiKey: string; path: string; params: Record<string, unknown> } }]
     expect(url).toBe('/api/connections/testvenue')
     expect(opts.body.apiKey).toBe('k')
     expect(opts.body.path).toBe('/v1/things')
