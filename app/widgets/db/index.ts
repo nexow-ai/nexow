@@ -35,6 +35,7 @@ import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
+import type { WidgetDataCall } from '~/widgets/dataSignature'
 
 export { newId, pruneVersions } from './prune'
 export { mergeChatThreads } from './plainChat'
@@ -342,6 +343,19 @@ export interface WidgetRecord {
    * for an installed widget whose author had a connection the installer does not.
    */
   venues?: string[]
+  /**
+   * The publishable ctx.data calls this widget's runtime actually made, canonicalized
+   * by app/widgets/dataSignature.ts.
+   *
+   * `venues` answers "which venue" — enough to offer a Connect row, not enough to
+   * publish anything. This answers "which exact read", which is what a profile data
+   * API freezes: the author can only publish calls that genuinely ran, so a
+   * published endpoint is a replay rather than an open proxy onto their broker.
+   *
+   * Recorded on SUCCESS (not at resolve) — an allow-list should contain calls that
+   * worked. Head-only and capped, like `venues`.
+   */
+  dataCalls?: WidgetDataCall[]
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -818,6 +832,26 @@ export async function setWidgetVenues(widgetId: string, venues: string[]): Promi
   const record: WidgetRecord = existing
     ? { ...existing, venues: list.length ? list : undefined }
     : { widgetId, versions: [], activeVersionId: null, ...(list.length ? { venues: list } : {}) }
+  await tx.store.put(record)
+  await tx.done
+}
+
+/** How many distinct data calls one widget may remember. Bounds the head doc and
+ *  the publish dialog; a widget reading more than this many distinct shapes is not
+ *  a candidate for a frozen allow-list anyway. */
+export const MAX_WIDGET_DATA_CALLS = 32
+
+/** Replace the recorded ctx.data calls (see WidgetRecord.dataCalls). */
+export async function setWidgetDataCalls(widgetId: string, calls: WidgetDataCall[]): Promise<void> {
+  if (_collab(widgetId)) return collab.setWidgetDataCalls(_collab(widgetId)!, widgetId, calls)
+  if (isCloudMode()) return cloud.setWidgetDataCalls(widgetId, calls)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  const list = calls.slice(0, MAX_WIDGET_DATA_CALLS)
+  const record: WidgetRecord = existing
+    ? { ...existing, dataCalls: list.length ? list : undefined }
+    : { widgetId, versions: [], activeVersionId: null, ...(list.length ? { dataCalls: list } : {}) }
   await tx.store.put(record)
   await tx.done
 }

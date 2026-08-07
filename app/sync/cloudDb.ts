@@ -188,6 +188,17 @@ export async function setWidgetVenues(widgetId: string, venues: string[]): Promi
   } satisfies WidgetRecord)
 }
 
+/** Replace the recorded ctx.data calls (see WidgetRecord.dataCalls). Head-only. */
+export async function setWidgetDataCalls(widgetId: string, calls: WidgetDataCall[]): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  const list = calls.slice(0, MAX_WIDGET_DATA_CALLS)
+  enqueueDoc('widget', widgetId, {
+    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
+    dataCalls: list.length ? list : undefined
+  } satisfies WidgetRecord)
+}
+
 /** Store (or clear) the unsent composer text. Head-only, so it costs one small doc. */
 export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
   decomposeLegacy(widgetId)

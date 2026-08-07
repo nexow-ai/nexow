@@ -223,6 +223,16 @@ export async function setWidgetVenues(sessionId: string, widgetId: string, venue
   patchHead(sessionId, widgetId, { venues: list.length ? list : undefined })
 }
 
+export async function setWidgetDataCalls(
+  sessionId: string,
+  widgetId: string,
+  calls: WidgetDataCall[]
+): Promise<void> {
+  if (refused(widgetId, 'setWidgetDataCalls')) return
+  const list = calls.slice(0, MAX_WIDGET_DATA_CALLS)
+  patchHead(sessionId, widgetId, { dataCalls: list.length ? list : undefined })
+}
+
 export async function setWidgetDraft(sessionId: string, widgetId: string, draft: string): Promise<void> {
   if (refused(widgetId, 'setWidgetDraft')) return
   const text = draft.slice(0, MAX_DRAFT_CHARS)
