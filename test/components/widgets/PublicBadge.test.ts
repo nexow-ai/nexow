@@ -233,9 +233,10 @@ describe('WidgetsPublicBadge', () => {
       p_tag: 'close'
     })
 
-    // The toggle now reads "Turn off" and disables the room, keeping the
-    // audience (the tag is only resolved for explicit audience picks — inert
-    // while the room is off).
+    // The toggle now reads "Turn off" and disables the room, CARRYING THE TAG
+    // with it: the RPC rejects a friend_tag audience with a null tag, so a
+    // toggle that dropped it would leave the owner unable to switch their own
+    // tag-scoped room off (or back on) at all.
     rpc.mockClear()
     rpcState.configureResult = { ...rpcState.info, enabled: false }
     await buttonByText(wrapper, EN.owner.disable)!.trigger('click')
@@ -244,7 +245,7 @@ describe('WidgetsPublicBadge', () => {
       p_lineage: 'lin-1',
       p_enabled: false,
       p_audience: 'friend_tag',
-      p_tag: null
+      p_tag: 'close'
     })
     // Disabled room flips the toggle to the enable affordance.
     expect(buttonByText(wrapper, EN.owner.enable)).toBeTruthy()
