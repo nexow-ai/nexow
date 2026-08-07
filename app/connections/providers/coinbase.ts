@@ -25,6 +25,7 @@ import type { Candle, DataParams, OrderParams, OrderResult, Position } from '~/c
 import { numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import type { MarketProvider, ProviderConnection } from './lib/types'
+import { resolveInterval } from './lib/intervals'
 
 // ---------------------------------------------------------------------------
 // Pure symbol / candle / order mappers (browser-safe, no key material).
@@ -55,7 +56,8 @@ const GRANULARITY: Record<string, { gran: string; seconds: number }> = {
 
 /** Resolve an interval string to its Coinbase granularity + period seconds. */
 export function coinbaseGranularity(interval?: string): { gran: string; seconds: number } {
-  return GRANULARITY[(interval || '1h').trim()] ?? GRANULARITY['1h']!
+  // Unsupported intervals used to silently become 1h — see lib/intervals.
+  return resolveInterval(interval, GRANULARITY, '1h', 'Coinbase')
 }
 
 interface CoinbaseCandle {
@@ -388,8 +390,22 @@ export const coinbase: MarketProvider = {
     const product = coinbaseProduct(params.symbol)
     const base = baseAssetOf(product)
     const accounts = await coinbaseAccounts(conn)
-    const qty = numOr(accounts.find((a) => a.currency === base)?.available_balance?.value, 0)
-    if (!(qty > 0)) throw new Error(`No ${base} balance to close on Coinbase`)
+    const account = accounts.find((a) => a.currency === base)
+    const qty = numOr(account?.available_balance?.value, 0)
+    // `fetchPositions` reports available + hold, but only the AVAILABLE portion
+    // can be sold — held units are already committed to resting orders. Selling
+    // `qty` is therefore the most that can succeed; what was missing is saying
+    // so, since the close otherwise silently flattened less than the position it
+    // had just reported. Cancelling the resting orders to free the hold would be
+    // a trade the caller never asked for, so we report instead.
+    const held = numOr(account?.hold?.value, 0)
+    if (!(qty > 0)) {
+      throw new Error(
+        held > 0
+          ? `No available ${base} balance to close on Coinbase — ${held} is held by open orders (cancel them first)`
+          : `No ${base} balance to close on Coinbase`
+      )
+    }
     const order = {
       client_order_id: crypto.randomUUID(),
       product_id: product,
@@ -401,6 +417,10 @@ export const coinbase: MarketProvider = {
       path: '/api/v3/brokerage/orders',
       body: order
     })) as CoinbaseOrderResponse
-    return mapCoinbaseOrderResult(res, { symbol: product, units: -qty })
+    const result = mapCoinbaseOrderResult(res, { symbol: product, units: -qty })
+    if (held > 0 && !result.reason) {
+      result.reason = `Closed the available ${qty} ${base}; ${held} remains held by open orders and was not closed`
+    }
+    return result
   }
 }
