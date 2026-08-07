@@ -51,23 +51,25 @@ onMounted(() => {
   void wallet.loadChain()
 })
 
+watch(tab, () => { query.value = '' })
+
 const pendingPurchases = computed(() => purchases.value.filter((o) => o.status !== 'paid').length)
 
 const tabItems = computed(() => [
   {
     value: 'listings',
-    label: t('marketplace.mine.listings'),
+    label: t('marketplace.store.listings'),
     icon: 'i-lucide-tags'
   },
   {
     value: 'purchases',
-    label: t('marketplace.mine.purchases'),
+    label: t('marketplace.store.purchases'),
     icon: 'i-lucide-receipt',
     chip: { show: pendingPurchases.value > 0, color: 'warning' as const }
   },
   {
     value: 'royalties',
-    label: t('marketplace.mine.royalties'),
+    label: t('marketplace.store.royalties'),
     icon: 'i-lucide-percent'
   }
 ])
@@ -142,12 +144,12 @@ async function saveEdit() {
   })
   saving.value = false
   if (!ok) {
-    notify({ level: 'error', title: t('marketplace.mine.saveFailed') })
+    notify({ level: 'error', title: t('marketplace.store.saveFailed') })
     return
   }
   editOpen.value = false
   await load()
-  notify({ level: 'success', title: t('marketplace.mine.saved') })
+  notify({ level: 'success', title: t('marketplace.store.saved') })
 }
 
 async function toggleListed(listing: MyListing) {
@@ -156,7 +158,7 @@ async function toggleListed(listing: MyListing) {
   const ok = await updateListing(listing.assetId, { unlisted: !listing.unlisted })
   busyId.value = null
   if (ok) await load()
-  else notify({ level: 'error', title: t('marketplace.mine.saveFailed') })
+  else notify({ level: 'error', title: t('marketplace.store.saveFailed') })
 }
 
 function explorer(signature: string | null): string | null {
@@ -183,10 +185,10 @@ function browseMarketplace() {
         </span>
         <div class="min-w-0 flex-1">
           <h3 class="text-sm font-semibold tracking-tight text-highlighted">
-            {{ t('marketplace.mine.heading') }}
+            {{ t('marketplace.store.heading') }}
           </h3>
           <p class="mt-0.5 text-[11px] leading-4 text-muted">
-            {{ t('marketplace.mine.subheading') }}
+            {{ t('marketplace.store.subheading') }}
           </p>
         </div>
         <div class="flex shrink-0 items-center gap-0.5">
@@ -197,11 +199,11 @@ function browseMarketplace() {
             size="xs"
             square
             :loading="loading"
-            :aria-label="t('marketplace.mine.refresh')"
+            :aria-label="t('marketplace.store.refresh')"
             @click="load()"
           />
           <UButton
-            :label="t('marketplace.mine.browse')"
+            :label="t('marketplace.store.browse')"
             icon="i-lucide-store"
             color="primary"
             variant="soft"
@@ -216,7 +218,7 @@ function browseMarketplace() {
             size="xs"
             square
             class="sm:hidden"
-            :aria-label="t('marketplace.mine.browse')"
+            :aria-label="t('marketplace.store.browse')"
             @click="browseMarketplace"
           />
         </div>
@@ -240,12 +242,12 @@ function browseMarketplace() {
       class="flex flex-col items-center gap-2 px-4 py-10 text-center"
     >
       <UIcon name="i-lucide-cloud-alert" class="size-7 text-dimmed" />
-      <p class="text-sm text-muted">{{ t('marketplace.mine.loadFailed') }}</p>
+      <p class="text-sm text-muted">{{ t('marketplace.store.loadFailed') }}</p>
       <UButton
         size="xs"
         color="neutral"
         variant="soft"
-        :label="t('marketplace.mine.retry')"
+        :label="t('marketplace.store.retry')"
         @click="load()"
       />
     </div>
@@ -265,27 +267,27 @@ function browseMarketplace() {
               <p class="text-lg font-bold leading-none tabular-nums text-highlighted">
                 {{ formatUsdc(totals.earned) }}
               </p>
-              <p class="mt-0.5 text-[10px] text-dimmed">{{ t('marketplace.mine.lifetimeEarned') }}</p>
+              <p class="mt-0.5 text-[10px] text-dimmed">{{ t('marketplace.store.lifetimeEarned') }}</p>
             </div>
             <span
               v-if="royaltyTotal > 0"
               class="shrink-0 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted ring-1 ring-inset ring-default"
             >
-              +{{ formatUsdc(royaltyTotal) }} {{ t('marketplace.mine.royalties').toLowerCase() }}
+              +{{ formatUsdc(royaltyTotal) }} {{ t('marketplace.store.royalties').toLowerCase() }}
             </span>
           </div>
           <div class="mt-2.5 grid grid-cols-3 gap-2 text-center">
             <div>
               <p class="text-sm font-semibold tabular-nums text-highlighted">{{ totals.sales }}</p>
-              <p class="text-[10px] text-dimmed">{{ t('marketplace.mine.sales') }}</p>
+              <p class="text-[10px] text-dimmed">{{ t('marketplace.store.sales') }}</p>
             </div>
             <div>
               <p class="text-sm font-semibold tabular-nums text-highlighted">{{ totals.installs }}</p>
-              <p class="text-[10px] text-dimmed">{{ t('marketplace.mine.installs') }}</p>
+              <p class="text-[10px] text-dimmed">{{ t('marketplace.store.installs') }}</p>
             </div>
             <div>
               <p class="text-sm font-semibold tabular-nums text-highlighted">{{ listings.length }}</p>
-              <p class="text-[10px] text-dimmed">{{ t('marketplace.mine.listings') }}</p>
+              <p class="text-[10px] text-dimmed">{{ t('marketplace.store.listings') }}</p>
             </div>
           </div>
         </div>
@@ -293,7 +295,7 @@ function browseMarketplace() {
         <UInput
           v-if="listings.length > 4"
           v-model="query"
-          :placeholder="t('marketplace.mine.searchListings')"
+          :placeholder="t('marketplace.store.searchListings')"
           icon="i-lucide-search"
           size="xs"
           class="shrink-0"
@@ -310,7 +312,7 @@ function browseMarketplace() {
               :style="{ animationDelay: `${Math.min(i, 8) * 40}ms` }"
               role="button"
               tabindex="0"
-              :aria-label="t('marketplace.mine.openListing')"
+              :aria-label="t('marketplace.store.openListing')"
               @click="openItem(listing.assetId)"
               @keydown.enter.prevent="openItem(listing.assetId)"
             >
@@ -329,12 +331,12 @@ function browseMarketplace() {
                         ? 'bg-warning/10 text-warning'
                         : 'bg-primary/10 text-primary'"
                     >
-                      {{ listing.unlisted ? t('marketplace.mine.unlisted') : t('marketplace.mine.listed') }}
+                      {{ listing.unlisted ? t('marketplace.store.unlisted') : t('marketplace.store.listed') }}
                     </span>
                   </div>
                   <p class="mt-0.5 truncate text-[10px] text-dimmed">
                     v{{ listing.version }} · {{ t(`marketplace.kinds.${listing.kind}`) }}
-                    · {{ t('marketplace.mine.published', { time: relativeTime(listing.publishedAt) }) }}
+                    · {{ t('marketplace.store.published', { time: relativeTime(listing.publishedAt) }) }}
                   </p>
                 </div>
                 <span
@@ -352,12 +354,12 @@ function browseMarketplace() {
                 </span>
                 <span v-if="listing.salesCount" class="inline-flex items-center gap-0.5">
                   <UIcon name="i-lucide-shopping-bag" class="size-2.5" />
-                  {{ t('marketplace.mine.soldN', { n: listing.salesCount }) }}
+                  {{ t('marketplace.store.soldN', { n: listing.salesCount }) }}
                   · {{ formatUsdc(listing.earnedUsdc) }}
                 </span>
                 <span v-if="listing.royaltyBps > 0" class="inline-flex items-center gap-0.5">
                   <UIcon name="i-lucide-percent" class="size-2.5" />
-                  {{ t('marketplace.mine.royaltyTerm', { percent: bpsToPercent(listing.royaltyBps) }) }}
+                  {{ t('marketplace.store.royaltyTerm', { percent: bpsToPercent(listing.royaltyBps) }) }}
                 </span>
                 <span
                   v-if="listing.priceUsdc > 0 && listing.sellerWallet"
@@ -369,12 +371,12 @@ function browseMarketplace() {
               </div>
 
               <p v-if="listing.unlisted" class="mt-1.5 text-[10px] leading-snug text-warning/80">
-                {{ t('marketplace.mine.hiddenHint') }}
+                {{ t('marketplace.store.hiddenHint') }}
               </p>
 
               <div class="mt-2 flex items-center justify-end gap-1 border-t border-default/60 pt-1.5">
                 <UButton
-                  :label="t('marketplace.mine.editPrice')"
+                  :label="t('marketplace.store.editPrice')"
                   icon="i-lucide-tag"
                   color="neutral"
                   variant="ghost"
@@ -382,7 +384,7 @@ function browseMarketplace() {
                   @click.stop="openEdit(listing)"
                 />
                 <UButton
-                  :label="listing.unlisted ? t('marketplace.mine.relist') : t('marketplace.mine.unlist')"
+                  :label="listing.unlisted ? t('marketplace.store.relist') : t('marketplace.store.unlist')"
                   :icon="listing.unlisted ? 'i-lucide-eye' : 'i-lucide-eye-off'"
                   color="neutral"
                   variant="ghost"
@@ -413,11 +415,11 @@ function browseMarketplace() {
                 <UiSolanaMark :size="12" />
                 {{ formatUsdc(purchaseTotals.spent) }}
               </p>
-              <p class="text-[10px] text-dimmed">{{ t('marketplace.mine.spent') }}</p>
+              <p class="text-[10px] text-dimmed">{{ t('marketplace.store.spent') }}</p>
             </div>
             <div>
               <p class="text-sm font-semibold tabular-nums text-highlighted">{{ purchaseTotals.orders }}</p>
-              <p class="text-[10px] text-dimmed">{{ t('marketplace.mine.orders') }}</p>
+              <p class="text-[10px] text-dimmed">{{ t('marketplace.store.orders') }}</p>
             </div>
             <div>
               <p
@@ -426,7 +428,7 @@ function browseMarketplace() {
               >
                 {{ purchaseTotals.pending }}
               </p>
-              <p class="text-[10px] text-dimmed">{{ t('marketplace.mine.pending') }}</p>
+              <p class="text-[10px] text-dimmed">{{ t('marketplace.store.pending') }}</p>
             </div>
           </div>
         </div>
@@ -434,7 +436,7 @@ function browseMarketplace() {
         <UInput
           v-if="purchases.length > 4"
           v-model="query"
-          :placeholder="t('marketplace.mine.searchPurchases')"
+          :placeholder="t('marketplace.store.searchPurchases')"
           icon="i-lucide-search"
           size="xs"
           class="shrink-0"
@@ -450,7 +452,7 @@ function browseMarketplace() {
               :style="{ animationDelay: `${Math.min(i, 8) * 40}ms` }"
               role="button"
               tabindex="0"
-              :aria-label="t('marketplace.mine.openListing')"
+              :aria-label="t('marketplace.store.openListing')"
               @click="openItem(order.assetId)"
               @keydown.enter.prevent="openItem(order.assetId)"
             >
@@ -462,7 +464,7 @@ function browseMarketplace() {
                   <p class="truncate text-xs font-semibold text-highlighted">{{ order.title }}</p>
                   <p class="mt-0.5 truncate text-[10px] text-dimmed">
                     <template v-if="order.sellerName">{{ t('marketplace.buy.by', { name: order.sellerName }) }} · </template>
-                    {{ t('marketplace.mine.bought', {
+                    {{ t('marketplace.store.bought', {
                       time: relativeTime(order.paidAt || order.createdAt)
                     }) }}
                   </p>
@@ -471,7 +473,7 @@ function browseMarketplace() {
                   class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums"
                   :class="order.status === 'paid' ? 'bg-primary/10 text-primary' : 'bg-warning/10 text-warning'"
                 >
-                  {{ order.status === 'paid' ? formatUsdc(order.amountUsdc) : t('marketplace.mine.pending') }}
+                  {{ order.status === 'paid' ? formatUsdc(order.amountUsdc) : t('marketplace.store.pending') }}
                 </span>
                 <UButton
                   v-if="explorer(order.txSignature)"
@@ -501,9 +503,9 @@ function browseMarketplace() {
         <span class="row-ico flex size-10 items-center justify-center rounded-xl">
           <UIcon name="i-lucide-percent" class="size-5" />
         </span>
-        <h3 class="text-sm font-semibold text-highlighted">{{ t('marketplace.mine.royaltiesEmptyTitle') }}</h3>
+        <h3 class="text-sm font-semibold text-highlighted">{{ t('marketplace.store.royaltiesEmptyTitle') }}</h3>
         <p class="max-w-[18rem] text-[11px] leading-4 text-muted">
-          {{ t('marketplace.mine.royaltiesEmptyBody') }}
+          {{ t('marketplace.store.royaltiesEmptyBody') }}
         </p>
       </div>
 
@@ -517,7 +519,7 @@ function browseMarketplace() {
               <p class="text-lg font-bold leading-none tabular-nums text-highlighted">
                 {{ formatUsdc(royaltyTotal) }}
               </p>
-              <p class="mt-0.5 text-[10px] text-dimmed">{{ t('marketplace.mine.royalties') }}</p>
+              <p class="mt-0.5 text-[10px] text-dimmed">{{ t('marketplace.store.royalties') }}</p>
             </div>
             <span class="text-xs font-semibold tabular-nums text-muted">
               {{ royalties.length }}
@@ -534,7 +536,7 @@ function browseMarketplace() {
               :style="{ animationDelay: `${Math.min(i, 8) * 40}ms` }"
               role="button"
               tabindex="0"
-              :aria-label="t('marketplace.mine.openListing')"
+              :aria-label="t('marketplace.store.openListing')"
               @click="openItem(row.assetId)"
               @keydown.enter.prevent="openItem(row.assetId)"
             >
@@ -546,11 +548,11 @@ function browseMarketplace() {
                   <p class="truncate text-xs font-semibold text-highlighted">{{ row.title }}</p>
                   <p class="mt-0.5 truncate text-[10px] text-dimmed">
                     <template v-if="row.sellerUsername">
-                      {{ t('marketplace.mine.soldBy', { name: row.sellerUsername }) }} ·
+                      {{ t('marketplace.store.soldBy', { name: row.sellerUsername }) }} ·
                     </template>
                     {{ bpsToPercent(row.bps) }}%
                     <template v-if="row.depth > 1">
-                      · {{ t('marketplace.mine.depth', { n: row.depth }) }}
+                      · {{ t('marketplace.store.depth', { n: row.depth }) }}
                     </template>
                     <template v-if="row.paidAt">
                       · {{ relativeTime(row.paidAt) }}
@@ -582,8 +584,8 @@ function browseMarketplace() {
     <!-- Reprice / repoint. The only two columns a published asset may change. -->
     <UiModal
       v-model:open="editOpen"
-      :title="t('marketplace.mine.editTitle', { name: editing?.title ?? '' })"
-      :description="t('marketplace.mine.editBody')"
+      :title="t('marketplace.store.editTitle', { name: editing?.title ?? '' })"
+      :description="t('marketplace.store.editBody')"
     >
       <template #body>
         <div class="flex flex-col gap-3">
@@ -602,7 +604,7 @@ function browseMarketplace() {
               </template>
             </UInput>
             <p class="min-w-0 flex-1 text-[11px] leading-4 text-muted">
-              {{ (nextPrice ?? 0) > 0 ? t('marketplace.mine.willCost', { price: formatUsdc(nextPrice ?? 0) }) : t('marketplace.mine.willBeFree') }}
+              {{ (nextPrice ?? 0) > 0 ? t('marketplace.store.willCost', { price: formatUsdc(nextPrice ?? 0) }) : t('marketplace.store.willBeFree') }}
             </p>
           </div>
 
@@ -634,7 +636,7 @@ function browseMarketplace() {
             />
           </div>
 
-          <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.mine.editNote') }}</p>
+          <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.store.editNote') }}</p>
         </div>
       </template>
       <template #footer>

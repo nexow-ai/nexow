@@ -82,7 +82,7 @@ const tabItems = computed(() => [
   { value: 'inbox', label: t('account.tabInbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value } },
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
-  { value: 'mine', label: t('account.tabMine'), icon: 'i-lucide-store' },
+  { value: 'store', label: t('account.tabStore'), icon: 'i-lucide-store' },
   { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
   { value: 'tokenPacks', label: t('account.tabTokenPacks'), icon: 'i-lucide-package' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
@@ -156,13 +156,13 @@ const tabItems = computed(() => [
       <!-- Active tab body. Profile and Store own their own scroll/padding; the rest share a pad. -->
       <div
         class="min-h-0 flex-1"
-        :class="tab === 'profile' || tab === 'mine' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
+        :class="tab === 'profile' || tab === 'store' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
       >
         <AccountProfileTab v-if="tab === 'profile'" />
         <AccountInboxTab v-else-if="tab === 'inbox'" />
         <AccountReputationTab v-else-if="tab === 'reputation'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />
-        <MarketplaceMyListings v-else-if="tab === 'mine'" class="h-full" />
+        <MarketplaceMyListings v-else-if="tab === 'store'" class="h-full" />
         <AccountNoticesTab v-else-if="tab === 'notices'" />
         <AccountTokenPacksTab v-else-if="tab === 'tokenPacks'" />
         <AccountPlansTab v-else />

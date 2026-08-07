@@ -36,7 +36,7 @@ import {
   type SurfaceKey
 } from '~/deeplink/params'
 import { getVenue, isConnectionsTab, tabForVenue } from '~/connections/connectionCatalog'
-import { isAccountTab } from '~/composables/ui-chrome/useAccount'
+import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
@@ -94,7 +94,8 @@ export function useDeepLinks() {
       isOpen: () => account.accountOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (account.accountOpen.value = false)
-        if (isAccountTab(sub)) account.openAccountTab(sub)
+        const tab = resolveAccountTab(sub)
+        if (tab) account.openAccountTab(tab)
         else account.accountOpen.value = true
       },
       readSub: () => account.accountTab.value
@@ -122,10 +123,10 @@ export function useDeepLinks() {
       isOpen: () => marketplace.marketplaceOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (marketplace.marketplaceOpen.value = false)
-        // Legacy: Marketplace → Mine moved to Account → Store (tab id `mine`).
-        if (sub === 'mine') {
+        // Legacy: Marketplace → Mine moved to Account → Store.
+        if (sub === 'mine' || sub === 'store') {
           marketplace.marketplaceOpen.value = false
-          account.openAccountTab('mine')
+          account.openAccountTab('store')
           return
         }
         const shelf = (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''

@@ -2,10 +2,10 @@
  *  public self-surface the world sees, plus editing and board creation for the
  *  owner. Inbox groups the owner-only surfaces Profile used to carry (answerable
  *  notifications, connection requests, saved links) as subtabs. Reputation is
- *  the deep dive; Store (tab id `mine`) is the marketplace seller/buyer ledger
- *  (listings, purchases, earnings); Notices is durable platform-notice history
+ *  the deep dive; Store is the marketplace seller/buyer ledger (listings,
+ *  purchases, earnings); Notices is durable platform-notice history
  *  (useNoticeHistory over app/account/noticeDb). */
-export type AccountPanelTab = 'profile' | 'inbox' | 'reputation' | 'usage' | 'mine' | 'notices' | 'tokenPacks' | 'plans'
+export type AccountPanelTab = 'profile' | 'inbox' | 'reputation' | 'usage' | 'store' | 'notices' | 'tokenPacks' | 'plans'
 
 /** Inner sections of Account → Profile (boards add their own ids at runtime).
  *  'feed' is the legacy name of Posts — kept so older callers still land right. */
@@ -14,7 +14,13 @@ export type ProfileSection = 'feed'
 /** Subtabs of Account → Inbox. */
 export type InboxSection = 'inbox' | 'requests' | 'saved'
 
-const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'reputation', 'usage', 'mine', 'notices', 'tokenPacks', 'plans']
+const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'reputation', 'usage', 'store', 'notices', 'tokenPacks', 'plans']
+
+/** Legacy `mine` deep links (`/?account=mine`, `/?marketplace=mine`) resolve to Store. */
+export function resolveAccountTab(value: string): AccountPanelTab | null {
+  if (value === 'mine') return 'store'
+  return isAccountTab(value) ? value : null
+}
 
 export function isAccountTab(value: string): value is AccountPanelTab {
   return (ACCOUNT_TABS as readonly string[]).includes(value)

@@ -185,7 +185,7 @@ describe('URL → state: surfaces', () => {
   it('routes legacy Marketplace → Mine deep links to Account → Store', () => {
     links.applyQuery({ marketplace: 'mine' })
     expect(account().accountOpen.value).toBe(true)
-    expect(account().accountTab.value).toBe('mine')
+    expect(account().accountTab.value).toBe('store')
     expect(marketplace().marketplaceOpen.value).toBe(false)
   })
 
