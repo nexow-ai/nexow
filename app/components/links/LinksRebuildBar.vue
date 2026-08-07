@@ -60,6 +60,9 @@ function onInput() {
 
 const canRebuild = computed(() => props.staged.length > 0 && instruction.value.trim().length > 0)
 const busy = computed(() => chat.sending.value)
+// The turn runs in the Prompt tab's thread, which is not on screen from here — so
+// without these the bar was a spinner with no way out and no explanation if it failed.
+const failed = computed(() => (busy.value ? '' : chat.error.value || ''))
 
 async function onRebuild() {
   if (!canRebuild.value || busy.value) return
@@ -118,7 +121,18 @@ const KIND_ICON: Record<AttachmentKind, string> = {
     />
 
     <div class="flex items-center justify-between gap-2">
-      <span class="text-[10px] text-dimmed">{{ t('links.stagedCount', { count: staged.length }) }}</span>
+      <span class="min-w-0 flex-1 truncate text-[10px] text-dimmed">
+        {{ busy ? t('links.rebuilding') : t('links.rebuildExplains', { count: staged.length }) }}
+      </span>
+      <UButton
+        v-if="busy"
+        size="xs"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-square"
+        :label="t('links.stop')"
+        @click="chat.stop()"
+      />
       <UButton
         size="xs"
         color="primary"
@@ -129,5 +143,7 @@ const KIND_ICON: Record<AttachmentKind, string> = {
         @click="onRebuild"
       />
     </div>
+
+    <p v-if="failed" class="text-[11px] leading-snug text-error" role="status">{{ failed }}</p>
   </div>
 </template>

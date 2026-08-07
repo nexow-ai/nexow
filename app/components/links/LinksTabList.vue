@@ -95,7 +95,12 @@ const hasMatches = computed(() => widgetMatches.value.length > 0 || sourceMatche
 
 /** Filtered to a kind you own none of, with an empty search box: "no matches" would
  *  blame the query, when the real answer is that there are no bots (or agents, or
- *  widgets) to wire to yet. Each kind says so in its own words, and points somewhere. */
+ *  widgets) to wire to yet. Each kind says so in its own words, and points somewhere.
+ *
+ *  Gated on `inventoryReady` for the same reason the "Deleted" verdict above is: the
+ *  bots and agents stores are loaded by this mount, so for the first frames after
+ *  opening the tab EVERY kind looks empty and the tab confidently told you to go
+ *  create a bot you already have. */
 const EMPTY_KIND_KEY: Partial<Record<KindFilter, string>> = {
   widget: 'links.noWidgetsToLink',
   bot: 'links.noBotsYet',
@@ -104,10 +109,23 @@ const EMPTY_KIND_KEY: Partial<Record<KindFilter, string>> = {
 const emptyKindKey = computed(() => {
   if (needle.value || filter.value === 'all') return null
   const kind = filter.value
+  // Widgets come from the (synchronous) dashboards store, so their verdict is safe
+  // immediately; bots and agents have to wait for load().
+  if (kind !== 'widget' && !inventoryReady.value) return null
   const empty = kind === 'widget'
     ? inventory.widgets.value.length === 0
     : inventory.sources.value.every((c) => c.kind !== kind)
   return empty ? (EMPTY_KIND_KEY[kind] ?? null) : null
+})
+
+/** How many of each kind the picker holds, shown on the chips. Without it, finding
+ *  out whether you own any agents costs a click on a filter that may then tell you
+ *  "none" — the counts answer that before you press anything. */
+const kindCounts = computed<Record<KindFilter, number>>(() => {
+  const counts = { all: 0, widget: inventory.widgets.value.length, connection: 0, bot: 0, agent: 0 }
+  for (const s of inventory.sources.value) counts[s.kind]++
+  counts.all = counts.widget + inventory.sources.value.length
+  return counts
 })
 
 const myLinks = computed(() =>
@@ -118,6 +136,13 @@ const KIND_ICON: Record<AttachmentKind, string> = {
   connection: 'i-lucide-plug',
   bot: 'i-lucide-bot',
   agent: 'i-lucide-brain-circuit'
+}
+
+/** Singular, for a single row — the filter chips' plurals read wrong on one item. */
+const KIND_LABEL_KEY: Record<AttachmentKind, string> = {
+  connection: 'links.kindConnection',
+  bot: 'links.kindBot',
+  agent: 'links.kindAgent'
 }
 
 interface AttachmentRow {
@@ -176,8 +201,16 @@ function arrow(link: Link): string {
 const linkedWidgetIds = computed(() => myLinks.value.map((l) => other(l).id))
 const attachedKeys = computed(() => myAttachments.value.map((a) => `${a.row.kind}:${a.row.targetId}`))
 
-async function removeLink(id: string) {
-  await links.remove(id)
+/** Deleting a Link throws away AI-generated code and its whole version history, and
+ *  there is no recycle bin for links — so it asks first. An attachment is only a
+ *  declaration (the rebuilt widget code it describes stays put), so removing one is
+ *  cheap and stays a single click. */
+const pendingDelete = ref<Link | null>(null)
+
+async function confirmDeleteLink() {
+  const id = pendingDelete.value?.id
+  pendingDelete.value = null
+  if (id) await links.remove(id)
 }
 async function removeAttachment(id: string) {
   await attachmentsStore.remove(id)
@@ -241,6 +274,21 @@ const radialNodes = computed<LinksRadialNode[]>(() => [
 
 const wiringCount = computed(() => myLinks.value.length + myAttachments.value.length)
 const hasWiring = computed(() => wiringCount.value > 0)
+
+/** The caption counts EVERY row; the map above it draws only the live ones. Without
+ *  this, switching a link off left "Wired to 3 things" over a picture of two, which
+ *  reads as a bug rather than as the pause the user just asked for. */
+const pausedCount = computed(() =>
+  myLinks.value.filter((l) => !l.enabled).length + myAttachments.value.filter((a) => !a.row.enabled).length
+)
+
+/** A Link with no version has no code, so it routes nothing — it is a placeholder a
+ *  canvas gesture or a failed generation left behind. It looked identical to a working
+ *  link in this list (same title, same arrow, switch on), so the only way to find out
+ *  it did nothing was to wonder why the wiring never fired. */
+function needsSetup(link: Link): boolean {
+  return link.versions.length === 0
+}
 </script>
 
 <template>
@@ -255,6 +303,7 @@ const hasWiring = computed(() => wiringCount.value > 0)
       <LinksRadialArt :nodes="radialNodes" />
       <p class="mt-1 text-center text-[11px] font-medium text-muted">
         {{ hasWiring ? t('links.wiredCount', { count: wiringCount }) : t('links.nothingWiredYet') }}
+        <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>
       </p>
 
       <LinksNlComposer
@@ -292,13 +341,18 @@ const hasWiring = computed(() => wiringCount.value > 0)
           <div
             v-for="l in myLinks"
             :key="l.id"
-            class="wiring-row flex items-center gap-2 rounded-md border border-default px-2 py-1.5"
-            :class="l.enabled ? '' : 'opacity-60'"
+            class="wiring-row flex items-center gap-1.5 rounded-md border px-2 py-1.5"
+            :class="[l.enabled ? '' : 'opacity-60', needsSetup(l) ? 'border-warning/40' : 'border-default']"
           >
-            <button class="flex min-w-0 flex-1 items-center gap-1.5 text-left" @click="emit('edit', l.id)">
+            <button
+              class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+              :aria-label="t('links.openLink', { title: l.title })"
+              @click="emit('edit', l.id)"
+            >
               <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
               <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
               <span class="shrink-0 text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
+              <span v-if="needsSetup(l)" class="wiring-flag shrink-0">{{ t('links.needsSetup') }}</span>
             </button>
             <USwitch
               :model-value="l.enabled"
@@ -313,14 +367,14 @@ const hasWiring = computed(() => wiringCount.value > 0)
               size="xs"
               square
               :aria-label="t('links.deleteLink')"
-              @click="removeLink(l.id)"
+              @click="pendingDelete = l"
             />
           </div>
 
           <div
             v-for="a in myAttachments"
             :key="a.row.id"
-            class="wiring-row flex items-center gap-2 rounded-md border px-2 py-1.5"
+            class="wiring-row flex items-center gap-1.5 rounded-md border px-2 py-1.5"
             :class="[a.row.enabled ? '' : 'opacity-60', a.missing ? 'border-warning/40' : 'border-default']"
           >
             <span class="flex min-w-0 flex-1 items-center gap-1.5">
@@ -331,7 +385,11 @@ const hasWiring = computed(() => wiringCount.value > 0)
                 :style="a.accent && !a.missing ? { color: a.accent } : undefined"
               />
               <span class="truncate text-xs text-highlighted">{{ a.label }}</span>
-              <span v-if="a.missing" class="shrink-0 text-[10px] font-medium text-warning">
+              <!-- Which of the three source kinds this is. A link row says where it
+                   points; an attachment row said only a bare name, so a bot and a
+                   connection called the same thing were indistinguishable. -->
+              <span class="shrink-0 text-[11px] text-dimmed">{{ t(KIND_LABEL_KEY[a.row.kind]) }}</span>
+              <span v-if="a.missing" class="wiring-flag shrink-0">
                 {{ t('links.attachmentMissing') }}
               </span>
             </span>
@@ -354,9 +412,12 @@ const hasWiring = computed(() => wiringCount.value > 0)
         </div>
       </section>
 
-      <!-- Add wiring — the full inventory, one search box, one row of kind filters. -->
-      <section class="mt-3 border-t border-default pt-2">
-        <div class="sticky top-0 z-10 flex flex-col gap-1.5 bg-default pb-1.5">
+      <!-- Add wiring — the full inventory, one search box, one row of kind filters.
+           The heading/search/chips block owns the section's top border and padding, so
+           nothing shows through above it once it sticks: as a `pt-2` on the section, the
+           list slid visibly through that 8px gap on every scroll. -->
+      <section class="mt-3">
+        <div class="sticky top-0 z-10 flex flex-col gap-1.5 border-t border-default bg-default pb-1.5 pt-2">
           <p class="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('links.addWiring') }}
           </p>
@@ -369,21 +430,25 @@ const hasWiring = computed(() => wiringCount.value > 0)
             :placeholder="t('links.searchEverything')"
           />
 
-          <div class="flex flex-wrap gap-1">
+          <!-- A radiogroup, not five loose buttons: exactly one is active, and the
+               counts answer "do I even have any agents?" without a click each. -->
+          <div class="flex flex-wrap gap-1" role="group" :aria-label="t('links.filterByKind')">
             <button
               v-for="f in FILTERS"
               :key="f.key"
               type="button"
               class="filter-chip"
               :class="{ 'filter-chip-on': filter === f.key }"
+              :aria-pressed="filter === f.key"
               @click="filter = f.key"
             >
               {{ t(f.labelKey) }}
+              <span class="filter-chip-count">{{ kindCounts[f.key] }}</span>
             </button>
           </div>
         </div>
 
-        <p class="px-0.5 pb-1.5 text-[10.5px] leading-snug text-dimmed">
+        <p class="px-0.5 pb-1.5 pt-1.5 text-[10.5px] leading-snug text-dimmed">
           {{ t('links.explainAll') }}
         </p>
 
@@ -425,11 +490,23 @@ const hasWiring = computed(() => wiringCount.value > 0)
       @remove="onRemoveStaged"
       @rebuilt="onRebuilt"
     />
+
+    <UiConfirmModal
+      :open="!!pendingDelete"
+      :title="t('links.deleteLinkTitle')"
+      :description="pendingDelete ? t('links.deleteLinkDesc', { title: pendingDelete.title }) : ''"
+      :confirm-label="t('links.deleteLink')"
+      @update:open="(v: boolean) => { if (!v) pendingDelete = null }"
+      @confirm="confirmDeleteLink"
+    />
   </div>
 </template>
 
 <style scoped>
 .filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   border-radius: 9999px;
   padding: 0.15rem 0.55rem;
   font-size: 10.5px;
@@ -445,12 +522,28 @@ const hasWiring = computed(() => wiringCount.value > 0)
   background: color-mix(in oklch, var(--ui-primary) 16%, transparent);
   color: var(--ui-primary);
 }
+.filter-chip-count {
+  font-variant-numeric: tabular-nums;
+  font-size: 9.5px;
+  opacity: 0.65;
+}
 
 .wiring-row {
   transition: background 0.12s, border-color 0.12s;
 }
 .wiring-row:hover {
   background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
+/* "Deleted" / "Needs setup": the same amber flag for the same meaning — this row is
+   listed but is not doing anything. */
+.wiring-flag {
+  border-radius: 9999px;
+  padding: 0 0.3rem;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ui-warning);
+  background: color-mix(in oklch, var(--ui-warning) 14%, transparent);
 }
 
 .links-empty {
