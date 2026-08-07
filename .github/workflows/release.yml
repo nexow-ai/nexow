@@ -5,11 +5,12 @@ name: Release
 # and creates a GitHub Release. The "[skip actions]" in its release commit prevents
 # the Release workflow from re-triggering itself while Cloudflare Workers Builds
 # still deploys the version bump.
-#   - push to dev:  every releasable commit cuts a patch (e.g. 0.7.0 → 0.7.1).
-#                   Breaking changes still cut a minor while pre-1.0.
-#   - push to main: cuts a release only if main has commits not already tagged
-#                   (typical promote from stg/dev is a no-op), then back-merges
-#                   main into dev so both branches share the same baseline.
+#   - push to dev:  cuts a prerelease (e.g. 0.8.5-dev.1 → 0.8.5-dev.2). GitHub
+#                   Releases are marked Pre-release. Breaking changes still bump
+#                   the minor base while pre-1.0 (see .releaserc.json).
+#   - push to main: publishes the stable version on the default channel
+#                   (e.g. 0.8.5), then back-merges main into dev so both branches
+#                   share the same baseline.
 on:
   push:
     branches: [main, dev]
@@ -34,7 +35,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # semantic-release needs full history + tags
-          persist-credentials: false # allow pushing the dev sync back-merge
+          # false so we can point origin at a token URL that can also push the
+          # main → `dev` back-merge from scripts/sync-dev-with-main.mjs
+          persist-credentials: false
+
+      - name: Authenticate git for release + back-merge pushes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
       - uses: oven-sh/setup-bun@v2
 
