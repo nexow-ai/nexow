@@ -358,7 +358,7 @@ const demoAgent = (() => {
       <!-- Agent view. -->
       <template v-else-if="activeAgent">
         <!-- Agent picker -->
-        <UiPanelSubheader class="gap-1.5">
+        <UiPanelSubheader class="agents-picker-subheader gap-1.5">
           <div class="rail-x flex min-w-0 flex-1 snap-x scroll-px-3 items-center gap-1 overflow-x-auto">
             <button
               v-for="a in agents"
@@ -614,3 +614,12 @@ const demoAgent = (() => {
     </div>
   </aside>
 </template>
+
+<style scoped>
+/* Agent picker is not a tab strip — keep the chrome rule, drop the primary glow.
+   Two lit rules stacked read as a mistake; the Build/Test/Runs row below owns it. */
+:deep(.agents-picker-subheader) {
+  border-bottom-color: var(--ui-border);
+  box-shadow: none;
+}
+</style>
