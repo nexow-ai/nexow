@@ -21,6 +21,19 @@ const props = defineProps<{
   lineageId?: string | null
   /** Display title for the consent/approval modals ctx.room/ctx.wallet raise. */
   title?: string
+  /**
+   * Feed-preview mode for ctx.embed: the widget's embed calls still resolve
+   * (its code proceeds normally), but the host renders a static placeholder
+   * card instead of the real media/web overlay. A mosaic tile that mounted a
+   * full external page (a live-TV site, a YouTube player) per preview is what
+   * used to saturate the page — third-party scripts, ads and video for a
+   * non-interactive tile.
+   */
+  embedsInert?: boolean
+  /** Published demo snapshot (market candles only) replayed when a history
+   *  request fails — preview surfaces stay alive for readers without the
+   *  author's connectors. */
+  demoData?: import('~/widgets/demoData').WidgetDemoData | null
 }>()
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
@@ -111,6 +124,8 @@ const bridge = useWidgetBridge({
   onEmbed: setEmbeddedMedia,
   lineageId: () => props.lineageId ?? null,
   title: () => props.title ?? '',
+  inertEmbeds: () => !!props.embedsInert,
+  demoData: () => props.demoData ?? null,
 })
 
 // Route this iframe's messages through the shared host dispatcher (one window
@@ -206,6 +221,18 @@ onBeforeUnmount(() => {
       :title="$t('widget.iframeTitle')"
     />
 
-    <WidgetsMediaEmbed v-if="embeddedMedia" :media="embeddedMedia" />
+    <WidgetsMediaEmbed v-if="embeddedMedia && !embedsInert" :media="embeddedMedia" />
+    <!-- Inert previews: a static card in place of the real embed — nothing
+         third-party loads for a non-interactive feed tile. -->
+    <div
+      v-else-if="embeddedMedia"
+      class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 px-4 text-center text-white"
+    >
+      <UIcon
+        :name="embeddedMedia.kind === 'camera' ? 'i-lucide-camera' : embeddedMedia.kind === 'video' ? 'i-lucide-play-circle' : 'i-lucide-globe'"
+        class="size-6 text-white/80"
+      />
+      <p class="max-w-full truncate text-xs font-medium text-white/80">{{ embeddedMedia.title }}</p>
+    </div>
   </div>
 </template>

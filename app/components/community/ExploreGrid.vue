@@ -18,6 +18,7 @@ import { postListingAssetId } from '~/utils/community/postAssetId'
 import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import type { TileSpan } from '~/utils/community/tileSpan'
 import { quoteDisplay, quoteMaxChars } from '~/utils/community/contentKindFilter'
+import { getVenue } from '~/connections/connectionCatalog'
 import { PROFILE_POST_INTERACTIONS_KEY, PROFILE_REACTION_EMOJIS } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 
@@ -117,6 +118,16 @@ function cover(item: CommunityFeedItem): ProfileFeedMedia | null {
   return item.media[0] ?? null
 }
 
+// A widget post of the viewer's OWN that predates thumbnail capture: this tile is
+// the only place a picture for it can still be taken (rendering a widget needs a
+// browser). Everyone else's posts, and any post that already has a picture, pass
+// null — the preview then does nothing.
+const { userId } = useAuth()
+function backfillIdFor(item: CommunityFeedItem): string | null {
+  if (item.artifact?.thumbnail || !userId.value) return null
+  return item.profile_id === userId.value ? item.id : null
+}
+
 // --- Tile resize: live span preview while dragging (the dense grid reflows in
 // place), committed to the local per-post span store on release. Indexes feed
 // the feature-tile default, so the shared drag state is wired per render pass
@@ -197,6 +208,22 @@ function textQuote(item: CommunityFeedItem) {
   return quoteDisplay(item.body, quoteMaxChars(tileSpan(item)))
 }
 
+// --- Widget connector badge: the live preview is only "live" for viewers who
+// have the widget's data connectors connected — surface that dependency on the
+// tile so the reader knows before clicking. ---------------------------------
+
+/** First connector's catalog name (+N when the widget needs more). */
+function connectorBadge(connectors: string[]): string {
+  const name = getVenue(connectors[0]!)?.name ?? connectors[0]!
+  return connectors.length > 1 ? `${name} +${connectors.length - 1}` : name
+}
+
+function connectorTooltip(connectors: string[]): string {
+  return t('community.artifact.requiresLive', {
+    names: connectors.map((id) => getVenue(id)?.name ?? id).join(', ')
+  })
+}
+
 /** Link posts: the unfurled preview snapshot, so the tile shows the page's
  *  thumbnail + title instead of a raw URL quote. */
 function linkTile(item: CommunityFeedItem) {
@@ -275,15 +302,32 @@ function linkTile(item: CommunityFeedItem) {
               v-else
               :post-id="item.id"
               :artifact="item.artifact"
+              :backfill-post-id="backfillIdFor(item)"
               compact
               class="pointer-events-none h-full w-full"
+            />
+            <!-- Same affordance as video tiles: clicking runs the widget live. -->
+            <UIcon
+              name="i-lucide-play"
+              class="absolute right-1.5 top-1.5 size-3.5 text-white drop-shadow"
             />
             <div class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 via-black/30 to-transparent px-2 pb-1.5 pt-5">
               <UIcon name="i-lucide-box" class="size-3 shrink-0 text-white drop-shadow" />
               <p class="truncate text-[10px] font-medium text-white drop-shadow">{{ item.artifact.title }}</p>
-              <p v-if="item.install_count" class="ml-auto shrink-0 text-[10px] tabular-nums text-white/80 drop-shadow">
-                {{ t('community.artifact.installs', { n: item.install_count }) }}
-              </p>
+              <div class="ml-auto flex shrink-0 items-center gap-1.5">
+                <UTooltip
+                  v-if="item.artifact.connectors?.length"
+                  :text="connectorTooltip(item.artifact.connectors)"
+                >
+                  <span class="flex items-center gap-0.5 text-[10px] font-medium text-white/80 drop-shadow">
+                    <UIcon name="i-lucide-plug" class="size-3" />
+                    <span>{{ connectorBadge(item.artifact.connectors) }}</span>
+                  </span>
+                </UTooltip>
+                <p v-if="item.install_count" class="text-[10px] tabular-nums text-white/80 drop-shadow">
+                  {{ t('community.artifact.installs', { n: item.install_count }) }}
+                </p>
+              </div>
             </div>
           </div>
 

@@ -399,6 +399,29 @@ async function openAuthorProfile() {
 
 const isFocus = computed(() => props.variant === 'focus')
 
+// ---- Open the widget big ------------------------------------------------------
+//
+// A widget in a card (a profile's Posts/Widgets tab, a feed row) renders at a
+// fixed, smallish height, and there was no way to make it bigger — you could see
+// that a widget was there without being able to actually USE it. The Explore
+// mosaic already had the answer: clicking a tile opens the asset-first modal
+// where the widget fills a square stage. This is that same gesture, on the card.
+//
+// Deliberately NOT routed to the marketplace the way an Explore tile is. A card
+// renders on surfaces the catalogue panel does not exist on — a public profile
+// page above all — where openMarketItem() is a click that does nothing at all
+// (which is what it did when this first shipped). The button's promise is only
+// "show me this bigger", and the asset modal keeps that promise everywhere; the
+// commerce path already has its own controls on the card (Save / Add to canvas,
+// and the purchase gate for a priced listing).
+const expanded = ref(false)
+/** Focus IS the expanded view — offering to expand it again would loop. */
+const canExpand = computed(() => !isFocus.value && !!widgetArtifact.value)
+
+function openExpanded() {
+  expanded.value = true
+}
+
 const rootClass = computed(() => {
   if (props.variant === 'row') {
     return ['border-b border-default px-3 py-3', cardThemeVars.value ? 'bg-default' : '']
@@ -1042,7 +1065,7 @@ function commentsLeave(el: Element) {
       <!-- Aspect-square BOX (like MarketplaceAssetPage / Explore tiles); the
            preview fills it with size-full. aspect-square on the preview itself
            collapses against h-full when the parent has no intrinsic size. -->
-      <div v-else :class="isFocus ? 'aspect-square w-full' : ''">
+      <div v-else class="group/widget relative" :class="isFocus ? 'aspect-square w-full' : ''">
         <CommunityWidgetPreview
           :post-id="post.id"
           :artifact="widgetArtifact"
@@ -1050,8 +1073,39 @@ function commentsLeave(el: Element) {
           :compact="isFocus"
           :class="isFocus ? 'size-full' : 'h-[min(360px,52vh)]'"
         />
+        <!-- Same affordance the Explore tile has: make it big enough to use.
+             Always reachable by keyboard; visually it fades in on hover so it
+             doesn't sit on top of the widget's own UI. -->
+        <UTooltip v-if="canExpand" :text="t('community.artifact.openBigger')">
+          <UButton
+            icon="i-lucide-expand"
+            color="neutral"
+            variant="solid"
+            size="xs"
+            :aria-label="t('community.artifact.openBigger')"
+            class="absolute right-2 top-2 z-10 opacity-0 shadow-lg backdrop-blur transition-opacity group-hover/widget:opacity-100 focus-visible:opacity-100"
+            @click.stop.prevent="openExpanded"
+          />
+        </UTooltip>
       </div>
     </div>
+
+    <!-- The widget, big enough to use — the same asset-first shell an Explore
+         tile opens. Mounted with the card (and driven by `open`) rather than
+         created on click: a modal that first appears with open already true
+         never runs its open transition, so the click did nothing at all. It
+         costs nothing while shut — a closed UiModal renders no DOM. -->
+    <CommunityPostAssetModal
+      v-if="canExpand"
+      v-model:open="expanded"
+      :post="post"
+      :author-name="authorName"
+      :author-username="authorUsername"
+      :author-avatar="authorAvatar"
+      :author-country-code="authorCountryCode"
+      :author-accent-color="authorAccentColor"
+      :author-profile-theme="authorProfileTheme"
+    />
 
     <!-- Paid listing: warning gate, then checkout. Mounted only for priced posts. -->
     <MarketplacePurchaseGateModal

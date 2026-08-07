@@ -22,6 +22,12 @@ export interface WidgetArtifact {
    *  absent on legacy artifacts and on captures that failed (falls back to a
    *  placeholder card). */
   thumbnail?: string
+  /** Replayable demo MARKET data (public OHLCV candles only — the privacy
+   *  boundary lives in ~/widgets/demoData), recorded while the author ran the
+   *  widget and attached at publish. Previews replay it when the reader lacks
+   *  the author's connectors. Wire shape is untrusted: always read through
+   *  parseWidgetDemoData. */
+  demo?: unknown
   /**
    * WHO this widget is, and everyone who has committed to it (see ~/widgets/lineage
    * and ~/widgets/history).

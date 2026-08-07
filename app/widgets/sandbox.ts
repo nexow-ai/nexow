@@ -284,7 +284,18 @@ export function hash(s: string): string {
 // are pure postMessage RPCs, the host owns every credential and approval.
 // v12: added ctx.data.scrape() (a SCRAPING venue, e.g. Firecrawl) — reuses the
 // existing data:request RPC, no new message type or CSP change.
-export const SANDBOX_VERSION = 'sandbox-v12'
+// v13: runaway-requestAnimationFrame guard — a widget loop that re-arms itself
+// more than once per frame (2^n callback growth) used to freeze the whole app,
+// since sandboxed srcdoc iframes share the host page's main thread. Pending rAF
+// callbacks are now capped per document; the excess is dropped with a one-time
+// Logs warning. No CSP or message change.
+// v14: rAF parks while paused — 'data:pause' (new message, sent when the widget's
+// screen is off) stops dispatching animation frames; parked callbacks replay on
+// 'data:resume'. Off-screen widgets no longer burn main-thread frames drawing
+// into an invisible canvas. Frame callbacks are also self-timed: a sustained
+// streak of over-budget frames logs once, because the host cannot attribute a
+// long task to an iframe but the iframe can time itself.
+export const SANDBOX_VERSION = 'sandbox-v14'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -393,6 +404,95 @@ export const SANDBOX_SRCDOC = `<!doctype html><html><head><meta charset="utf-8">
 const pending = new Map(); let reqSeq = 0;
 const subs = new Map(); let subSeq = 0;
 let cleanups = [];
+// Runaway-rAF guard. Sandboxed srcdoc iframes run ON THE HOST PAGE'S main
+// thread, so a widget whose animation accidentally schedules requestAnimationFrame
+// MORE THAN ONCE per frame (the classic: loop() re-arms itself AND an early-return
+// branch inside it re-arms too) doubles its callback count every frame — 2^n growth
+// that within seconds turns each animation frame into a multi-second task and takes
+// the WHOLE app to "Page Unresponsive", not just this widget. Cap the number of
+// callbacks that may be pending at once: legitimate widgets keep a handful of loops
+// (one per animated surface); past the cap the extra registrations are dropped and
+// the Logs tab says so once, so the animation degrades instead of the app dying.
+// It ALSO parks animation entirely while the host says the widget is off-screen
+// ('data:pause'): a hidden game loop burning CPU frames nobody can see was a large
+// share of the main-thread cost of keeping non-active screens mounted. Parked
+// callbacks replay on 'data:resume', so loops pick back up where they left off.
+var setRafPaused = function(){};
+(function(){
+  const nativeRaf = window.requestAnimationFrame.bind(window);
+  const nativeCancel = window.cancelAnimationFrame.bind(window);
+  const MAX_PENDING_RAF = 32;
+  const live = new Set();
+  const parked = [];
+  let parkSeq = 0;
+  let rafPaused = false;
+  let warned = false;
+  function overBudget(){
+    if (live.size + parked.length < MAX_PENDING_RAF) return false;
+    if (!warned) {
+      warned = true;
+      console.warn('Runaway requestAnimationFrame loop throttled: this widget scheduled more than ' + MAX_PENDING_RAF + ' pending frame callbacks. Check that each animation loop re-arms itself exactly once per frame.');
+    }
+    return true;
+  }
+  // Frame-cost watchdog. Chrome does not attribute a long task to the iframe that
+  // caused it (every one reports containerType 'window'), so the host cannot tell
+  // WHICH widget is making the page stutter — but the widget can time itself. A
+  // frame callback over BUDGET_MS is a frame the host could not have painted in
+  // time; enough of them in a row and we say so once, in the widget's own Logs,
+  // where the author (and the pre-publish smoke test) will find it.
+  const SLOW_FRAME_MS = 50;
+  const SLOW_FRAME_STREAK = 30;
+  let slowStreak = 0;
+  let perfWarned = false;
+  function timed(cb){
+    return function(t){
+      const started = performance.now();
+      try { cb(t); }
+      finally {
+        const cost = performance.now() - started;
+        if (cost > SLOW_FRAME_MS) {
+          slowStreak++;
+          if (slowStreak >= SLOW_FRAME_STREAK && !perfWarned) {
+            perfWarned = true;
+            console.warn('Slow animation frames: this widget spent over ' + SLOW_FRAME_MS + 'ms per frame for ' + SLOW_FRAME_STREAK + ' frames in a row (last ' + Math.round(cost) + 'ms). It will make the page stutter for anyone running it — do less work per frame, or draw less often.');
+          }
+        } else {
+          slowStreak = 0;
+        }
+      }
+    };
+  }
+  window.requestAnimationFrame = function(cb){
+    if (overBudget()) return 0;
+    if (rafPaused) {
+      // Negative ids so cancelAnimationFrame can tell a parked callback from a
+      // native one without a lookup table.
+      const pid = -(++parkSeq);
+      parked.push({ pid, cb });
+      return pid;
+    }
+    const timedCb = timed(cb);
+    const id = nativeRaf(function(t){ live.delete(id); timedCb(t); });
+    live.add(id);
+    return id;
+  };
+  window.cancelAnimationFrame = function(id){
+    if (id < 0) {
+      const i = parked.findIndex((p) => p.pid === id);
+      if (i >= 0) parked.splice(i, 1);
+      return;
+    }
+    live.delete(id);
+    nativeCancel(id);
+  };
+  setRafPaused = function(p){
+    rafPaused = !!p;
+    if (rafPaused) return;
+    const batch = parked.splice(0);
+    batch.forEach((e) => { window.requestAnimationFrame(e.cb); });
+  };
+})();
 // Forward console output + uncaught errors to the host so it can show a log view.
 function fmt(a){ if (typeof a === 'string') return a; if (a instanceof Error) return a.stack || a.message; try { return JSON.stringify(a); } catch(e){ return String(a); } }
 function sendLog(level, args){ try { parent.postMessage({ __nexow:true, type:'log', level, message: Array.prototype.map.call(args, fmt).join(' ') }, '*'); } catch(e){} }
@@ -703,7 +803,8 @@ window.addEventListener('message', (e) => {
   if (m.type === 'init') { appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''; boot(m.code, m.theme, m.mode, m.state, m.user); }
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:resume'){ resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
+  else if (m.type === 'data:pause'){ setRafPaused(true); }
+  else if (m.type === 'data:resume'){ setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // A terminal subscription error is delivered TO THE WIDGET as cb(null, error), not just
   // logged. It used to dead-end in console.error, so a widget that only subscribes (no

@@ -142,6 +142,7 @@ export function useAssetInstall() {
   // ---- Installing straight from the marketplace ------------------------------
 
   const { fetchForInstallOrPrice } = useMarketplaceAssets()
+  const { notifyMissingConnectors } = useMissingConnectorNotice()
   const { addScreenEntry } = useScreenLibrary()
   const { addWorkspaceEntry } = useWorkspaceLibrary()
   const { loadLibrary } = useWidgetLibrary()
@@ -219,6 +220,10 @@ export function useAssetInstall() {
         })
         await loadLibrary()
       }
+      // The install succeeded; whether it can reach its DATA is a separate answer,
+      // and one the user would otherwise have to guess from an empty frame.
+      // Fire-and-forget: a failure to notice must not fail the install.
+      void notifyMissingConnectors(artifact.connectors)
       return 'widget'
     }
 

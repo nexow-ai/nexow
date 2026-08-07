@@ -491,6 +491,14 @@
         "Running `git blame` on the universe…"
       ],
       "follow": "Follow"
+    },
+    "smoke": {
+      "title": "This widget may not work for others",
+      "boot-error": "It failed to start when we ran it",
+      "runaway-loop": "Its animation loop runs away and can freeze the page",
+      "slow-frames": "Its animation is heavy enough to make the page stutter",
+      "blank-render": "It rendered nothing — readers would see an empty tile",
+      "runtime-error": "It logged an error while running"
     }
   }
 }
