@@ -42,21 +42,14 @@ function openGenerated(id: string, prompt: string) {
   view.value = 'edit'
 }
 
-// Completing a canvas link gesture lands straight on the edit screen: open the
-// existing link if these two are already connected (either direction), otherwise
-// create one and open it.
+// Completing a canvas link gesture lands straight on the edit screen. create() is an
+// upsert on the pair, so this opens the link these two already have rather than
+// stacking a second one on top of it — the load() first is what makes that lookup see
+// links this tab has not read yet.
 async function openForTarget(targetId: string) {
   await links.load()
-  const existing = links.links.value.find(
-    (l) =>
-      (l.sourceWidgetId === props.widgetId && l.targetWidgetId === targetId) ||
-      (l.sourceWidgetId === targetId && l.targetWidgetId === props.widgetId)
-  )
-  if (existing) openEdit(existing.id)
-  else {
-    const link = await links.create({ sourceWidgetId: props.widgetId, targetWidgetId: targetId })
-    openEdit(link.id)
-  }
+  const link = await links.create({ sourceWidgetId: props.widgetId, targetWidgetId: targetId })
+  openEdit(link.id)
 }
 
 watch(

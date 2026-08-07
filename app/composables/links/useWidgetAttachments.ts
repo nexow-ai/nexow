@@ -11,6 +11,8 @@ import {
   deleteAttachment,
   deleteAttachmentsForWidget,
   getAllAttachments,
+  getAttachmentsForWidget,
+  renameAttachment,
   setAttachmentEnabled,
   type AttachmentKind,
   type WidgetAttachment
@@ -49,15 +51,33 @@ export function useWidgetAttachments() {
     return computed(() => attachments.value.filter((a) => a.widgetId === widgetId))
   }
 
+  /**
+   * Declare that a widget is wired to a source — UPSERT, not insert. (widgetId, kind,
+   * targetId) is the real identity of an attachment: rebuilding a widget against the
+   * same bot twice teaches its code the same thing twice, it does not create a second
+   * wire. Inserting blindly left the "My wiring" list with duplicate rows whose
+   * enable/remove switches each governed half the truth. Re-attaching instead refreshes
+   * the label snapshot (the bot may have been renamed since) and re-enables the row,
+   * which is exactly what the user just asked for by rebuilding against it.
+   *
+   * Reads the DB rather than the reactive list so it is correct even before load().
+   */
   async function create(input: {
     widgetId: string
     kind: AttachmentKind
     targetId: string
     label: string
   }): Promise<WidgetAttachment> {
-    const attachment = await addAttachment(input)
+    const existing = (await getAttachmentsForWidget(input.widgetId)).find(
+      (a) => a.kind === input.kind && a.targetId === input.targetId
+    )
+    const attachment = existing ?? (await addAttachment(input))
+    if (existing) {
+      if (existing.label !== input.label) await renameAttachment(existing.id, input.label)
+      if (!existing.enabled) await setAttachmentEnabled(existing.id, true)
+    }
     await commit()
-    return attachment
+    return attachments.value.find((a) => a.id === attachment.id) ?? attachment
   }
 
   async function setEnabled(id: string, enabled: boolean) {
