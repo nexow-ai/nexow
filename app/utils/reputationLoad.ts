@@ -1,7 +1,7 @@
 // Owner-scoped reputation snapshot loader shared by useReputation and the
 // account-switcher card stats. Keep query lists here so badge stats don't drift.
 //
-// A SNAPSHOT IS A BURST. It is a dozen owner-scoped counts fired at once, and
+// A SNAPSHOT IS A BURST. It is a burst of owner-scoped counts fired at once, and
 // both callers want it at boot — so without the two guards below the app opened
 // with ~28 concurrent queries, and Supabase answers a saturated pool with 503.
 // PostgREST failures arrive as `{ error }` rather than a throw, so a refused
@@ -113,6 +113,8 @@ async function loadSnapshot(
     likesGiven,
     reactionsGiven,
     reportsFiled,
+    buildLikesGiven,
+    buildReportsFiled,
     dmThreads,
     friendTags,
     library
@@ -128,6 +130,8 @@ async function loadSnapshot(
     retrying(() => client.from('profile_post_likes').select('post_id', { count: 'exact', head: true }).eq('profile_id', userId)),
     retrying(() => client.from('profile_post_reactions').select('post_id', { count: 'exact', head: true }).eq('profile_id', userId)),
     retrying(() => client.from('community_reports').select('id', { count: 'exact', head: true }).eq('reporter_id', userId)),
+    retrying(() => client.from('widget_build_likes').select('id', { count: 'exact', head: true }).eq('liker_id', userId)),
+    retrying(() => client.from('widget_build_reports').select('id', { count: 'exact', head: true }).eq('reporter_id', userId)),
     retrying(() => client.from('dm_conversations').select('id', { count: 'exact', head: true }).or(`profile_a.eq.${userId},profile_b.eq.${userId}`)),
     retrying(() => client.from('profile_friend_tags').select('tag').eq('owner_id', userId).limit(FRIEND_TAG_ROW_CAP)),
     getLibrary()
@@ -154,6 +158,8 @@ async function loadSnapshot(
     likesGiven: likesGiven.count ?? 0,
     reactionsGiven: reactionsGiven.count ?? 0,
     reportsFiled: reportsFiled.count ?? 0,
+    buildLikesGiven: buildLikesGiven.count ?? 0,
+    buildReportsFiled: buildReportsFiled.count ?? 0,
     nightPosts: postRows.filter((row) => isNightOwlHour(row.created_at as string | null)).length,
     dmThreads: dmThreads.count ?? 0,
     accountAgeDays: Number.isNaN(createdMs)

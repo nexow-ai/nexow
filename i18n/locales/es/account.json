@@ -119,6 +119,18 @@
           "how": "Dale me gusta a posts que te gusten. Bronce a {bronze}, plata a {silver}, oro a {gold} me gusta dados.",
           "why": "Esa energía hace la comunidad más cálida, y cada like también suma puntos."
         },
+        "greenLight": {
+          "title": "Luz verde",
+          "desc": "Marcas builds de widgets que salieron bien en el chat.",
+          "how": "Pulsa Quedó bien bajo una respuesta de build que funcionó. Bronce a {bronze}, plata a {silver}, oro a {gold} likes de build.",
+          "why": "Las señales positivas ayudan a entrenar qué se ve bien — y suman reputación."
+        },
+        "buildFlagger": {
+          "title": "Señalizador de builds",
+          "desc": "Marcas builds de widgets que fallaron en el chat.",
+          "how": "Usa Reportar build bajo una respuesta rota. Bronce a {bronze}, plata a {silver}, oro a {gold} reportes de build.",
+          "why": "Reportar fallos con honestidad mejora el codegen para todos — y también suma reputación."
+        },
         "emojiSommelier": {
           "title": "Sumiller de emojis",
           "desc": "Reaccionas con estilo: el emoji justo en el momento justo.",

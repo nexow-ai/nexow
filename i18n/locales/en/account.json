@@ -119,6 +119,18 @@
           "how": "Like posts you enjoy. Bronze at {bronze}, silver at {silver}, gold at {gold} likes given.",
           "why": "Supportive energy makes the community warmer, and every like still adds points."
         },
+        "greenLight": {
+          "title": "Green light",
+          "desc": "You're marking widget builds that landed cleanly in chat.",
+          "how": "Tap Went well under a build reply that worked. Bronze at {bronze}, silver at {silver}, gold at {gold} build likes.",
+          "why": "Positive build signals help train what good looks like — and they count toward reputation."
+        },
+        "buildFlagger": {
+          "title": "Build flagger",
+          "desc": "You're flagging widget builds that went wrong in chat.",
+          "how": "Use Report build under a broken reply. Bronze at {bronze}, silver at {silver}, gold at {gold} build reports.",
+          "why": "Honest failure reports make codegen better for everyone — stewardship that pays in reputation."
+        },
         "emojiSommelier": {
           "title": "Emoji sommelier",
           "desc": "You react with flair — the right emoji at the right moment.",

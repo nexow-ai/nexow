@@ -34,6 +34,8 @@ function stats(over: Partial<ReputationStats> = {}): ReputationStats {
     likesGiven: 0,
     reactionsGiven: 0,
     reportsFiled: 0,
+    buildLikesGiven: 0,
+    buildReportsFiled: 0,
     nightPosts: 0,
     dmThreads: 0,
     accountAgeDays: 0,
@@ -127,6 +129,19 @@ describe('computeReputation', () => {
     expect(achievement(bronze, 'bugHunter').tier).toBe(1)
     const gold = computeReputation(stats({ reportsFiled: 25 }))
     expect(achievement(gold, 'bugHunter').tier).toBe(3)
+  })
+
+  it('green light tiers off widget build likes (Went well)', () => {
+    // Separate from Cheerleader — feed likes must not unlock build QA badges.
+    expect(achievement(computeReputation(stats({ likesGiven: 1000 })), 'greenLight').tier).toBe(0)
+    expect(achievement(computeReputation(stats({ buildLikesGiven: 1 })), 'greenLight').tier).toBe(1)
+    expect(achievement(computeReputation(stats({ buildLikesGiven: 50 })), 'greenLight').tier).toBe(3)
+  })
+
+  it('build flagger tiers off widget build reports', () => {
+    expect(achievement(computeReputation(stats({ reportsFiled: 25 })), 'buildFlagger').tier).toBe(0)
+    expect(achievement(computeReputation(stats({ buildReportsFiled: 1 })), 'buildFlagger').tier).toBe(1)
+    expect(achievement(computeReputation(stats({ buildReportsFiled: 25 })), 'buildFlagger').tier).toBe(3)
   })
 
   it('night owl ignores daytime posts', () => {

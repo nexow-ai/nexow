@@ -174,6 +174,46 @@ describe('loadReputationStats friend tags', () => {
   })
 })
 
+// Widget chat build feedback: "Went well" → widget_build_likes, "Report build" →
+// widget_build_reports. Counted separately from community likes/reports so the
+// Green light / Build flagger badges cannot be farmed from the feed.
+describe('loadReputationStats build feedback', () => {
+  it('counts the viewer\'s own build likes and reports', async () => {
+    state.tables.widget_build_likes = [{ id: 'l1' }, { id: 'l2' }, { id: 'l3' }]
+    state.tables.widget_build_reports = [{ id: 'r1' }]
+
+    const stats = await load()
+
+    expect(stats.buildLikesGiven).toBe(3)
+    expect(stats.buildReportsFiled).toBe(1)
+  })
+
+  it('asks only for the viewer\'s own build feedback rows', async () => {
+    state.tables.widget_build_likes = [{ id: 'l1' }]
+    state.tables.widget_build_reports = [{ id: 'r1' }]
+
+    await load()
+
+    expect(state.filters).toContainEqual({
+      table: 'widget_build_likes',
+      column: 'liker_id',
+      value: 'viewer-1'
+    })
+    expect(state.filters).toContainEqual({
+      table: 'widget_build_reports',
+      column: 'reporter_id',
+      value: 'viewer-1'
+    })
+  })
+
+  it('floors missing build feedback tables at zero', async () => {
+    const stats = await load()
+
+    expect(stats.buildLikesGiven).toBe(0)
+    expect(stats.buildReportsFiled).toBe(0)
+  })
+})
+
 // A snapshot is a dozen owner-scoped counts fired at once, and BOTH callers want
 // it at boot. Those two facts are what put Supabase over its pool and turned
 // counts into 503s — which arrive as `{ error }`, not as a throw, so the old code
