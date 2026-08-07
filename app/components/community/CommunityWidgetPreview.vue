@@ -68,6 +68,8 @@ onBeforeUnmount(() => observer?.disconnect())
       :code="code"
       :widget-id="widgetId"
       :paused="!visible"
+      :lineage-id="artifact.lineage?.id ?? null"
+      :title="artifact.title"
     />
     <div
       v-else-if="!code"

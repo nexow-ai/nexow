@@ -24,9 +24,8 @@ const props = withDefaults(
     isLocked?: boolean
     dashboardLocked?: boolean
     maximized?: boolean
-    siblings?: Widget[]
   }>(),
-  { isLocked: false, dashboardLocked: false, maximized: false, siblings: () => [] }
+  { isLocked: false, dashboardLocked: false, maximized: false }
 )
 
 const emit = defineEmits<{
@@ -388,7 +387,6 @@ watch(
       :widget-id="widget.id"
       :widget-title="widget.title"
       :logs="logs"
-      :siblings="siblings"
       :link-target-id="linkTargetId"
       @generated="onGenerated"
       @rename="emit('update', { title: $event })"
@@ -403,6 +401,7 @@ watch(
       :widget-id="widget.id"
       :zoom="widget.contentZoom"
       :paused="!widgetVisible"
+      :title="widget.title"
       @contextmenu="emit('contextmenu', $event)"
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"

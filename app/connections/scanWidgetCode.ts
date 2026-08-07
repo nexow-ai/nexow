@@ -169,6 +169,23 @@ export function detectsUsageRecording(code: string): boolean {
   return /\bctx\s*\.\s*usage\s*\.\s*record\s*\(/.test(code)
 }
 
+/** True when the code touches ctx.room — the audience-scoped shared live board
+ *  of a PUBLIC widget (shared writes, realtime events, presence). Drives the
+ *  header "public widget" badge + risk popover (WidgetsPublicBadge), same
+ *  only-when-actually-used stance as detectsUsageRecording above. */
+export function detectsRoomUsage(code: string): boolean {
+  if (!code) return false
+  return /\bctx\s*\.\s*room\s*\.\s*\w/.test(code)
+}
+
+/** True when the code touches ctx.wallet — address reads or transaction
+ *  proposals. Every call is consent/approval-gated host-side; this detector
+ *  only drives the disclosure badge so the risk is visible BEFORE first use. */
+export function detectsWalletUsage(code: string): boolean {
+  if (!code) return false
+  return /\bctx\s*\.\s*wallet\s*\.\s*\w/.test(code)
+}
+
 export function scanWidgetCode(code: string): ScannedConnections {
   if (!code) return { venueIds: [], custom: null }
 
