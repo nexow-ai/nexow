@@ -2,8 +2,9 @@
 //
 // Pure-logic tests for app/connections/scanWidgetCode.ts: the static heuristics
 // that flag generated widget code doomed to fail under the sandbox CSP (direct
-// network calls, a raw external image src) or that use the cross-player
-// ctx.usage.record channel (drives the header disclosure badge). No Nuxt
+// network calls, a raw external image src) or that touch a cross-player /
+// consent-gated surface — ctx.usage.record, the public-widget ctx.room board,
+// and ctx.wallet proposals — which drive the header disclosure badge. No Nuxt
 // environment needed — the `~` alias still resolves (see vitest.config.ts).
 
 import { describe, it, expect } from 'vitest'
@@ -13,7 +14,9 @@ import {
   detectRawExternalImageSrc,
   detectRawExternalVideoSrc,
   detectVectorMapLibraryUsage,
+  detectsRoomUsage,
   detectsUsageRecording,
+  detectsWalletUsage,
   scanWidgetCode
 } from '~/connections/scanWidgetCode'
 
@@ -153,5 +156,53 @@ describe('detectsUsageRecording', () => {
     expect(detectsUsageRecording('await ctx.usage.list({ limit: 10 })')).toBe(false)
     expect(detectsUsageRecording('ctx.store.put("x", 1)')).toBe(false)
     expect(detectsUsageRecording('')).toBe(false)
+  })
+})
+
+describe('detectsRoomUsage', () => {
+  it('flags any ctx.room member access, with or without spacing', () => {
+    expect(detectsRoomUsage("await ctx.room.put('score', 42)")).toBe(true)
+    expect(detectsRoomUsage('const rows = await ctx .room .list({ limit: 20 })')).toBe(true)
+  })
+
+  it('does not flag empty code or widgets that stay on private surfaces', () => {
+    expect(detectsRoomUsage('')).toBe(false)
+    expect(detectsRoomUsage('await ctx.store.put("x", 1); await ctx.usage.record({ score: 1 })')).toBe(false)
+  })
+
+  it('does not flag the word "room" without a ctx. prefix', () => {
+    expect(detectsRoomUsage('const room = {}; room.put = () => {}')).toBe(false)
+    expect(detectsRoomUsage('el.textContent = "join the room.lobby channel"')).toBe(false)
+  })
+
+  it('flags a ctx.room call inside a comment — detection is lexical by design', () => {
+    // Accepted tradeoff, same as detectsUsageRecording: the scan is a display
+    // heuristic feeding a disclosure badge, so over-disclosing on commented-out
+    // code is preferable to parsing JS to under-disclose.
+    expect(detectsRoomUsage('// ctx.room.put("score", 42) — re-enable later')).toBe(true)
+  })
+})
+
+describe('detectsWalletUsage', () => {
+  it('flags any ctx.wallet member access, with or without spacing', () => {
+    expect(detectsWalletUsage('const addr = await ctx.wallet.address()')).toBe(true)
+    expect(detectsWalletUsage("await ctx.wallet.proposeTransfer({ to, amountUsdc: 1.5, memo: 'tip' })")).toBe(true)
+    expect(detectsWalletUsage('await ctx . wallet . proposeTransfer(p)')).toBe(true)
+  })
+
+  it('does not flag empty code or widgets that stay on private surfaces', () => {
+    expect(detectsWalletUsage('')).toBe(false)
+    expect(detectsWalletUsage('await ctx.store.put("x", 1); await ctx.usage.record({ score: 1 })')).toBe(false)
+  })
+
+  it('does not flag the word "wallet" without a ctx. prefix', () => {
+    expect(detectsWalletUsage('const short = myWallet.address.slice(0, 4)')).toBe(false)
+    expect(detectsWalletUsage('el.textContent = "connect your wallet to continue"')).toBe(false)
+  })
+
+  it('flags a ctx.wallet call inside a comment — detection is lexical by design', () => {
+    // Same accepted tradeoff as detectsRoomUsage/detectsUsageRecording: the badge
+    // may over-disclose on dead code, never under-disclose on live code.
+    expect(detectsWalletUsage('/* ctx.wallet.proposeTransfer(p) */')).toBe(true)
   })
 })

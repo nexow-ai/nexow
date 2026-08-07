@@ -14,7 +14,6 @@ import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LinksTabEditor from '~/components/links/LinksTabEditor.vue'
 import type { Link } from '~/widgets/db/linkDb'
-import type { Widget } from '~/composables/widgets/useDashboards'
 
 const linksArr = ref<Link[]>([])
 const generating = ref(false)
@@ -37,6 +36,11 @@ const api = {
   cancel: vi.fn()
 }
 vi.mock('~/composables/links/useLinks', () => ({ useLinks: () => api }))
+// Stands in for the old `siblings` prop — matches the w1/w2 pair below so the
+// "other endpoint" title lookup resolves the same way.
+vi.mock('~/composables/links/useLinkableWidgets', () => ({
+  useLinkableWidgets: () => ({ titleFor: (id: string) => ({ w1: 'Chart', w2: 'Ticker' } as Record<string, string>)[id] })
+}))
 
 const logEntries = ref<{ level: string, text: string }[]>([])
 const clearLogs = vi.fn()
@@ -68,14 +72,9 @@ function link(over: Partial<Link> = {}): Link {
   } as Link
 }
 
-const widget = (id: string, title: string): Widget =>
-  ({ id, title, fx: 0, fy: 0, fw: 1, fh: 1 }) as Widget
-
-const SIBLINGS = [widget('w1', 'Chart'), widget('w2', 'Ticker')]
-
 function mount(props: Record<string, unknown> = {}) {
   return mountSuspended(LinksTabEditor, {
-    props: { linkId: 'L1', widgetId: 'w1', siblings: SIBLINGS, ...props },
+    props: { linkId: 'L1', widgetId: 'w1', ...props },
     global: { stubs }
   })
 }
