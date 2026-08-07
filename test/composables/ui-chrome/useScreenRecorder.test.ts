@@ -23,8 +23,8 @@
 // useScreenCapture already uses for scaleCaptureDimensions.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { defineComponent } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { computed, defineComponent, ref } from 'vue'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import {
   useScreenRecorder,
@@ -32,6 +32,13 @@ import {
   __resetScreenRecorderForTests
 } from '~/composables/ui-chrome/useScreenRecorder'
 import { useNativeCapabilities } from '~/composables/native/useNativeCapabilities'
+
+// The workspace mounts EVERY screen at once in one translated strip, so the
+// active dashboard is what tells the recorder which of them is on screen.
+const activeDashboardId = ref('screen-2')
+mockNuxtImport('useDashboards', () => () => ({
+  activeDashboard: computed(() => ({ id: activeDashboardId.value }))
+}))
 
 type Api = ReturnType<typeof useScreenRecorder>
 
@@ -159,9 +166,6 @@ function installHardware() {
     getVideoTracks() { return this.tracks.filter(t => t.kind === 'video') }
     getAudioTracks() { return this.tracks.filter(t => t.kind === 'audio') }
   })
-  // Region Capture and CaptureController are progressive enhancements; absent
-  // here so the plain path is what gets exercised.
-  stub(window, 'CropTarget', undefined)
   stub(window, 'CaptureController', undefined)
   stub(window, 'Worker', class {
     onmessage: (() => void) | null = null
@@ -223,6 +227,41 @@ function deviceTracks(): FakeTrack[] {
   return [displayVideoTrack, displayAudioTrack, cameraTrack, micTrack]
 }
 
+// --- Region Capture ---------------------------------------------------------
+
+const cropTo = vi.fn(async (_target: unknown) => {})
+const screens: HTMLElement[] = []
+
+function installRegionCapture() {
+  stub(window, 'CropTarget', { fromElement: async (el: Element) => ({ el }) })
+  ;(displayVideoTrack as unknown as { cropTo: unknown }).cropTo = cropTo
+}
+
+/**
+ * Mount several screens the way WorkspacePane does: all in the DOM at once, with
+ * only the active one inside the viewport. `onScreen` is which id is visible.
+ */
+function installScreens(ids: string[], onScreen: string) {
+  for (const id of ids) {
+    const el = document.createElement('div')
+    el.setAttribute('data-nexow-dashboard-canvas', '')
+    el.setAttribute('data-dashboard-id', id)
+    const visible = id === onScreen
+    el.getBoundingClientRect = () => (visible
+      ? { width: 1200, height: 700, left: 0, top: 0, right: 1200, bottom: 700 }
+      // Off to the side, exactly like an inactive screen in the translated strip.
+      : { width: 1200, height: 700, left: 4000, top: 0, right: 5200, bottom: 700 }) as DOMRect
+    document.body.appendChild(el)
+    screens.push(el)
+  }
+}
+
+/** Which element the crop was actually pointed at. */
+function croppedScreenId(): string | null {
+  const target = cropTo.mock.calls.at(-1)?.[0] as { el?: Element } | null
+  return target?.el?.getAttribute?.('data-dashboard-id') ?? null
+}
+
 beforeEach(() => {
   displayVideoTrack = makeTrack('video', { displaySurface: 'browser', width: 1280, height: 720 })
   displayAudioTrack = makeTrack('audio')
@@ -242,6 +281,8 @@ beforeEach(() => {
   getUserMedia.mockImplementation(async (c: MediaStreamConstraints) =>
     c.video ? makeStream([cameraTrack]) : makeStream([micTrack]))
   audioClose.mockClear()
+  cropTo.mockClear()
+  activeDashboardId.value = 'screen-2'
 
   installHardware()
   installElements()
@@ -251,6 +292,7 @@ afterEach(() => {
   __resetScreenRecorderForTests()
   wrapper?.unmount()
   wrapper = null
+  while (screens.length) screens.pop()!.remove()
   vi.restoreAllMocks()
   while (added.length) {
     const entry = added.pop()!
@@ -330,6 +372,61 @@ describe('starting', () => {
     // An unset mimeType would leave us unable to name the file we produced.
     expect(getDisplayMedia).not.toHaveBeenCalled()
     expect(api.state.value).toBe('idle')
+  })
+})
+
+describe('region capture picks the screen the user is looking at', () => {
+  // This is the bug that shipped: a bare `[data-nexow-dashboard-canvas]` selector
+  // grabbed the FIRST screen in the DOM. WorkspacePane mounts every screen at
+  // once in a translated strip, so that is usually one sitting outside the
+  // viewport — and cropping to a region that is never rendered records a
+  // uniformly grey video, with no error raised anywhere.
+  it('crops to the ACTIVE screen, not the first one in the DOM', async () => {
+    installScreens(['screen-1', 'screen-2', 'screen-3'], 'screen-2')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWith(api)
+
+    expect(cropTo).toHaveBeenCalledTimes(1)
+    expect(croppedScreenId()).toBe('screen-2')
+    expect(api.cropped.value).toBe(true)
+  })
+
+  it('refuses to crop when the target is off-viewport', async () => {
+    // Nothing on screen: cropping here would blank the whole recording. A bit of
+    // app chrome in frame is the far better failure.
+    installScreens(['screen-1', 'screen-2'], 'none-of-them')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWith(api)
+
+    expect(cropTo).not.toHaveBeenCalled()
+    expect(api.cropped.value).toBe(false)
+    expect(api.state.value).toBe('recording')
+  })
+
+  it('drops the crop when the user switches screens mid-recording', async () => {
+    installScreens(['screen-1', 'screen-2', 'screen-3'], 'screen-2')
+    installRegionCapture()
+    const api = await mountRecorder()
+    await startWith(api)
+    expect(api.cropped.value).toBe(true)
+
+    // The cropped element slides out of the viewport; the rest of the take would
+    // be grey. Falling back to the full tab keeps the recording usable.
+    activeDashboardId.value = 'screen-3'
+    await vi.waitFor(() => expect(api.cropped.value).toBe(false))
+    expect(cropTo).toHaveBeenLastCalledWith(null)
+    expect(api.state.value).toBe('recording')
+  })
+
+  it('records uncropped where Region Capture does not exist', async () => {
+    installScreens(['screen-2'], 'screen-2')
+    const api = await mountRecorder()
+    await startWith(api)
+
+    expect(api.cropped.value).toBe(false)
+    expect(api.state.value).toBe('recording')
   })
 })
 

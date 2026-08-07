@@ -144,6 +144,7 @@ let stopping = false
 let onStopped: ((blob: Blob) => void) | null = null
 let unloadGuard: ((e: BeforeUnloadEvent) => void) | null = null
 let visibilityGuard: (() => void) | null = null
+let stopScreenWatch: (() => void) | null = null
 let heldWakeLock = false
 
 // Captured while the composable runs in setup, because teardown() is reached from
@@ -232,6 +233,8 @@ function teardown() {
     document.removeEventListener('visibilitychange', visibilityGuard)
     visibilityGuard = null
   }
+  stopScreenWatch?.()
+  stopScreenWatch = null
 
   if (heldWakeLock) {
     wakeLock?.releaseHold(WAKE_LOCK_TAG)
@@ -453,12 +456,40 @@ export function useScreenRecorder() {
     })
   }
 
-  /** Crop the track to the dashboard element where Region Capture exists. */
+  /**
+   * Crop the track to the ACTIVE dashboard element, where Region Capture exists.
+   *
+   * The id in the selector is load-bearing, not decoration. WorkspacePane mounts
+   * every screen at once in one horizontally-translated strip, so several
+   * `[data-nexow-dashboard-canvas]` elements are in the DOM simultaneously and all
+   * but one sit outside the viewport. A bare attribute selector picks the first,
+   * which is usually NOT the visible screen — and cropping to a region that is
+   * never rendered records a uniformly grey video with no error anywhere. This is
+   * exactly why useScreenCapture's own `findDashboardCanvas` keys on the id too.
+   */
+  function activeDashboardCanvas(): HTMLElement | null {
+    const id = useDashboards().activeDashboard.value?.id
+    if (!id) return null
+    return document.querySelector<HTMLElement>(
+      `[data-nexow-dashboard-canvas][data-dashboard-id="${CSS.escape(id)}"]`
+    )
+  }
+
+  /** A crop region only produces pixels if it is actually on screen and non-empty. */
+  function isCroppable(el: HTMLElement): boolean {
+    const r = el.getBoundingClientRect()
+    if (r.width < 16 || r.height < 16) return false
+    return r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth
+  }
+
   async function applyRegionCapture(track: MediaStreamTrack) {
     if (typeof CropTarget === 'undefined' || typeof CropTarget?.fromElement !== 'function') return
     if (typeof track.cropTo !== 'function') return
-    const el = document.querySelector<HTMLElement>('[data-nexow-dashboard-canvas]')
-    if (!el) return
+    const el = activeDashboardCanvas()
+    // Refusing to crop costs the user a bit of app chrome in the frame. Cropping
+    // to the wrong element costs them the entire recording, so when in doubt,
+    // don't.
+    if (!el || !isCroppable(el)) return
     try {
       await track.cropTo(await CropTarget.fromElement(el))
       cropped.value = true
@@ -466,6 +497,22 @@ export function useScreenRecorder() {
       // Element gone, or this isn't a self-capture. Record uncropped.
       cropped.value = false
     }
+  }
+
+  /**
+   * Switching screens mid-recording slides the cropped element out of the
+   * viewport, and the rest of the take would come out grey. Dropping the crop is
+   * the recoverable choice: the recording continues as a full-tab capture (with
+   * the HUD in frame) instead of silently going blank.
+   */
+  function watchScreenChange(track: MediaStreamTrack) {
+    const { activeDashboard } = useDashboards()
+    const startedOn = activeDashboard.value?.id
+    return watch(() => activeDashboard.value?.id, (id) => {
+      if (!cropped.value || id === startedOn) return
+      cropped.value = false
+      void track.cropTo?.(null).catch(() => {})
+    })
   }
 
   async function openCamera(): Promise<MediaStream | null> {
@@ -574,6 +621,7 @@ export function useScreenRecorder() {
       if (!displayTrack) throw new Error('no-video-track')
 
       await applyRegionCapture(displayTrack)
+      stopScreenWatch = watchScreenChange(displayTrack)
       profile = profileForSurface(displayTrack.getSettings().displaySurface)
 
       // Stopping from the browser's own "Stop sharing" bar is the most common way
