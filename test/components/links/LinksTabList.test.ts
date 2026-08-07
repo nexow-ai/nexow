@@ -149,7 +149,7 @@ describe('LinksTabList', () => {
       const entries = wrapper.findComponent({ name: 'LinksWidgetPicker' }).props('entries') as LinkableWidgetEntry[]
       const cards = wrapper.findComponent({ name: 'LinksSourcePicker' }).props('cards') as LinkSourceCard[]
       expect(entries.map((e) => e.id)).toEqual(['w2'])
-      expect(cards.map((c) => c.id)).toEqual(['agent-1'])
+      expect(cards.map((c) => c.id)).toEqual(['bot-1', 'agent-1'])
     })
 
     it('says so when the query matches nothing', async () => {
