@@ -406,9 +406,5 @@ async function test() {
 
     <!-- Report a bug + version / Beta -->
     <SettingsAbout />
-
-    <!-- Install app: also surfaced here (in addition to "This device") since
-         this is where users expect it and where the "Install Nexow" tip points. -->
-    <SettingsInstall />
   </div>
 </template>

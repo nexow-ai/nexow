@@ -177,12 +177,6 @@
         "hint": "The address bar mirrors where you are (?w=…&screen=…, open panels), so it is always ready to copy and share.",
         "hintOff": "The address bar stays clean. Shared links you open still work — their parameters are just removed afterwards."
       },
-      "install": {
-        "title": "Install app",
-        "hint": "Install Nexow on your device for quick access from the home screen or taskbar.",
-        "button": "Install",
-        "installed": "Nexow is installed on this device."
-      },
       "ai": {
         "title": "AI provider",
         "modePrivate": "Private — your API key",

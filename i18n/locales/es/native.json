@@ -2,6 +2,12 @@
   "native": {
     "title": "Dispositivo",
     "intro": "Lo que Nexow puede hacer con este dispositivo. Todo depende de tu navegador: la lista de abajo muestra exactamente qué admite.",
+    "install": {
+      "title": "Instalar Nexow",
+      "hint": "Añade Nexow a tu pantalla de inicio o barra de tareas para un acceso rápido a pantalla completa, y para activar las notificaciones push en iOS.",
+      "button": "Instalar",
+      "installed": "Nexow está instalado en este dispositivo."
+    },
     "notifications": {
       "title": "Notificaciones",
       "push": "Notificaciones push",
