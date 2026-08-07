@@ -75,11 +75,12 @@ describe('AccountPanel', () => {
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
   })
 
-  it('switches to the Store tab and shows listings / purchases', async () => {
+  it('switches to the Store tab and shows listings / purchases / royalties', async () => {
     const wrapper = await openPanel()
     await tabButton(wrapper, 'Store').trigger('click')
     expect(wrapper.find('button[aria-label="Listings"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Purchases"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Royalties"]').exists()).toBe(true)
   })
 
   it('the close button collapses the panel', async () => {
