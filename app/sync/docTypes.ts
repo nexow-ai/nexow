@@ -247,6 +247,10 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   'nexow-toolbar-offset',
   'nexow-header-autohide',
   'nexow-resize-neighbors',
+  // Settings → General "Address bar": whether the URL mirrors the app's location.
+  // A per-account preference like the panel toggles above — someone who wants a
+  // clean address bar wants it on every device they sign in to.
+  'nexow-url-sync',
   // Newest device sign-in this account has already been alerted about (Settings →
   // Devices). Replicated ON PURPOSE and not device-local: it is what stops every
   // device the account owns from independently announcing the same new phone.

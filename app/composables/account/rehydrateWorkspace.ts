@@ -178,6 +178,7 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-panels-overlay', false)
   reloadPersistedBooleanState('nexow-panels-resizable', true)
   reloadPersistedBooleanState('nexow-panels-same-size', false)
+  reloadPersistedBooleanState('nexow-url-sync', true)
   reloadPersistedBooleanState('nexow-tips-enabled', true)
   reloadPersistedBooleanState('nexow-library-open')
   reloadPersistedBooleanState('nexow-connectors-open')

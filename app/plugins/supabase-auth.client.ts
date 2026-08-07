@@ -269,6 +269,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       // never re-applied from a peer. Visibility/hidden-actions above still sync.
       if (has('nexow-header-autohide')) reloadBooleanLocalState('nexow-header-autohide', false)
       if (has('nexow-resize-neighbors')) reloadPersistedBooleanState('nexow-resize-neighbors', true)
+      if (has('nexow-url-sync')) reloadPersistedBooleanState('nexow-url-sync', true)
       if (has('nexow-tips-enabled')) reloadPersistedBooleanState('nexow-tips-enabled', true)
       if (has('nexow-widget-chat-prefs')) reloadWidgetChatPrefs()
       if (has('nexow-copilot-prefs')) reloadCopilotPrefs()
