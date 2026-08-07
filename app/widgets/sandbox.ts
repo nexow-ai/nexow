@@ -527,6 +527,7 @@ const data = {
   optionsChain: (params) => request('optionsChain', params),
   economy: (params) => request('economy', params),
   venueGet: (params) => request('venueGet', params),
+  scrape: (params) => request('scrape', params),
   customApi: (params) => request('customApi', params),
   http: (params) => request('http', typeof params === 'string' ? { url: params } : params),
   subscribe: (params, cb) => {
