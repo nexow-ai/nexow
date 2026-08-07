@@ -52,19 +52,25 @@ import type { AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
+import { clone, widgetCodec, type DocStore, type WidgetChatDoc, type WidgetVersionDoc } from '~/sync/docStore'
 
-function clone<T>(value: T): T {
-  if (value == null) return value
-  try {
-    return structuredClone(value)
-  } catch {
-    // Callers hand us Vue REACTIVE objects (library entries via useState, group
-    // members, ctx.state) and structuredClone throws DataCloneError on any Proxy —
-    // which made deploying from the library a cloud-mode-only crash. These payloads
-    // are jsonb-bound and must survive a JSON round-trip anyway, so snapshot that way.
-    return JSON.parse(JSON.stringify(value)) as T
-  }
-}
+// The ACCOUNT's doc store: the in-memory cache reads, the outbox writes. The same
+// codec runs over a live shared screen's projection (see ~/sync/collabDb) — which
+// is why the widget-record assembly lives in ~/sync/docStore rather than here.
+const accountStore: DocStore = { get: cacheGet, entries: cacheEntries, put: enqueueDoc }
+
+const codec = widgetCodec(accountStore)
+const {
+  childEntries,
+  versionsOf,
+  chatOf,
+  assembleRecord,
+  headOnly,
+  putVersionDoc,
+  putChatDoc,
+  decomposeLegacy,
+  allWidgetIds
+} = codec
 
 // ---------------------------------------------------------------------------------
 // Widget records — assembled from THREE collections
@@ -79,150 +85,6 @@ function clone<T>(value: T): T {
 // monolithic — it has real transactions and no last-writer-wins, so it never had the
 // problems this split solves.
 // ---------------------------------------------------------------------------------
-
-/** A version child doc. `widgetId` is denormalized so a doc is self-describing (needed
- *  by the bundle round-trip, which has no id parsing context). */
-interface WidgetVersionDoc {
-  widgetId: string
-  version: WidgetVersion
-}
-
-/** A chat child doc. `seq` preserves thread ORDER without relying on doc-id sort: message
- *  ids are uuids, so ordering must be carried explicitly. */
-interface WidgetChatDoc {
-  widgetId: string
-  seq: number
-  message: WidgetChatMessage
-}
-
-/** Child docs of one widget, in stored order. Iterates a single collection bucket and
- *  prefix-matches; the buckets hold thousands of small entries at most, so this stays far
- *  cheaper than the whole-record re-upload the split replaced. */
-function childEntries<T>(collection: 'widget-version' | 'widget-chat' | 'widget-data', widgetId: string): [string, T][] {
-  const prefix = widgetChildId(widgetId, '')
-  return cacheEntries<T>(collection).filter(([docId]) => docId.startsWith(prefix))
-}
-
-function versionsOf(widgetId: string): WidgetVersion[] {
-  return childEntries<WidgetVersionDoc>('widget-version', widgetId)
-    .map(([, d]) => d?.version)
-    .filter((v): v is WidgetVersion => !!v)
-    .sort((a, b) => a.createdAt - b.createdAt)
-}
-
-function chatOf(widgetId: string): WidgetChatMessage[] {
-  // seq ties are REAL: two devices appending concurrently both compute "thread
-  // length" as the next seq. The doc-id tiebreak makes the interleave deterministic,
-  // so every device assembles the same order instead of falling back to cache
-  // iteration order (which differs per device and made threads visibly disagree).
-  return childEntries<WidgetChatDoc>('widget-chat', widgetId)
-    .filter((e): e is [string, WidgetChatDoc] => !!e[1]?.message)
-    .sort(([ida, a], [idb, b]) => a.seq - b.seq || (ida < idb ? -1 : ida > idb ? 1 : 0))
-    .map(([, d]) => d.message)
-}
-
-/**
- * The head, plus whatever the LEGACY inline fields still hold.
- *
- * Pre-split rows carry `versions`/`chat` inline on the head. They are read here and only
- * migrated when the widget is next written (see decomposeLegacy), so no bulk rewrite is
- * needed and an old client writing an inline row remains readable.
- */
-function assembleRecord(widgetId: string): WidgetRecord | undefined {
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  const versions = versionsOf(widgetId)
-  const chat = chatOf(widgetId)
-  if (!head && !versions.length && !chat.length) return undefined
-
-  // Child docs win when present; fall back to the legacy inline arrays.
-  const mergedVersions = versions.length ? versions : (head?.versions ?? [])
-  const mergedChat = chat.length ? chat : (head?.chat ?? [])
-  /**
-   * The active pointer lives on the head, so a widget whose head is MISSING or stale while
-   * its version docs are present had no active version at all — and a widget with no active
-   * version renders as an empty box, indistinguishable from one that was never built.
-   *
-   * That is not hypothetical: the three collections flush on different tiers (400ms for
-   * versions, 1000ms for the head), so a second device routinely holds versions before the
-   * head that points at one, and a head write lost to a dead tab strands the condition
-   * permanently. Falling back to the newest version is the same answer the head would have
-   * carried — versions are append-only and the newest IS the head of the chain — so this
-   * shows the code that exists instead of hiding it behind a bookkeeping row.
-   */
-  const activeVersionId =
-    head?.activeVersionId && mergedVersions.some((v) => v.id === head.activeVersionId)
-      ? head.activeVersionId
-      : (mergedVersions[mergedVersions.length - 1]?.id ?? null)
-  return {
-    ...(head ?? { widgetId, versions: [], activeVersionId: null }),
-    widgetId,
-    versions: mergedVersions,
-    activeVersionId,
-    ...(mergedChat.length ? { chat: mergedChat } : {})
-  }
-}
-
-/** The head with its legacy inline payload stripped — what we write once a widget's
- *  versions/chat live in child docs. */
-function headOnly(rec: WidgetRecord): WidgetRecord {
-  const head = { ...clone(rec) }
-  delete (head as { versions?: unknown }).versions
-  delete (head as { chat?: unknown }).chat
-  return { ...head, widgetId: rec.widgetId, versions: [], activeVersionId: rec.activeVersionId }
-}
-
-/** Enqueue a version child doc. */
-function putVersionDoc(widgetId: string, version: WidgetVersion): void {
-  enqueueDoc('widget-version', widgetChildId(widgetId, version.id), {
-    widgetId,
-    version: clone(version)
-  } satisfies WidgetVersionDoc)
-}
-
-/** Enqueue a chat child doc. */
-function putChatDoc(widgetId: string, message: WidgetChatMessage, seq: number): void {
-  enqueueDoc('widget-chat', widgetChildId(widgetId, message.id), {
-    widgetId,
-    seq,
-    message: clone(message)
-  } satisfies WidgetChatDoc)
-}
-
-/**
- * If a widget's head still carries inline versions/chat (a pre-split row), fan them out
- * into child docs and clear the inline copies. Idempotent, and the ONLY migration path —
- * lazy, on first write, so nothing has to sweep the account.
- */
-function decomposeLegacy(widgetId: string): void {
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  if (!head) return
-  const inlineVersions = head.versions ?? []
-  const inlineChat = head.chat ?? []
-  if (!inlineVersions.length && !inlineChat.length) return
-  // Only migrate fields that don't already have child docs, so a partially-migrated
-  // widget converges instead of resurrecting superseded content.
-  if (inlineVersions.length && !childEntries('widget-version', widgetId).length) {
-    for (const v of inlineVersions) putVersionDoc(widgetId, v)
-  }
-  if (inlineChat.length && !childEntries('widget-chat', widgetId).length) {
-    inlineChat.forEach((m, i) => putChatDoc(widgetId, m, i))
-  }
-  enqueueDoc('widget', widgetId, headOnly({ ...head, widgetId }))
-}
-
-/** Every widget id the cache knows about — from the heads, plus any child doc whose head
- *  is missing (a torn write must not hide a widget's history from a backup). */
-function allWidgetIds(): string[] {
-  const ids = new Set<string>()
-  for (const [docId] of cacheEntries('widget')) ids.add(docId)
-  for (const c of ['widget-version', 'widget-chat'] as const) {
-    for (const [docId] of cacheEntries(c)) {
-      const owner = widgetIdOfChild(docId)
-      if (owner) ids.add(owner)
-    }
-  }
-  return [...ids]
-}
 
 export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | undefined> {
   return clone(assembleRecord(widgetId))
@@ -307,78 +169,12 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
   enqueueDoc('widget', widgetId, { ...headOnly(rec), activeVersionId: versionId })
 }
 
-export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[], opts?: { replace?: boolean }): Promise<void> {
-  decomposeLegacy(widgetId)
-  const trimmed = chat.length > MAX_CHAT_MESSAGES ? chat.slice(chat.length - MAX_CHAT_MESSAGES) : chat
-  // Sanitize with the SAME whitelist the IndexedDB driver uses. This path previously
-  // stored whatever it was handed, so the two backends disagreed about what a durable
-  // thread contains — cloud kept in-flight transients (`pending`, `pendingSince`) that
-  // local dropped, on the backend that is actually the signed-in default.
-  const persisted = plainWidgetChat(trimmed)
-
-  // DIFF against the stored thread and write only what changed. The caller hands us the
-  // whole thread (that is its API), but turning that into a whole-thread overwrite is what
-  // let two devices delete each other's turns. Per-message docs mean device A adding m3 and
-  // device B adding m4 touch different rows and both survive.
-  const before = new Map(childEntries<WidgetChatDoc>('widget-chat', widgetId))
-  const keep = new Set<string>()
-
-  /**
-   * Where a message sits in the thread.
-   *
-   * Using the caller's array index looks obvious and is wrong on a MERGE, because the
-   * caller's array is only as long as what THIS tab has seen. A device holding a stale
-   * copy of a five-turn thread ([m1, m2]) that appends a turn would stamp the new one
-   * seq 2 — colliding with the m3 it never saw — and every device would then assemble
-   * the new turn spliced into the middle of a conversation it came after. The turn was
-   * never lost, but the transcript stopped being the conversation that happened.
-   *
-   * So on a merge, a message ALREADY stored keeps the seq it was stored with (its place
-   * is settled and re-deriving it from a partial view can only corrupt it), and a genuinely
-   * new one is appended past every seq on record. A replace is the one case where the
-   * caller's array really is the whole thread by definition — reset, edit, retry,
-   * Stop-retract — so there the index is authoritative.
-   */
-  let nextSeq = 0
-  for (const [, doc] of before) nextSeq = Math.max(nextSeq, (doc?.seq ?? 0) + 1)
-  persisted.forEach((message, index) => {
-    const docId = widgetChildId(widgetId, message.id)
-    keep.add(docId)
-    const prev = before.get(docId)
-    const seq = opts?.replace ? index : (prev?.seq ?? nextSeq++)
-    // Unchanged message at an unchanged position → no write at all.
-    if (prev && prev.seq === seq && JSON.stringify(prev.message) === JSON.stringify(message)) return
-    putChatDoc(widgetId, message, seq)
-  })
-  if (opts?.replace) {
-    // Messages the caller DELIBERATELY dropped (reset, editLastPrompt, retry, Stop
-    // retracting a turn) are tombstoned — otherwise they'd reappear on next assemble.
-    for (const docId of before.keys()) {
-      if (!keep.has(docId)) enqueueDoc('widget-chat', docId, null)
-    }
-  } else {
-    // MERGE (the default): a stored message absent from the caller's thread is NOT
-    // deletion intent — it is usually a turn another device (or the build sweep)
-    // appended while this tab's copy was stale, e.g. blocked from reconciling behind
-    // a local mid-generation persist. Tombstoning those here silently destroyed
-    // remote turns; leaving them lets the next assemble interleave both sides by
-    // (seq, id). Only the bounded cap still prunes, oldest first — cap semantics are
-    // deletion intent by definition.
-    const total = before.size + [...keep].filter((id) => !before.has(id)).length
-    if (total > MAX_CHAT_MESSAGES) {
-      const overflow = [...before.entries()]
-        .filter((e): e is [string, WidgetChatDoc] => !!e[1] && !keep.has(e[0]))
-        .sort(([ida, a], [idb, b]) => a.seq - b.seq || (ida < idb ? -1 : ida > idb ? 1 : 0))
-        .slice(0, total - MAX_CHAT_MESSAGES)
-      for (const [docId] of overflow) enqueueDoc('widget-chat', docId, null)
-    }
-  }
-
-  // Materialize a head so a chat-only widget (a conversation before its first build) is a
-  // real, assemblable record — the durability-from-first-input guarantee.
-  if (!cacheGet<WidgetRecord>('widget', widgetId)) {
-    enqueueDoc('widget', widgetId, { widgetId, versions: [], activeVersionId: null } satisfies WidgetRecord)
-  }
+export async function setWidgetChat(
+  widgetId: string,
+  chat: WidgetChatMessage[],
+  opts?: { replace?: boolean }
+): Promise<void> {
+  codec.setChat(widgetId, chat, opts)
 }
 
 /** Replace the venue ids this widget's runtime has requested. Head-only. */
