@@ -33,11 +33,13 @@ and trimmed for offline use.
 
 `fetchAccount`/`fetchPositions`/`closePosition` all read/act on the unified
 account's **`linear`** book (`category: 'linear', settleCoin: 'USDT'`) — that
-is where Bybit's perpetual positions and margin live. **`placeOrder` always
-trades `category: 'spot'`**, regardless of what symbol is passed. In other
-words: this adapter can chart a perp symbol and can close an existing linear
-position, but **cannot open a new derivatives position** — `ctx.data.order()`
-against Bybit is always a spot buy/sell.
+is where Bybit's perpetual positions and margin live. `placeOrder` routes on
+the **same symbol rule as charts** (`bybitCategoryForSymbol`): a `PERP`-suffixed
+symbol (`BTCPERP`) opens/closes a `linear` position; every other symbol
+(`BTCUSDT`) trades `category: 'spot'`. In other words: to open a derivatives
+position through `ctx.data.order()`, pass a `*PERP` symbol — a plain
+`BTCUSDT`-style symbol places a spot buy/sell, which won't show up in
+`fetchPositions`/`closePosition` (spot holdings aren't a "position" on Bybit).
 
 ## Routing & CORS
 
@@ -83,7 +85,7 @@ The secret transits the proxy and is never persisted or logged.
 | Candles/history     | `GET /v5/market/kline`        | public |
 | Wallet balance       | `GET /v5/account/wallet-balance` | signed |
 | Positions (linear)     | `GET /v5/position/list`       | signed |
-| Place order (spot only) | `POST /v5/order/create`       | signed |
+| Place order (spot or linear, by symbol) | `POST /v5/order/create` | signed |
 
 `/market/kline` params: `category` (`spot`/`linear`, chosen by symbol per the
 routing rule above), `symbol`, `interval`, `limit` (Nexow clamps to 1–1000,
@@ -94,12 +96,14 @@ default 300). Response `result.list[]` is **newest-first** strings
 with `category: 'linear', settleCoin: 'USDT'` (account/positions reads) or
 `category: 'linear', symbol` (closePosition lookup).
 
-Order params (`/order/create`, always `category:'spot'`): `symbol`, `side`
+Order params (`/order/create`, `category` from `bybitCategoryForSymbol(symbol)`
+— `PERP` symbols get `linear`, everything else `spot`): `symbol`, `side`
 (`Buy`/`Sell`, from the sign of `units`), `orderType` (`Limit`/`Market`),
 `qty` (absolute `units`, string). Limit orders add `price` + `timeInForce`
-(default `GTC`); market orders add `marketUnit: 'baseCoin'` — Bybit otherwise
-sizes spot market buys in the **quote** currency. The ack carries just
-`orderId` (no fill detail), so a successful order is `'pending'`.
+(default `GTC`); **spot** market orders add `marketUnit: 'baseCoin'` — Bybit
+otherwise sizes spot market buys in the **quote** currency (`marketUnit` is a
+spot-only field, omitted for linear — `qty` is unambiguous there). The ack
+carries just `orderId` (no fill detail), so a successful order is `'pending'`.
 
 `closePosition`: reads `/v5/position/list` for the linear symbol, finds the
 open leg, and sends a reduce-only `category:'linear'` market order on the
@@ -121,8 +125,8 @@ envelope (including throttling) is thrown as an error by the proxy.
 
 ## Gotchas
 
-- `placeOrder` is **spot-only** no matter the symbol — see the split above.
-  There is no cancel-order method in this adapter either.
+- `placeOrder`'s spot-vs-linear category follows the symbol, same as charts —
+  see the split above. There is no cancel-order method in this adapter either.
 - Charting a USDT-margined perp (e.g. wanting `BTCUSDT` linear candles) isn't
   possible — that symbol charts as spot. Only `*PERP` (USDC) symbols chart as
   `linear`.
