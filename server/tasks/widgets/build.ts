@@ -10,25 +10,39 @@
 // overlapping sweeps (a slow run straddling the next minute's fire) never double-run
 // one job. Attempts are capped: a job that keeps dying goes to 'error', which the
 // client surfaces as a retryable "interrupted" chat card.
+//
+// Two phases, deliberately different shapes. CLAIMS run sequentially, oldest first —
+// they are cheap DB round-trips, and claiming everything up front (before any model
+// call) is what closed the old claim-then-abandon window that burned attempts on
+// builds the model was never called for. RUNS are grouped by widget: jobs for the
+// SAME widget stay sequential in age order (two rescued turns of one widget both
+// append a version and rewrite the same widget head + chat docs — concurrently they
+// interleave two tool loops on one record), while different widgets run
+// CONCURRENTLY, so one slow build no longer starves the batch and a full batch's
+// wall clock is the slowest job, not the sum.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { executeBuildJob, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
 
-// Builds are heavy (up to CODEGEN_TIMEOUT_MS each, run sequentially): bound one
-// sweep well inside the scheduled invocation's wall budget; leftovers stay due and
-// the next minute's sweep picks them up.
+// Builds are heavy (a model stream up to CODEGEN_TIMEOUT_MS each). BATCH is also the
+// run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
+// a Worker invocation's simultaneous-connection allowance with room for each build's
+// probe/doc/DB subrequests; leftovers stay due and the next minute's sweep picks
+// them up (its claims are what keep an overlapping run honest).
 const BATCH = 3
 const MAX_ATTEMPTS = 3
 /**
- * Wall-clock budget for ONE sweep invocation.
+ * Wall-clock budget for the CLAIM phase.
  *
- * BATCH jobs run SEQUENTIALLY at up to CODEGEN_TIMEOUT_MS (120s) each, so a full batch could
- * need ~6 minutes — far longer than a scheduled invocation should hold. That mattered because
- * `attempts` was incremented at CLAIM time: if the Worker was evicted or cut short after
- * claiming, the counter had already advanced with ZERO work done, and three such evictions
- * exhausted MAX_ATTEMPTS and terminally marked a build "kept failing" without the model ever
- * having been called. Stopping before we claim work we cannot finish is what makes the attempt
- * counter mean "we tried" rather than "we looked at it".
+ * `attempts` is incremented at CLAIM time, so a claim this invocation never gets to
+ * run — historically possible because builds ran sequentially AFTER earlier claims,
+ * for up to CODEGEN_TIMEOUT_MS each — advanced the counter with ZERO work done, and
+ * three such abandonments terminally marked a build "kept failing" without the model
+ * ever having been called. Claims now all land BEFORE any build starts and every
+ * claimed job is launched immediately, so the only thing left for this budget to
+ * guard is a pathologically slow claim loop itself (a hung DB): stop claiming, leave
+ * the rest due, and let the next minute retry. That is what keeps the attempt
+ * counter meaning "we tried" rather than "we looked at it".
  */
 const SWEEP_BUDGET_MS = 150_000
 // Settled jobs are kept briefly for status queries, then swept out.
@@ -85,11 +99,14 @@ export default defineTask({
     const rows = data ?? []
     summary.due = rows.length
 
+    // ── Claim phase: sequential, oldest first ─────────────────────────────────
     const startedAt = Date.now()
+    const claimedJobs: typeof rows = []
     for (const row of rows) {
-      // Don't claim work this invocation cannot finish. A claim we abandon still costs the job
-      // an attempt (see SWEEP_BUDGET_MS), and three abandoned claims terminally fail a build
-      // the model was never called for. Leftovers stay due and the next minute picks them up.
+      // Don't claim work this invocation cannot launch. A claim we abandon still costs the
+      // job an attempt (see SWEEP_BUDGET_MS), and three abandoned claims terminally fail a
+      // build the model was never called for. Leftovers stay due and the next minute picks
+      // them up.
       if (Date.now() - startedAt > SWEEP_BUDGET_MS) {
         summary.deferred = (summary.deferred ?? 0) + 1
         continue
@@ -125,25 +142,44 @@ export default defineTask({
         summary.failed++
         continue
       }
-
-      try {
-        await executeBuildJob(supabase, { ...row, attempts })
-        summary.ok++
-      } catch (err) {
-        // Terminal on the last allowed attempt; otherwise back to the queue for the
-        // next sweep (transient upstream failures usually clear within a minute).
-        if (attempts >= MAX_ATTEMPTS) {
-          await markJobError(supabase, row.id, err instanceof Error ? err.message : String(err))
-          summary.failed++
-        } else {
-          await supabase
-            .from('widget_build_jobs')
-            .update({ status: 'queued', lease_until: null })
-            .eq('id', row.id)
-          summary.requeued++
-        }
-      }
+      claimedJobs.push({ ...row, attempts })
     }
+
+    // ── Run phase: same-widget jobs sequential, different widgets concurrent ──
+    // The due SELECT sorted oldest-first and the claim loop preserved that, so each
+    // group replays its widget's turns in the order they were sent.
+    const groups = new Map<string, typeof rows>()
+    for (const job of claimedJobs) {
+      const group = groups.get(job.widget_id)
+      if (group) group.push(job)
+      else groups.set(job.widget_id, [job])
+    }
+    // allSettled, not all: a group's own error paths are handled per job below, but
+    // the housekeeping after this must run even if one group somehow rejects — a
+    // skipped BYOK reap strands "building…" markers on every device.
+    await Promise.allSettled(
+      [...groups.values()].map(async (jobs) => {
+        for (const job of jobs) {
+          try {
+            await executeBuildJob(supabase, job)
+            summary.ok++
+          } catch (err) {
+            // Terminal on the last allowed attempt; otherwise back to the queue for the
+            // next sweep (transient upstream failures usually clear within a minute).
+            if (job.attempts >= MAX_ATTEMPTS) {
+              await markJobError(supabase, job.id, err instanceof Error ? err.message : String(err))
+              summary.failed++
+            } else {
+              await supabase
+                .from('widget_build_jobs')
+                .update({ status: 'queued', lease_until: null })
+                .eq('id', job.id)
+              summary.requeued++
+            }
+          }
+        }
+      })
+    )
 
     // Reap BYOK markers whose browser went away. These are never CLAIMED (no key to run
     // them with) but they must not linger 'running' forever: every device would keep showing
